@@ -36,6 +36,7 @@ import { useEditChatMessage, useSendChatMessage } from "../hooks/use-chat-mutati
 import { useChatReadableChannelId } from "../hooks/use-chat-channels";
 import { useChatMembers, useChatOrganizationId, useChatOutbox } from "../hooks/use-chat-messages";
 import { useChatThreadDraft, type ChatThreadDraft } from "../hooks/use-chat-thread-draft";
+import { useChatTextLabels } from "../hooks/use-chat-text-labels";
 import { chatCodeLowlight, normalizeChatCodeFences } from "../lib/chat-code-fence";
 import { ChatCodeInput, convertViewLiteralCode, insertLiteralCodeText, isInsideOpenFence } from "../lib/chat-code-input";
 import { CHAT_TYPING_DESTINATION } from "../lib/chat-realtime";
@@ -1100,8 +1101,9 @@ interface ComposerReplyBarProps {
  */
 function ComposerReplyBar({ replyTo, authorName, onCancel }: ComposerReplyBarProps) {
   const t = useTranslations("chat");
+  const labels = useChatTextLabels();
   const text = chatQuoteText(
-    chatMessagePlainText(replyTo, t("message.unknownMember"), { withFileNames: false }),
+    chatMessagePlainText(replyTo, labels, { withFileNames: false }),
     replyTo.attachments,
     { photo: t("reply.photo"), attachment: t("reply.attachmentOnly") },
   );

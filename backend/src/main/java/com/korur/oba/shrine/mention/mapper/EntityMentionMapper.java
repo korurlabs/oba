@@ -14,6 +14,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.mention.constant.service.MentionQueryServiceLogConstant;
+import com.korur.oba.shrine.mention.dto.internal.MentionRow;
 import com.korur.oba.shrine.mention.dto.internal.MentionSyncCommand;
 import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
 import com.korur.oba.shrine.mention.dto.response.MentionSourceResponse;
@@ -22,7 +23,8 @@ import com.korur.oba.shrine.mention.entity.EntityMention;
 
 /**
  * Purpose:
- * Builds the responses and the new rows of entity mentions from the summaries the mention providers return.
+ * Builds the responses and the new rows of entity mentions from the summaries the mention providers return,
+ * and copies stored mentions for the app that owns their source.
  *
  * Bigger picture:
  * Summaries arrive already found readable, so it decides nothing about access; logs never name a label.
@@ -129,5 +131,35 @@ public class EntityMentionMapper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MentionQueryServiceLogConstant.MENTION_MAPPED,
                 target.type(), target.id());
         return mention;
+    }
+
+    /**
+     * Purpose:
+     * Copies a stored mention to the row that the app owning its source reads.
+     *
+     * Bigger picture:
+     * The row keeps the stored label, so {@link MentionRow} states who may show it.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param mention the stored mention
+     * @return the mention without its organization, source and author
+     */
+    public MentionRow toRow(EntityMention mention) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MentionQueryServiceLogConstant.MAPPING_ROW,
+                mention.getTargetType(), mention.getTargetId());
+        MentionRow row = new MentionRow(
+                mention.getTargetType(),
+                mention.getTargetId(),
+                mention.getTargetLabel(),
+                mention.getPosition(),
+                mention.isViaBroadcast(),
+                mention.getCreatedAt());
+
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MentionQueryServiceLogConstant.ROW_MAPPED,
+                mention.getTargetType(), mention.getTargetId());
+        return row;
     }
 }

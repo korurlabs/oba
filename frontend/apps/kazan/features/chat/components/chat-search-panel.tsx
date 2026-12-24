@@ -25,6 +25,7 @@ import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { useChatOpenChannelId } from "../hooks/use-chat-channels";
 import { useChatMembers, useChatSearch, useChatThread } from "../hooks/use-chat-messages";
 import { useChatParams } from "../hooks/use-chat-params";
+import { useChatTextLabels } from "../hooks/use-chat-text-labels";
 import { chatMessagePlainText } from "../lib/chat-message-text";
 import { CHAT_SEARCH_MIN, type ChatMessageResponse } from "../schemas";
 import { ChatUserAvatar } from "./chat-user-avatar";
@@ -85,7 +86,7 @@ interface ChatFoundMessageProps {
  */
 export function ChatFoundMessage({ message, query, onJump }: ChatFoundMessageProps) {
   const t = useTranslations("chat.found");
-  const tMessage = useTranslations("chat.message");
+  const labels = useChatTextLabels();
   const dates = useDateFormat();
   const author = message.author;
   const authorUser = author
@@ -95,8 +96,8 @@ export function ChatFoundMessage({ message, query, onJump }: ChatFoundMessagePro
         email: author.email,
       }
     : {};
-  const name = author ? getDisplayName(authorUser) : tMessage("unknownMember");
-  const text = chatMessagePlainText(message, tMessage("unknownMember"));
+  const name = author ? getDisplayName(authorUser) : labels.unknownMember;
+  const text = chatMessagePlainText(message, labels);
 
   return (
     <div className="group/found hover:bg-muted/60 flex gap-2.5 rounded-md px-2 py-2">

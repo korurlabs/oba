@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 // 2. Third-party
 
@@ -20,6 +21,7 @@ import com.korur.oba.connect.notification.enums.EmailTemplateType;
 import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
 import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
 import com.korur.oba.connect.outbox.enums.OutboxEventType;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.response.DeviceActionResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
@@ -35,7 +37,8 @@ import com.korur.oba.shrine.identity.entity.User;
 @DisplayName("Lock and erase mapper")
 class DeviceActionMapperUnitTest {
 
-    private final DeviceActionMapper mapper = new DeviceActionMapper(new DeviceHelper());
+    private final DeviceActionMapper mapper = new DeviceActionMapper(
+            new DeviceHelper(mock(LoggingService.class)));
 
     private Device aDevice() {
         return Device.builder().id(UUID.randomUUID()).serialNumber("C02XK1ABJGH5").build();

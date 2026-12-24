@@ -1,4 +1,4 @@
-import type { DeviceCommandStatus, DeviceStatus } from "../schemas";
+import type { DeviceCommandStatus, DeviceProfileState, DeviceStatus } from "../schemas";
 
 type StatusVariant = "success" | "warning" | "muted" | "info" | "error";
 
@@ -23,3 +23,14 @@ export const COMMAND_STATUS_VARIANTS = {
   CANCELED: "muted",
   EXPIRED: "muted",
 } as const satisfies Record<DeviceCommandStatus, StatusVariant>;
+
+/**
+ * A profile the Mac has in its current version reads green, an old version
+ * amber, one the Mac does not have red, and one not reported yet grey.
+ */
+export const PROFILE_STATE_VARIANTS = {
+  CURRENT: "success",
+  OUTDATED: "warning",
+  MISSING: "error",
+  NOT_REPORTED: "muted",
+} as const satisfies Record<DeviceProfileState, StatusVariant>;

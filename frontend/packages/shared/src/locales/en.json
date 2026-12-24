@@ -128,6 +128,27 @@
     }
   },
   "inbox": {
+    "title": "Notifications",
+    "bellUnread": "Notifications, {count, number} unread",
+    "markAllRead": "Mark all as read",
+    "viewAll": "View all",
+    "loading": "Loading notifications...",
+    "loadError": "Could not load the notifications.",
+    "retry": "Try again",
+    "empty": "You have no notifications.",
+    "unread": "Unread",
+    "someone": "Someone",
+    "kinds": {
+      "TICKET_ASSIGNED": "{actor} assigned {subject} to you",
+      "CHAT_MENTION": "{actor} mentioned you in {subject}",
+      "REVIEW_REQUESTED": "{actor} asked for your review in {subject}",
+      "MENTIONED": "{actor} mentioned you in {subject}",
+      "OTHER": "{actor} sent you a notification: {subject}"
+    },
+    "direct": {
+      "CHAT_MENTION": "{actor} mentioned you in a direct message",
+      "REVIEW_REQUESTED": "{actor} asked for your review in a direct message"
+    },
     "errors": {
       "markRead": "Could not mark the notification as read.",
       "markAllRead": "Could not mark all notifications as read."
@@ -138,6 +159,9 @@
     "empty": "No mentions to show.",
     "loadError": "The mentions could not be loaded. Please try again.",
     "retry": "Try again",
+    "restricted": "Restricted item",
+    "loading": "Loading…",
+    "notLoaded": "Not loaded",
     "types": {
       "USER": "Member",
       "TICKET": "Ticket",
@@ -146,6 +170,12 @@
       "DOCUMENT": "Document",
       "KALKAN_PAGE": "Page",
       "OTHER": "Item"
+    },
+    "suggestions": {
+      "users": "Members",
+      "items": "Items",
+      "hint": "Type 2 to 100 characters to search.",
+      "error": "The results could not be loaded."
     }
   },
   "markdownEditor": {

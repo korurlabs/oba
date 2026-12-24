@@ -2,17 +2,24 @@ package com.korur.oba.apps.chat.listener;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -24,6 +31,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -866,7 +874,7 @@ class ChatRealtimeListenerUnitTest {
             // Assert
             verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
             verify(realtimeSignalBus, never()).publishToTopic(any(), any());
-            verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection());
+            verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection(), anyString());
             verifyNoInteractions(chatChannelQueryService);
         }
 
@@ -883,11 +891,11 @@ class ChatRealtimeListenerUnitTest {
             // Assert
             verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
             verify(realtimeSignalBus).publishToUser(addedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
-            verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection());
+            verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection(), anyString());
         }
 
         @Test
-        void groupMembersRemoved_tellsTheRemovedUsersAndRevalidatesOnlyThem() {
+        void groupMembersRemoved_alsoTellsTheRemovedUsers() {
             // Arrange
             groupAudience();
 
@@ -896,44 +904,39 @@ class ChatRealtimeListenerUnitTest {
                     ChatChannelVisibility.DIRECT, List.of(removedId)));
 
             // Assert
-            verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(removedId));
+            verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection(), anyString());
             verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
             verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
             verify(realtimeSignalBus, never()).publishToTopic(any(), any());
         }
 
         @Test
-        void groupChatDeleted_revalidatesEveryOnlineUserAndTellsTheMembers() {
+        void groupChatDeleted_tellsTheMembers() {
             // Arrange
-            Set<UUID> online = Set.of(memberId, readerId);
             groupAudience();
-            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(online);
 
             // Act
             listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.DELETED,
                     ChatChannelVisibility.DIRECT, List.of()));
 
             // Assert
-            verify(realtimeSessionRegistry).revalidateSubscriptions(online);
             verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
             verify(realtimeSignalBus, never()).publishToUser(eq(readerId), any(), any(), any());
             verify(realtimeSignalBus, never()).publishToTopic(any(), any());
         }
 
         @Test
-        void publicChannelDeleted_goesToTheOrganizationAndRevalidatesEveryOnlineUser() {
+        void publicChannelDeleted_goesToTheOrganizationTopic() {
             // Arrange
-            Set<UUID> online = Set.of(readerId);
             channelWithoutSpace();
-            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(online);
 
             // Act
             listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.DELETED,
                     ChatChannelVisibility.PUBLIC, List.of()));
 
             // Assert
-            verify(realtimeSessionRegistry).revalidateSubscriptions(online);
             verify(realtimeSignalBus).publishToTopic(chatTopic, signal);
+            verifyNoInteractions(realtimeSessionRegistry);
         }
 
         @Test
@@ -959,7 +962,6 @@ class ChatRealtimeListenerUnitTest {
             ChatChannel channel = spaceChannel();
             when(chatChannelRepository.findByIdWithDeleted(channelId)).thenReturn(Optional.of(channel));
             when(chatChannelQueryService.findReaderIds(channel)).thenReturn(Set.of(memberId));
-            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(memberId, readerId));
 
             // Act
             listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.DELETED,
@@ -994,18 +996,92 @@ class ChatRealtimeListenerUnitTest {
                     ChatChannelVisibility.DIRECT, List.of()))).doesNotThrowAnyException();
             verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
         }
+    }
+
+    @Nested
+    @DisplayName("Checking the live subscriptions after a channel change")
+    class ChannelAccessChanged {
+
+        private final UUID memberId = UUID.randomUUID();
+        private final UUID removedId = UUID.randomUUID();
+
+        private ChatChannelChangedEvent channelEvent(ChatChannelChangedEvent.Type type,
+                                                     ChatChannelVisibility visibility, List<UUID> affected) {
+            return new ChatChannelChangedEvent(type, organizationId, channelId, visibility, affected);
+        }
 
         @Test
-        void failingRevalidation_isLoggedAndTheSignalStillSent() {
+        @DisplayName("The access check runs only after the change is committed, on the committing thread, so it sees the final access")
+        void accessCheck_runsAfterTheCommitOnTheCommittingThread() throws NoSuchMethodException {
             // Arrange
-            groupAudience();
+            Method handler = ChatRealtimeListener.class.getMethod("onChannelAccessChanged",
+                    ChatChannelChangedEvent.class);
+
+            // Act
+            TransactionalEventListener afterCommit = handler.getAnnotation(TransactionalEventListener.class);
+
+            // Assert
+            assertThat(afterCommit.phase()).isEqualTo(TransactionPhase.AFTER_COMMIT);
+            assertThat(handler.isAnnotationPresent(Async.class)).isFalse();
+        }
+
+        @Test
+        @DisplayName("Removed members lose their live subscription to the channel, and nobody else is checked")
+        void membersRemoved_checksTheSubscriptionsOfTheRemovedUsersOnly() {
+            // Act
+            listener.onChannelAccessChanged(channelEvent(ChatChannelChangedEvent.Type.MEMBERS_REMOVED,
+                    ChatChannelVisibility.DIRECT, List.of(removedId)));
+
+            // Assert
+            verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(removedId), channelTopic);
+            verifyNoInteractions(realtimeSignalBus);
+        }
+
+        @Test
+        @DisplayName("A deleted channel ends the live subscriptions of every online user of the organization")
+        void channelDeleted_checksTheSubscriptionsOfEveryOnlineUser() {
+            // Arrange
+            Set<UUID> online = Set.of(memberId, readerId);
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(online);
+
+            // Act
+            listener.onChannelAccessChanged(channelEvent(ChatChannelChangedEvent.Type.DELETED,
+                    ChatChannelVisibility.PUBLIC, List.of()));
+
+            // Assert
+            verify(realtimeSessionRegistry).revalidateSubscriptions(online, channelTopic);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = ChatChannelChangedEvent.Type.class, names = {"CREATED", "UPDATED", "MEMBERS_ADDED"})
+        @DisplayName("A change that takes no access away leaves every live subscription alone")
+        void changeThatEndsNoRight_checksNothing(ChatChannelChangedEvent.Type type) {
+            // Act
+            listener.onChannelAccessChanged(channelEvent(type, ChatChannelVisibility.DIRECT, List.of(memberId)));
+
+            // Assert
+            verifyNoInteractions(realtimeSessionRegistry);
+        }
+
+        @Test
+        @DisplayName("A failing access check is logged and does not break the change that triggered it")
+        void failingAccessCheck_isLoggedAndSwallowed() {
+            // Arrange
+            LoggingService loggingService = spy(new LoggingService());
+            ChatRealtimeListener failingListener = new ChatRealtimeListener(realtimeSignalBus,
+                    realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
+                    chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
+                    chatChannelQueryService, chatVoiceQueryService, loggingService);
             doThrow(new IllegalStateException("broker down")).when(realtimeSessionRegistry)
-                    .revalidateSubscriptions(anyCollection());
+                    .revalidateSubscriptions(anyCollection(), anyString());
 
             // Act and Assert
-            assertThatCode(() -> listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.MEMBERS_REMOVED,
-                    ChatChannelVisibility.DIRECT, List.of(removedId)))).doesNotThrowAnyException();
-            verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            assertThatCode(() -> failingListener.onChannelAccessChanged(channelEvent(
+                    ChatChannelChangedEvent.Type.MEMBERS_REMOVED, ChatChannelVisibility.DIRECT,
+                    List.of(removedId)))).doesNotThrowAnyException();
+            verify(loggingService, times(1)).error(any(LogPrefix.class), eq(LogLayer.HANDLER),
+                    eq(ChatExceptionLogConstant.CHAT_CHANNEL_REVALIDATION_FAILED), any(IllegalStateException.class),
+                    eq(organizationId), eq(channelId), eq(List.of(removedId)));
         }
     }
 
