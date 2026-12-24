@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { FilePlus, History, Pencil, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
+import { Pencil, RotateCcw } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
 import { MentionedInPanel } from "@oba/shared/features/mentions";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
@@ -15,14 +15,7 @@ import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { ToggleGroup, ToggleGroupItem } from "@oba/ui/sky/toggle-group";
 import { descendantCountOf } from "@/features/sections/lib/tree-moves";
 import { useIsOrganizationMember } from "@/hooks/use-is-organization-admin";
-import {
-  newPageHref,
-  pageEditHref,
-  pageHistoryHref,
-  pageHref,
-  pagePermissionsHref,
-  sectionHref,
-} from "@/lib/routes";
+import { pageEditHref, pageHref, sectionHref } from "@/lib/routes";
 import { useDeletePage, usePage, usePageTree, useRestorePage, useTrash } from "../hooks/use-pages";
 import { pageErrorText } from "../lib/page-error";
 import { contentLocaleOf } from "../lib/page-tree";
@@ -34,6 +27,7 @@ import {
   type PageDetail,
 } from "../schemas";
 import { DeletePageDialog } from "./delete-page-dialog";
+import { PageActionsMenu } from "./page-actions-menu";
 import { PageAttachmentsCard } from "./page-attachments-card";
 import { PageBreadcrumbs } from "./page-breadcrumbs";
 import { PageMarkdownBody } from "./page-markdown-body";
@@ -124,6 +118,10 @@ function initialLocale(page: PageDetail, uiLocale: string): KalkanLocale | undef
   return page.translations[0]?.locale;
 }
 
+/** The language in view is filled and bold, so it shows at a glance on the tinted page. */
+const LANGUAGE_CLASS =
+  "border-primary/30 bg-card text-muted-foreground data-[state=on]:bg-primary/20 data-[state=on]:text-foreground data-[state=on]:font-semibold";
+
 function PageContent({ page }: { page: PageDetail }) {
   const t = useTranslations("pageView");
   const locale = useLocale();
@@ -170,81 +168,11 @@ function PageContent({ page }: { page: PageDetail }) {
   };
 
   return (
-    // Laid out like a wiki page: the breadcrumb and the page's actions share a
-    // bar across the top, and the title and body read in one centred column,
-    // so the title lines up with the text under it. The container lets a wide
-    // table in the body grow past that column.
+    // Laid out like a wiki page: the breadcrumb across the top, then the title
+    // with the page's actions at its right and the body, in one centred column.
+    // The container lets a wide table in the body grow past that column.
     <div className="@container flex flex-col gap-8">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <PageBreadcrumbs page={page} title={title} pages={pages} />
-        <div className="flex flex-wrap items-center gap-2">
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            aria-label={t("language")}
-            value={shownLocale ?? ""}
-            onValueChange={(value: string) => {
-              const parsed = KalkanLocaleSchema.safeParse(value);
-              if (parsed.success) setChosen(parsed.data);
-            }}
-          >
-            {KalkanLocaleSchema.options.map((option) => (
-              <ToggleGroupItem
-                key={option}
-                value={option}
-                disabled={!page.translations.some((candidate) => candidate.locale === option)}
-              >
-                {option}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          {canSeeHistory && (
-            <Button asChild variant="outline">
-              <Link href={pageHistoryHref(page.id)}>
-                <History aria-hidden="true" />
-                {t("history")}
-              </Link>
-            </Button>
-          )}
-          {canManageAccess && (
-            <Button asChild variant="outline">
-              <Link href={pagePermissionsHref(page.id)}>
-                <ShieldCheck aria-hidden="true" />
-                {t("permissions")}
-              </Link>
-            </Button>
-          )}
-          {canEdit && (
-            <>
-              <Button asChild variant="outline">
-                <Link href={newPageHref(page.id)}>
-                  <FilePlus aria-hidden="true" />
-                  {t("newChild")}
-                </Link>
-              </Button>
-              <Button asChild>
-                <Link href={pageEditHref(page.id)}>
-                  <Pencil aria-hidden="true" />
-                  {t("edit")}
-                </Link>
-              </Button>
-            </>
-          )}
-          {canDelete && (
-            // Outlined, not filled: the bar keeps one filled action, and this one asks first.
-            <Button
-              variant="outline"
-              className="text-destructive hover:text-destructive"
-              onClick={() => setDeleteOpen(true)}
-              disabled={deletePage.isPending}
-            >
-              <Trash2 aria-hidden="true" />
-              {t("delete")}
-            </Button>
-          )}
-        </div>
-      </div>
+      <PageBreadcrumbs page={page} title={title} pages={pages} />
 
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
         <PageHeading
@@ -263,6 +191,45 @@ function PageContent({ page }: { page: PageDetail }) {
                 </span>
               )}
             </div>
+          }
+          actions={
+            <>
+              {page.translations.length > 1 && (
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  aria-label={t("language")}
+                  value={shownLocale ?? ""}
+                  onValueChange={(value: string) => {
+                    const parsed = KalkanLocaleSchema.safeParse(value);
+                    if (parsed.success) setChosen(parsed.data);
+                  }}
+                >
+                  {KalkanLocaleSchema.options.map((option) => (
+                    <ToggleGroupItem key={option} value={option} className={LANGUAGE_CLASS}>
+                      {option}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              )}
+              {canEdit && (
+                <Button asChild>
+                  <Link href={pageEditHref(page.id)}>
+                    <Pencil aria-hidden="true" />
+                    {t("edit")}
+                  </Link>
+                </Button>
+              )}
+              <PageActionsMenu
+                pageId={page.id}
+                canEdit={canEdit}
+                canSeeHistory={canSeeHistory}
+                canManageAccess={canManageAccess}
+                canDelete={canDelete}
+                isDeleting={deletePage.isPending}
+                onDelete={() => setDeleteOpen(true)}
+              />
+            </>
           }
         />
 

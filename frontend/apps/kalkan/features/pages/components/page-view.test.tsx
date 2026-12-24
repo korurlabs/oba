@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@oba/shared/api/axios";
+import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 import tr from "@/locales/tr.json";
 import type { PageDetail, PageListItem, PageTrashItem } from "../schemas";
@@ -91,6 +92,47 @@ afterAll(() => {
   mock.module("@oba/shared/features/mentions", () => actualMentions);
 });
 
+// The menu opens in a portal that a static render leaves out, so its content
+// is drawn in place here, with a delete that can be pressed.
+const actualMenu = { ...(await import("@oba/ui/sky/dropdown-menu")) };
+const InPlace = ({ children }: { children?: ReactNode }) => <>{children}</>;
+mock.module("@oba/ui/sky/dropdown-menu", () => ({
+  ...actualMenu,
+  DropdownMenu: InPlace,
+  DropdownMenuTrigger: InPlace,
+  DropdownMenuContent: ({ children }: { children?: ReactNode }) => (
+    <div data-menu="">{children}</div>
+  ),
+  DropdownMenuItem: ({
+    asChild,
+    children,
+    onSelect,
+  }: {
+    asChild?: boolean;
+    children?: ReactNode;
+    onSelect?: () => void;
+  }) =>
+    asChild ? (
+      <>{children}</>
+    ) : (
+      <button type="button" data-menu-item="" onClick={onSelect}>
+        {children}
+      </button>
+    ),
+  DropdownMenuSeparator: () => <hr />,
+}));
+// The dialog has its own component; what matters here is when it opens.
+const actualDialog = { ...(await import("./delete-page-dialog")) };
+mock.module("./delete-page-dialog", () => ({
+  ...actualDialog,
+  DeletePageDialog: ({ open }: { open: boolean }) => (open ? <div data-confirm-delete="" /> : null),
+}));
+
+afterAll(() => {
+  mock.module("@oba/ui/sky/dropdown-menu", () => actualMenu);
+  mock.module("./delete-page-dialog", () => actualDialog);
+});
+
 const { PageView } = await import("./page-view");
 
 const ROOT: PageListItem = {
@@ -147,14 +189,18 @@ function detail(overrides: Partial<PageDetail> = {}): PageDetail {
   };
 }
 
-function render(locale: "en" | "tr" = "en"): string {
-  return renderToStaticMarkup(
+function view(locale: "en" | "tr" = "en") {
+  return (
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale={locale} messages={locale === "en" ? en : tr} timeZone="UTC">
         <PageView pageId="child" />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
+}
+
+function render(locale: "en" | "tr" = "en"): string {
+  return renderToStaticMarkup(view(locale));
 }
 
 beforeEach(() => {
@@ -233,7 +279,7 @@ describe("page content", () => {
     expect(html).toContain('role="note"');
   });
 
-  test("sets the title and body unframed in one centred column, actions in the bar above", () => {
+  test("sets the title and body unframed in one centred column, actions beside the title", () => {
     pageState = {
       data: detail({ translations: detail().translations.filter((t) => t.locale === "EN") }),
     };
@@ -241,7 +287,10 @@ describe("page content", () => {
     const column = html.slice(html.indexOf("mx-auto flex w-full max-w-3xl"));
     expect(html).not.toContain('data-slot="card"');
     expect(column).toContain('data-slot="page-heading"');
-    expect(column).not.toContain('href="/pages/child/edit"');
+    expect(html.slice(0, html.indexOf("mx-auto flex w-full max-w-3xl"))).not.toContain("/edit");
+    const heading = column.slice(0, column.indexOf('role="note"'));
+    expect(heading).toContain('href="/pages/child/edit"');
+    expect(heading).toContain('aria-label="Diğer işlemler"');
     expect(column).toContain('role="note"');
     expect(column).toContain('<article><div data-body="">');
     expect(column).toContain('data-attachments="child"');
@@ -273,7 +322,7 @@ describe("page content", () => {
     const html = render();
     expect(html).toContain('href="/pages/child/edit"');
     expect(html).toContain('href="/pages/new?parent=child"');
-    expect(html).toContain(">Delete<");
+    expect(html).toContain("Delete</button>");
   });
 
   test("keeps a reader's page read-only", () => {
@@ -281,7 +330,7 @@ describe("page content", () => {
     const html = render();
     expect(html).not.toContain("/edit");
     expect(html).not.toContain("/pages/new");
-    expect(html).not.toContain(">Delete<");
+    expect(html).not.toContain("Delete</button>");
   });
 
   test("links every reader to the page history", () => {
@@ -302,6 +351,31 @@ describe("page content", () => {
     pageState = { data: detail({ id: "root", parentId: null, rootId: null, level: "EDIT" }) };
     const html = render();
     expect(html).toContain('href="/pages/root/edit"');
-    expect(html).not.toContain(">Delete<");
+    expect(html).not.toContain("Delete</button>");
+  });
+
+  test("switches language only on a page that has both", () => {
+    expect(render()).toContain('aria-label="Content language"');
+    pageState = {
+      data: detail({ translations: detail().translations.filter((t) => t.locale === "EN") }),
+    };
+    expect(render()).not.toContain('aria-label="Content language"');
+  });
+
+  test("shows a reader only the history in the menu", () => {
+    pageState = { data: detail({ level: "VIEW" }) };
+    const html = render();
+    const menu = html.slice(html.indexOf("data-menu"));
+    expect(menu).toContain('href="/pages/child/history"');
+    expect(menu).not.toContain("<hr/>");
+    expect(menu).not.toContain("data-menu-item");
+  });
+
+  test("asks before it deletes the page", async () => {
+    const screen = await renderLive(view());
+    expect(screen.byAttribute("data-confirm-delete", "")).toHaveLength(0);
+    await screen.byAttribute("data-menu-item", "")[0]?.click();
+    expect(screen.byAttribute("data-confirm-delete", "")).toHaveLength(1);
+    await cleanup();
   });
 });
