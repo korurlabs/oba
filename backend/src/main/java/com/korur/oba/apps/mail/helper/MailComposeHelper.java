@@ -90,7 +90,8 @@ public class MailComposeHelper {
         // A draft may have no recipient yet
         List<StalwartEmailAddress> recipients = new ArrayList<>();
         if (!request.to().isBlank()) {
-            recipients.add(new StalwartEmailAddress(null, request.to().trim()));
+            // The mail server takes an address with a capital letter for another one
+            recipients.add(new StalwartEmailAddress(null, request.to().trim().toLowerCase(Locale.ROOT)));
         }
         return start(sender, draftsFolderId, request.text(), request.attachments())
                 .messageId(buildMessageId(sendId, sender))

@@ -20,6 +20,7 @@ import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.dto.internal.SentMail;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
@@ -65,12 +66,12 @@ public class MailSendHelper {
      * @param email     the mail, with an id of its own
      * @param sender    the address it is from
      * @param sentId    the folder it moves to
-     * @return the mail and its sending
+     * @return the mail, with the addresses that were left out when it was too late to stop it for the others
      * @throws ValidationException when the server did not take it; no copy of it is left behind
      * @throws BadGatewayException UPS_SENDING_UNCLEAR when nobody knows whether it was sent
      */
-    public StalwartSentEmail send(OpenMailboxes mailboxes, MailFolders folders, StalwartNewEmail email,
-                                  StalwartIdentity sender, String sentId) {
+    public SentMail send(OpenMailboxes mailboxes, MailFolders folders, StalwartNewEmail email,
+                         StalwartIdentity sender, String sentId) {
         mailboxValidator.ensureRecipients(email.to());
         StalwartSentEmail sent;
         try {
@@ -89,8 +90,15 @@ public class MailSendHelper {
         }
         // A mail that was refused must not look like one that was sent
         ensureTaken(mailboxes, folders, email, sent);
-        ensureAllRecipientsTaken(mailboxes, folders, email, sent);
-        return sent;
+        List<String> refused = readRefused(mailboxes, sent.emailId());
+        if (!refused.isEmpty() && isStopped(mailboxes, email, sent, refused)) {
+            discardCopy(mailboxes, folders, sent);
+            loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.RECIPIENT_REFUSED,
+                    refused.size(), sent.emailId());
+            throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENT_REFUSED,
+                    Map.of(MailboxConstant.ERROR_RECIPIENTS, refused));
+        }
+        return new SentMail(sent.emailId(), sent.submissionId(), refused);
     }
 
     private Optional<StalwartSentEmail> findEarlier(OpenMailboxes mailboxes, StalwartNewEmail email, String sentId) {
@@ -131,40 +139,40 @@ public class MailSendHelper {
         throw new ValidationException(ExceptionDomainMailError.VAL_MAIL_NOT_SENT);
     }
 
-    private void ensureAllRecipientsTaken(OpenMailboxes mailboxes, MailFolders folders, StalwartNewEmail email,
-                                          StalwartSentEmail sent) {
-        // The server counts a mail as sent when it turned down some of the addresses, and even all of them
-        List<String> refused = stopWhenRefused(mailboxes, email, sent);
-        if (!refused.isEmpty()) {
-            discardCopy(mailboxes, folders, sent);
-            loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.RECIPIENT_REFUSED,
-                    refused.size(), sent.emailId());
-            throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENT_REFUSED,
-                    Map.of(MailboxConstant.ERROR_RECIPIENTS, refused));
-        }
-    }
-
-    private List<String> stopWhenRefused(OpenMailboxes mailboxes, StalwartNewEmail email, StalwartSentEmail sent) {
+    // The server counts a mail as sent when it turned down some of the addresses, and even all of them.
+    private List<String> readRefused(OpenMailboxes mailboxes, String emailId) {
         try {
             Optional<StalwartSubmission> submission = stalwartSubmissionClient.findSubmission(mailboxes.accessToken(),
-                    mailboxes.ownAccountId(), sent.emailId());
-            if (submission.isEmpty() || submission.get().refusedRecipients().isEmpty()) {
-                return List.of();
+                    mailboxes.ownAccountId(), emailId);
+            if (submission.isPresent()) {
+                return submission.get().refusedRecipients();
             }
-            List<String> refused = submission.get().refusedRecipients();
-            // The others are still waiting for it, so it can be stopped for them too
-            if (refused.size() >= email.to().size() || stalwartSubmissionClient.cancelSending(mailboxes.accessToken(),
-                    mailboxes.ownAccountId(), submission.get().id())) {
-                return refused;
-            }
-            loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.SENDING_NOT_CANCELED,
-                    submission.get().id());
             return List.of();
         } catch (ApplicationException exception) {
             // rule-10-no-op -- reason: the mail is on its way; an error here would say that it is not.
-            loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.SENDING_UNREAD,
-                    sent.emailId(), exception.getClass().getSimpleName());
+            loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.SENDING_UNREAD, emailId,
+                    exception.getClass().getSimpleName());
             return List.of();
+        }
+    }
+
+    private boolean isStopped(OpenMailboxes mailboxes, StalwartNewEmail email, StalwartSentEmail sent,
+                              List<String> refused) {
+        if (refused.size() >= email.to().size()) {
+            return true;
+        }
+        if (sent.submissionId() == null) {
+            return false;
+        }
+        try {
+            // The others are still waiting for it, so it can be stopped for them too
+            return stalwartSubmissionClient.cancelSending(mailboxes.accessToken(), mailboxes.ownAccountId(),
+                    sent.submissionId());
+        } catch (ApplicationException exception) {
+            // rule-10-no-op -- reason: the answer names the addresses that did not get it.
+            loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.SENDING_NOT_CANCELED,
+                    sent.submissionId());
+            return false;
         }
     }
 
