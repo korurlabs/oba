@@ -99,7 +99,7 @@ export async function createTicket(mailId: string) {
     hasTicket: true,
     summary: summary && {
       ...summary,
-      links: [...summary.links, { label: "New ticket in Kazan", app: "kazan" }],
+      links: [...summary.links, { label: "New ticket in Operate", app: "kazan" }],
     },
   }));
 }

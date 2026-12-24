@@ -7,7 +7,7 @@ import { cn } from "@oba/ui/lib/utils";
  */
 export type AppMarkProps = Omit<SVGProps<SVGSVGElement>, "viewBox">;
 
-/** An app's mark, shown in the header logo, app menu, Mail wordmark and app settings cards. */
+/** An app's mark, shown in the header logo, app menu and app settings cards. */
 export type AppMark = ComponentType<AppMarkProps>;
 
 /** Attributes of a mark's main shape: a faint fill of the line colour, so it reads as a solid. */
