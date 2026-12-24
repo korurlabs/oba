@@ -1,5 +1,8 @@
 package com.korur.oba.shrine.device.constant;
 
+// 3. Java SDK
+import java.time.Duration;
+
 /**
  * Purpose:
  * Keys and values of the InstallEnterpriseApplication command and of the app manifest it carries, as
@@ -12,7 +15,7 @@ package com.korur.oba.shrine.device.constant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public final class DevicePackageConstant {
 
@@ -75,4 +78,17 @@ public final class DevicePackageConstant {
     public static final String PACKAGE_URL_FORMAT_MESSAGE = "Package URL must be an HTTPS address of at most 2048 characters";
     public static final String PACKAGE_SHA256_FORMAT_MESSAGE = "Package SHA-256 must be 64 lowercase hex characters";
     public static final String PACKAGE_SIZE_MESSAGE = "Package size must be a positive number of bytes";
+
+    // The rollout runs every ten minutes, so a newly enrolled Mac gets the required apps soon after
+    // enrollment; the batch bounds one run and an install left out is found again in the next.
+    public static final String ROLLOUT_CRON = "${scheduling.ulak-required-apps.cron:0 */10 * * * *}";
+    public static final int ROLLOUT_BATCH_SIZE = 200;
+
+    // A Mac whose install failed, or which no longer lists the app, is sent the package again after a day: long
+    // enough for a fresh app list to arrive and to never install a broken package in a loop.
+    public static final Duration INSTALL_RETRY_INTERVAL = Duration.ofHours(24);
+
+    // A Mac acknowledges an install before the download and installation finish, so an app list collected
+    // within this hour after the answer may still leave the app out and does not count against the install.
+    public static final Duration INSTALL_LANDING_GRACE = Duration.ofHours(1);
 }
