@@ -217,6 +217,10 @@
     "failed": {
       "title": "Dit kon niet worden geladen",
       "hint": "Probeer het opnieuw. Neem contact op met support als het blijft mislukken."
+    },
+    "signInRefused": {
+      "title": "Mail accepteert je aanmelding niet",
+      "hint": "Log opnieuw in. Neem contact op met support als dat niet helpt."
     }
   }
 }

@@ -217,6 +217,10 @@
     "failed": {
       "title": "Bu yüklenemedi",
       "hint": "Tekrar deneyin. Sorun devam ederse destek ile iletişime geçin."
+    },
+    "signInRefused": {
+      "title": "Mail girişinizi kabul etmiyor",
+      "hint": "Tekrar giriş yapın. İşe yaramazsa destek ile iletişime geçin."
     }
   }
 }

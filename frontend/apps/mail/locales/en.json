@@ -217,6 +217,10 @@
     "failed": {
       "title": "This could not be loaded",
       "hint": "Try again. If it keeps failing, contact support."
+    },
+    "signInRefused": {
+      "title": "Mail does not accept your sign-in",
+      "hint": "Sign in again. If that does not help, contact support."
     }
   }
 }
