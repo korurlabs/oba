@@ -81,7 +81,7 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
         aria-label={t("title")}
         placeholder={t("placeholder")}
         rows={prepared ? 4 : 2}
-        className="placeholder:text-muted-foreground block min-h-0 resize-none rounded-none border-0 bg-transparent px-4 pt-3 pb-0 text-[15.5px] leading-[1.55] shadow-none focus-visible:ring-0"
+        className="placeholder:text-muted-foreground block min-h-0 resize-none rounded-none border-0 bg-transparent px-4 pt-3 pb-0 text-[15.5px] leading-[1.55] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
       />
       <div className="flex flex-wrap items-center gap-2 pt-0.5 pr-2.5 pb-2.5 pl-4">
         <p className="flex min-w-0 flex-1 items-center gap-2 text-[13.5px]">
