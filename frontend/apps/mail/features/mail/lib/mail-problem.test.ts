@@ -9,6 +9,7 @@ describe("mailProblemOf", () => {
     [refusal(), "offline"],
     [refusal(401, "GEN_AUT_001"), "signInRefused"],
     [refusal(401, "UNAUTHORIZED"), "sessionEnded"],
+    [refusal(409, "USER_CHANGED"), "userChanged"],
     [refusal(403, "APP_SEC_001"), "noAccess"],
     [refusal(403, "STW_SEC_001"), "noAccess"],
     [refusal(404, "STW_NOT_001"), "noMailbox"],

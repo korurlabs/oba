@@ -1,9 +1,19 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from "bun:test";
+import { useState } from "react";
 import type { Handle, Screen } from "@oba/shared/testing/live-render";
 import { changeMails, findMail } from "../__tests__/mail-store";
 import { lateRefusals } from "../__tests__/mail-routes";
-import { allowRequests, failRequests, Refusal, requests } from "../__tests__/fake-api";
-import { press, renderMail, restore, toasts, TwoPages, undo } from "../__tests__/harness";
+import { allowRequests, failRequests, holdAnswers, Refusal, requests } from "../__tests__/fake-api";
+import {
+  button,
+  leavePage,
+  press,
+  renderMail,
+  restore,
+  toasts,
+  TwoPages,
+  undo,
+} from "../__tests__/harness";
 
 const { MailView } = await import("./mail-view");
 const { useMoveMail, useReplyToMail, useSendMail } = await import("../hooks/use-mail-changes");
@@ -64,12 +74,12 @@ describe("sending once", () => {
   test("two presses before the page can react make one mail, one reply and one move", async () => {
     function TwoPresses() {
       const send = useSendMail("new", () => undefined);
-      const reply = useReplyToMail();
+      const reply = useReplyToMail("atlas-network");
       const move = useMoveMail();
       const mail = { from: "own", to: "mert@korur.example", subject: "", text: "Hi" } as const;
       const press = () => {
         send.mutate({ ...mail, draftId: null, attachments: [] });
-        reply.mutate({ mailId: "atlas-network", text: "Hi", attachments: [] });
+        reply.mutate({ text: "Hi", attachments: [] });
         move.mutate({ mailId: "atlas-sla", folder: "archive" });
       };
       return <button onClick={() => [press(), press()]}>Twice</button>;
@@ -93,6 +103,58 @@ describe("sending once", () => {
     expect(first).toMatch(/^[0-9a-f-]{36}$/);
     expect(second).toBe(first);
     expect(others).toEqual([]);
+  });
+
+  test.each([
+    ["Send", SEND],
+    ["Save as draft", "post /mail/drafts"],
+  ])("%s under way holds the form after a look at another page", async (action, line) => {
+    const screen = await renderMail(<TwoPages views={["sent", "inbox"]} />, "?compose=new");
+    await field(screen, "to").change("mert@korur.example");
+    const letGo = holdAnswers(line);
+    await (action === "Send" ? submit(screen) : press(screen, action));
+    await press(screen, "Go to inbox");
+    await press(screen, "Go to sent");
+    expect(field(screen, "to").value).toBe("mert@korur.example");
+    expect(button(screen, "Send").disabled).toBe(true);
+    await submit(screen);
+    letGo();
+    await screen.settle();
+    expect(screen.byAttribute("name", "to")).toEqual([]);
+    expect(requests.filter((request) => request.line === line)).toHaveLength(1);
+  });
+
+  test("a mail that went out while another page was open leaves an empty form", async () => {
+    function AndTheCalendar() {
+      const [isAway, setIsAway] = useState(false);
+      return (
+        <>
+          <button onClick={() => setIsAway(!isAway)}>Calendar</button>
+          {!isAway && <MailView view="sent" />}
+        </>
+      );
+    }
+    const screen = await renderMail(<AndTheCalendar />, "?compose=new");
+    await field(screen, "to").change("mert@korur.example");
+    const letGo = holdAnswers(SEND);
+    await submit(screen);
+    await press(screen, "Calendar");
+    letGo();
+    await screen.settle();
+    await press(screen, "Calendar");
+    expect(field(screen, "to").value).toBe("");
+    expect(sendIds(SEND)).toHaveLength(1);
+  });
+
+  test("another try after a new sign-in has the same id", async () => {
+    const screen = await written();
+    failRequests(SEND, "offline");
+    await submit(screen);
+    await leavePage();
+    allowRequests();
+    await submit(await renderMail(<MailView view="sent" />, "?compose=new"));
+    expect(sendIds(SEND)).toHaveLength(2);
+    expect(new Set(sendIds(SEND)).size).toBe(1);
   });
 
   test("a changed mail is another one", async () => {
@@ -170,6 +232,15 @@ describe("a send that fails", () => {
 });
 
 describe("files", () => {
+  test("cannot be saved by a user without Drive, who is told so", async () => {
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla");
+    failRequests("post /mail/messages/atlas-sla/attachments", new Refusal(403, "APP_SEC_001"));
+    await press(screen, "Save to Drive");
+    expect(toasts.map(({ text }) => text)).toEqual([
+      "You have no access to Drive. Ask your administrator for it.",
+    ]);
+  });
+
   test("of a shared mailbox stay behind, and the form names them", async () => {
     const mail = findMail("atlas-sla");
     if (!mail) throw new Error("The sample has no mail with a file");

@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { failRequests, Refusal, requests } from "../__tests__/fake-api";
 import { withPictures } from "../__tests__/mail-routes";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { changeMails, findMail } from "../__tests__/mail-store";
 import { press, renderMail, restore, toasts } from "../__tests__/harness";
 import type { Mail } from "../schemas";
+
+// The test's document has no parser of its own, and the mail is read by one.
+GlobalRegistrator.register();
+const { DOMParser } = globalThis;
+await GlobalRegistrator.unregister();
+Object.assign(globalThis, { DOMParser });
 
 const { MailView } = await import("./mail-view");
 afterEach(restore);

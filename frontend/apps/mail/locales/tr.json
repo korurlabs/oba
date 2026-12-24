@@ -102,6 +102,7 @@
       "draftSaved": "Taslak kaydedildi",
       "errors": {
         "undoTooLate": "Bunu geri almak için artık çok geç.",
+        "noDrive": "Drive'a erişiminiz yok. Yöneticinizden erişim isteyin.",
         "senderRefused": "Bu adresten posta gönderemezsiniz.",
         "recipientInvalid": "Bu tam bir posta adresi değil.",
         "notSent": "Posta sunucusu bu postayı kabul etmedi. Gönderilmedi.",
@@ -172,6 +173,7 @@
       "limit": "Her biri 12 MB, en çok 20 dosya",
       "remove": "{name} dosyasını kaldır",
       "uploading": "{name} yükleniyor",
+      "attachAgain": "Sayfa yeniden yüklendi. Şu dosyaları tekrar ekleyin: {files}",
       "tooLarge": "{name} eklenmedi. Bir dosya en çok 12 MB olabilir.",
       "tooMany": "Bir postada en çok {count} dosya olabilir.",
       "quotaUsed": "{name} eklenmedi. Posta sunucusunun şimdilik izin verdiği kadar dosya yüklediniz. Daha sonra tekrar deneyin.",
@@ -219,6 +221,10 @@
     "sessionEnded": {
       "title": "Oturumunuz sona erdi",
       "hint": "Postalarınızı ve takviminizi görmek için tekrar giriş yapın."
+    },
+    "userChanged": {
+      "title": "Şu anda başka biri oturum açtı",
+      "hint": "Mail artık o kişinin posta kutusunu açıyor."
     },
     "noAccess": {
       "title": "Mail bu organizasyonda size açık değil",

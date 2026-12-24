@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { mailDocument } from "./mail-document";
 
+GlobalRegistrator.register();
 const NONCE = "2f1c";
 
 describe("mail document", () => {
@@ -25,5 +27,21 @@ describe("mail document", () => {
     expect(page).toContain("background: #ffffff");
     expect(dark).toContain("background: #0f2032");
     expect(dark).toContain("color-scheme: dark");
+  });
+
+  test.each([
+    ["prerender", '<link rel="prerender" href="https://sender.example/seen">'],
+    ["preconnect inside a table", '<table><tr><td><LINK rel=preconnect href="//sender.example">'],
+    ["refresh", '<meta http-equiv="refresh" content="0;url=https://sender.example">'],
+  ])("takes out what can call another server before a click: %s", (_, element) => {
+    const [, body] = mailDocument(`<p>Hi</p>${element}<p>Bye</p>`, false, NONCE).split("<body>");
+    expect(body).not.toMatch(/<(link|meta)|sender\.example/i);
+    expect(body).toContain("<p>Hi</p>");
+    expect(body).toContain("<p>Bye</p>");
+  });
+
+  test("leaves a mail without those as it was", () => {
+    const html = '<p>A <a href="https://korur.example">link</a> &amp; a <b>word</p>';
+    expect(mailDocument(html, false, NONCE)).toContain(`<body>${html}</body>`);
   });
 });

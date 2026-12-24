@@ -91,3 +91,25 @@ export function AttachedFiles({
     </ul>
   );
 }
+
+/** Names the files to attach once more, as only text is kept when the page is loaded again. */
+export function LostFiles({
+  files,
+  attached,
+  className,
+}: {
+  files: readonly MailFile[];
+  attached: readonly MailFile[];
+  className?: string;
+}) {
+  const t = useTranslations("mail.files");
+  const names = files
+    .map(({ name }) => name)
+    .filter((it) => !attached.some((file) => file.name === it));
+  if (names.length === 0) return null;
+  return (
+    <p className={cn("text-[13.5px]", className)}>
+      {t("attachAgain", { files: [...new Set(names)].join(", ") })}
+    </p>
+  );
+}

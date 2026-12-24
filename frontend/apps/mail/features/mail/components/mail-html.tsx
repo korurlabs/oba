@@ -21,7 +21,7 @@ const subscribeToNothing = () => () => undefined;
 export function MailHtml({ mail, html }: { mail: Mail; html: string }) {
   const t = useTranslations("mail.html");
   const { resolvedTheme } = useTheme();
-  // The server does not know the theme, and React does not mend a document it got wrong.
+  // The server knows no theme and has no parser, and React does not mend a document it got wrong.
   const isClient = useSyncExternalStore(
     subscribeToNothing,
     () => true,
@@ -32,8 +32,8 @@ export function MailHtml({ mail, html }: { mail: Mail; html: string }) {
   const hasHidden = mail.hasBlockedImages && !pictures.isSuccess;
   const [nonce] = useState(() => crypto.randomUUID());
   const srcDoc = useMemo(
-    () => mailDocument(shown, resolvedTheme === "dark", nonce),
-    [shown, resolvedTheme, nonce]
+    () => (isClient ? mailDocument(shown, resolvedTheme === "dark", nonce) : undefined),
+    [isClient, shown, resolvedTheme, nonce]
   );
   return (
     <>
@@ -41,7 +41,7 @@ export function MailHtml({ mail, html }: { mail: Mail; html: string }) {
         title={t("title")}
         sandbox="allow-popups allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer"
-        srcDoc={isClient ? srcDoc : undefined}
+        srcDoc={srcDoc}
         // A frame that scrolls has to be reachable without a mouse.
         tabIndex={0}
         className="focus-visible:ring-ring mt-[18px] min-h-80 w-full flex-1 rounded-sm outline-none focus-visible:ring-2"

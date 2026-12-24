@@ -102,6 +102,7 @@
       "draftSaved": "Draft saved",
       "errors": {
         "undoTooLate": "It is too late to undo this.",
+        "noDrive": "You have no access to Drive. Ask your administrator for it.",
         "senderRefused": "You cannot send from this address.",
         "recipientInvalid": "This is not a full mail address.",
         "notSent": "The mail server did not accept this mail. It was not sent.",
@@ -172,6 +173,7 @@
       "limit": "Up to 20 files of 12 MB each",
       "remove": "Remove {name}",
       "uploading": "Uploading {name}",
+      "attachAgain": "The page was loaded again. Attach these files once more: {files}",
       "tooLarge": "{name} was not attached. A file can be at most 12 MB.",
       "tooMany": "A mail can have at most {count} files.",
       "quotaUsed": "{name} was not attached. You have uploaded as much as the mail server allows for now. Try again later.",
@@ -219,6 +221,10 @@
     "sessionEnded": {
       "title": "Your session has ended",
       "hint": "Sign in again to see your mail and calendar."
+    },
+    "userChanged": {
+      "title": "Another person is signed in now",
+      "hint": "Mail now opens the mailbox of that person."
     },
     "noAccess": {
       "title": "Mail is not open to you in this organization",
