@@ -160,6 +160,9 @@ class MailContentReaderUnitTest {
             // Act and Assert: the first is read, the second shows its beginning.
             assertThat(reader.isReadable(mail(List.of(whole), List.of(whole)))).isTrue();
             assertThat(reader.isReadable(mail(halves, List.of()))).isFalse();
+            // A photo is no text, however large it is.
+            assertThat(reader.isReadable(mail(List.of(PLAIN, new StalwartEmailPart("3", "b3", Integer.MAX_VALUE, null,
+                    "image/jpeg")), List.of()))).isTrue();
             assertThat(reader.read(mail(halves, List.of()), Map.of(), false))
                     .isEqualTo(new MailContent("The beginning", null, false, true));
         }
