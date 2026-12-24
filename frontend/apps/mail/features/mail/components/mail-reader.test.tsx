@@ -65,13 +65,13 @@ describe("reading a mail", () => {
     expect(openSubject(screen)).toBe("SLA appendix before go-live");
   });
 
-  test("a change that fails says so and changes nothing", async () => {
+  test("an undo that comes too late says so and changes nothing", async () => {
     const log = spyOn(console, "error").mockImplementation(() => undefined);
     const screen = await renderMail(<MailView view="inbox" />);
     await press(screen, "Archive");
     await undo(screen);
     await undo(screen);
-    expect(toasts[toasts.length - 1]?.text).toBe("That did not work. Try again.");
+    expect(toasts[toasts.length - 1]?.text).toBe("It is too late to undo this.");
     expect(mailRows(screen)).toHaveLength(8);
     log.mockRestore();
   });

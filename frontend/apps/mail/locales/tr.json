@@ -100,7 +100,16 @@
       },
       "deleted": "Posta silindi",
       "mailSent": "Posta gönderildi",
-      "draftSaved": "Taslak kaydedildi"
+      "draftSaved": "Taslak kaydedildi",
+      "errors": {
+        "undoTooLate": "Bunu geri almak için artık çok geç.",
+        "senderRefused": "Bu adresten posta gönderemezsiniz.",
+        "recipientInvalid": "Bu tam bir posta adresi değil.",
+        "notSent": "Posta sunucusu bu postayı kabul etmedi. Gönderilmedi.",
+        "sendUnclear": "Bu postanın gönderildiğini doğrulayamadık. Tekrar denemeden önce Gönderilenler klasörüne bakın.",
+        "recipientOutside": "Bu posta gönderilmedi. Korur dışındaki adreslere henüz posta gönderilemiyor: {addresses}",
+        "recipientRefused": "Bu posta kimseye gönderilmedi. Şu adresler posta alamıyor: {addresses}"
+      }
     },
     "response": {
       "title": "Yanıtınız",

@@ -100,7 +100,16 @@
       },
       "deleted": "Mail deleted",
       "mailSent": "Mail sent",
-      "draftSaved": "Draft saved"
+      "draftSaved": "Draft saved",
+      "errors": {
+        "undoTooLate": "It is too late to undo this.",
+        "senderRefused": "You cannot send from this address.",
+        "recipientInvalid": "This is not a full mail address.",
+        "notSent": "The mail server did not accept this mail. It was not sent.",
+        "sendUnclear": "We could not confirm that this mail was sent. Check Sent before you try again.",
+        "recipientOutside": "This mail was not sent. Mail to addresses outside Korur cannot be sent yet: {addresses}",
+        "recipientRefused": "This mail was not sent to anybody. These addresses cannot receive mail: {addresses}"
+      }
     },
     "response": {
       "title": "Your reply",

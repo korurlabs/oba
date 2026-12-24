@@ -132,9 +132,8 @@ export const writtenMailSchema = composeValuesSchema.extend({
 });
 export type WrittenMail = z.infer<typeof writtenMailSchema>;
 
-/** The answer to a change of mail: the token that undoes it. */
-export const mailChangeSchema = z.object({ undoToken: z.string() });
-export type MailChange = z.infer<typeof mailChangeSchema>;
+/** The answer to a change of mail: the token that undoes it, or null when it can no longer be undone. */
+export type MailChange = { undoToken: string | null };
 
 /** What a mail list is asked for. */
 export type MailListRequest = {
