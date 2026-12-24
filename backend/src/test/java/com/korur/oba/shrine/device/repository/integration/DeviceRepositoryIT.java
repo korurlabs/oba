@@ -504,6 +504,54 @@ class DeviceRepositoryIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
+     * Finding the organization's live Macs by serial number, as Cloudflare's posture check does.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    @Nested
+    @DisplayName("Finding the organization's Macs by serial number")
+    class FindByOrganizationIdAndSerialNumberIn {
+
+        @Test
+        @DisplayName("Only the organization's live Macs with the serial numbers are found")
+        void serialsOfOtherOrganizationOrDeletedMac_areNotFound() {
+            // Arrange
+            // The organization's Mac, its deleted Mac and another organization's Mac, all asked for by serial.
+            Device own = deviceRepository.saveAndFlush(aDevice(organization, aSerialNumber()));
+            Device deleted = deviceRepository.saveAndFlush(aDevice(organization, aSerialNumber()));
+            deviceRepository.delete(deleted);
+            deviceRepository.flush();
+            Device foreign = deviceRepository.saveAndFlush(aDevice(otherOrganization, aSerialNumber()));
+
+            // Act: the organization's Macs among the three serial numbers are found.
+            List<Device> found = deviceRepository.findByOrganizationIdAndSerialNumberIn(organization.getId(),
+                    List.of(own.getSerialNumber(), deleted.getSerialNumber(), foreign.getSerialNumber()));
+
+            // Assert: only the organization's live Mac.
+            assertEquals(List.of(own.getId()), List.of(found.get(0).getId()));
+            assertEquals(1, found.size());
+        }
+
+        @Test
+        @DisplayName("No serial number finds nothing")
+        void noSerialNumber_findsNothing() {
+            // Arrange: the organization has a Mac.
+            deviceRepository.saveAndFlush(aDevice(organization, aSerialNumber()));
+
+            // Act: nothing is asked for.
+            List<Device> found = deviceRepository.findByOrganizationIdAndSerialNumberIn(organization.getId(),
+                    List.of());
+
+            // Assert: nothing is found.
+            assertEquals(0, found.size());
+        }
+    }
+
+    /**
+     * Purpose:
      * Telling whether an organization ever had a device, deleted ones included.
      *
      * @docType STANDARD

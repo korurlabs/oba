@@ -356,16 +356,22 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
     private List<ChatChannelResponse> buildChannelResponses(List<ChatChannel> channels, Set<UUID> readSpaceIds,
                                                             Map<UUID, Integer> spaceReaderCounts,
                                                             int organizationCount) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_RESPONSES_BUILDING,
+                channels.size());
         List<ChatChannelResponse> responses = new ArrayList<>();
         for (ChatChannel channel : channels) {
             UUID spaceId = channel.getSpaceId();
             if (spaceId == null) {
+                // Every reader counts as in a channel without a space, and its member count is the organization's.
                 responses.add(chatChannelMapper.toResponse(channel, true, organizationCount));
             } else {
+                // A space channel counts its space's readers, and the reader is in it when reading the space.
                 responses.add(chatChannelMapper.toResponse(channel, readSpaceIds.contains(spaceId),
                         spaceReaderCounts.get(spaceId)));
             }
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_RESPONSES_BUILT,
+                responses.size());
         return responses;
     }
 

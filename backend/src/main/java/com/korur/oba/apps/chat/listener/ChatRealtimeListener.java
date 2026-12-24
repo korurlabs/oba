@@ -67,8 +67,10 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
+ * Purpose:
  * Turns committed chat changes into realtime signals.
  *
+ * Bigger picture:
  * Messages, pins, reactions and threads go to the topic of their channel,
  * which only the channel's readers may subscribe to; moved read positions go
  * to the channel's read receipt topic, which has the same readers. A new or edited message
@@ -78,8 +80,8 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * space, which every member reads, go to the organization topic. Per-user
  * state goes to the user's own queue: the unread counts of the readers a new
  * or deleted message or a changed mention concerns, thread membership
- * changes, and the changes of space channels and direct conversations, which
- * only their readers may know of.
+ * changes, and the changes of space channels, direct messages and group
+ * chats, which only their readers may know of.
  *
  * Every handler runs after the commit, so a rolled-back write signals nothing,
  * and on the realtime executor, so neither the request thread nor its
@@ -95,6 +97,11 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * failing recipient does not stop the others, and every client re-reads its
  * counts and newest messages on each (re)connect and through REST, which is
  * the recovery path for a lost signal.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Component
 @RequiredArgsConstructor
@@ -325,6 +332,10 @@ public class ChatRealtimeListener {
      * for a channel without a space, the user queue of each reader of its space otherwise. A deleted channel
      * sends nothing: its readers drop it on the channel's own signal.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      * @param event the committed change
      */
     @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
@@ -504,8 +515,8 @@ public class ChatRealtimeListener {
 
     /**
      * The online users who can read a channel: everyone online for a channel
-     * without a space, the online readers of a space channel or of a direct
-     * conversation, nobody for a channel that is gone.
+     * without a space, the online readers of a space channel, the online
+     * members of a direct message or group chat, nobody for a channel that is gone.
      */
     private Set<UUID> onlineReaders(UUID organizationId, UUID channelId) {
         Optional<ChatChannel> channel = chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId);

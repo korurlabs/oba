@@ -59,6 +59,12 @@ public final class ComplianceDeviceFindingServiceLogConstant {
     // Logged when the ticket of one failed rule is put together.
     public static final String INCIDENT_REPORT_BUILT = "Built a device finding ticket: ruleKey={}";
 
+    // Logged when the section listing a ticket's missed CVEs starts to be built, with their count only.
+    public static final String MISSING_CVES_SECTION_BUILDING = "Building the missed CVEs section: missingCves={}";
+
+    // Logged when the section listing a ticket's missed CVEs is built.
+    public static final String MISSING_CVES_SECTION_BUILT = "Built the missed CVEs section: missingCves={}";
+
     // Logged when an open finding ticket starts to be read back as a finding; a ticket key names no Mac.
     public static final String FINDING_READING = "Reading a device finding ticket: ticketKey={}";
 
@@ -71,6 +77,12 @@ public final class ComplianceDeviceFindingServiceLogConstant {
     // Logged when the open findings of a set of Macs are found.
     public static final String OPEN_FINDINGS_FOUND =
             "Open device findings found: organizationId={}, devices={}, findings={}";
+
+    // Logged when the latest rule outcomes of a set of Macs are asked for; counts only, no organization or Mac.
+    public static final String LATEST_OUTCOMES_FINDING = "Finding latest device rule outcomes: devices={}";
+
+    // Logged when the latest rule outcomes are found, with how many of the Macs have a check.
+    public static final String LATEST_OUTCOMES_FOUND = "Latest device rule outcomes found: devices={}, checked={}";
 
     // Logged when a step of reading open findings starts.
     public static final String STEP_STARTING = "Starting a device finding step: step={}";
