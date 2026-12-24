@@ -191,7 +191,7 @@ public interface ChatReadStateRepository extends JpaRepository<ChatReadState, UU
                    ON cm.channel_id = c.id
                   AND cm.user_id = om.user_id
             LEFT JOIN LATERAL (
-                -- The earliest path of the reader into the channel's live space; null when there is none.
+                -- The earliest path of the reader into the live space of the channel; null when there is none.
                 SELECT MIN(p.joined_at) AS joined_at
                 FROM (
                     SELECT om.created_at AS joined_at

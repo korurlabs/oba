@@ -1001,8 +1001,8 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                 JOIN kazan.chat_channels c
                   ON c.space_id = sr.space_id AND c.deleted = false AND c.visibility <> 'DIRECT'
                 UNION ALL
-                -- ... and the direct conversations the reader is a member of, found from the reader's
-                -- own member rows rather than from every channel of the organization.
+                -- ... and the direct conversations the reader is a member of, found from the member rows
+                -- of the reader rather than from every channel of the organization.
                 SELECT r.user_id AS user_id,
                        GREATEST(r.joined_at, cm.created_at) AS joined_at,
                        c.id AS channel_id,
