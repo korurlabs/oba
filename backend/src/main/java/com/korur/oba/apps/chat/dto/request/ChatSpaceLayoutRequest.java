@@ -16,10 +16,8 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.ChatConstant;
 
 /**
- * Request payload used to set a space's shared layout: the ungrouped
- * channels on top, then the groups, each with its channels, all in order. It
- * names every live channel and group of the space exactly once, so a layout
- * built from an old list is refused rather than dropping a channel.
+ * Request payload used to set a space's shared layout: the ungrouped channels on top, then the groups,
+ * each with its channels. It names every live channel and group of the space exactly once.
  *
  * @docType STANDARD
  * @author Merthan Tukus

@@ -188,9 +188,8 @@ public interface ChatSpaceService {
     List<ChatSpaceResponse> orderSpaces(User user, UUID organizationId, ChatSpaceOrderRequest request);
 
     /**
-     * Sets a space's shared layout: the order of its ungrouped channels, of
-     * its groups, and of the channels in each group, which may move a
-     * channel between groups.
+     * Sets a space's shared layout: the order of its ungrouped channels, of its
+     * groups and of the channels in each group, which may move a channel between groups.
      *
      * @docType STANDARD
      * @author Merthan Tukus

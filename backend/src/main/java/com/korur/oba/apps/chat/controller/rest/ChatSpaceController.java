@@ -404,14 +404,12 @@ public class ChatSpaceController {
     @PutMapping(CHAT_SPACES_PATH + "/order")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Order chat spaces",
-            description = "OWNER or ADMIN only; names every live space of the organization once, first on top; "
-                    + "at most 50 spaces")
+            description = "OWNER or ADMIN only; names every live space once, first on top; at most 50 spaces")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "409", description = "Order stale: not exactly the live spaces, or a space "
-                    + "named twice (KAZ_STA_048)"),
+            @ApiResponse(responseCode = "409", description = "Order stale: not each live space exactly once (KAZ_STA_048)"),
             @ApiResponse(responseCode = "422", description = "Missing spaceIds, a null ID or more than 50 (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -429,9 +427,8 @@ public class ChatSpaceController {
     }
 
     /**
-     * Sets a space's shared layout: ungrouped channels, groups and the
-     * channels in each group. A channel listed under another group moves
-     * into it.
+     * Sets a space's shared layout: ungrouped channels, groups and the channels
+     * in each group. A channel listed under another group moves into it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -453,8 +450,7 @@ public class ChatSpaceController {
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
-            @ApiResponse(responseCode = "409", description = "Layout stale: not exactly the live channels and groups, "
-                    + "or one named twice (KAZ_STA_048)"),
+            @ApiResponse(responseCode = "409", description = "Layout stale: not each live channel and group exactly once (KAZ_STA_048)"),
             @ApiResponse(responseCode = "422", description = "Missing channelIds or groups, a null ID or group, more "
                     + "than 50 groups or more than 200 channels in one list (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

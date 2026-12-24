@@ -70,11 +70,8 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * found by comparing the space's readers before and after it, so a user who
  * still reads the space by name or through another group does not lose it.
  *
- * The space order and a space's layout are shared by everyone, so a write
- * must name every live item it arranges; one built from an old list is
- * refused before anything moves. Writes that arrange the same items wait
- * for each other on a row lock, so the second one checks what the first
- * left.
+ * The space order and a space's layout are shared by everyone, so a write must name every live item it
+ * arranges; one built from an old list is refused. Such writes wait on a row lock, so each checks the last.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -328,8 +325,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
 
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
-        // Layout saves and group creates in one space wait for each other here, so each one sees what the one
-        // before left.
+        // Layout saves and group creates in one space wait for each other here, so each sees what the last left.
         chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // The space's live groups and channels as they stand now.
         List<ChatSpaceGroup> groups = chatSpaceGroupRepository.findBySpaceIdOrderByPositionAscIdAsc(spaceId);
@@ -355,8 +351,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     }
 
     /**
-     * The spaces, groups or channels as they stand now, in their stored
-     * order, for the check that a new arrangement names each of them once.
+     * The live spaces, groups or channels, for the check that an arrangement names each once.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -398,8 +393,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     }
 
     /**
-     * Every channel a layout names: the ungrouped ones first, then those of
-     * each group in the layout's order.
+     * Every channel a layout names: the ungrouped ones first, then those of each group.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -440,8 +434,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     }
 
     /**
-     * The groups of a space, each with its index in the layout as its
-     * position.
+     * The groups of a space, each with its index in the layout as its position.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -461,8 +454,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     }
 
     /**
-     * The channels of a space, each put in the group the layout lists it
-     * under, or in none, at its index in that list.
+     * The channels of a space, each in the group the layout lists it under, or none, at its index there.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -498,8 +490,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     }
 
     /**
-     * Tells the readers of every space that the order changed: one change
-     * per space, since each space has its own readers.
+     * Tells the readers of every space that the order changed, one change per space.
      *
      * @docType STANDARD
      * @author Merthan Tukus

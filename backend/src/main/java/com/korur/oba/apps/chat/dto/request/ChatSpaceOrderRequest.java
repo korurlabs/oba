@@ -15,9 +15,8 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.ChatConstant;
 
 /**
- * Request payload used to set the organization's shared space order. It
- * names every live space exactly once, so an order built from an old list is
- * refused rather than dropping a space.
+ * Request payload used to set the organization's shared space order. It names
+ * every live space exactly once, so an order built from an old list is refused.
  *
  * @docType STANDARD
  * @author Merthan Tukus

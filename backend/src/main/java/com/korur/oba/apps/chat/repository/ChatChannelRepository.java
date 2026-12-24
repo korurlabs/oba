@@ -61,10 +61,8 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
                                                             @Param("organizationId") UUID organizationId);
 
     /**
-     * Finds the live channels of an organization in the order the channel
-     * list shows them: channels without a space first, then by space order,
-     * inside a space the ungrouped channels before the groups in their order,
-     * and inside each the channel position. The channel list passes
+     * Finds the live channels of an organization in the channel list's order: those without a space first,
+     * then by space, ungrouped before the groups in their order, then by position. The channel list passes
      * {@link ChatChannelVisibility#DIRECT}, so direct messages and group
      * chats, of which an organization has many, are never loaded for it.
      *

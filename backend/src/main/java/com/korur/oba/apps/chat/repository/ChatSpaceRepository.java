@@ -94,9 +94,8 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
                                                           @Param("organizationId") UUID organizationId);
 
     /**
-     * Lists and locks the live spaces of an organization in its shared
-     * order until the transaction ends, so two saves of the space order run
-     * one after the other and the second checks the order the first left.
+     * Lists and locks the live spaces of an organization in its order until
+     * the transaction ends, so the second of two order saves checks what the first left.
      *
      * @docType STANDARD
      * @author Merthan Tukus

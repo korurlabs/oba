@@ -324,8 +324,7 @@ public final class ChatConstant {
     public static final int MAX_GROUPS_PER_SPACE = 50;
 
     /**
-     * Most channels one list of a space layout may name: the ungrouped
-     * channels, or the channels of one group.
+     * Most channels one list of a space layout may name: the ungrouped ones, or those of one group.
      *
      * @docType STANDARD
      * @author Merthan Tukus

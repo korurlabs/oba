@@ -8,7 +8,9 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.text.BreakIterator;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -949,9 +951,8 @@ public class ChatValidator {
     }
 
     /**
-     * Ensures an order names exactly the live items it arranges, each once.
-     * An order built from an old list would drop an item another admin added,
-     * or bring back one that was removed, so it is refused and reloaded.
+     * Ensures an order names exactly the live items it arranges, each once. One built from an old list
+     * would drop an item another admin added, or bring back a removed one, so it is refused and reloaded.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -963,15 +964,13 @@ public class ChatValidator {
      * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the two differ or an item repeats
      */
     public void ensureLayoutCurrent(UUID scopeId, Collection<UUID> liveItems, List<UUID> orderedItems) {
-        Set<UUID> namedItems = new HashSet<>(orderedItems);
-        // An order that names an item twice would give it two places.
-        if (namedItems.size() != orderedItems.size()) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LAYOUT_STALE,
-                    scopeId, liveItems.size(), orderedItems.size());
-            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE);
-        }
-        // An order that misses a live item, or names one that is gone, was built from an old list.
-        if (!namedItems.equals(new HashSet<>(liveItems))) {
+        // Sorted, the two lists are equal only when the order names every live item exactly once.
+        List<UUID> sortedLiveItems = new ArrayList<>(liveItems);
+        Collections.sort(sortedLiveItems);
+        List<UUID> sortedOrderedItems = new ArrayList<>(orderedItems);
+        Collections.sort(sortedOrderedItems);
+        // An order that misses a live item, names one that is gone or names one twice was built from an old list.
+        if (!sortedLiveItems.equals(sortedOrderedItems)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LAYOUT_STALE,
                     scopeId, liveItems.size(), orderedItems.size());
             throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE);
