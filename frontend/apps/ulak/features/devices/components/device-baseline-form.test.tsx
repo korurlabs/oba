@@ -211,15 +211,31 @@ describe("DeviceBaselineForm", () => {
 });
 
 describe("DeviceBaselineForm while it stays open", () => {
+  test("an untouched form follows a newer baseline: shows its settings and saves with its version", async () => {
+    baselineResult = loaded({ ...DEFAULTS, version: 1 });
+    const screen = await renderLive(<DeviceBaselineForm organizationId="org-1" isOwner />);
+    expect(screen.byAttribute("name", "minimumMacosVersion")[0]?.value).toBe("14.0");
+
+    // The cached baseline was older; the refetch brings version 2 with other settings.
+    baselineResult = loaded({ ...DEFAULTS, minimumMacosVersion: "15.1", version: 2 });
+    await screen.rerender(<DeviceBaselineForm organizationId="org-1" isOwner />);
+
+    expect(screen.byAttribute("name", "minimumMacosVersion")[0]?.value).toBe("15.1");
+    await screen.act(() => submitHandler?.({ ...SETTINGS, minimumMacosVersion: "15.1" }));
+    expect(mutated).toEqual([{ ...SETTINGS, minimumMacosVersion: "15.1", version: 2 }]);
+  });
+
   test("a refetch while the form is open does not move the version a save sends", async () => {
     baselineResult = loaded({ ...DEFAULTS, version: 1 });
     const element = <DeviceBaselineForm organizationId="org-1" isOwner />;
     const screen = await renderLive(element);
+    await screen.byAttribute("name", "minimumMacosVersion")[0]?.change("15.0");
 
     // Another owner saved meanwhile; the background refetch brings version 2.
     baselineResult = loaded({ ...DEFAULTS, minimumPasswordLength: 16, version: 2 });
     await screen.rerender(<DeviceBaselineForm organizationId="org-1" isOwner />);
 
+    expect(screen.byAttribute("name", "minimumMacosVersion")[0]?.value).toBe("15.0");
     await screen.act(() => submitHandler?.({ ...SETTINGS, screenLockSeconds: 600 }));
     expect(mutated).toEqual([{ ...SETTINGS, screenLockSeconds: 600, version: 1 }]);
   });

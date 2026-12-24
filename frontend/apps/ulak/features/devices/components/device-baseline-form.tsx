@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
@@ -76,11 +76,14 @@ export function DeviceBaselineForm({
 }
 
 /**
- * The settings and the version are both taken from the baseline the card
- * mounted with: a background refetch while an owner edits must neither replace
- * the edits nor move the version forward, or the save would overwrite another
- * owner's change unseen. After a save, or a save refused as stale, `onReload`
- * remounts the card on the refetched baseline.
+ * The settings and the version always come from the same baseline. While the
+ * form holds unsaved edits, both stay on the baseline the edits started from:
+ * a background refetch must neither replace the edits nor move the version
+ * forward, or the save would overwrite another owner's change unseen. While
+ * the form is untouched, a baseline with another version loads its settings
+ * and its version together, so nobody reads outdated settings as current or
+ * starts editing on a version the API will refuse as stale. After a save, or a
+ * save refused as stale, `onReload` remounts the card on the refetched baseline.
  */
 function BaselineSettingsCard({
   organizationId,
@@ -96,13 +99,19 @@ function BaselineSettingsCard({
   const t = useTranslations("devices");
   const schema = useMemo(() => deviceBaselineFormSchema(t), [t]);
   const updateBaseline = useUpdateDeviceBaseline(organizationId);
-  const [editVersion] = useState<number>(baseline.version);
+  const [editVersion, setEditVersion] = useState<number>(baseline.version);
   const form = useForm<DeviceBaselineFormValues>({
     resolver: zodResolver(schema),
     defaultValues: toFormValues(baseline),
     mode: "onChange",
   });
   const { isDirty, isValid } = form.formState;
+
+  useEffect(() => {
+    if (isDirty || baseline.version === editVersion) return;
+    form.reset(toFormValues(baseline));
+    setEditVersion(baseline.version);
+  }, [baseline, editVersion, form, isDirty]);
   const disabled = !isOwner || updateBaseline.isPending;
 
   return (
