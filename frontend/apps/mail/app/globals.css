@@ -1,0 +1,101 @@
+@import "tailwindcss";
+/* Tokens, shell and controls come from the shared sky design; Mail's own look follows below. */
+@import "@oba/ui/sky/styles.css";
+
+/*
+ * Tailwind scans only this app and the sky module. The account menu, the app
+ * switcher, the toaster and the form fields come from the shared packages, so
+ * their folders are named here or their classes would be missing.
+ */
+@source "../../../packages/shared/src/components/**/*.{ts,tsx}";
+@source "../../../packages/shared/src/features/**/*.{ts,tsx}";
+@source "../../../packages/ui/src/components/**/*.{ts,tsx}";
+
+/*
+ * Dark mode follows the `.dark` class the theme provider sets on <html> from
+ * the user's theme preference, not the system setting alone, so the `dark:`
+ * classes of this app and the shared components are tied to that class.
+ */
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Running text is Inter, because Alexandria is wide and tires the eye in a
+ * long mail; the headings keep Alexandria, so Mail still reads as Korur.
+ */
+@theme inline {
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-heading: var(--font-alexandria), system-ui, sans-serif;
+  --color-link: var(--link);
+  --color-summary: var(--summary);
+  --color-selected: var(--selected);
+}
+
+/*
+ * White panels on a tinted page, with rounder corners than the other apps.
+ * The text on the blue button is dark: white on that blue is below the
+ * contrast that small text needs.
+ */
+:root {
+  --radius: 0.875rem;
+  --background: #e6eff8;
+  --foreground: #112a41;
+  --card: #ffffff;
+  --card-foreground: #112a41;
+  --popover: #ffffff;
+  --popover-foreground: #112a41;
+  --primary: #4aa3ff;
+  --primary-foreground: #08121d;
+  --secondary: #edf4fb;
+  --secondary-foreground: #112a41;
+  --muted: #edf4fb;
+  --muted-foreground: #4b647b;
+  --accent: #edf4fb;
+  --accent-foreground: #112a41;
+  --border: #b4c8dc;
+  --ring: #4aa3ff;
+  --destructive: #b3261e;
+  --link: #125aa6;
+  --summary: #e8f3fe;
+  --selected: #dcebfa;
+}
+
+:root.dark {
+  --background: #07111d;
+  --foreground: #eaf3fc;
+  --card: #0f2032;
+  --card-foreground: #eaf3fc;
+  --popover: #1d3650;
+  --popover-foreground: #eaf3fc;
+  --primary: #4aa3ff;
+  --primary-foreground: #08121d;
+  --secondary: #183049;
+  --secondary-foreground: #eaf3fc;
+  --muted: #183049;
+  --muted-foreground: #98b1c8;
+  --accent: #183049;
+  --accent-foreground: #eaf3fc;
+  --border: #35547a;
+  --ring: #4aa3ff;
+  --destructive: #ff9c93;
+  --link: #8ec8ff;
+  --summary: #142d47;
+  --selected: #1d3b59;
+}
+
+@layer base {
+  body,
+  .dark body {
+    background: var(--background);
+    font-family: var(--font-inter), system-ui, sans-serif;
+  }
+
+  h1,
+  h2 {
+    font-family: var(--font-alexandria), system-ui, sans-serif;
+    font-weight: 600;
+  }
+
+  h3 {
+    font-weight: 600;
+  }
+}

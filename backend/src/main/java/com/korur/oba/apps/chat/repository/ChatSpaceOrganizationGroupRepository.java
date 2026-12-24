@@ -16,11 +16,18 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
 
 /**
- * Repository interface for {@link ChatSpaceOrganizationGroup} entity database operations.
+ * Purpose:
+ * Database access for {@link ChatSpaceOrganizationGroup}.
  *
- * A link counts only while its group is live and belongs to the space's
- * organization, so a deleted group stops reaching a space without its links
- * being removed.
+ * Bigger picture:
+ * An assignment row is a link without soft delete, so unassigning deletes it.
+ * A link counts only while its group is live and of the space's organization,
+ * so a deleted group stops reaching a space without its links being removed.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Repository
 public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<ChatSpaceOrganizationGroup, UUID> {

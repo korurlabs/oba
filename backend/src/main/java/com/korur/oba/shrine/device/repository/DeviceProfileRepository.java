@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -54,6 +55,24 @@ public interface DeviceProfileRepository
      * @return the profile; empty when the organization has none with the identifier
      */
     Optional<DeviceProfile> findByOrganizationIdAndIdentifier(UUID organizationId, String identifier);
+
+    /**
+     * Purpose:
+     * Counts the organization's profiles among the given PayloadIdentifiers.
+     *
+     * Bigger picture:
+     * Tells whether every baseline profile is stored; an identifier is unique per organization, so the count
+     * equals the number of identifiers exactly when all of them are stored.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization of the request
+     * @param identifiers    the PayloadIdentifiers to count
+     * @return how many of the identifiers the organization has a profile for
+     */
+    long countByOrganizationIdAndIdentifierIn(UUID organizationId, Collection<String> identifiers);
 
     /**
      * Purpose:

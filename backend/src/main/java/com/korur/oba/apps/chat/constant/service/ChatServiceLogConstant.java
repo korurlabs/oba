@@ -57,6 +57,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_READER_APP_FOUND = "Chat reader app found: channelId={}, app={}";
     public static final String CHAT_READER_APP_SELECTING = "Chat reader app selecting: purpose={}";
     public static final String CHAT_READER_APP_SELECTED = "Chat reader app selected: purpose={}, app={}";
+    public static final String CHAT_MEMBER_READER_APP_SELECTING = "Chat member list reader app selecting: channelId={}";
+    public static final String CHAT_MEMBER_READER_APP_SELECTED = "Chat member list reader app selected: channelId={}, app={}";
     public static final String CHAT_CHANNEL_PURPOSE_FINDING = "Chat channel purpose finding: channelId={}";
     public static final String CHAT_CHANNEL_PURPOSE_FOUND = "Chat channel purpose found: channelId={}, purpose={}";
     public static final String CHAT_READER_APP_CHANNEL_MISSING = "Chat channel {} not found: its readers count as Chat readers";

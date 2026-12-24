@@ -101,8 +101,8 @@ export const CHAT_KEYS = {
   /** Every member list. */
   membersAll: (orgId: string) => [...CHAT_KEYS.all(orgId), "members"] as const,
   /**
-   * The organization's active members (`channelId` null), a private
-   * channel's members, or with `authorsOnly` a channel's message authors;
+   * The organization's active members (`channelId` null), the members who
+   * can be mentioned in a channel, or with `authorsOnly` a channel's message authors;
    * `includeAgents` keeps the `@` list, which adds agents, apart from the rest.
    */
   members: (

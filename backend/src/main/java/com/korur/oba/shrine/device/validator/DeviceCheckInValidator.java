@@ -12,7 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.GoneException;
@@ -44,7 +44,7 @@ import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -90,13 +90,13 @@ public class DeviceCheckInValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      * @param connection   the path connection, empty when it is gone
      * @param message      the message
      * @param enrollmentId the enrollment that signed the message
      * @throws UnauthorizedException when the topics differ
      */
-    public void ensureTopicOfConnection(Optional<AppleMdmConnection> connection, DeviceCheckInMessage message,
+    public void ensureTopicOfConnection(Optional<AppleDeviceConnection> connection, DeviceCheckInMessage message,
             UUID enrollmentId) {
         if (connection.isEmpty() || connection.get().apnsTopic() == null
                 || !connection.get().apnsTopic().equals(message.topic())) {

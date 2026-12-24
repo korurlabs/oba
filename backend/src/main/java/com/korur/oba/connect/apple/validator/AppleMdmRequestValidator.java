@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.validator.AppleMdmRequestValidatorLogConstant;
-import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
@@ -37,7 +37,7 @@ import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -61,18 +61,18 @@ public class AppleMdmRequestValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      * @param requestPath the request URI, without query
      * @return the connection, empty when the device paths are off or the id is malformed or unknown
      */
-    public Optional<AppleMdmConnection> resolveConnection(String requestPath) {
+    public Optional<AppleDeviceConnection> resolveConnection(String requestPath) {
         // Record what was asked.
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AppleMdmRequestValidatorLogConstant.CONNECTION_RESOLVING,
                 requestPath);
         // Without the public origin the device paths refuse every request; else read the id in the path.
         UUID connectionId = selectConnectionId(applePlatformSettings.isAcmeConfigured(), requestPath);
         // Look the connection up only for a well-formed id.
-        Optional<AppleMdmConnection> connection = findConnection(connectionId);
+        Optional<AppleDeviceConnection> connection = findConnection(connectionId);
         // Record whether it resolved.
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AppleMdmRequestValidatorLogConstant.CONNECTION_RESOLVED,
                 requestPath, connection.isPresent());
@@ -95,11 +95,11 @@ public class AppleMdmRequestValidator {
         }
     }
 
-    private Optional<AppleMdmConnection> findConnection(UUID connectionId) {
+    private Optional<AppleDeviceConnection> findConnection(UUID connectionId) {
         if (connectionId == null) {
             return Optional.empty();
         }
-        return appleConnectionQueryService.findMdmConnection(connectionId);
+        return appleConnectionQueryService.findDeviceConnection(connectionId);
     }
 
     /**

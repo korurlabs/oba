@@ -4,6 +4,11 @@ package com.korur.oba.connect.apple.constant.service;
  * Log message constants for the reads of Apple connections. They name ids and counts, never a key, a
  * certificate or a token.
  * Kept final with a private constructor to prevent instantiation or extension.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-22
  */
 public final class AppleConnectionQueryServiceLogConstant {
 
@@ -44,9 +49,6 @@ public final class AppleConnectionQueryServiceLogConstant {
     public static final String ABM_PROFILE_BUILDING =
             "Building the Apple Business enrollment profile: connectionId={}, devices={}";
     public static final String ABM_PROFILE_BUILT = "Built the Apple Business enrollment profile: connectionId={}";
-    public static final String MDM_CONNECTION_FINDING = "Finding the Apple connection of a device path: connectionId={}";
-    public static final String MDM_CONNECTION_FOUND =
-            "Found the Apple connection of a device path: connectionId={}, found={}";
     public static final String PROFILE_SIGNING = "Signing a configuration profile for the organization's connection";
     public static final String PROFILE_SIGNED = "Signed a configuration profile with Apple connection: connectionId={}";
 }
