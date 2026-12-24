@@ -856,7 +856,7 @@ function Toolbar({
   const t = useTranslations("markdownEditor");
 
   return (
-    <div className="border-input bg-muted/50 flex flex-wrap items-center gap-0.5 rounded-t-md border-b px-2 py-1">
+    <div className="bg-muted/50 flex flex-wrap items-center gap-0.5 rounded-t-md border-b px-2 py-1">
       {/* Text formatting */}
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleBold().run()}

@@ -55,7 +55,11 @@ public enum ComplianceDeviceRuleKey {
 
     // macOS is at least every security release of its major version that fixes a published CVE, so the Mac carries
     // no vulnerability Apple already fixed. Reads the device's macOS version and the CVEs each release fixes.
-    MACOS_VULNERABILITIES(ComplianceControlCategory.DEVICES);
+    MACOS_VULNERABILITIES(ComplianceControlCategory.DEVICES),
+
+    // No app the CVE feed covers runs a version that a published CVE affects, so the Mac carries no known
+    // vulnerability of its browsers and tools. Reads the Mac's InstalledApplicationList answer and NVD's CVEs.
+    APP_VULNERABILITIES(ComplianceControlCategory.DEVICES);
 
     private final ComplianceControlCategory controlCategory;
 

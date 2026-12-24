@@ -5,9 +5,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
+import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -27,7 +29,8 @@ import com.korur.oba.support.AbstractTenantIT;
  * Bigger picture:
  * The request records still carry the visibility for clients that send it. The refusal of PRIVATE
  * comes from reading the body into the enum, before the service runs, so only a request through the
- * real message converters and exception handler shows it.
+ * real message converters and exception handler shows it. A new general channel's place in its space
+ * is checked here too, since the response carries it.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -89,6 +92,22 @@ class ChatChannelControllerIT extends AbstractTenantIT {
             mockMvc.perform(in(tenant, post(CHANNELS_PATH), owner, aChannelBody("\"visibility\":\"DIRECT\",")))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value(DIRECT_NOT_ALLOWED));
+        }
+
+        @Test
+        @DisplayName("A new general channel is placed after the last ungrouped channel of its space")
+        void secondChannel_isPlacedAfterTheFirst() throws Exception {
+            // Arrange: the owner creates a first channel in the organization's space.
+            MvcResult first = mockMvc.perform(in(tenant, post(CHANNELS_PATH), owner, aChannelBody("")))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            int firstPosition = Integer.parseInt(read(first, "$.data.position"));
+
+            // Act and Assert: a second channel lands one place after it, behind every existing channel.
+            mockMvc.perform(in(tenant, post(CHANNELS_PATH), owner, aChannelBody("")))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.position").value(firstPosition + 1));
+            assertThat(firstPosition).isPositive();
         }
     }
 

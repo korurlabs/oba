@@ -36,6 +36,7 @@ public interface UserMapper {
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "keycloakId", ignore = true)
+    @Mapping(target = "email", ignore = true)
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "defaultOrganization", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
