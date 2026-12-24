@@ -36,7 +36,7 @@
   },
   "noAppAccess": {
     "title": "Chat is not open to you in this organization",
-    "description": "An owner or admin of the organization grants Chat in Ulak.",
+    "description": "An owner or admin of the organization grants access to Chat in the Admin app.",
     "openAccount": "Open account"
   },
   "chat": {

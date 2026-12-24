@@ -36,7 +36,7 @@
   },
   "noAppAccess": {
     "title": "Chat bu kuruluşta size açık değil",
-    "description": "Chat erişimini kuruluşun sahibi veya yöneticisi Ulak'tan verir.",
+    "description": "Chat erişimini kuruluşun sahibi veya yöneticisi Admin uygulamasından verir.",
     "openAccount": "Hesabı aç"
   },
   "chat": {
