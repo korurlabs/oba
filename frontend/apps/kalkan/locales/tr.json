@@ -43,7 +43,7 @@
   },
   "organizationGate": {
     "title": "Henüz organizasyon yok",
-    "description": "Kalkan bir organizasyonun dokümanlarını tutar. Önce hesabınızda bir organizasyon oluşturun veya birine katılın.",
+    "description": "Pages uygulaması bir organizasyonun dokümanlarını tutar. Önce hesabınızda bir organizasyon oluşturun veya birine katılın.",
     "action": "Hesabınızı açın"
   },
   "sections": {
