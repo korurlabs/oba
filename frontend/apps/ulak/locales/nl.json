@@ -918,7 +918,8 @@
       "osVersion": "macOS",
       "status": "Status",
       "lastCheckIn": "Laatste check-in",
-      "update": "Update"
+      "update": "Update",
+      "compliance": "Compliance"
     },
     "statuses": {
       "PENDING": "In afwachting",
@@ -1023,6 +1024,35 @@
         "due": "Uiterlijk {date}",
         "available": "{version} beschikbaar",
         "upToDate": "Up-to-date"
+      }
+    },
+    "compliance": {
+      "compliant": "Voldoet",
+      "openFindings": "{count, plural, one {# open bevinding} other {# open bevindingen}}",
+      "unenrolled": "Niet beheerd",
+      "enrollmentPending": "Aanmelding bezig",
+      "loading": "Wordt gecontroleerd",
+      "loadError": "Kon niet laden",
+      "unknown": "Onbekend"
+    },
+    "findings": {
+      "title": "Open bevindingen",
+      "loading": "Bevindingen laden",
+      "empty": "Geen open bevindingen. De Mac voldoet aan elke apparaatregel die Kazan als laatste controleerde.",
+      "openInKazan": "{ticket} openen in Kazan: {title}",
+      "rule": "Regel: {rule}",
+      "priority": "Prioriteit {priority}",
+      "openedAt": "Geopend op {date}",
+      "rules": {
+        "FILEVAULT": "FileVault aan",
+        "FILEVAULT_KEY_ESCROW": "Herstelsleutel in Ulak",
+        "FIREWALL": "Firewall aan",
+        "OS_UPDATE": "Vereiste update geïnstalleerd",
+        "OS_MINIMUM": "Minimale macOS-versie",
+        "SIP": "System Integrity Protection aan",
+        "GATEKEEPER": "Gatekeeper aan",
+        "CHECK_IN": "Recente check-in",
+        "BASELINE_PROFILES": "Basisprofielen geïnstalleerd"
       }
     },
     "profiles": {

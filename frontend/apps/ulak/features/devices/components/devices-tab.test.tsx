@@ -17,10 +17,12 @@ type ListResult = {
 let list: ListResult;
 let members: { data?: { data: unknown[] }; isError: boolean };
 let lastQuery: DeviceQueryRequest | undefined;
+let complianceCalls: (readonly string[])[] = [];
 
 const actualIntl = { ...(await import("next-intl")) };
 const actualDevices = { ...(await import("../hooks/use-devices")) };
 const actualColumns = { ...(await import("../hooks/use-device-columns")) };
+const actualFindings = { ...(await import("../hooks/use-device-findings")) };
 const actualMembers = {
   ...(await import("@/features/organizations/hooks/use-organization-members")),
 };
@@ -40,6 +42,15 @@ mock.module("../hooks/use-devices", () => ({
   useDevices: (_organizationId: string, query: DeviceQueryRequest) => {
     lastQuery = query;
     return list;
+  },
+}));
+// The compliance hook records the ids it is asked for, so the test reads that
+// the page asks once for all its Macs.
+mock.module("../hooks/use-device-findings", () => ({
+  ...actualFindings,
+  useDeviceCompliance: (_organizationId: string, deviceIds: readonly string[]) => {
+    complianceCalls.push(deviceIds);
+    return { data: undefined, isLoading: false, isError: false };
   },
 }));
 mock.module("../hooks/use-device-columns", () => ({
@@ -94,6 +105,7 @@ afterAll(() => {
   mock.module("next-intl", () => actualIntl);
   mock.module("../hooks/use-devices", () => actualDevices);
   mock.module("../hooks/use-device-columns", () => actualColumns);
+  mock.module("../hooks/use-device-findings", () => actualFindings);
   mock.module("@/features/organizations/hooks/use-organization-members", () => actualMembers);
   mock.module("@/components/data-table", () => actualTable);
   mock.module("@oba/ui/sky/filter-popover", () => actualFilterPopover);
@@ -137,6 +149,7 @@ function render(searchParams = ""): string {
 beforeEach(() => {
   list = { data: { data: [device] }, isLoading: false, isError: false, refetch: () => undefined };
   lastQuery = undefined;
+  complianceCalls = [];
   members = { data: { data: [] }, isError: false };
 });
 
@@ -146,6 +159,18 @@ describe("DevicesTab", () => {
 
     expect(html).toContain("rows:C02XG2JHJG5J");
     expect(html).toContain("searchLabel");
+  });
+
+  test("asks for the compliance of every Mac on the page in one request", () => {
+    list = {
+      data: { data: [device, { ...device, id: "dev-2", serialNumber: "C02B" }] },
+      isLoading: false,
+      isError: false,
+      refetch: () => undefined,
+    };
+    render();
+
+    expect(complianceCalls).toEqual([["dev-1", "dev-2"]]);
   });
 
   test("asks the server for the page, sort and filters of the URL", () => {
