@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { ChevronRight, Hash, Volume2 } from "lucide-react";
+import { ChevronRight, Hash, Pencil, Volume2 } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { Badge } from "@oba/ui/sky/badge";
 import { HoverPrefetchLink } from "@/components/layout/hover-prefetch-link";
@@ -17,6 +17,7 @@ import {
   ChatChannelType,
   type ChatChannelResponse,
   type ChatConversationUnreadResponse,
+  type ChatSpaceGroup,
   type ChatSpaceResponse,
 } from "../schemas";
 
@@ -25,16 +26,18 @@ import {
  * on top, then each space group, which the reader opens and closes (the
  * choice follows them to every device). A closed group still shows its open
  * channel. A voice channel lists who is in its call under it and joins the
- * call on a click.
+ * call on a click. OWNER and ADMIN rename or delete a group from its heading.
  */
 export function ChatSpaceGroups({
   space,
   channels,
   onNavigate,
+  onEditGroup,
 }: {
   space: ChatSpaceResponse;
   channels: readonly ChatChannelResponse[];
   onNavigate: () => void;
+  onEditGroup?: (group: ChatSpaceGroup) => void;
 }) {
   const t = useTranslations("chat.spaces");
   const { collapsed, toggle } = useChatCollapsedSpaceGroups();
@@ -67,15 +70,27 @@ export function ChatSpaceGroups({
         const shown = open ? list : list.filter((channel) => channel.id === activeId);
         return (
           <section key={group.id}>
-            <button
-              type="button"
-              aria-expanded={open}
-              onClick={() => void toggle(group.id)}
-              className="text-muted-foreground hover:text-foreground flex w-full items-center gap-1 px-1 py-0.5 text-[11px] font-semibold tracking-wide uppercase"
-            >
-              <ChevronRight className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
-              <span className="truncate">{group.name}</span>
-            </button>
+            <div className="group/heading flex items-center">
+              <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => void toggle(group.id)}
+                className="text-muted-foreground hover:text-foreground flex min-w-0 flex-1 items-center gap-1 px-1 py-0.5 text-[11px] font-semibold tracking-wide uppercase"
+              >
+                <ChevronRight className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
+                <span className="truncate">{group.name}</span>
+              </button>
+              {onEditGroup && (
+                <button
+                  type="button"
+                  aria-label={t("changeGroup", { name: group.name })}
+                  onClick={() => onEditGroup(group)}
+                  className="text-muted-foreground hover:text-foreground flex size-5 shrink-0 items-center justify-center opacity-0 group-hover/heading:opacity-100 focus-visible:opacity-100"
+                >
+                  <Pencil className="size-3" />
+                </button>
+              )}
+            </div>
             {shown.length > 0 && <ul className="mt-0.5 flex flex-col gap-px">{rows(shown)}</ul>}
           </section>
         );

@@ -13,18 +13,19 @@ import {
 import { chatChannelPath } from "../lib/chat-route";
 import type { ChatSpaceResponse } from "../schemas";
 import { ChatChannelDialog, useCanManageChatChannels } from "./chat-channel-dialog";
+import { ChatSpaceDialog } from "./chat-space-dialog";
 import { ChatSpaceGroupDialog } from "./chat-space-group-dialog";
 
 /**
  * The top of the channel column: the space's name and how many people read
- * it. OWNER and ADMIN open the space menu from it (a new channel, a new
- * group) and a new channel beside it; everyone else sees the name only.
+ * it. OWNER and ADMIN open the space menu from it (settings, a new channel,
+ * a new group) and a new channel beside it; everyone else sees the name only.
  */
 export function ChatSpaceHeader({ space }: { space: ChatSpaceResponse }) {
   const t = useTranslations("chat.spaces");
   const canManage = useCanManageChatChannels();
   const router = useRouter();
-  const [dialog, setDialog] = useState<"channel" | "group" | null>(null);
+  const [dialog, setDialog] = useState<"space" | "channel" | "group" | null>(null);
 
   const title = (
     <span className="min-w-0 flex-1 text-left">
@@ -53,8 +54,7 @@ export function ChatSpaceHeader({ space }: { space: ChatSpaceResponse }) {
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-52">
-          {/* The space settings dialog is not built yet, so the entry stays disabled. */}
-          <DropdownMenuItem disabled>
+          <DropdownMenuItem onSelect={() => setDialog("space")}>
             <Settings className="size-3.5" />
             {t("settings")}
           </DropdownMenuItem>
@@ -77,6 +77,7 @@ export function ChatSpaceHeader({ space }: { space: ChatSpaceResponse }) {
       >
         <Plus className="size-4" />
       </button>
+      <ChatSpaceDialog open={dialog === "space"} onOpenChange={(open) => !open && setDialog(null)} space={space} />
       <ChatChannelDialog
         open={dialog === "channel"}
         onOpenChange={(open) => !open && setDialog(null)}

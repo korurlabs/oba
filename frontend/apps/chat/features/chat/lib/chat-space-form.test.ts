@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   chatChannelFormSchema,
+  chatSpaceFormSchema,
   chatSpaceGroupFormSchema,
   type ChatChannelResponse,
 } from "../schemas";
@@ -8,9 +9,25 @@ import {
   CHAT_NO_SPACE_GROUP,
   chatChannelCanUngroup,
   chatChannelRequest,
+  chatSpaceGroupChanges,
+  chatSpaceHasChannels,
 } from "./chat-space-form";
 
 const channel = { id: "c-1", spaceId: "s-1", spaceGroupId: "g-1", purpose: "GENERAL" } as ChatChannelResponse;
+const ids = (count: number) => Array.from({ length: count }, (_, index) => `id-${index}`);
+
+describe("chatSpaceGroupChanges", () => {
+  test("assigns the new groups and unassigns the dropped ones", () => {
+    expect(chatSpaceGroupChanges(["a", "b"], ["b", "c"])).toEqual({ add: ["c"], remove: ["a"] });
+  });
+});
+
+describe("chatSpaceHasChannels", () => {
+  test("is true only while a channel is in the space", () => {
+    expect(chatSpaceHasChannels("s-1", [channel])).toBe(true);
+    expect(chatSpaceHasChannels("s-2", [channel])).toBe(false);
+  });
+});
 
 describe("chatChannelCanUngroup", () => {
   test("offers no group on create, for an ungrouped channel and on a move to another space", () => {
@@ -49,5 +66,11 @@ describe("form validation matches the server", () => {
     expect(chatChannelFormSchema.safeParse(base).success).toBe(true);
     expect(chatChannelFormSchema.safeParse({ ...base, topic: "x".repeat(251) }).success).toBe(false);
     expect(chatChannelFormSchema.safeParse({ ...base, spaceId: "" }).success).toBe(false);
+  });
+
+  test("a space save takes at most 200 member ids and 200 group ids", () => {
+    expect(chatSpaceFormSchema.safeParse({ name: "a", memberIds: ids(200), groupIds: ids(200) }).success).toBe(true);
+    expect(chatSpaceFormSchema.safeParse({ name: "a", memberIds: ids(201), groupIds: [] }).success).toBe(false);
+    expect(chatSpaceFormSchema.safeParse({ name: "a", memberIds: [], groupIds: ids(201) }).success).toBe(false);
   });
 });

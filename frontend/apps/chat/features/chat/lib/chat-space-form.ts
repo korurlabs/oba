@@ -9,6 +9,27 @@ import {
 export const CHAT_NO_SPACE_GROUP = "none";
 
 /**
+ * The organization groups a space save assigns and unassigns: the server
+ * adds assigned groups through one call and removes them one by one.
+ */
+export function chatSpaceGroupChanges(
+  assignedIds: readonly string[],
+  wantedIds: readonly string[],
+): { add: string[]; remove: string[] } {
+  const assigned = new Set(assignedIds);
+  const wanted = new Set(wantedIds);
+  return {
+    add: [...wanted].filter((id) => !assigned.has(id)),
+    remove: [...assigned].filter((id) => !wanted.has(id)),
+  };
+}
+
+/** True while a live channel is in the space: the server refuses to delete it then (409). */
+export function chatSpaceHasChannels(spaceId: string, channels: readonly ChatChannelResponse[]): boolean {
+  return channels.some((channel) => channel.spaceId === spaceId);
+}
+
+/**
  * True when the channel dialog may offer "no group". An update with a null
  * group keeps the channel's group in its own space, so a grouped channel
  * leaves its group only by a move to another space (or by the layout).

@@ -1,12 +1,26 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { createChatSpaceGroup, deleteChatSpaceGroup, renameChatSpaceGroup, requireChatData } from "../api";
+import {
+  addChatSpaceMembers,
+  addChatSpaceOrganizationGroups,
+  createChatSpace,
+  createChatSpaceGroup,
+  deleteChatSpace,
+  deleteChatSpaceGroup,
+  listChatOrganizationGroups,
+  removeChatSpaceOrganizationGroup,
+  renameChatSpace,
+  renameChatSpaceGroup,
+  requireChatData,
+} from "../api";
+import { chatSpaceGroupChanges } from "../lib/chat-space-form";
+import type { ChatSpaceCreateRequest, ChatSpaceForm, ChatSpaceResponse } from "../schemas";
 import { CHAT_KEYS } from "./query-keys";
 import { useChatOrganizationId } from "./use-chat-messages";
 
-// Space writes are sent from their dialogs, which confirm a
+// Space writes are sent from the space and group dialogs, which confirm a
 // success themselves; a failure is toasted here with the server's message.
 // Every write changes what the rail and the channel column show, so both
 // lists and the member lists are refetched.
@@ -27,6 +41,68 @@ function useInvalidateSpaces() {
       queryClient.invalidateQueries({ queryKey: CHAT_KEYS.membersAll(orgId) }),
     ]);
   };
+}
+
+/** The organization's groups with their member counts, for the space dialog (OWNER and ADMIN). */
+export function useChatOrganizationGroups(enabled: boolean) {
+  const orgId = useChatOrganizationId();
+  return useQuery({
+    queryKey: CHAT_KEYS.organizationGroups(orgId ?? ""),
+    queryFn: async () => requireChatData(await listChatOrganizationGroups(orgId ?? "")),
+    enabled: !!orgId && enabled,
+  });
+}
+
+export function useCreateChatSpace() {
+  const invalidate = useInvalidateSpaces();
+  return useMutation({
+    mutationFn: async (data: ChatSpaceCreateRequest) => requireChatData(await createChatSpace(data)),
+    onSuccess: invalidate,
+    onError: toastError,
+  });
+}
+
+export interface ChatSpaceSaveVariables {
+  space: ChatSpaceResponse;
+  values: ChatSpaceForm;
+}
+
+/** The calls of a space save, in order; only what changed is sent. */
+export async function saveChatSpace(space: ChatSpaceResponse, values: ChatSpaceForm): Promise<void> {
+  const name = values.name.trim();
+  if (name !== space.name) await renameChatSpace(space.id, { name });
+  if (values.memberIds.length > 0) await addChatSpaceMembers(space.id, { userIds: values.memberIds });
+  const groups = chatSpaceGroupChanges(
+    space.organizationGroups.map((group) => group.id),
+    values.groupIds,
+  );
+  if (groups.add.length > 0) await addChatSpaceOrganizationGroups(space.id, { groupIds: groups.add });
+  for (const groupId of groups.remove) await removeChatSpaceOrganizationGroup(space.id, groupId);
+}
+
+/**
+ * Saves the space dialog: the name, the people added and the organization
+ * groups assigned and unassigned, one call each, as the server takes them.
+ * A failure stops the remaining calls; the lists are refetched either way,
+ * so the dialog never shows a half-saved space as unsaved.
+ */
+export function useSaveChatSpace() {
+  const invalidate = useInvalidateSpaces();
+  return useMutation({
+    mutationFn: async ({ space, values }: ChatSpaceSaveVariables) => saveChatSpace(space, values),
+    onSettled: invalidate,
+    onError: toastError,
+  });
+}
+
+/** Deletes an empty space (409 while a channel is in it). */
+export function useDeleteChatSpace() {
+  const invalidate = useInvalidateSpaces();
+  return useMutation({
+    mutationFn: async (spaceId: string) => deleteChatSpace(spaceId),
+    onSuccess: invalidate,
+    onError: toastError,
+  });
 }
 
 export interface ChatSpaceGroupSaveVariables {
