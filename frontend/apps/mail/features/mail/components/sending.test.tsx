@@ -51,6 +51,15 @@ test("a mail that did not reach everybody says whom, and is not there to be sent
   expect(screen.byTag("form")).toEqual([]);
 });
 
+test("a new try takes the message of the failed one away", async () => {
+  const screen = await written("someone@outside.example");
+  await submit(screen);
+  expect(toasts).toHaveLength(1);
+  await field(screen, "to").change("mert@korur.example");
+  await submit(screen);
+  expect(toasts.map(({ text }) => text)).toEqual(["Mail sent"]);
+});
+
 describe("sending once", () => {
   test("two presses before the page can react make one mail, one reply and one move", async () => {
     function TwoPresses() {

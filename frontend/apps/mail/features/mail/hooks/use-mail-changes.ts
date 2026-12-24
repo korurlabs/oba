@@ -90,18 +90,27 @@ function useChangeError() {
   };
 }
 
-/** A message about a mail that may not have reached anybody stays until the user closes it. */
-const UNTIL_CLOSED = { duration: Infinity };
+/**
+ * A message about a mail that may not have reached anybody stays until the user
+ * closes it, at the top, because at the bottom it would lie over the Send button.
+ */
+const UNTIL_CLOSED = { duration: Infinity, position: "top-center" } as const;
 
-/** A failed send says whether the mail can still have gone out, and keeps saying it. */
-function useSendError() {
+/**
+ * A failed send says whether the mail can still have gone out, and keeps saying
+ * it until `messageId` is dismissed by the next try.
+ */
+function useSendError(messageId: string) {
   const t = useTranslations("mail.changes.errors");
   const onError = useChangeError();
   return (error: Error) => {
     const key = isSendUnclear(error) ? "sendUnclear" : changeErrorKey(error);
     if (!key) return onError(error);
     console.error("[mail] send failed:", error);
-    toast.error(t(key, { addresses: refusedAddresses(error).join(", ") }), UNTIL_CLOSED);
+    toast.error(t(key, { addresses: refusedAddresses(error).join(", ") }), {
+      id: messageId,
+      ...UNTIL_CLOSED,
+    });
   };
 }
 
@@ -208,21 +217,27 @@ export function useDeleteMail() {
   return useUndoableChange(deleteMail, () => t("deleted"), { refresh: useDropMail() });
 }
 
+/** One place each for the last failed mail and reply, so a new try takes the old message away. */
+const SEND_FAILED = "send-failed";
+const REPLY_FAILED = "reply-failed";
+
 export function useReplyToMail() {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
   const sendIds = useSendIds();
   type Reply = Omit<Parameters<typeof replyToMail>[0], "sendId">;
   return useUndoableChange(
-    ({ mailId, ...reply }: Reply) =>
-      replyToMail({ mailId, ...reply, sendId: sendIds.of(`reply/${mailId}`, reply) }),
+    ({ mailId, ...reply }: Reply) => {
+      toast.dismiss(REPLY_FAILED);
+      return replyToMail({ mailId, ...reply, sendId: sendIds.of(`reply/${mailId}`, reply) });
+    },
     () => t("replySent"),
     {
       refresh: ({ mailId }) => {
         sendIds.forget(`reply/${mailId}`);
         return reload();
       },
-      onError: useSendError(),
+      onError: useSendError(REPLY_FAILED),
     }
   );
 }
@@ -238,9 +253,11 @@ export function useSendMail(unsentId: string, onSent: () => void) {
   const drop = useDropMail();
   const sendIds = useSendIds();
   return useUndoableChange(
-    ({ draftId, ...mail }: WrittenMail) =>
+    ({ draftId, ...mail }: WrittenMail) => {
+      toast.dismiss(SEND_FAILED);
       // Saving a draft on the way does not make it another mail.
-      sendMail({ ...mail, draftId, sendId: sendIds.of(`mail/${unsentId}`, mail) }),
+      return sendMail({ ...mail, draftId, sendId: sendIds.of(`mail/${unsentId}`, mail) });
+    },
     () => t("mailSent"),
     {
       refresh: ({ draftId }) => {
@@ -248,7 +265,7 @@ export function useSendMail(unsentId: string, onSent: () => void) {
         onSent();
         drop(draftId);
       },
-      onError: useSendError(),
+      onError: useSendError(SEND_FAILED),
     }
   );
 }

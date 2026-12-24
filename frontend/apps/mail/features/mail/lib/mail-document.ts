@@ -25,6 +25,7 @@ export function mailDocument(html: string, isDark: boolean, nonce: string): stri
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">
 <meta name="referrer" content="no-referrer">
+<base target="_blank">
 <style nonce="${nonce}">
 :root { color-scheme: ${isDark ? "dark" : "light"}; }
 body {
