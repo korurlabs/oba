@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kalkan.page.dto.request;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,6 +25,7 @@ class KalkanPageTranslationRequestUnitTest {
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     @Test
+    @DisplayName("A title of 50 characters is accepted")
     void titleOfFiftyCharacters_isValid() {
         // Arrange
         KalkanPageTranslationRequest request =
@@ -37,6 +39,7 @@ class KalkanPageTranslationRequestUnitTest {
     }
 
     @Test
+    @DisplayName("A title over 50 characters is refused with a message that names the limit")
     void titleOverFiftyCharacters_isRefusedWithTheLimit() {
         // Arrange
         KalkanPageTranslationRequest request =

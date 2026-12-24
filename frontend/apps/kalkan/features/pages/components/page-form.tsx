@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { useFormContext, useWatch, type UseFormReturn } from "react-hook-form";
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useFormContext, useFormState, useWatch, type UseFormReturn } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import { MarkdownEditor } from "@oba/shared/components/markdown-editor-lazy";
 import type { MarkdownEditorComponents } from "@oba/shared/components/markdown-editor-components";
@@ -81,6 +81,8 @@ export function PageForm({
       schema={schema}
       onSubmit={onSubmit}
       defaultValues={initialValues}
+      // An error from a refused submit goes away as soon as the field is right.
+      reValidateMode="onChange"
       className="flex flex-col gap-6"
     >
       {notice}
@@ -180,13 +182,7 @@ function PageFormFields({
               className="data-[state=inactive]:hidden"
             >
               <div className="flex flex-col gap-4">
-                <TitleLimitWarning locale={locale} />
-                <TextField
-                  name={`translations.${locale}.title`}
-                  label={t("title")}
-                  control={control}
-                  disabled={isPending}
-                />
+                <TitleField locale={locale} disabled={isPending} />
                 <MarkdownEditor
                   name={`translations.${locale}.body`}
                   control={control}
@@ -283,22 +279,39 @@ function SlugFollowsTitle({ preferredLocale }: { preferredLocale: KalkanLocale }
 }
 
 /**
- * Shows the title's length warning while the user types, and takes it away
- * once the title fits again. The rest of the form is checked on submit.
+ * The title in one language. The length warning follows from the title itself,
+ * so it also shows for a stored title that is too long, and survives a reset of
+ * the form. The rest of the form is checked on submit.
  */
-function TitleLimitWarning({ locale }: { locale: KalkanLocale }) {
+function TitleField({ locale, disabled }: { locale: KalkanLocale; disabled: boolean }) {
+  const t = useTranslations("pageForm");
+  const warningId = useId();
   const name = `translations.${locale}.title` as const;
-  const { control, trigger } = useFormContext<PageFormValues>();
+  const { control, getFieldState } = useFormContext<PageFormValues>();
   const title = useWatch({ control, name });
+  const hasError = getFieldState(name, useFormState({ control, name })).error !== undefined;
   const isTooLong = title.trim().length > PAGE_LIMITS.titleMax;
-  const wasTooLong = useRef(false);
 
-  useEffect(() => {
-    if (isTooLong === wasTooLong.current) return;
-    wasTooLong.current = isTooLong;
-    void trigger(name);
-  }, [isTooLong, name, trigger]);
-  return null;
+  // After a submit the field shows the same message as its own error.
+  const showsWarning = isTooLong && !hasError;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <TextField
+        name={name}
+        label={t("title")}
+        control={control}
+        disabled={disabled}
+        aria-invalid={isTooLong || hasError}
+        aria-describedby={showsWarning ? warningId : undefined}
+      />
+      {showsWarning && (
+        <p id={warningId} role="alert" className="text-destructive text-sm">
+          {t("errors.titleMax")}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /** A parent option, indented by its depth under the section. */

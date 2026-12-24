@@ -65,14 +65,20 @@ describe("page form title limit", () => {
   const warning = en.pageForm.errors.titleMax;
   let saved: number;
 
-  async function open(): Promise<Screen> {
+  async function open(storedTitle = "", mode: "create" | "edit" = "create"): Promise<Screen> {
     saved = 0;
+    const empty = emptyPageFormValues("parent-1");
+    const EN = { ...empty.translations.EN, title: storedTitle };
     return renderLive(
       <QueryClientProvider client={new QueryClient()}>
         <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
           <PageForm
-            mode="create"
-            initialValues={{ ...emptyPageFormValues("parent-1"), slug: "network" }}
+            mode={mode}
+            initialValues={{
+              ...empty,
+              slug: "network",
+              translations: { ...empty.translations, EN },
+            }}
             initialLocale="EN"
             isPending={false}
             onSubmit={() => {
@@ -110,6 +116,19 @@ describe("page form title limit", () => {
     expect(saved).toBe(0);
     await typeTitle(screen, "a".repeat(50));
     expect(screen.text()).not.toContain(warning);
+  });
+
+  test("still warns for a stored title over the limit after another field is discarded", async () => {
+    const screen = await open("a".repeat(51), "edit");
+    await screen.settle();
+    expect(screen.text()).toContain(warning);
+    await screen.byAttribute("name", "slug")[0]?.change("other");
+    const discard = screen.byTag("button").find(({ text }) => text === en.pageForm.discard);
+    expect(discard?.disabled).toBe(false);
+    await discard?.click();
+    await screen.settle();
+    expect(screen.byAttribute("name", "slug")[0]?.value).toBe("network");
+    expect(screen.text()).toContain(warning);
   });
 
   test("does not block typing past the limit", async () => {
