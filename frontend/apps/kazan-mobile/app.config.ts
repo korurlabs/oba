@@ -73,6 +73,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: "kazan",
   version: "0.0.1",
   orientation: "portrait",
+  // The Operate mark on an opaque ground: the App Store refuses transparency.
+  icon: "./assets/app-icon.png",
   // Light, dark or system, chosen in Account > Settings; system by default.
   userInterfaceStyle: "automatic",
   platforms: ["ios", "android"],
@@ -98,6 +100,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: "com.korur.kazan",
+    // Android cuts the icon to the launcher's shape, so the mark stays small
+    // enough for the circle every launcher keeps visible.
+    adaptiveIcon: {
+      foregroundImage: "./assets/app-icon-foreground.png",
+      backgroundColor: "#0f2032",
+    },
     // Tokens and cached chat must not leave the phone in an Android backup.
     allowBackup: false,
     intentFilters: kazanWebHost
