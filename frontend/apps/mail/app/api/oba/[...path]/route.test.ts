@@ -198,6 +198,36 @@ describe("where a request may go", () => {
     expect(seen).toEqual([]);
   });
 
+  test.each(["GET", "PUT"])("lets %s /users/me through", async (method) => {
+    expect((await call("/users/me", { method })).status).toBe(200);
+    expect(seen.map((request) => `${request.method} ${request.path}`)).toEqual([
+      `${method} /v1/users/me`,
+    ]);
+  });
+
+  test.each([
+    ["DELETE", "/users/me"],
+    ["POST", "/users/me"],
+    ["PATCH", "/users/me"],
+    ["GET", "/users"],
+    ["GET", "/users/"],
+    ["GET", "/users/me/"],
+    ["GET", "/users/me/sessions"],
+    ["PUT", "/users/11111111-1111-4111-8111-111111111111"],
+    ["GET", "/users/%6de"],
+    ["GET", "/USERS/ME"],
+  ])("refuses %s %s, which Mail does not use", async (method, path) => {
+    expect((await call(path, { method })).status).toBe(404);
+    expect(seen).toEqual([]);
+  });
+
+  test.each(["GET", "POST", "PUT", "PATCH", "DELETE"])(
+    "lets %s through to the mail endpoints",
+    async (method) => {
+      expect((await call("/mail/messages/1", { method })).status).toBe(200);
+    }
+  );
+
   test("does not follow a redirect, which would take the token along", async () => {
     answer = () =>
       new Response(null, { status: 302, headers: { location: "https://evil.example/" } });

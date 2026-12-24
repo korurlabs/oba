@@ -27,7 +27,7 @@ async function forward(request: NextRequest): Promise<Response> {
     console.error("[mail api] API_BASE_URL is not set");
     return refuse(502, "API_UNAVAILABLE", "The service is unavailable");
   }
-  const target = apiTarget(request.nextUrl, apiBaseUrl);
+  const target = apiTarget(request, apiBaseUrl);
   if (!target) return refuse(404, "NOT_FOUND", "Not found");
 
   const token = await readRequestToken(request);
