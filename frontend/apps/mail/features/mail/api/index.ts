@@ -72,6 +72,12 @@ export async function moveMail(request: { mailId: string; folder: MailFolder }) 
   return changeMail(request.mailId, () => ({ folder: request.folder }));
 }
 
+/** Deletes a mail; only the undo of this change can bring it back. */
+export async function deleteMail(mailId: string): Promise<ApiResponse<MailChange>> {
+  requireMail(mailId);
+  return answer({ undoToken: changeMails([], [mailId]) });
+}
+
 export async function markMailRead(mailId: string) {
   return changeMail(mailId, () => ({ isUnread: false }));
 }
@@ -102,10 +108,11 @@ export async function undoMailChange(undoToken: string): Promise<ApiResponse<nul
   return answer(null);
 }
 
-/** One line for the list: the first line after the greeting, or the only line there is. */
+/** One line for the list: the first line that says something, so a greeting ("Hi Ayla,") is skipped. */
 function previewOf(text: string): string {
-  const lines = text.split("\n").filter((line) => line.trim() !== "");
-  return (lines[1] ?? lines[0] ?? "").slice(0, 80);
+  const [first = "", second] = text.split("\n").filter((line) => line.trim() !== "");
+  const isGreeting = first.trimEnd().endsWith(",");
+  return (isGreeting && second !== undefined ? second : first).slice(0, 80);
 }
 
 /** Sends a reply: it appears in Sent, and the mail no longer asks for an answer. */
