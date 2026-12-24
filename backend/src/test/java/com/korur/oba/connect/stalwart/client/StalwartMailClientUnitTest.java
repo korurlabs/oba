@@ -24,11 +24,14 @@ import com.korur.oba.connect.stalwart.config.StalwartConfig;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("Reading mail on Stalwart")
 class StalwartMailClientUnitTest {
@@ -88,7 +91,7 @@ class StalwartMailClientUnitTest {
                     + "\"receivedAt\":\"2026-12-24T09:00:00Z\",\"from\":[{\"name\":null,\"email\":\"a@b.test\"}]}]}");
 
             // Act: list the inbox.
-            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, "f1", " ", 50);
+            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, "f1", " ", null, 50);
 
             // Assert: newest first, with what the server said and nothing missing.
             assertThat(emails).extracting(StalwartEmail::id).containsExactly("m2", "m1");
@@ -105,7 +108,7 @@ class StalwartMailClientUnitTest {
             stalwart.answerMethod("Email/get", "{\"list\":[]}");
 
             // Act: search the folder.
-            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, "f1", " offer ", 50);
+            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, "f1", " offer ", null, 50);
 
             // Assert: both conditions were asked, and no mail text was.
             JsonNode query = stalwart.callsOf("Email/query").getFirst();
@@ -116,6 +119,28 @@ class StalwartMailClientUnitTest {
             assertThat(stalwart.callsOf("Email/get").getFirst().path("properties").toString())
                     .doesNotContain("bodyValues");
         }
+
+        @Test
+        @DisplayName("The next page is counted from the last mail seen, and a mail that is gone is told apart")
+        void nextPage_goesOnAfterTheLastMail() {
+            // Arrange: nothing older.
+            stalwart.answerMethod("Email/query", "{\"ids\":[]}");
+            stalwart.answerMethod("Email/get", "{\"list\":[]}");
+
+            // Act: go on after m1.
+            client.listEmails(TOKEN, ACCOUNT, "f1", null, "m1", 50);
+
+            // Assert: asked from that mail on, not by a number.
+            JsonNode query = stalwart.callsOf("Email/query").getFirst();
+            assertThat(query.path("anchor").asString()).isEqualTo("m1");
+            assertThat(query.path("anchorOffset").asInt()).isEqualTo(1);
+
+            // Act and Assert: the mail was moved elsewhere meanwhile.
+            stalwart.refuseMethod("Email/query", "anchorNotFound");
+            assertThatThrownBy(() -> client.listEmails(TOKEN, ACCOUNT, "f1", null, "m1", 50))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND.getMessage());
+        }
     }
 
     @Nested
@@ -123,21 +148,24 @@ class StalwartMailClientUnitTest {
     class FindEmail {
 
         @Test
-        @DisplayName("The mail comes with its text, cut by the server at the size asked for")
-        void existingMail_readsItsText() {
-            // Arrange: a mail whose text the server cut, sent by a system.
+        @DisplayName("The mail comes with the parts of its text and their sizes, and never with the text")
+        void existingMail_isReadWithoutItsText() {
+            // Arrange: a mail sent by a system.
             stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"textBody\":[{\"partId\":\"1\","
-                    + "\"blobId\":\"b1\",\"size\":9,\"type\":\"text/plain\"}],\"bodyValues\":{\"1\":{\"value\":\"Hi\","
-                    + "\"isTruncated\":true}},\"header:Auto-Submitted:asText\":\"auto-generated\"}]}");
+                    + "\"blobId\":\"b1\",\"size\":9,\"type\":\"text/plain\"}],"
+                    + "\"header:Auto-Submitted:asText\":\"auto-generated\"}]}");
 
             // Act: read it.
-            Optional<StalwartEmail> email = client.findEmail(TOKEN, ACCOUNT, "m1", 1000);
+            Optional<StalwartEmail> email = client.findEmail(TOKEN, ACCOUNT, "m1");
 
-            // Assert: its text and its marks.
+            // Assert: its marks and the size of its part, and no text was asked for.
             assertThat(email).isPresent();
-            assertThat(email.get().bodyValues().get("1").isTruncated()).isTrue();
+            assertThat(email.get().textBody().getFirst().size()).isEqualTo(9);
             assertThat(email.get().autoSubmitted()).isEqualTo("auto-generated");
-            assertThat(stalwart.callsOf("Email/get").getFirst().path("maxBodyValueBytes").asInt()).isEqualTo(1000);
+            JsonNode call = stalwart.callsOf("Email/get").getFirst();
+            assertThat(call.has("fetchTextBodyValues")).isFalse();
+            assertThat(call.has("fetchHTMLBodyValues")).isFalse();
+            assertThat(call.path("properties").toString()).doesNotContain("bodyValues");
         }
 
         @Test
@@ -147,7 +175,26 @@ class StalwartMailClientUnitTest {
             stalwart.answerMethod("Email/get", "{\"list\":[],\"notFound\":[\"m9\"]}");
 
             // Act and Assert: nothing.
-            assertThat(client.findEmail(TOKEN, ACCOUNT, "m9", 1000)).isEmpty();
+            assertThat(client.findEmail(TOKEN, ACCOUNT, "m9")).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the text of a mail")
+    class ReadTexts {
+
+        @Test
+        @DisplayName("Each part comes by its id, cut by the server at the size asked for")
+        void parts_areReadById() {
+            // Arrange: a part the server cut.
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"bodyValues\":{\"1\":{\"value\":\"Hi\","
+                    + "\"isTruncated\":true}}}]}", "{\"list\":[],\"notFound\":[\"m9\"]}");
+
+            // Act and Assert: the text, and none for a mail that is gone.
+            assertThat(client.readTexts(TOKEN, ACCOUNT, "m1", 1000)).containsOnlyKeys("1")
+                    .hasEntrySatisfying("1", text -> assertThat(text.isTruncated()).isTrue());
+            assertThat(client.readTexts(TOKEN, ACCOUNT, "m9", 1000)).isEmpty();
+            assertThat(stalwart.callsOf("Email/get").getFirst().path("maxBodyValueBytes").asInt()).isEqualTo(1000);
         }
     }
 }

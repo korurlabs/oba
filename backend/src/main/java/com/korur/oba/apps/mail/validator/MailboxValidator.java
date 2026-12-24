@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
@@ -115,6 +116,19 @@ public class MailboxValidator {
         if (!isValid) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.RECIPIENT_INVALID);
             throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENT_INVALID);
+        }
+    }
+
+    /**
+     * Ensures a mail to send has an id of its own, which is what keeps it from being sent twice.
+     *
+     * @param sendId the id the client made
+     * @throws ValidationException VAL_SEND_ID_MISSING when there is none
+     */
+    public void ensureSendId(UUID sendId) {
+        if (sendId == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SEND_ID_MISSING);
+            throw new ValidationException(ExceptionDomainMailError.VAL_SEND_ID_MISSING);
         }
     }
 
