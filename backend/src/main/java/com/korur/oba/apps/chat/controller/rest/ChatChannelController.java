@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 // 2. Third-party
@@ -56,15 +55,20 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * organization; every change needs an OWNER or ADMIN, except that any member
  * may leave a private channel. A channel of another organization, and a
  * private channel a member is not on, is reported as not found.
+ *
+ * The two lists are served for the Kazan clients by
+ * {@link com.korur.oba.apps.kazan.chat.controller.KazanChatChannelController} on /kazan/chat/channels.
+ * Creating, changing and deleting a channel and its member list also answer on /kazan/chat/channels,
+ * because the Kazan web app and the installed Kazan mobile app still manage channels there.
  */
 @RestController
 @RequiredArgsConstructor
-// Also served on /kazan/chat, the path the Kazan web and mobile clients call
-@RequestMapping({"/chat/channels", "/kazan/chat/channels"})
 @Tag(name = "Chat Channels", description = "Organization chat channel APIs")
 public class ChatChannelController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatChannelController.class);
+    private static final String CHAT_CHANNELS_PATH = "/chat/channels";
+    private static final String KAZAN_CHAT_CHANNELS_PATH = "/kazan/chat/channels";
 
     private final ChatChannelService chatChannelService;
     private final ChatChannelQueryService chatChannelQueryService;
@@ -74,7 +78,7 @@ public class ChatChannelController {
     /**
      * Lists the channels the caller may see, in creation order.
      */
-    @GetMapping
+    @GetMapping(CHAT_CHANNELS_PATH)
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
     @Operation(summary = "List chat channels",
             description = "Public channels, the private channels the caller is on, and for OWNER and ADMIN every "
@@ -101,7 +105,7 @@ public class ChatChannelController {
      * Lists the newest message of every channel the caller can read, for the preview lines of a
      * channel list, in one request instead of a one-message page per channel.
      */
-    @GetMapping("/latest-messages")
+    @GetMapping(CHAT_CHANNELS_PATH + "/latest-messages")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
     @Operation(summary = "List the newest message of each readable chat channel",
             description = "One entry per listed channel with member true, in the order of the channel list, with its "
@@ -130,7 +134,7 @@ public class ChatChannelController {
     /**
      * Creates a text channel.
      */
-    @PostMapping
+    @PostMapping({CHAT_CHANNELS_PATH, KAZAN_CHAT_CHANNELS_PATH})
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Create chat channel",
             description = "OWNER or ADMIN only; a private channel's members are the creator plus memberIds; "
@@ -164,7 +168,7 @@ public class ChatChannelController {
     /**
      * Applies a full update of name, visibility and purpose.
      */
-    @PutMapping("/{channelId}")
+    @PutMapping({CHAT_CHANNELS_PATH + "/{channelId}", KAZAN_CHAT_CHANNELS_PATH + "/{channelId}"})
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Update chat channel",
             description = "OWNER or ADMIN only; the type never changes. Public to private makes the caller plus "
@@ -201,7 +205,7 @@ public class ChatChannelController {
     /**
      * Soft-deletes a channel; its content is kept and hidden.
      */
-    @DeleteMapping("/{channelId}")
+    @DeleteMapping({CHAT_CHANNELS_PATH + "/{channelId}", KAZAN_CHAT_CHANNELS_PATH + "/{channelId}"})
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Delete chat channel",
             description = "OWNER or ADMIN only; deleting the daily updates channel leaves daily updates without a chat card")
@@ -228,7 +232,7 @@ public class ChatChannelController {
     /**
      * Adds users to a private channel's member list.
      */
-    @PutMapping("/{channelId}/members")
+    @PutMapping({CHAT_CHANNELS_PATH + "/{channelId}/members", KAZAN_CHAT_CHANNELS_PATH + "/{channelId}/members"})
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Add chat channel members",
             description = "OWNER or ADMIN only; users already on the list stay as they are")
@@ -261,7 +265,8 @@ public class ChatChannelController {
      * Removes a user from a private channel's member list; a member removing
      * themselves leaves the channel.
      */
-    @DeleteMapping("/{channelId}/members/{userId}")
+    @DeleteMapping({CHAT_CHANNELS_PATH + "/{channelId}/members/{userId}",
+            KAZAN_CHAT_CHANNELS_PATH + "/{channelId}/members/{userId}"})
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
     @Operation(summary = "Remove chat channel member",
             description = "OWNER or ADMIN removes anyone; any member may remove themselves to leave")
