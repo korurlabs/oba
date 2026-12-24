@@ -34,7 +34,7 @@ import com.korur.oba.apps.drive.document.enums.DocumentEntityType;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-22
- * @updated 2026-12-11
+ * @updated 2026-12-24
  * @param entityType    the kind of owner
  * @param entityId      the owner
  * @param legalEntityId the legal entity of the organization that issues the document

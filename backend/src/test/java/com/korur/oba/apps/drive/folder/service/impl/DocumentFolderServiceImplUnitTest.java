@@ -62,7 +62,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-11
- * @updated 2026-12-11
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 class DocumentFolderServiceImplUnitTest {
@@ -185,7 +185,7 @@ class DocumentFolderServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-11
-         * @updated 2026-12-11
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("Writing a folder follows the library's rule, Drive access")
@@ -210,7 +210,7 @@ class DocumentFolderServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-11
-         * @updated 2026-12-11
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("Without Drive access nothing is read or written")
@@ -447,7 +447,7 @@ class DocumentFolderServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-11
-         * @updated 2026-12-11
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("Renaming follows the library's rule, Drive access")
@@ -475,7 +475,7 @@ class DocumentFolderServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-11
-         * @updated 2026-12-11
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("Without Drive access nothing is read or written")
@@ -671,7 +671,7 @@ class DocumentFolderServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-11
-         * @updated 2026-12-11
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("Moving follows the library's rule, Drive access")
@@ -699,7 +699,7 @@ class DocumentFolderServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-11
-         * @updated 2026-12-11
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("Without Drive access nothing is read, locked or written")
@@ -1071,7 +1071,7 @@ class DocumentFolderServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-11
-         * @updated 2026-12-11
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("Deleting follows the library's rule, Drive access")
@@ -1098,7 +1098,7 @@ class DocumentFolderServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-11
-         * @updated 2026-12-11
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("Without Drive access nothing is read, locked or deleted")

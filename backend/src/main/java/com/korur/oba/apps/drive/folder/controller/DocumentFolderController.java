@@ -56,7 +56,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-11
- * @updated 2026-12-11
+ * @updated 2026-12-24
  */
 @RestController
 @RequiredArgsConstructor

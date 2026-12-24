@@ -259,7 +259,7 @@ class DocumentQueryServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-21
-         * @updated 2026-12-21
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("Without Otak the unfiltered list holds only documents without an owner")
@@ -406,7 +406,7 @@ class DocumentQueryServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-11
-         * @updated 2026-12-11
+         * @updated 2026-12-24
          */
         @Test
         void callerWithoutDriveAccess_isRefusedBeforeAnyFolderLookup() {
@@ -580,7 +580,7 @@ class DocumentQueryServiceImplUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-16
-         * @updated 2026-12-16
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("A FILE document is read after the organization's Drive check")
@@ -961,7 +961,7 @@ class DocumentQueryServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      */
     @Nested
     @DisplayName("Search library documents by title")

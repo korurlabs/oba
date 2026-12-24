@@ -39,7 +39,7 @@ public interface DocumentQueryService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-11-22
-     * @updated 2026-12-11
+     * @updated 2026-12-24
      * @param user           the caller
      * @param organizationId the organization from the checked request header
      * @param request        paging and the optional filters
@@ -169,7 +169,7 @@ public interface DocumentQueryService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the organization
      * @param search         the text to find in the title; null or blank matches every document
      *                       without an owner, and text over the list search limit answers without a query

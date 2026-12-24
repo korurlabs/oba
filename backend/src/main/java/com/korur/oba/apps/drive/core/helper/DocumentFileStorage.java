@@ -156,7 +156,7 @@ public class DocumentFileStorage {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-16
-     * @updated 2026-12-16
+     * @updated 2026-12-24
      * @return the unsigned URL of the new blob; AZR_UPS_001 when the upload fails
      */
     public String storeFile(MultipartFile file, String fileName) {
@@ -175,7 +175,7 @@ public class DocumentFileStorage {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-19
-     * @updated 2026-12-19
+     * @updated 2026-12-24
      * @param source   the file, opened as a stream for each attempt of the upload
      * @param fileSize its size in bytes
      * @param fileName the name whose extension the blob keeps
@@ -388,7 +388,7 @@ public class DocumentFileStorage {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-19
-     * @updated 2026-12-19
+     * @updated 2026-12-24
      * @param url the unsigned URL of the file blob
      * @return the open stream of the file; the caller closes it
      * @throws IntegrationErrorException {@link ExceptionDomainAzureError#UPS_AZURE_BLOB_DOWNLOAD} (AZR_UPS_002)
@@ -428,7 +428,7 @@ public class DocumentFileStorage {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-16
-     * @updated 2026-12-16
+     * @updated 2026-12-24
      * @param url      the unsigned URL of the blob
      * @param fileName the original file name
      * @return the signed URL

@@ -22,7 +22,7 @@ package com.korur.oba.apps.drive.document.enums;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public enum DocumentReadScope {
     NONE,

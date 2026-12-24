@@ -42,7 +42,7 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-16
- * @updated 2026-12-22
+ * @updated 2026-12-24
  * @see com.korur.oba.apps.drive.document.service.impl.DocumentServiceImpl
  * @see com.korur.oba.apps.drive.document.service.impl.DocumentQueryServiceImpl
  */
@@ -115,7 +115,7 @@ public class DocumentAccessHelper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-16
-     * @updated 2026-12-21
+     * @updated 2026-12-24
      * @param user           the caller
      * @param organizationId the organization from the checked request header
      * @param action         what the caller wants to do with the library
@@ -142,7 +142,7 @@ public class DocumentAccessHelper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-21
+     * @updated 2026-12-24
      * @param user           the caller
      * @param organizationId the organization from the checked request header
      * @return true when the caller may read relation documents
@@ -170,7 +170,7 @@ public class DocumentAccessHelper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-16
-     * @updated 2026-12-21
+     * @updated 2026-12-24
      * @param user           the caller
      * @param organizationId the organization of the request
      * @param document       the document

@@ -25,7 +25,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-11
- * @updated 2026-12-11
+ * @updated 2026-12-24
  */
 public interface DocumentFolderService {
 
@@ -41,7 +41,7 @@ public interface DocumentFolderService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-11
-     * @updated 2026-12-11
+     * @updated 2026-12-24
      * @param organizationId the organization from the checked request header
      * @param user           the caller
      * @param request        the name and the optional parent
@@ -65,7 +65,7 @@ public interface DocumentFolderService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-11
-     * @updated 2026-12-11
+     * @updated 2026-12-24
      * @param organizationId the organization from the checked request header
      * @param user           the caller
      * @param folderId       the folder to rename
@@ -91,7 +91,7 @@ public interface DocumentFolderService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-11
-     * @updated 2026-12-11
+     * @updated 2026-12-24
      * @param organizationId the organization from the checked request header
      * @param user           the caller
      * @param folderId       the folder to move
@@ -118,7 +118,7 @@ public interface DocumentFolderService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-11
-     * @updated 2026-12-11
+     * @updated 2026-12-24
      * @param organizationId the organization from the checked request header
      * @param user           the caller
      * @param folderId       the folder to delete

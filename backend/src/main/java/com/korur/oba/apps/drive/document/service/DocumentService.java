@@ -83,7 +83,7 @@ public interface DocumentService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-16
-     * @updated 2026-12-16
+     * @updated 2026-12-24
      * @param title the title, or null or blank for the file name
      * @param file  the file part, or null when the client left it out
      * @return the created document with a signed download URL; refusals: APP_SEC_001 or ORG_SEC_003

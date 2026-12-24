@@ -64,7 +64,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-22
- * @updated 2026-12-21
+ * @updated 2026-12-24
  * @see com.korur.oba.apps.drive.document.service.DocumentService
  */
 @Service
@@ -103,7 +103,7 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-11-22
-     * @updated 2026-12-21
+     * @updated 2026-12-24
      * @param user           the caller
      * @param organizationId the organization from the checked request header
      * @param request        paging and the optional filters

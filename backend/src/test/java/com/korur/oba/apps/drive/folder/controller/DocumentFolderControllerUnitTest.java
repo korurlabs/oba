@@ -114,7 +114,7 @@ class DocumentFolderControllerUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-11
-         * @updated 2026-12-11
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("The controller is served under /document-folders")

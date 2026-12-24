@@ -36,7 +36,7 @@ import com.korur.oba.shrine.access.enums.App;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public enum MentionEntityType {
     USER(null, false),

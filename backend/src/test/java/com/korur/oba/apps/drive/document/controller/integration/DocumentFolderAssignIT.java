@@ -32,7 +32,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-11
- * @updated 2026-12-11
+ * @updated 2026-12-24
  */
 class DocumentFolderAssignIT extends AbstractOtakDocumentsIT {
 
@@ -720,7 +720,7 @@ class DocumentFolderAssignIT extends AbstractOtakDocumentsIT {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-11
-     * @updated 2026-12-11
+     * @updated 2026-12-24
      */
     @Test
     @DisplayName("A member without Drive access is refused with 403 APP_SEC_001")

@@ -38,7 +38,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-11
- * @updated 2026-12-16
+ * @updated 2026-12-24
  */
 @Entity
 @Table(name = "document_folders", schema = "shrine")
