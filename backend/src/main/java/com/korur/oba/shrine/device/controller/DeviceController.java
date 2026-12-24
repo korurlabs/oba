@@ -40,16 +40,19 @@ import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.controller.DeviceControllerLogConstant;
 import com.korur.oba.shrine.device.constant.controller.DeviceControllerResponseConstant;
 import com.korur.oba.shrine.device.dto.request.DeviceCommandQueryRequest;
+import com.korur.oba.shrine.device.dto.request.DeviceFindingQueryRequest;
 import com.korur.oba.shrine.device.dto.request.DeviceInstalledAppQueryRequest;
 import com.korur.oba.shrine.device.dto.request.DeviceOwnerUpdateRequest;
 import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
+import com.korur.oba.shrine.device.dto.response.DeviceComplianceResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceProfileStatusResponse;
 import com.korur.oba.shrine.device.service.DeviceCommandQueryService;
+import com.korur.oba.shrine.device.service.DeviceFindingQueryService;
 import com.korur.oba.shrine.device.service.DeviceInstalledAppQueryService;
 import com.korur.oba.shrine.device.service.DeviceProfileStatusQueryService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
@@ -61,6 +64,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 /**
  * REST controller for the Macs an organization manages through Ulak, used by its admins. Every path is
  * scoped by the X-Organization-ID header, and a device of another organization answers like a missing one.
+ *
+ * @updated 2026-12-24
  */
 @RestController
 @RequiredArgsConstructor
@@ -76,6 +81,7 @@ public class DeviceController {
     private final DeviceInstalledAppQueryService deviceInstalledAppQueryService;
     private final DeviceProfileStatusQueryService deviceProfileStatusQueryService;
     private final DeviceInventoryService deviceInventoryService;
+    private final DeviceFindingQueryService deviceFindingQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -105,6 +111,78 @@ public class DeviceController {
                 response.getNumberOfElements());
 
         return ResponseUtil.ok(DeviceControllerResponseConstant.RESPONSE_DEVICES_RETRIEVED, response);
+    }
+
+    /**
+     * Lists the open Kazan findings of a set of the organization's Macs, such as one page of the device list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    @GetMapping(DeviceConstant.FINDINGS_PATH)
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "List device findings", description = "For each given Mac of the organization, its open "
+            + "Kazan findings (tickets of failed device rules that are not DONE), oldest first, with their count; "
+            + "ids of another organization or of deleted Macs are left out; organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "422", description = "No device id, more than 50, or an empty one "
+                    + "(GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<DeviceComplianceResponse>>> listDeviceFindings(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Valid @ModelAttribute @ParameterObject DeviceFindingQueryRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceControllerLogConstant.FINDINGS_REQUEST,
+                request.getDeviceIds().size());
+
+        List<DeviceComplianceResponse> response = deviceFindingQueryService.listDeviceFindings(organizationId,
+                request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceControllerLogConstant.FINDINGS_COMPLETED,
+                response.size());
+
+        return ResponseUtil.ok(DeviceControllerResponseConstant.RESPONSE_FINDINGS_RETRIEVED, response);
+    }
+
+    /**
+     * Reads the open Kazan findings of one managed Mac.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    @GetMapping(DeviceConstant.DEVICE_FINDINGS_PATH)
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Get device findings", description = "The Mac's open Kazan findings (tickets of failed "
+            + "device rules that are not DONE), oldest first, with their count; organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Device not found or of another organization "
+                    + "(DEV_NOT_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<DeviceComplianceResponse>> getDeviceFindings(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID deviceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceControllerLogConstant.DEVICE_FINDINGS_REQUEST,
+                deviceId);
+
+        DeviceComplianceResponse response = deviceFindingQueryService.getDeviceFindings(organizationId, deviceId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                DeviceControllerLogConstant.DEVICE_FINDINGS_COMPLETED, deviceId, response.openFindingCount());
+
+        return ResponseUtil.ok(DeviceControllerResponseConstant.RESPONSE_FINDINGS_RETRIEVED, response);
     }
 
     /**

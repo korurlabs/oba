@@ -917,7 +917,9 @@
       "model": "Model",
       "osVersion": "macOS",
       "status": "Status",
-      "lastCheckIn": "Laatste check-in"
+      "lastCheckIn": "Laatste check-in",
+      "update": "Update",
+      "compliance": "Compliance"
     },
     "statuses": {
       "PENDING": "In afwachting",
@@ -932,6 +934,11 @@
     "unassigned": "Niet toegewezen",
     "suggestedOwner": "Voorgesteld: {email}",
     "neverCheckedIn": "Nooit",
+    "fileVaultKeyMissing": {
+      "badge": "Geen herstelsleutel",
+      "title": "Geen FileVault-herstelsleutel",
+      "description": "FileVault staat aan, maar Ulak heeft geen herstelsleutel van deze Mac, dus de sleutel kan niet worden getoond of vervangen. Zet FileVault uit en weer aan, of laat de gebruiker een nieuwe herstelsleutel maken."
+    },
     "pagination": {
       "label": "Pagina's met apparaten",
       "previous": "Vorige",
@@ -967,7 +974,87 @@
       "saving": "Opslaan...",
       "ownerSuccess": "Eigenaar toegewezen",
       "ownerNotFound": "Deze persoon is geen actief lid van de organisatie",
-      "ownerError": "De eigenaar kon niet worden toegewezen"
+      "ownerError": "De eigenaar kon niet worden toegewezen",
+      "belowMinimumMacos": "Onder het vereiste minimum"
+    },
+    "security": {
+      "title": "Beveiliging",
+      "notReported": "De Mac heeft zijn beveiligingsstatus nog niet gemeld.",
+      "collectedAt": "Uitgelezen",
+      "items": {
+        "fileVault": "FileVault",
+        "firewall": "Firewall",
+        "systemIntegrityProtection": "Systeemintegriteitsbeveiliging"
+      },
+      "states": {
+        "on": "Aan",
+        "off": "Uit",
+        "unknown": "Niet gemeld"
+      }
+    },
+    "update": {
+      "title": "Software-update",
+      "notReported": "De Mac heeft nog geen updatestatus gemeld en er wordt geen update afgedwongen.",
+      "state": "Status",
+      "installState": "Installatiestatus",
+      "pendingVersion": "Wachtende versie",
+      "targetVersion": "Vereiste versie",
+      "deadline": "Uiterlijk installeren op",
+      "collectedAt": "Gelezen",
+      "none": "Geen",
+      "notEnforced": "Geen update afgedwongen",
+      "notReportedValue": "Niet gemeld",
+      "installStates": {
+        "none": "Inactief",
+        "downloading": "Bezig met downloaden",
+        "prepared": "Klaar om te installeren",
+        "installing": "Bezig met installeren",
+        "failed": "Mislukt"
+      },
+      "summary": {
+        "unknown": "Onbekend",
+        "enrollmentPending": "Aanmelding bezig",
+        "unenrolled": "Niet beheerd",
+        "failed": "Update mislukt",
+        "downloading": "{version} wordt gedownload",
+        "downloadingNoVersion": "Wordt gedownload",
+        "installing": "{version} wordt geïnstalleerd",
+        "installingNoVersion": "Wordt geïnstalleerd",
+        "overdue": "Te laat",
+        "due": "Uiterlijk {date}",
+        "available": "{version} beschikbaar",
+        "upToDate": "Up-to-date"
+      }
+    },
+    "compliance": {
+      "compliant": "Voldoet",
+      "openFindings": "{count, plural, one {# open bevinding} other {# open bevindingen}}",
+      "unenrolled": "Niet beheerd",
+      "enrollmentPending": "Aanmelding bezig",
+      "loading": "Wordt gecontroleerd",
+      "loadError": "Kon niet laden",
+      "unknown": "Onbekend"
+    },
+    "findings": {
+      "title": "Open bevindingen",
+      "loading": "Bevindingen laden",
+      "empty": "Geen open bevindingen. De Mac voldoet aan elke apparaatregel die Kazan als laatste controleerde.",
+      "notChecked": "Geen open bevindingen. Kazan controleert alleen ingeschreven Macs, dus deze Mac is mogelijk niet gecontroleerd.",
+      "openInKazan": "{ticket} openen in Kazan: {title}",
+      "rule": "Regel: {rule}",
+      "priority": "Prioriteit {priority}",
+      "openedAt": "Geopend op {date}",
+      "rules": {
+        "FILEVAULT": "FileVault aan",
+        "FILEVAULT_KEY_ESCROW": "Herstelsleutel in Ulak",
+        "FIREWALL": "Firewall aan",
+        "OS_UPDATE": "Vereiste update geïnstalleerd",
+        "OS_MINIMUM": "Minimale macOS-versie",
+        "SIP": "System Integrity Protection aan",
+        "GATEKEEPER": "Gatekeeper aan",
+        "CHECK_IN": "Recente check-in",
+        "BASELINE_PROFILES": "Basisprofielen geïnstalleerd"
+      }
     },
     "profiles": {
       "title": "Profielen",
@@ -1013,7 +1100,8 @@
         "requestedBy": "Aangevraagd door",
         "createdAt": "In wachtrij",
         "sentAt": "Verstuurd",
-        "completedAt": "Afgerond"
+        "completedAt": "Afgerond",
+        "errorCodes": "Fouten"
       },
       "statuses": {
         "QUEUED": "In wachtrij",
@@ -1042,7 +1130,9 @@
       "pagination": {
         "label": "Pagina's met opdrachten",
         "summary": "Pagina {page} van {pages} · {total} opdrachten"
-      }
+      },
+      "errorList": "Gemelde fouten: {errors}",
+      "moreErrors": "+{count} meer"
     },
     "appleCredentials": {
       "endingTitle": "Een Apple-referentie verloopt binnenkort",
@@ -1117,6 +1207,41 @@
         "alreadyWaiting": "Er wacht al een inventarisverzoek op de Mac",
         "needsEnrollment": "Synchroniseren vereist een actieve inschrijving."
       }
+    },
+    "tabs": {
+      "label": "Apparaatpagina's",
+      "devices": "Apparaten",
+      "policy": "Beleid"
+    },
+    "policy": {
+      "loading": "Apparaatbeleid laden...",
+      "empty": "Er kon geen apparaatbeleid voor deze organisatie worden gelezen.",
+      "settingsTitle": "Apparaatbasislijn",
+      "settingsDescription": "De beveiligingsinstellingen waaraan elke beheerde Mac van deze organisatie moet voldoen.",
+      "fileVaultRequired": "FileVault verplichten",
+      "fileVaultRequiredHint": "De Macs moeten hun opstartschijf versleutelen.",
+      "firewallEnabled": "Firewall inschakelen",
+      "firewallEnabledHint": "De Macs moeten de applicatiefirewall aan laten staan.",
+      "screenLockSeconds": "Scherm vergrendelen na (seconden inactief)",
+      "minimumPasswordLength": "Minimale wachtwoordlengte",
+      "updateDeadlineDays": "Dagen om een beveiligingsupdate te installeren",
+      "minimumMacosVersion": "Minimale macOS-versie",
+      "minimumMacosVersionHint": "Bijvoorbeeld 14.0 of 15.1.2.",
+      "range": "Van {min} tot {max}.",
+      "macosVersionFormat": "Vul een versie in zoals 14.0 of 15.1.2.",
+      "save": "Basislijn opslaan",
+      "saving": "Opslaan...",
+      "saveSuccess": "Apparaatbasislijn opgeslagen",
+      "saveError": "De apparaatbasislijn kon niet worden opgeslagen",
+      "versionOutdated": "Een andere eigenaar heeft de basislijn intussen gewijzigd. Diens instellingen staan nu in het formulier; controleer ze en sla opnieuw op.",
+      "readOnly": "Alleen een eigenaar kan de apparaatbasislijn wijzigen.",
+      "effectTitle": "Wat een wijziging doet",
+      "effectDelivery": "Ulak ondertekent de gewijzigde instellingen opnieuw en stuurt ze naar elke beheerde Mac zodra die weer verbinding maakt.",
+      "effectMacosVersion": "De minimale macOS-versie zelf wordt niet naar de Macs gestuurd, maar de hoofdversie ervan bepaalt welke macOS-release de Macs vóór de updatedeadline moeten installeren.",
+      "effectEmail": "Elke eigenaar van de organisatie krijgt een e-mail over de wijziging.",
+      "defaults": "Deze organisatie volgt de standaardbasislijn; nog geen eigenaar heeft die gewijzigd.",
+      "changedBy": "Laatst gewijzigd op {date} door {name}.",
+      "changedAt": "Laatst gewijzigd op {date}."
     }
   }
 }

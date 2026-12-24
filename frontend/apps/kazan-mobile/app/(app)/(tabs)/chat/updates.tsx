@@ -627,6 +627,7 @@ export default function UpdatesScreen() {
           onSaveEdit={onSaveEdit}
           onTyping={publishTyping}
           members={members}
+          channelPurpose={channel.purpose}
           membersError={membersQuery.isError}
           onRetryMembers={() => void membersQuery.refetch()}
           action={{
