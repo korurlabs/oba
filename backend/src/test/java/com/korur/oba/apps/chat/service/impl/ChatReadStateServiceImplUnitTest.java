@@ -43,7 +43,6 @@ import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
 @ExtendWith(MockitoExtension.class)
@@ -51,8 +50,6 @@ class ChatReadStateServiceImplUnitTest {
 
     @Mock
     private ChatReadStateRepository chatReadStateRepository;
-    @Mock
-    private AppAccessValidator appAccessValidator;
     @Mock
     private DailyUpdateQueryService dailyUpdateQueryService;
     @Mock
@@ -80,7 +77,7 @@ class ChatReadStateServiceImplUnitTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
-                dailyUpdateQueryService, null, appAccessValidator, loggingService);
+                dailyUpdateQueryService, null, loggingService);
         service = new ChatReadStateServiceImpl(chatReadStateRepository, chatMessageRepository,
                 chatThreadMemberRepository, validator,
                 chatReadStateQueryService, chatChannelQueryService, applicationEventPublisher, loggingService);

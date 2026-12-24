@@ -215,7 +215,10 @@ async function open(origin: EditOrigin | null, typed = true): Promise<Screen> {
   const screen = await renderLive(tree(origin));
   await screen.settle();
   if (typed) await screen.byText("Type")?.click();
-  await screen.byText("Start change")?.click();
+  await screen
+    .byTag("button")
+    .find((button) => button.text === "Start change")
+    ?.click();
   return screen;
 }
 

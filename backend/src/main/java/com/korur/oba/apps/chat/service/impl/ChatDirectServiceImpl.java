@@ -316,7 +316,7 @@ public class ChatDirectServiceImpl implements ChatDirectService {
     /**
      * Ensures every user to put in a direct conversation is an active person
      * of the organization (no agent), of role MEMBER or higher, who may open
-     * Kazan there: a guest can read but not write, which a conversation of a
+     * Chat there: a guest can read but not write, which a conversation of a
      * few people cannot live with.
      */
     private void ensureParticipants(UUID organizationId, Collection<UUID> userIds) {
@@ -332,7 +332,7 @@ public class ChatDirectServiceImpl implements ChatDirectService {
                 throw invalid(organizationId, userIds, ChatConstant.REASON_PARTICIPANT);
             }
         }
-        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN, userIds);
+        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, userIds);
     }
 
     /**

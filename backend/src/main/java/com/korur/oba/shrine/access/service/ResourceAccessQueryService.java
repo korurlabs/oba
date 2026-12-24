@@ -69,7 +69,8 @@ public interface ResourceAccessQueryService {
      * Runs {@link #withReadGrant} after checking that the reader is still an active member of the
      * organization with the type's read role and its app. For a read that runs outside a request, such as the
      * reader-neutral copy of a chat message that a realtime signal carries, which passes no role check of its
-     * own.
+     * own. A type without an app, such as a chat message, gets the role check only: the caller has checked
+     * the entities' app, as the message's sender passed the channel check moments before.
      *
      * @param user           the reader
      * @param type           the type of the granted entities

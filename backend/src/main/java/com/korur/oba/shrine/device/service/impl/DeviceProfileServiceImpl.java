@@ -90,7 +90,8 @@ public class DeviceProfileServiceImpl implements DeviceProfileService {
 
     @Override
     @Transactional
-    public DeviceCommand installProfile(UUID organizationId, UUID deviceId, UUID profileId) {
+    public DeviceCommand installProfile(UUID organizationId, UUID deviceId, UUID profileId,
+            boolean pushAfterCommit) {
         // Record which profile is asked for on which Mac.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.PROFILE_INSTALLING,
                 deviceId, profileId);
@@ -100,7 +101,8 @@ public class DeviceProfileServiceImpl implements DeviceProfileService {
         NSDictionary command = buildInstallProfileCommand(profile);
         // Queueing locks the device row, so the device's row for the profile is written under the same lock.
         DeviceCommand queuedCommand = deviceCommandService.enqueueProfileCommand(organizationId, deviceId,
-                DeviceCommandRequestType.INSTALL_PROFILE, command.toXMLPropertyList(), profile.getIdentifier());
+                DeviceCommandRequestType.INSTALL_PROFILE, command.toXMLPropertyList(), profile.getIdentifier(),
+                pushAfterCommit);
         // The device's row for the profile now waits for the install of the profile's current version.
         DeviceProfileInstall install = recordPendingInstall(organizationId, deviceId, profileId,
                 DeviceProfileInstallStatus.INSTALL_PENDING, profile.getVersion(), queuedCommand.getId());
@@ -112,7 +114,8 @@ public class DeviceProfileServiceImpl implements DeviceProfileService {
 
     @Override
     @Transactional
-    public DeviceCommand removeProfile(UUID organizationId, UUID deviceId, UUID profileId) {
+    public DeviceCommand removeProfile(UUID organizationId, UUID deviceId, UUID profileId,
+            boolean pushAfterCommit) {
         // Record which profile is to leave which Mac.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.PROFILE_REMOVING,
                 deviceId, profileId);
@@ -122,7 +125,7 @@ public class DeviceProfileServiceImpl implements DeviceProfileService {
         String commandPlist = deviceActionCommandBuilder.buildRemoveProfile(profile.getIdentifier());
         // Queueing locks the device row, so the device's row for the profile is written under the same lock.
         DeviceCommand queuedCommand = deviceCommandService.enqueueProfileCommand(organizationId, deviceId,
-                DeviceCommandRequestType.REMOVE_PROFILE, commandPlist, profile.getIdentifier());
+                DeviceCommandRequestType.REMOVE_PROFILE, commandPlist, profile.getIdentifier(), pushAfterCommit);
         // The device's row for the profile now waits for the removal and keeps the version it aimed at.
         DeviceProfileInstall install = recordPendingInstall(organizationId, deviceId, profileId,
                 DeviceProfileInstallStatus.REMOVE_PENDING, null, queuedCommand.getId());

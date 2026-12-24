@@ -19,7 +19,7 @@ import com.korur.oba.shrine.device.entity.DeviceProfile;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 public interface DeviceProfileService {
 
@@ -55,22 +55,25 @@ public interface DeviceProfileService {
      *
      * Bigger picture:
      * Joins the caller's transaction. The device's row for the profile becomes INSTALL_PENDING with the
-     * version the command carries; the version installed before stays until the Mac acknowledges.
+     * version the command carries; the version installed before stays until the Mac acknowledges. A caller
+     * that queues several commands on one Mac passes {@code pushAfterCommit} false and wakes the Mac once
+     * afterwards with {@link DeviceCommandService#requestPush(UUID, UUID)}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param organizationId the organization that manages the Mac
-     * @param deviceId       the device ID
-     * @param profileId      the device profile ID
+     * @updated 2026-12-22
+     * @param organizationId  the organization that manages the Mac
+     * @param deviceId        the device ID
+     * @param profileId       the device profile ID
+     * @param pushAfterCommit whether the command asks for its own push once the transaction commits
      * @return the queued command
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_004 when the
      *         organization has no such profile, DEV_NOT_001 when it has no such device
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_001 when the
      *         device has no ACTIVE enrollment
      */
-    DeviceCommand installProfile(UUID organizationId, UUID deviceId, UUID profileId);
+    DeviceCommand installProfile(UUID organizationId, UUID deviceId, UUID profileId, boolean pushAfterCommit);
 
     /**
      * Purpose:
@@ -78,22 +81,24 @@ public interface DeviceProfileService {
      *
      * Bigger picture:
      * Joins the caller's transaction. The device's row for the profile becomes REMOVE_PENDING; the
-     * installed version stays until the Mac acknowledges.
+     * installed version stays until the Mac acknowledges. A caller that runs inside the Mac's own check-in
+     * passes {@code pushAfterCommit} false, as the Mac fetches the command in the same session.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param organizationId the organization that manages the Mac
-     * @param deviceId       the device ID
-     * @param profileId      the device profile ID
+     * @updated 2026-12-24
+     * @param organizationId  the organization that manages the Mac
+     * @param deviceId        the device ID
+     * @param profileId       the device profile ID
+     * @param pushAfterCommit whether the command asks for its own push once the transaction commits
      * @return the queued command
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_004 when the
      *         organization has no such profile, DEV_NOT_001 when it has no such device
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_001 when the
      *         device has no ACTIVE enrollment
      */
-    DeviceCommand removeProfile(UUID organizationId, UUID deviceId, UUID profileId);
+    DeviceCommand removeProfile(UUID organizationId, UUID deviceId, UUID profileId, boolean pushAfterCommit);
 
     /**
      * Purpose:

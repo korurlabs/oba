@@ -63,12 +63,12 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * required. Reading needs an ACTIVE membership of any role in an ACTIVE
  * organization; every write needs role MEMBER or higher, and renaming and
  * changing the status need the thread's creator or an OWNER or ADMIN. A thread of another organization
- * is reported as not found.
+ * is reported as not found. The Kazan clients use
+ * {@link com.korur.oba.apps.kazan.chat.controller.KazanChatThreadController} on /kazan/chat/threads.
  */
 @RestController
 @RequiredArgsConstructor
-// Also served on /kazan/chat, the path the Kazan web and mobile clients call
-@RequestMapping({"/chat/threads", "/kazan/chat/threads"})
+@RequestMapping("/chat/threads")
 @Tag(name = "Chat Threads", description = "Organization chat thread APIs")
 public class ChatThreadController {
 
