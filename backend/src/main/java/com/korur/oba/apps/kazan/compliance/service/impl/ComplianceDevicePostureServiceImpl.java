@@ -64,11 +64,11 @@ import com.korur.oba.shrine.device.service.DeviceQueryService;
  *
  * Bigger picture:
  * The device data, the installed apps, the baseline, Apple's releases and the NVD app CVE feed belong to other
- * domains and are read only through their query services, each in its own read-only transaction; the service opens none, so it holds no connection while it
- * judges. The baseline does not name its profiles yet, so the baseline profile rule stays UNKNOWN. Each check is
- * recorded as evidence on the DEVICES controls before the failed rules are reported. The failed rules are reported
- * last, through a service that runs each report in a transaction of its own, so a refused report never
- * undoes what the check stored.
+ * domains and are read only through their query services, each in its own read-only transaction; the service opens
+ * none, so it holds no connection while it judges. The baseline does not name its profiles yet, so the baseline
+ * profile rule stays UNKNOWN. Each check is recorded as evidence on the DEVICES controls before the failed rules are
+ * reported. The failed rules are reported last, through a service that runs each report in a transaction of its own,
+ * so a refused report never undoes what the check stored.
  *
  * @docType STANDARD
  * @author Merthan Tukus
