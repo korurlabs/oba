@@ -119,12 +119,12 @@ describe("NewChildPageField", () => {
     expect(requests[0]?.translations[0]?.locale).toBe("TR");
   });
 
-  test("closes the field and opens the new page's editor once it exists", async () => {
+  test("closes the field and opens the new page once it exists", async () => {
     const screen = await open();
     await type(screen, "Network");
     await submit(screen);
     expect(created).toEqual(["parent-1"]);
-    expect(pushed).toEqual(["/pages/new-page/edit"]);
+    expect(pushed).toEqual(["/pages/new-page"]);
     expect(cancelled).toBe(0);
   });
 
@@ -214,7 +214,7 @@ describe("NewChildPageField for a space", () => {
     expect(input?.attribute("placeholder")).toBe(en.sidebar.newSpaceName);
   });
 
-  test("Enter creates a root page and opens its editor", async () => {
+  test("Enter creates a root page and opens it", async () => {
     const screen = await openSpace();
     await typeSpace(screen, "Security");
     await submit(screen);
@@ -228,7 +228,7 @@ describe("NewChildPageField for a space", () => {
       },
     ]);
     expect(spacesCreated).toEqual([null]);
-    expect(pushed).toEqual(["/pages/new-page/edit"]);
+    expect(pushed).toEqual(["/pages/new-page"]);
   });
 
   test("avoids a slug an existing root holds", async () => {

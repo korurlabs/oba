@@ -224,6 +224,12 @@
     "history": "History",
     "permissions": "Access",
     "moreActions": "More actions",
+    "settings": "Page settings",
+    "addLanguage": "Add {language} version",
+    "leaveQuestion": "Leave this page? Your unsaved changes will be lost.",
+    "switchQuestion": "Drop your unsaved changes and switch the language?",
+    "titleLabel": "Page title",
+    "bodyPlaceholder": "Write here",
     "delete": "Delete",
     "notFound": {
       "title": "Page not found",

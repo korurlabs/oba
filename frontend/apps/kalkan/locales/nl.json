@@ -224,6 +224,12 @@
     "history": "Geschiedenis",
     "permissions": "Toegang",
     "moreActions": "Meer acties",
+    "settings": "Pagina-instellingen",
+    "addLanguage": "{language} versie toevoegen",
+    "leaveQuestion": "Deze pagina verlaten? Je niet-opgeslagen wijzigingen gaan verloren.",
+    "switchQuestion": "Je niet-opgeslagen wijzigingen weggooien en van taal wisselen?",
+    "titleLabel": "Paginatitel",
+    "bodyPlaceholder": "Schrijf hier",
     "delete": "Verwijderen",
     "notFound": {
       "title": "Pagina niet gevonden",
