@@ -85,10 +85,17 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
- * Implementation of ticket read operations.
+ * Purpose:
+ * Implements the ticket read operations of {@link TicketQueryService}.
  *
+ * Bigger picture:
  * All methods run within a read-only transaction for optimal database
  * performance.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -265,6 +272,20 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.OPEN_PLAYBOOK_TICKETS_FOUND,
                 organizationId, playbookId, openTicketKeys.size());
         return openTicketKeys;
+    }
+
+    @Override
+    public List<Ticket> getOpenIncidentTicketsByKeys(UUID organizationId, Collection<String> incidentKeys) {
+        // Record how many incident keys are asked about.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.OPEN_INCIDENT_TICKETS_FINDING,
+                organizationId, incidentKeys.size());
+        // A DONE ticket is a solved incident, so only the tickets still to be worked are read.
+        List<Ticket> openIncidentTickets = ticketRepository.findByOrganizationIdAndIncidentKeyInAndStatusNot(
+                organizationId, incidentKeys, TicketStatus.DONE);
+        // Record how many open incidents were found.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.OPEN_INCIDENT_TICKETS_FOUND,
+                organizationId, openIncidentTickets.size());
+        return openIncidentTickets;
     }
 
     @Override

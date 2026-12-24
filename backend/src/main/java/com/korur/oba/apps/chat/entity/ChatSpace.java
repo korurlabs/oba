@@ -19,14 +19,18 @@ import java.util.UUID;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 
 /**
- * Entity representing a chat space: a set of channels of one organization
- * that only its readers see.
+ * Purpose:
+ * A chat space: a set of channels of one organization that only its readers see.
  *
- * The readers are the people named in {@link ChatSpaceMember} and the members
- * of the organization groups linked in {@link ChatSpaceOrganizationGroup}.
- * Deleting a space is soft, so the channels it held keep pointing at a row.
- * The organization and the creator are plain ID columns, as on
- * {@link ChatChannel}.
+ * Bigger picture:
+ * Readers are the people in {@link ChatSpaceMember} and the members of the groups in
+ * {@link ChatSpaceOrganizationGroup}. A channel joins a space through the spaceId column of {@link ChatChannel},
+ * whose foreign key blocks removing a space row that a channel points at. Organization and creator are plain IDs.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Entity
 @Table(name = "chat_spaces", schema = "kazan")
@@ -41,25 +45,45 @@ public class ChatSpace extends SoftDeleteBaseEntity {
 
     /**
      * Display name, trimmed; two spaces may share a name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @Column(name = "name", length = 80, nullable = false)
     private String name;
 
     /**
      * Place of the space in the organization's shared order, lowest first.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @Column(name = "position", nullable = false)
     private int position;
 
     /**
      * Organization the space belongs to.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @Column(name = "organization_id", nullable = false)
     private UUID organizationId;
 
     /**
-     * User who created the space; null for a space created with the
-     * organization or by a migration, and once the creator is deleted.
+     * User who created the space; null when made with the organization or by a migration, or once the creator is
+     * gone.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @Column(name = "created_by_id", nullable = true)
     private UUID createdBy;

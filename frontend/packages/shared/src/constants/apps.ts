@@ -4,13 +4,14 @@ import { AruMark } from "../components/app-marks/aru-mark";
 import { KalkanMark } from "../components/app-marks/kalkan-mark";
 import { KayaMark } from "../components/app-marks/kaya-mark";
 import { KazanMark } from "../components/app-marks/kazan-mark";
+import { MailMark } from "../components/app-marks/mail-mark";
 import { OtakMark } from "../components/app-marks/otak-mark";
 import { UlakMark } from "../components/app-marks/ulak-mark";
 import type { GrantedApp } from "../features/users/schema";
 import { getRuntimeConfig } from "../lib/runtime-config";
 
 /** Identifier of an Oba web app; also its key under `apps` in the shared locales. */
-export type ObaAppId = "kazan" | "kaya" | "kalkan" | "otak" | "aru" | "ulak" | "account";
+export type ObaAppId = "kazan" | "kaya" | "kalkan" | "otak" | "aru" | "mail" | "ulak" | "account";
 
 export interface ObaApp {
   id: ObaAppId;
@@ -79,6 +80,7 @@ export function accountOnboardingUrl(callbackUrl: string, appBaseUrl: string): s
 /**
  * The Oba web apps the app switcher lists, in catalogue order. Account is not
  * one of them: it holds the user's own pages, which the profile menu opens.
+ * Mail is not listed either, because no organization can grant it yet.
  */
 export const OBA_APP_IDS = [
   "kazan",
@@ -99,6 +101,7 @@ export const APP_MARKS: Record<ObaAppId, AppMark> = {
   kalkan: KalkanMark,
   otak: OtakMark,
   aru: AruMark,
+  mail: MailMark,
   ulak: UlakMark,
   account: AccountMark,
 };
@@ -111,6 +114,7 @@ export function obaApps(appUrls: Record<ObaAppId, string>): ObaApp[] {
 /**
  * The grant each web app needs, by app id. Ulak and Account have no entry:
  * Ulak is gated by the organization role and Account is open to every user.
+ * Mail has none until the API knows a grant for it.
  */
 export const GRANTED_APP_OF: Partial<Record<ObaAppId, GrantedApp>> = {
   kazan: "KAZAN",

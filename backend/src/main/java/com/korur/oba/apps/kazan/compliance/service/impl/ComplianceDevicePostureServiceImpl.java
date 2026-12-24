@@ -35,6 +35,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
+import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
@@ -64,9 +65,6 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
 
     // Tags every log line of this service with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceDevicePostureServiceImpl.class);
-
-    // The baseline installs no profiles yet, so no profile can be required and the rule answers UNKNOWN.
-    private static final Set<String> NO_BASELINE_PROFILES = Set.of();
 
     // Reads the enrolled Macs and what they last reported.
     private final DeviceQueryService deviceQueryService;
@@ -112,13 +110,13 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
      * any ticket is opened, so a refused report never costs the evidence.
      *
      * Step 5 - Report the findings:
-     * Each failed rule opens a P1 ticket, one open ticket per rule and Mac; a refused report is logged and changes
-     * no result.
+     * Each failed rule opens a P1 ticket, one open ticket per rule and Mac, and each rule a Mac passes again closes its
+     * open ticket; a refused report or a failed close is logged and changes no result.
      *
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the organization
      * @return one posture per enrolled Mac, ordered by serial number
      */
@@ -144,6 +142,8 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
         devicePostureEvidenceService.recordPostures(organizationId, postures);
         // Open a ticket for every rule a Mac fails, so someone fixes the Mac.
         deviceFindingService.reportFailedRules(organizationId, postures);
+        // Close the ticket of every rule a Mac passes again, since the Mac was fixed.
+        deviceFindingService.closePassedRules(organizationId, postures);
         // Record how many Macs were checked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, POSTURE_CHECKED, organizationId, postures.size());
         return postures;
@@ -254,7 +254,7 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
                     mac.systemIntegrityProtectionEnabled(), mac.gatekeeperEnabled(), mac.lastCheckInAt(),
                     mac.fileVaultKeyEscrowed());
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, baseline,
-                    NO_BASELINE_PROFILES, securityReleases, today, now);
+                    DeviceConstant.BASELINE_PROFILE_IDENTIFIERS, securityReleases, today, now);
             int failed = 0;
             int unknown = 0;
             // Count the rules the Mac failed and the ones that could not be judged.

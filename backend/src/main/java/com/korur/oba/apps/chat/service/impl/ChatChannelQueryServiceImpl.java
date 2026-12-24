@@ -49,13 +49,23 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
- * Implementation of chat channel reads and of the channel access check.
+ * Purpose:
+ * Implements chat channel reads and the channel access check. The contract is on
+ * {@link ChatChannelQueryService}; this class documents how each read is carried out.
  *
- * The channel list costs a fixed number of queries per space, not per
- * channel: the channels, the reader's role and spaces, one reader count per
- * listed space and the organization's member count when a channel has no
- * space. An organization has few enough channels and spaces that the list is
- * filtered in memory.
+ * Bigger picture:
+ * The channel list holds public channels only: direct messages and group chats are left out by the
+ * query, and the database refuses any other visibility (chat_channels_visibility_ck). A channel
+ * without a space is read by everyone active in the organization; a space channel by the space's
+ * readers and the owners and admins. The list costs a fixed number of queries per space, not per
+ * channel: the channels, the reader's two app grants, role and spaces, one reader count per listed
+ * space and the organization's member count when a channel has no space. An organization has few
+ * enough channels and spaces that the list is filtered in memory.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -75,9 +85,9 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
 
     @Override
     public List<ChatChannelResponse> listChannels(User user, UUID organizationId) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNELS_LISTING,
+        // Record the start.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNELS_LISTING,
                 user.getId(), organizationId);
-
         // Owners and admins read every space.
         boolean ownerOrAdmin = isOwnerOrAdmin(organizationId, user.getId());
         // The spaces the reader reads by name or through an organization group.
@@ -95,8 +105,8 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
         // One response per channel, member meaning a reader of the channel's space.
         List<ChatChannelResponse> responses = buildChannelResponses(readableChannels, readSpaceIds,
                 spaceReaderCounts, organizationCount);
-
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNELS_LISTED,
+        // Record how many channels the reader sees.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNELS_LISTED,
                 user.getId(), organizationId, responses.size());
         return responses;
     }

@@ -19,13 +19,17 @@ import java.util.UUID;
 import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
- * Entity representing an organization group assigned to a {@link ChatSpace}:
- * every member the group reaches reads the space.
+ * Purpose:
+ * An organization group assigned to a {@link ChatSpace}: every member the group reaches reads the space.
  *
- * The group is a plain ID column, because it belongs to the access domain and
- * is soft-deleted. A link to a deleted group is ignored by every read rather
- * than removed, since the group's member rows go with it. createdAt is when
- * the group was assigned. One row per space and group.
+ * Bigger picture:
+ * One of the two ways to read a space, beside {@link ChatSpaceMember}. Deleting a group is soft and removes its
+ * member rows, so a link to a deleted group stays and every read must ignore it. createdAt is the assignment time.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Entity
 @Table(name = "chat_space_organization_groups", schema = "kazan")
@@ -46,6 +50,11 @@ public class ChatSpaceOrganizationGroup extends BaseEntity {
 
     /**
      * User who assigned the group; null once that user is deleted.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @Column(name = "created_by_id", nullable = true)
     private UUID createdBy;
