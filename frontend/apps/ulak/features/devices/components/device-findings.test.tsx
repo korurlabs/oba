@@ -92,6 +92,26 @@ describe("DeviceFindings", () => {
     expect(html).toContain("openedAt:{&quot;date&quot;:&quot;at(2026-12-22T09:00:00Z)&quot;}");
   });
 
+  test("labels a finding of the macOS vulnerabilities rule", () => {
+    result = answer([{ ...finding, ruleKey: "MACOS_VULNERABILITIES" }]);
+
+    expect(render()).toContain("rule:{&quot;rule&quot;:&quot;rules.MACOS_VULNERABILITIES&quot;}");
+  });
+
+  test("labels a finding of the installed app vulnerabilities rule", () => {
+    result = answer([{ ...finding, ruleKey: "APP_VULNERABILITIES" }]);
+
+    expect(render()).toContain("rule:{&quot;rule&quot;:&quot;rules.APP_VULNERABILITIES&quot;}");
+  });
+
+  test("shows a rule key this app does not know yet as it came", () => {
+    result = answer([{ ...finding, ruleKey: "SCREEN_SHARING" }]);
+    const html = render();
+
+    expect(html).toContain("rule:{&quot;rule&quot;:&quot;SCREEN_SHARING&quot;}");
+    expect(html).not.toContain("rules.SCREEN_SHARING");
+  });
+
   test("links each finding to its Kazan ticket in a new tab without an opener", () => {
     result = answer([finding, { ...finding, ticketKey: "OPS/7", title: "Firewall off" }]);
     const html = render();

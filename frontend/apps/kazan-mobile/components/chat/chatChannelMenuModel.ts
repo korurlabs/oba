@@ -131,6 +131,25 @@ export function chatChannelUpdateDraft(
   };
 }
 
+/**
+ * The purposes the sheet offers. A new channel may take any of them. A change
+ * keeps a channel on its side of the line the server draws: a General
+ * channel stays General, and a purpose channel may only swap to the other
+ * purpose, because a General channel lives in a space and a purpose channel
+ * does not.
+ */
+export function chatChannelPurposeChoices(channel?: ChatChannelResponse): ChatChannelPurpose[] {
+  if (!channel) {
+    return [
+      ChatChannelPurpose.GENERAL,
+      ChatChannelPurpose.DAILY_UPDATES,
+      ChatChannelPurpose.PULL_REQUESTS,
+    ];
+  }
+  if (channel.purpose === ChatChannelPurpose.GENERAL) return [ChatChannelPurpose.GENERAL];
+  return [ChatChannelPurpose.DAILY_UPDATES, ChatChannelPurpose.PULL_REQUESTS];
+}
+
 /** True when the draft can be saved: a name of 1 to 80 characters after trimming. */
 export function chatChannelUpdateValid(draft: ChatChannelDraft): boolean {
   const name: string = draft.name.trim();

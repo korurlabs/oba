@@ -7,6 +7,7 @@ import {
   chatChannelGoneExpected,
   chatChannelManageActions,
   chatChannelMenuActions,
+  chatChannelPurposeChoices,
   chatChannelUpdateChanged,
   chatChannelUpdateDraft,
   chatChannelUpdateRequest,
@@ -241,6 +242,26 @@ describe("chatChannelUpdateValid", () => {
     expect(chatChannelUpdateValid(draft({ name: "a".repeat(CHAT_CHANNEL_NAME_MAX + 1) }))).toBe(
       false
     );
+  });
+});
+
+describe("chatChannelPurposeChoices", () => {
+  it("offers every purpose for a new channel", () => {
+    expect(chatChannelPurposeChoices()).toEqual([
+      ChatChannelPurpose.GENERAL,
+      ChatChannelPurpose.DAILY_UPDATES,
+      ChatChannelPurpose.PULL_REQUESTS,
+    ]);
+  });
+
+  it("keeps a General channel General", () => {
+    expect(chatChannelPurposeChoices(chatChannel())).toEqual([ChatChannelPurpose.GENERAL]);
+  });
+
+  it("lets a purpose channel swap only to the other purpose", () => {
+    expect(
+      chatChannelPurposeChoices(chatChannel({ purpose: ChatChannelPurpose.PULL_REQUESTS }))
+    ).toEqual([ChatChannelPurpose.DAILY_UPDATES, ChatChannelPurpose.PULL_REQUESTS]);
   });
 });
 

@@ -184,19 +184,19 @@ describe("chatMemberPickBlocked", () => {
 
 describe("chatMemberPickSubtitle", () => {
   it("shows the email of a pickable row", () => {
-    expect(chatMemberPickSubtitle("alice@example.com", false, "No Kazan access")).toBe(
+    expect(chatMemberPickSubtitle("alice@example.com", false, "No Operate access")).toBe(
       "alice@example.com"
     );
   });
 
   it("puts the reason under the email of a blocked row", () => {
-    expect(chatMemberPickSubtitle("alice@example.com", true, "No Kazan access")).toBe(
-      "alice@example.com\nNo Kazan access"
+    expect(chatMemberPickSubtitle("alice@example.com", true, "No Operate access")).toBe(
+      "alice@example.com\nNo Operate access"
     );
   });
 
   it("shows the reason alone without an email, and nothing for a pickable row", () => {
-    expect(chatMemberPickSubtitle(null, true, "No Kazan access")).toBe("No Kazan access");
-    expect(chatMemberPickSubtitle(null, false, "No Kazan access")).toBeUndefined();
+    expect(chatMemberPickSubtitle(null, true, "No Operate access")).toBe("No Operate access");
+    expect(chatMemberPickSubtitle(null, false, "No Operate access")).toBeUndefined();
   });
 });

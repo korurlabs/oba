@@ -23,10 +23,15 @@ import { listAgents } from "@/features/agents/api";
 import { getKeyPrefixes } from "@/features/app-settings/api";
 import { APP_SETTING_KEYS } from "@/features/app-settings/hooks/query-keys";
 import { AGENT_KEYS } from "@/features/agents/hooks/query-keys";
-import { listAppleConnections, listAzureConnections } from "@/features/integrations/api";
+import {
+  listAppleConnections,
+  listAzureConnections,
+  listCloudflareConnections,
+} from "@/features/integrations/api";
 import {
   APPLE_CONNECTION_KEYS,
   AZURE_CONNECTION_KEYS,
+  CLOUDFLARE_CONNECTION_KEYS,
 } from "@/features/integrations/hooks/query-keys";
 import { getDeviceBaseline } from "@/features/devices/api";
 import { DEVICE_KEYS } from "@/features/devices/hooks/query-keys";
@@ -59,6 +64,14 @@ function appleConnectionsQuery(organizationId: string): OrganizationQuery {
   return {
     queryKey: APPLE_CONNECTION_KEYS.list(organizationId),
     queryFn: () => listAppleConnections(organizationId),
+  };
+}
+
+/** The Cloudflare connection holds only public identifiers, so it may be prefetched. */
+function cloudflareConnectionsQuery(organizationId: string): OrganizationQuery {
+  return {
+    queryKey: CLOUDFLARE_CONNECTION_KEYS.list(organizationId),
+    queryFn: () => listCloudflareConnections(organizationId),
   };
 }
 
@@ -129,11 +142,17 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
     // The provider index shows each provider's connections, so it reads the
     // lists that the provider pages read.
     case "integrations":
-      return [azureConnectionsQuery(organizationId), appleConnectionsQuery(organizationId)];
+      return [
+        azureConnectionsQuery(organizationId),
+        appleConnectionsQuery(organizationId),
+        cloudflareConnectionsQuery(organizationId),
+      ];
     case "azureIntegration":
       return [azureConnectionsQuery(organizationId)];
     case "appleIntegration":
       return [appleConnectionsQuery(organizationId)];
+    case "cloudflareIntegration":
+      return [cloudflareConnectionsQuery(organizationId)];
     // The device page prefetches its list itself, because the list's key
     // carries the filters, sort and page of the URL. The members fill the
     // owner filter.

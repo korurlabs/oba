@@ -103,7 +103,13 @@ async function mountEditor(first: EditorProps) {
   return { container, editor: mounted.editor, render, chips };
 }
 
-type EditorProps = { value?: string; mentions?: boolean; readOnly?: boolean };
+type EditorProps = {
+  value?: string;
+  mentions?: boolean;
+  readOnly?: boolean;
+  inPlace?: boolean;
+  onChange?: (markdown: string) => void;
+};
 type Content = string | JSONContent;
 interface MarkdownStorage {
   getMarkdown(): string;
@@ -499,5 +505,147 @@ describe("the mentions prop", () => {
     expect(editor.isDestroyed).toBe(false);
     expect(chips()).toEqual(mentions ? [label] : []);
     expect(markdownStorage(editor).getMarkdown()).toBe(mentions ? value : `a ${ESCAPED}`);
+  });
+});
+
+describe("placeholders and code blocks in a stored text", () => {
+  const KEPT = "Use &lt;KEY&gt; and &lt;your-name&gt; later";
+
+  test.each([true, false])("a placeholder is shown and saved, mentions %p", (mentions) => {
+    const { html, markdown } = load("Use <KEY> and <your-name> later", mentions);
+    expect(html).toContain(KEPT);
+    expect(markdown).toBe(KEPT);
+    expect(roundTrip(markdown, mentions)).toBe(KEPT);
+  });
+
+  test("a placeholder that starts a line is kept", () => {
+    expect(roundTrip("<KEY>\n\nafter")).toBe("&lt;KEY&gt;\n\nafter");
+  });
+
+  test("a name that no element can have is text, and is never asked of the browser", () => {
+    const original = document.createElement.bind(document);
+    document.createElement = ((name: string, options?: ElementCreationOptions) => {
+      if (!/^[a-z][a-z0-9-]*$/i.test(name)) throw new Error(`InvalidCharacterError: ${name}`);
+      return original(name, options);
+    }) as typeof document.createElement;
+    try {
+      expect(roundTrip("<div>\nContact <john@x.com>\n</div>")).toContain("&lt;john@x.com&gt;");
+      const lines = roundTrip("<KEY>\n<GET|POST> <key=value>");
+      for (const name of ["KEY", "GET|POST", "key=value"]) {
+        expect(lines).toContain(`&lt;${name}&gt;`);
+      }
+    } finally {
+      Reflect.deleteProperty(document, "createElement");
+    }
+    expect(document.createElement("p").tagName).toBe("P");
+  });
+
+  test("a tag that is not HTML never becomes an element, whatever it holds", () => {
+    const { html } = load('a <foo onclick="x()" title="<img src=x>">b</foo>');
+    expect(html).not.toMatch(/<(foo|img)/);
+    expect(html).toContain("&lt;foo onclick");
+  });
+
+  test("HTML the editor knows still works, also with a placeholder in an attribute", () => {
+    expect(load("a <strong>b</strong>").inline).toEqual([["a "], ["b", "bold"]]);
+    const image = roundTrip('<img src="https://x.test/a.png" alt="<KEY>" width="5">');
+    expect(image).toContain("<img ");
+    expect(image).toContain('width="5"');
+  });
+
+  test("a code block without a language stays without one", () => {
+    for (const mentions of [true, false]) {
+      expect(roundTrip(`${FENCE}\nls -l\n${FENCE}`, mentions)).toBe(`${FENCE}\nls -l\n${FENCE}`);
+      expect(roundTrip(`${FENCE}bash\nls\n${FENCE}`, mentions)).toBe(`${FENCE}bash\nls\n${FENCE}`);
+    }
+  });
+
+  test("a new code block starts with the default language", () => {
+    const editor = openEditor("");
+    editor.commands.setCodeBlock();
+    expect(editor.getAttributes("codeBlock").language).toBe("json");
+  });
+});
+
+describe("editing in place", () => {
+  const LINK = "[Open](https://x.test/a)";
+
+  test("reports a change of the text, not an update that leaves it as it is", async () => {
+    const changes: string[] = [];
+    const onChange = (markdown: string) => changes.push(markdown);
+    const { editor } = await mountEditor({ value: "- one", inPlace: true, onChange });
+    // The editor keeps an empty line after a list, which is not in the Markdown.
+    act(() => void editor.commands.insertContentAt(editor.state.doc.content.size, "<p></p>"));
+    expect(changes).toEqual([]);
+    act(() => void editor.commands.insertContentAt(3, "x"));
+    expect(changes).toHaveLength(1);
+  });
+
+  test.each([true, false])("a click opens a link only in place, in place %p", async (inPlace) => {
+    const opened: unknown[][] = [];
+    const original = window.open;
+    window.open = ((...target: unknown[]) => opened.push(target)) as unknown as typeof window.open;
+    try {
+      const { container } = await mountEditor({ value: LINK, inPlace });
+      const link = container.querySelector("a[href]");
+      Object.defineProperty(link, "isContentEditable", { value: true });
+      act(() => void link?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    } finally {
+      window.open = original;
+    }
+    expect(opened).toEqual(inPlace ? [["https://x.test/a", "_blank", "noopener,noreferrer"]] : []);
+  });
+
+  test("a click on a member's chip inside a link opens nothing, one beside the chip does", async () => {
+    const opened: unknown[] = [];
+    const original = window.open;
+    window.open = ((url: unknown) => opened.push(url)) as unknown as typeof window.open;
+    try {
+      const { container } = await mountEditor({
+        value: `[a ${USER}](https://x.test/a)`,
+        inPlace: true,
+        mentions: true,
+      });
+      const chip = container.querySelector(".node-entityMention .cursor-default");
+      const link = chip?.closest("a[href]");
+      if (!chip || !link) throw new Error("No chip inside a link");
+      Object.defineProperty(link, "isContentEditable", { value: true });
+      const click = (target: Element) =>
+        act(
+          () =>
+            void target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+        );
+      click(chip);
+      expect(opened).toEqual([]);
+      // The editor itself cancels a click on a link, and the link opens all the same.
+      link.addEventListener("click", (event) => event.preventDefault());
+      click(link);
+      expect(opened).toEqual(["https://x.test/a"]);
+    } finally {
+      window.open = original;
+    }
+  });
+
+  test("a press on the toolbar leaves the focus in the text, one in the link popover does not", async () => {
+    const { container, editor } = await mountEditor({ value: "text", inPlace: true });
+    const press = (target: Element | null | undefined) => {
+      if (!target) throw new Error("Nothing to press");
+      const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      act(() => void target.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    const bold = container.querySelector(".lucide-bold")?.closest("button");
+    expect(press(bold)).toBe(true);
+    expect(press(bold?.parentElement)).toBe(true);
+    const framed = await mountEditor({ value: "text" });
+    expect(press(framed.container.querySelector(".lucide-bold")?.closest("button"))).toBe(false);
+
+    act(() => void editor.commands.selectAll());
+    const link = container.querySelector(".lucide-link, .lucide-link-2")?.closest("button");
+    await act(async () => link?.click());
+    const field = [...document.querySelectorAll("input")].find(
+      (input) => !container.contains(input)
+    );
+    expect(press(field)).toBe(false);
   });
 });
