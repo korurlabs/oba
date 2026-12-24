@@ -14,21 +14,17 @@ import {
 /*
  * The channel menu and the channel change rules that need no React. They are
  * the web app's rules: owners and admins of the organization create, change
- * and delete channels and manage a private channel's members; any member of
- * a private channel may leave it. The server enforces the same.
+ * and delete channels. The server enforces the same.
  */
 
 /** Every action of the channel menu, in the order it lists them. */
-export type ChatChannelMenuActionId =
-  "members" | "pins" | "create" | "change" | "manageMembers" | "leave" | "delete";
+export type ChatChannelMenuActionId = "members" | "pins" | "create" | "change" | "delete";
 
 const MENU_ORDER: readonly ChatChannelMenuActionId[] = [
   "members",
   "pins",
   "create",
   "change",
-  "manageMembers",
-  "leave",
   "delete",
 ];
 
@@ -36,22 +32,18 @@ const MENU_ORDER: readonly ChatChannelMenuActionId[] = [
  * The channel menu for a reader with the organization `role` (null while the
  * profile loads, which offers nothing role-gated). Members and pins read the
  * channel, so they need the reader on it; New channel, Change channel and
- * Delete channel are for owners and admins; Manage members for owners and
- * admins on a private channel; Leave for a member of a private channel.
+ * Delete channel are for owners and admins.
  */
 export function chatChannelMenuActions(
-  channel: Pick<ChatChannelResponse, "visibility" | "member">,
+  channel: Pick<ChatChannelResponse, "member">,
   role: string | null
 ): ChatChannelMenuActionId[] {
   const canManage: boolean = chatCanModerate(role);
-  const isPrivate: boolean = channel.visibility === ChatChannelVisibility.PRIVATE;
   const allowed: Record<ChatChannelMenuActionId, boolean> = {
     members: channel.member,
     pins: channel.member,
     create: canManage,
     change: canManage,
-    manageMembers: canManage && isPrivate,
-    leave: isPrivate && channel.member,
     delete: canManage,
   };
   return MENU_ORDER.filter((id) => allowed[id]);
@@ -63,23 +55,23 @@ export function chatChannelMenuActions(
  * screens list among their own rows.
  */
 export function chatChannelManageActions(
-  channel: Pick<ChatChannelResponse, "visibility" | "member">,
+  channel: Pick<ChatChannelResponse, "member">,
   role: string | null
 ): ChatChannelMenuActionId[] {
   return chatChannelMenuActions(channel, role).filter((id) => id !== "members" && id !== "pins");
 }
 
-/** The reader's own delete or leave of a channel, as the screen that sent it tracks it. */
+/** The reader's own delete of a channel, as the screen that sent it tracks it. */
 export interface ChatChannelRemovalState {
-  /** The channel whose delete or leave was sent and has not failed; null when none is. */
+  /** The channel whose delete was sent and has not failed; null when none is. */
   removingId: string | null;
-  /** The delete or leave of the shown channel succeeded, and the screen is closing. */
+  /** The delete of the shown channel succeeded, and the screen is closing. */
   leaving: boolean;
 }
 
 /**
  * True when a "not found" for the shown channel is the reader's own doing:
- * its delete or leave is on the way or done. A realtime refresh can answer
+ * its delete is on the way or done. A realtime refresh can answer
  * before the request does, and that answer names no loss.
  */
 export function chatChannelGoneExpected(
@@ -91,17 +83,17 @@ export function chatChannelGoneExpected(
 
 /**
  * True when the screen shows only its header: it is closing, or the channel
- * list already shows the reader's delete or leave (the channel gone, or the
- * reader no longer on it) while the request is still on the way. The
- * not-found and not-member states are for a loss the reader did not cause.
+ * list already shows the reader's delete (the channel gone) while the
+ * request is still on the way. The not-found state is for a loss the reader
+ * did not cause.
  */
 export function chatChannelContentHidden(
   state: ChatChannelRemovalState,
   shownChannelId: string,
-  channel: Pick<ChatChannelResponse, "member"> | undefined
+  channel: Pick<ChatChannelResponse, "id"> | undefined
 ): boolean {
   if (state.leaving) return true;
-  return chatChannelGoneExpected(state, shownChannelId) && (!channel || !channel.member);
+  return chatChannelGoneExpected(state, shownChannelId) && !channel;
 }
 
 /**
@@ -279,12 +271,10 @@ export function chatChannelUpdateRequest(
  */
 const CHANNEL_ERROR_KEYS: Readonly<Record<string, TranslationKey>> = {
   [CHAT_ERROR_CODES.channelMembersNotExpected]: "chatChannelErrorMembersNotExpected",
-  [CHAT_ERROR_CODES.channelNotPrivate]: "chatChannelErrorNotPrivate",
   [CHAT_ERROR_CODES.channelPurposePrivate]: "chatChannelErrorPurposePrivate",
   [CHAT_ERROR_CODES.channelPurposeTaken]: "chatChannelErrorPurposeTaken",
   [CHAT_ERROR_CODES.mentionNotMember]: "chatChannelErrorMemberNotActive",
   [CHAT_ERROR_CODES.channelNotFound]: "chatChannelErrorNotFound",
-  [CHAT_ERROR_CODES.channelMemberRemoveRefused]: "chatChannelErrorNotAllowed",
   [CHAT_ERROR_CODES.organizationRoleRefused]: "chatChannelErrorNotAllowed",
   [CHAT_ERROR_CODES.memberWithoutChatAccess]: "chatChannelErrorNoChatAccess",
 };

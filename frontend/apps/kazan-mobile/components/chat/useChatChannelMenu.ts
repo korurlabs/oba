@@ -1,14 +1,5 @@
 import { useRouter } from "expo-router";
-import {
-  LogOut,
-  Pencil,
-  Pin,
-  Plus,
-  Trash2,
-  UserCog,
-  Users,
-  type LucideIcon,
-} from "lucide-react-native";
+import { Pencil, Pin, Plus, Trash2, Users, type LucideIcon } from "lucide-react-native";
 import * as React from "react";
 import { Alert } from "react-native";
 
@@ -19,8 +10,7 @@ import {
   type ChatChannelRemovalState,
 } from "@/components/chat/chatChannelMenuModel";
 import type { ActionSheetAction } from "@/components/kazan/actionSheetModel";
-import { useChatMeId } from "@/hooks/queries/chat";
-import { useDeleteChatChannel, useRemoveChatChannelMember } from "@/hooks/queries/chatMutations";
+import { useDeleteChatChannel } from "@/hooks/queries/chatMutations";
 import { useOnlineWriteGuard } from "@/hooks/useOnlineWriteGuard";
 import { useTranslation, type TranslationKey } from "@/i18n";
 import type { ChatChannelResponse } from "@/lib/schemas/chat";
@@ -31,15 +21,13 @@ const MENU_ROWS: Record<ChatChannelMenuActionId, { label: TranslationKey; icon: 
   pins: { label: "chatPinsOpen", icon: Pin },
   create: { label: "chatNewChannel", icon: Plus },
   change: { label: "chatChannelChange", icon: Pencil },
-  manageMembers: { label: "chatChannelManageMembers", icon: UserCog },
-  leave: { label: "chatChannelLeave", icon: LogOut },
   delete: { label: "chatChannelDelete", icon: Trash2 },
 };
 
 export interface ChatChannelMenu {
-  /** The reader's delete or leave of the shown channel succeeded; the screen is closing. */
+  /** The reader's delete of the shown channel succeeded; the screen is closing. */
   leaving: boolean;
-  /** The reader's delete or leave of the shown channel is on the way or done. */
+  /** The reader's delete of the shown channel is on the way or done. */
   removal: ChatChannelRemovalState;
   /** True when a "not found" for the shown channel is the reader's own doing. */
   goneExpected: boolean;
@@ -52,8 +40,8 @@ export interface ChatChannelMenu {
 
 /**
  * The channel menu of a screen that shows one channel (`shownChannelId`):
- * its rows, the Leave and Delete confirmations, and the way back to Chat home
- * once either succeeds. A delete or leave marks the channel's "not found" as
+ * its rows, the Delete confirmation, and the way back to Chat home once it
+ * succeeds. A delete marks the channel's "not found" as
  * expected before the request is sent, since a realtime refresh can read the
  * channel before the request answers; a refusal clears the mark again, so a
  * later real loss still shows. On success the screen leaves before the lists
@@ -63,7 +51,6 @@ export interface ChatChannelMenu {
 export function useChatChannelMenu(shownChannelId: string): ChatChannelMenu {
   const { t } = useTranslation();
   const router = useRouter();
-  const meId: string | undefined = useChatMeId();
   const online = useOnlineWriteGuard();
   const [removingId, setRemovingId] = React.useState<string | null>(null);
   const [leaving, setLeaving] = React.useState<boolean>(false);
@@ -98,27 +85,9 @@ export function useChatChannelMenu(shownChannelId: string): ChatChannelMenu {
   const { mutate: deleteChannel, isPending: deleting } = useDeleteChatChannel({
     onBeforeInvalidate: leaveRemovedChannel,
   });
-  const { mutate: removeMember, isPending: removing } = useRemoveChatChannelMember({
-    onBeforeInvalidate: leaveRemovedChannel,
-  });
   // The hooks log and toast the refusal; here only the expected "not found" is taken back.
   const onRemoveFailed = (): void => {
     if (mounted.current) markRemoving(null);
-  };
-
-  const confirmLeave = (target: ChatChannelResponse): void => {
-    Alert.alert(t("chatChannelLeaveTitle", { name: target.name }), t("chatChannelLeaveBody"), [
-      { text: t("chatCancel"), style: "cancel" },
-      {
-        text: t("chatChannelLeaveConfirm"),
-        style: "destructive",
-        onPress: () => {
-          if (!meId || !online()) return;
-          markRemoving(target.id);
-          removeMember({ channelId: target.id, userId: meId }, { onError: onRemoveFailed });
-        },
-      },
-    ]);
   };
 
   const confirmDelete = (target: ChatChannelResponse): void => {
@@ -151,16 +120,12 @@ export function useChatChannelMenu(shownChannelId: string): ChatChannelMenu {
         return () => router.push({ pathname: "/chat/new-channel", params: { channelId } });
       case "change":
         return () => router.push({ pathname: "/chat/edit-channel", params: { channelId } });
-      case "manageMembers":
-        return () => router.push({ pathname: "/chat/channel-members", params: { channelId } });
-      case "leave":
-        return () => confirmLeave(target);
       case "delete":
         return () => confirmDelete(target);
     }
   };
 
-  const removalPending: boolean = deleting || removing;
+  const removalPending: boolean = deleting;
   const rows = (
     channel: ChatChannelResponse,
     ids: readonly ChatChannelMenuActionId[]
@@ -169,9 +134,8 @@ export function useChatChannelMenu(shownChannelId: string): ChatChannelMenu {
       label: t(MENU_ROWS[id].label),
       icon: MENU_ROWS[id].icon,
       destructive: id === "delete",
-      // Leaving needs the reader's id; a delete or leave already sent is not sent twice.
-      disabled:
-        (id === "leave" && !meId) || ((id === "leave" || id === "delete") && removalPending),
+      // A delete already sent is not sent twice.
+      disabled: id === "delete" && removalPending,
       onPress: rowAction(id, channel),
     }));
 

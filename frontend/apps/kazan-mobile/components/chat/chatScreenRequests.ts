@@ -20,8 +20,6 @@ export type ChatScreenRequest =
   | { kind: "newThread"; channelId: string; messageId: string }
   /** Open the sheet that creates a channel. */
   | { kind: "newChannel"; channelId: string }
-  /** Open the members sheet of `membersChannelId`, a private channel the reader is not on. */
-  | { kind: "manageMembers"; channelId: string; membersChannelId: string }
   /**
    * Show a found or pinned message of this channel: in the channel itself
    * when `threadId` is null, else in that thread, opened over the channel.

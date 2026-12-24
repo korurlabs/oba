@@ -17,7 +17,7 @@ import { useTicketLinks } from "@/components/ticket/useTicketLinks";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/ui/text";
-import { useChatChannelOrder } from "@/hooks/queries/chatChannelOrder";
+import { useChatChannels } from "@/hooks/queries/chat";
 import { useOrganizationRole } from "@/hooks/useOrganizationRole";
 import { useTranslation } from "@/i18n";
 import { ChatChannelVisibility, type ChatChannelResponse } from "@/lib/schemas/chat";
@@ -96,7 +96,8 @@ export default function ShareTicketSheet() {
 function ShareChannelGrid({ ticket }: { ticket: ChatSharedTicket }) {
   const { t } = useTranslation();
   const router = useRouter();
-  const { query, channels } = useChatChannelOrder();
+  const query = useChatChannels();
+  const channels: ChatChannelResponse[] = React.useMemo(() => query.data ?? [], [query.data]);
   const [search, setSearch] = React.useState<string>("");
 
   const targets: ChatChannelResponse[] = React.useMemo(

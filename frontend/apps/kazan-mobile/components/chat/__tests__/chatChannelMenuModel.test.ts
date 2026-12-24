@@ -35,19 +35,11 @@ const VISIBILITIES: readonly ChatChannelVisibility[] = [
 ];
 
 /** The menu each case expects, written out the way the web app's channel menu lists it. */
-function expectedMenu(
-  role: string | null,
-  visibility: ChatChannelVisibility,
-  member: boolean
-): ChatChannelMenuActionId[] {
+function expectedMenu(role: string | null, member: boolean): ChatChannelMenuActionId[] {
   const manager: boolean = role === "OWNER" || role === "ADMIN";
-  const isPrivate: boolean = visibility === ChatChannelVisibility.PRIVATE;
   const ids: ChatChannelMenuActionId[] = [];
   if (member) ids.push("members", "pins");
-  if (manager) ids.push("create", "change");
-  if (manager && isPrivate) ids.push("manageMembers");
-  if (isPrivate && member) ids.push("leave");
-  if (manager) ids.push("delete");
+  if (manager) ids.push("create", "change", "delete");
   return ids;
 }
 
@@ -57,7 +49,7 @@ describe("chatChannelMenuActions", () => {
       for (const member of [true, false]) {
         it(`${role ?? "loading"} on a ${visibility.toLowerCase()} channel, member ${member}`, () => {
           expect(chatChannelMenuActions(chatChannel({ visibility, member }), role)).toEqual(
-            expectedMenu(role, visibility, member)
+            expectedMenu(role, member)
           );
         });
       }
@@ -76,13 +68,13 @@ describe("chatChannelMenuActions", () => {
   it("lists an admin's private channel in the web menu's order, Delete last", () => {
     expect(
       chatChannelMenuActions(chatChannel({ visibility: ChatChannelVisibility.PRIVATE }), "ADMIN")
-    ).toEqual(["members", "pins", "create", "change", "manageMembers", "leave", "delete"]);
+    ).toEqual(["members", "pins", "create", "change", "delete"]);
   });
 
-  it("gives a member of a private channel Members, Pinned messages and Leave", () => {
+  it("gives a member of a private channel Members and Pinned messages", () => {
     expect(
       chatChannelMenuActions(chatChannel({ visibility: ChatChannelVisibility.PRIVATE }), "MEMBER")
-    ).toEqual(["members", "pins", "leave"]);
+    ).toEqual(["members", "pins"]);
   });
 });
 
@@ -115,7 +107,7 @@ describe("chatChannelManageActions", () => {
       for (const visibility of VISIBILITIES) {
         for (const member of [true, false]) {
           expect(chatChannelManageActions(chatChannel({ visibility, member }), role)).toEqual(
-            expectedMenu(role, visibility, member).filter((id) => id !== "members" && id !== "pins")
+            expectedMenu(role, member).filter((id) => id !== "members" && id !== "pins")
           );
         }
       }
@@ -157,12 +149,6 @@ describe("chatChannelContentHidden", () => {
 
   it("hides the not-found state when a refresh drops the channel before the delete answers", () => {
     expect(chatChannelContentHidden(sending, CHANNEL_ID, undefined)).toBe(true);
-  });
-
-  it("hides the not-member state when a refresh shows the leave before it answers", () => {
-    expect(chatChannelContentHidden(sending, CHANNEL_ID, chatChannel({ member: false }))).toBe(
-      true
-    );
   });
 
   it("shows a loss the reader did not cause, and one after a refused request", () => {
@@ -450,12 +436,10 @@ describe("chatChannelUpdateChanged", () => {
 describe("chatChannelErrorKey", () => {
   it("names the web app's text for each refusal it explains", () => {
     expect(chatChannelErrorKey("KAZ_VAL_051")).toBe("chatChannelErrorMembersNotExpected");
-    expect(chatChannelErrorKey("KAZ_VAL_052")).toBe("chatChannelErrorNotPrivate");
     expect(chatChannelErrorKey("KAZ_VAL_053")).toBe("chatChannelErrorPurposePrivate");
     expect(chatChannelErrorKey("KAZ_STA_016")).toBe("chatChannelErrorPurposeTaken");
     expect(chatChannelErrorKey("KAZ_VAL_044")).toBe("chatChannelErrorMemberNotActive");
     expect(chatChannelErrorKey("KAZ_NOT_015")).toBe("chatChannelErrorNotFound");
-    expect(chatChannelErrorKey("KAZ_SEC_011")).toBe("chatChannelErrorNotAllowed");
     expect(chatChannelErrorKey("ORG_SEC_003")).toBe("chatChannelErrorNotAllowed");
     expect(chatChannelErrorKey("APP_VAL_002")).toBe("chatChannelErrorNoChatAccess");
   });

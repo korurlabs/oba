@@ -181,9 +181,6 @@ export const API_ROUTES = {
     /** GET the reader's spaces in the organization's order, each with its groups. */
     spaces: "/chat/spaces",
     channel: (channelId: string): string => `/chat/channels/${encode(channelId)}`,
-    channelMembers: (channelId: string): string => `/chat/channels/${encode(channelId)}/members`,
-    channelMember: (channelId: string, userId: string): string =>
-      `/chat/channels/${encode(channelId)}/members/${encode(userId)}`,
     direct: "/chat/direct",
     directConversation: (channelId: string): string => `/chat/direct/${encode(channelId)}`,
     directGroups: "/chat/direct/groups",

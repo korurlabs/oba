@@ -261,8 +261,7 @@ export default function PullRequestsScreen() {
         return;
       }
       case "newChannel":
-      case "manageMembers":
-        // The pull requests channel has no switcher, so these are never asked here.
+        // The pull requests channel has no switcher, so this is never asked here.
         console.warn(`[pull-requests] ignored a ${request.kind} request`);
         return;
       case "reply":

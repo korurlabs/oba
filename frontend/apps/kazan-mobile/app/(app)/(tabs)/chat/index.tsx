@@ -77,8 +77,7 @@ const PURPOSE_ROW: Record<string, { icon: LucideIcon; title: TranslationKey }> =
  * part of the Chat tab badge shows on the row it comes from. Realtime keeps
  * both current; a pull refetches them. Owners and admins also create channels from here and see
  * how many have posted today's update in place of its newest message. A
- * private channel they are not on opens its members, where they can add
- * themselves; for everyone else that row stays closed.
+ * private channel the reader is not on stays closed.
  */
 export default function ChatHomeScreen() {
   const { t } = useTranslation();
@@ -169,7 +168,7 @@ export default function ChatHomeScreen() {
       .filter(Boolean)
       .join(", ");
     const subtitle: string = !channel.member
-      ? t(canModerate ? "chatChannelNotMemberManage" : "chatPrivateNotMember")
+      ? t("chatPrivateNotMember")
       : purposeRow && channel.purpose === ChatChannelPurpose.DAILY_UPDATES && postedLine
         ? postedLine
         : (chatPreviewLine(preview, meId, labels, authorName) ??
@@ -188,17 +187,7 @@ export default function ChatHomeScreen() {
         unread={unreadMessages > 0 || threadMarks.unread > 0}
         accessibilityValue={unreadValue || undefined}
         disabled={!channel.member && !canModerate}
-        onPress={
-          channel.member
-            ? () => openChannel(channel)
-            : canModerate
-              ? () =>
-                  router.push({
-                    pathname: "/chat/channel-members",
-                    params: { channelId: channel.id },
-                  })
-              : undefined
-        }
+        onPress={channel.member ? () => openChannel(channel) : undefined}
       />
     );
   };

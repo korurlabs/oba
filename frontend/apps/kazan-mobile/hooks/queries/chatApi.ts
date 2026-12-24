@@ -20,7 +20,6 @@ import {
   chatTicketSuggestionSchema,
   chatUnreadSchema,
   type ChatChannelCreateRequest,
-  type ChatChannelMembersRequest,
   type ChatChannelResponse,
   type ChatChannelUpdateRequest,
   type ChatDirectConversation,
@@ -374,26 +373,6 @@ export async function updateChatChannel(
  */
 export async function deleteChatChannel(channelId: string): Promise<void> {
   await api.delete(API_ROUTES.chat.channel(channelId), SILENT);
-}
-
-/**
- * Adds users to a private channel's member list (OWNER or ADMIN). Silent:
- * the members sheet shows the refusal.
- */
-export async function addChatChannelMembers(
-  channelId: string,
-  data: ChatChannelMembersRequest
-): Promise<ChatChannelResponse> {
-  const response = await api.put(API_ROUTES.chat.channelMembers(channelId), data, SILENT);
-  return readData(chatChannelResponseSchema, response.data);
-}
-
-/**
- * Removes a user from a private channel (OWNER or ADMIN), or lets the reader
- * leave it when `userId` is the reader. Silent: the caller shows the refusal.
- */
-export async function removeChatChannelMember(channelId: string, userId: string): Promise<void> {
-  await api.delete(API_ROUTES.chat.channelMember(channelId, userId), SILENT);
 }
 
 /** Tickets offered by `#`: at most this many, matching key or title on the reader's boards. */

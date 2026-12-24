@@ -253,7 +253,6 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
       request.kind === "openThread" ||
       request.kind === "newThread" ||
       request.kind === "newChannel" ||
-      request.kind === "manageMembers" ||
       request.kind === "jump";
     if (navigates && !focused) return;
     clearChatScreenRequest(request);
@@ -281,12 +280,6 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
         return;
       case "newChannel":
         router.push({ pathname: "/chat/new-channel", params: { channelId } });
-        return;
-      case "manageMembers":
-        router.push({
-          pathname: "/chat/channel-members",
-          params: { channelId: request.membersChannelId },
-        });
         return;
       case "reply":
       case "edit":

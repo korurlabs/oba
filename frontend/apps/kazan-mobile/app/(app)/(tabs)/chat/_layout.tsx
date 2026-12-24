@@ -85,7 +85,6 @@ export default function ChatLayout() {
       <Stack.Screen name="new-thread" options={sheetScreenOptions("medium")} />
       <Stack.Screen name="new-channel" options={sheetScreenOptions("large")} />
       <Stack.Screen name="edit-channel" options={sheetScreenOptions("large")} />
-      <Stack.Screen name="channel-members" options={sheetScreenOptions("large")} />
       <Stack.Screen name="edit-thread" options={sheetScreenOptions("medium")} />
       <Stack.Screen
         name="image/[attachmentId]"

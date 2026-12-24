@@ -82,10 +82,6 @@ export const CHAT_ERROR_CODES = {
   channelPurposePrivate: "KAZ_VAL_053",
   /** `memberIds` sent in a channel update that does not make the channel private (422). */
   channelMembersNotExpected: "KAZ_VAL_051",
-  /** Members added to or removed from a public channel (422). */
-  channelNotPrivate: "KAZ_VAL_052",
-  /** Removal of another member from a private channel by a reader who is not an OWNER or ADMIN (403). */
-  channelMemberRemoveRefused: "KAZ_SEC_011",
   /** The organization-level refusal of a reader who is no longer an OWNER or ADMIN (403). */
   organizationRoleRefused: "ORG_SEC_003",
   /** A thread change by a reader who is neither its creator nor an OWNER or ADMIN (403). */
@@ -272,11 +268,6 @@ export const chatChannelUpdateRequestSchema = z.object({
   clearSpaceGroup: z.boolean().optional(),
   /** The update is a full one: a missing topic clears it. */
   topic: z.string().nullish(),
-});
-
-/** Adds users to a private channel's member list (422 `KAZ_VAL_052` for a public channel). */
-export const chatChannelMembersRequestSchema = z.object({
-  userIds: z.array(z.string()).min(1).max(CHAT_CHANNEL_MAX_MEMBER_IDS),
 });
 
 /** Renames a thread and sets how long it may stay idle before it archives. */
@@ -744,7 +735,6 @@ export type ChatMessageCreateRequest = z.infer<typeof chatMessageCreateRequestSc
 export type ChatThreadCreateRequest = z.infer<typeof chatThreadCreateRequestSchema>;
 export type ChatChannelCreateRequest = z.infer<typeof chatChannelCreateRequestSchema>;
 export type ChatChannelUpdateRequest = z.infer<typeof chatChannelUpdateRequestSchema>;
-export type ChatChannelMembersRequest = z.infer<typeof chatChannelMembersRequestSchema>;
 export type ChatThreadUpdateRequest = z.infer<typeof chatThreadUpdateRequestSchema>;
 export type ChatThreadResponse = z.infer<typeof chatThreadResponseSchema>;
 export type ChatThreadPage = z.infer<typeof chatThreadPageSchema>;
