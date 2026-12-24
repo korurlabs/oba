@@ -33,6 +33,7 @@ import com.korur.oba.apps.chat.mapper.ChatChannelMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatChannelService;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
 import com.korur.oba.apps.chat.service.ChatVoiceService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
@@ -91,6 +92,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     private final ChatChannelRepository chatChannelRepository;
     private final ChatSpaceRepository chatSpaceRepository;
     private final ChatSpaceService chatSpaceService;
+    private final ChatSpaceQueryService chatSpaceQueryService;
     private final ChatVoiceService chatVoiceService;
     private final ChatChannelMapper chatChannelMapper;
     private final ChatValidator chatValidator;
@@ -126,7 +128,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_CREATED,
                 channel.getId(), organizationId, channel.getType(), channel.getVisibility(), channel.getPurpose());
 
-        return toResponse(channel, organizationId);
+        return toResponse(channel, user.getId(), organizationId);
     }
 
     @Override
@@ -154,7 +156,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_UPDATED,
                 channelId, channel.getVisibility(), channel.getPurpose());
 
-        return toResponse(channel, organizationId);
+        return toResponse(channel, user.getId(), organizationId);
     }
 
     @Override
@@ -365,11 +367,31 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     }
 
     /**
-     * Maps a channel for the admin who changed it. Every channel this service writes is public, so the
-     * admin counts as in it and its head count is everyone active in the organization.
+     * Maps a channel for the admin who changed it. Every channel this service writes is public: a
+     * channel without a space counts everyone active in the organization and has the admin as a
+     * member; a space channel counts the space's readers and has the admin as a member when the
+     * admin reads the space by name or through a group.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      */
-    private ChatChannelResponse toResponse(ChatChannel channel, UUID organizationId) {
-        int organizationCount = (int) organizationMemberQueryService.countActiveMembers(organizationId);
-        return chatChannelMapper.toResponse(channel, true, organizationCount);
+    private ChatChannelResponse toResponse(ChatChannel channel, UUID userId, UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_RESPONSE_BUILDING,
+                channel.getId(), channel.getSpaceId());
+        boolean member = true;
+        int memberCount;
+        // A channel without a space: everyone active in the organization, the admin among them.
+        if (channel.getSpaceId() == null) {
+            memberCount = (int) organizationMemberQueryService.countActiveMembers(organizationId);
+        } else {
+            // A space channel: the space's readers, the admin among them only when reading the space.
+            memberCount = chatSpaceQueryService.findMemberIds(channel.getSpaceId()).size();
+            member = chatSpaceQueryService.isMember(channel.getSpaceId(), userId);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_RESPONSE_BUILT,
+                channel.getId(), member, memberCount);
+        return chatChannelMapper.toResponse(channel, member, memberCount);
     }
 }

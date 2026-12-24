@@ -221,7 +221,8 @@
     },
     "comments": {
       "empty": "No comments yet.",
-      "loadError": "The comments could not be loaded."
+      "loadError": "The comments could not be loaded.",
+      "jump": "{count, plural, one {Go to # comment} other {Go to # comments}}"
     },
     "delete": "Delete",
     "dangerZone": "Danger Zone",
