@@ -28,7 +28,7 @@ class ChatChannelMapperUnitTest {
     // A create request for a general text channel named "  release  ".
     private static ChatChannelCreateRequest aCreateRequest() {
         return new ChatChannelCreateRequest("  release  ", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL,
-                null);
+                null, null);
     }
 
     // A stored public general channel of an organization, placed in a space with a topic.

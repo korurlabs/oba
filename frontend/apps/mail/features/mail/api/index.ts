@@ -93,10 +93,10 @@ export async function markMailRead(mailId: string) {
   return changeMail(mailId, () => ({ isUnread: false }));
 }
 
-/** Saves the attachment of a mail in the Aru library. */
+/** Saves the attachment of a mail in the Drive library. */
 export async function saveAttachment(mailId: string) {
   return changeMail(mailId, ({ attachment }) => ({
-    attachment: attachment && { ...attachment, isSavedToAru: true },
+    attachment: attachment && { ...attachment, isSavedToDrive: true },
   }));
 }
 
@@ -169,7 +169,7 @@ function toDraft({ draftId, from, to, subject, text, attachment }: WrittenMail):
     text,
     isAutomatic: false,
     summary: null,
-    attachment: attachment === null ? null : { name: attachment, isSavedToAru: false },
+    attachment: attachment === null ? null : { name: attachment, isSavedToDrive: false },
     preparedReply: null,
     invitation: null,
     block: null,

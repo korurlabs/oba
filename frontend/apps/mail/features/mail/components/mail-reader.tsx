@@ -173,7 +173,7 @@ function Attachment({
 }) {
   const t = useTranslations("mail");
   const save = useSaveAttachment();
-  const { name, isSavedToAru } = attachment;
+  const { name, isSavedToDrive } = attachment;
   return (
     <div className="mt-3.5 inline-flex max-w-full items-center gap-3 rounded-[13px] border py-[5px] pr-1.5 pl-3.5 text-sm">
       <FileText aria-hidden className="text-muted-foreground size-[17px] shrink-0" />
@@ -181,11 +181,11 @@ function Attachment({
       <Button
         variant="secondary"
         size="sm"
-        disabled={isSavedToAru || save.isPending}
+        disabled={isSavedToDrive || save.isPending}
         onClick={() => save.mutate(mailId)}
         className="rounded-[9px]"
       >
-        {isSavedToAru ? t("savedToAru") : t("saveToAru")}
+        {isSavedToDrive ? t("savedToDrive") : t("saveToDrive")}
       </Button>
     </div>
   );
