@@ -18,6 +18,7 @@ import com.korur.oba.apps.mail.helper.MailChangeHelper;
 import com.korur.oba.apps.mail.helper.MailContentReader;
 import com.korur.oba.apps.mail.helper.MailHtmlFilter;
 import com.korur.oba.apps.mail.helper.MailLocator;
+import com.korur.oba.apps.mail.helper.MailSendHelper;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
@@ -72,6 +73,7 @@ public final class MailTestBench implements AutoCloseable {
     public final MailChangeHelper changeHelper;
     public final MailboxChangeServiceImpl changeService;
     public final StalwartSubmissionClient submissionClient;
+    public final MailSendHelper sendHelper;
     public final MailboxQueryServiceImpl queryService;
 
     public MailTestBench() throws IOException {
@@ -81,6 +83,10 @@ public final class MailTestBench implements AutoCloseable {
         stalwart.allow(BERK, Map.entry("acc-berk", "berk@example.test"), Map.of());
         stalwart.answerMethod("Mailbox/get", FOLDERS);
         stalwart.answerMethod("Identity/get", IDENTITIES);
+        stalwart.answerMethod("Email/query", "{\"ids\":[]}");
+        stalwart.answerMethod("Email/get", "{\"list\":[]}");
+        stalwart.answerMethod("EmailSubmission/query", "{\"ids\":[]}");
+        stalwart.answerMethod("EmailSubmission/get", "{\"list\":[]}");
         properties.setInternalUrl(stalwart.url());
         StalwartConfig config = new StalwartConfig(loggingService);
         jmapClient = config.stalwartJmapClient(RestClient.builder(), properties);
@@ -97,6 +103,7 @@ public final class MailTestBench implements AutoCloseable {
         submissionClient = config.stalwartSubmissionClient(jmapClient, JsonMapper.builder().build());
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
                 submissionClient, validator, loggingService);
+        sendHelper = new MailSendHelper(changeHelper, validator, submissionClient, loggingService);
         signIn(AYLA);
     }
 
