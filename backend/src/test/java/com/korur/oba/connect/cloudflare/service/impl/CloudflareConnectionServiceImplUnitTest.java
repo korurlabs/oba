@@ -122,8 +122,11 @@ class CloudflareConnectionServiceImplUnitTest {
             verify(cloudflareConnectionRepository).saveAndFlush(saved.capture());
             assertThat(saved.getValue().getOrganizationId()).isEqualTo(organizationId);
             assertThat(saved.getValue().getCreatedById()).isEqualTo(actor.getId());
+            assertThat(saved.getValue().getTeamDomain()).isEqualTo(CloudflareConnectionTestData.TEAM_DOMAIN);
             assertThat(saved.getValue().getAudTag()).isEqualTo(CloudflareConnectionTestData.AUD_TAG);
             assertThat(response.id()).isEqualTo(connectionId);
+            assertThat(response.teamDomain()).isEqualTo(CloudflareConnectionTestData.TEAM_DOMAIN);
+            assertThat(response.audTag()).isEqualTo(CloudflareConnectionTestData.AUD_TAG);
             // Assert: both checks ran and one audit row names the new values.
             verify(cloudflareConnectionValidator).ensureNoConnectionYet(organizationId);
             verify(cloudflareConnectionValidator).ensureAccessApplicationFree(CloudflareConnectionTestData.AUD_TAG, null);

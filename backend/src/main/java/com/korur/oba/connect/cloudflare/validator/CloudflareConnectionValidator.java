@@ -87,6 +87,7 @@ public class CloudflareConnectionValidator {
      */
     public void ensureNoConnectionYet(UUID organizationId) {
         Optional<CloudflareConnection> existing = cloudflareConnectionRepository.findByOrganizationId(organizationId);
+        // An existing connection refuses the create.
         if (existing.isPresent()) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     CloudflareConnectionValidatorLogConstant.CONNECTION_EXISTS, existing.get().getId());
@@ -113,6 +114,7 @@ public class CloudflareConnectionValidator {
      */
     public void ensureAccessApplicationFree(String audTag, UUID connectionId) {
         Optional<CloudflareConnection> holder = cloudflareConnectionRepository.findByAudTag(audTag);
+        // A tag held by a connection other than the one being written refuses the write.
         if (holder.isPresent() && !holder.get().getId().equals(connectionId)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     CloudflareConnectionValidatorLogConstant.ACCESS_APPLICATION_TAKEN, holder.get().getId());

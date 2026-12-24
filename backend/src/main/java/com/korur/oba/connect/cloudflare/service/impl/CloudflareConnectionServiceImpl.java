@@ -124,6 +124,7 @@ public class CloudflareConnectionServiceImpl implements CloudflareConnectionServ
             String violatedConstraint = null;
             Throwable cause = exception;
             while (cause != null && violatedConstraint == null) {
+                // Hibernate's violation carries the constraint name; other causes are passed by.
                 if (cause instanceof ConstraintViolationException violation) {
                     violatedConstraint = violation.getConstraintName();
                 }
@@ -141,6 +142,7 @@ public class CloudflareConnectionServiceImpl implements CloudflareConnectionServ
                         CloudflareConnectionServiceLogConstant.CONNECTION_RACE_LOST, violatedConstraint);
                 throw new ConflictException(ExceptionDomainCloudflareError.STA_CLOUDFLARE_ACCESS_APPLICATION_TAKEN);
             }
+            // Any other constraint is a fault, not a conflict the admin can resolve.
             throw exception;
         }
     }
