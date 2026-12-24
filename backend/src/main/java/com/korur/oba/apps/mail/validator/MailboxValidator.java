@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
@@ -17,6 +18,7 @@ import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -62,6 +64,20 @@ public class MailboxValidator {
         if (!(authentication instanceof JwtAuthenticationToken)) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SIGN_IN_REQUIRED);
             throw new ForbiddenException(ExceptionDomainMailError.SEC_SIGN_IN_REQUIRED);
+        }
+    }
+
+    /**
+     * Ensures a file is small enough to pass on.
+     *
+     * @param size the file's size in bytes
+     * @throws ValidationException VAL_ATTACHMENT_TOO_LARGE above the limit
+     */
+    public void ensureFileSize(long size) {
+        if (size > MailboxConstant.FILE_MAX_BYTES) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_TOO_LARGE, size,
+                    MailboxConstant.FILE_MAX_BYTES);
+            throw new ValidationException(ExceptionDomainMailError.VAL_ATTACHMENT_TOO_LARGE);
         }
     }
 

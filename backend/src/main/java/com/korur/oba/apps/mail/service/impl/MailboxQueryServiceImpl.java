@@ -7,25 +7,39 @@ import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailContent;
+import com.korur.oba.apps.mail.dto.internal.MailFile;
+import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxView;
+import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.apps.mail.helper.MailContentReader;
+import com.korur.oba.apps.mail.helper.MailFileNameHelper;
+import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
 import com.korur.oba.apps.mail.service.MailboxQueryService;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
+import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -45,9 +59,12 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxQueryServiceImpl.class);
 
     private final MailboxAccessHelper mailboxAccessHelper;
+    private final MailLocator mailLocator;
+    private final MailContentReader mailContentReader;
     private final MailboxValidator mailboxValidator;
     private final MailboxMessageMapper mailboxMessageMapper;
     private final StalwartMailClient stalwartMailClient;
+    private final StalwartFileClient stalwartFileClient;
     private final LoggingService loggingService;
 
     @Override
@@ -65,6 +82,38 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         List<MailboxMessageSummaryResponse> mails = listFolder(mailboxes, account, folder, view, search);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTED, view, mails.size());
         return mails;
+    }
+
+    @Override
+    public MailboxMessageResponse getMail(String mailId, boolean showRemoteImages) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAIL_READING, mailId);
+        // The mailboxes this user's sign-in opens
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // The mail, in one of them
+        FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // Its text, and its HTML without anything that could harm the reader
+        MailContent content = mailContentReader.read(mail.email(), showRemoteImages);
+        MailboxMessageResponse response = mailboxMessageMapper.toMessageResponse(mail,
+                mailboxes.accounts().get(mail.location().mailbox()), content);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAIL_READ, mailId,
+                response.attachments().size());
+        return response;
+    }
+
+    @Override
+    public MailFile openAttachment(String mailId, String attachmentId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_OPENING, mailId);
+        // The mail the file belongs to, among the user's own
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // Only a file of that mail is opened, so the id cannot reach another one
+        StalwartEmailPart file = findAttachment(mail, attachmentId);
+        // A file over the limit is refused before a byte of it is fetched
+        mailboxValidator.ensureFileSize(file.size());
+        InputStream content = stalwartFileClient.openFile(mailboxes.accessToken(), mail.location().accountId(),
+                file.blobId());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_OPENED, mailId, file.size());
+        return new MailFile(MailFileNameHelper.clean(file.name()), file.size(), content);
     }
 
     @Override
@@ -86,6 +135,16 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         return counts;
     }
 
+    private StalwartEmailPart findAttachment(FoundMail mail, String attachmentId) {
+        for (StalwartEmailPart attachment : mail.email().attachments()) {
+            if (attachmentId.equals(attachment.blobId())) {
+                return attachment;
+            }
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.ATTACHMENT_NOT_FOUND, mail);
+        throw new NotFoundException(ExceptionDomainMailError.NOT_ATTACHMENT_FOUND);
+    }
+
     private List<MailboxMessageSummaryResponse> listFolder(OpenMailboxes mailboxes, StalwartAccount account,
                                                            StalwartMailbox folder, MailboxView view, String search) {
         List<MailboxMessageSummaryResponse> mails = new ArrayList<>();
@@ -101,12 +160,8 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     }
 
     private StalwartMailbox findFolder(List<StalwartMailbox> folders, MailboxFolder wanted) {
-        for (StalwartMailbox folder : folders) {
-            if (wanted.getRole().equals(folder.role())) {
-                return folder;
-            }
-        }
         // A mailbox gets some folders only once something is put in them
-        return new StalwartMailbox("", wanted.getRole(), 0, 0);
+        return new MailFolders(folders).find(wanted.getRole())
+                .orElse(new StalwartMailbox("", wanted.getRole(), 0, 0));
     }
 }

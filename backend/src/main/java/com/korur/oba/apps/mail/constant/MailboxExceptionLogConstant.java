@@ -17,4 +17,7 @@ public final class MailboxExceptionLogConstant {
     public static final String MAIL_NOT_CONFIGURED = "Mail is not available: no mail server is set";
     public static final String SIGN_IN_REQUIRED = "Mail was asked for without the user's own sign-in";
     public static final String MAILBOX_NOT_OPEN = "The user has no mailbox {}";
+    public static final String MAIL_NOT_FOUND = "The user has no mail {}";
+    public static final String ATTACHMENT_NOT_FOUND = "Mail {} has no such file";
+    public static final String ATTACHMENT_TOO_LARGE = "A file of {} bytes is over the limit of {}";
 }

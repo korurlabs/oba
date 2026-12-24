@@ -4,7 +4,9 @@ package com.korur.oba.apps.mail.service;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxView;
 
@@ -26,6 +28,24 @@ public interface MailboxQueryService {
      * @return at most 100 mails, newest first; none when the mailbox has no such folder
      */
     List<MailboxMessageSummaryResponse> listMail(MailboxView view, String search);
+
+    /**
+     * Reads one mail. It stays unread until it is marked as read.
+     *
+     * @param mailId           the mail
+     * @param showRemoteImages whether to keep pictures on other servers, which tells those servers it was opened
+     * @return the mail, its HTML filtered
+     */
+    MailboxMessageResponse getMail(String mailId, boolean showRemoteImages);
+
+    /**
+     * Opens a file of a mail.
+     *
+     * @param mailId       the mail
+     * @param attachmentId the file, as the mail names it
+     * @return the file, which the caller closes
+     */
+    MailFile openAttachment(String mailId, String attachmentId);
 
     /**
      * Counts the mail of the user's own folders.

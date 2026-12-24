@@ -14,8 +14,14 @@ import java.io.IOException;
 import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.apps.mail.helper.MailContentReader;
+import com.korur.oba.apps.mail.helper.MailHtmlFilter;
+import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
+import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
+import com.korur.oba.apps.mail.service.impl.MailboxQueryServiceImpl;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
+import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
@@ -48,8 +54,11 @@ public final class MailTestBench implements AutoCloseable {
     public final StalwartProperties properties = new StalwartProperties();
     public final StalwartJmapClient jmapClient;
     public final StalwartMailClient mailClient;
+    public final StalwartFileClient fileClient;
     public final MailboxValidator validator = new MailboxValidator(loggingService);
     public final MailboxAccessHelper accessHelper;
+    public final MailLocator mailLocator;
+    public final MailboxQueryServiceImpl queryService;
 
     public MailTestBench() throws IOException {
         stalwart = new StalwartServerStub();
@@ -62,6 +71,11 @@ public final class MailTestBench implements AutoCloseable {
         jmapClient = config.stalwartJmapClient(RestClient.builder(), properties);
         mailClient = config.stalwartMailClient(jmapClient, JsonMapper.builder().build());
         accessHelper = new MailboxAccessHelper(properties, jmapClient, validator, loggingService);
+        fileClient = config.stalwartFileClient(RestClient.builder(), properties);
+        mailLocator = new MailLocator(mailClient, loggingService);
+        queryService = new MailboxQueryServiceImpl(accessHelper, mailLocator,
+                new MailContentReader(new MailHtmlFilter()), validator, new MailboxMessageMapper(), mailClient,
+                fileClient, loggingService);
         signIn(AYLA);
     }
 

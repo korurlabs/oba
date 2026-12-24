@@ -1,0 +1,26 @@
+package com.korur.oba.apps.mail.dto.response;
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.media.Schema;
+
+/**
+ * A file of a mail.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+@Schema(description = "Mail attachment response")
+public record MailboxAttachmentResponse(
+
+        @Schema(description = "The file's id within the mail", requiredMode = Schema.RequiredMode.REQUIRED)
+        String id,
+
+        @Schema(description = "Its name", example = "offer.pdf", requiredMode = Schema.RequiredMode.REQUIRED)
+        String name,
+
+        @Schema(description = "Its size in bytes", example = "48213", requiredMode = Schema.RequiredMode.REQUIRED)
+        long size
+) {
+}

@@ -4,20 +4,28 @@ package com.korur.oba.apps.mail.mapper;
 import org.springframework.stereotype.Component;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailContent;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.helper.MailFileNameHelper;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 
 /**
  * Maps a mail of the mail server to the responses of the Mail app.
@@ -54,6 +62,51 @@ public class MailboxMessageMapper {
                 .isUnread(!isOutgoing && !email.keywords().containsKey(MailboxConstant.KEYWORD_SEEN))
                 .answer(selectAnswer(email))
                 .build();
+    }
+
+    /**
+     * Maps a mail with what is inside it.
+     *
+     * @param mail    the mail and where it is
+     * @param account the mail server's account of its mailbox
+     * @param content its text and HTML, already safe to show
+     * @return the whole mail
+     */
+    public MailboxMessageResponse toMessageResponse(FoundMail mail, StalwartAccount account, MailContent content) {
+        return MailboxMessageResponse.builder()
+                .row(toSummaryResponse(mail.location().mailbox(), account, mail.folder(), mail.email()))
+                .text(content.text())
+                .html(content.html())
+                .hasBlockedImages(content.hasBlockedImages())
+                .isCut(content.isCut())
+                .isAutomatic(isAutomatic(mail.email()))
+                .attachments(toAttachmentResponses(mail.email()))
+                .build();
+    }
+
+    private boolean isAutomatic(StalwartEmail email) {
+        boolean isSubmittedBySystem = email.autoSubmitted() != null
+                && !MailboxConstant.WRITTEN_BY_A_PERSON.equalsIgnoreCase(email.autoSubmitted().trim());
+        if (isSubmittedBySystem || email.listId() != null) {
+            return true;
+        }
+        for (StalwartEmailAddress sender : email.from()) {
+            for (String automaticSender : MailboxConstant.AUTOMATIC_SENDERS) {
+                if (sender.email() != null && sender.email().toLowerCase(Locale.ROOT).startsWith(automaticSender)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private List<MailboxAttachmentResponse> toAttachmentResponses(StalwartEmail email) {
+        List<MailboxAttachmentResponse> attachments = new ArrayList<>();
+        for (StalwartEmailPart file : email.attachments()) {
+            attachments.add(new MailboxAttachmentResponse(file.blobId(),
+                    MailFileNameHelper.clean(file.name()), file.size()));
+        }
+        return attachments;
     }
 
     private boolean isOutgoing(StalwartAccount account, MailboxFolder folder, StalwartEmail email) {
