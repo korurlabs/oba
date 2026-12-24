@@ -97,7 +97,7 @@ const UNTIL_CLOSED = { duration: Infinity, position: "top-center" } as const;
 
 /**
  * A failed send says whether the mail can still have gone out, and keeps saying
- * it until `messageId` is dismissed by the next try.
+ * it until a later try succeeds or fails in another way.
  */
 function useSendError(messageId: string) {
   const t = useTranslations("mail.changes.errors");
@@ -216,7 +216,10 @@ export function useDeleteMail() {
   return useUndoableChange(deleteMail, () => t("deleted"), { refresh: useDropMail() });
 }
 
-/** One place each for the last failed mail and reply, so a new try takes the old message away. */
+/**
+ * One message each for the last failed mail and reply. It is dismissed only after
+ * a success: one shown again right after its dismissal can disappear with it.
+ */
 const SEND_FAILED = "send-failed";
 const REPLY_FAILED = "reply-failed";
 
@@ -226,14 +229,13 @@ export function useReplyToMail() {
   const sendIds = useSendIds();
   type Reply = Omit<Parameters<typeof replyToMail>[0], "sendId">;
   return useUndoableChange(
-    ({ mailId, ...reply }: Reply) => {
-      toast.dismiss(REPLY_FAILED);
-      return replyToMail({ mailId, ...reply, sendId: sendIds.of(`reply/${mailId}`, reply) });
-    },
+    ({ mailId, ...reply }: Reply) =>
+      replyToMail({ mailId, ...reply, sendId: sendIds.of(`reply/${mailId}`, reply) }),
     () => t("replySent"),
     {
       refresh: ({ mailId }) => {
         sendIds.forget(`reply/${mailId}`);
+        toast.dismiss(REPLY_FAILED);
         return reload();
       },
       onError: useSendError(REPLY_FAILED),
@@ -252,15 +254,14 @@ export function useSendMail(unsentId: string, onSent: () => void) {
   const drop = useDropMail();
   const sendIds = useSendIds();
   return useUndoableChange(
-    ({ draftId, ...mail }: WrittenMail) => {
-      toast.dismiss(SEND_FAILED);
+    ({ draftId, ...mail }: WrittenMail) =>
       // Saving a draft on the way does not make it another mail.
-      return sendMail({ ...mail, draftId, sendId: sendIds.of(`mail/${unsentId}`, mail) });
-    },
+      sendMail({ ...mail, draftId, sendId: sendIds.of(`mail/${unsentId}`, mail) }),
     () => t("mailSent"),
     {
       refresh: ({ draftId }) => {
         sendIds.forget(`mail/${unsentId}`);
+        toast.dismiss(SEND_FAILED);
         onSent();
         drop(draftId);
       },
