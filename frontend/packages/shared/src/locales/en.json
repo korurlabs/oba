@@ -120,6 +120,10 @@
       "name": "Chat",
       "description": "Spaces, channels and direct messages"
     },
+    "mail": {
+      "name": "Mail",
+      "description": "Mail and calendar"
+    },
     "ulak": {
       "name": "Ulak",
       "description": "Agents, humans and permissions"

@@ -66,6 +66,7 @@ const CONFIG = {
     otak: "https://otak.example.test",
     aru: "https://aru.example.test",
     chat: "https://chat.example.test",
+    mail: "https://mail.example.test",
     ulak: "https://ulak.example.test",
     account: "https://account.example.test",
   },

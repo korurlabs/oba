@@ -298,7 +298,8 @@ public class ChatChannelServiceImpl implements ChatChannelService {
 
     /**
      * Ensures every user to put on a member list is an active member of the
-     * organization who may open Kazan there; the members are read only when
+     * organization who may open Chat there, since a channel with a member
+     * list is never a Kazan purpose channel; the members are read only when
      * users are named.
      */
     private void ensureMembersActive(UUID organizationId, List<UUID> userIds) {
@@ -308,7 +309,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         Set<UUID> activeMemberIds = organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
                 EnumSet.allOf(OrganizationMemberRole.class));
         chatValidator.ensureChannelMembersActive(organizationId, userIds, activeMemberIds);
-        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN, userIds);
+        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, userIds);
     }
 
     /**

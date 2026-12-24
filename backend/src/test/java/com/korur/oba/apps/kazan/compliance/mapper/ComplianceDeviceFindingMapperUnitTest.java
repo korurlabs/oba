@@ -10,19 +10,26 @@ import org.junit.jupiter.params.provider.EnumSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+// 3. Java SDK
+import java.time.Instant;
+
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceFindingInternal;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
 import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
+import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Pins the ticket of a failed device rule: its key names the Mac and the rule within the key column, and its title
- * and description name the Mac and say what the rule asks.
+ * and description name the Mac and say what the rule asks. Pins too how an open ticket reads back as a finding.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @DisplayName("Putting together the ticket of a failed device rule")
 class ComplianceDeviceFindingMapperUnitTest {
@@ -71,6 +78,35 @@ class ComplianceDeviceFindingMapperUnitTest {
 
             // Assert: the description opens with a sentence, not with the serial or the rule label.
             assertThat(report.description()).doesNotStartWith("Serial number").contains("must");
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading an open ticket back as a finding")
+    class ToFindingInternal {
+
+        @Test
+        @DisplayName("The finding carries the ticket key, title, priority and opening time, and the rule of its key")
+        void openTicket_readsBackAsTheFindingOfItsRule() {
+            // Arrange: the open ticket of a Mac failing Gatekeeper.
+            Instant openedAt = Instant.parse("2026-12-22T09:00:00Z");
+            Ticket ticket = Ticket.builder()
+                    .key("OPS-42")
+                    .title("Mac C02XK1ABJG5H fails the device rule GATEKEEPER")
+                    .priority(TicketPriority.P1)
+                    .createdAt(openedAt)
+                    .incident(TicketIncident.builder().incidentKey("ulak-device:C02XK1ABJG5H:GATEKEEPER").build())
+                    .build();
+
+            // Act
+            ComplianceDeviceFindingInternal finding = mapper.toFindingInternal(ticket);
+
+            // Assert: every field comes from the ticket; the rule from the end of its incident key.
+            assertThat(finding.ticketKey()).isEqualTo("OPS-42");
+            assertThat(finding.title()).isEqualTo("Mac C02XK1ABJG5H fails the device rule GATEKEEPER");
+            assertThat(finding.ruleKey()).isEqualTo(ComplianceDeviceRuleKey.GATEKEEPER);
+            assertThat(finding.priority()).isEqualTo(TicketPriority.P1);
+            assertThat(finding.openedAt()).isEqualTo(openedAt);
         }
     }
 }

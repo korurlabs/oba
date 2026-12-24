@@ -47,8 +47,6 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableEx
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.access.enums.App;
-import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -81,7 +79,6 @@ public class ChatValidator {
     private final ChatThreadRepository chatThreadRepository;
     private final DailyUpdateQueryService dailyUpdateQueryService;
     private final PullRequestShareQueryService pullRequestShareQueryService;
-    private final AppAccessValidator appAccessValidator;
     private final LoggingService loggingService;
 
     /**
@@ -182,16 +179,15 @@ public class ChatValidator {
     }
 
     /**
-     * Ensures every mentioned user can read the conversation: an active
-     * member of the organization for a public channel, a member of the
-     * channel for a private one, and in both cases a member who may open
-     * Kazan in the organization.
+     * Ensures every mentioned user can read the conversation. The readers
+     * are worked out by the caller with the app rule applied, so a user who
+     * may not open the conversation's app is refused like any other user
+     * who cannot read it.
      *
      * @param organizationId  the request's organization
      * @param mentionedIds    users mentioned directly
      * @param activeMemberIds IDs of the users who can read the conversation
-     * @throws ValidationException VAL_CHAT_MENTION_NOT_MEMBER naming the first user who cannot read it,
-     *         or APP_VAL_002 naming the first one who may not open Kazan
+     * @throws ValidationException VAL_CHAT_MENTION_NOT_MEMBER naming the first user who cannot read it
      */
     public void ensureMentionsAreMembers(UUID organizationId, Collection<UUID> mentionedIds,
                                          Collection<UUID> activeMemberIds) {
@@ -205,7 +201,6 @@ public class ChatValidator {
                         Map.of(ChatConstant.FIELD_USER_ID, mentionedId));
             }
         }
-        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN, mentionedIds);
     }
 
     /**

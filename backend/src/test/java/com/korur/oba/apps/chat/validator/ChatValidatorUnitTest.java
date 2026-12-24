@@ -17,7 +17,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -56,9 +55,6 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.access.enums.App;
-import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
-import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.dto.internal.MentionToken;
 import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
@@ -70,9 +66,6 @@ class ChatValidatorUnitTest {
 
     @Mock
     private ChatMessageRepository chatMessageRepository;
-
-    @Mock
-    private AppAccessValidator appAccessValidator;
 
     @Mock
     private ChatThreadRepository chatThreadRepository;
@@ -89,7 +82,7 @@ class ChatValidatorUnitTest {
     @BeforeEach
     void setUp() {
         validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
-                dailyUpdateQueryService, null, appAccessValidator, new LoggingService());
+                dailyUpdateQueryService, null, new LoggingService());
     }
 
     private static ParsedMentions tokens(int users, int tickets) {
@@ -221,26 +214,12 @@ class ChatValidatorUnitTest {
         }
 
         @Test
-        void mentionOfReaderWithoutKazan_throwsMemberWithoutAppAccess() {
+        @DisplayName("Mentioning users who can read the conversation is accepted")
+        void mentionOfReaders_passes() {
             UUID reader = UUID.randomUUID();
-            doThrow(new ValidationException(ExceptionDomainAccessError.VAL_MEMBER_WITHOUT_APP_ACCESS))
-                    .when(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.KAZAN, List.of(reader));
 
-            assertThatThrownBy(() -> validator.ensureMentionsAreMembers(organizationId, List.of(reader),
-                    List.of(reader)))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainAccessError.VAL_MEMBER_WITHOUT_APP_ACCESS.getCode());
-        }
-
-        @Test
-        void mentionOfNonMember_isRefusedBeforeTheKazanCheck() {
-            UUID stranger = UUID.randomUUID();
-
-            assertThatThrownBy(() -> validator.ensureMentionsAreMembers(organizationId, List.of(stranger),
-                    List.of()))
-                    .isInstanceOf(ValidationException.class);
-            verify(appAccessValidator, never()).ensureUsersHaveAppAccess(any(), any(), any());
+            assertThatCode(() -> validator.ensureMentionsAreMembers(organizationId, List.of(reader),
+                    List.of(reader))).doesNotThrowAnyException();
         }
 
         @Test
@@ -366,7 +345,7 @@ class ChatValidatorUnitTest {
             // Arrange
             LoggingService loggingService = mock(LoggingService.class);
             ChatValidator observed = new ChatValidator(chatMessageRepository, chatThreadRepository,
-                    dailyUpdateQueryService, null, appAccessValidator, loggingService);
+                    dailyUpdateQueryService, null, loggingService);
 
             // Act
             catchThrowable(() -> observed.ensurePageSize(0, ChatConstant.DEFAULT_PAGE_SIZE));
@@ -418,7 +397,7 @@ class ChatValidatorUnitTest {
             // Arrange
             LoggingService loggingService = mock(LoggingService.class);
             ChatValidator observed = new ChatValidator(chatMessageRepository, chatThreadRepository,
-                    dailyUpdateQueryService, null, appAccessValidator, loggingService);
+                    dailyUpdateQueryService, null, loggingService);
             ChatMessage message = ChatMocks.message(author, organizationId, "hi");
 
             // Act

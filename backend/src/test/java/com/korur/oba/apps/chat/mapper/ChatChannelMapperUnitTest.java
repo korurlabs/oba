@@ -46,12 +46,16 @@ class ChatChannelMapperUnitTest {
         // Arrange
         UUID organizationId = UUID.randomUUID();
         UUID creatorId = UUID.randomUUID();
+        UUID spaceId = UUID.randomUUID();
         ChatChannel channel = ChatChannel.builder()
                 .name("General")
                 .organizationId(organizationId)
                 .createdBy(creatorId)
                 .visibility(ChatChannelVisibility.PUBLIC)
                 .purpose(ChatChannelPurpose.GENERAL)
+                .spaceId(spaceId)
+                .position(2)
+                .topic("Everything")
                 .build();
         ChatChannelUpdateRequest request = new ChatChannelUpdateRequest(" Updates ", ChatChannelVisibility.PUBLIC,
                 ChatChannelPurpose.DAILY_UPDATES, null);
@@ -65,16 +69,25 @@ class ChatChannelMapperUnitTest {
         assertThat(channel.getType()).isEqualTo(ChatChannelType.TEXT);
         assertThat(channel.getOrganizationId()).isEqualTo(organizationId);
         assertThat(channel.getCreatedBy()).isEqualTo(creatorId);
+        assertThat(channel.getSpaceId()).isEqualTo(spaceId);
+        assertThat(channel.getPosition()).isEqualTo(2);
+        assertThat(channel.getTopic()).isEqualTo("Everything");
     }
 
     @Test
     void toResponse_channelWithReaderParts_mapsEveryField() {
         // Arrange
+        UUID spaceId = UUID.randomUUID();
+        UUID spaceGroupId = UUID.randomUUID();
         ChatChannel channel = ChatChannel.builder()
                 .name("Release")
                 .slug("release")
                 .visibility(ChatChannelVisibility.PRIVATE)
                 .purpose(ChatChannelPurpose.GENERAL)
+                .spaceId(spaceId)
+                .spaceGroupId(spaceGroupId)
+                .position(4)
+                .topic("Release planning")
                 .build();
         channel.setId(UUID.randomUUID());
         channel.setCreatedAt(Instant.parse("2026-10-20T08:15:00Z"));
@@ -84,6 +97,7 @@ class ChatChannelMapperUnitTest {
 
         // Assert
         assertThat(response).isEqualTo(new ChatChannelResponse(channel.getId(), "Release", "release", ChatChannelType.TEXT,
-                ChatChannelPurpose.GENERAL, ChatChannelVisibility.PRIVATE, false, 5, channel.getCreatedAt()));
+                ChatChannelPurpose.GENERAL, ChatChannelVisibility.PRIVATE, spaceId, spaceGroupId, 4, "Release planning", false, 5,
+                channel.getCreatedAt()));
     }
 }

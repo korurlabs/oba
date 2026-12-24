@@ -1,10 +1,12 @@
 import { chatMemberName, chatUserDisplayName } from "@/components/chat/chatDisplay";
+import type { TranslationKey } from "@/i18n";
 import { hasKazanAccess } from "@/lib/kazanAccess";
 import {
   CHAT_MENTION_EVERYONE,
   CHAT_MENTION_HERE,
   CHAT_TICKET_TOKEN_PATTERN,
   CHAT_USER_TOKEN_PATTERN,
+  ChatChannelPurpose,
   chatTicketToken,
   chatUserToken,
   maskChatCode,
@@ -149,6 +151,18 @@ export function chatMentionSuggestions(
 /** True when the suggestion can be picked: a group, or a member who has Kazan. */
 export function chatMentionPickable(suggestion: ChatMentionSuggestion): boolean {
   return suggestion.kind !== "member" || suggestion.canMention;
+}
+
+/**
+ * Why a member cannot be mentioned, named by the app the conversation
+ * belongs to: Kazan for a purpose channel such as Updates, Chat for a
+ * general channel and for a direct conversation (`null`). Naming the wrong
+ * app would send an admin to grant an app that does not unblock the member.
+ */
+export function chatMentionBlockedKey(purpose: ChatChannelPurpose | null): TranslationKey {
+  return purpose !== null && purpose !== ChatChannelPurpose.GENERAL
+    ? "memberNoKazanAccess"
+    : "memberNoChatAccess";
 }
 
 /** The pick of a suggestion: `@Name` for a member, `@everyone` or `@here` for a group. */

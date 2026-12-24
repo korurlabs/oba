@@ -120,6 +120,10 @@
       "name": "Chat",
       "description": "Alanlar, kanallar ve doğrudan mesajlar"
     },
+    "mail": {
+      "name": "Mail",
+      "description": "Posta ve takvim"
+    },
     "ulak": {
       "name": "Ulak",
       "description": "Ajanlar, insanlar ve yetkiler"

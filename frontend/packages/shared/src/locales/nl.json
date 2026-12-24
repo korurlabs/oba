@@ -120,6 +120,10 @@
       "name": "Chat",
       "description": "Ruimtes, kanalen en directe berichten"
     },
+    "mail": {
+      "name": "Mail",
+      "description": "Mail en agenda"
+    },
     "ulak": {
       "name": "Ulak",
       "description": "Agents, mensen en rechten"

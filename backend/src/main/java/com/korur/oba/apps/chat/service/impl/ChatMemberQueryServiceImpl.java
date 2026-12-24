@@ -27,7 +27,11 @@ import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatMemberQueryService;
+import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -45,20 +49,29 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * server would refuse. Agents are left out unless they are asked for: only
  * the mention list asks, so a person can call on an agent in its thread,
  * and every other list holds only the people of the organization. An agent
- * gets its Kazan access from the same read as a person, which is the rule
+ * gets its app access from the same read as a person, which is the rule
  * {@link com.korur.oba.apps.chat.validator.ChatValidator#ensureMentionsAreMembers}
  * checks when the message is sent. Online state is the realtime registry's in-memory
  * snapshot and costs no query. An organization has few enough members that
  * the search and the ordering run in memory. With a channel the list narrows
  * after the channel check: to the member list of a private channel, or to
  * the authors of the channel's live messages when only authors are asked for.
- * Whether each listed member may open Kazan is read for the whole list with
- * one query, so the mention list can show a member it cannot mention.
+ * Whether each listed member may open the channel's app (Kazan for the daily
+ * updates and pull requests channels, Chat for every other channel) is read
+ * for the whole list with one query, so the mention list can show a member it
+ * cannot mention. A list without a channel reports Kazan access in that flag,
+ * which the Kazan pull request reviewer pickers read; every mention list names
+ * its channel. Whether each member may open Chat is read for the whole list
+ * with a second query, whatever channel is named: the direct conversation and
+ * channel member pickers also ask without a channel, because the people they
+ * offer are not in a channel yet, and the server adds only people with Chat.
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatMemberQueryServiceImpl.class);
 
     /**
      * Online members first, then by name, then by email; the user ID settles
@@ -78,6 +91,7 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
     private final AppAccessQueryService appAccessQueryService;
     private final RealtimeSessionRegistry realtimeSessionRegistry;
     private final ChatMessageMapper chatMessageMapper;
+    private final LoggingService loggingService;
 
     @Override
     public List<ChatMemberResponse> listMembers(User user, UUID organizationId, String search, UUID channelId,
@@ -102,15 +116,34 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
             members.add(member);
             memberIds.add(member.getUserId());
         }
-        Set<UUID> kazanUserIds = appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
-                memberIds);
+        Set<UUID> mentionableUserIds = appAccessQueryService.findUserIdsWithAppAccess(organizationId,
+                selectReaderApp(channelId), memberIds);
+        // Who may open Chat, for the pickers that add people to a conversation or a channel.
+        Set<UUID> chatUserIds = appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT, memberIds);
         List<ChatMemberResponse> responses = new ArrayList<>();
         for (OrganizationMemberKindSummaryProjection member : members) {
             responses.add(chatMessageMapper.toMemberResponse(member, online.contains(member.getUserId()),
-                    kazanUserIds.contains(member.getUserId())));
+                    mentionableUserIds.contains(member.getUserId()), chatUserIds.contains(member.getUserId())));
         }
         responses.sort(MEMBER_ORDER);
         return responses;
+    }
+
+    /**
+     * The app a listed member must be allowed to open to be mentioned: the
+     * named channel's app, or Kazan when no channel is named, which is what
+     * the Kazan clients that ask without a channel expect.
+     */
+    private App selectReaderApp(UUID channelId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBER_READER_APP_SELECTING,
+                channelId);
+        App readerApp = App.KAZAN;
+        if (channelId != null) {
+            readerApp = chatChannelQueryService.findReaderApp(channelId);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBER_READER_APP_SELECTED,
+                channelId, readerApp);
+        return readerApp;
     }
 
     /**
