@@ -18,8 +18,8 @@ public final class AppleCredentialEndingIncidentConstant {
     public static final String INCIDENT_KEY_PREFIX = "apple-expiry-";
     public static final String INCIDENT_KEY_SEPARATOR = "-";
     public static final String TITLE_ENDS_ON = " ends on ";
-    public static final String DESCRIPTION_INTRO = "A credential of the organization's Apple connection in Ulak ends "
-            + "soon or has ended. ";
+    public static final String DESCRIPTION_INTRO = "A credential of the organization's Apple connection in the Admin "
+            + "app ends soon or has ended. ";
     public static final String LABEL_CREDENTIAL = "Credential: ";
     public static final String LABEL_CONNECTION = "Connection: ";
     public static final String LABEL_ENDS_AT = "Ends at: ";

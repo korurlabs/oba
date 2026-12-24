@@ -135,7 +135,7 @@ export default function NewDirectSheet() {
               subtitle={chatMemberPickSubtitle(
                 member.email,
                 chatMemberPickBlocked(member, checked),
-                t("memberNoKazanAccess")
+                t("memberNoChatAccess")
               )}
               avatar={{ name: memberName, online: member.online }}
               accessory="checkbox"

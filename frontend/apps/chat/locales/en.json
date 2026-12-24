@@ -36,7 +36,7 @@
   },
   "noAppAccess": {
     "title": "Chat is not open to you in this organization",
-    "description": "An owner or admin of the organization grants Chat in Ulak.",
+    "description": "An owner or admin of the organization grants access to Chat in the Admin app.",
     "openAccount": "Open account"
   },
   "chat": {
@@ -474,11 +474,11 @@
         "membersNotExpected": "Members can only be chosen when a channel becomes private.",
         "notPrivate": "Members are managed only in a private channel.",
         "purposePrivate": "Set this channel to General before making it private.",
-        "purposeTaken": "Another channel already has this purpose. Set that channel to General first.",
+        "purposeTaken": "Another channel already has this purpose. Delete that channel first.",
         "memberNotActive": "Everyone you add must be an active member of the organization.",
         "notFound": "This channel no longer exists, or you no longer have access to it.",
         "notAllowed": "Only an owner or admin of the organization can do this.",
-        "noChatAccess": "Everyone you add must have Chat access. An owner or admin can grant Chat in Ulak."
+        "noChatAccess": "Everyone you add must have Chat access. An owner or admin can grant it in the Admin app."
       }
     },
     "forward": {
@@ -577,7 +577,7 @@
       "left": "You left the group",
       "deleted": "Group deleted",
       "start": "Start of the conversation",
-      "noChatAccess": "Everyone you message must have Chat access. An owner or admin can grant Chat in Ulak.",
+      "noChatAccess": "Everyone you message must have Chat access. An owner or admin can grant it in the Admin app.",
       "composerPlaceholderGroup": "Message {name}",
       "pin": "Pin to the top bar",
       "unpin": "Unpin from the top bar",
@@ -732,6 +732,6 @@
   },
   "memberAccess": {
     "noChatAccess": "No Chat access",
-    "noChatAccessHint": "No Chat access. An owner or admin can grant Chat in Ulak."
+    "noChatAccessHint": "No Chat access. An owner or admin can grant it in the Admin app."
   }
 }

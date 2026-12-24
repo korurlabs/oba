@@ -13,7 +13,7 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.otak.mailtemplate.constant.service.MailTemplateServiceLogConstant.*;
 
-import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
 import com.korur.oba.apps.otak.mailtemplate.dto.request.MailTemplateCreateRequest;
 import com.korur.oba.apps.otak.mailtemplate.dto.request.MailTemplateUpdateRequest;
 import com.korur.oba.apps.otak.mailtemplate.dto.response.MailTemplateDetailResponse;

@@ -14,7 +14,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
+import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
  * The drill details of a DRILL ticket in a create or update request: the kind of test, the runbook a procedure
@@ -34,6 +36,9 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
  * @param allowedFaults   the kinds of fault a chaos experiment may inject
  * @param abortConditions when a chaos experiment stops and rolls back
  * @param rollback        how a chaos experiment undoes the fault
+ * @param scenario        the situation the drill rehearses, on any drill type; null removes it
+ * @param successCriteria what must be true for the drill to count as passed; null removes it
+ * @param outcome         how the drill ended, required once the ticket is set to DONE; null while it is not judged
  */
 @Schema(description = "Drill details of a DRILL ticket")
 public record TicketDrillRequest(
@@ -93,6 +98,26 @@ public record TicketDrillRequest(
         @Schema(description = "Rollback; required for CHAOS_EXPERIMENT, refused otherwise", nullable = true,
                 example = "Remove the latency rule and scale the deployment back to three pods")
         @Size(max = TicketConstant.DRILL_ROLLBACK_MAX_LENGTH, message = TicketConstant.DRILL_ROLLBACK_SIZE_MESSAGE)
-        String rollback
+        String rollback,
+
+        // The situation the drill rehearses.
+        @Schema(description = "Scenario the drill rehearses, on any drill type; null removes it", nullable = true,
+                example = "An attacker deleted the production PostgreSQL server")
+        @NullOrNotBlank(message = "Scenario must not be blank")
+        @Size(max = TicketConstant.DRILL_SCENARIO_MAX_LENGTH, message = TicketConstant.DRILL_SCENARIO_SIZE_MESSAGE)
+        String scenario,
+
+        // What must be true for the drill to count as passed.
+        @Schema(description = "Success criteria of the drill, on any drill type; null removes them", nullable = true,
+                example = "All rows are back within four hours")
+        @NullOrNotBlank(message = "Success criteria must not be blank")
+        @Size(max = TicketConstant.DRILL_SUCCESS_CRITERIA_MAX_LENGTH,
+                message = TicketConstant.DRILL_SUCCESS_CRITERIA_SIZE_MESSAGE)
+        String successCriteria,
+
+        // How the drill ended. A drill is set to DONE only with an outcome (KAZ_VAL_120).
+        @Schema(description = "Outcome: PASSED, PARTIALLY_PASSED or FAILED; required to set the ticket to DONE",
+                nullable = true, example = "PASSED")
+        TicketDrillOutcome outcome
 ) {
 }

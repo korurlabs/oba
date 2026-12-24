@@ -43,6 +43,7 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -309,7 +310,9 @@ class TicketDrillServiceImplUnitTest {
             // Arrange: the finished drill is a chaos experiment.
             previousTicket.setDrill(TicketDrill.builder().type(TicketDrillType.CHAOS_EXPERIMENT).intervalMonths(3)
                     .hypothesis("Checkout stays up").scope("API pods in staging").allowedFaults("Kill one pod")
-                    .abortConditions("Error rate above 5%").rollback("Scale back to three pods").build());
+                    .abortConditions("Error rate above 5%").rollback("Scale back to three pods")
+                    .scenario("One pod dies at noon").successCriteria("No failed orders")
+                    .outcome(TicketDrillOutcome.PASSED).build());
             when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.KAZAN), anyCollection()))
                     .thenReturn(Set.of(agent.getId(), reviewer.getId()));
 
@@ -326,6 +329,10 @@ class TicketDrillServiceImplUnitTest {
             assertThat(nextDrill.getAllowedFaults()).isEqualTo("Kill one pod");
             assertThat(nextDrill.getAbortConditions()).isEqualTo("Error rate above 5%");
             assertThat(nextDrill.getRollback()).isEqualTo("Scale back to three pods");
+            assertThat(nextDrill.getScenario()).isEqualTo("One pod dies at noon");
+            assertThat(nextDrill.getSuccessCriteria()).isEqualTo("No failed orders");
+            // Assert: the outcome judged the finished drill, so the next one starts without it.
+            assertThat(nextDrill.getOutcome()).isNull();
             assertThat(nextTicket.getControlId()).isEqualTo(controlId);
         }
 

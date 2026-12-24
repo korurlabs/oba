@@ -39,8 +39,6 @@ public final class ChatControllerResponseConstant {
     public static final String RESPONSE_CHAT_CHANNEL_CREATED = "Chat channel created successfully";
     public static final String RESPONSE_CHAT_CHANNEL_UPDATED = "Chat channel updated successfully";
     public static final String RESPONSE_CHAT_CHANNEL_DELETED = "Chat channel deleted successfully";
-    public static final String RESPONSE_CHAT_CHANNEL_MEMBERS_ADDED = "Chat channel members added successfully";
-    public static final String RESPONSE_CHAT_CHANNEL_MEMBER_REMOVED = "Chat channel member removed successfully";
 
     public static final String RESPONSE_CHAT_MESSAGE_FORWARDED = "Chat message forwarded successfully";
 

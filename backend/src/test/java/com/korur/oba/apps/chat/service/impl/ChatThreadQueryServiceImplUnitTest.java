@@ -47,7 +47,6 @@ import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
 @ExtendWith(MockitoExtension.class)
@@ -55,8 +54,6 @@ class ChatThreadQueryServiceImplUnitTest {
 
     @Mock
     private ChatThreadRepository chatThreadRepository;
-    @Mock
-    private AppAccessValidator appAccessValidator;
     @Mock
     private DailyUpdateQueryService dailyUpdateQueryService;
     @Mock
@@ -75,7 +72,7 @@ class ChatThreadQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
-                dailyUpdateQueryService, null, appAccessValidator, new LoggingService());
+                dailyUpdateQueryService, null, new LoggingService());
         service = new ChatThreadQueryServiceImpl(chatThreadRepository, validator, chatThreadMapperHelper,
                 chatChannelQueryService);
         ChatChannel channel = ChatChannel.builder()

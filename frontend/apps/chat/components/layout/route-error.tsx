@@ -27,13 +27,13 @@ export function RouteError({ error, reset, className }: RouteErrorProps) {
 
   return (
     <div
-      className={cn("bg-background flex items-center justify-center p-4", className)}
+      className={cn("flex items-center justify-center p-4", className)}
       role="alert"
       aria-live="assertive"
     >
       <div className="w-full max-w-md space-y-6 text-center">
         <div className="flex justify-center">
-          <div className="border-destructive/40 border border-dashed p-4">
+          <div className="bg-destructive/10 rounded-full p-4">
             <AlertTriangle className="text-destructive h-12 w-12" aria-hidden="true" />
           </div>
         </div>

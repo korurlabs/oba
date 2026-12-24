@@ -61,6 +61,7 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketLabel;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.event.IncidentOpenedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
@@ -330,6 +331,8 @@ public class TicketServiceImpl implements TicketService {
 
         // A DRILL ticket carries its drill details; the control it exercises is the ticket's control.
         setCreatedDrill(ticket, request.drill());
+        // A drill created as DONE must already say how it ended.
+        ticketDrillValidator.ensureDrillCanBeClosed(ticket, null);
 
         // An EXPIRATION ticket carries what expires, when, and how early its people are reminded.
         setCreatedExpiration(ticket, request.expiration());
@@ -391,6 +394,10 @@ public class TicketServiceImpl implements TicketService {
         // that text, so an agent leaves both as they are. Sending them back unchanged still passes.
         if (changesText(request.title(), ticket.getTitle())
                 || changesText(description, ticket.getDescription())) {
+            agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_TEXT_EDIT);
+        }
+        // A drill's scenario and success criteria are part of that text: the agent never moves its own goal.
+        if (changesDrillText(request.drill(), ticket.getDrill())) {
             agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_TEXT_EDIT);
         }
 
@@ -533,7 +540,7 @@ public class TicketServiceImpl implements TicketService {
                 ticket.getType(), ticket.getStatus(), ticket.getPriority());
 
         // The status rules of a full update apply: DONE is a person's decision, a top-level backlog ticket stays
-        // TODO and an incident closes only with its review.
+        // TODO, an incident closes only with its review and a drill only with its outcome.
         applyStatusChange(ticket, request.status(), user);
 
         ticket = ticketRepository.save(ticket);
@@ -593,6 +600,178 @@ public class TicketServiceImpl implements TicketService {
         return moved;
     }
 
+    @Override
+    @Transactional
+    public boolean closeResolvedIncident(UUID organizationId, UUID ticketId, String rca, String lessonsLearned) {
+        // Record which incident oba found solved.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.RESOLVED_INCIDENT_CLOSING,
+                ticketId);
+        // Lock the ticket's row, as a person's status change does, so no concurrent write moves it before the commit;
+        // a ticket of another organization is not found.
+        Optional<UUID> lockedTicketId = ticketRepository.lockByIdAndOrganizationId(ticketId, organizationId);
+        // The ticket while it is still open; one that is gone or was closed meanwhile is left alone.
+        Ticket openTicket = findOpenTicket(lockedTicketId);
+        // A top-level backlog ticket may only be TODO, so it is done only once it sits in a sprint; a sprint ticket or
+        // a sub-ticket is closed where it is.
+        boolean isTopLevelBacklogTicket = isTopLevelBacklogTicket(openTicket);
+        // A top-level backlog ticket is closed in an ACTIVE sprint of its board, the one that started first.
+        List<Sprint> activeSprints = findActiveSprintsForBacklogTicket(openTicket, isTopLevelBacklogTicket);
+        Sprint sprintToCloseIn = selectSprintThatStartedFirst(activeSprints);
+        // Close the ticket where the board's rules allow, with a review that says why it closed.
+        boolean closed = closeWithReview(organizationId, openTicket, isTopLevelBacklogTicket, sprintToCloseIn, rca,
+                lessonsLearned);
+        // Record whether the ticket closed, to explain a finding that stays open.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.RESOLVED_INCIDENT_CLOSED,
+                ticketId, closed);
+        return closed;
+    }
+
+    /**
+     * Purpose:
+     * Reads the locked ticket while it is still open.
+     *
+     * Bigger picture:
+     * The lock found no ticket when it is deleted or belongs to another organization, a ticket already DONE has
+     * nothing left to close, and a ticket that carries no incident is not one oba reported; all are left alone.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param lockedTicketId the ticket the lock found, empty when none
+     * @return the open ticket, or null when there is none to close
+     */
+    private Ticket findOpenTicket(Optional<UUID> lockedTicketId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_STARTING, "findOpenTicket");
+        Ticket openTicket = null;
+        // Only a ticket the lock found is read.
+        if (lockedTicketId.isPresent()) {
+            openTicket = ticketRepository.findById(lockedTicketId.get()).orElse(null);
+        }
+        // A ticket already DONE has nothing left to close, and one without an incident is not oba's to close.
+        if (openTicket != null
+                && (openTicket.getStatus() == TicketStatus.DONE || openTicket.getIncident() == null)) {
+            openTicket = null;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_FINISHED, "findOpenTicket");
+        return openTicket;
+    }
+
+    /**
+     * Purpose:
+     * Whether the open ticket sits in the backlog without a parent ticket.
+     *
+     * Bigger picture:
+     * A top-level backlog ticket may only be TODO, so it needs an ACTIVE sprint to be closed in; a sprint ticket or a
+     * sub-ticket is closed where it is. No open ticket is no backlog ticket either.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param openTicket the ticket to close, or null when there is none
+     * @return true when the ticket is open, in no sprint and has no parent ticket
+     */
+    private boolean isTopLevelBacklogTicket(Ticket openTicket) {
+        // No open ticket means nothing to place in a sprint.
+        if (openTicket == null) {
+            return false;
+        }
+        return openTicket.getSprint() == null && openTicket.getParentTicket() == null;
+    }
+
+    /**
+     * Purpose:
+     * Reads the ACTIVE sprints of the board of a top-level backlog ticket.
+     *
+     * Bigger picture:
+     * A top-level backlog ticket may only be TODO, so it is done only once it sits in a sprint. A sprint ticket or a
+     * sub-ticket is closed where it is and needs none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param openTicket              the ticket to close, or null when there is none
+     * @param isTopLevelBacklogTicket whether the ticket sits in the backlog without a parent ticket
+     * @return the ACTIVE sprints of its board, empty when the ticket needs none or the board runs none
+     */
+    private List<Sprint> findActiveSprintsForBacklogTicket(Ticket openTicket, boolean isTopLevelBacklogTicket) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_STARTING, "findActiveSprintsForBacklogTicket");
+        List<Sprint> activeSprints = List.of();
+        // Only a top-level backlog ticket needs a sprint to be closed in.
+        if (isTopLevelBacklogTicket) {
+            activeSprints = sprintQueryService.getActiveSprintsByBoardIds(List.of(openTicket.getBoard().getId()));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_FINISHED, "findActiveSprintsForBacklogTicket");
+        return activeSprints;
+    }
+
+    /**
+     * Purpose:
+     * Closes the open ticket with a review that says why, in its sprint or in the given ACTIVE sprint.
+     *
+     * Bigger picture:
+     * An incident is DONE only with its RCA and lessons learned, so the texts of the resolution fill the ones still
+     * blank and a person's own text stays. A top-level backlog ticket without an ACTIVE sprint to move into stays
+     * open and unchanged, which the validator logs at WARN for a person to close it. What follows a DONE ticket (an
+     * agent run's cancellation) runs as after a person's close, with no actor, since oba closed it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId  the organization of the ticket's board
+     * @param openTicket              the ticket to close, or null when there is none
+     * @param isTopLevelBacklogTicket whether the ticket sits in the backlog without a parent ticket
+     * @param sprintToCloseIn         the ACTIVE sprint a top-level backlog ticket moves into, or null
+     * @param rca                     the root cause analysis to write when the ticket has none
+     * @param lessonsLearned          the lessons learned to write when the ticket has none
+     * @return true when the ticket moved to DONE
+     */
+    private boolean closeWithReview(UUID organizationId, Ticket openTicket, boolean isTopLevelBacklogTicket,
+                                    Sprint sprintToCloseIn, String rca, String lessonsLearned) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_STARTING, "closeWithReview");
+        // Without an open ticket there is nothing to close.
+        if (openTicket == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_FINISHED, "closeWithReview");
+            return false;
+        }
+        // A backlog ticket without an ACTIVE sprint to move into stays open, for a person to close.
+        if (isTopLevelBacklogTicket && !ticketValidator.isBoardRunningAnActiveSprintToCloseIn(sprintToCloseIn,
+                openTicket)) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_FINISHED, "closeWithReview");
+            return false;
+        }
+        // A backlog ticket joins the sprint first, without its sub-tickets, as a person's move into a sprint does.
+        if (isTopLevelBacklogTicket) {
+            ticketHelper.moveTickets(List.of(openTicket), SubTicketMoveMode.NONE, null,
+                    TicketRelocationAction.MOVE_TO_SPRINT, null, sprintToCloseIn, null, openTicket.getBoard().getId());
+        }
+        TicketIncident incident = openTicket.getIncident();
+        // The review says why the incident closed, unless a person already wrote it.
+        if (incident.getRca() == null || incident.getRca().isBlank()) {
+            incident.setRca(rca);
+        }
+        if (incident.getLessonsLearned() == null || incident.getLessonsLearned().isBlank()) {
+            incident.setLessonsLearned(lessonsLearned);
+        }
+        openTicket.setStatus(TicketStatus.DONE);
+        ticketRepository.save(openTicket);
+        // What follows a DONE ticket runs as after a person's close; no person or agent closed it.
+        applicationEventPublisher.publishEvent(new TicketMovedToDoneEvent(organizationId, openTicket.getId(), null));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_FINISHED, "closeWithReview");
+        return true;
+    }
+
     /**
      * The ticket an agent's run moves, while it still has one of the statuses the run may move it from; null when
      * the ticket is gone or a person moved it to another status meanwhile.
@@ -622,6 +801,10 @@ public class TicketServiceImpl implements TicketService {
         TicketStatus previousStatus = ticket.getStatus();
         // An incident closes only with its RCA and lessons learned, as a person's close does.
         if (isIncidentClosedWithoutReview(ticket, targetStatus, agentUserId)) {
+            return false;
+        }
+        // A drill closes only with its outcome, which a person records after judging the drill.
+        if (isDrillClosedWithoutOutcome(ticket, targetStatus)) {
             return false;
         }
         // A backlog ticket may only be TODO, so a top-level backlog ticket the run finishes first joins a sprint.
@@ -657,6 +840,23 @@ public class TicketServiceImpl implements TicketService {
             return false;
         }
         return !ticketValidator.isIncidentReviewWritten(ticket, agentUserId);
+    }
+
+    /**
+     * Whether the run would close a drill whose outcome is not recorded, a close
+     * {@link TicketDrillValidator#ensureDrillCanBeClosed} refuses to a person too.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private boolean isDrillClosedWithoutOutcome(Ticket ticket, TicketStatus targetStatus) {
+        // Only a move to DONE closes a ticket, and only a drill needs an outcome to close; any other move goes on.
+        if (targetStatus != TicketStatus.DONE || ticket.getType() != TicketType.DRILL) {
+            return false;
+        }
+        return !ticketDrillValidator.isDrillOutcomeRecorded(ticket);
     }
 
     /**
@@ -913,6 +1113,8 @@ public class TicketServiceImpl implements TicketService {
         if (ticket.getType() == TicketType.INCIDENT) {
             ticketValidator.ensureIncidentCanBeClosed(ticket, previousStatus);
         }
+        // Closing a drill needs its outcome.
+        ticketDrillValidator.ensureDrillCanBeClosed(ticket, previousStatus);
     }
 
     /**
@@ -1260,6 +1462,23 @@ public class TicketServiceImpl implements TicketService {
      */
     private static boolean changesText(String requested, String current) {
         return !Objects.equals(requested, current);
+    }
+
+    /**
+     * Whether an update changes the scenario or the success criteria of a drill. Drill details sent for a ticket
+     * that has none, or left out for one that has them, are refused by the drill rules, not here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private static boolean changesDrillText(TicketDrillRequest requested, TicketDrill current) {
+        if (requested == null || current == null) {
+            return false;
+        }
+        return !Objects.equals(requested.scenario(), current.getScenario())
+                || !Objects.equals(requested.successCriteria(), current.getSuccessCriteria());
     }
 
     /**
