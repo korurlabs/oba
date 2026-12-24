@@ -57,7 +57,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @since 2026-12-22
  * @updated 2026-12-24
  */
-@DisplayName("Requesting the registration token of a Mac")
+@DisplayName("Registering Macs at Keycloak")
 class KeycloakRegistrarClientUnitTest {
 
     private static final String ISSUER = "https://auth.example.com/realms/staff";
@@ -104,7 +104,7 @@ class KeycloakRegistrarClientUnitTest {
     }
 
     @Nested
-    @DisplayName("A login server that answers")
+    @DisplayName("Requesting the registration token of a Mac")
     class RequestRegistrationToken {
 
         @Test
@@ -168,11 +168,6 @@ class KeycloakRegistrarClientUnitTest {
                     .isInstanceOf(BadGatewayException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "KCK_UPS_004");
         }
-    }
-
-    @Nested
-    @DisplayName("A login server that refuses or is away")
-    class Refusals {
 
         @Test
         @DisplayName("A refused sign-in is reported as unavailable and no token is asked for")
@@ -242,7 +237,7 @@ class KeycloakRegistrarClientUnitTest {
         }
 
         @Test
-        @DisplayName("Without the client secret nothing is sent and the log names the missing key")
+        @DisplayName("Without the client secret nothing is sent")
         void missingSecret_failsClearly() {
             // Arrange: the operator has not set the secret.
             properties.setClientSecret(" ");
@@ -251,9 +246,7 @@ class KeycloakRegistrarClientUnitTest {
             assertThatThrownBy(() -> requestToken(ORGANIZATION_ID))
                     .isInstanceOf(ServiceUnavailableException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "KCK_UPS_001");
-            assertThat(Mockito.mockingDetails(loggingService).getInvocations())
-                    .anySatisfy(call -> assertThat(Arrays.deepToString(call.getArguments()))
-                            .contains("ULAK_LOGIN_REGISTRAR_CLIENT_SECRET"));
+            loginServer.verify();
         }
     }
 

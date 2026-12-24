@@ -18,6 +18,8 @@ public final class KeycloakRegistrarClientLogConstant {
 
     public static final String CHECKING_REGISTRATION = "Checking whether Macs may be registered at the issuer";
     public static final String REGISTRATION_CHECKED = "Checked whether Macs may be registered: allowed={}";
+    public static final String CHECKING_SETTINGS = "Checking the settings and served organizations of the service account";
+    public static final String SETTINGS_CHECKED = "Checked the settings and the served organizations: serves={}";
     public static final String REQUESTING_TOKEN = "Requesting a registration token for a Mac";
     public static final String TOKEN_RECEIVED = "Received a registration token for a Mac: expiresAt={}";
     public static final String BUILDING_HEADERS = "Building the headers of a Keycloak request: path={}";

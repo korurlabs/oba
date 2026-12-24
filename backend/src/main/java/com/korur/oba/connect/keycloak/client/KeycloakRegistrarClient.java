@@ -77,6 +77,7 @@ public class KeycloakRegistrarClient {
      */
     public boolean canRegister(UUID organizationId, String issuer) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, CHECKING_REGISTRATION);
+        // A Mac may only be sent for registration when the service account can and may register it.
         boolean registrationAllowed = isCompleteAndServes(organizationId, issuer);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, REGISTRATION_CHECKED, registrationAllowed);
         return registrationAllowed;
@@ -130,11 +131,16 @@ public class KeycloakRegistrarClient {
 
     /** Every setting must be present, and the operator must have named the organization and its realm. */
     private boolean isCompleteAndServes(UUID organizationId, String issuer) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, CHECKING_SETTINGS);
         boolean complete = properties.findMissingKeys().isEmpty();
+        // Without every setting the service account cannot sign in, so no Mac could get a token.
         if (!complete) {
+            loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SETTINGS_CHECKED, false);
             return false;
         }
-        return properties.serves(organizationId, issuer);
+        boolean serves = properties.serves(organizationId, issuer);
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SETTINGS_CHECKED, serves);
+        return serves;
     }
 
     private HttpHeaders buildServiceAccountHeaders() {
