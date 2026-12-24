@@ -164,8 +164,22 @@ class KeycloakRegistrarPropertiesUnitTest {
         }
 
         @Test
-        @DisplayName("Without an issuer no organization is served")
-        void noIssuer_servesNoOne() {
+        @DisplayName("Without an issuer an organization asking with a blank issuer is not served")
+        void noIssuer_blankIssuerAsked_servesNoOne() {
+            // Arrange: the organization is named but the issuer is blank, as an unset variable binds.
+            KeycloakRegistrarProperties properties = bind("", "ulak-registrar", "test-secret",
+                    ORGANIZATION_ID.toString());
+
+            // Act: an organization asks with a blank issuer, which equals the unset one.
+            boolean served = properties.serves(ORGANIZATION_ID, "");
+
+            // Assert: it is not served.
+            assertThat(served).isFalse();
+        }
+
+        @Test
+        @DisplayName("Without an issuer an organization asking with no issuer is not served")
+        void noIssuer_noIssuerAsked_servesNoOne() {
             // Arrange: the organization is named but the issuer is blank.
             KeycloakRegistrarProperties properties = bind("", "ulak-registrar", "test-secret",
                     ORGANIZATION_ID.toString());

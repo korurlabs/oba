@@ -141,7 +141,11 @@ public class KeycloakRegistrarProperties {
         if (!organizationIds.contains(organizationId)) {
             return false;
         }
-        // The account's own issuer is compared exactly; an unset issuer serves no one.
-        return issuer != null && issuer.equals(issuerAddress);
+        // An unset issuer binds as blank text, and blank text serves no one.
+        if (!StringUtils.hasText(issuer)) {
+            return false;
+        }
+        // The account's own issuer is compared exactly.
+        return issuer.equals(issuerAddress);
     }
 }
