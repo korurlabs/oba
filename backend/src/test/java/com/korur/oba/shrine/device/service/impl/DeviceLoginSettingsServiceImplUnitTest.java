@@ -48,7 +48,7 @@ import static org.mockito.Mockito.when;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Changing the Mac login settings")
@@ -102,7 +102,7 @@ class DeviceLoginSettingsServiceImplUnitTest {
             // Arrange: the server may register the organization's Macs there, and nothing is stored.
             when(keycloakRegistrarClient.canRegister(organizationId, ISSUER)).thenReturn(true);
             when(deviceLoginSettingsRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
-            when(deviceLoginSettingsRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+            when(deviceLoginSettingsRepository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
 
             // Act: the owner saves with version 0, the version of no settings.
             DeviceLoginSettingsResponse response = service.saveSettings(owner, organizationId,
@@ -126,13 +126,20 @@ class DeviceLoginSettingsServiceImplUnitTest {
             DeviceLoginSettings stored = storedSettings();
             when(keycloakRegistrarClient.canRegister(organizationId, ISSUER)).thenReturn(true);
             when(deviceLoginSettingsRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(stored));
-            when(deviceLoginSettingsRepository.save(stored)).thenReturn(stored);
+            // The flush raises the version, as Hibernate does for a changed row.
+            when(deviceLoginSettingsRepository.saveAndFlush(stored)).thenAnswer(call -> {
+                stored.setVersion(stored.getVersion() + 1);
+                return stored;
+            });
 
             // Act: the owner saves the new issuer.
-            service.saveSettings(owner, organizationId, new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID, STORED_VERSION));
+            DeviceLoginSettingsResponse response = service.saveSettings(owner, organizationId,
+                    new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID, STORED_VERSION));
 
-            // Assert: the row holds the new issuer and the audit row the old one.
+            // Assert: the row holds the new issuer, the response the raised version the next change sends back, and
+            // the audit row the old issuer.
             assertThat(stored.getIssuer()).isEqualTo(ISSUER);
+            assertThat(response).isEqualTo(new DeviceLoginSettingsResponse(ISSUER, TEAM_ID, STORED_VERSION + 1));
             verify(auditLogMapper).toRequest(organizationId, owner.getId(), "DEVICE_LOGIN_SETTINGS_SAVED",
                     "DeviceLoginSettings", stored.getId(), Map.of("issuer", OLD_ISSUER, "teamId", TEAM_ID),
                     Map.of("issuer", ISSUER, "teamId", TEAM_ID));
@@ -155,7 +162,7 @@ class DeviceLoginSettingsServiceImplUnitTest {
             assertThat(refusal).isInstanceOf(ConflictException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "DEV_STA_007");
             assertThat(stored.getIssuer()).isEqualTo(OLD_ISSUER);
-            verify(deviceLoginSettingsRepository, never()).save(any());
+            verify(deviceLoginSettingsRepository, never()).saveAndFlush(any());
             verify(auditService, never()).logInCurrentTransaction(any());
         }
 
@@ -173,7 +180,7 @@ class DeviceLoginSettingsServiceImplUnitTest {
             // Assert: 409 with the version code and nothing is stored.
             assertThat(refusal).isInstanceOf(ConflictException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "DEV_STA_007");
-            verify(deviceLoginSettingsRepository, never()).save(any());
+            verify(deviceLoginSettingsRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -187,7 +194,7 @@ class DeviceLoginSettingsServiceImplUnitTest {
                     new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID, STORED_VERSION)))
                     .isInstanceOf(ConflictException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "DEV_STA_006");
-            verify(deviceLoginSettingsRepository, never()).save(any());
+            verify(deviceLoginSettingsRepository, never()).saveAndFlush(any());
         }
     }
 

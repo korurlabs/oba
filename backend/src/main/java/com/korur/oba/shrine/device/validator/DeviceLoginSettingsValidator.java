@@ -18,7 +18,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceLoginSettingsConstant;
-import com.korur.oba.shrine.device.constant.service.DeviceLoginSettingsServiceLogConstant;
+import com.korur.oba.shrine.device.constant.validator.DeviceLoginSettingsValidatorLogConstant;
 import com.korur.oba.shrine.device.entity.DeviceLoginSettings;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceLoginSettingsRepository;
@@ -30,7 +30,7 @@ import com.korur.oba.shrine.device.repository.DeviceLoginSettingsRepository;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @Component
 @RequiredArgsConstructor
@@ -58,7 +58,7 @@ public class DeviceLoginSettingsValidator {
         // Another organization's row is never found, so its settings stay hidden.
         return deviceLoginSettingsRepository.findByOrganizationId(organizationId).orElseThrow(() -> {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
-                    DeviceLoginSettingsServiceLogConstant.SETTINGS_NOT_FOUND);
+                    DeviceLoginSettingsValidatorLogConstant.SETTINGS_NOT_FOUND);
             return new NotFoundException(ExceptionDomainDeviceError.NOT_DEVICE_LOGIN_SETTINGS_FOUND);
         });
     }
@@ -83,7 +83,7 @@ public class DeviceLoginSettingsValidator {
         // Refuse an organization or realm the operator has not named; the issuer is no secret and is logged.
         if (!keycloakRegistrarClient.canRegister(organizationId, issuer)) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                    DeviceLoginSettingsServiceLogConstant.ISSUER_NOT_SERVED, issuer);
+                    DeviceLoginSettingsValidatorLogConstant.ISSUER_NOT_SERVED, issuer);
             throw new ConflictException(ExceptionDomainDeviceError.STA_DEVICE_LOGIN_ISSUER_NOT_SERVED);
         }
     }
@@ -114,7 +114,7 @@ public class DeviceLoginSettingsValidator {
         if (version == storedVersion) {
             return;
         }
-        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DeviceLoginSettingsServiceLogConstant.VERSION_OUTDATED,
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DeviceLoginSettingsValidatorLogConstant.VERSION_OUTDATED,
                 version, storedVersion);
         throw new ConflictException(ExceptionDomainDeviceError.STA_DEVICE_LOGIN_SETTINGS_VERSION_OUTDATED);
     }

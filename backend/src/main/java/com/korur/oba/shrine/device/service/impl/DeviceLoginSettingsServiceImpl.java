@@ -36,7 +36,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @Service
 @RequiredArgsConstructor
@@ -69,9 +69,18 @@ public class DeviceLoginSettingsServiceImpl implements DeviceLoginSettingsServic
         // A change made from an older copy is refused, so it never overwrites a newer one.
         deviceLoginSettingsValidator.ensureVersion(storedSettings, request.version());
         Map<String, Object> valuesBefore = buildValuesBefore(storedSettings);
-        // The stored row takes the new values; a first save starts the organization's row.
-        DeviceLoginSettings settings = buildSettingsToStore(storedSettings, organizationId, request);
-        DeviceLoginSettings savedSettings = deviceLoginSettingsRepository.save(settings);
+        DeviceLoginSettings settings;
+        // A stored row keeps its id and takes the new values, so the audit trail of the organization points at one
+        // row; a first save starts it.
+        if (storedSettings.isPresent()) {
+            settings = storedSettings.get();
+            deviceLoginSettingsMapper.updateEntity(settings, request);
+        } else {
+            settings = deviceLoginSettingsMapper.toEntity(organizationId, request);
+        }
+        // Flush now: Hibernate raises the version only at the flush, and the response must carry the new version,
+        // because the next change sends it back.
+        DeviceLoginSettings savedSettings = deviceLoginSettingsRepository.saveAndFlush(settings);
         // One audit row, committed with the change, because it decides which server signs people in on every Mac.
         auditService.logInCurrentTransaction(auditLogMapper.toRequest(organizationId, actor.getId(),
                 DeviceLoginSettingsConstant.AUDIT_ACTION_SETTINGS_SAVED,
@@ -119,25 +128,5 @@ public class DeviceLoginSettingsServiceImpl implements DeviceLoginSettingsServic
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginSettingsServiceLogConstant.STEP_FINISHED,
                 "buildValuesBefore");
         return valuesBefore;
-    }
-
-    /** The settings row to store: the organization's stored row or a new one, holding the saved values. */
-    private DeviceLoginSettings buildSettingsToStore(Optional<DeviceLoginSettings> storedSettings,
-            UUID organizationId, DeviceLoginSettingsUpdateRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginSettingsServiceLogConstant.STEP_STARTING,
-                "buildSettingsToStore");
-        DeviceLoginSettings settings;
-        // A stored row keeps its id, so the audit trail of the organization points at one row; a first save
-        // starts it.
-        if (storedSettings.isPresent()) {
-            settings = storedSettings.get();
-        } else {
-            settings = DeviceLoginSettings.builder().organizationId(organizationId).build();
-        }
-        settings.setIssuer(request.issuer());
-        settings.setTeamId(request.teamId());
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginSettingsServiceLogConstant.STEP_FINISHED,
-                "buildSettingsToStore");
-        return settings;
     }
 }
