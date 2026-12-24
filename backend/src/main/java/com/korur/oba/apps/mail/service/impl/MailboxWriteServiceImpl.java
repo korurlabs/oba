@@ -23,11 +23,12 @@ import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.dto.internal.SentMail;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
-import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.helper.MailChangeHelper;
@@ -43,7 +44,6 @@ import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
-import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -99,7 +99,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
     }
 
     @Override
-    public MailboxChangeResponse sendMail(MailboxWriteRequest request) {
+    public MailboxSentResponse sendMail(MailboxWriteRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.MAIL_SENDING,
                 request.from());
         mailboxValidator.ensureSendId(request.sendId());
@@ -109,7 +109,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         String draftsId = findFolder(mailboxes, folders, MailboxFolder.DRAFTS.getRole());
         String sentId = findFolder(mailboxes, folders, MailboxFolder.SENT.getRole());
         // Hand it over to be sent
-        StalwartSentEmail sent = mailSendHelper.send(mailboxes, folders,
+        SentMail sent = mailSendHelper.send(mailboxes, folders,
                 mailComposeHelper.buildMail(request, request.sendId(), sender, draftsId), sender, sentId);
         // The draft it came from is no longer needed; a request that is sent again finds it gone
         followUp(request.draftId(), () -> discard(mailboxes, findEarlierDraft(mailboxes, request.draftId())));
@@ -121,7 +121,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
     }
 
     @Override
-    public MailboxChangeResponse replyToMail(String mailId, MailboxReplyRequest request) {
+    public MailboxSentResponse replyToMail(String mailId, MailboxReplyRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.REPLY_SENDING, mailId);
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         FoundMail mail = mailLocator.find(mailboxes, mailId);
@@ -132,7 +132,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         String sentId = findFolder(mailboxes, folders, MailboxFolder.SENT.getRole());
         String trashId = findFolder(mailboxes, folders, MailboxConstant.ROLE_TRASH);
         // Hand it over to be sent
-        StalwartSentEmail sent = mailSendHelper.send(mailboxes, folders, mailComposeHelper.buildReply(request,
+        SentMail sent = mailSendHelper.send(mailboxes, folders, mailComposeHelper.buildReply(request,
                 mail.email(), mail.folder() == MailboxFolder.SENT, sender, draftsId), sender, sentId);
         // The undo throws the reply away and leaves the mail unanswered
         List<MailRestore> restores = new ArrayList<>();
@@ -200,12 +200,13 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         return new MailLocation(MailboxKey.OWN, mailboxes.ownAccountId(), emailId).toMailId();
     }
 
-    private MailboxChangeResponse toResponse(StalwartSentEmail sent, List<MailRestore> restores) {
+    private MailboxSentResponse toResponse(SentMail sent, List<MailRestore> restores) {
         if (sent.submissionId() == null) {
             // An earlier request sent it, too long ago to call it back
-            return new MailboxChangeResponse(null);
+            return new MailboxSentResponse(null, sent.refusedRecipients());
         }
-        return new MailboxChangeResponse(mailUndoTokenHelper.write(new MailUndo(sent.submissionId(), null, restores)));
+        return new MailboxSentResponse(mailUndoTokenHelper.write(new MailUndo(sent.submissionId(), null, restores)),
+                sent.refusedRecipients());
     }
 
     private String selectContentType(MultipartFile file) {

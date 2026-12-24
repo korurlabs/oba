@@ -16,12 +16,12 @@ import java.util.Map;
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.dto.internal.SentMail;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
-import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
@@ -58,7 +58,7 @@ class MailSendHelperUnitTest {
         bench.close();
     }
 
-    private StalwartSentEmail send(String... recipients) {
+    private SentMail send(String... recipients) {
         List<StalwartEmailAddress> to = new ArrayList<>();
         for (String recipient : recipients) {
             to.add(new StalwartEmailAddress(null, recipient));
@@ -91,7 +91,7 @@ class MailSendHelperUnitTest {
             earlierMailIn("f-sent", "{\"id\":\"s5\",\"undoStatus\":\"pending\"}");
 
             // Act and Assert: the same mail, still to be undone, and nothing new was sent.
-            assertThat(send("berk@example.test")).isEqualTo(new StalwartSentEmail("m5", "s5", null));
+            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", List.of()));
             assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
         }
 
@@ -102,7 +102,7 @@ class MailSendHelperUnitTest {
             earlierMailIn("f-sent", "");
 
             // Act and Assert: sent, and too late to be undone.
-            assertThat(send("berk@example.test")).isEqualTo(new StalwartSentEmail("m5", null, null));
+            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", null, List.of()));
         }
 
         @Test
@@ -182,13 +182,26 @@ class MailSendHelperUnitTest {
         }
 
         @Test
+        @DisplayName("When it is too late to stop the mail, the answer names who did not get it")
+        void tooLateToStop_namesTheAddress() {
+            // Arrange: Berk has the mail already.
+            refusedAddresses("pending", "\"nobody@example.test\":{\"delivered\":\"no\"}");
+            bench.stalwart.answerMethod("EmailSubmission/set", "{\"created\":{\"sending\":{\"id\":\"s1\"}}}",
+                    "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
+
+            // Act and Assert: sent, but not to everybody.
+            assertThat(send("berk@example.test", "nobody@example.test"))
+                    .isEqualTo(new SentMail("m9", "s1", List.of("nobody@example.test")));
+        }
+
+        @Test
         @DisplayName("A mail that is on its way is sent, also when its sending cannot be read")
         void unreadSending_isStillSent() {
             // Arrange: the server fails after it took the mail.
             bench.stalwart.refuseMethod("EmailSubmission/query", "serverFail");
 
             // Act and Assert: the answer is that of a sent mail.
-            assertThat(send("berk@example.test")).isEqualTo(new StalwartSentEmail("m9", "s1", null));
+            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m9", "s1", List.of()));
         }
     }
 }

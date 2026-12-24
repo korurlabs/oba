@@ -14,8 +14,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(description = "Mail change response")
 public record MailboxChangeResponse(
 
-        @Schema(description = "The token that undoes the change; null for a mail an earlier request "
-                + "sent too long ago", nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The token that undoes the change", requiredMode = Schema.RequiredMode.REQUIRED)
         String undoToken
 ) {
 }
