@@ -37,12 +37,11 @@ function create(name, keys) {
         },
       },
       (response) => {
+        // The status decides. The end of the body never comes when the connection is cut.
         response.resume();
-        response.on("end", () => {
-          if (response.statusCode === 201) resolve(`Created Secret ${name}.`);
-          else if (response.statusCode === 409) resolve(`Secret ${name} exists and is kept.`);
-          else reject(new Error(`Creating Secret ${name} was answered ${response.statusCode}.`));
-        });
+        if (response.statusCode === 201) resolve(`Created Secret ${name}.`);
+        else if (response.statusCode === 409) resolve(`Secret ${name} exists and is kept.`);
+        else reject(new Error(`Creating Secret ${name} was answered ${response.statusCode}.`));
       },
     );
     call.on("timeout", () => call.destroy(new Error("The Kubernetes API did not answer in 15 seconds.")));
@@ -52,12 +51,12 @@ function create(name, keys) {
 }
 
 async function main() {
+  // Stays 1 on an error, and when Node.js ends because a promise can never settle.
+  process.exitCode = 1;
   for (const [name, keys] of Object.entries(JSON.parse(process.env.SECRETS))) {
     console.log(await create(name, keys));
   }
+  process.exitCode = 0;
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exit(1);
-});
+main().catch((error) => console.error(error.message));
