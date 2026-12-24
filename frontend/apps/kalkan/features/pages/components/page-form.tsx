@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFormContext, useWatch, type UseFormReturn } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import { MarkdownEditor } from "@oba/shared/components/markdown-editor-lazy";
@@ -180,11 +180,11 @@ function PageFormFields({
               className="data-[state=inactive]:hidden"
             >
               <div className="flex flex-col gap-4">
+                <TitleLimitWarning locale={locale} />
                 <TextField
                   name={`translations.${locale}.title`}
                   label={t("title")}
                   control={control}
-                  maxLength={PAGE_LIMITS.titleMax}
                   disabled={isPending}
                 />
                 <MarkdownEditor
@@ -279,6 +279,25 @@ function SlugFollowsTitle({ preferredLocale }: { preferredLocale: KalkanLocale }
       setValue("slug", suggested, { shouldValidate: isSubmitted });
     }
   }, [suggested, getValues, setValue, isSubmitted]);
+  return null;
+}
+
+/**
+ * Shows the title's length warning while the user types, and takes it away
+ * once the title fits again. The rest of the form is checked on submit.
+ */
+function TitleLimitWarning({ locale }: { locale: KalkanLocale }) {
+  const name = `translations.${locale}.title` as const;
+  const { control, trigger } = useFormContext<PageFormValues>();
+  const title = useWatch({ control, name });
+  const isTooLong = title.trim().length > PAGE_LIMITS.titleMax;
+  const wasTooLong = useRef(false);
+
+  useEffect(() => {
+    if (isTooLong === wasTooLong.current) return;
+    wasTooLong.current = isTooLong;
+    void trigger(name);
+  }, [isTooLong, name, trigger]);
   return null;
 }
 
