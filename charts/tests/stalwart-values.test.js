@@ -11,8 +11,16 @@ function render(values) {
   return spawnSync("helm", [...args, ...[...base, ...values].flatMap((value) => ["--set", value])], { encoding: "utf8" });
 }
 
+const postgresql = ["stalwart.postgresql.host=db.test", "stalwart.postgresql.existingSecret=s"];
+const azure = ["type=azure", "azure.storageAccount=a", "azure.container=c"].map((value) => `stalwart.blobStore.${value}`);
+const s3 = ["type=s3", "existingSecret=s", "s3.url=https://s3.test", "s3.bucket=b"].map((value) => `stalwart.blobStore.${value}`);
+const without = (values, key) => values.filter((value) => !value.includes(key));
+
 const accepted = {
   "the smallest set": [],
+  "a PostgreSQL database": postgresql,
+  "a container in Azure": azure,
+  "a bucket in S3": s3,
 };
 
 const refused = [
@@ -21,6 +29,18 @@ const refused = [
   [["stalwart.relay.username=u"], "stalwart.relay"],
   [["stalwart.relay.host=r.test", "stalwart.relay.username=u"], "stalwart.relay.username needs stalwart.relay.existingSecret"],
   [["stalwart.relay.host=r.test", "stalwart.relay.existingSecret=s"], "stalwart.relay.existingSecret needs stalwart.relay.username"],
+  [without(postgresql, "existingSecret"), "stalwart.postgresql.host needs stalwart.postgresql.existingSecret"],
+  [without(postgresql, "host"), "stalwart.postgresql.host is empty"],
+  [[...postgresql, "stalwart.postgresql.database="], "stalwart.postgresql.database is empty"],
+  [[...postgresql, "stalwart.postgresql.username="], "stalwart.postgresql.username is empty"],
+  [without(azure, "storageAccount"), "needs stalwart.blobStore.azure.storageAccount"],
+  [without(azure, "container"), "needs stalwart.blobStore.azure.container"],
+  [without(s3, "existingSecret"), "needs stalwart.blobStore.existingSecret"],
+  [without(s3, "s3.url"), "needs stalwart.blobStore.s3.url"],
+  [without(s3, "s3.bucket"), "needs stalwart.blobStore.s3.bucket"],
+  [without(azure, "type"), "stalwart.blobStore.type is empty"],
+  [without(s3, "type"), "stalwart.blobStore.type is empty"],
+  [["stalwart.blobStore.type=gcs"], "stalwart.blobStore.type is empty, azure or s3"],
 ];
 
 for (const [name, values] of Object.entries(accepted)) {
