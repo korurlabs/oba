@@ -81,7 +81,6 @@ import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class ChatRealtimeListenerUnitTest {
@@ -100,8 +99,6 @@ class ChatRealtimeListenerUnitTest {
     private ChatChannelRepository chatChannelRepository;
     @Mock
     private ChatChannelMemberRepository chatChannelMemberRepository;
-    @Mock
-    private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
     private ChatVoiceQueryService chatVoiceQueryService;
 
@@ -124,7 +121,7 @@ class ChatRealtimeListenerUnitTest {
     void setUp() {
         listener = new ChatRealtimeListener(realtimeSignalBus, realtimeSessionRegistry, chatReadStateQueryService,
                 chatMessageQueryService, chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
-                organizationMemberQueryService, chatVoiceQueryService, new LoggingService());
+                chatVoiceQueryService, new LoggingService());
     }
 
     private void channelIs(ChatChannelVisibility visibility) {
@@ -278,7 +275,7 @@ class ChatRealtimeListenerUnitTest {
             ChatRealtimeListener failingListener = new ChatRealtimeListener(realtimeSignalBus,
                     realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
                     chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
-                    organizationMemberQueryService, chatVoiceQueryService, loggingService);
+                    chatVoiceQueryService, loggingService);
             when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
                     .thenThrow(new IllegalStateException("storage down"));
 
@@ -366,7 +363,7 @@ class ChatRealtimeListenerUnitTest {
             ChatRealtimeListener failingListener = new ChatRealtimeListener(realtimeSignalBus,
                     realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
                     chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
-                    organizationMemberQueryService, chatVoiceQueryService, loggingService);
+                    chatVoiceQueryService, loggingService);
             when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
                     .thenReturn(Optional.empty());
             when(chatMessageQueryService.findMessageVersion(organizationId, messageId))
@@ -826,12 +823,11 @@ class ChatRealtimeListenerUnitTest {
             // Assert: the organization topic hears it, no user queue does, and no audience is looked up.
             verify(realtimeSignalBus).publishToTopic(chatTopic, signal);
             verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
-            verifyNoInteractions(realtimeSessionRegistry, chatChannelMemberRepository,
-                    organizationMemberQueryService);
+            verifyNoInteractions(realtimeSessionRegistry, chatChannelMemberRepository);
         }
 
         @Test
-        @DisplayName("A group chat's change goes to its members' queues only, without asking for owners or admins")
+        @DisplayName("A group chat's change goes to its members' queues only, not to owners or admins")
         void groupChatUpdated_goesToItsMembersOnly() {
             // Arrange: a group chat with one member.
             groupAudience();
@@ -840,11 +836,11 @@ class ChatRealtimeListenerUnitTest {
             listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.UPDATED,
                     ChatChannelVisibility.DIRECT, List.of()));
 
-            // Assert: the member's queue hears it, the organization topic does not, and no role is looked up.
+            // Assert: only the member's queue hears it, and the organization topic does not.
             verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus, times(1)).publishToUser(any(), any(), any(), any());
             verify(realtimeSignalBus, never()).publishToTopic(any(), any());
             verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection(), anyString());
-            verifyNoInteractions(organizationMemberQueryService);
         }
 
         @Test
@@ -997,7 +993,7 @@ class ChatRealtimeListenerUnitTest {
             ChatRealtimeListener failingListener = new ChatRealtimeListener(realtimeSignalBus,
                     realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
                     chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
-                    organizationMemberQueryService, chatVoiceQueryService, loggingService);
+                    chatVoiceQueryService, loggingService);
             // The subscription check fails.
             doThrow(new IllegalStateException("broker down")).when(realtimeSessionRegistry)
                     .revalidateSubscriptions(anyCollection(), anyString());
