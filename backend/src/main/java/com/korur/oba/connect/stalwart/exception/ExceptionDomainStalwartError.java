@@ -22,6 +22,9 @@ public enum ExceptionDomainStalwartError implements ExceptionDomainError {
     NOT_PAGE_START_FOUND("STW_NOT_002",
             "This list has changed. Load it again.", ExceptionCategory.NOT),
 
+    VAL_ATTACHMENTS_TOO_LARGE("STW_VAL_001",
+            "The files of one mail can be at most 25 MB together.", ExceptionCategory.VAL),
+
     // The server counts what a user uploads and frees it again by itself.
     API_UPLOAD_LIMIT("STW_API_001",
             "You have uploaded a lot of files. Try again later.", ExceptionCategory.API),
