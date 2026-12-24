@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ACCOUNT_MARK_BOX, AccountMark } from "./account-mark";
 import type { AppMark, MarkBox } from "./app-mark";
 import { ARU_MARK_BOX, AruMark } from "./aru-mark";
+import { CHAT_MARK_BOX, ChatMark } from "./chat-mark";
 import { KALKAN_MARK_BOX, KalkanMark } from "./kalkan-mark";
 import { KAYA_MARK_BOX, KayaMark } from "./kaya-mark";
 import { KAZAN_MARK_BOX, KazanMark } from "./kazan-mark";
@@ -15,6 +16,7 @@ const MARKS: [string, AppMark, MarkBox][] = [
   ["Kalkan", KalkanMark, KALKAN_MARK_BOX],
   ["Otak", OtakMark, OTAK_MARK_BOX],
   ["Aru", AruMark, ARU_MARK_BOX],
+  ["Chat", ChatMark, CHAT_MARK_BOX],
   ["Ulak", UlakMark, ULAK_MARK_BOX],
   ["Account", AccountMark, ACCOUNT_MARK_BOX],
 ];

@@ -1,6 +1,7 @@
 import type { AppMark } from "../components/app-marks/app-mark";
 import { AccountMark } from "../components/app-marks/account-mark";
 import { AruMark } from "../components/app-marks/aru-mark";
+import { ChatMark } from "../components/app-marks/chat-mark";
 import { KalkanMark } from "../components/app-marks/kalkan-mark";
 import { KayaMark } from "../components/app-marks/kaya-mark";
 import { KazanMark } from "../components/app-marks/kazan-mark";
@@ -10,7 +11,7 @@ import type { GrantedApp } from "../features/users/schema";
 import { getRuntimeConfig } from "../lib/runtime-config";
 
 /** Identifier of an Oba web app; also its key under `apps` in the shared locales. */
-export type ObaAppId = "kazan" | "kaya" | "kalkan" | "otak" | "aru" | "ulak" | "account";
+export type ObaAppId = "kazan" | "kaya" | "kalkan" | "otak" | "aru" | "chat" | "ulak" | "account";
 
 export interface ObaApp {
   id: ObaAppId;
@@ -86,6 +87,7 @@ export const OBA_APP_IDS = [
   "kalkan",
   "otak",
   "aru",
+  "chat",
   "ulak",
 ] as const satisfies readonly ObaAppId[];
 
@@ -99,6 +101,7 @@ export const APP_MARKS: Record<ObaAppId, AppMark> = {
   kalkan: KalkanMark,
   otak: OtakMark,
   aru: AruMark,
+  chat: ChatMark,
   ulak: UlakMark,
   account: AccountMark,
 };
@@ -118,4 +121,5 @@ export const GRANTED_APP_OF: Partial<Record<ObaAppId, GrantedApp>> = {
   kalkan: "KALKAN",
   otak: "OTAK",
   aru: "ARU",
+  chat: "CHAT",
 };

@@ -117,7 +117,8 @@
       "description": "Dosyalar, klasörler ve belge şablonları"
     },
     "chat": {
-      "name": "Chat"
+      "name": "Chat",
+      "description": "Alanlar, kanallar ve doğrudan mesajlar"
     },
     "ulak": {
       "name": "Ulak",

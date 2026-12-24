@@ -43,10 +43,10 @@ describe("appPathUrl", () => {
 
   test("leads every grant of a web app back to the app that asks for it", () => {
     const entries = Object.entries(GRANTED_APP_OF);
-    const webAppGrants = grantedAppSchema.options.filter((grant) => grant !== "CHAT");
-    expect(entries.map(([, grant]) => grant).sort()).toEqual([...webAppGrants].sort());
+    expect(entries.map(([, grant]) => grant).sort()).toEqual([...grantedAppSchema.options].sort());
 
-    for (const [appId, grant] of entries) {
+    // CHAT links into Kazan until Chat serves its own channels, as the test above shows.
+    for (const [appId, grant] of entries.filter(([, grant]) => grant !== "CHAT")) {
       expect(appPathUrl(grant, "/items/1")).toBe(`${appUrl(appId as ObaAppId)}/items/1`);
     }
   });

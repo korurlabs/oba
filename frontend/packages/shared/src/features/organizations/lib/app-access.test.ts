@@ -100,6 +100,14 @@ describe("canOpenApp", () => {
     expect(canOpenApp(me([organization("Closed", ["ARU"], "DISABLED")]), "aru")).toBe(false);
   });
 
+  test("opens chat only where an ACTIVE organization lists the app", () => {
+    const user = me([organization("Korur", ["CHAT"]), organization("Other", ["KAZAN"])]);
+
+    expect(canOpenApp(user, "chat")).toBe(true);
+    expect(canOpenApp(me([organization("Korur", ["KAZAN"])]), "chat")).toBe(false);
+    expect(canOpenApp(me([organization("Closed", ["CHAT"], "DISABLED")]), "chat")).toBe(false);
+  });
+
   test("refuses kazan and kaya when no membership has apps", () => {
     const user = me([organization("Korur"), organization("Other")]);
 
