@@ -50,9 +50,14 @@ export async function restore(): Promise<void> {
 
 /**
  * Renders a part of Mail on the sample mail, with the real hooks, texts and
- * URL state; only the session's organization is a stand-in.
+ * URL state; only the session's organization is a stand-in. A test that opens
+ * a second page passes the same client, as one browser tab has one.
  */
-export async function renderMail(element: ReactElement, searchParams = ""): Promise<Screen> {
+export async function renderMail(
+  element: ReactElement,
+  searchParams = "",
+  client = makeQueryClient()
+): Promise<Screen> {
   const screen = await renderLive(
     <RuntimeConfigProvider config={CONFIG}>
       <NextIntlClientProvider
@@ -61,7 +66,7 @@ export async function renderMail(element: ReactElement, searchParams = ""): Prom
         timeZone="Europe/Istanbul"
       >
         <NuqsTestingAdapter searchParams={searchParams} hasMemory>
-          <QueryClientProvider client={makeQueryClient()}>{element}</QueryClientProvider>
+          <QueryClientProvider client={client}>{element}</QueryClientProvider>
         </NuqsTestingAdapter>
       </NextIntlClientProvider>
     </RuntimeConfigProvider>
