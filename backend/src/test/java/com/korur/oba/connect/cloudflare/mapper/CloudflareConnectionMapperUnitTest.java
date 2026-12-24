@@ -9,16 +9,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionCreateRequest;
 import com.korur.oba.connect.cloudflare.dto.response.CloudflareConnectionResponse;
 import com.korur.oba.connect.cloudflare.entity.CloudflareConnection;
 import com.korur.oba.connect.cloudflare.fixture.CloudflareConnectionTestData;
 
 /**
  * Purpose:
- * The Cloudflare connection mapper copies every field of the entity into the response.
+ * The Cloudflare connection mapper copies every field between the requests, the entity, the response and
+ * the audit values.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -62,6 +65,50 @@ class CloudflareConnectionMapperUnitTest {
             assertThat(response.version()).isEqualTo(3L);
             assertThat(response.createdAt()).isEqualTo(createdAt);
             assertThat(response.updatedAt()).isEqualTo(updatedAt);
+        }
+    }
+
+    @Nested
+    @DisplayName("toEntity")
+    class ToEntity {
+
+        @Test
+        @DisplayName("A new connection carries the admin's values and the organization of the request")
+        void createRequest_buildsConnectionOfOrganization() {
+            // Arrange: the admin's values.
+            CloudflareConnectionCreateRequest request = new CloudflareConnectionCreateRequest(
+                    CloudflareConnectionTestData.TEAM_DOMAIN, CloudflareConnectionTestData.AUD_TAG);
+
+            // Act: build the entity.
+            CloudflareConnection connection = mapper.toEntity(organizationId, request);
+
+            // Assert: values and owner are set, nothing else yet.
+            assertThat(connection.getTeamDomain()).isEqualTo(CloudflareConnectionTestData.TEAM_DOMAIN);
+            assertThat(connection.getAudTag()).isEqualTo(CloudflareConnectionTestData.AUD_TAG);
+            assertThat(connection.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(connection.getId()).isNull();
+            assertThat(connection.getCreatedById()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("toAuditValues")
+    class ToAuditValues {
+
+        @Test
+        @DisplayName("The audit values name the trusted team domain and AUD tag")
+        void storedConnection_auditsBothValues() {
+            // Arrange: a stored connection.
+            CloudflareConnection connection = CloudflareConnectionTestData.aStoredConnection(connectionId,
+                    organizationId);
+
+            // Act: describe it for the audit row.
+            Map<String, Object> auditValues = mapper.toAuditValues(connection);
+
+            // Assert: exactly the two values.
+            assertThat(auditValues).containsExactly(
+                    Map.entry("teamDomain", CloudflareConnectionTestData.TEAM_DOMAIN),
+                    Map.entry("audTag", CloudflareConnectionTestData.AUD_TAG));
         }
     }
 }
