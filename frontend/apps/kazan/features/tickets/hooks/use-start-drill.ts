@@ -23,9 +23,10 @@ const START_REFUSAL_KEYS: ReadonlyMap<string, string> = new Map([
  * change nothing, so that agent gets a start of its own.
  *
  * The agent first writes a plan, and nothing runs before that is approved, by
- * an admin or by the reviewer agent. An assigned agent that cannot start leaves
- * the ticket assigned; the server then notifies the person who assigned it with
- * the reason.
+ * an admin or by the reviewer agent. A newly assigned agent with a routine that
+ * cannot start leaves the ticket assigned; the server then notifies the person
+ * who assigned it with the reason. It says nothing for an agent without one,
+ * which an assignment never starts, so the caller must not offer such an agent.
  *
  * `onStarted` runs after every successful start. It is an option of the hook
  * and not of one `mutate` call, whose callbacks are skipped once the caller

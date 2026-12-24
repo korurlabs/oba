@@ -70,8 +70,14 @@ const DRILL = {
   assignees: [],
 } as unknown as TicketDetailResponse;
 
-function user(id: string, kind: "HUMAN" | "AGENT", kazanAccess = true): TicketPickerUser {
-  return { id, firstName: id, lastName: "", kind, kazanAccess } as TicketPickerUser;
+function user(
+  id: string,
+  kind: "HUMAN" | "AGENT",
+  kazanAccess = true,
+  flow: "ROUTINE" | "API" = "ROUTINE"
+): TicketPickerUser {
+  const agentFlow = kind === "AGENT" ? flow : null;
+  return { id, firstName: id, lastName: "", kind, agentFlow, kazanAccess } as TicketPickerUser;
 }
 
 function form(users: TicketPickerUser[], ticket = DRILL, hasUnsavedChanges = false): string {
@@ -118,6 +124,15 @@ describe("drillAgentOptions", () => {
       "Builder",
       "Assigned",
     ]);
+  });
+
+  test("leaves out an agent the server runs itself, on the ticket or not", () => {
+    const users = [user("Api", "AGENT", true, "API"), user("Builder", "AGENT")];
+    for (const assigneeIds of [[], ["Api"]]) {
+      expect(drillAgentOptions(users, assigneeIds).map((option) => option.value)).toEqual([
+        "Builder",
+      ]);
+    }
   });
 });
 

@@ -509,7 +509,7 @@
         "agent": "Agent",
         "agentPlaceholder": "Choose an agent",
         "confirm": "Start",
-        "noAgents": "This board has no agent yet. Add one to the board first.",
+        "noAgents": "No agent on this board can start a drill. Add an agent with a routine to the board first.",
         "unsaved": "The agent works from the saved ticket. Save your changes first if it needs them.",
         "requested": "Drill handed to the agent. Follow its plan in the Agents app.",
         "loading": "Loading the agents of the board",

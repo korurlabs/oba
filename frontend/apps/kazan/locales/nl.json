@@ -509,7 +509,7 @@
         "agent": "Agent",
         "agentPlaceholder": "Kies een agent",
         "confirm": "Starten",
-        "noAgents": "Dit bord heeft nog geen agent. Voeg er eerst een toe aan het bord.",
+        "noAgents": "Geen agent op dit bord kan een oefening starten. Voeg eerst een agent met een routine toe aan het bord.",
         "unsaved": "De agent werkt met het opgeslagen ticket. Sla je wijzigingen eerst op als hij ze nodig heeft.",
         "requested": "De oefening is aan de agent gegeven. Volg het plan in de Agents-app.",
         "loading": "De agents van het bord worden geladen",

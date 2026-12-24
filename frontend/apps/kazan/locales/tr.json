@@ -509,7 +509,7 @@
         "agent": "Ajan",
         "agentPlaceholder": "Bir ajan seçin",
         "confirm": "Başlat",
-        "noAgents": "Bu panoda henüz ajan yok. Önce panoya bir ajan ekleyin.",
+        "noAgents": "Bu panoda tatbikat başlatabilecek bir ajan yok. Önce panoya rutini olan bir ajan ekleyin.",
         "unsaved": "Ajan kaydedilmiş biletle çalışır. İhtiyacı varsa önce değişikliklerinizi kaydedin.",
         "requested": "Tatbikat ajana verildi. Planını Agents uygulamasından takip edin.",
         "loading": "Panonun ajanları yükleniyor",

@@ -102,10 +102,10 @@ import type { UserKindFields } from "@oba/shared/features/users/schema";
  * false for a member who cannot open Kazan in the organization: the server
  * refuses to add them to a ticket, so the pickers show them disabled. The
  * kind fields mark an agent, which the assignee picker badges and the
- * reviewer picker leaves out.
+ * reviewer picker leaves out; its flow tells whether an assignment starts it.
  */
 export type TicketPickerUser = TicketUser &
-  Pick<UserKindFields, "kind" | "agentRole" | "agentProvider"> & { kazanAccess: boolean };
+  Pick<UserKindFields, "kind" | "agentRole" | "agentFlow" | "agentProvider"> & { kazanAccess: boolean };
 
 /** How far the read of the board's people and agents is. */
 export interface BoardMembersState {
@@ -768,6 +768,7 @@ export function useTicketForm({
         kazanAccess: hasKazanAccess(m),
         kind: m.kind,
         agentRole: m.agentRole,
+        agentFlow: m.agentFlow,
         agentProvider: m.agentProvider,
       })),
     [boardMembersResponse?.data],

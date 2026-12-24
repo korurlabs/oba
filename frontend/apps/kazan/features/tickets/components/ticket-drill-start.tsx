@@ -11,6 +11,7 @@ import {
 import { useTranslations } from "next-intl";
 import { AlertCircle, Loader2, Play } from "lucide-react";
 import { SelectField, type SelectOption } from "@oba/shared/features/form/components";
+import { AgentFlow } from "@oba/shared/features/users/schema";
 import { Button } from "@oba/ui/sky/button";
 import {
   Dialog,
@@ -37,16 +38,23 @@ export function isDrillStartable(ticket: TicketDetailResponse): boolean {
 }
 
 /**
- * The agents of the board a drill can be given to, by name. One without Kazan
- * access is left out unless it is on the ticket, since the server refuses to
- * assign it.
+ * The agents of the board a drill can be given to, by name. Only an agent with
+ * a routine is started on a ticket: one that the server runs itself, by calling
+ * a model, would be assigned and then never write a plan, without a word. One
+ * without Kazan access is left out unless it is on the ticket, since the server
+ * refuses to assign it.
  */
 export function drillAgentOptions(
   users: readonly TicketPickerUser[],
   assigneeIds: readonly string[]
 ): SelectOption[] {
   return users
-    .filter((user) => isAgent(user) && (user.kazanAccess || assigneeIds.includes(user.id)))
+    .filter(
+      (user) =>
+        isAgent(user) &&
+        user.agentFlow === AgentFlow.ROUTINE &&
+        (user.kazanAccess || assigneeIds.includes(user.id))
+    )
     .map((user) => ({
       value: user.id,
       label: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email || user.id,
