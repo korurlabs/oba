@@ -8,12 +8,14 @@ export function PageSaveBar({
   error,
   canSave,
   isSaving,
+  isReloading,
   onSave,
   onDiscard,
 }: {
   error: string | null;
   canSave: boolean;
   isSaving: boolean;
+  isReloading: boolean;
   onSave: () => void;
   onDiscard: () => void;
 }) {
@@ -24,7 +26,12 @@ export function PageSaveBar({
       <p className="text-warning-text mr-auto text-sm font-medium" role="status">
         {error ?? t("unsavedChanges")}
       </p>
-      <Button type="button" variant="outline" disabled={isSaving} onClick={onDiscard}>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={isSaving || isReloading}
+        onClick={onDiscard}
+      >
         {t("discard")}
       </Button>
       <Button type="button" disabled={!canSave || isSaving} onClick={onSave}>

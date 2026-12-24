@@ -219,7 +219,6 @@
     "body": "Page content",
     "updated": "Updated {date} by {name}",
     "updatedUnknown": "Updated {date}",
-    "edit": "Edit",
     "newChild": "New subpage",
     "history": "History",
     "permissions": "Access",

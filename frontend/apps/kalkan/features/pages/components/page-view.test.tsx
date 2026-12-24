@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@oba/shared/api/axios";
+import { mayLanguageSwitch } from "@oba/shared/libs/i18n/language-switch-guard";
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 import tr from "@/locales/tr.json";
@@ -29,6 +30,7 @@ const actualMentions = { ...(await import("@oba/shared/features/mentions")) };
 
 type Update = Parameters<ReturnType<typeof actualPages.useUpdatePage>["mutate"]>;
 let updates: Update[];
+let refetch: () => Promise<void>;
 
 const idleMutation = { mutate: () => undefined, isPending: false, error: null };
 
@@ -38,7 +40,7 @@ mock.module("../hooks/use-pages", () => ({
     data: pageState.data ? { data: pageState.data } : undefined,
     isError: pageState.error !== undefined,
     error: pageState.error ?? null,
-    refetch: async () => undefined,
+    refetch: () => refetch(),
   }),
   usePageTree: () => ({ data: { data: tree } }),
   useTrash: () => ({ data: { data: trash } }),
@@ -232,6 +234,7 @@ beforeEach(() => {
   tree = [ROOT, PARENT, CHILD];
   isMember = true;
   updates = [];
+  refetch = async () => undefined;
 });
 
 describe("page view states", () => {
@@ -429,6 +432,15 @@ describe("editing the page in place", () => {
     return { screen, field, button };
   };
 
+  /** The server answers the last save with a version conflict. */
+  const refuseSave = async () => {
+    const refused = new ApiError("Conflict", { status: 409, code: "KLK_STA_002" });
+    const [update, options] = updates[0] ?? [];
+    if (!update || !options?.onError) throw new Error("Nothing was saved");
+    const { onError } = options as unknown as { onError: (error: unknown) => void };
+    await act(async () => onError(refused));
+  };
+
   afterEach(cleanup);
 
   test("shows no save bar until something changes, nor after it is changed back", async () => {
@@ -483,14 +495,68 @@ describe("editing the page in place", () => {
     const { screen, field, button } = await open();
     await field("Body").change("Mine");
     await button("Save page")?.click();
-    const refused = new ApiError("Conflict", { status: 409, code: "KLK_STA_002" });
-    const [update, options] = updates[0] ?? [];
-    if (!update || !options?.onError) throw new Error("Nothing was saved");
-    const { onError } = options as unknown as { onError: (error: unknown) => void };
-    await act(async () => onError(refused));
+    await refuseSave();
     expect(screen.text()).toContain(en.pageForm.conflict.description);
     expect(field("Body").value).toBe("Mine");
     await button("Save page")?.click();
     expect(updates).toHaveLength(1);
+  });
+
+  test("loads the newer version when the text is discarded after a conflict", async () => {
+    const { screen, field, button } = await open();
+    await field("Body").change("Mine");
+    await button("Save page")?.click();
+    await refuseSave();
+    refetch = async () => {
+      const [english, turkish] = detail().translations;
+      if (!english || !turkish) throw new Error("No translations");
+      pageState = {
+        data: detail({ version: 4, translations: [{ ...english, body: "Theirs" }, turkish] }),
+      };
+    };
+    await button("Discard changes")?.click();
+    // The query, a fixed value here, would draw the page again by itself.
+    await screen.rerender(view());
+    await screen.settle();
+    expect(screen.text()).not.toContain(en.pageForm.conflict.description);
+    expect(field("Body").value).toBe("Theirs");
+    await field("Body").change("Mine again");
+    await button("Save page")?.click();
+    expect(updates[1]?.[0].data.version).toBe(4);
+  });
+
+  test("keeps the text and the notice when the newer version does not load", async () => {
+    const { screen, field, button } = await open();
+    await field("Body").change("Mine");
+    await button("Save page")?.click();
+    await refuseSave();
+    const offline = new Error("offline");
+    refetch = async () => {
+      throw offline;
+    };
+    const { warn } = console;
+    const warnings: unknown[][] = [];
+    console.warn = (...parts: unknown[]) => void warnings.push(parts);
+    try {
+      await button("Discard changes")?.click();
+      await screen.settle();
+    } finally {
+      console.warn = warn;
+    }
+    expect(warnings.map((parts) => parts.at(-1))).toEqual([offline]);
+    expect(screen.text()).toContain(en.pageForm.conflict.description);
+    expect(field("Body").value).toBe("Mine");
+  });
+
+  test("asks before another interface language drops the text, and only then", async () => {
+    const { field, button } = await open();
+    const asked: unknown[] = [];
+    Object.assign(window, { confirm: (question: unknown) => asked.push(question) === 0 });
+    expect(mayLanguageSwitch()).toBe(true);
+    await field("Body").change("Mine");
+    expect(mayLanguageSwitch()).toBe(false);
+    expect(asked).toEqual([en.pageView.leaveQuestion]);
+    await button("Discard changes")?.click();
+    expect(mayLanguageSwitch()).toBe(true);
   });
 });
