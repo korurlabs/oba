@@ -23,6 +23,9 @@ import { AccountSessionSync } from "./account-session-sync";
 import { KalkanMenu } from "./kalkan-menu";
 import { OrganizationGate } from "./organization-gate";
 
+/** Wider than the shared default: the menu lists page titles, which always show in full. */
+const MENU_DEFAULT_WIDTH_PX = 300;
+
 /**
  * The shell's menu and top bar link through the locale-aware link, so a page
  * keeps the visitor's language.
@@ -89,6 +92,7 @@ function KalkanFrame({ children }: { children: ReactNode }) {
       logo={<AppLogo appId="kalkan" />}
       homeLabel={tApps("kalkan.name")}
       menuWidthKey="kalkan-sidebar-width"
+      menuDefaultWidth={MENU_DEFAULT_WIDTH_PX}
       linkComponent={LocaleLink}
       pathname={pathname}
       actions={

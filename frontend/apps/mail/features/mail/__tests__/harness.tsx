@@ -103,13 +103,13 @@ export function button(screen: Screen, words: string): Handle {
   return handle;
 }
 
-/** The text of every row of the list; the summary's records are list items too, but links. */
+/** The text of every row of the list, each of which is one button; the lists of the open mail hold none. */
 export function mailRows(screen: Screen): string[] {
-  const links = screen.byTag("a").map((link) => link.text);
+  const buttons = screen.byTag("button").map((handle) => handle.text);
   return screen
     .byTag("li")
     .map((item) => item.text)
-    .filter((text) => !links.includes(text));
+    .filter((text) => buttons.includes(text));
 }
 
 /** Presses Undo in the newest message. */

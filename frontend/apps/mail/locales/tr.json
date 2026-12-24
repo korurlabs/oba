@@ -102,7 +102,8 @@
       "invitation": {
         "accepted": "Davet kabul edildi",
         "declined": "Davet reddedildi"
-      }
+      },
+      "deleted": "Posta silindi"
     },
     "response": {
       "title": "Yanıtınız",
@@ -126,6 +127,14 @@
       "busy": "Bu saatte başka bir işiniz var.",
       "accept": "Kabul et",
       "decline": "Reddet"
+    },
+    "blocked": {
+      "back": "Listeye dön",
+      "notice": "Gelen kutunuza ulaşmadan engellendi",
+      "reasons": "Neden engellendi",
+      "deletedLater": "Engellenen postalar 30 gün sonra silinir.",
+      "release": "Güvenli, gelen kutusuna taşı",
+      "delete": "Şimdi sil"
     }
   }
 }

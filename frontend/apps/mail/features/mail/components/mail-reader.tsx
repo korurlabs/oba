@@ -9,7 +9,8 @@ import { cn } from "@/lib/utils";
 import { useSaveAttachment } from "../hooks/use-mail-changes";
 import { useMail } from "../hooks/use-mails";
 import { contactLabel } from "../lib/contact";
-import type { Mail } from "../schemas";
+import { MailFolder, type Mail } from "../schemas";
+import { BlockedMail } from "./blocked-mail";
 import { MailAvatar } from "./mail-avatar";
 import { MailResponse } from "./mail-response";
 import { MailSummary } from "./mail-summary";
@@ -37,6 +38,8 @@ export function MailReader({ mailId, onPick, onClose, className }: MailReaderPro
     >
       {!mailId ? (
         <p className="text-muted-foreground m-auto text-sm">{t("chooseMail")}</p>
+      ) : mail?.block && mail.folder === MailFolder.blocked ? (
+        <BlockedMail key={mail.id} mailId={mail.id} block={mail.block} onClose={onClose} />
       ) : mail ? (
         <>
           <MailToolbar mail={mail} onClose={onClose} />

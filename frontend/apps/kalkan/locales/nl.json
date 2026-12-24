@@ -43,7 +43,7 @@
   },
   "organizationGate": {
     "title": "Nog geen organisatie",
-    "description": "Kalkan bewaart de documenten van een organisatie. Maak er eerst een aan of word lid van een in je account.",
+    "description": "De Pages-app bewaart de documenten van een organisatie. Maak er eerst een aan of word lid van een in je account.",
     "action": "Open je account"
   },
   "sections": {
@@ -223,6 +223,7 @@
     "newChild": "Nieuwe subpagina",
     "history": "Geschiedenis",
     "permissions": "Toegang",
+    "moreActions": "Meer acties",
     "delete": "Verwijderen",
     "notFound": {
       "title": "Pagina niet gevonden",
