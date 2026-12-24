@@ -14,12 +14,15 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
+import java.security.cert.CertificateEncodingException;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -418,6 +421,41 @@ class AppleCredentialHelperUnitTest {
             assertThat(pem).startsWith("-----BEGIN CERTIFICATE-----").doesNotContain("PRIVATE KEY");
             assertThat(helper.readCertificate(AppleCredentialSource.STORED, "certificate", pem))
                     .isEqualTo(credential.certificate());
+        }
+    }
+
+    @Nested
+    @DisplayName("Writing a certificate as DER")
+    class WriteCertificateDer {
+
+        @Test
+        @DisplayName("The DER is the certificate's own encoding")
+        void certificate_isWrittenAsItsEncoding() throws Exception {
+            // Arrange: a certificate as Ulak stores it.
+            Credential credential = AppleCredentialTestData.rsa("Escrow", Instant.now().plus(30, ChronoUnit.DAYS));
+
+            // Act: write it as DER.
+            byte[] der = helper.writeCertificateDer(AppleCredentialSource.STORED, "escrow certificate",
+                    credential.certificate());
+
+            // Assert: the bytes are the certificate's DER.
+            assertThat(der).isEqualTo(credential.certificate().getEncoded());
+        }
+
+        @Test
+        @DisplayName("A stored certificate that cannot be encoded answers 500 APL_INT_001")
+        void unencodableStoredCertificate_answersInternalError() throws Exception {
+            // Arrange: a certificate whose encoding fails.
+            X509Certificate certificate = mock(X509Certificate.class);
+            when(certificate.getEncoded()).thenThrow(new CertificateEncodingException("unencodable"));
+
+            // Act: try to write it.
+            InternalServerErrorException refusal = catchThrowableOfType(InternalServerErrorException.class,
+                    () -> helper.writeCertificateDer(AppleCredentialSource.STORED, "escrow certificate", certificate));
+
+            // Assert: refused as a stored credential that cannot be read.
+            assertThat(refusal.getErrorCode())
+                    .isEqualTo(ExceptionDomainAppleError.INT_APPLE_STORED_CREDENTIAL_UNREADABLE.getCode());
         }
     }
 }

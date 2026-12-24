@@ -20,4 +20,9 @@ public final class GithubReviewerValidatorLogConstant {
             "GitHub answered the review request without an ID. Repository: {}, Number: {}, Head: {}";
     public static final String AUTO_MERGE_REFUSED =
             "GitHub did not turn on auto-merge. Repository: {}, Number: {}, Head: {}, Answer: {}";
+    public static final String AUTO_MERGE_READ_INCOMPLETE =
+            "GitHub answered the auto-merge read without the open pull request asked for. Repository: {}, "
+                    + "Number: {}, Answer: {}";
+    public static final String AUTO_MERGE_TURN_OFF_REFUSED =
+            "GitHub did not turn off auto-merge. Repository: {}, Number: {}, Answer: {}";
 }

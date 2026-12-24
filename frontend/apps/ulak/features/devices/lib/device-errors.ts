@@ -14,6 +14,10 @@ export const DEVICE_ACTION_ERROR_KEYS: Record<string, string> = {
   // No active enrollment, so no command can reach the Mac.
   DEV_STA_001: "noEnrollment",
   DEV_STA_004: "alreadyRetiring",
+  // The Mac has not escrowed a recovery key.
+  DEV_NOT_003: "noRecoveryKey",
+  // No Apple connection to open the escrowed key with.
+  APL_NOT_001: "noAppleConnection",
   // The organization's hourly budget for this kind of action is spent.
   GEN_API_004: "budgetSpent",
 };
