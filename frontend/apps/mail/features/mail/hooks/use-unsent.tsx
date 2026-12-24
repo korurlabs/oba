@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { ReplyVersion, type ComposeValues } from "../schemas";
 
@@ -23,8 +23,7 @@ const UNTOUCHED: UnsentReply = {
 type Texts<T> = {
   all: Record<string, T | undefined>;
   set: (key: string, value: T | undefined) => void;
-  /** Puts a text back where none stands; false when another text stands there. */
-  putBack: (key: string, value: T) => boolean;
+  putBack: (key: string, value: T) => void;
   /** How often a text was put back. A form reads its text once, so each time needs a new form. */
   putBackCount: number;
 };
@@ -32,18 +31,10 @@ type Texts<T> = {
 function useTexts<T>(): Texts<T> {
   const [all, setAll] = useState<Texts<T>["all"]>({});
   const [putBackCount, setPutBackCount] = useState(0);
-  // An Undo is pressed in a message that outlives the form it came from, so it
-  // reads the newest texts here and not the ones of that form's last render.
-  const newest = useRef(all);
-  const set: Texts<T>["set"] = (key, value) => {
-    newest.current = { ...newest.current, [key]: value };
-    setAll(newest.current);
-  };
+  const set: Texts<T>["set"] = (key, value) => setAll((before) => ({ ...before, [key]: value }));
   const putBack: Texts<T>["putBack"] = (key, value) => {
-    if (newest.current[key] !== undefined) return false;
     set(key, value);
     setPutBackCount((count) => count + 1);
-    return true;
   };
   return { all, set, putBack, putBackCount };
 }
