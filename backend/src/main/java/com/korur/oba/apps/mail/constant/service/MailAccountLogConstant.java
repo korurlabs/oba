@@ -16,6 +16,8 @@ public final class MailAccountLogConstant {
 
     public static final String SYNC_QUEUED = "Queued the mail accounts of organization {}: members={}";
     public static final String SYNCING = "Bringing the mail account of user {} in organization {} in line";
-    public static final String SYNCED = "The mail account of user {} is in line: change={}";
+    public static final String SYNCED = "The mail account of user {} is in line: opened={}, blocked={}";
+    public static final String ACCOUNT_OF_ANOTHER_USER =
+            "User {} has the address of mail account {}, which was opened for somebody else; it is left alone";
     public static final String SKIPPED = "User {} gets no mail account in organization {}";
 }

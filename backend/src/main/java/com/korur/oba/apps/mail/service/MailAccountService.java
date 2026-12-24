@@ -14,8 +14,9 @@ import java.util.UUID;
 public interface MailAccountService {
 
     /**
-     * Brings one member's mail account in line with their membership as it is now: an active member has an open
-     * account, anybody else at most a blocked one. Doing it twice changes nothing.
+     * Brings one member's mail account in line with their membership as it is now: an active member who is
+     * more than a guest has one open account, at their present address. Every other account of theirs is blocked, also
+     * one at an earlier address. Doing it twice changes nothing.
      *
      * @param organizationId the organization
      * @param userId         the member, who may have left

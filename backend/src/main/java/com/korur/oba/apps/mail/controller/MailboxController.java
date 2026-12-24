@@ -19,12 +19,14 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -32,8 +34,8 @@ import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
 import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
-import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.service.MailboxQueryService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -68,27 +70,34 @@ public class MailboxController {
     private final LoggingService loggingService;
 
     /**
-     * Lists the newest mails of a folder or of a shared inbox.
+     * Lists a page of the mails of a folder or of a shared inbox.
      */
     @GetMapping("/messages")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
-    @Operation(summary = "List mail", description = "At most 100 mails, newest first; view is inbox, later, drafts, "
-            + "sent, archive or blocked of the caller's own mailbox, or info or sales for that shared inbox")
+    @Operation(summary = "List mail", description = "Keyset page, newest first: the newest mails, or those older than the mail "
+            + "in before; view is inbox, later, drafts, sent, archive or blocked of the caller's own mailbox, or info or "
+            + "sales for that shared inbox")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Unknown view, or a search over 200 characters"),
-            @ApiResponse(responseCode = "401", description = "The mail server did not accept the sign-in (STW_AUT_001)"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
-            @ApiResponse(responseCode = "404", description = "The caller is not in that mailbox (STW_NOT_001)"),
+            @ApiResponse(responseCode = "400", description = "Unknown view"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
+            @ApiResponse(responseCode = "404", description = "The caller is not in that mailbox (STW_NOT_001), or the "
+                    + "list no longer has the mail in before (STW_NOT_002)"),
+            @ApiResponse(responseCode = "422", description = "A search over 200 characters, a before that is no mail "
+                    + "id, or a limit outside 1 to 100 (GEN_VAL_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
-    public ResponseEntity<CustomResponse<List<MailboxMessageSummaryResponse>>> listMail(
+    public ResponseEntity<CustomResponse<MailboxMessagePageResponse>> listMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @RequestParam MailboxView view,
-            @RequestParam(required = false) @Size(max = MailboxConstant.SEARCH_MAX_LENGTH) String search) {
+            @RequestParam(required = false) @Size(max = MailboxConstant.SEARCH_MAX_LENGTH) String search,
+            @RequestParam(required = false) @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN) String before,
+            @RequestParam(defaultValue = MailboxConstant.PAGE_DEFAULT_SIZE) @Min(1)
+            @Max(MailboxConstant.PAGE_MAX_SIZE) int limit) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "list");
-        List<MailboxMessageSummaryResponse> response = mailboxQueryService.listMail(view, search);
+        MailboxMessagePageResponse response = mailboxQueryService.listMail(view, search, before, limit);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "list");
         return ResponseUtil.ok(MailboxControllerConstant.MAILS_RETRIEVED, response);
     }
@@ -102,8 +111,8 @@ public class MailboxController {
             + "Pictures on other servers are left out unless showRemoteImages is true. The mail stays unread")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "The mail server did not accept the sign-in (STW_AUT_001)"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
@@ -127,7 +136,7 @@ public class MailboxController {
     @Operation(summary = "Download a file of a mail", description = "The file as a download, at most 25 MB")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The file"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "No such mail (MAIL_NOT_001) or file (MAIL_NOT_003)"),
             @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)")
@@ -158,8 +167,8 @@ public class MailboxController {
             + "and blocked, in the caller's own mailbox")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "The mail server did not accept the sign-in (STW_AUT_001)"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller has no mailbox (STW_NOT_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")

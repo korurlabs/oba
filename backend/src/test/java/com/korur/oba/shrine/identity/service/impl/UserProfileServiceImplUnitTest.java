@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -50,6 +51,7 @@ import com.korur.oba.shrine.identity.dto.response.UserDetailResponse;
 import com.korur.oba.shrine.identity.dto.response.UserSyncResult;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserStatus;
+import com.korur.oba.shrine.identity.event.UserEmailChangedEvent;
 import com.korur.oba.shrine.identity.exception.ExceptionDomainIdentityError;
 import com.korur.oba.shrine.identity.mapper.UserMapper;
 import com.korur.oba.shrine.identity.repository.UserRepository;
@@ -179,6 +181,7 @@ class UserProfileServiceImplUnitTest {
             assertFalse(result.created());
             assertEquals(NEW_EMAIL, existing.getEmail());
             verify(userRepository).save(existing);
+            verify(applicationEventPublisher).publishEvent(new UserEmailChangedEvent(userId));
         }
 
         @Test
@@ -272,6 +275,27 @@ class UserProfileServiceImplUnitTest {
             // Assert
             verify(userMapper).updateEntity(user, request);
             verify(userRepository).save(user);
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        void changedEmail_isPublished() {
+            // Arrange
+            UUID userId = UUID.randomUUID();
+            User user = activeUser(userId);
+            UserSelfUpdateRequest request = new UserSelfUpdateRequest(NEW_EMAIL, null, null, null);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(userRepository.save(user)).thenReturn(user);
+            doAnswer(call -> {
+                user.setEmail(NEW_EMAIL);
+                return null;
+            }).when(userMapper).updateEntity(user, request);
+
+            // Act
+            userProfileServiceImpl.updateProfile(userId, request);
+
+            // Assert
+            verify(applicationEventPublisher).publishEvent(new UserEmailChangedEvent(userId));
         }
 
         @Test

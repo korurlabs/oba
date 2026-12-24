@@ -28,8 +28,8 @@ import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
-import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.service.MailboxWriteService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -68,8 +68,8 @@ public class MailboxWriteController {
             description = "Replaces the draft it continues and answers with a new id, to continue with")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "The mail server refused the sign-in (STW_AUT_001)"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail or draft (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "422", description = "Not an address the caller sends from (MAIL_VAL_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
@@ -90,22 +90,24 @@ public class MailboxWriteController {
     @PostMapping("/messages")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Send a mail",
-            description = "The mail leaves after 20 seconds; until then the undo makes it a draft again")
+            description = "The mail leaves after 20 seconds; until then the undo makes it a draft again. A second "
+                    + "request with the same sendId sends nothing and answers for the first one")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "The mail server refused the sign-in (STW_AUT_001)"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
-            @ApiResponse(responseCode = "404", description = "The caller has no such mail or draft (MAIL_NOT_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "422",
-                    description = "Not a sender or recipient (MAIL_VAL_003, MAIL_VAL_004), or refused (MAIL_VAL_005)"),
-            @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
+                    description = "Not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an "
+                            + "address outside the organization (MAIL_VAL_006) or without a mailbox (MAIL_VAL_007)"),
+            @ApiResponse(responseCode = "502", description = "The mail server failed and nothing was sent "
+                    + "(STW_UPS_001), or it is unclear whether it was (MAIL_UPS_002)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
-    public ResponseEntity<CustomResponse<MailboxChangeResponse>> sendMail(
+    public ResponseEntity<CustomResponse<MailboxSentResponse>> sendMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @RequestBody MailboxWriteRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "send");
-        MailboxChangeResponse response = mailboxWriteService.sendMail(request);
+        MailboxSentResponse response = mailboxWriteService.sendMail(request);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "send");
         return ResponseUtil.ok(MailboxControllerConstant.MAIL_SENT, response);
     }
@@ -116,23 +118,25 @@ public class MailboxWriteController {
     @PostMapping("/messages/{mailId}/reply")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Reply to a mail",
-            description = "From the mailbox the mail arrived in. The reply leaves after 20 seconds")
+            description = "From the mailbox the mail arrived in. The reply leaves after 20 seconds, once per sendId")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "The mail server refused the sign-in (STW_AUT_001)"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail or draft (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "422",
-                    description = "Not a sender or recipient (MAIL_VAL_003, MAIL_VAL_004), or refused (MAIL_VAL_005)"),
-            @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
+                    description = "Not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an "
+                            + "address outside the organization (MAIL_VAL_006) or without a mailbox (MAIL_VAL_007)"),
+            @ApiResponse(responseCode = "502", description = "The mail server failed and nothing was sent "
+                    + "(STW_UPS_001), or it is unclear whether it was (MAIL_UPS_002)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
-    public ResponseEntity<CustomResponse<MailboxChangeResponse>> replyToMail(
+    public ResponseEntity<CustomResponse<MailboxSentResponse>> replyToMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable String mailId,
             @Valid @RequestBody MailboxReplyRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "reply");
-        MailboxChangeResponse response = mailboxWriteService.replyToMail(mailId, request);
+        MailboxSentResponse response = mailboxWriteService.replyToMail(mailId, request);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "reply");
         return ResponseUtil.ok(MailboxControllerConstant.MAIL_SENT, response);
     }
@@ -146,9 +150,10 @@ public class MailboxWriteController {
             description = "At most 12 MB. The answer is sent along with the mail it is attached to")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "The mail server refused the sign-in (STW_AUT_001)"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "413", description = "The file is too large"),
+            @ApiResponse(responseCode = "429", description = "The caller uploaded too much for now (STW_API_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })

@@ -4,6 +4,7 @@ package com.korur.oba.connect.stalwart.client;
 import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +44,7 @@ public class StalwartManagementClient {
     private static final String NEW_ACCOUNT = "account";
     private static final String NAME = "name";
     private static final String PERMISSIONS = "permissions";
+    private static final String ENABLED_PERMISSIONS = "enabledPermissions";
     private static final String DISABLED_PERMISSIONS = "disabledPermissions";
 
     private final StalwartJmapClient jmapClient;
@@ -84,35 +86,63 @@ public class StalwartManagementClient {
     }
 
     /**
-     * Finds a person's account.
+     * Finds the accounts of a person by their address. The server keeps an address with a capital letter as an
+     * account of its own, so there can be more than one.
      *
      * @param domainId  the server's id of the domain
-     * @param localPart the part of the address before the @
-     * @return the account, or empty when there is none
+     * @param localPart the part of the address before the @, in lower case
+     * @return the accounts in every spelling, the one in lower case first
      */
-    public Optional<StalwartUserAccount> findAccount(String domainId, String localPart) {
+    public List<StalwartUserAccount> findAccounts(String domainId, String localPart) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_FINDING, domainId);
-        JsonNode accounts = query("x:Account", Map.of(NAME, localPart, "domainId", domainId));
-        Optional<StalwartUserAccount> account = readAccount(selectByName(accounts, localPart));
-        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_FOUND, domainId, account.isPresent());
-        return account;
+        List<StalwartUserAccount> accounts = new ArrayList<>();
+        for (JsonNode account : query("x:Account", Map.of(NAME, localPart, "domainId", domainId))) {
+            accounts.add(readAccount(account));
+        }
+        // Only the text filter takes no notice of capital letters; it finds other names too, and misses the shortest
+        for (JsonNode account : query("x:Account", Map.of("text", localPart, "domainId", domainId))) {
+            String name = account.path(NAME).asString("");
+            if (name.equalsIgnoreCase(localPart) && !name.equals(localPart)) {
+                accounts.add(readAccount(account));
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_FOUND, domainId, accounts.size());
+        return accounts;
     }
 
     /**
-     * Creates a person's account. It gets no password: the person signs in with Oba's own login only.
+     * Reads a person's account by the server's id, which stays the same when the address changes.
+     *
+     * @param accountId the server's id
+     * @return the account, or empty when it is gone
+     */
+    public Optional<StalwartUserAccount> readAccount(String accountId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_READING, accountId);
+        JsonNode accounts = call("x:Account/get", Map.of("ids", List.of(accountId))).path("list");
+        if (accounts.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_GONE, accountId);
+            return Optional.empty();
+        }
+        return Optional.of(readAccount(accounts.path(0)));
+    }
+
+    /**
+     * Creates a person's account, open. It gets no password: the person signs in with Oba's own login only.
      *
      * @param domainId    the server's id of the domain
      * @param localPart   the part of the address before the @
      * @param displayName the name others see
+     * @return the server's id of it
      * @throws BadGatewayException when the server refuses it
      */
-    public void createAccount(String domainId, String localPart, String displayName) {
+    public String createAccount(String domainId, String localPart, String displayName) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_CREATING, domainId);
         JsonNode answer = call("x:Account/set", Map.of("create",
                 Map.of(NEW_ACCOUNT, buildAccount(domainId, localPart, displayName))));
         String accountId = answer.path("created").path(NEW_ACCOUNT).path("id").asString("");
         ensureAccepted(!accountId.isEmpty(), answer.path("notCreated").path(NEW_ACCOUNT));
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_CREATED, accountId);
+        return accountId;
     }
 
     /**
@@ -162,17 +192,18 @@ public class StalwartManagementClient {
         return objects.path("none");
     }
 
-    private Optional<StalwartUserAccount> readAccount(JsonNode account) {
-        if (account.isMissingNode()) {
-            return Optional.empty();
-        }
+    private StalwartUserAccount readAccount(JsonNode account) {
         // A group or a resource with this address is not a person's to block or to open
         ensureAccepted(VARIANT_USER.equals(account.path(VARIANT).asString("")), account);
         JsonNode permissions = account.path(PERMISSIONS);
         boolean hasOwnPermissions = !VARIANT_INHERIT.equals(permissions.path(VARIANT).asString(VARIANT_INHERIT));
-        boolean isBlocked = permissions.path(DISABLED_PERMISSIONS).path(BLOCKED_PERMISSIONS.getFirst())
-                .asBoolean(false);
-        return Optional.of(new StalwartUserAccount(account.path("id").asString(""), hasOwnPermissions, isBlocked));
+        boolean isBlocked = false;
+        for (String permission : OPENING_PERMISSIONS) {
+            isBlocked = isBlocked || !permissions.path(ENABLED_PERMISSIONS).path(permission).asBoolean(false)
+                    || permissions.path(DISABLED_PERMISSIONS).path(permission).asBoolean(false);
+        }
+        return new StalwartUserAccount(account.path("id").asString(""), account.path(NAME).asString(""),
+                hasOwnPermissions, isBlocked);
     }
 
     private Map<String, Object> buildAccount(String domainId, String localPart, String displayName) {
@@ -185,34 +216,41 @@ public class StalwartManagementClient {
         account.put("aliases", Map.of());
         account.put("memberGroupIds", Map.of());
         account.put("roles", Map.of(VARIANT, VARIANT_USER));
-        account.put(PERMISSIONS, Map.of(VARIANT, VARIANT_INHERIT));
+        account.put(PERMISSIONS, buildPermissions(false));
         account.put("quotas", Map.of());
         account.put("encryptionAtRest", Map.of(VARIANT, VARIANT_DISABLED));
         return account;
     }
 
     private Map<String, Object> buildAccessPatch(StalwartUserAccount account, boolean isBlocked) {
-        Map<String, Object> patch = new HashMap<>();
         if (!account.hasOwnPermissions()) {
-            Map<String, Object> disabled = new HashMap<>();
-            if (isBlocked) {
-                for (String permission : BLOCKED_PERMISSIONS) {
-                    disabled.put(permission, true);
-                }
-            }
-            patch.put(PERMISSIONS, Map.of(VARIANT, VARIANT_MERGE, "enabledPermissions", Map.of(),
-                    DISABLED_PERMISSIONS, disabled));
-            return patch;
+            return Map.of(PERMISSIONS, buildPermissions(isBlocked));
         }
         // Whatever else an administrator set for this account stays as it is
-        for (String permission : BLOCKED_PERMISSIONS) {
-            Boolean value = null;
-            if (isBlocked) {
-                value = true;
-            }
-            patch.put(PERMISSIONS + "/" + DISABLED_PERMISSIONS + "/" + permission, value);
+        String given = ENABLED_PERMISSIONS;
+        String taken = DISABLED_PERMISSIONS;
+        if (isBlocked) {
+            given = DISABLED_PERMISSIONS;
+            taken = ENABLED_PERMISSIONS;
+        }
+        Map<String, Object> patch = new HashMap<>();
+        for (String permission : OPENING_PERMISSIONS) {
+            patch.put(PERMISSIONS + "/" + given + "/" + permission, true);
+            patch.put(PERMISSIONS + "/" + taken + "/" + permission, null);
         }
         return patch;
+    }
+
+    // A blocked account is also denied them outright, whatever its role gives
+    private Map<String, Object> buildPermissions(boolean isBlocked) {
+        Map<String, Boolean> opening = new HashMap<>();
+        for (String permission : OPENING_PERMISSIONS) {
+            opening.put(permission, true);
+        }
+        if (isBlocked) {
+            return Map.of(VARIANT, VARIANT_MERGE, ENABLED_PERMISSIONS, Map.of(), DISABLED_PERMISSIONS, opening);
+        }
+        return Map.of(VARIANT, VARIANT_MERGE, ENABLED_PERMISSIONS, opening, DISABLED_PERMISSIONS, Map.of());
     }
 
     private void ensureAccepted(boolean isAccepted, JsonNode refusal) {

@@ -83,6 +83,24 @@ class MailboxCalendarQueryServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("An event of whole days has its first and last date, and no time")
+        void allDayEvent_hasDates() {
+            // Arrange: three days off.
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(event("e1", "2026-12-28", "accepted",
+                    ",\"showWithoutTime\":true").replace("PT1H", "P3D")));
+
+            // Act: read the week.
+            MailboxEventResponse event = bench.calendarService.listEvents(WEEK).getFirst();
+
+            // Assert: the last day is one of them.
+            assertThat(event.isAllDay()).isTrue();
+            assertThat(event.startDate()).isEqualTo(WEEK);
+            assertThat(event.endDate()).isEqualTo("2026-12-30");
+            assertThat(event.startsAt()).isNull();
+            assertThat(event.endsAt()).isNull();
+        }
+
+        @Test
         @DisplayName("Declined and called off events are left out")
         void eventsWithoutTheUser_areLeftOut() {
             // Arrange: one of each.

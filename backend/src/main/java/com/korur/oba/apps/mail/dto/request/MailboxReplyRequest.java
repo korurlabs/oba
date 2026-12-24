@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.UUID;
 
 /**
  * A reply to a mail.
@@ -22,6 +23,11 @@ import java.util.List;
  */
 @Schema(description = "Mail reply request")
 public record MailboxReplyRequest(
+
+        @Schema(description = "Made by the client once per mail to send. A mail with the same id is sent only once, "
+                + "however often the request arrives",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        @NotNull UUID sendId,
 
         @Schema(description = "The text", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank @Size(max = 200_000) String text,
