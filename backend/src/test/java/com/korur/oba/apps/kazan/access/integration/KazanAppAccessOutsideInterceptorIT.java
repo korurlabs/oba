@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.access.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
@@ -128,6 +129,7 @@ class KazanAppAccessOutsideInterceptorIT extends AbstractTenantIT {
     }
 
     @Test
+    @DisplayName("A member without Kazan is refused a ticket's attachments but served a general channel message's")
     void attachments_withoutKazan_ticketAnswers403AndAGeneralChannelMessageIsServed() throws Exception {
         revokeKazanFromEveryone();
 
@@ -140,6 +142,7 @@ class KazanAppAccessOutsideInterceptorIT extends AbstractTenantIT {
     }
 
     @Test
+    @DisplayName("A member without Chat cannot find a general channel message's attachments")
     void attachments_withoutChat_aGeneralChannelMessageAnswers404() throws Exception {
         revokeChatFromEveryone();
 

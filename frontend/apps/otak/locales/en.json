@@ -924,7 +924,7 @@
         "description": "Creates a document of this relation from a template and attaches a copy of its PDF to the mail.",
         "templateHint": "Only templates with their files are listed. The document takes the template's type and language.",
         "templatePlaceholder": "Choose a template",
-        "noTemplates": "No template with its files yet. Upload one with oba document template upload.",
+        "noTemplates": "No template with its files yet. Upload one with oba drive template upload.",
         "create": "Create and attach",
         "creating": "Creating...",
         "notReady": "The new document has no PDF yet, so it was not attached. Upload its files on the document page.",

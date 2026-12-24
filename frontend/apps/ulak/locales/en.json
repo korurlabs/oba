@@ -917,7 +917,9 @@
       "model": "Model",
       "osVersion": "macOS",
       "status": "Status",
-      "lastCheckIn": "Last check-in"
+      "lastCheckIn": "Last check-in",
+      "update": "Update",
+      "compliance": "Compliance"
     },
     "statuses": {
       "PENDING": "Pending",
@@ -932,6 +934,11 @@
     "unassigned": "Unassigned",
     "suggestedOwner": "Suggested: {email}",
     "neverCheckedIn": "Never",
+    "fileVaultKeyMissing": {
+      "badge": "No recovery key",
+      "title": "No FileVault recovery key",
+      "description": "FileVault is on, but Ulak holds no recovery key for this Mac, so the key cannot be revealed or rotated. Turn FileVault off and on again, or have the user create a new recovery key."
+    },
     "pagination": {
       "label": "Device pages",
       "previous": "Previous",
@@ -967,7 +974,87 @@
       "saving": "Saving...",
       "ownerSuccess": "Owner assigned",
       "ownerNotFound": "This person is not an active member of the organization",
-      "ownerError": "The owner could not be assigned"
+      "ownerError": "The owner could not be assigned",
+      "belowMinimumMacos": "Below the required minimum"
+    },
+    "security": {
+      "title": "Security",
+      "notReported": "The Mac has not reported its security state yet.",
+      "collectedAt": "Read",
+      "items": {
+        "fileVault": "FileVault",
+        "firewall": "Firewall",
+        "systemIntegrityProtection": "System Integrity Protection"
+      },
+      "states": {
+        "on": "On",
+        "off": "Off",
+        "unknown": "Not reported"
+      }
+    },
+    "update": {
+      "title": "Software update",
+      "notReported": "The Mac has not reported an update state yet, and no update is enforced.",
+      "state": "State",
+      "installState": "Install state",
+      "pendingVersion": "Pending version",
+      "targetVersion": "Required version",
+      "deadline": "Install by",
+      "collectedAt": "Read",
+      "none": "None",
+      "notEnforced": "No update enforced",
+      "notReportedValue": "Not reported",
+      "installStates": {
+        "none": "Idle",
+        "downloading": "Downloading",
+        "prepared": "Ready to install",
+        "installing": "Installing",
+        "failed": "Failed"
+      },
+      "summary": {
+        "unknown": "Unknown",
+        "enrollmentPending": "Enrollment pending",
+        "unenrolled": "Not managed",
+        "failed": "Update failed",
+        "downloading": "Downloading {version}",
+        "downloadingNoVersion": "Downloading",
+        "installing": "Installing {version}",
+        "installingNoVersion": "Installing",
+        "overdue": "Overdue",
+        "due": "Due by {date}",
+        "available": "{version} available",
+        "upToDate": "Up to date"
+      }
+    },
+    "compliance": {
+      "compliant": "Compliant",
+      "openFindings": "{count, plural, one {# open finding} other {# open findings}}",
+      "unenrolled": "Not managed",
+      "enrollmentPending": "Enrollment pending",
+      "loading": "Checking",
+      "loadError": "Could not load",
+      "unknown": "Unknown"
+    },
+    "findings": {
+      "title": "Open findings",
+      "loading": "Loading findings",
+      "empty": "No open findings. The Mac passes every device rule Kazan last checked.",
+      "notChecked": "No open findings. Kazan checks enrolled Macs only, so this Mac may not have been checked.",
+      "openInKazan": "Open {ticket} in Kazan: {title}",
+      "rule": "Rule: {rule}",
+      "priority": "Priority {priority}",
+      "openedAt": "Opened {date}",
+      "rules": {
+        "FILEVAULT": "FileVault on",
+        "FILEVAULT_KEY_ESCROW": "Recovery key held by Ulak",
+        "FIREWALL": "Firewall on",
+        "OS_UPDATE": "Required update installed",
+        "OS_MINIMUM": "Minimum macOS version",
+        "SIP": "System Integrity Protection on",
+        "GATEKEEPER": "Gatekeeper on",
+        "CHECK_IN": "Recent check-in",
+        "BASELINE_PROFILES": "Baseline profiles installed"
+      }
     },
     "profiles": {
       "title": "Profiles",
@@ -1013,7 +1100,8 @@
         "requestedBy": "Requested by",
         "createdAt": "Queued",
         "sentAt": "Sent",
-        "completedAt": "Completed"
+        "completedAt": "Completed",
+        "errorCodes": "Errors"
       },
       "statuses": {
         "QUEUED": "Queued",
@@ -1042,7 +1130,9 @@
       "pagination": {
         "label": "Command pages",
         "summary": "Page {page} of {pages} · {total} commands"
-      }
+      },
+      "errorList": "Reported errors: {errors}",
+      "moreErrors": "+{count} more"
     },
     "appleCredentials": {
       "endingTitle": "An Apple credential ends soon",
@@ -1117,6 +1207,41 @@
         "alreadyWaiting": "The Mac already has an inventory request waiting",
         "needsEnrollment": "Sync needs an active enrollment."
       }
+    },
+    "tabs": {
+      "label": "Devices pages",
+      "devices": "Devices",
+      "policy": "Policy"
+    },
+    "policy": {
+      "loading": "Loading the device policy...",
+      "empty": "No device policy could be read for this organization.",
+      "settingsTitle": "Device baseline",
+      "settingsDescription": "The security settings every managed Mac of this organization must meet.",
+      "fileVaultRequired": "Require FileVault",
+      "fileVaultRequiredHint": "The Macs must encrypt their startup disk.",
+      "firewallEnabled": "Turn on the firewall",
+      "firewallEnabledHint": "The Macs must keep the application firewall on.",
+      "screenLockSeconds": "Screen lock after (seconds idle)",
+      "minimumPasswordLength": "Minimum password length",
+      "updateDeadlineDays": "Days to install a security update",
+      "minimumMacosVersion": "Minimum macOS version",
+      "minimumMacosVersionHint": "For example 14.0 or 15.1.2.",
+      "range": "From {min} to {max}.",
+      "macosVersionFormat": "Enter a version such as 14.0 or 15.1.2.",
+      "save": "Save baseline",
+      "saving": "Saving...",
+      "saveSuccess": "Device baseline saved",
+      "saveError": "The device baseline could not be saved",
+      "versionOutdated": "Another owner changed the baseline meanwhile. Their settings are now shown; check them and save again.",
+      "readOnly": "Only an owner can change the device baseline.",
+      "effectTitle": "What a change does",
+      "effectDelivery": "Ulak re-signs the changed settings and sends them to every managed Mac the next time it connects.",
+      "effectMacosVersion": "The minimum macOS version itself is not sent to the Macs, but its major version decides which macOS release the Macs must install by the update deadline.",
+      "effectEmail": "Every owner of the organization gets an email about the change.",
+      "defaults": "This organization follows the default baseline; no owner has changed it yet.",
+      "changedBy": "Last changed {date} by {name}.",
+      "changedAt": "Last changed {date}."
     }
   }
 }

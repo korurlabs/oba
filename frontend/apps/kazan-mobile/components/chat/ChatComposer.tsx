@@ -74,6 +74,7 @@ import {
   CHAT_MESSAGE_MAX_LENGTH,
   chatComposerProblem,
   type ChatComposerProblem,
+  type ChatChannelPurpose,
   type ChatLocalFile,
   type ChatMemberResponse,
   type ChatMessageResponse,
@@ -142,6 +143,8 @@ type ChatComposerProps = {
   onTyping: () => void;
   /** Who can be mentioned in the channel; undefined while loading. */
   members: readonly ChatMemberResponse[] | undefined;
+  /** The channel's purpose, which names the app a member who cannot be mentioned lacks; null in a direct conversation. */
+  channelPurpose: ChatChannelPurpose | null;
   membersError: boolean;
   onRetryMembers: () => void;
   /**
@@ -187,6 +190,7 @@ export function ChatComposer({
   onSaveEdit,
   onTyping,
   members,
+  channelPurpose,
   membersError,
   onRetryMembers,
   initialDraft,
@@ -447,6 +451,7 @@ export function ChatComposer({
         <ChatMentionList
           query={mentionAt.query}
           members={members}
+          channelPurpose={channelPurpose}
           error={membersError}
           onRetry={onRetryMembers}
           onPick={pickMention}

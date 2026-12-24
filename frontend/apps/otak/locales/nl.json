@@ -924,7 +924,7 @@
         "description": "Maakt een document van deze relatie vanuit een sjabloon en voegt een kopie van de pdf aan de mail toe.",
         "templateHint": "Alleen sjablonen met hun bestanden staan in de lijst. Het document neemt het type en de taal van het sjabloon over.",
         "templatePlaceholder": "Kies een sjabloon",
-        "noTemplates": "Nog geen sjabloon met bestanden. Upload er een met oba document template upload.",
+        "noTemplates": "Nog geen sjabloon met bestanden. Upload er een met oba drive template upload.",
         "create": "Maken en bijvoegen",
         "creating": "Bezig met maken...",
         "notReady": "Het nieuwe document heeft nog geen pdf en is daarom niet bijgevoegd. Upload de bestanden op de documentpagina.",

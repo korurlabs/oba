@@ -59,7 +59,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * The two lists are served for the Kazan clients by
  * {@link com.korur.oba.apps.kazan.chat.controller.KazanChatChannelController} on /kazan/chat/channels.
  * Creating, changing and deleting a channel and its member list also answer on /kazan/chat/channels,
- * because the installed Kazan mobile app still manages channels there.
+ * because the Kazan web app and the installed Kazan mobile app still manage channels there.
  */
 @RestController
 @RequiredArgsConstructor
