@@ -45,21 +45,16 @@ export function useUndoableChange<Request>(
   done: (request: Request) => string,
   /** Brings the screen up to date, when loading everything again is not enough. */
   refresh?: (request: Request) => void | Promise<void>,
-  /** Runs once the user took the change back. */
-  onUndone?: (request: Request) => void
+  /** Runs before the change is taken back; false leaves the change as it is. */
+  beforeUndo?: (request: Request) => boolean
 ) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
   const onError = useChangeError();
-  const undo = useMutation({
-    mutationFn: ({ undoToken }: { undoToken: string; request: Request }) =>
-      undoMailChange(undoToken),
-    onSuccess: (_response, { request }) => {
-      onUndone?.(request);
-      return reload();
-    },
-    onError,
-  });
+  const undo = useMutation({ mutationFn: undoMailChange, onSuccess: reload, onError });
+  const takeBack = (undoToken: string, request: Request) => {
+    if (beforeUndo?.(request) ?? true) undo.mutate(undoToken);
+  };
   return useMutation({
     mutationFn: change,
     onSuccess: (response, request) => {
@@ -67,7 +62,7 @@ export function useUndoableChange<Request>(
       toast.success(
         done(request),
         undoToken
-          ? { action: { label: t("undo"), onClick: () => undo.mutate({ undoToken, request }) } }
+          ? { action: { label: t("undo"), onClick: () => takeBack(undoToken, request) } }
           : undefined
       );
       return refresh ? refresh(request) : reload();
@@ -143,8 +138,11 @@ export function useSendMail(onSent: () => void) {
   );
 }
 
-/** Undo takes the draft away again, so `onUndone` gets the written text to give it back. */
-export function useSaveDraft(onSaved: () => void, onUndone: (written: WrittenMail) => void) {
+/**
+ * Undo takes the draft away again, so `giveBack` first puts the written text in the form. When it
+ * answers false, the form holds other text by now, and the draft stays so that neither is lost.
+ */
+export function useSaveDraft(onSaved: () => void, giveBack: (written: WrittenMail) => boolean) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
   return useUndoableChange(
@@ -154,7 +152,11 @@ export function useSaveDraft(onSaved: () => void, onUndone: (written: WrittenMai
       onSaved();
       return reload();
     },
-    onUndone
+    (written) => {
+      const isGivenBack = giveBack(written);
+      if (!isGivenBack) toast.info(t("draftKept"));
+      return isGivenBack;
+    }
   );
 }
 
