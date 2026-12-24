@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -75,8 +76,8 @@ class ChatChannelQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ChatChannelQueryServiceImpl(chatChannelRepository, chatChannelMemberRepository,
-                chatMessageRepository, new ChatChannelMapperImpl(), chatSpaceQueryService, organizationMemberQueryService,
-                appAccessQueryService, new LoggingService());
+                chatMessageRepository, new ChatChannelMapperImpl(), chatSpaceQueryService,
+                organizationMemberQueryService, appAccessQueryService, new LoggingService());
         // Most readers may open both apps; a test about the app rule narrows this.
         givenApps(true, true);
     }
@@ -226,6 +227,27 @@ class ChatChannelQueryServiceImplUnitTest {
             assertThat(channels).extracting(ChatChannelResponse::id).containsExactly(updates.getId(), general.getId());
             assertThat(channels).extracting(ChatChannelResponse::memberCount).containsExactly(9, 2);
             assertThat(channels).extracting(ChatChannelResponse::member).containsExactly(true, true);
+        }
+
+        @Test
+        @DisplayName("A space with several listed channels is counted once")
+        void spaceWithSeveralChannels_isCountedOnce() {
+            // Arrange: two channels in the one space the member reads.
+            UUID readSpace = UUID.randomUUID();
+            ChatChannel general = spaceChannel("General", readSpace);
+            ChatChannel random = spaceChannel("Random", readSpace);
+            givenRole(OrganizationMemberRole.MEMBER);
+            when(chatSpaceQueryService.findSpaceIdsByUser(organizationId, user.getId())).thenReturn(Set.of(readSpace));
+            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
+                    .thenReturn(List.of(general, random));
+            when(chatSpaceQueryService.findMemberIds(readSpace)).thenReturn(List.of(user.getId()));
+
+            // Act
+            List<ChatChannelResponse> channels = service.listChannels(user, organizationId);
+
+            // Assert: both channels show the space's one reader, read with one lookup.
+            assertThat(channels).extracting(ChatChannelResponse::memberCount).containsExactly(1, 1);
+            verify(chatSpaceQueryService, times(1)).findMemberIds(readSpace);
         }
 
         @Test
