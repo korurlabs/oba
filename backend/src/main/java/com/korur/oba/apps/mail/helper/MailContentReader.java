@@ -75,9 +75,9 @@ public class MailContentReader {
         }
         // The parts the sender wrote as plain text, or as HTML where there is no plain text
         JoinedText plainText = joinText(texts, email.textBody(), MailboxConstant.TYPE_TEXT);
-        JoinedText htmlOfText = joinHtml(texts, email.textBody());
+        JoinedText htmlOfText = joinText(texts, email.textBody(), MailboxConstant.TYPE_HTML);
         // The parts the sender wrote as HTML
-        JoinedText html = joinHtml(texts, email.htmlBody());
+        JoinedText html = joinText(texts, email.htmlBody(), MailboxConstant.TYPE_HTML);
         // The text to show: both kinds, when a mail mixes them
         String text = (plainText.value().trim() + "\n\n" + mailHtmlFilter.toText(htmlOfText.value())).trim();
         boolean isCut = plainText.isCut() || htmlOfText.isCut() || html.isCut();
@@ -95,14 +95,6 @@ public class MailContentReader {
         return Objects.requireNonNullElse(email.preview(), "");
     }
 
-    private JoinedText joinHtml(Map<String, StalwartEmailText> texts, List<StalwartEmailPart> parts) {
-        JoinedText html = joinText(texts, parts, MailboxConstant.TYPE_HTML);
-        if (mailHtmlFilter.isTooComplex(html.value())) {
-            return new JoinedText("", true);
-        }
-        return html;
-    }
-
     private JoinedText joinText(Map<String, StalwartEmailText> texts, List<StalwartEmailPart> parts, String type) {
         StringBuilder joined = new StringBuilder();
         boolean isCut = false;
@@ -117,6 +109,9 @@ public class MailContentReader {
                     joined.append('\n');
                 }
             }
+        }
+        if (MailboxConstant.TYPE_HTML.equals(type) && mailHtmlFilter.isTooComplex(joined.toString())) {
+            return new JoinedText("", true);
         }
         return new JoinedText(joined.toString(), isCut);
     }
