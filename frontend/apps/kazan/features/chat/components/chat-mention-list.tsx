@@ -11,7 +11,6 @@ import { useChatMembers } from "../hooks/use-chat-messages";
 import {
   CHAT_MENTION_EVERYONE,
   CHAT_MENTION_HERE,
-  ChatChannelVisibility,
   type ChatMemberResponse,
 } from "../schemas";
 
@@ -97,8 +96,9 @@ interface ChatMentionListProps {
  * `@everyone` and `@here`. In a public channel those are the organization's
  * active members; in a private channel or a direct conversation only its members, because
  * the server refuses a mention of anyone else with 422 `KAZ_VAL_044`. A
- * member without Kazan access is listed but cannot be picked, because the
- * server refuses that mention too.
+ * member without access to the channel's app (Kazan for a purpose channel
+ * such as Updates, Chat for a general one) is listed but cannot be picked,
+ * because the server refuses that mention too.
  */
 export function ChatMentionList({ query, onSelect, ref }: ChatMentionListProps) {
   const t = useTranslations("chat.mentions");
@@ -117,8 +117,8 @@ export function ChatMentionList({ query, onSelect, ref }: ChatMentionListProps) 
     refetch: refetchMembers,
   } = useChatMembers({
     enabled: channelKnown,
-    // A private channel's and a direct conversation's readers are their member lists.
-    channelId: direct || channel?.visibility === ChatChannelVisibility.PRIVATE ? (openChannelId ?? null) : null,
+    // The channel decides who may be mentioned and which app's access counts, so every channel sends its id.
+    channelId: openChannelId ?? null,
     includeAgents: true,
   });
   const isError = membersError || channelsError;
