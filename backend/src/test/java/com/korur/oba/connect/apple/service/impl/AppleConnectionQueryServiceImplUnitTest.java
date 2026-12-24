@@ -66,7 +66,7 @@ import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading an Apple connection")
