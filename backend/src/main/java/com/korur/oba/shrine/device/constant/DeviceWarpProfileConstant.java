@@ -20,7 +20,6 @@ public final class DeviceWarpProfileConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
-    // ── Profile ─────────────────────────────────────────────────────────────
     // Fixed PayloadIdentifier: a changed team replaces the WARP settings already installed on a Mac.
     public static final String WARP_PROFILE_IDENTIFIER = "com.korur.ulak.warp";
     public static final String WARP_PROFILE_DISPLAY_NAME = "Ulak Cloudflare WARP";
@@ -30,7 +29,6 @@ public final class DeviceWarpProfileConstant {
     public static final String WARP_PAYLOAD_IDENTIFIER = "com.korur.ulak.warp.settings";
     public static final String WARP_PAYLOAD_DISPLAY_NAME = "Cloudflare WARP";
 
-    // ── Parameters ──────────────────────────────────────────────────────────
     // The Zero Trust team name the client registers with.
     public static final String KEY_ORGANIZATION = "organization";
     // Minutes after which the client turns itself back on when the person switched it off.
@@ -45,7 +43,6 @@ public final class DeviceWarpProfileConstant {
     public static final String KEY_SERVICE_MODE = "service_mode";
     public static final String SERVICE_MODE_WARP = "warp";
 
-    // ── Lock ────────────────────────────────────────────────────────────────
     // One advisory lock per organization and profile, so two Macs answering at once never save the profile twice.
     public static final String PROFILE_LOCK_KEY_FORMAT = "ulak-profile:%s:%s";
 }

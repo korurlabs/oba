@@ -44,8 +44,7 @@ import static com.korur.oba.shrine.device.constant.service.DeviceWarpProfileServ
  * The team name comes from {@link CloudflareConnectionQueryService}, the content from
  * {@link DeviceBaselineProfileHelper}, and versioning, signing and the install from {@link DeviceProfileService}.
  * Whether the Mac runs the current version is read from its install record, because the profile list names
- * the same identifier for every version. Without a Cloudflare connection the profile is removed again, and a
- * waiting install of it is cancelled; with one, a waiting removal of it is cancelled.
+ * the same identifier for every version. Without a Cloudflare connection the profile is removed again.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -97,8 +96,8 @@ public class DeviceWarpProfileServiceImpl implements DeviceWarpProfileService {
         // A removal not yet sent would take the profile off a Mac whose organization connected Cloudflare again.
         cancelWaitingWarpRemovals(organizationId, deviceId, enrollmentId, cloudflareConnected, warpProfile);
         // Only the Mac's install record names the version it confirmed; the listed identifier is the same for each.
-        boolean currentVersionConfirmed = isCurrentVersionConfirmed(organizationId, deviceId, enrollmentId,
-                cloudflareConnected, profileListed, warpProfile);
+        boolean currentVersionConfirmed = isCurrentVersionConfirmed(organizationId, deviceId, cloudflareConnected,
+                profileListed, warpProfile);
         // A waiting install carries an older version or, without a connection, a team the organization left.
         cancelStaleWarpInstalls(enrollmentId, cloudflareConnected, currentVersionConfirmed);
         // With a connection the Mac gets the profile when it lacks it or never confirmed the current version.
@@ -175,9 +174,9 @@ public class DeviceWarpProfileServiceImpl implements DeviceWarpProfileService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "cancelWaitingWarpRemovals");
     }
 
-    /** With a connection, whether the Mac lists the WARP profile and confirmed its current version, as logged. */
-    private boolean isCurrentVersionConfirmed(UUID organizationId, UUID deviceId, UUID enrollmentId,
-            boolean cloudflareConnected, boolean profileListed, Optional<DeviceProfile> warpProfile) {
+    /** With a connection, whether the Mac lists the WARP profile and confirmed its current version. */
+    private boolean isCurrentVersionConfirmed(UUID organizationId, UUID deviceId, boolean cloudflareConnected,
+            boolean profileListed, Optional<DeviceProfile> warpProfile) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "isCurrentVersionConfirmed");
         // Without a connection nothing counts as current, and a Mac that does not list the profile lacks it.
         if (!cloudflareConnected || !profileListed || warpProfile.isEmpty()) {
@@ -188,11 +187,6 @@ public class DeviceWarpProfileServiceImpl implements DeviceWarpProfileService {
                 .findByDeviceIdAndProfileIdAndOrganizationId(deviceId, warpProfile.get().getId(), organizationId);
         boolean currentVersionConfirmed = install.isPresent()
                 && Integer.valueOf(warpProfile.get().getVersion()).equals(install.get().getInstalledVersion());
-        // A Mac that runs the current version gets nothing, which is logged.
-        if (currentVersionConfirmed) {
-            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, WARP_PROFILE_CURRENT, enrollmentId,
-                    warpProfile.get().getVersion());
-        }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "isCurrentVersionConfirmed");
         return currentVersionConfirmed;
     }
