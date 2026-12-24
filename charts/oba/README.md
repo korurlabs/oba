@@ -130,6 +130,12 @@ otak:
 
 The API migrates the database when it starts, and a rolling update starts the new pod before the old one stops, so for a short time the previous release runs on the new schema. Every Oba release keeps its migrations compatible with the release before it. Flyway never rolls back: to go back a release, the schema must still suit it.
 
+The upgrade notes below name the releases that break this rule.
+
+### Upgrade to the release after v0.48.3
+
+This release renames the documents app from Aru to Drive, and migration `V1_2_305` renames the stored app value `ARU` to `DRIVE` in the app grants and inbox notifications. Releases v0.48.0 to v0.48.3 cannot read `DRIVE`, so during the rolling update the app list fails for every user until the old pod has stopped, which takes about a minute. Do not roll back below this release: Flyway does not undo the rename, so v0.48.x stays broken on the migrated database. If the upgrade fails, fix it forward with a newer release.
+
 ## License
 
 AGPL-3.0-only. Source: https://github.com/korurlabs/oba
