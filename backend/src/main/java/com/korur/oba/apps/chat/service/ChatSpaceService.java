@@ -16,6 +16,7 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.shrine.access.event.OrganizationGroupMembersChangedEvent;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -41,14 +42,17 @@ public interface ChatSpaceService {
 
     /**
      * Creates a space at the end of the organization's order, with the
-     * creator and the requested users named on it.
+     * creator and the requested users named on it and the requested
+     * organization groups assigned.
      *
      * @param user           the creator, an owner or admin
      * @param organizationId ID of the organization
-     * @param request        name and the users to name besides the creator
+     * @param request        name, the users to name besides the creator and the groups to assign
      * @return the new space
-     * @throws ValidationException VAL_CHAT_SPACE_LIMIT_REACHED or VAL_CHAT_SPACE_MEMBER_INVALID, or APP_VAL_002
-     *                             for a user who may not open Chat
+     * @throws ValidationException VAL_CHAT_SPACE_LIMIT_REACHED, VAL_CHAT_SPACE_MEMBER_INVALID or
+     *                             VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED, or APP_VAL_002 for a user who
+     *                             may not open Chat
+     * @throws NotFoundException   APP_NOT_001 for a group that is missing, deleted or of another organization
      */
     ChatSpaceResponse createSpace(User user, UUID organizationId, ChatSpaceCreateRequest request);
 
@@ -129,6 +133,16 @@ public interface ChatSpaceService {
      *                           NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND when the group is not assigned to it
      */
     void removeOrganizationGroup(UUID organizationId, UUID spaceId, UUID groupId);
+
+    /**
+     * Applies a change of an organization group's members to the spaces the
+     * group is assigned to, inside the transaction that changed them. In each
+     * space, the users who left the group and read it by no other path leave
+     * its voice calls, and the users who gained or lost it hear of it.
+     *
+     * @param event the users who joined or left the group
+     */
+    void onOrganizationGroupMembersChanged(OrganizationGroupMembersChangedEvent event);
 
     /**
      * Sets the organization's shared space order.

@@ -1,0 +1,31 @@
+package com.korur.oba.shrine.access.event;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.Set;
+import java.util.UUID;
+
+// 4. Internal
+
+/**
+ * Published inside the writing transaction when users joined or left an organization group: members added,
+ * a member removed, or the group deleted, which removes all of its members. It is published after the member
+ * rows changed and before the group itself is deleted, so a synchronous consumer still finds what the group
+ * reaches while it reads the new member list. Nothing is published when no row changed.
+ *
+ * Other apps that let a group reach their resources, as Chat does with spaces, use it to tell the users who
+ * gained or lost those resources and to end what the removed users may no longer hold.
+ *
+ * @param organizationId the organization of the group
+ * @param groupId        the group whose members changed
+ * @param addedUserIds   the users who joined the group
+ * @param removedUserIds the users who left the group
+ */
+public record OrganizationGroupMembersChangedEvent(UUID organizationId,
+                                                   UUID groupId,
+                                                   Set<UUID> addedUserIds,
+                                                   Set<UUID> removedUserIds) {
+}

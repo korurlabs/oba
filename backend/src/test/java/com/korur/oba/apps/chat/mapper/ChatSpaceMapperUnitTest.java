@@ -147,7 +147,7 @@ class ChatSpaceMapperUnitTest {
         @DisplayName("The name is stored trimmed in the given organization, without position or creator")
         void request_buildsTrimmedSpaceOfTheOrganization() {
             // Arrange
-            ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("  Engineering ", List.of());
+            ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("  Engineering ", List.of(), null);
 
             // Act
             ChatSpace space = mapper.toEntity(organizationId, request);

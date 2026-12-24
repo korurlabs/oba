@@ -81,6 +81,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_MEMBER_REMOVED = "Chat space member removed: space {}, user {}, rows: {}, voice channels checked: {}";
     public static final String CHAT_SPACE_ORGANIZATION_GROUPS_ADDING = "Chat space organization groups assign requested: space {}, groups: {}";
     public static final String CHAT_SPACE_ORGANIZATION_GROUPS_ADDED = "Chat space organization groups assigned: space {}, assigned: {}, readers gained: {}";
+    public static final String CHAT_SPACE_GROUP_MEMBERS_CHANGE_APPLYING = "Chat spaces of organization group updating for changed members: organization {}, group {}, joined: {}, left: {}";
+    public static final String CHAT_SPACE_GROUP_MEMBERS_CHANGE_APPLIED = "Chat spaces of organization group updated for changed members: group {}, spaces: {}, voice channels checked: {}";
     public static final String CHAT_SPACE_ORGANIZATION_GROUP_REMOVING = "Chat space organization group unassign requested: space {}, group {}";
     public static final String CHAT_SPACE_ORGANIZATION_GROUP_REMOVED = "Chat space organization group unassigned: space {}, group {}, readers lost: {}, voice channels checked: {}";
     public static final String CHAT_CHANNEL_SPACE_SELECTING = "Chat channel space requested: organization {}, purpose {}, space {}";

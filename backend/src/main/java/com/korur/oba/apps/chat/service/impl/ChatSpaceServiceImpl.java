@@ -2,6 +2,7 @@ package com.korur.oba.apps.chat.service.impl;
 
 // 1. Framework-level
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +52,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.event.OrganizationGroupMembersChangedEvent;
 import com.korur.oba.shrine.access.service.OrganizationGroupQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
@@ -71,6 +73,9 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * A group write names as concerned the users whose reading it changed,
  * found by comparing the space's readers before and after it, so a user who
  * still reads the space by name or through another group does not lose it.
+ * A change of an assigned group's members is applied the same way, inside
+ * the transaction that changed them, so a user who left the group leaves the
+ * space's voice calls together with the group.
  *
  * The space order and a space's layout are shared by everyone, so a write
  * must name every live item it arranges; one built from an old list is
@@ -140,6 +145,12 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         memberIds.add(user.getId());
         memberIds.addAll(request.memberIds());
         List<UUID> named = nameMembers(space.getId(), memberIds);
+        // The requested organization groups, each a live group of the organization, at most 50.
+        List<UUID> groupIds = selectRequestedGroups(request);
+        ensureGroupsOfOrganization(organizationId, groupIds);
+        assignGroups(space.getId(), groupIds, user.getId());
+        chatValidator.ensureSpaceOrganizationGroupLimitNotExceeded(space.getId(),
+                chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(space.getId()));
         // The new space's readers and the online owners and admins hear of it.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.CREATED,
                 organizationId, space.getId(), named));
@@ -292,6 +303,23 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     }
 
     @Override
+    @EventListener
+    @Transactional
+    public void onOrganizationGroupMembersChanged(OrganizationGroupMembersChangedEvent event) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_MEMBERS_CHANGE_APPLYING,
+                event.organizationId(), event.groupId(), event.addedUserIds().size(), event.removedUserIds().size());
+
+        // The live spaces the group is assigned to.
+        List<UUID> spaceIds = chatSpaceQueryService.findSpaceIdsByOrganizationGroup(event.organizationId(),
+                event.groupId());
+        // In each, who lost it leaves its voice calls, and who gained or lost it hears of it.
+        int voiceChannelsChecked = applyGroupMembersChange(event, spaceIds);
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_MEMBERS_CHANGE_APPLIED,
+                event.groupId(), spaceIds.size(), voiceChannelsChecked);
+    }
+
+    @Override
     @Transactional
     public List<ChatSpaceResponse> orderSpaces(User user, UUID organizationId, ChatSpaceOrderRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_ORDERING,
@@ -409,6 +437,54 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
             applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(type, organizationId, space.getId(),
                     List.of()));
         }
+    }
+
+    /** The groups a create request assigns; none when it names no groups. */
+    private static List<UUID> selectRequestedGroups(ChatSpaceCreateRequest request) {
+        if (request.groupIds() == null) {
+            return List.of();
+        }
+        return request.groupIds();
+    }
+
+    /**
+     * For each space, compares the users who joined or left the group with the
+     * space's readers now: a joined user who reads it gained it, a user who
+     * left and reads it by no other path lost it. Lost readers leave the
+     * space's voice calls; a space where nobody gained or lost tells nobody.
+     * Returns how many voice channels were checked.
+     */
+    private int applyGroupMembersChange(OrganizationGroupMembersChangedEvent event, List<UUID> spaceIds) {
+        int voiceChannelsChecked = 0;
+        for (UUID spaceId : spaceIds) {
+            Set<UUID> readers = new HashSet<>(chatSpaceQueryService.findMemberIds(spaceId));
+            List<UUID> concerned = new ArrayList<>();
+            for (UUID userId : event.addedUserIds()) {
+                if (readers.contains(userId)) {
+                    concerned.add(userId);
+                }
+            }
+            int gained = concerned.size();
+            for (UUID userId : event.removedUserIds()) {
+                if (!readers.contains(userId)) {
+                    concerned.add(userId);
+                }
+            }
+            if (concerned.size() > gained) {
+                List<ChatChannel> voiceChannels =
+                        chatChannelRepository.findBySpaceIdAndType(spaceId, ChatChannelType.VOICE);
+                for (ChatChannel voiceChannel : voiceChannels) {
+                    chatVoiceService.removeLostReaders(event.organizationId(), voiceChannel.getId());
+                }
+                voiceChannelsChecked = voiceChannelsChecked + voiceChannels.size();
+            }
+            if (!concerned.isEmpty()) {
+                applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(
+                        ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_MEMBERS_CHANGED, event.organizationId(),
+                        spaceId, concerned));
+            }
+        }
+        return voiceChannelsChecked;
     }
 
     /** Loads each group, which refuses one that is missing, deleted or of another organization. */

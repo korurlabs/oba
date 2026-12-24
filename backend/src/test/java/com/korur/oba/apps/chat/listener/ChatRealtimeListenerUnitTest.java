@@ -1211,6 +1211,25 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
+        @DisplayName("The users who gained or lost the space through a group's members are told and checked again")
+        void organizationGroupMembersChanged_revalidatesAndTellsTheConcernedUsers() {
+            // Arrange
+            UUID lostId = UUID.randomUUID();
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId));
+
+            // Act
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(
+                    ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_MEMBERS_CHANGED, organizationId, spaceId,
+                    List.of(lostId)));
+
+            // Assert
+            ChatSpaceSignal signal = new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId);
+            verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(lostId));
+            verify(realtimeSignalBus).publishToUser(lostId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+        }
+
+        @Test
         @DisplayName("The members a new group brings in are told, and nobody's subscriptions are checked")
         void organizationGroupsAdded_tellsNewReadersWithoutRevalidation() {
             // Arrange

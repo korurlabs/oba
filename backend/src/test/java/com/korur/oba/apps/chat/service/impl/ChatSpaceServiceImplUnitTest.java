@@ -28,6 +28,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -61,6 +62,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.event.OrganizationGroupMembersChangedEvent;
 import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.access.service.OrganizationGroupQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
@@ -233,7 +235,7 @@ class ChatSpaceServiceImplUnitTest {
     class CreateSpace {
 
         private final UUID memberId = UUID.randomUUID();
-        private final ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("Engineering", List.of(memberId));
+        private final ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("Engineering", List.of(memberId), null);
 
         private void givenMapperBuildsTheSpace() {
             when(chatSpaceMapper.toEntity(organizationId, request)).thenReturn(
@@ -297,6 +299,49 @@ class ChatSpaceServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("Requested organization groups are loaded, assigned to the new space and counted against its limit")
+        void requestedGroups_areAssignedToTheNewSpace() {
+            // Arrange
+            UUID groupId = UUID.randomUUID();
+            ChatSpaceCreateRequest withGroup = new ChatSpaceCreateRequest("Engineering", List.of(), List.of(groupId));
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId)).thenReturn(List.of());
+            when(chatSpaceMapper.toEntity(organizationId, withGroup)).thenReturn(
+                    ChatSpace.builder().name("Engineering").organizationId(organizationId).build());
+            when(chatSpaceRepository.saveAndFlush(any(ChatSpace.class))).thenAnswer(invocation -> {
+                ChatSpace saved = invocation.getArgument(0);
+                saved.setId(UUID.randomUUID());
+                return saved;
+            });
+            when(chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(any(UUID.class))).thenReturn(1);
+
+            // Act
+            service.createSpace(admin, organizationId, withGroup);
+
+            // Assert
+            ArgumentCaptor<ChatSpace> saved = ArgumentCaptor.forClass(ChatSpace.class);
+            verify(chatSpaceRepository).saveAndFlush(saved.capture());
+            UUID spaceId = saved.getValue().getId();
+            verify(organizationGroupQueryService).getGroupEntity(organizationId, groupId);
+            verify(chatSpaceOrganizationGroupRepository).insertIfAbsent(spaceId, groupId, admin.getId());
+            verify(chatValidator).ensureSpaceOrganizationGroupLimitNotExceeded(spaceId, 1);
+        }
+
+        @Test
+        @DisplayName("A create that names no groups assigns none")
+        void noGroups_assignsNone() {
+            // Arrange
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId)).thenReturn(List.of());
+            givenMapperBuildsTheSpace();
+
+            // Act
+            service.createSpace(admin, organizationId, request);
+
+            // Assert
+            verify(chatSpaceOrganizationGroupRepository, never()).insertIfAbsent(any(), any(), any());
+            verifyNoInteractions(organizationGroupQueryService);
+        }
+
+        @Test
         @DisplayName("An organization at its space limit gets no new space")
         void limitReached_createsNothing() {
             // Arrange
@@ -333,7 +378,7 @@ class ChatSpaceServiceImplUnitTest {
         @DisplayName("A user named already is not reported as newly named")
         void memberNamedTwice_isReportedOnce() {
             // Arrange
-            ChatSpaceCreateRequest twice = new ChatSpaceCreateRequest("Engineering", List.of(admin.getId()));
+            ChatSpaceCreateRequest twice = new ChatSpaceCreateRequest("Engineering", List.of(admin.getId()), null);
             when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId)).thenReturn(List.of());
             when(chatSpaceMapper.toEntity(organizationId, twice)).thenReturn(
                     ChatSpace.builder().name("Engineering").organizationId(organizationId).build());
@@ -708,6 +753,73 @@ class ChatSpaceServiceImplUnitTest {
             assertThatThrownBy(() -> service.removeOrganizationGroup(organizationId, spaceId, UUID.randomUUID()))
                     .isInstanceOf(NotFoundException.class);
             verifyNoInteractions(chatSpaceOrganizationGroupRepository, applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    @DisplayName("onOrganizationGroupMembersChanged: applying a group's new members to the spaces it reaches")
+    class OnOrganizationGroupMembersChanged {
+
+        private final UUID groupId = UUID.randomUUID();
+        private final UUID spaceId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("A user who left the group and reads the space by no other path leaves its voice calls and is told")
+        void memberLeftAndLostSpace_leavesVoiceAndIsTold() {
+            // Arrange
+            UUID leaverId = UUID.randomUUID();
+            ChatChannel voice = ChatChannel.builder().name("Huddle").type(ChatChannelType.VOICE).build();
+            voice.setId(UUID.randomUUID());
+            when(chatSpaceQueryService.findSpaceIdsByOrganizationGroup(organizationId, groupId))
+                    .thenReturn(List.of(spaceId));
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(UUID.randomUUID()));
+            when(chatChannelRepository.findBySpaceIdAndType(spaceId, ChatChannelType.VOICE)).thenReturn(List.of(voice));
+
+            // Act
+            service.onOrganizationGroupMembersChanged(new OrganizationGroupMembersChangedEvent(organizationId,
+                    groupId, Set.of(), Set.of(leaverId)));
+
+            // Assert
+            verify(chatVoiceService).removeLostReaders(organizationId, voice.getId());
+            ChatSpaceChangedEvent event = publishedEvent();
+            assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_MEMBERS_CHANGED);
+            assertThat(event.spaceId()).isEqualTo(spaceId);
+            assertThat(event.affectedUserIds()).containsExactly(leaverId);
+        }
+
+        @Test
+        @DisplayName("A user who joined the group gains the space and is told; nobody leaves a voice call")
+        void memberJoined_isToldWithoutVoiceCheck() {
+            // Arrange
+            UUID joinerId = UUID.randomUUID();
+            when(chatSpaceQueryService.findSpaceIdsByOrganizationGroup(organizationId, groupId))
+                    .thenReturn(List.of(spaceId));
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(joinerId));
+
+            // Act
+            service.onOrganizationGroupMembersChanged(new OrganizationGroupMembersChangedEvent(organizationId,
+                    groupId, Set.of(joinerId), Set.of()));
+
+            // Assert
+            verifyNoInteractions(chatVoiceService, chatChannelRepository);
+            assertThat(publishedEvent().affectedUserIds()).containsExactly(joinerId);
+        }
+
+        @Test
+        @DisplayName("A user who left the group but still reads the space by name keeps it and nobody is told")
+        void memberLeftButStillReads_changesNothing() {
+            // Arrange
+            UUID namedId = UUID.randomUUID();
+            when(chatSpaceQueryService.findSpaceIdsByOrganizationGroup(organizationId, groupId))
+                    .thenReturn(List.of(spaceId));
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(namedId));
+
+            // Act
+            service.onOrganizationGroupMembersChanged(new OrganizationGroupMembersChangedEvent(organizationId,
+                    groupId, Set.of(), Set.of(namedId)));
+
+            // Assert
+            verifyNoInteractions(chatVoiceService, applicationEventPublisher);
         }
     }
 

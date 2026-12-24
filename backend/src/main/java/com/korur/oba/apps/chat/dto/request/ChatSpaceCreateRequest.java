@@ -16,7 +16,8 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.ChatConstant;
 
 /**
- * Request payload used to create a space. The creator is always named on it.
+ * Request payload used to create a space. The creator is always named on it;
+ * organization groups are optional.
  */
 @Schema(description = "Chat space create request")
 public record ChatSpaceCreateRequest(
@@ -32,6 +33,13 @@ public record ChatSpaceCreateRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "[\"3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f\"]")
         @NotNull(message = "Member IDs are required")
         @Size(max = ChatConstant.MAX_CHANNEL_MEMBERS_PER_REQUEST, message = "At most 200 members per request")
-        List<UUID> memberIds
+        List<UUID> memberIds,
+
+        @Schema(description = "Live organization groups of the organization whose members read the space; "
+                + "omit or leave empty for none; at most 50 per space",
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true,
+                example = "[\"5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b\"]")
+        @Size(max = ChatConstant.MAX_SPACE_ORGANIZATION_GROUPS_PER_REQUEST, message = "At most 200 groups per request")
+        List<UUID> groupIds
 ) {
 }

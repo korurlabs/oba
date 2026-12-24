@@ -273,7 +273,8 @@ public class ChatRealtimeListener {
      * concerns (for a deletion the readers it had) and the online owners and
      * admins, who see every space; nobody else learns of the space.
      *
-     * A removal, by name or of an organization group, can end a user's right
+     * A removal, by name, of an organization group or from an assigned
+     * group, can end a user's right
      * to read the space's channels while subscribed to their topics, so the
      * open subscriptions of the users who lost the space are checked again. A deleted space held no channel, so a deletion needs
      * no such check.
@@ -586,11 +587,13 @@ public class ChatRealtimeListener {
     /**
      * Checks again the open subscriptions of the users taken off a space's
      * list or who lost it with an organization group, so a user who no longer
-     * reads its channels stops receiving them.
+     * reads its channels stops receiving them. A change of a group's members
+     * names those who gained the space too; their check finds nothing to end.
      */
     private void revalidateRemovedSpaceMembers(ChatSpaceChangedEvent event) {
         boolean removal = event.type() == ChatSpaceChangedEvent.Type.MEMBERS_REMOVED
-                || event.type() == ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_REMOVED;
+                || event.type() == ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_REMOVED
+                || event.type() == ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_MEMBERS_CHANGED;
         if (!removal || event.affectedUserIds().isEmpty()) {
             return;
         }

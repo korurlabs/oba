@@ -9,6 +9,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -45,6 +46,7 @@ import com.korur.oba.shrine.access.entity.OrganizationGroup;
 import com.korur.oba.shrine.access.entity.OrganizationGroupMember;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.OrganizationGroupType;
+import com.korur.oba.shrine.access.event.OrganizationGroupMembersChangedEvent;
 import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.access.helper.AccessHelper;
 import com.korur.oba.shrine.access.mapper.OrganizationGroupMapper;
@@ -112,6 +114,9 @@ class OrganizationGroupServiceImplUnitTest {
 
     @Mock
     private AuditService auditService;
+
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
 
     @Mock
     private LoggingService loggingService;
@@ -299,7 +304,7 @@ class OrganizationGroupServiceImplUnitTest {
 
             assertEquals("APP_STA_001", exception.getErrorCode());
             verifyNoInteractions(organizationValidator);
-            verify(organizationGroupMemberRepository, never()).saveAll(any());
+            verify(organizationGroupMemberRepository, never()).saveAllAndFlush(any());
         }
 
         @Test
@@ -346,6 +351,26 @@ class OrganizationGroupServiceImplUnitTest {
             order.verify(appAccessRevocationService).publishLostAppAccess(organizationId, holders);
             verify(organizationGroupMemberRepository).deleteAll(List.of(row));
             verify(appGrantRepository).deleteAll(List.of(kazan, kaya));
+            // The members leave while the group is still live, so other apps still find what it reaches.
+            org.mockito.InOrder leaving = org.mockito.Mockito.inOrder(organizationGroupMemberRepository,
+                    applicationEventPublisher, organizationGroupRepository);
+            leaving.verify(organizationGroupMemberRepository).flush();
+            leaving.verify(applicationEventPublisher).publishEvent(new OrganizationGroupMembersChangedEvent(
+                    organizationId, groupId, Set.of(), Set.of(member.getId())));
+            leaving.verify(organizationGroupRepository).delete(group);
+        }
+
+        @Test
+        void groupWithoutMembers_publishesNoMemberChange() {
+            UUID organizationId = UUID.randomUUID();
+            UUID groupId = UUID.randomUUID();
+            OrganizationGroup group = customGroup(organization(organizationId), groupId);
+            when(organizationGroupQueryService.getGroupEntity(organizationId, groupId)).thenReturn(group);
+
+            organizationGroupServiceImpl.deleteGroup(actor(), organizationId, groupId);
+
+            verify(organizationGroupRepository).delete(group);
+            verifyNoInteractions(applicationEventPublisher);
         }
     }
 
@@ -366,14 +391,35 @@ class OrganizationGroupServiceImplUnitTest {
                     .thenReturn(OrganizationMember.builder().user(already).build());
             when(organizationGroupMemberRepository.existsByGroup_IdAndUser_Id(groupId, fresh.getId())).thenReturn(false);
             when(organizationGroupMemberRepository.existsByGroup_IdAndUser_Id(groupId, already.getId())).thenReturn(true);
+            when(accessHelper.userIdsOf(any())).thenReturn(Set.of(fresh.getId()));
 
             organizationGroupServiceImpl.addMembers(actor(), organizationId, groupId,
                     new OrganizationGroupMemberAddRequest(List.of(fresh.getId(), already.getId(), fresh.getId())));
 
             ArgumentCaptor<List<OrganizationGroupMember>> saved = ArgumentCaptor.forClass(List.class);
-            verify(organizationGroupMemberRepository).saveAll(saved.capture());
+            verify(organizationGroupMemberRepository).saveAllAndFlush(saved.capture());
             assertEquals(1, saved.getValue().size());
             assertSame(fresh, saved.getValue().get(0).getUser());
+            verify(applicationEventPublisher).publishEvent(new OrganizationGroupMembersChangedEvent(
+                    organizationId, groupId, Set.of(fresh.getId()), Set.of()));
+        }
+
+        @Test
+        void onlyExistingUsers_publishesNoMemberChange() {
+            UUID organizationId = UUID.randomUUID();
+            UUID groupId = UUID.randomUUID();
+            User already = userWithId();
+            when(organizationGroupQueryService.getGroupEntity(organizationId, groupId))
+                    .thenReturn(customGroup(organization(organizationId), groupId));
+            when(organizationValidator.ensureMemberExists(organizationId, already.getId()))
+                    .thenReturn(OrganizationMember.builder().user(already).build());
+            when(organizationGroupMemberRepository.existsByGroup_IdAndUser_Id(groupId, already.getId())).thenReturn(true);
+
+            organizationGroupServiceImpl.addMembers(actor(), organizationId, groupId,
+                    new OrganizationGroupMemberAddRequest(List.of(already.getId())));
+
+            verify(organizationGroupMemberRepository, never()).saveAllAndFlush(any());
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
@@ -389,7 +435,7 @@ class OrganizationGroupServiceImplUnitTest {
             assertThrows(NotFoundException.class, () -> organizationGroupServiceImpl.addMembers(actor(),
                     organizationId, groupId, new OrganizationGroupMemberAddRequest(List.of(stranger))));
 
-            verify(organizationGroupMemberRepository, never()).saveAll(any());
+            verify(organizationGroupMemberRepository, never()).saveAllAndFlush(any());
         }
 
         @Test
@@ -415,7 +461,7 @@ class OrganizationGroupServiceImplUnitTest {
                     exception.getErrorValues().get(AgentConstant.FIELD_ACTION));
             assertEquals(agent.getId().toString(), exception.getErrorValues().get(AgentConstant.FIELD_USER_ID));
             verify(organizationGroupMemberRepository, never()).existsByGroup_IdAndUser_Id(any(), any());
-            verify(organizationGroupMemberRepository, never()).saveAll(any());
+            verify(organizationGroupMemberRepository, never()).saveAllAndFlush(any());
             verifyNoInteractions(auditService);
         }
     }
@@ -465,6 +511,11 @@ class OrganizationGroupServiceImplUnitTest {
             order.verify(appAccessQueryService).findAppHolders(organizationId, List.of(App.KAYA), Set.of(userId));
             order.verify(organizationGroupMemberRepository).delete(row);
             order.verify(appAccessRevocationService).publishLostAppAccess(organizationId, holders);
+            org.mockito.InOrder leaving = org.mockito.Mockito.inOrder(organizationGroupMemberRepository,
+                    applicationEventPublisher);
+            leaving.verify(organizationGroupMemberRepository).flush();
+            leaving.verify(applicationEventPublisher).publishEvent(new OrganizationGroupMembersChangedEvent(
+                    organizationId, groupId, Set.of(), Set.of(userId)));
         }
     }
 
