@@ -23,6 +23,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceBaselineConstant;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
+import com.korur.oba.shrine.device.constant.DeviceUpdateDeclarationConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceBaselineDeliveryServiceLogConstant;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
@@ -32,6 +33,7 @@ import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.repository.DeviceBaselineRepository;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
+import com.korur.oba.shrine.device.repository.DeviceDeclarationRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
@@ -51,14 +53,16 @@ import com.korur.oba.shrine.device.service.DeviceUpdateDeclarationService;
  * only the update declaration, whose target is the latest release of its major version. The DeclarativeManagement
  * command carries no tokens: the Mac reads the current ones when it runs it, so a waiting command never points
  * at declarations that changed again. Each Mac is pushed once per change, however many commands it got.
- * A newly enrolled Mac and a Mac missing a profile get the stored versions, so they never run a version the
- * other Macs were not sent; the profiles are saved only when one was never stored, and always under the
- * baseline lock, taken before any device-row lock.
+ * A baseline change regenerates nothing while no Mac is ACTIVE, so a newly enrolled Mac without another
+ * ACTIVE Mac gets the profiles and update declarations regenerated from the effective baseline; with one, it
+ * gets the stored versions, so it never runs a version the other Macs were not sent. A Mac missing a profile
+ * gets the stored versions too. Profiles and declarations never stored are saved first. Every save runs under
+ * the baseline lock, taken before any device-row lock, and unchanged content keeps its version and token.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -72,6 +76,9 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
 
     // Reads the profile versions the Macs were given before the change.
     private final DeviceProfileRepository deviceProfileRepository;
+
+    // Tells whether the update declarations were ever stored for a newly enrolled Mac to synchronise.
+    private final DeviceDeclarationRepository deviceDeclarationRepository;
 
     // Cancels superseded baseline commands that are still waiting.
     private final DeviceCommandRepository deviceCommandRepository;
@@ -121,7 +128,8 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_STARTING,
                 "findChangedProfiles");
         List<DeviceProfile> changedProfiles = new ArrayList<>();
-        // No Mac would receive a regenerated profile, and signing one needs an Apple connection.
+        // No Mac would receive a regenerated profile now, and signing one needs an Apple connection; the next Mac
+        // to enroll gets the profiles regenerated.
         if (activeEnrollments.isEmpty()) {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                     DeviceBaselineDeliveryServiceLogConstant.NO_ACTIVE_ENROLLMENT);
@@ -153,7 +161,10 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
         return changedProfiles;
     }
 
-    /** Regenerates the declarations and tells whether one changed; without a managed Mac nothing is regenerated. */
+    /**
+     * Regenerates the declarations and tells whether one changed; without a managed Mac nothing is regenerated
+     * until the next Mac enrolls.
+     */
     private boolean isDeclarationChanged(UUID organizationId, List<DeviceEnrollment> activeEnrollments) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_STARTING,
                 "isDeclarationChanged");
@@ -259,12 +270,18 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
     public int deliverToNewMac(UUID organizationId, UUID deviceId, UUID enrollmentId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceBaselineDeliveryServiceLogConstant.NEW_MAC_DELIVERING, enrollmentId);
-        // The baseline profiles the other Macs have, in install order; saved only when one was never stored.
-        List<DeviceProfile> baselineProfiles = findBaselineProfiles(organizationId);
+        // A baseline change regenerates the stored payloads only while some Mac is ACTIVE, so they are current
+        // only when another Mac is.
+        boolean otherMacActive = deviceEnrollmentRepository.existsByOrganizationIdAndStatusAndDeviceIdNot(
+                organizationId, DeviceEnrollmentStatus.ACTIVE, deviceId);
+        // The baseline profiles in install order, regenerated unless another Mac kept the stored ones current.
+        List<DeviceProfile> baselineProfiles = findBaselineProfiles(organizationId, otherMacActive);
         // A new Mac has none of them yet; an install the enrollment already has open is not queued again.
         int queuedInstalls = queueMissingInstalls(organizationId, deviceId, enrollmentId, baselineProfiles,
                 List.of());
-        // One synchronisation gives the new Mac the baseline's declarations.
+        // The update declarations the synchronisation serves, stored unless another Mac kept them current.
+        saveUpdateDeclarationsWhenOutdated(organizationId, otherMacActive);
+        // One synchronisation gives the new Mac the stored update declarations.
         int queuedSyncs = queueDeclarationSync(organizationId, deviceId, enrollmentId);
         // One push wakes the Mac for all of its commands.
         deviceCommandService.requestPush(organizationId, enrollmentId);
@@ -281,8 +298,9 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceBaselineDeliveryServiceLogConstant.MISSING_PROFILES_DELIVERING, enrollmentId,
                 installedProfileIdentifiers.size());
-        // The baseline profiles the other Macs have, in install order; saved only when one was never stored.
-        List<DeviceProfile> baselineProfiles = findBaselineProfiles(organizationId);
+        // The Mac is ACTIVE, so every baseline change regenerated the stored profiles; saved only when one was
+        // never stored.
+        List<DeviceProfile> baselineProfiles = findBaselineProfiles(organizationId, true);
         // Each profile the Mac lacks is queued, unless an install of it is still open; the Mac is connected
         // now and fetches it in this session, so no push is needed.
         int queuedInstalls = queueMissingInstalls(organizationId, deviceId, enrollmentId, baselineProfiles,
@@ -341,10 +359,11 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
     }
 
     /**
-     * The stored baseline profiles in install order. An organization that never stored all of them, such as one
-     * that still follows the defaults, gets them saved from its effective baseline now.
+     * The stored baseline profiles in install order while they are current. Profiles that may be outdated, or an
+     * organization that never stored all of them, such as one that still follows the defaults, get them saved
+     * from its effective baseline now; unchanged content keeps its version and is not signed again.
      */
-    private List<DeviceProfile> findBaselineProfiles(UUID organizationId) {
+    private List<DeviceProfile> findBaselineProfiles(UUID organizationId, boolean storedProfilesCurrent) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_STARTING,
                 "findBaselineProfiles");
         List<DeviceProfile> storedProfiles = new ArrayList<>();
@@ -357,13 +376,13 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
                 storedProfiles.add(storedProfile.get());
             }
         }
-        // Every profile is stored, so the Macs get the versions they all share.
-        if (storedProfiles.size() == DeviceConstant.BASELINE_PROFILE_INSTALL_ORDER.size()) {
+        // Every profile is stored and current, so the Macs get the versions they all share.
+        if (storedProfilesCurrent && storedProfiles.size() == DeviceConstant.BASELINE_PROFILE_INSTALL_ORDER.size()) {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                     DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED, "findBaselineProfiles");
             return storedProfiles;
         }
-        // A profile was never stored: build and store all of them from the effective baseline, in install order.
+        // A profile was never stored or may be outdated: build and store all of them from the effective baseline.
         List<DeviceProfile> savedProfiles = deviceBaselineProfileService.saveBaselineProfiles(organizationId);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
                 "findBaselineProfiles");
@@ -402,6 +421,26 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
                 "queueMissingInstalls");
         return queuedInstalls;
+    }
+
+    /**
+     * Stores the update declarations from the effective baseline when no other Mac kept them current or they were
+     * never stored, such as for an organization that still follows the defaults; unchanged ones keep their token.
+     */
+    private void saveUpdateDeclarationsWhenOutdated(UUID organizationId, boolean otherMacActive) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_STARTING,
+                "saveUpdateDeclarationsWhenOutdated");
+        // The activation is stored with every save, so it tells whether the declarations were ever stored.
+        boolean declarationsStored = deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
+                DeviceUpdateDeclarationConstant.ACTIVATION_IDENTIFIER).isPresent();
+        // Another ACTIVE Mac had every baseline change stored for it, so a stored set is served as it is.
+        if (!otherMacActive || !declarationsStored) {
+            boolean declarationsChanged = deviceUpdateDeclarationService.saveUpdateDeclarations(organizationId);
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceBaselineDeliveryServiceLogConstant.NEW_MAC_DECLARATIONS_SAVED, declarationsChanged);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
+                "saveUpdateDeclarationsWhenOutdated");
     }
 
     /** Queues one DeclarativeManagement without its own push, unless one is still open; returns 1 when queued. */

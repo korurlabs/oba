@@ -12,7 +12,7 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  * @see com.korur.oba.shrine.device.service.impl.DeviceBaselineDeliveryServiceImpl
  */
 public interface DeviceBaselineDeliveryService {
@@ -29,13 +29,13 @@ public interface DeviceBaselineDeliveryService {
      * Queueing a command cancels the same enrollment's older command for the same profile, or its older
      * DeclarativeManagement, while it is still QUEUED or NOT_NOW, so repeated changes never build a backlog
      * ahead of a lock or an erase. The commands are queued without their own push; each Mac gets one push
-     * after its last command. An organization without an
-     * ACTIVE enrollment gets nothing regenerated: no Mac would receive it.
+     * after its last command. An organization without an ACTIVE enrollment gets nothing regenerated: no Mac
+     * would receive it, and {@link #deliverToNewMac(UUID, UUID, UUID)} regenerates both for the next Mac.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the organization whose baseline changed
      * @return the number of commands queued across all Macs
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException APL_NOT_001 when a profile
@@ -51,20 +51,24 @@ public interface DeviceBaselineDeliveryService {
      * Bigger picture:
      * Joins the caller's transaction, which took the baseline lock and then the device-row lock and made the
      * enrollment ACTIVE.
-     * The stored profiles are used, so the new Mac gets the versions the other Macs have; only when one was
-     * never stored are the profiles saved from the effective baseline. A profile or a DeclarativeManagement
-     * already open for the enrollment, such as one a renewed enrollment handed over, is not queued again.
+     * With another Mac ACTIVE, every baseline change was regenerated for it, so the stored profiles and update
+     * declarations are used and the new Mac gets the versions the other Macs have; only those never stored are
+     * saved from the effective baseline. Without one, a baseline change may have regenerated nothing, so both
+     * are saved from the effective baseline: unchanged content keeps its version and token and is not signed
+     * again, and no other Mac can be left on an older version. The saves run under the baseline lock and push
+     * no Mac. A profile or a DeclarativeManagement already open for the enrollment, such as one a renewed
+     * enrollment handed over, is not queued again.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the organization that manages the Mac
      * @param deviceId       the device ID
      * @param enrollmentId   the enrollment that just became ACTIVE
      * @return the number of commands queued
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException APL_NOT_001 when a profile
-     *         was never stored and the organization has no Apple connection to sign it with
+     *         is saved and the organization has no Apple connection to sign it with
      */
     int deliverToNewMac(UUID organizationId, UUID deviceId, UUID enrollmentId);
 
@@ -102,14 +106,15 @@ public interface DeviceBaselineDeliveryService {
      *
      * Bigger picture:
      * Called before the device-row lock by a TokenUpdate that may promote an enrollment, because the promotion
-     * queues the baseline profiles: a baseline change running meanwhile finishes first, so the Mac gets the new
-     * payloads, and two first stores of the profiles never collide. The lock comes before the device-row lock on
-     * every path, so no order can deadlock.
+     * queues the baseline profiles and may save them and the update declarations: a baseline change running
+     * meanwhile finishes first and two saves of one organization never collide. The Mac gets the new payloads
+     * because the promotion saves them when no other Mac is ACTIVE, and a baseline change regenerates them
+     * while one is. The lock comes before the device-row lock on every path, so no order can deadlock.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the organization whose baseline is locked
      */
     void lockBaseline(UUID organizationId);

@@ -161,6 +161,27 @@ public interface DeviceEnrollmentRepository
 
     /**
      * Purpose:
+     * Tells whether a Mac other than the given device has an enrollment of the organization in the status.
+     *
+     * Bigger picture:
+     * Called with ACTIVE when a Mac is promoted, under the baseline lock: a baseline change regenerates the
+     * stored payloads only while some Mac is ACTIVE, so without another one they may be outdated. The device
+     * is excluded rather than the enrollment, because a renewal's ended enrollment belongs to the same Mac.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization
+     * @param status         the status to find, ACTIVE
+     * @param deviceId       the device to leave out
+     * @return true when another Mac of the organization has an enrollment in the status
+     */
+    boolean existsByOrganizationIdAndStatusAndDeviceIdNot(UUID organizationId, DeviceEnrollmentStatus status,
+            UUID deviceId);
+
+    /**
+     * Purpose:
      * Clears the push token of an enrollment of the organization, but only while it still holds the token
      * Apple refused.
      *

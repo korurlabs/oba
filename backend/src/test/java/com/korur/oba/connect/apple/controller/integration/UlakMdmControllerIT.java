@@ -58,6 +58,7 @@ import com.korur.oba.dojo.security.constant.SecurityConstant;
 import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.device.constant.DeviceCheckInConstant;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
+import com.korur.oba.shrine.device.constant.DeviceUpdateDeclarationConstant;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
@@ -97,6 +98,16 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
     private static final String OLDER_PUSH_TOKEN = "0a0b0c0d";
     private static final Instant FAR_FUTURE = Instant.parse("2036-12-20T00:00:00Z");
     private static final AppleCredentialTestData.Credential DEVICE_CA = UlakMdmSignatureTestData.deviceCa();
+    // A real profile signer and escrow certificate, so a promotion can regenerate and sign the baseline profiles.
+    private static final AppleCredentialTestData.Credential PROFILE_SIGNER =
+            AppleCredentialTestData.rsa("Ulak Profile Signing", FAR_FUTURE);
+    private static final AppleCredentialTestData.Credential ESCROW =
+            AppleCredentialTestData.rsa("Ulak FileVault Escrow", FAR_FUTURE);
+    private static final String BASELINE_PROFILES = "SELECT version || ':' || signed_profile_base64 "
+            + "FROM shrine.device_profiles WHERE organization_id = ? AND identifier LIKE 'com.korur.ulak.baseline.%' "
+            + "ORDER BY identifier";
+    private static final String UPDATE_DECLARATIONS = "SELECT identifier || ':' || server_token "
+            + "FROM shrine.device_declarations WHERE organization_id = ? AND identifier IN (?, ?) ORDER BY identifier";
 
     @Autowired
     private AppleConnectionRepository appleConnectionRepository;
@@ -139,11 +150,11 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
                 .deviceCaCertificate(DEVICE_CA.certificatePem())
                 .deviceCaKeyEncrypted("device-ca-key")
                 .deviceCaNotAfter(FAR_FUTURE)
-                .profileSigningCertificate("profile-signing-certificate")
-                .profileSigningKeyEncrypted("profile-signing-key")
+                .profileSigningCertificate(PROFILE_SIGNER.certificatePem())
+                .profileSigningKeyEncrypted(aesEncryptionService.encrypt(PROFILE_SIGNER.pkcs8KeyPem()))
                 .profileSigningNotAfter(FAR_FUTURE)
-                .filevaultEscrowCertificate("filevault-escrow-certificate")
-                .filevaultEscrowKeyEncrypted("filevault-escrow-key")
+                .filevaultEscrowCertificate(ESCROW.certificatePem())
+                .filevaultEscrowKeyEncrypted(aesEncryptionService.encrypt(ESCROW.pkcs8KeyPem()))
                 .filevaultEscrowNotAfter(FAR_FUTURE)
                 .abmCertificate("abm-certificate")
                 .abmKeyEncrypted("abm-key")
@@ -156,7 +167,9 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
                 .build());
         identity = UlakMdmSignatureTestData.identity(DEVICE_CA);
         enrollment = saveEnrollment(identity, DeviceEnrollmentStatus.PENDING, null);
-        // The organization's baseline profiles are stored already, so delivering them signs nothing.
+        // The organization's baseline profiles were stored for an earlier Mac, with content from before a baseline
+        // change; a ProfileList answer of an ACTIVE Mac uses them as they are, a promotion without another ACTIVE
+        // Mac regenerates them.
         for (String identifier : DeviceConstant.BASELINE_PROFILE_INSTALL_ORDER) {
             deviceProfileRepository.saveAndFlush(DeviceProfile.builder()
                     .organizationId(organization.getId())
@@ -376,6 +389,44 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
                     "SELECT COUNT(*) FROM dojo.audit_logs WHERE entity_id = ? AND user_id IS NULL", Integer.class,
                     enrollment.getId());
             assertEquals(3, auditRows);
+        }
+
+        @Test
+        @DisplayName("A Mac enrolling with no other Mac ACTIVE gets regenerated profiles and the update declarations; "
+                + "enrolling again with unchanged content keeps every version and token")
+        void promotionWithoutAnotherActiveMac_regeneratesOnceThenKeepsVersions() throws Exception {
+            // Arrange: the stored profiles predate a baseline change made while no Mac was ACTIVE.
+            UUID organizationId = device.getOrganizationId();
+
+            // Act: the Mac enrolls.
+            sendSigned(identity, authenticateBody(device.getSerialNumber())).andExpect(status().isOk());
+            sendSigned(identity, tokenUpdateBody()).andExpect(status().isOk());
+
+            // Assert: every profile got a new version, and the declarations its synchronisation serves are stored.
+            List<String> regenerated = jdbcTemplate.queryForList(BASELINE_PROFILES, String.class, organizationId);
+            assertEquals(4, regenerated.size());
+            for (String profile : regenerated) {
+                assertTrue(profile.startsWith("2:"), profile);
+            }
+            List<String> declarations = jdbcTemplate.queryForList(UPDATE_DECLARATIONS, String.class, organizationId,
+                    DeviceUpdateDeclarationConstant.ACTIVATION_IDENTIFIER,
+                    DeviceUpdateDeclarationConstant.STATUS_SUBSCRIPTIONS_IDENTIFIER);
+            assertEquals(2, declarations.size());
+
+            // Act: the Mac leaves and enrolls again with a new identity, while the baseline stays the same.
+            sendSigned(identity, checkOutBody()).andExpect(status().isOk());
+            AppleCredentialTestData.Credential nextIdentity = UlakMdmSignatureTestData.identity(DEVICE_CA);
+            DeviceEnrollment next = saveEnrollment(nextIdentity, DeviceEnrollmentStatus.PENDING, null);
+            sendSigned(nextIdentity, authenticateBody(device.getSerialNumber())).andExpect(status().isOk());
+            sendSigned(nextIdentity, tokenUpdateBody()).andExpect(status().isOk());
+
+            // Assert: nothing was signed or tokenised again, and the new enrollment still gets every profile.
+            assertEquals(regenerated, jdbcTemplate.queryForList(BASELINE_PROFILES, String.class, organizationId));
+            assertEquals(declarations, jdbcTemplate.queryForList(UPDATE_DECLARATIONS, String.class, organizationId,
+                    DeviceUpdateDeclarationConstant.ACTIVATION_IDENTIFIER,
+                    DeviceUpdateDeclarationConstant.STATUS_SUBSCRIPTIONS_IDENTIFIER));
+            assertEquals(4, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM shrine.device_commands "
+                    + "WHERE enrollment_id = ? AND request_type = 'INSTALL_PROFILE'", Integer.class, next.getId()));
         }
 
         @Test
