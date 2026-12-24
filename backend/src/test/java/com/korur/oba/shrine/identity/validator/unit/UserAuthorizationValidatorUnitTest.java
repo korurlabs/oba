@@ -372,14 +372,14 @@ class UserAuthorizationValidatorUnitTest {
 
         @ParameterizedTest
         @ValueSource(strings = {
-                "com.korur.oba.apps.aru.document.controller",
-                "com.korur.oba.apps.aru.folder.controller",
-                "com.korur.oba.apps.aru.template.controller"})
-        void aruPackageWithoutAru_throwsAppAccessDeniedNamingAru(String handlerPackage) {
+                "com.korur.oba.apps.drive.document.controller",
+                "com.korur.oba.apps.drive.folder.controller",
+                "com.korur.oba.apps.drive.template.controller"})
+        void drivePackageWithoutDrive_throwsAppAccessDeniedNamingDrive(String handlerPackage) {
             // Arrange
             UUID organizationId = UUID.randomUUID();
             OrganizationMember member = member(organizationId, OrganizationMemberStatus.ACTIVE, OrganizationStatus.ACTIVE);
-            when(appAccessQueryService.hasAppAccess(member, App.ARU)).thenReturn(false);
+            when(appAccessQueryService.hasAppAccess(member, App.DRIVE)).thenReturn(false);
 
             // Act
             ForbiddenException exception = assertThrows(ForbiddenException.class,
@@ -387,19 +387,19 @@ class UserAuthorizationValidatorUnitTest {
 
             // Assert
             assertEquals("APP_SEC_001", exception.getErrorCode());
-            assertEquals("ARU", exception.getErrorValues().get(AccessConstant.FIELD_APP));
+            assertEquals("DRIVE", exception.getErrorValues().get(AccessConstant.FIELD_APP));
             assertEquals(organizationId, exception.getErrorValues().get(OrganizationConstant.FIELD_ORGANIZATION_ID));
         }
 
         @Test
-        void aruPackageWithAru_passes() {
+        void drivePackageWithDrive_passes() {
             // Arrange
             OrganizationMember member = member(UUID.randomUUID(), OrganizationMemberStatus.ACTIVE, OrganizationStatus.ACTIVE);
-            when(appAccessQueryService.hasAppAccess(member, App.ARU)).thenReturn(true);
+            when(appAccessQueryService.hasAppAccess(member, App.DRIVE)).thenReturn(true);
 
             // Act and Assert
-            assertDoesNotThrow(() -> validator.ensureAppAccess(member, "com.korur.oba.apps.aru.folder.controller", PATH));
-            verify(appAccessQueryService).hasAppAccess(member, App.ARU);
+            assertDoesNotThrow(() -> validator.ensureAppAccess(member, "com.korur.oba.apps.drive.folder.controller", PATH));
+            verify(appAccessQueryService).hasAppAccess(member, App.DRIVE);
         }
     }
 

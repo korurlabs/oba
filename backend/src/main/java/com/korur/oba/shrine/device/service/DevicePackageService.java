@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.device.service;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
@@ -24,7 +25,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public interface DevicePackageService {
 
@@ -76,7 +77,33 @@ public interface DevicePackageService {
 
     /**
      * Purpose:
+     * Queues InstallEnterpriseApplication of a required app on a device of the organization unless the Mac
+     * no longer misses it.
+     *
+     * Bigger picture:
+     * Runs in its own transaction for the rollout, which lists the Macs before it queues them. It takes the
+     * device-row lock before it checks the Mac again, so two runs that listed the same Mac, such as on two
+     * API pods, queue one file once: the second one waits for the lock and then skips.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param organizationId the organization that manages the Mac
+     * @param deviceId       the device ID
+     * @param packageId      the device package ID
+     * @param retryBefore    the cutoff of the run that listed the Mac, so this check agrees with the list
+     * @return true when the install was queued, false when the Mac needs nothing
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
+     *         organization has no such device
+     */
+    boolean installMissingRequiredApp(UUID organizationId, UUID deviceId, UUID packageId, Instant retryBefore);
+
+    /**
+     * Purpose:
      * Registers an app every Mac of the organization must have: stores its package and audits the change.
+     * The rollout then sends the file to each enrolled Mac whose app list does not already show the app landed,
+     * in the registered version or a newer numeric one.
      *
      * Bigger picture:
      * The bundle identifier names the app, so a second registration replaces the file, and one after the app
@@ -86,7 +113,7 @@ public interface DevicePackageService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param actor          the OWNER who registers the app
      * @param organizationId the organization whose Macs install it
      * @param request        the app and the HTTPS address, SHA-256 and size of its package
