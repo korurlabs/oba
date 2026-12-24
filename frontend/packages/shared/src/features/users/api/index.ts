@@ -45,10 +45,15 @@ export const usersApi = {
       },
     });
   },
-  updateMe: async (token?: string, data?: UserUpdate): Promise<UserMeResponse> => {
+  updateMe: async (
+    token?: string,
+    data?: UserUpdate,
+    headers?: Readonly<Record<string, string>>,
+  ): Promise<UserMeResponse> => {
     return edgeFetch("/users/me", {
       method: "PUT",
       headers: {
+        ...headers,
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify(data),
