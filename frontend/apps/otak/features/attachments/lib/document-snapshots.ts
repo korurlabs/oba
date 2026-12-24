@@ -27,11 +27,11 @@ const SNAPSHOT_ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
 
 /**
  * The text of an APP_SEC_001 for the app the server names in
- * `errorValues.App`: a snapshot reads the document, which needs Aru, and the
+ * `errorValues.App`: a snapshot reads the document, which needs Drive, and the
  * mail's relation, which needs Otak.
  */
 const SNAPSHOT_APP_ACCESS_TEXT_KEYS: Partial<Record<string, string>> = {
-  ARU: "errors.noAruAccess",
+  DRIVE: "errors.noDriveAccess",
   OTAK: "errors.noOtakAccess",
 };
 
@@ -49,8 +49,8 @@ export function documentSnapshotErrorText(
   if (isApiError(error, "APP_SEC_001")) {
     const app = error.errorValues.App;
     const textKey = typeof app === "string" ? SNAPSHOT_APP_ACCESS_TEXT_KEYS[app] : undefined;
-    // A refusal that names no app keeps the Aru text, as the document is read first.
-    return t(textKey ?? "errors.noAruAccess");
+    // A refusal that names no app keeps the Drive text, as the document is read first.
+    return t(textKey ?? "errors.noDriveAccess");
   }
   return apiErrorText(error, t, fallbackKey, SNAPSHOT_ERROR_TEXT_KEYS);
 }

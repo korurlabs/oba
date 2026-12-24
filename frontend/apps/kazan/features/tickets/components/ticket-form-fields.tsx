@@ -57,6 +57,7 @@ import { isAgent } from "@/lib/agent-member";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { SubTicketList } from "./sub-ticket-list";
 import { TicketComments } from "./ticket-comments";
+import { TICKET_COMMENTS_SECTION_ID } from "./ticket-comments-jump";
 import { TicketFormSkeleton } from "./ticket-form-skeleton";
 import { MarkdownEditor } from "@oba/shared/components/markdown-editor-lazy";
 import type { MarkdownEditorComponents } from "@oba/shared/components/markdown-editor-components";
@@ -71,7 +72,7 @@ import { useOptionalBoardRoleContext } from "@/features/boards/providers/board-r
 import { useBoardRole } from "@/features/boards/hooks/use-board-role";
 import { useMemo, useCallback, type ReactNode } from "react";
 import { PANEL_CONTROL_CLASS, PanelSection } from "./ticket-panel-section";
-import { TicketDrillSection } from "./ticket-drill-section";
+import { TicketDrillBrief, TicketDrillSection } from "./ticket-drill-section";
 import { TicketExpirationSection } from "./ticket-expiration-section";
 import { TicketExpirationReminders } from "./ticket-expiration-reminders";
 import { TicketVulnerabilityField } from "./ticket-vulnerability-field";
@@ -1142,6 +1143,11 @@ export function TicketFormFields({
     />
   );
 
+  /** What a drill rehearses and when it passes, for a DRILL ticket only. */
+  const drillBrief = watchedType === TicketType.DRILL && shows("drill") && (
+    <TicketDrillBrief control={control} disabled={isReadOnly} />
+  );
+
   /* Attachments.
      Create mode: no ticket id exists yet, so the picker only stages files
      (deferred mode) and the form hook uploads them once the ticket is
@@ -1331,6 +1337,7 @@ export function TicketFormFields({
                 >
                   {titleField}
                   {descriptionField}
+                  {drillBrief}
                   {subTicketsSection}
                   {dangerZone}
                 </TabsContent>
@@ -1371,9 +1378,14 @@ export function TicketFormFields({
   // second row is `1fr` on purpose: a spanning item's extra height is
   // distributed to flexible tracks only, so a panel taller than the Title
   // grows the content row instead of pushing a gap in under the Title.
+  //
+  // `relative` keeps absolutely positioned content (screen-reader text, the
+  // native selects Radix hides) inside this scroll box. Without it they
+  // overflow the dialog itself, and the header's jump to the comments then
+  // scrolls the header out of view.
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
         <div className={cn(PANES_CLASS, "lg:grid-rows-[auto_1fr]")}>
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">{titleField}</div>
 
@@ -1381,8 +1393,24 @@ export function TicketFormFields({
 
           <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-2">
             {descriptionField}
+            {drillBrief}
             {attachmentsSection}
             {subTicketsSection}
+            {commentsSection && (
+              <section
+                id={TICKET_COMMENTS_SECTION_ID}
+                aria-labelledby={`${TICKET_COMMENTS_SECTION_ID}-title`}
+                className="border-border scroll-mt-4 border-t pt-3"
+              >
+                <h3
+                  id={`${TICKET_COMMENTS_SECTION_ID}-title`}
+                  className="text-foreground mb-2 text-xs font-semibold"
+                >
+                  {t("ticket.tabs.comments")}
+                </h3>
+                {commentsSection}
+              </section>
+            )}
             {mentionedInSection}
             {dangerZone}
           </div>

@@ -84,7 +84,9 @@ describe("page form validation", () => {
 
   test("refuses a title over the server limit", () => {
     const form = values();
-    form.translations.EN.title = "x".repeat(201);
+    form.translations.EN.title = "x".repeat(50);
+    expect(createPageFormSchema(t).safeParse(form).success).toBe(true);
+    form.translations.EN.title = "x".repeat(51);
     expect(messagesOf(createPageFormSchema(t).safeParse(form))).toEqual(["errors.titleMax"]);
   });
 });
@@ -261,14 +263,14 @@ describe("uniqueChildSlug", () => {
 });
 
 describe("createChildPageNameSchema", () => {
-  test("accepts a name up to 200 characters and trims it", () => {
-    expect(createChildPageNameSchema(t).safeParse("a".repeat(200)).success).toBe(true);
+  test("accepts a name up to 50 characters and trims it", () => {
+    expect(createChildPageNameSchema(t).safeParse("a".repeat(50)).success).toBe(true);
     const parsed = createChildPageNameSchema(t).safeParse("  Network  ");
     expect(parsed.success && parsed.data).toBe("Network");
   });
 
-  test("refuses a name over 200 characters with the message", () => {
-    const result = createChildPageNameSchema(t).safeParse("a".repeat(201));
+  test("refuses a name over 50 characters with the message", () => {
+    const result = createChildPageNameSchema(t).safeParse("a".repeat(51));
     expect(result.success ? [] : result.error.issues.map((issue) => issue.message)).toEqual([
       "newChildNameMax",
     ]);

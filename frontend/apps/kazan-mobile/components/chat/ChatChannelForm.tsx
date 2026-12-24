@@ -9,6 +9,7 @@ import {
   chatChannelMakesPublic,
   chatChannelMembersOverLimit,
   chatChannelPrivateWithPurpose,
+  chatChannelPurposeChoices,
   type ChatChannelDraft,
 } from "@/components/chat/chatChannelMenuModel";
 import { chatMemberPickBlocked, chatMemberPickSubtitle } from "@/components/chat/chatMembersModel";
@@ -44,12 +45,6 @@ const VISIBILITIES: readonly ChatChannelVisibility[] = [
   ChatChannelVisibility.PRIVATE,
 ];
 
-const PURPOSES: readonly ChatChannelPurpose[] = [
-  ChatChannelPurpose.GENERAL,
-  ChatChannelPurpose.DAILY_UPDATES,
-  ChatChannelPurpose.PULL_REQUESTS,
-];
-
 const PURPOSE_LABELS: Record<ChatChannelPurpose, TranslationKey> = {
   GENERAL: "chatNewChannelPurposeGeneral",
   DAILY_UPDATES: "chatNewChannelPurposeDailyUpdates",
@@ -79,8 +74,9 @@ export interface ChatChannelFormProps {
  * The fields of a channel (owners and admins): a name, public or private,
  * the members of a channel that becomes private, and its purpose. Daily
  * updates and pull requests each go to one public channel, so a purpose
- * another channel holds is offered disabled, and a private channel offers
- * only General.
+ * another channel holds is offered disabled, and on a private channel only
+ * General stays open. A change offers only the purposes the server accepts
+ * for the channel.
  */
 export function ChatChannelForm({
   draft,
@@ -97,9 +93,10 @@ export function ChatChannelForm({
   const meId: string | undefined = useChatMeId();
   const channels: ChatChannelResponse[] | undefined = useChatChannels().data;
   const spaces: ChatSpace[] = useChatSpaces().data ?? [];
-  // A null space is the organization's first, where the server puts the channel.
+  // A null space is the organization's first, where the server puts the channel. A space that was
+  // deleted meanwhile matches none, so the form shows no choice until the user picks another.
   const space: ChatSpace | undefined =
-    spaces.find((candidate) => candidate.id === draft.spaceId) ?? spaces[0];
+    draft.spaceId === null ? spaces[0] : spaces.find((candidate) => candidate.id === draft.spaceId);
   const isPrivate: boolean = draft.visibility === ChatChannelVisibility.PRIVATE;
   // Members are picked only for a channel that becomes private; any other change keeps its list.
   const picksMembers: boolean = channel ? chatChannelMakesPrivate(channel, draft) : isPrivate;
@@ -115,7 +112,7 @@ export function ChatChannelForm({
     picksMembers && chatChannelMembersOverLimit(draft.memberIds)
       ? t("chatChannelMembersTooMany", { max: CHAT_CHANNEL_MAX_MEMBER_IDS })
       : fieldErrors.memberIds;
-  // Only a change keeps a purpose on a private channel; Save waits until it is General.
+  // Only a change keeps a purpose on a private channel, and a change cannot make it General; Save waits until the channel is public again.
   const purposeWarning: boolean = !!channel && chatChannelPrivateWithPurpose(draft);
 
   React.useEffect(() => {
@@ -264,7 +261,7 @@ export function ChatChannelForm({
       </View>
       {picksMembers ? membersBody : null}
       <ListSection header={t("chatNewChannelPurpose")} footer={t("chatNewChannelPurposeInfo")}>
-        {PURPOSES.map((purpose) => {
+        {chatChannelPurposeChoices(channel).map((purpose) => {
           const holder: ChatChannelResponse | undefined = holderOf(purpose);
           const disabled: boolean =
             purpose !== ChatChannelPurpose.GENERAL && (isPrivate || !!holder);
@@ -292,7 +289,7 @@ export function ChatChannelForm({
           <FormWarning message={t("chatChannelPurposePrivateWarning")} />
         </View>
       ) : null}
-      {draft.purpose === ChatChannelPurpose.GENERAL && space ? (
+      {draft.purpose === ChatChannelPurpose.GENERAL && spaces.length > 0 ? (
         <>
           <ListSection header={t("chatChannelSpace")}>
             {spaces.map((candidate) => (
@@ -300,23 +297,25 @@ export function ChatChannelForm({
                 key={candidate.id}
                 title={candidate.name}
                 accessory="radio"
-                checked={candidate.id === space.id}
+                checked={candidate.id === space?.id}
                 // Groups belong to one space, so another space starts above its groups.
                 onPress={() => onChange({ ...draft, spaceId: candidate.id, spaceGroupId: null })}
               />
             ))}
           </ListSection>
-          <ListSection header={t("chatChannelGroup")} error={fieldErrors.spaceGroupId}>
-            {[null, ...space.groups].map((group) => (
-              <ListRow
-                key={group?.id ?? "none"}
-                title={group?.name ?? t("chatChannelNoGroup")}
-                accessory="radio"
-                checked={(group?.id ?? null) === draft.spaceGroupId}
-                onPress={() => onChange({ ...draft, spaceGroupId: group?.id ?? null })}
-              />
-            ))}
-          </ListSection>
+          {space ? (
+            <ListSection header={t("chatChannelGroup")} error={fieldErrors.spaceGroupId}>
+              {[null, ...space.groups].map((group) => (
+                <ListRow
+                  key={group?.id ?? "none"}
+                  title={group?.name ?? t("chatChannelNoGroup")}
+                  accessory="radio"
+                  checked={(group?.id ?? null) === draft.spaceGroupId}
+                  onPress={() => onChange({ ...draft, spaceGroupId: group?.id ?? null })}
+                />
+              ))}
+            </ListSection>
+          ) : null}
         </>
       ) : null}
     </View>
