@@ -26,7 +26,6 @@ import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.chat.mapper.ChatMessageMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatMemberQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
@@ -40,7 +39,6 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSummaryProjection;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
@@ -81,9 +79,6 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatMemberQueryServiceImpl.class);
-    // The roles that read every space of the organization.
-    private static final Set<OrganizationMemberRole> SPACE_WIDE_ROLES = Set.of(OrganizationMemberRole.OWNER,
-            OrganizationMemberRole.ADMIN);
 
     /**
      * Online members first, then by name, then by email; the user ID settles
@@ -98,7 +93,6 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
 
     private final ChatChannelMemberRepository chatChannelMemberRepository;
     private final ChatMessageRepository chatMessageRepository;
-    private final ChatSpaceRepository chatSpaceRepository;
     private final ChatChannelQueryService chatChannelQueryService;
     private final ChatSpaceQueryService chatSpaceQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
@@ -277,8 +271,8 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
      * Returns the readers of a space, by name and through organization
      * groups, when the reader may see them: the space is a live space of the
      * organization and the reader reads it or is an active owner or admin.
-     * Anyone else gets an empty list, exactly as for a space that does not
-     * exist, so neither the space nor its readers are revealed.
+     * Anyone else gets the same 404 as for a space that does not exist, so
+     * neither the space nor its readers are revealed.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -288,13 +282,8 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
     private Set<UUID> resolveSpaceReaderIds(User user, UUID organizationId, UUID spaceId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBERS_SPACE_READERS_FINDING,
                 spaceId, user.getId());
-        Set<UUID> readers = Set.of();
-        boolean liveSpace = chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId);
-        // A live space of the organization is shown to its readers and to every owner and admin.
-        if (liveSpace && (organizationMemberQueryService.findActiveUserIdsByRoles(organizationId, SPACE_WIDE_ROLES)
-                .contains(user.getId()) || chatSpaceQueryService.isMember(spaceId, user.getId()))) {
-            readers = new HashSet<>(chatSpaceQueryService.findMemberIds(spaceId));
-        }
+        chatSpaceQueryService.verifySpaceAccess(organizationId, user.getId(), spaceId);
+        Set<UUID> readers = new HashSet<>(chatSpaceQueryService.findMemberIds(spaceId));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBERS_SPACE_READERS_FOUND,
                 spaceId, user.getId(), readers.size());
         return readers;

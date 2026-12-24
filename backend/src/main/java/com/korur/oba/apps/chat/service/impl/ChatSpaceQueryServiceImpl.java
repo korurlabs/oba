@@ -10,17 +10,27 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
+import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
+import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
+import com.korur.oba.apps.chat.validator.ChatValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -44,8 +54,11 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatSpaceQueryServiceImpl.class);
 
+    private final ChatSpaceRepository chatSpaceRepository;
     private final ChatSpaceMemberRepository chatSpaceMemberRepository;
     private final ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
+    private final ChatValidator chatValidator;
+    private final OrganizationMemberQueryService organizationMemberQueryService;
     private final LoggingService loggingService;
 
     @Override
@@ -101,5 +114,52 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_OF_GROUP_LISTED,
                 organizationId, groupId, spacesOfTheGroup.size());
         return spacesOfTheGroup;
+    }
+
+    @Override
+    public ChatSpace getEntityById(UUID organizationId, UUID spaceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_FINDING,
+                organizationId, spaceId);
+
+        // A deleted or unknown space, or one of another organization, is reported as missing.
+        ChatSpace space = chatSpaceRepository.findByIdAndOrganizationId(spaceId, organizationId).orElseThrow(() -> {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatExceptionLogConstant.CHAT_SPACE_NOT_FOUND,
+                    spaceId, organizationId);
+            return new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND);
+        });
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_FOUND,
+                organizationId, spaceId);
+        return space;
+    }
+
+    @Override
+    public ChatSpace verifySpaceAccess(UUID organizationId, UUID userId, UUID spaceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ACCESS_VERIFYING,
+                organizationId, userId, spaceId);
+
+        // The space must be a live space of the organization.
+        ChatSpace space = getEntityById(organizationId, spaceId);
+        // Owners and admins see every space; anyone else must read it.
+        boolean sees = readsEverySpace(organizationId, userId) || isMember(spaceId, userId);
+        chatValidator.ensureSpaceSeen(spaceId, userId, sees);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ACCESS_VERIFIED,
+                organizationId, userId, spaceId);
+        return space;
+    }
+
+    @Override
+    public boolean readsEverySpace(UUID organizationId, UUID userId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_WIDE_READER_CHECKING,
+                organizationId, userId);
+
+        // Only an OWNER or ADMIN of the organization sees every space.
+        Optional<OrganizationMember> member = organizationMemberQueryService.findMember(organizationId, userId);
+        boolean ownerOrAdmin = member.isPresent() && member.get().getRole().isAtLeast(OrganizationMemberRole.ADMIN);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_WIDE_READER_CHECKED,
+                organizationId, userId, ownerOrAdmin);
+        return ownerOrAdmin;
     }
 }
