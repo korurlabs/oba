@@ -10,17 +10,21 @@ export const CHAT_NO_SPACE_GROUP = "none";
 
 /**
  * The organization groups a space save assigns and unassigns: the server
- * adds assigned groups through one call and removes them one by one.
+ * adds assigned groups through one call and removes them one by one. Only
+ * the admin's own changes since the dialog opened (`openedIds`) count, so a
+ * group that someone else assigned or unassigned meanwhile stays as it is.
  */
 export function chatSpaceGroupChanges(
   assignedIds: readonly string[],
   wantedIds: readonly string[],
+  openedIds: readonly string[] = assignedIds,
 ): { add: string[]; remove: string[] } {
   const assigned = new Set(assignedIds);
   const wanted = new Set(wantedIds);
+  const opened = new Set(openedIds);
   return {
-    add: [...wanted].filter((id) => !assigned.has(id)),
-    remove: [...assigned].filter((id) => !wanted.has(id)),
+    add: [...wanted].filter((id) => !assigned.has(id) && !opened.has(id)),
+    remove: [...assigned].filter((id) => opened.has(id) && !wanted.has(id)),
   };
 }
 
