@@ -133,6 +133,19 @@ class MailboxControllerContractTest {
         }
 
         @Test
+        @DisplayName("The user's time zone is an IANA name, and anything else is a bad request")
+        void timeZone_isChecked() throws Exception {
+            // Arrange: a mail.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-inbox\":true}}]}");
+
+            // Act and Assert: a zone, and no zone.
+            mockMvc.perform(read("/mail/messages/own.m1").param("timeZone", "Europe/Istanbul"))
+                    .andExpect(status().isOk());
+            mockMvc.perform(read("/mail/messages/own.m1").param("timeZone", "Istanbul"))
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
         @DisplayName("A mail the user does not have answers 404")
         void unknownMail_answers404() throws Exception {
             // Arrange: the server knows no such mail.
