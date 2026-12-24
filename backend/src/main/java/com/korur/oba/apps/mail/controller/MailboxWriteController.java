@@ -28,8 +28,8 @@ import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
-import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.service.MailboxWriteService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -103,11 +103,11 @@ public class MailboxWriteController {
                     + "(STW_UPS_001), or it is unclear whether it was (MAIL_UPS_002)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
-    public ResponseEntity<CustomResponse<MailboxChangeResponse>> sendMail(
+    public ResponseEntity<CustomResponse<MailboxSentResponse>> sendMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @RequestBody MailboxWriteRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "send");
-        MailboxChangeResponse response = mailboxWriteService.sendMail(request);
+        MailboxSentResponse response = mailboxWriteService.sendMail(request);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "send");
         return ResponseUtil.ok(MailboxControllerConstant.MAIL_SENT, response);
     }
@@ -131,12 +131,12 @@ public class MailboxWriteController {
                     + "(STW_UPS_001), or it is unclear whether it was (MAIL_UPS_002)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
-    public ResponseEntity<CustomResponse<MailboxChangeResponse>> replyToMail(
+    public ResponseEntity<CustomResponse<MailboxSentResponse>> replyToMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable String mailId,
             @Valid @RequestBody MailboxReplyRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "reply");
-        MailboxChangeResponse response = mailboxWriteService.replyToMail(mailId, request);
+        MailboxSentResponse response = mailboxWriteService.replyToMail(mailId, request);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "reply");
         return ResponseUtil.ok(MailboxControllerConstant.MAIL_SENT, response);
     }

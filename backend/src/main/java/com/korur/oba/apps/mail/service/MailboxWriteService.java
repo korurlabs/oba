@@ -7,8 +7,8 @@ import org.springframework.web.multipart.MultipartFile;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
-import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 
 /**
  * Writes and sends mail as the signed-in user. Everything is kept in the user's own mailbox, also when it is sent
@@ -35,7 +35,7 @@ public interface MailboxWriteService {
      * @param request what the user wrote
      * @return the token that undoes it
      */
-    MailboxChangeResponse sendMail(MailboxWriteRequest request);
+    MailboxSentResponse sendMail(MailboxWriteRequest request);
 
     /**
      * Replies to a mail from the mailbox it arrived in.
@@ -44,7 +44,7 @@ public interface MailboxWriteService {
      * @param request what the user wrote
      * @return the token that undoes it
      */
-    MailboxChangeResponse replyToMail(String mailId, MailboxReplyRequest request);
+    MailboxSentResponse replyToMail(String mailId, MailboxReplyRequest request);
 
     /**
      * Uploads a file, to attach it to a mail.

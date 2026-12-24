@@ -22,8 +22,8 @@ import com.korur.oba.apps.mail.dto.request.MailboxFileRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
-import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -212,7 +212,7 @@ class MailboxWriteServiceImplUnitTest {
                     "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"pending\"}]}");
 
             // Act: the user tries again.
-            MailboxChangeResponse again = service.sendMail(request);
+            MailboxSentResponse again = service.sendMail(request);
 
             // Assert: one mail, with the id the client made, and the undo still works.
             assertThat(again.undoToken()).isNotEmpty();
