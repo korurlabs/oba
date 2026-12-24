@@ -1,33 +1,31 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { NextIntlClientProvider } from "next-intl";
-import { renderToStaticMarkup } from "react-dom/server";
 import type { SkyLinkProps } from "@oba/ui/sky/app-shell";
 import { SidebarProvider } from "@oba/ui/sky/sidebar";
+import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 import { MailMenu } from "./mail-menu";
 
+afterEach(cleanup);
+
 const PlainLink = ({ href, ...props }: SkyLinkProps) => <a href={href} {...props} />;
 
-function links(pathname: string): { href: string; current: boolean; text: string }[] {
-  const markup = renderToStaticMarkup(
+async function links(pathname: string) {
+  const screen = await renderLive(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
       <SidebarProvider>
         <MailMenu pathname={pathname} link={PlainLink} />
       </SidebarProvider>
     </NextIntlClientProvider>
   );
-  return [...markup.matchAll(/<a ([^>]*)>(.*?)<\/a>/g)].map(
-    ([, attributes = "", content = ""]) => ({
-      href: attributes.match(/href="([^"]*)"/)?.[1] ?? "",
-      current: attributes.includes('aria-current="page"'),
-      text: content.replace(/<[^>]*>/g, ""),
-    })
-  );
+  await screen.settle();
+  return screen.byTag("a");
 }
 
 describe("MailMenu", () => {
-  test("links a new mail, every folder, the shared mailboxes and the calendar", () => {
-    expect(links("/inbox").map(({ text, href }) => `${text} ${href}`)).toEqual([
+  test("links a new mail, every folder, the shared mailboxes and the calendar", async () => {
+    const all = await links("/inbox");
+    expect(all.map((link) => `${link.text} ${link.attribute("href")}`)).toEqual([
       "New mail /inbox?compose=new",
       "Inbox /inbox",
       "Later /later",
@@ -41,8 +39,10 @@ describe("MailMenu", () => {
     ]);
   });
 
-  test("marks only the page in view", () => {
-    const current = links("/calendar").filter((link) => link.current);
+  test("marks only the page in view", async () => {
+    const current = (await links("/calendar")).filter(
+      (link) => link.attribute("aria-current") === "page"
+    );
     expect(current.map((link) => link.text)).toEqual(["Calendar"]);
   });
 });
