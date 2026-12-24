@@ -282,7 +282,7 @@ class DeviceWarpProfileServiceImplUnitTest {
                     List.of(WARP_IDENTIFIER));
 
             // Assert: a waiting install is cancelled first, so it cannot bring the profile back, then one removal
-            // without its own push; nothing is built, installed or closed.
+            // without its own push; nothing is built or installed, and the record is not stored.
             assertThat(queuedCommands).isEqualTo(1);
             InOrder inOrder = inOrder(deviceCommandRepository, deviceProfileService);
             inOrder.verify(deviceCommandRepository).cancelWaitingProfileCommands(eq(enrollmentId),
@@ -292,7 +292,8 @@ class DeviceWarpProfileServiceImplUnitTest {
             inOrder.verify(deviceProfileService).removeProfile(organizationId, deviceId, warpProfile.getId(), false);
             verify(deviceProfileRepository, never()).lockProfile(any());
             verify(deviceProfileService, never()).installProfile(any(), any(), any(), anyBoolean());
-            verifyNoInteractions(deviceBaselineProfileHelper, deviceProfileInstallRepository);
+            verifyNoInteractions(deviceBaselineProfileHelper);
+            verify(deviceProfileInstallRepository, never()).save(any());
         }
 
         @Test
@@ -335,11 +336,13 @@ class DeviceWarpProfileServiceImplUnitTest {
             int queuedCommands = service.deliverWarpProfile(organizationId, deviceId, enrollmentId,
                     List.of(WARP_IDENTIFIER));
 
-            // Assert: the record is INSTALLED again with version 2 and stored, and the Mac on the current version
-            // gets no extra install.
+            // Assert: the record is read once, INSTALLED again with version 2 and stored, and the Mac on the
+            // current version gets no extra install.
             assertThat(queuedCommands).isZero();
             assertThat(install.getStatus()).isEqualTo(DeviceProfileInstallStatus.INSTALLED);
             assertThat(install.getInstalledVersion()).isEqualTo(2);
+            verify(deviceProfileInstallRepository).findByDeviceIdAndProfileIdAndOrganizationId(deviceId,
+                    warpProfile.getId(), organizationId);
             verify(deviceProfileInstallRepository).save(install);
             verify(deviceProfileService, never()).installProfile(any(), any(), any(), anyBoolean());
             verify(deviceProfileService, never()).removeProfile(any(), any(), any(), anyBoolean());
@@ -534,9 +537,10 @@ class DeviceWarpProfileServiceImplUnitTest {
             // Act: the Mac answers its profile list.
             int queuedCommands = service.deliverWarpProfile(organizationId, deviceId, enrollmentId, List.of());
 
-            // Assert: the record is neither read nor stored, and nothing is queued.
+            // Assert: the record is not stored, and nothing is queued.
             assertThat(queuedCommands).isZero();
-            verifyNoInteractions(deviceProfileInstallRepository, deviceProfileService);
+            verify(deviceProfileInstallRepository, never()).save(any());
+            verifyNoInteractions(deviceProfileService);
         }
     }
 }
