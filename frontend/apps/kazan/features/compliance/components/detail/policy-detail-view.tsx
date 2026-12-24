@@ -128,7 +128,7 @@ export function PolicyDetailView({ policyKey }: { policyKey: string }) {
         <LinkedItemsSkeleton />
       ) : (
         <>
-          <DetailMarkdown title={t("detail.text")} markdown={detail.body} />
+          <DetailMarkdown title={t("detail.text")} markdown={detail.body} mentions />
           <DetailSection
             title={t("detail.controls")}
             empty={t("detail.noControls")}

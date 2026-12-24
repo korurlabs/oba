@@ -2,7 +2,7 @@ package com.korur.oba.apps.kaya.agentwork.enums;
 
 /**
  * What became of GitHub's auto-merge after the reviewer agent's review was posted. The review itself is posted in
- * every case; this only says whether GitHub will merge the pull request without a person.
+ * every case. No value says whether the pull request is in the merge queue.
  */
 public enum AgentReviewAutoMerge {
 
@@ -13,9 +13,12 @@ public enum AgentReviewAutoMerge {
     // not cleared the pull request (Kaya cannot find the run that opened it, the reviewer agent's own run opened it,
     // its head is not the approved one, a guard flagged it, it does not merge into the default branch, the
     // repository's size check has not passed on the approved head, or, without that check, it changes more lines
-    // than an agent's pull request may merge without a person).
+    // than an agent's pull request may merge without a person). On an agent's pull request that is not cleared, GitHub
+    // also showed the auto-merge setting as off, or accepted turning it off. A pull request already in the merge
+    // queue stays there.
     NOT_REQUESTED,
 
-    // GitHub did not turn on auto-merge; the review stays posted and a person merges the pull request.
+    // GitHub did not turn on auto-merge, Kaya could not judge the head, or an older auto-merge was not confirmed off
+    // before the approval. The pull request may still merge or already be queued, so a person checks it.
     FAILED
 }

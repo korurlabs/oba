@@ -55,7 +55,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * organization, which only an administrator of that organization sets, and on GitHub's author association.
  *
  * Every refusal here answers a request the agent may not make, an expected 4xx and no server fault, so it is
- * logged at warn. An auto-merge withheld after a posted approval is no refusal and is logged at info. A webhook
+ * logged at warn. An auto-merge withheld from an approval is no refusal and is logged at info. A webhook
  * delivery or a sweep that asks for no review has nobody to answer, so it is refused nothing, and only a missing
  * reviewer agent is logged, at debug. A blank token of the reviewer account is a server fault and is logged at error, the same way
  * the pull request approvals log a missing key of their GitHub App.
@@ -411,11 +411,11 @@ public class AgentReviewValidator {
      *
      * Only a run of GitHub Actions comes from the repository's own workflow; any other app with checks access could
      * post a run of the same name. A failed read cannot show that the check passed, so it counts as not passed: an
-     * outage never lets a larger pull request merge without a person. The failed read is logged at error.
+     * outage never clears a larger pull request to merge without a person. The failed read is logged at error.
      *
      * @param repository      the repository as the review list spells it
      * @param number          the pull request number
-     * @param approvedHeadSha the head commit the approval was given on
+     * @param approvedHeadSha the head commit the approval is for
      * @return {@link AgentPullRequestSizeCheckState#PASSED}, {@link AgentPullRequestSizeCheckState#NOT_PASSED} or
      *         {@link AgentPullRequestSizeCheckState#ABSENT}, see {@link #selectSizeCheckState}
      */
@@ -426,9 +426,8 @@ public class AgentReviewValidator {
             sizeCheckRuns = githubReviewerClient.listCheckRuns(repository, number, approvedHeadSha,
                     AgentReviewConstant.AUTO_MERGE_SIZE_CHECK_NAME, GithubConstant.GITHUB_ACTIONS_APP_ID);
         } catch (RuntimeException failure) {
-            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the review is already
-            // posted, and a size check that could not be read counts as not passed, so a person merges the pull
-            // request instead of the merge queue.
+            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a size check that
+            // could not be read counts as not passed, so the head is not cleared to merge without a person.
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.SIZE_CHECK_READ_FAILED,
                     failure, repository, number, approvedHeadSha, AgentReviewConstant.AUTO_MERGE_SIZE_CHECK_NAME);
             return AgentPullRequestSizeCheckState.NOT_PASSED;
@@ -462,13 +461,13 @@ public class AgentReviewValidator {
      * {@link com.korur.oba.apps.kaya.plan.validator.PlanValidator#ensureNotOwnAgentDecision}. A pull request whose
      * run Kaya cannot find names no agent, so it is not cleared either.
      *
-     * The review is already posted when this is asked, so a withheld auto-merge is no refusal and is logged at info
-     * with its reason.
+     * This is asked before the approval is posted and never stops it, so a withheld auto-merge is no refusal and is
+     * logged at info with its reason.
      *
      * @param agentPullRequest      the row Kaya keeps for the pull request, with the head it last read and its guard
      *                              findings
      * @param pullRequest           the pull request as read from GitHub before the review was posted
-     * @param approvedHeadSha       the head commit the approval was given on
+     * @param approvedHeadSha       the head commit the approval is for
      * @param repository            the repository as the review list spells it
      * @param openingRunAgentUserId the agent whose run opened the pull request, null when that run is not found
      * @param sizeCheck             what the repository's own size check says about the approved head, as read from

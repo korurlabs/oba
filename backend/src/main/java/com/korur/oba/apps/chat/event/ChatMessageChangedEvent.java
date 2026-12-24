@@ -16,7 +16,7 @@ import java.util.UUID;
  *
  * Consumers act after the transaction commits, so a write that rolls back
  * signals nothing. The event holds IDs only. For a created or edited message,
- * {@link com.korur.oba.apps.kazan.chat.listener.ChatRealtimeListener} reads
+ * {@link com.korur.oba.apps.chat.listener.ChatRealtimeListener} reads
  * the message again and sends its reader-neutral copy on the channel topic,
  * which only the channel's readers may subscribe to; when that copy would
  * differ per reader, each client reads the message for itself. For an edited

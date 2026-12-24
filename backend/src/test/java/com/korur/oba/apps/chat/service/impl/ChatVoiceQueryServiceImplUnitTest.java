@@ -24,8 +24,8 @@ import com.korur.oba.apps.chat.dto.response.ChatVoiceChannelStateResponse;
 import com.korur.oba.apps.chat.entity.ChatVoiceParticipant;
 import com.korur.oba.apps.chat.mapper.ChatVoiceParticipantMapper;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
-import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatVoiceParticipantRepository;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -33,7 +33,7 @@ import com.korur.oba.shrine.identity.entity.User;
 class ChatVoiceQueryServiceImplUnitTest {
 
     @Mock
-    private ChatChannelRepository chatChannelRepository;
+    private ChatChannelQueryService chatChannelQueryService;
     @Mock
     private ChatVoiceParticipantRepository chatVoiceParticipantRepository;
     @Mock
@@ -45,7 +45,7 @@ class ChatVoiceQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new ChatVoiceQueryServiceImpl(chatChannelRepository, chatVoiceParticipantRepository,
+        service = new ChatVoiceQueryServiceImpl(chatChannelQueryService, chatVoiceParticipantRepository,
                 chatVoiceParticipantMapper, new LoggingService());
     }
 
@@ -69,7 +69,7 @@ class ChatVoiceQueryServiceImplUnitTest {
                     .channelId(channelId)
                     .participants(List.of())
                     .build());
-            when(chatChannelRepository.findReadableChannelIds(organizationId, user.getId()))
+            when(chatChannelQueryService.findReadableChannelIds(organizationId, user.getId()))
                     .thenReturn(List.of(channelId));
             when(chatVoiceParticipantRepository.findByChannelIdInOrderByJoinedAtAscUserIdAsc(List.of(channelId)))
                     .thenReturn(List.of(participant));
@@ -86,7 +86,7 @@ class ChatVoiceQueryServiceImplUnitTest {
         @DisplayName("A caller who reads no channel gets an empty list without reading participants")
         void noReadableChannel_isEmpty() {
             // Arrange
-            when(chatChannelRepository.findReadableChannelIds(organizationId, user.getId())).thenReturn(List.of());
+            when(chatChannelQueryService.findReadableChannelIds(organizationId, user.getId())).thenReturn(List.of());
             when(chatVoiceParticipantMapper.toChannelStateResponses(List.of())).thenReturn(List.of());
 
             // Act

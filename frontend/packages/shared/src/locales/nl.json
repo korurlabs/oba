@@ -159,6 +159,9 @@
     "empty": "Geen vermeldingen om te tonen.",
     "loadError": "De vermeldingen konden niet worden geladen. Probeer het opnieuw.",
     "retry": "Opnieuw proberen",
+    "restricted": "Afgeschermd item",
+    "loading": "Laden…",
+    "notLoaded": "Niet geladen",
     "types": {
       "USER": "Lid",
       "TICKET": "Ticket",
@@ -167,6 +170,12 @@
       "DOCUMENT": "Document",
       "KALKAN_PAGE": "Pagina",
       "OTHER": "Item"
+    },
+    "suggestions": {
+      "users": "Leden",
+      "items": "Items",
+      "hint": "Typ 2 tot 100 tekens om te zoeken.",
+      "error": "De resultaten konden niet worden geladen."
     }
   },
   "markdownEditor": {
