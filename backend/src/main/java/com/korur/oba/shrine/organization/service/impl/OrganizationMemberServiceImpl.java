@@ -48,6 +48,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.event.AccessGrantedEvent;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
+import com.korur.oba.shrine.organization.event.MemberRoleChangedEvent;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.mapper.OrganizationMemberMapper;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
@@ -288,6 +289,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         member = organizationMemberRepository.save(member);
 
         appAccessRevocationService.publishLostAppAccess(organizationId, holdersBefore);
+        applicationEventPublisher.publishEvent(new MemberRoleChangedEvent(userId, organizationId));
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 OrganizationMemberServiceLogConstant.ORG_MEMBER_ROLE_CHANGED,

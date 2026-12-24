@@ -37,6 +37,7 @@ import com.korur.oba.shrine.identity.dto.response.UserDetailResponse;
 import com.korur.oba.shrine.identity.dto.response.UserSyncResult;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserStatus;
+import com.korur.oba.shrine.identity.event.UserEmailChangedEvent;
 import com.korur.oba.shrine.identity.exception.ExceptionDomainIdentityError;
 import com.korur.oba.shrine.identity.mapper.UserMapper;
 import com.korur.oba.shrine.identity.repository.UserRepository;
@@ -191,6 +192,7 @@ public class UserProfileServiceImpl implements UserProfileService {
         if (Objects.nonNull(request.email())) {
             userValidator.ensureNoOtherUserHasEmail(request.email(), userId);
         }
+        String oldEmail = user.getEmail();
 
         userMapper.updateEntity(user, request);
 
@@ -202,6 +204,9 @@ public class UserProfileServiceImpl implements UserProfileService {
         }
 
         user = userRepository.save(user);
+        if (!Objects.equals(oldEmail, user.getEmail())) {
+            applicationEventPublisher.publishEvent(new UserEmailChangedEvent(userId));
+        }
 
         loggingService.info(
                 LOG_PREFIX,
@@ -280,6 +285,7 @@ public class UserProfileServiceImpl implements UserProfileService {
 
         user.setEmail(email);
         userRepository.save(user);
+        applicationEventPublisher.publishEvent(new UserEmailChangedEvent(user.getId()));
 
         loggingService.info(
                 LOG_PREFIX,
