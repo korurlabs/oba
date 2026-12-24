@@ -180,7 +180,11 @@
       "private": "Private"
     },
     "accept": "Accept",
-    "decline": "Decline"
+    "decline": "Decline",
+    "allDay": "All day",
+    "noTitle": "No title",
+    "timeOverDays": "{startDay}, {start} to {endDay}, {end}",
+    "answerInMail": "Answer this invitation in the mail that brought it."
   },
   "problems": {
     "retry": "Try again",

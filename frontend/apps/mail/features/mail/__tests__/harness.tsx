@@ -9,7 +9,9 @@ import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { cleanup, renderLive, type Handle, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 import type { MailView as View } from "../schemas";
+import { extraEvents } from "@/features/calendar/__tests__/sample-events";
 import { resetMails } from "../sample/mail-store";
+import { connectFakeApi, resetFakeApi } from "./fake-api";
 
 const actualOrganization = {
   ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")),
@@ -19,6 +21,13 @@ mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () =
   ...actualOrganization,
   useOrganizationId: () => useContext(OrganizationContext),
 }));
+
+const actualSession = { ...(await import("@oba/shared/libs/auth/client-session")) };
+mock.module("@oba/shared/libs/auth/client-session", () => ({
+  ...actualSession,
+  getClientSession: async () => ({ user: { defaultOrganizationId: "org-1" } }),
+}));
+connectFakeApi();
 
 const APPS = ["kazan", "kaya", "kalkan", "otak", "aru", "mail", "ulak", "account"] as const;
 const origin = (app: string) => `https://${app}.example.test`;
@@ -95,6 +104,8 @@ export async function restore(): Promise<void> {
   await cleanup();
   toasts.length = 0;
   resetMails();
+  extraEvents.length = 0;
+  resetFakeApi();
 }
 
 /**

@@ -1,12 +1,21 @@
-import { EventPlace, type CalendarEvent } from "../schemas";
+import { addDaysToDateOnly } from "@oba/shared/lib/date-only";
+import { findMail } from "@/features/mail/sample/mail-store";
+import { EventPlace } from "../schemas";
 
-type SampleEvent = Omit<CalendarEvent, "invitation"> & {
+type SampleEvent = {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  place: string;
+  people: string[];
+  notes: string;
   /** The sample mail that invited the user. */
   invitationMailId?: string;
 };
 
-/** The events the calendar shows until it is connected to a server; the people are invented. */
-export const SAMPLE_EVENTS: readonly SampleEvent[] = [
+/** The people are invented. */
+const SAMPLE_EVENTS: readonly SampleEvent[] = [
   {
     id: "week-planning",
     title: "Week planning",
@@ -72,3 +81,39 @@ export const SAMPLE_EVENTS: readonly SampleEvent[] = [
     notes: "With the whole team.",
   },
 ];
+
+const WHOLE_DAYS = { isAllDay: true, startsAt: null, endsAt: null };
+
+/** Events a test adds to the sample, in the shape the API sends. */
+export const extraEvents: Record<string, unknown>[] = [];
+
+/** An event on whole days, as the API sends it. */
+export function wholeDayEvent(id: string, title: string, startDate: string, endDate: string) {
+  const rest = { place: "office", people: [], notes: "", invitation: null };
+  return { id, title, ...WHOLE_DAYS, startDate, endDate, ...rest };
+}
+
+/** An event between two moments, as the API sends it. */
+export function timedEvent(id: string, title: string, startsAt: string, endsAt: string) {
+  const time = { isAllDay: false, startsAt, endsAt, startDate: null, endDate: null };
+  return { id, title, ...time, place: "office", people: [], notes: "", invitation: null };
+}
+
+/** What the API answers for a week: a day to spare on both sides, and no declined event. */
+export function answerEvents(week: string) {
+  const from = Date.parse(addDaysToDateOnly(week, -1));
+  const to = Date.parse(addDaysToDateOnly(week, 8));
+  const events = SAMPLE_EVENTS.filter(
+    ({ startsAt, endsAt }) => Date.parse(endsAt) > from && Date.parse(startsAt) < to
+  ).map(({ invitationMailId, ...event }) => ({
+    ...event,
+    ...{ isAllDay: false, startDate: null, endDate: null },
+    invitation: invitationMailId
+      ? { mailId: invitationMailId, answer: findMail(invitationMailId)?.answer ?? null }
+      : null,
+  }));
+  return [...events, ...extraEvents].filter((event) => {
+    const invitation = event.invitation as { answer: string | null } | null;
+    return invitation?.answer !== "declined";
+  });
+}
