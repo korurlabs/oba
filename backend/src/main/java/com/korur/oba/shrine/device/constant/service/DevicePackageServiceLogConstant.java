@@ -26,8 +26,12 @@ public final class DevicePackageServiceLogConstant {
     public static final String MANIFEST_UNREADABLE = "Reading the stored manifest of device package {} failed";
     public static final String MANIFEST_NOT_DICTIONARY =
             "The stored manifest of device package {} is not a property list dictionary";
-    public static final String COMPANY_PORTAL_SAVING = "Registering Company Portal: bundleVersion={}";
-    public static final String COMPANY_PORTAL_SAVED = "Registered Company Portal: packageId={}, bundleVersion={}";
+    public static final String APP_REGISTERING = "Registering a required app: identifier={}, bundleVersion={}";
+    public static final String APP_REGISTERED = "Registered a required app: packageId={}, bundleVersion={}";
+    public static final String APP_NOT_REQUIRING = "Stopping to require an app: packageId={}";
+    public static final String APP_NOT_REQUIRED = "Stopped requiring an app: packageId={}, identifier={}";
+    public static final String REQUIRED_LISTING = "Listing the required apps";
+    public static final String REQUIRED_LISTED = "Listed the required apps: count={}";
     public static final String STEP_STARTING = "Starting a device package step: step={}";
     public static final String STEP_FINISHED = "Finished a device package step: step={}";
 }
