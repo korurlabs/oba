@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Map;
 
 /**
@@ -84,5 +85,31 @@ public record StalwartCalendarEvent(
             return firstDay;
         }
         return lastDay;
+    }
+
+    /**
+     * Tells when the event starts for somebody. A whole day starts at their own midnight.
+     *
+     * @param zone their time zone
+     * @return the instant
+     */
+    public Instant startsAt(ZoneId zone) {
+        if (isAllDay()) {
+            return start.toLocalDate().atStartOfDay(zone).toInstant();
+        }
+        return utcStart;
+    }
+
+    /**
+     * Tells when the event ends for somebody.
+     *
+     * @param zone their time zone
+     * @return the first instant after the event
+     */
+    public Instant endsAt(ZoneId zone) {
+        if (isAllDay()) {
+            return lastDay().plusDays(1).atStartOfDay(zone).toInstant();
+        }
+        return utcEnd;
     }
 }

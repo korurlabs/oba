@@ -21,6 +21,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.entity.MailAccount;
 import com.korur.oba.apps.mail.helper.MailAccountQueueHelper;
+import com.korur.oba.apps.mail.helper.MailAccountRecorder;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.repository.MailAccountRepository;
 import com.korur.oba.connect.stalwart.client.StalwartManagementClient;
@@ -82,8 +83,9 @@ class MailAccountServiceImplUnitTest {
     void setUp() {
         properties.setDomains(List.of(organizationId + ":example.test:try.example.test",
                 sisterId + ":example.test:try.example.test"));
-        service = new MailAccountServiceImpl(properties, repository, userQueryService, organizationMemberQueryService,
-                managementClient, queueHelper, new LoggingService());
+        service = new MailAccountServiceImpl(properties, repository,
+                new MailAccountRecorder(repository), userQueryService, organizationMemberQueryService, managementClient,
+                queueHelper, new LoggingService());
         haveUser("Ayla@example.test", UserKind.HUMAN, UserStatus.ACTIVE);
         when(managementClient.findDomainId("try.example.test")).thenReturn("d1");
     }

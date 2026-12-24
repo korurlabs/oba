@@ -21,6 +21,7 @@ import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
 import com.korur.oba.apps.mail.entity.MailAccount;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.helper.MailAccountQueueHelper;
+import com.korur.oba.apps.mail.helper.MailAccountRecorder;
 import com.korur.oba.apps.mail.helper.MailAddressHelper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.repository.MailAccountRepository;
@@ -50,6 +51,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * A new address gets an account of its own: a user can change their address in Oba themselves, so mail never moves
  * along.
  *
+ * Comparing one does not join the caller's transaction: that is the outbox's own, in which it must still be able to count a
+ * failed attempt.
+ *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
@@ -63,6 +67,7 @@ public class MailAccountServiceImpl implements MailAccountService {
 
     private final MailAccountProperties mailAccountProperties;
     private final MailAccountRepository mailAccountRepository;
+    private final MailAccountRecorder mailAccountRecorder;
     private final UserQueryService userQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final StalwartManagementClient stalwartManagementClient;
@@ -84,7 +89,6 @@ public class MailAccountServiceImpl implements MailAccountService {
     }
 
     @Override
-    @Transactional
     public void syncAccount(UUID organizationId, UUID userId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.SYNCING, userId, organizationId);
         // Only a person has an account, and only in an organization with a mail domain
@@ -163,8 +167,7 @@ public class MailAccountServiceImpl implements MailAccountService {
     private void claimAccount(UUID userId, MailAccountDomain domain, String accountId) {
         Optional<MailAccount> stored = mailAccountRepository.findByAccountId(accountId);
         if (stored.isEmpty()) {
-            mailAccountRepository.save(MailAccount.builder().userId(userId).mailDomain(domain.mailDomain())
-                    .accountId(accountId).build());
+            mailAccountRecorder.record(userId, domain.mailDomain(), accountId);
             return;
         }
         if (!userId.equals(stored.get().getUserId())) {
