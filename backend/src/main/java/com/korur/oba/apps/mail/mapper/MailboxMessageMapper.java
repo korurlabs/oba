@@ -24,8 +24,10 @@ import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.helper.MailFileListHelper;
 import com.korur.oba.apps.mail.helper.MailFileNameHelper;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
+import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
@@ -70,9 +72,9 @@ public class MailboxMessageMapper {
     /**
      * Maps a mail with what is inside it.
      *
-     * @param mail      the mail and where it is
-     * @param mailboxes the mailboxes the user's sign-in opened
-     * @param content   its text and HTML, already safe to show
+     * @param mail       the mail and where it is
+     * @param mailboxes  the mailboxes the user's sign-in opened
+     * @param content    its text and HTML, already safe to show
      * @param invitation the invitation in it, or null
      * @return the whole mail
      */
@@ -90,6 +92,23 @@ public class MailboxMessageMapper {
                 .attachments(toAttachmentResponses(mail.email()))
                 .invitation(invitation)
                 .build();
+    }
+
+    /**
+     * Maps the event of an invitation. One of whole days has dates, which are the same in every time zone.
+     *
+     * @param event  the event
+     * @param isFree whether the user has nothing else then
+     * @return the invitation
+     */
+    public MailboxInvitationResponse toInvitationResponse(StalwartCalendarEvent event, boolean isFree) {
+        MailboxInvitationResponse.MailboxInvitationResponseBuilder invitation = MailboxInvitationResponse.builder()
+                .isAllDay(event.isAllDay())
+                .isFree(isFree);
+        if (event.isAllDay()) {
+            return invitation.startDate(event.start().toLocalDate()).endDate(event.lastDay()).build();
+        }
+        return invitation.startsAt(event.utcStart()).endsAt(event.utcEnd()).build();
     }
 
     private boolean isAutomatic(StalwartEmail email) {
@@ -110,7 +129,7 @@ public class MailboxMessageMapper {
 
     private List<MailboxAttachmentResponse> toAttachmentResponses(StalwartEmail email) {
         List<MailboxAttachmentResponse> attachments = new ArrayList<>();
-        for (StalwartEmailPart file : email.attachments()) {
+        for (StalwartEmailPart file : MailFileListHelper.list(email)) {
             attachments.add(new MailboxAttachmentResponse(file.blobId(),
                     MailFileNameHelper.clean(file.name()), selectContentType(file), file.size()));
         }

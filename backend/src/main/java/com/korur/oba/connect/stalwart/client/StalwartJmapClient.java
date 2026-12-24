@@ -11,6 +11,8 @@ import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
+import java.net.ConnectException;
+import java.net.http.HttpConnectTimeoutException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -23,7 +25,9 @@ import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.dto.StalwartSession;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
+import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -94,8 +98,11 @@ public class StalwartJmapClient {
      * @param capabilities the capabilities the methods belong to
      * @param calls        the methods
      * @return the answer to each call
-     * @throws NotFoundException   when a call names a mailbox the user may not open
-     * @throws BadGatewayException when the server refuses a method or leaves one unanswered
+     * @throws NotFoundException   when a call names a mailbox the user may not open, or a list is to go on after
+     *                             something it no longer has
+     * @throws StalwartOutcomeUnknownException when the server may have done some of it, but its answer is missing,
+     *                                         unreadable or a failure
+     * @throws BadGatewayException when the server was not reached or refused the request
      */
     public StalwartMethodAnswers call(String accessToken, List<String> capabilities, List<StalwartMethodCall> calls) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, METHODS_CALLING, calls.size());
@@ -135,23 +142,31 @@ public class StalwartJmapClient {
                 return answer;
             }
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, UNREACHABLE, path, "no JSON object");
-            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+            throw new StalwartOutcomeUnknownException();
         } catch (RestClientResponseException exception) {
             int status = exception.getStatusCode().value();
             if (status == HttpStatus.UNAUTHORIZED.value()) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TOKEN_REFUSED, path);
-                throw new UnauthorizedException(ExceptionDomainStalwartError.AUT_TOKEN_REFUSED);
+                throw new UnauthorizedException(ExceptionSecurityError.UNAUTHORIZED);
             }
             if (status == HttpStatus.FORBIDDEN.value()) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, ACCESS_REFUSED, path);
                 throw new ForbiddenException(ExceptionDomainStalwartError.SEC_ACCESS_REFUSED);
             }
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, STATUS_REFUSED, path, status);
+            if (exception.getStatusCode().is5xxServerError()) {
+                throw new StalwartOutcomeUnknownException();
+            }
             throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         } catch (RestClientException exception) {
             // The class only: the message of a parse failure quotes the answer, which may be mail
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, UNREACHABLE, path, exception.getClass().getSimpleName());
-            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+            if (exception.getCause() instanceof ConnectException
+                    || exception.getCause() instanceof HttpConnectTimeoutException) {
+                // Nothing left Oba, so nothing can have happened there
+                throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+            }
+            throw new StalwartOutcomeUnknownException();
         }
     }
 
@@ -193,8 +208,12 @@ public class StalwartJmapClient {
                     loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, METHOD_OUT_OF_REACH, callId, error);
                     throw new NotFoundException(ExceptionDomainStalwartError.NOT_MAILBOX_FOUND);
                 }
+                if (StalwartConstant.PAGE_START_MISSING_ERROR.equals(error)) {
+                    loggingService.info(LOG_PREFIX, LogLayer.CLIENT, METHOD_OUT_OF_REACH, callId, error);
+                    throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
+                }
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, METHOD_FAILED, callId, error);
-                throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+                throw new StalwartOutcomeUnknownException();
             }
             // A method can add answers of its own under the same id; the first one is the method's
             if (!answers.containsKey(callId)) {
@@ -208,7 +227,7 @@ public class StalwartJmapClient {
         for (StalwartMethodCall call : calls) {
             if (!answers.containsKey(call.callId())) {
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, ANSWER_MISSING, call.callId());
-                throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+                throw new StalwartOutcomeUnknownException();
             }
         }
     }

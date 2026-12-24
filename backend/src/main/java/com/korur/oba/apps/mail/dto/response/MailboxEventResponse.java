@@ -6,6 +6,7 @@ import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 // 4. Internal
@@ -29,11 +30,20 @@ public record MailboxEventResponse(
         @Schema(description = "The title", requiredMode = Schema.RequiredMode.REQUIRED)
         String title,
 
-        @Schema(description = "When it starts", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Whether the event takes whole days", requiredMode = Schema.RequiredMode.REQUIRED)
+        boolean isAllDay,
+
+        @Schema(description = "When it starts; null for whole days", nullable = true)
         Instant startsAt,
 
-        @Schema(description = "When it ends", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "When it ends; null for whole days", nullable = true)
         Instant endsAt,
+
+        @Schema(description = "The first of its whole days; null for an event with a time", nullable = true)
+        LocalDate startDate,
+
+        @Schema(description = "The last of them, which can be the first one", nullable = true)
+        LocalDate endDate,
 
         @Schema(description = "Where it takes place", example = "chat", requiredMode = Schema.RequiredMode.REQUIRED)
         MailboxEventPlace place,

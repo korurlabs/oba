@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.enums.MailboxKey;
@@ -25,6 +26,10 @@ import com.korur.oba.apps.mail.enums.MailboxKey;
  */
 @Schema(description = "Written mail request")
 public record MailboxWriteRequest(
+
+        @Schema(description = "Made by the client once per mail to send. A mail with the same id is sent only once, "
+                + "however often the request arrives. Null for a draft", nullable = true)
+        UUID sendId,
 
         @Schema(description = "The mailbox whose address it is from", example = "own",
                 requiredMode = Schema.RequiredMode.REQUIRED)

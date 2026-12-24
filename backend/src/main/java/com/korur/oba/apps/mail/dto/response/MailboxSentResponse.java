@@ -1,0 +1,28 @@
+package com.korur.oba.apps.mail.dto.response;
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.media.Schema;
+
+// 3. Java SDK
+import java.util.List;
+
+/**
+ * A mail that was sent.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+@Schema(description = "Mail sent response")
+public record MailboxSentResponse(
+
+        @Schema(description = "The token that calls the mail back; null when an earlier request sent it too long ago",
+                nullable = true)
+        String undoToken,
+
+        @Schema(description = "The addresses that did not get the mail although the others did, almost always empty",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        List<String> refusedRecipients
+) {
+}

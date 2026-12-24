@@ -7,9 +7,8 @@ package com.korur.oba.apps.mail.dto.internal;
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-24
- * @param eventId       the event
- * @param participantId the event's own id of the user
- * @param status        accepted, declined, tentative, or needs-action for none
+ * @param uid    the id every participant's calendar knows the event by
+ * @param status accepted, declined, tentative, or needs-action for none
  */
-public record EventAnswer(String eventId, String participantId, String status) {
+public record EventAnswer(String uid, String status) {
 }

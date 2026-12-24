@@ -168,7 +168,7 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
 
     private void restoreAnswer(OpenMailboxes mailboxes, MailUndo undo) {
         if (undo.earlierAnswer() != null) {
-            mailInvitationHelper.give(mailboxes, undo.earlierAnswer());
+            mailInvitationHelper.restore(mailboxes, undo.earlierAnswer());
         }
     }
 
