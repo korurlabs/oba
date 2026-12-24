@@ -6,13 +6,15 @@ import { Button } from "@oba/ui/sky/button";
 import type { DeviceAction } from "../api";
 import type { DeviceDetail } from "../schemas";
 import { DeviceActionDialog } from "./device-action-dialog";
+import { DeviceRevealKeyDialog } from "./device-reveal-key-dialog";
 
 const COMMAND_ACTIONS: DeviceAction[] = ["lock", "erase", "retire"];
 
 /**
  * The owner's actions on a Mac. Lock, erase and retire reach the Mac through
- * its active enrollment, so they wait for one. A dialog is mounted only while
- * it is open, so nothing typed outlives it.
+ * its active enrollment, so they wait for one; the recovery key was escrowed
+ * earlier and can be revealed without it. A dialog is mounted only while it
+ * is open, so nothing typed or revealed outlives it.
  */
 export function DeviceActions({
   organizationId,
@@ -22,7 +24,7 @@ export function DeviceActions({
   device: DeviceDetail;
 }) {
   const t = useTranslations("devices.actions");
-  const [openAction, setOpenAction] = useState<DeviceAction | null>(null);
+  const [openAction, setOpenAction] = useState<DeviceAction | "reveal" | null>(null);
   const isEnrolled = device.activeEnrollment !== null;
   const close = () => setOpenAction(null);
 
@@ -43,9 +45,15 @@ export function DeviceActions({
             {t(`${action}.button`)}
           </Button>
         ))}
+        <Button variant="outline" size="sm" onClick={() => setOpenAction("reveal")}>
+          {t("reveal.button")}
+        </Button>
       </div>
       {!isEnrolled && <p className="text-muted-foreground text-sm">{t("needsEnrollment")}</p>}
-      {openAction && (
+      {openAction === "reveal" && (
+        <DeviceRevealKeyDialog organizationId={organizationId} device={device} onClose={close} />
+      )}
+      {openAction && openAction !== "reveal" && (
         <DeviceActionDialog
           organizationId={organizationId}
           device={device}

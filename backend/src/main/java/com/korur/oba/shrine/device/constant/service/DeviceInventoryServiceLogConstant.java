@@ -20,6 +20,8 @@ public final class DeviceInventoryServiceLogConstant {
     public static final String INVENTORY_QUEUED = "Queued device inventory: deviceId={}, enrollmentId={}, queued={}";
     public static final String INVENTORY_SKIPPED =
             "Skipped device inventory, the device is gone or not under management: deviceId={}";
+    public static final String INVENTORY_REFRESHING = "Refreshing device inventory on request: deviceId={}";
+    public static final String INVENTORY_REFRESHED = "Refreshed device inventory on request: deviceId={}, queued={}";
     public static final String INVENTORY_RECORDING = "Recording device inventory: deviceId={}, kind={}";
     public static final String INVENTORY_RECORDED = "Recorded device inventory: deviceId={}, kind={}, fields={}";
     public static final String SERIAL_NUMBER_MISMATCH =

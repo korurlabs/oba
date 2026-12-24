@@ -17,6 +17,7 @@ import {
   useOpenChatDirect,
 } from "../../hooks/use-chat-direct";
 import { useChatMeId, useChatMembers } from "../../hooks/use-chat-messages";
+import { useChatTextLabels } from "../../hooks/use-chat-text-labels";
 import { chatSystemText, chatUserName } from "../../lib/chat-direct";
 import { chatDirectPanel, useChatDirectPanel } from "../../lib/chat-direct-panel";
 import { chatMessagePlainText } from "../../lib/chat-message-text";
@@ -183,7 +184,7 @@ function InboxRow({
   meId: string | undefined;
 }) {
   const t = useTranslations("chat.direct");
-  const tMessage = useTranslations("chat.message");
+  const labels = useChatTextLabels();
   const tSystem = useTranslations("chat.system");
   const dates = useDateFormat();
   const group = conversation.kind === ChatDirectKind.GROUP;
@@ -191,9 +192,9 @@ function InboxRow({
 
   const preview = (() => {
     if (!last) return t("noMessagesYet");
-    const system = chatSystemText(last, meId, tMessage("unknownMember"), tSystem("you"));
+    const system = chatSystemText(last, meId, labels.unknownMember, tSystem("you"));
     if (system) return tSystem(system.key, system.values);
-    const text = chatMessagePlainText(last, tMessage("unknownMember")) || t("attachment");
+    const text = chatMessagePlainText(last, labels) || t("attachment");
     if (last.author?.userId === meId) return t("previewMine", { text });
     if (group)
       return t("previewFrom", {
@@ -438,12 +439,12 @@ function MessageResult({
   meId: string | undefined;
 }) {
   const t = useTranslations("chat.direct");
-  const tMessage = useTranslations("chat.message");
+  const labels = useChatTextLabels();
   const dates = useDateFormat();
   const title = conversation ? display.title(conversation) : t("title");
   const author =
     message.author?.userId === meId ? t("you") : chatUserName(message.author ?? undefined) || t("unknownMember");
-  const text = chatMessagePlainText(message, tMessage("unknownMember"));
+  const text = chatMessagePlainText(message, labels);
   const day = dates.relativeDay(dates.dayKey(message.createdAt));
   const when = day === "today" ? dates.formatTime(message.createdAt) : dates.formatDate(message.createdAt);
 
