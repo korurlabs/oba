@@ -43,6 +43,7 @@ public class StalwartManagementClient {
     private static final String FOUND = "found";
     private static final String NEW_ACCOUNT = "account";
     private static final String NAME = "name";
+    private static final String ADDRESS_TAKEN = "primaryKeyViolation";
     private static final String PERMISSIONS = "permissions";
     private static final String ENABLED_PERMISSIONS = "enabledPermissions";
     private static final String DISABLED_PERMISSIONS = "disabledPermissions";
@@ -127,22 +128,27 @@ public class StalwartManagementClient {
     }
 
     /**
-     * Creates a person's account, open. It gets no password: the person signs in with Oba's own login only.
+     * Creates a person's account, open. It gets no password: the person signs in with Oba's own login only. When the
+     * person signs in just before, the server has made a shut one at this address, which is then the answer.
      *
      * @param domainId    the server's id of the domain
      * @param localPart   the part of the address before the @
      * @param displayName the name others see
-     * @return the server's id of it
-     * @throws BadGatewayException when the server refuses it
+     * @return the account; a blocked one when it was there already
+     * @throws BadGatewayException when the server refuses it, or something else than a person has the address
      */
-    public String createAccount(String domainId, String localPart, String displayName) {
+    public StalwartUserAccount createAccount(String domainId, String localPart, String displayName) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_CREATING, domainId);
         JsonNode answer = call("x:Account/set", Map.of("create",
                 Map.of(NEW_ACCOUNT, buildAccount(domainId, localPart, displayName))));
         String accountId = answer.path("created").path(NEW_ACCOUNT).path("id").asString("");
-        ensureAccepted(!accountId.isEmpty(), answer.path("notCreated").path(NEW_ACCOUNT));
+        JsonNode refusal = answer.path("notCreated").path(NEW_ACCOUNT);
+        if (ADDRESS_TAKEN.equals(refusal.path("type").asString(""))) {
+            return readOccupant(refusal.path("objectId").path("id").asString(""), domainId, localPart);
+        }
+        ensureAccepted(!accountId.isEmpty(), refusal);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_CREATED, accountId);
-        return accountId;
+        return new StalwartUserAccount(accountId, localPart, true, false, false);
     }
 
     /**
@@ -176,6 +182,15 @@ public class StalwartManagementClient {
                 List.of(new StalwartMethodCall(method, arguments, CALL))).find(CALL);
     }
 
+    // An alias takes an address too, so the account must have it as its own
+    private StalwartUserAccount readOccupant(String accountId, String domainId, String localPart) {
+        JsonNode occupant = call("x:Account/get", Map.of("ids", List.of(accountId))).path("list").path(0);
+        ensureAccepted(localPart.equals(occupant.path(NAME).asString(""))
+                && domainId.equals(occupant.path("domainId").asString("")), occupant);
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_THERE_ALREADY, accountId);
+        return readAccount(occupant);
+    }
+
     private void ensureConfigured() {
         if (!properties.canManageAccounts()) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, NOT_CONFIGURED);
@@ -203,7 +218,7 @@ public class StalwartManagementClient {
                     || permissions.path(DISABLED_PERMISSIONS).path(permission).asBoolean(false);
         }
         return new StalwartUserAccount(account.path("id").asString(""), account.path(NAME).asString(""),
-                hasOwnPermissions, isBlocked);
+                hasOwnPermissions, isBlocked, account.path("usedDiskQuota").asLong(0) > 0);
     }
 
     private Map<String, Object> buildAccount(String domainId, String localPart, String displayName) {

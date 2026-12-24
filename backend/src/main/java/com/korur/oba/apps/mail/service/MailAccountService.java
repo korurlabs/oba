@@ -29,6 +29,12 @@ public interface MailAccountService {
     int queueAccounts(UUID organizationId, User user);
 
     /**
+     * Queues the mail accounts of everybody in every organization with a mail domain. Nothing happens while Oba has
+     * no key to manage them with.
+     */
+    void queueAllAccounts();
+
+    /**
      * Brings one member's mail account in line with their membership as it is now: an active member who is
      * more than a guest has one open account, at their present address. Every other account of theirs is blocked, also
      * one at an earlier address. Doing it twice changes nothing.

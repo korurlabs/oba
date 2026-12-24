@@ -16,6 +16,11 @@ public final class MailAccountLogConstant {
 
     public static final String SYNC_QUEUED = "Queued the mail accounts of organization {}: members={}";
     public static final String QUEUEING_ALL = "User {} asked for the mail accounts of organization {}";
+    public static final String QUEUEING_EVERYBODY = "Queueing the mail accounts of every organization";
+    public static final String EVERYBODY_QUEUED = "{} mail accounts are compared with the memberships";
+    public static final String NOT_MANAGED = "Mail accounts are not managed here";
+    public static final String START_FAILED = "The mail accounts were not queued at the start: {}. An administrator "
+            + "can ask for it with POST /mail/accounts/sync";
     public static final String NO_DOMAIN = "Organization {} has no mail domain";
     public static final String SYNCING = "Bringing the mail account of user {} in organization {} in line";
     public static final String SYNCED = "The mail account of user {} is in line: opened={}, blocked={}";

@@ -25,6 +25,7 @@ import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.repository.MailAccountRepository;
 import com.korur.oba.connect.stalwart.client.StalwartManagementClient;
 import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
+import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.external.InternalProcessException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -56,12 +57,13 @@ import static org.mockito.Mockito.when;
 @DisplayName("Keeping a mail account in line with the membership")
 class MailAccountServiceImplUnitTest {
 
-    private static final StalwartUserAccount OPEN = new StalwartUserAccount("a1", "ayla", true, false);
-    private static final StalwartUserAccount BLOCKED = new StalwartUserAccount("a1", "ayla", true, true);
+    private static final StalwartUserAccount OPEN = new StalwartUserAccount("a1", "ayla", true, false, false);
+    private static final StalwartUserAccount BLOCKED = new StalwartUserAccount("a1", "ayla", true, true, false);
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID sisterId = UUID.randomUUID();
     private final UUID userId = UUID.randomUUID();
+    private final StalwartProperties stalwartProperties = new StalwartProperties();
     private final MailAccountProperties properties = new MailAccountProperties();
 
     @Mock
@@ -82,8 +84,8 @@ class MailAccountServiceImplUnitTest {
     void setUp() {
         properties.setDomains(List.of(organizationId + ":example.test:try.example.test",
                 sisterId + ":example.test:try.example.test"));
-        service = new MailAccountServiceImpl(properties, repository, userQueryService, organizationMemberQueryService,
-                managementClient, queueHelper, new LoggingService());
+        service = new MailAccountServiceImpl(stalwartProperties, properties, repository, userQueryService,
+                organizationMemberQueryService, managementClient, queueHelper, new LoggingService());
         haveUser("Ayla@example.test", UserKind.HUMAN, UserStatus.ACTIVE);
         when(managementClient.findDomainId("try.example.test")).thenReturn("d1");
     }
@@ -137,6 +139,20 @@ class MailAccountServiceImplUnitTest {
             assertThatThrownBy(() -> service.queueAccounts(UUID.randomUUID(), admin))
                     .isInstanceOf(ValidationException.class);
         }
+
+        @Test
+        @DisplayName("At a start everybody is queued, but only with a key to manage the accounts")
+        void start_queuesEverybody() {
+            // Act: without a key, then with one.
+            service.queueAllAccounts();
+            verifyNoInteractions(queueHelper);
+            stalwartProperties.setInternalUrl("http://stalwart");
+            stalwartProperties.setManagementApiKey("API_key");
+            service.queueAllAccounts();
+
+            // Assert: every member of every organization, once.
+            verify(queueHelper).queue(null, null);
+        }
     }
 
     @Nested
@@ -153,7 +169,7 @@ class MailAccountServiceImplUnitTest {
         void withoutAccount_getsOne() {
             // Arrange: none yet.
             haveAccount(null);
-            when(managementClient.createAccount("d1", "ayla", "Ayla Demir")).thenReturn("a1");
+            when(managementClient.createAccount("d1", "ayla", "Ayla Demir")).thenReturn(OPEN);
 
             // Act: bring it in line.
             service.syncAccount(organizationId, userId);
@@ -164,6 +180,24 @@ class MailAccountServiceImplUnitTest {
             assertThat(stored.getValue().getAccountId()).isEqualTo("a1");
             assertThat(stored.getValue().getUserId()).isEqualTo(userId);
             assertThat(stored.getValue().getMailDomain()).isEqualTo("try.example.test");
+        }
+
+        @Test
+        @DisplayName("An empty account that a sign-in made in between is opened, one with mail in it is not")
+        void accountMadeMeanwhile_isOpenedWhenEmpty() {
+            // Arrange: not there when Oba looked, there when Oba made it.
+            haveAccount(null);
+            StalwartUserAccount used = new StalwartUserAccount("a1", "ayla", false, true, true);
+            when(managementClient.createAccount("d1", "ayla", "Ayla Demir")).thenReturn(BLOCKED, used);
+
+            // Act: once empty, once with mail.
+            service.syncAccount(organizationId, userId);
+            assertThatThrownBy(() -> service.syncAccount(organizationId, userId))
+                    .isInstanceOf(InternalProcessException.class);
+
+            // Assert: only the empty one.
+            verify(managementClient).changeAccess(BLOCKED, false);
+            verify(managementClient, never()).changeAccess(eq(used), anyBoolean());
         }
 
         @Test
@@ -186,7 +220,7 @@ class MailAccountServiceImplUnitTest {
     @DisplayName("Somebody with another address")
     class ChangedAddress {
 
-        private static final StalwartUserAccount OLD = new StalwartUserAccount("a0", "ayla.old", true, false);
+        private static final StalwartUserAccount OLD = new StalwartUserAccount("a0", "ayla.old", true, false, false);
 
         @BeforeEach
         void join() {
@@ -240,7 +274,7 @@ class MailAccountServiceImplUnitTest {
         @DisplayName("An account in another spelling is shut beside the right one")
         void otherSpelling_isBlocked() {
             // Arrange: a sign-in with a capital letter made a second one.
-            StalwartUserAccount capital = new StalwartUserAccount("a2", "Ayla", true, false);
+            StalwartUserAccount capital = new StalwartUserAccount("a2", "Ayla", true, false, false);
             when(managementClient.findAccounts("d1", "ayla")).thenReturn(List.of(OPEN, capital));
 
             // Act: bring it in line.
