@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan Require Chat Channel Space
--- V1_2_301__Kazan_Require_Chat_Channel_Space.sql
+-- V1_2_304__Kazan_Require_Chat_Channel_Space.sql
 --
 -- space_id stays nullable: direct conversations and purpose channels have no
 -- space. Every other channel, soft-deleted ones included, must have one, and
