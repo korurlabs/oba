@@ -119,10 +119,11 @@ export async function undoMailChange(undoToken: string): Promise<ApiResponse<nul
   return answer(null);
 }
 
-/** One line for the list: the first line after the greeting, or the only line there is. */
+/** One line for the list: the first line that says something, so a greeting ("Hi Ayla,") is skipped. */
 function previewOf(text: string): string {
-  const lines = text.split("\n").filter((line) => line.trim() !== "");
-  return (lines[1] ?? lines[0] ?? "").slice(0, 80);
+  const [first = "", second] = text.split("\n").filter((line) => line.trim() !== "");
+  const isGreeting = first.trimEnd().endsWith(",");
+  return (isGreeting && second !== undefined ? second : first).slice(0, 80);
 }
 
 /** Sends a reply: it appears in Sent, and the mail no longer asks for an answer. */
