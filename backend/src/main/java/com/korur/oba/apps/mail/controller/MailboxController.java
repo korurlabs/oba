@@ -5,6 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 // 2. Third-party
@@ -12,14 +13,19 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
+import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.service.MailboxQueryService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -51,6 +57,32 @@ public class MailboxController {
 
     private final MailboxQueryService mailboxQueryService;
     private final LoggingService loggingService;
+
+    /**
+     * Lists the newest mails of a folder or of a shared inbox.
+     */
+    @GetMapping("/messages")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "List mail", description = "At most 100 mails, newest first; view is inbox, later, drafts, "
+            + "sent, archive or blocked of the caller's own mailbox, or info or sales for that shared inbox")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Unknown view, or a search over 200 characters"),
+            @ApiResponse(responseCode = "401", description = "The mail server did not accept the sign-in (STW_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "404", description = "The caller is not in that mailbox (STW_NOT_001)"),
+            @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
+            @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
+    })
+    public ResponseEntity<CustomResponse<List<MailboxMessageSummaryResponse>>> listMail(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @RequestParam MailboxView view,
+            @RequestParam(required = false) @Size(max = MailboxConstant.SEARCH_MAX_LENGTH) String search) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "list");
+        List<MailboxMessageSummaryResponse> response = mailboxQueryService.listMail(view, search);
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "list");
+        return ResponseUtil.ok(MailboxControllerConstant.MAILS_RETRIEVED, response);
+    }
 
     /**
      * Counts the mail of the menu's folders.

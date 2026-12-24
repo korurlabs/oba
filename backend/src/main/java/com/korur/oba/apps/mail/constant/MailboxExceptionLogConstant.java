@@ -16,4 +16,5 @@ public final class MailboxExceptionLogConstant {
 
     public static final String MAIL_NOT_CONFIGURED = "Mail is not available: no mail server is set";
     public static final String SIGN_IN_REQUIRED = "Mail was asked for without the user's own sign-in";
+    public static final String MAILBOX_NOT_OPEN = "The user has no mailbox {}";
 }

@@ -10,9 +10,13 @@ import lombok.RequiredArgsConstructor;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -58,6 +62,20 @@ public class MailboxValidator {
         if (!(authentication instanceof JwtAuthenticationToken)) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SIGN_IN_REQUIRED);
             throw new ForbiddenException(ExceptionDomainMailError.SEC_SIGN_IN_REQUIRED);
+        }
+    }
+
+    /**
+     * Ensures the user is in a mailbox.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param mailbox   the mailbox asked for
+     * @throws NotFoundException NOT_MAILBOX_FOUND when it is not among them
+     */
+    public void ensureOpen(OpenMailboxes mailboxes, MailboxKey mailbox) {
+        if (!mailboxes.accounts().containsKey(mailbox)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAILBOX_NOT_OPEN, mailbox);
+            throw new NotFoundException(ExceptionDomainStalwartError.NOT_MAILBOX_FOUND);
         }
     }
 }

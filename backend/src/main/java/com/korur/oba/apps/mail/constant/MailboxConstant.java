@@ -1,0 +1,27 @@
+package com.korur.oba.apps.mail.constant;
+
+/**
+ * Settings of the Mail app: how much of a mailbox is shown at once, and the marks Oba reads and sets on a mail.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+public final class MailboxConstant {
+
+    private MailboxConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final int LIST_LIMIT = 100;
+    public static final int SEARCH_MAX_LENGTH = 200;
+
+    // The JMAP marks every mail program knows.
+    public static final String KEYWORD_SEEN = "$seen";
+    public static final String KEYWORD_ANSWERED = "$answered";
+
+    // Oba's own marks: how the user answered an invitation. They live on the mail, so Oba stores nothing.
+    public static final String KEYWORD_ACCEPTED = "oba-accepted";
+    public static final String KEYWORD_DECLINED = "oba-declined";
+}

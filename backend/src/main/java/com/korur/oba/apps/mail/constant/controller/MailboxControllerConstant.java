@@ -17,5 +17,6 @@ public final class MailboxControllerConstant {
     public static final String REQUEST_RECEIVED = "Mail request received: {}";
     public static final String REQUEST_COMPLETED = "Mail request completed: {}";
 
+    public static final String MAILS_RETRIEVED = "Mails retrieved successfully";
     public static final String COUNTS_RETRIEVED = "Mail counts retrieved successfully";
 }
