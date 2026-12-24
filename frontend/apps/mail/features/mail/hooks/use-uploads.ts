@@ -4,15 +4,21 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
+import { busyUntil, QUOTA_USED } from "@/lib/api/busy";
 import { uploadFile } from "../api";
 import { mailProblemOf } from "../lib/mail-problem";
 import { MAX_FILES, MAX_FILE_BYTES, MAX_MAIL_BYTES, type Attachment } from "../schemas";
 
-/** The mail server took as much from the user as it allows for now. */
-const QUOTA_USED = "STW_API_001";
+/** The API passes on one file at a time per person, so more at once only wait there. */
+const MOST_AT_ONCE = 2;
+/** How often a file a busy server refused is sent again before the user has to ask for it. */
+const MOST_REPEATS = 3;
 
-type Upload = { id: string; name: string };
-type Running = { size: number; controller: AbortController };
+type UploadState = "waiting" | "running" | "failed";
+export type Upload = { id: string; name: string; state: UploadState };
+type Job = Upload & { file: File; size: number; repeats: number; controller: AbortController };
+
+const millisecondsUntil = (moment: number) => moment - Date.now();
 
 const sizeOf = (files: Iterable<{ size: number }>) =>
   [...files].reduce((total, { size }) => total + size, 0);
@@ -25,9 +31,10 @@ function refusalOf(error: unknown): "tooLarge" | "quotaUsed" | null {
 }
 
 /**
- * Uploads the files the user picks and hands each on when it is stored. A file
- * the server would refuse is refused here before anything is sent. Leaving the
- * page stops what is still on its way and says so.
+ * Uploads the files the user picks, a few at a time, and hands each on when it
+ * is stored. A file the server would refuse is refused here before anything is
+ * sent. While the server is busy no further file is sent. Leaving the page
+ * stops what is not stored yet and says so.
  */
 export function useUploads(
   attached: readonly Attachment[],
@@ -36,51 +43,98 @@ export function useUploads(
   const t = useTranslations("mail.files");
   const tProblem = useTranslations("problems");
   const [uploads, setUploads] = useState<Upload[]>([]);
-  const running = useRef(new Map<string, Running>());
+  const jobs = useRef(new Map<string, Job>());
+  const rest = useRef<{ until: number; timer?: ReturnType<typeof setTimeout> }>({ until: 0 });
 
   useEffect(() => {
-    const all = running.current;
+    const all = jobs.current;
+    const resting = rest.current;
     return () => {
+      clearTimeout(resting.timer);
       if (all.size > 0) toast.error(t("stopped"));
       for (const { controller } of all.values()) controller.abort();
       all.clear();
     };
   }, [t]);
 
-  const upload = async (file: File) => {
-    const id = crypto.randomUUID();
-    const controller = new AbortController();
-    running.current.set(id, { size: file.size, controller });
-    setUploads((before) => [...before, { id, name: file.name }]);
+  const show = () =>
+    setUploads([...jobs.current.values()].map(({ id, name, state }) => ({ id, name, state })));
+
+  /** Starts the files whose turn it is; after a busy answer once the server can be asked again. */
+  const next = () => {
+    clearTimeout(rest.current.timer);
+    const wait = millisecondsUntil(rest.current.until);
+    if (wait > 0) {
+      rest.current.timer = setTimeout(next, wait);
+    } else {
+      const all = [...jobs.current.values()];
+      const free = MOST_AT_ONCE - all.filter(({ state }) => state === "running").length;
+      const waiting = all.filter(({ state }) => state === "waiting");
+      for (const job of waiting.slice(0, Math.max(free, 0))) void upload(job);
+    }
+    show();
+  };
+
+  const upload = async (job: Job) => {
+    const { id, name, file, controller } = job;
+    job.state = "running";
     try {
       const { data } = await uploadFile(file, controller.signal);
-      if (data && !controller.signal.aborted) onUploaded(data);
+      if (controller.signal.aborted) return;
+      jobs.current.delete(id);
+      if (data) onUploaded(data);
     } catch (error) {
       // The page told the user when it stopped the upload.
       if (controller.signal.aborted) return;
-      console.error("[mail] upload failed:", error);
-      const refusal = refusalOf(error);
-      const problem = mailProblemOf(error);
-      const reason = problem === "failed" ? "" : tProblem(`${problem}.title`);
-      toast.error(t(refusal ?? "failed", { name: file.name, reason }));
-    } finally {
-      running.current.delete(id);
-      if (!controller.signal.aborted) {
-        setUploads((before) => before.filter((it) => it.id !== id));
+      const until = busyUntil(error);
+      if (until !== null) {
+        console.warn("[mail] a file has to wait, the mail server is busy:", id);
+        rest.current.until = Math.max(rest.current.until, until);
+        job.state = job.repeats < MOST_REPEATS ? "waiting" : "failed";
+        job.repeats += 1;
+      } else {
+        console.error("[mail] upload failed:", error);
+        jobs.current.delete(id);
+        const problem = mailProblemOf(error);
+        const reason = problem === "failed" ? "" : tProblem(`${problem}.title`);
+        toast.error(t(refusalOf(error) ?? "failed", { name, reason }));
       }
     }
+    next();
   };
 
   const pick = (files: readonly File[]) => {
-    const room = MAX_FILES - attached.length - running.current.size;
+    const room = MAX_FILES - attached.length - jobs.current.size;
     if (files.length > room) toast.error(t("tooMany", { count: MAX_FILES }));
     for (const file of files.slice(0, Math.max(room, 0))) {
-      const total = sizeOf(attached) + sizeOf(running.current.values()) + file.size;
-      if (file.size > MAX_FILE_BYTES) toast.error(t("tooLarge", { name: file.name }));
-      else if (total > MAX_MAIL_BYTES) toast.error(t("tooLargeTogether", { name: file.name }));
-      else void upload(file);
+      const { name, size } = file;
+      const total = sizeOf(attached) + sizeOf(jobs.current.values()) + size;
+      if (size > MAX_FILE_BYTES) toast.error(t("tooLarge", { name }));
+      else if (total > MAX_MAIL_BYTES) toast.error(t("tooLargeTogether", { name }));
+      else {
+        const id = crypto.randomUUID();
+        const controller = new AbortController();
+        jobs.current.set(id, { id, name, size, file, controller, state: "waiting", repeats: 0 });
+      }
     }
+    next();
   };
 
-  return { uploads, isUploading: uploads.length > 0, pick };
+  /** Puts a file that failed back in the line. */
+  const retry = (id: string) => {
+    const job = jobs.current.get(id);
+    if (job?.state !== "failed") return;
+    job.state = "waiting";
+    job.repeats = 0;
+    next();
+  };
+
+  /** Takes a file away that is not on its way. */
+  const drop = (id: string) => {
+    if (jobs.current.get(id)?.state !== "running") jobs.current.delete(id);
+    next();
+  };
+
+  // A file that failed holds the mail back too, so it does not leave without it unnoticed.
+  return { uploads, isUploading: uploads.length > 0, pick, retry, drop };
 }

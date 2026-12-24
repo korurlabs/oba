@@ -178,7 +178,6 @@
       "attach": "Attach files",
       "limit": "Up to 20 files of 12 MB each and 25 MB together. You can upload 300 MB an hour.",
       "remove": "Remove {name}",
-      "uploading": "Uploading {name}",
       "attachAgain": "The page was loaded again. Attach these files once more: {files}",
       "tooLarge": "{name} was not attached. A file can be at most 12 MB.",
       "tooMany": "A mail can have at most {count} files.",
@@ -189,7 +188,14 @@
       "gone": "{name} is no longer there.",
       "tooLargeToOpen": "{name} is too large to download here.",
       "total": "{used, number} MB of {most, number} MB",
-      "tooLargeTogether": "{name} was not attached. The files of a mail can be at most 25 MB together."
+      "tooLargeTogether": "{name} was not attached. The files of a mail can be at most 25 MB together.",
+      "states": {
+        "waiting": "{name} is waiting to be uploaded",
+        "running": "Uploading {name}",
+        "failed": "{name} was not attached, your mailbox is busy."
+      },
+      "retry": "Try again",
+      "retryFile": "Try again to attach {name}"
     },
     "html": {
       "title": "Text of the mail",

@@ -178,7 +178,6 @@
       "attach": "Dosya ekle",
       "limit": "Her biri 12 MB, toplam 25 MB, en çok 20 dosya. Saatte 300 MB yükleyebilirsiniz.",
       "remove": "{name} dosyasını kaldır",
-      "uploading": "{name} yükleniyor",
       "attachAgain": "Sayfa yeniden yüklendi. Şu dosyaları tekrar ekleyin: {files}",
       "tooLarge": "{name} eklenmedi. Bir dosya en çok 12 MB olabilir.",
       "tooMany": "Bir postada en çok {count} dosya olabilir.",
@@ -189,7 +188,14 @@
       "gone": "{name} artık yok.",
       "tooLargeToOpen": "{name} buradan indirilemeyecek kadar büyük.",
       "total": "{used, number} MB / {most, number} MB",
-      "tooLargeTogether": "{name} eklenmedi. Bir postanın dosyaları toplam en çok 25 MB olabilir."
+      "tooLargeTogether": "{name} eklenmedi. Bir postanın dosyaları toplam en çok 25 MB olabilir.",
+      "states": {
+        "waiting": "{name} yüklenmeyi bekliyor",
+        "running": "{name} yükleniyor",
+        "failed": "{name} eklenmedi, posta kutunuz şu anda meşgul."
+      },
+      "retry": "Tekrar dene",
+      "retryFile": "Tekrar dene: {name}"
     },
     "html": {
       "title": "Postanın metni",

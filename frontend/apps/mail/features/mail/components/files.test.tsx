@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from "bun:test";
 import type { Screen } from "@oba/shared/testing/live-render";
-import { allowRequests, failRequests, Refusal, requests } from "../__tests__/fake-api";
+import { allowRequests, failRequests, holdAnswers, Refusal, requests } from "../__tests__/fake-api";
 import {
   leavePage,
   press,
@@ -29,11 +29,14 @@ mock.module("../lib/save-file", () => ({
 const { MailView } = await import("./mail-view");
 
 let log: Mock<typeof console.error>;
+let warn: Mock<typeof console.warn>;
 beforeEach(() => {
   log = spyOn(console, "error").mockImplementation(() => undefined);
+  warn = spyOn(console, "warn").mockImplementation(() => undefined);
 });
 afterEach(async () => {
   log.mockRestore();
+  warn.mockRestore();
   await restore();
   saved.length = 0;
 });
@@ -143,6 +146,57 @@ describe("files of a new mail", () => {
     expect(texts()).toEqual([
       "The upload stopped because you left the mail. Attach the file again.",
     ]);
+  });
+
+  test("go up two at a time, and the others wait where the user sees them", async () => {
+    const screen = await compose();
+    const twenty = Array.from({ length: 20 }, (_, index) => file(`${index}.txt`));
+    const letGo = holdAnswers(UPLOAD);
+    await attach(screen, ...twenty);
+    expect(uploads()).toBe(2);
+    expect(screen.text()).toContain("Uploading 1.txt");
+    expect(screen.text()).toContain("2.txt is waiting to be uploaded");
+    expect(screen.text()).toContain("19.txt is waiting to be uploaded");
+    await press(screen, "Remove 19.txt");
+    letGo();
+    await screen.settle();
+    expect(uploads()).toBe(19);
+    await submit(screen);
+    expect(sentFiles("post /mail/messages")).toHaveLength(19);
+  });
+
+  test("are sent again after the time a busy server asked for", async () => {
+    const screen = await compose();
+    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", {}, 0.2));
+    await attach(screen, file("a.txt"), file("b.txt"), file("c.txt"));
+    expect(uploads()).toBe(2);
+    expect(screen.text()).toContain("a.txt is waiting to be uploaded");
+    expect(texts()).toEqual([]);
+    allowRequests();
+    await screen.act(() => Bun.sleep(300));
+    await screen.settle();
+    await submit(screen);
+    expect(sentFiles("post /mail/messages")).toEqual([
+      "upload-a.txt",
+      "upload-b.txt",
+      "upload-c.txt",
+    ]);
+  });
+
+  test("fail after three more tries, hold the mail back, and go up when the user asks", async () => {
+    const screen = await compose();
+    failRequests(UPLOAD, new Refusal(429, "STW_API_003", {}, 0.1));
+    await attach(screen, file("a.txt"));
+    await screen.act(() => Bun.sleep(900));
+    await screen.settle();
+    expect(uploads()).toBe(4);
+    expect(screen.text()).toContain("a.txt was not attached, your mailbox is busy.");
+    expect(screen.byText("Send")?.disabled).toBe(true);
+    allowRequests();
+    await press(screen, "Try again to attach a.txt");
+    expect(uploads()).toBe(5);
+    await submit(screen);
+    expect(sentFiles("post /mail/messages")).toEqual(["upload-a.txt"]);
   });
 
   test("a try with another file is another mail", async () => {

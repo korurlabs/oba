@@ -28,7 +28,7 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
   const prepared = mail.preparedReply;
   const isPrepared = prepared !== null && text === undefined;
   const reply = text ?? prepared?.texts[version] ?? "";
-  const { uploads, isUploading, pick } = useUploads(attachments, (file) =>
+  const { uploads, isUploading, pick, retry, drop } = useUploads(attachments, (file) =>
     change((now) => ({ attachments: [...now.attachments, file] }))
   );
   const canSend = reply.trim() !== "" && !isPending && !mustWait && !isUploading;
@@ -86,6 +86,8 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
         <AttachedFiles
           files={attachments}
           uploads={uploads}
+          onRetry={retry}
+          onDrop={drop}
           onRemove={(fileId) =>
             change((now) => ({ attachments: now.attachments.filter(({ id }) => id !== fileId) }))
           }

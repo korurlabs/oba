@@ -77,7 +77,7 @@ export function ComposeForm({
   const senders = new Set([initial.from, "own" as const, ...useSharedMailboxes()]);
   const { watch, getValues, setValue } = form;
   const attachments = watch("attachments");
-  const { uploads, isUploading, pick } = useUploads(attachments, (file) =>
+  const { uploads, isUploading, pick, retry, drop } = useUploads(attachments, (file) =>
     setValue("attachments", [...getValues("attachments"), file])
   );
   const isOnItsWay = send.isPending || save.isPending || remove.isPending;
@@ -197,6 +197,8 @@ export function ComposeForm({
           <AttachedFiles
             files={attachments}
             uploads={uploads}
+            onRetry={retry}
+            onDrop={drop}
             onRemove={(fileId) =>
               setValue(
                 "attachments",
