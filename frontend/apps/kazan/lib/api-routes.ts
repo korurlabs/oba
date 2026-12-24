@@ -15,6 +15,8 @@ export const API_ROUTES = {
   tickets: {
     list: (boardId: string) => `/kazan/boards/${boardId}/tickets`,
     detail: (boardId: string, ticketId: string) => `/kazan/boards/${boardId}/tickets/${ticketId}`,
+    status: (boardId: string, ticketId: string) =>
+      `/kazan/boards/${boardId}/tickets/${ticketId}/status`,
     move: (boardId: string, ticketId: string) =>
       `/kazan/boards/${boardId}/tickets/${ticketId}/move`,
     order: (boardId: string, ticketId: string) =>
@@ -24,6 +26,8 @@ export const API_ROUTES = {
       `/kazan/boards/${boardId}/tickets/${ticketId}/restore`,
     comments: (boardId: string, ticketId: string) =>
       `/kazan/boards/${boardId}/tickets/${ticketId}/comments`,
+    expirationReminders: (boardId: string, ticketId: string) =>
+      `/kazan/boards/${boardId}/tickets/${ticketId}/expiration-reminders`,
   },
   sprints: {
     list: (boardId: string) => `/kazan/boards/${boardId}/sprints`,

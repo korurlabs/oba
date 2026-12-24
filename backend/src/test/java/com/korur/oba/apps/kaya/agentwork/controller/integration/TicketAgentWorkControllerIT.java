@@ -343,7 +343,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     @Test
     void startPlanRun_ticketNotInTodo_answers409AndQueuesNothing() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
-        assertEquals(200, updateTicket(ticketId, "{\"status\":\"IN_PROGRESS\"}").getResponse().getStatus());
+        assertEquals(200, updateTicketStatus(ticketId, "IN_PROGRESS").getResponse().getStatus());
 
         mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/start"), ownerJwt(tenant),
                         "{\"agentUserId\":\"" + agentId + "\"}"))
@@ -475,7 +475,11 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.plans[1].versionNumber").value(1))
                 .andExpect(jsonPath("$.data.plans[1].reviewState").doesNotExist())
                 .andExpect(jsonPath("$.data.pullRequest").doesNotExist())
-                .andExpect(jsonPath("$.data.callerCanDecide").value(true));
+                .andExpect(jsonPath("$.data.callerCanDecide").value(true))
+                .andExpect(jsonPath("$.data.ticketTitle").value(jdbcTemplate.queryForObject(
+                        "SELECT title FROM kazan.tickets WHERE id = ?::uuid", String.class, ticketId)))
+                .andExpect(jsonPath("$.data.ticketStatus").value(jdbcTemplate.queryForObject(
+                        "SELECT status::text FROM kazan.tickets WHERE id = ?::uuid", String.class, ticketId)));
     }
 
     // A member who neither runs the organization nor owns one of the ticket's agents learns nothing about its work.
@@ -538,7 +542,8 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.pullRequest.number").value(pullRequest.number()))
                 .andExpect(jsonPath("$.data.pullRequest.state").value("OPEN"))
-                .andExpect(jsonPath("$.data.pullRequest.ciState").value("PENDING"));
+                .andExpect(jsonPath("$.data.pullRequest.ciState").value("PENDING"))
+                .andExpect(jsonPath("$.data.pullRequest.conflictHeadSha").doesNotExist());
     }
 
     // Kaya's web API serves people, so the agent's session does not read the panel, not even on the board.

@@ -6,21 +6,17 @@ export function controlIdForCreate(formControlId: string | undefined): string | 
 }
 
 /**
- * The control fields of a ticket update. The control is sent only when it
- * changed, and "no control" maps to `clearControl` only when the ticket has a
- * control to clear, because an omitted `controlId` keeps the current link.
- * A guest is sent no control, so the form shows "no control" for a ticket
- * that may have one; with no current control the update leaves it alone.
+ * The control a ticket update changes, laid over the detail by
+ * `toTicketUpdateRequest`. An unchanged control is left out, so the update
+ * keeps the stored link; "no control" clears it with null.
  */
 export function controlLinkUpdate(
   formControlId: string | undefined,
   currentControlId: string | undefined,
-): Pick<TicketUpdateRequest, "controlId" | "clearControl"> {
-  const wantsNoControl = formControlId === TICKET_NO_CONTROL_VALUE;
-  const controlId =
-    formControlId && !wantsNoControl && formControlId !== currentControlId
-      ? formControlId
-      : undefined;
-  const clearControl = wantsNoControl && !!currentControlId ? true : undefined;
-  return { controlId, clearControl };
+): Partial<Pick<TicketUpdateRequest, "controlId">> {
+  if (!formControlId || formControlId === currentControlId) return {};
+  if (formControlId === TICKET_NO_CONTROL_VALUE) {
+    return currentControlId ? { controlId: null } : {};
+  }
+  return { controlId: formControlId };
 }

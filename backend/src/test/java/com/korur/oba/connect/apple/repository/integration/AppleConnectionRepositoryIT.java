@@ -285,7 +285,7 @@ class AppleConnectionRepositoryIT extends ObaIntegrationTest {
 
             // Assert: the column holds PENDING, the generated pairs are kept and the Apple values are empty.
             assertEquals("PENDING", jdbcTemplate.queryForObject(
-                    "SELECT status::text FROM shrine.apple_connections WHERE id = ?", String.class, saved.getId()));
+                    "SELECT status::text FROM connect.apple_connections WHERE id = ?", String.class, saved.getId()));
             assertEquals("device-ca-key", found.getDeviceCaKeyEncrypted());
             assertEquals(TEN_YEARS_ON, found.getFilevaultEscrowNotAfter());
             assertNull(found.getAbmServerTokenEncrypted());
@@ -325,7 +325,7 @@ class AppleConnectionRepositoryIT extends ObaIntegrationTest {
             // Assert: the entity and the column both hold CONNECTED, and the push values are kept.
             assertEquals(AppleConnectionStatus.CONNECTED, found.getStatus());
             assertEquals("CONNECTED", jdbcTemplate.queryForObject(
-                    "SELECT status::text FROM shrine.apple_connections WHERE id = ?", String.class, saved.getId()));
+                    "SELECT status::text FROM connect.apple_connections WHERE id = ?", String.class, saved.getId()));
             assertEquals(pushExpiry, found.getApnsCertificateNotAfter());
             assertEquals("com.apple.mgmt.External.test", found.getApnsTopic());
         }
@@ -364,7 +364,7 @@ class AppleConnectionRepositoryIT extends ObaIntegrationTest {
             jdbcTemplate.update("DELETE FROM shrine.organizations WHERE id = ?", organization.getId());
 
             // Assert: no connection of it is left.
-            assertEquals(0L, count("SELECT count(*) FROM shrine.apple_connections WHERE organization_id = ?",
+            assertEquals(0L, count("SELECT count(*) FROM connect.apple_connections WHERE organization_id = ?",
                     organization.getId()));
         }
 
@@ -553,7 +553,7 @@ class AppleConnectionRepositoryIT extends ObaIntegrationTest {
             assertTrue(connectionIds.contains(first.getId()));
             assertTrue(connectionIds.contains(second.getId()));
             List<UUID> expectedOrder = jdbcTemplate.queryForList(
-                    "SELECT id FROM shrine.apple_connections ORDER BY id", UUID.class);
+                    "SELECT id FROM connect.apple_connections ORDER BY id", UUID.class);
             assertEquals(expectedOrder, connectionIds);
         }
     }
@@ -622,7 +622,7 @@ class AppleConnectionRepositoryIT extends ObaIntegrationTest {
 
             // Assert: the stored row holds the migration's defaults.
             Boolean fetched = jdbcTemplate.queryForObject(
-                    "SELECT abm_devices_fetched FROM shrine.apple_connections WHERE id = ?", Boolean.class,
+                    "SELECT abm_devices_fetched FROM connect.apple_connections WHERE id = ?", Boolean.class,
                     connection.getId());
             AppleConnection stored = appleConnectionRepository.findById(connection.getId()).orElseThrow();
             assertEquals(Boolean.FALSE, fetched);

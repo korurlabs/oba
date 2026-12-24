@@ -99,7 +99,7 @@ public class SessionLiveServiceImpl implements SessionLiveService {
         if (emitters == null || emitters.isEmpty()) {
             return;
         }
-        SessionUpdatedStreamResponse data = sessionMapper.toUpdatedStreamResponse(event.sessionId(), event.lastEventAt());
+        SessionUpdatedStreamResponse data = sessionMapper.toUpdatedStreamResponse(event);
         int sent = 0;
         for (Map.Entry<SseEmitter, SessionReaderInternal> entry : emitters.entrySet()) {
             // Even the id of a session a member may not read stays off their stream.
@@ -114,10 +114,20 @@ public class SessionLiveServiceImpl implements SessionLiveService {
     }
 
     /**
+     * Purpose:
      * Keeps idle streams open through proxies that close a silent connection, and finds the
      * streams whose client has gone away.
+     *
+     * Bigger picture:
+     * It runs on its own thread, so a slow scheduled job cannot delay it past a proxy idle timeout.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-19
+     * @updated 2026-12-20
      */
-    @Scheduled(fixedRateString = "${kaya.session.stream.heartbeat:PT25S}", initialDelayString = "${kaya.session.stream.heartbeat:PT25S}")
+    @Scheduled(fixedRateString = "${kaya.session.stream.heartbeat:PT25S}", initialDelayString = "${kaya.session.stream.heartbeat:PT25S}",
+            scheduler = SessionConstant.STREAM_HEARTBEAT_SCHEDULER_BEAN_NAME)
     public void sendHeartbeats() {
         Map<String, Object> heartbeat = heartbeat();
         for (Map.Entry<UUID, Map<SseEmitter, SessionReaderInternal>> entry : emittersByOrganization.entrySet()) {

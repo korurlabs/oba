@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { ArrowLeft } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
+import { MentionedInPanel } from "@oba/shared/features/mentions";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
@@ -28,9 +29,9 @@ import { RelationTypeActions } from "./relation-type-actions";
 /**
  * One relation: a heading with its name, type, stage, event and the type
  * change, the edit form in its Company, Address and Sales panels, its
- * contacts, its attachments, its outreaches and its notes. An OWNER or ADMIN
- * also gets the delete action, which the server refuses to anyone else, and the
- * Reach out dialog.
+ * contacts, its attachments, its outreaches, its notes and what mentions it.
+ * An OWNER or ADMIN also gets the delete action, which the server refuses to
+ * anyone else, and the Reach out dialog.
  */
 export function RelationDetailView({ relationId }: { relationId: string }) {
   const t = useTranslations("relations");
@@ -140,6 +141,7 @@ function RelationDetailContent({ relation }: { relation: RelationDetail }) {
       <RelationAttachmentsCard relationId={relation.id} />
       <OutreachesCard relationId={relation.id} />
       <RelationNotesCard notes={relation.notes} />
+      <MentionedInPanel type="RELATION" id={relation.id} />
     </div>
   );
 }

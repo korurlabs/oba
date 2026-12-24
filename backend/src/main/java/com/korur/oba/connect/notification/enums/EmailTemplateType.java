@@ -1,12 +1,8 @@
 package com.korur.oba.connect.notification.enums;
 
-// 2. Third-party
-import lombok.Getter;
-
 /**
  * Email template types for Sensey notifications.
  */
-@Getter
 public enum EmailTemplateType {
 
     // Onboarding
@@ -31,6 +27,14 @@ public enum EmailTemplateType {
 
     // Ulak devices
     DEVICE_FILEVAULT_KEY_REVEALED("device-filevault-key-revealed"),
+    DEVICE_LOCK_REQUESTED("device-lock-requested"),
+    DEVICE_ERASE_REQUESTED("device-erase-requested"),
+    DEVICE_RETIRE_REQUESTED("device-retire-requested"),
+    DEVICE_BASELINE_CHANGED("device-baseline-changed"),
+    APPLE_CREDENTIAL_ENDING("apple-credential-ending"),
+
+    // Kazan tickets
+    TICKET_EXPIRATION_REMINDER("ticket-expiration-reminder"),
 
     // System
     SYSTEM_NOTIFICATION("system-notification");
@@ -39,5 +43,9 @@ public enum EmailTemplateType {
 
     EmailTemplateType(String templateName) {
         this.templateName = templateName;
+    }
+
+    public String getTemplateName() {
+        return templateName;
     }
 }

@@ -1,18 +1,45 @@
 import type { useTranslations } from "next-intl";
 
-import type { BadgeState } from "@/components/common";
+import { planTierText, type ClaudePlanTranslator } from "@/lib/claude-plan";
 
-import type { SessionFilterSubscription, SessionListResponse } from "../schemas";
+import type {
+  SessionFilterSubscription,
+  SessionLinkResponse,
+  SessionListResponse,
+} from "../schemas";
 
 /** The translator of the session texts, for code outside a component. */
 export type SessionsTranslator = ReturnType<typeof useTranslations<"sessions">>;
 
-/** The state a whole session shows on its tile. */
-export type SessionState = Extract<BadgeState, "running" | "done">;
+/**
+ * How long a session may stay silent before it reads as idle. Only the
+ * recorder ends a session, so one whose terminal was closed or whose machine
+ * went to sleep never ends; without this it would read as running for days.
+ */
+export const IDLE_AFTER_MS = 30 * 60_000;
 
-/** The session's state: done once it ended, else running. */
-export function sessionState(session: Pick<SessionListResponse, "ended">): SessionState {
-  return session.ended ? "done" : "running";
+/**
+ * Where a session stands: running while it records events, waiting when
+ * Claude finished its turn and waits for a reply, idle when it has been
+ * silent for a while without ending, and ended once the recorder saw it end.
+ */
+export type SessionState = "running" | "waiting" | "idle" | "ended";
+
+/**
+ * The session's state at `now`. Waiting comes from the list's `waiting` on the
+ * wall and from the session's events on its own page. A session that waits for
+ * a reply stays waiting while silent: the reply is still owed.
+ */
+export function sessionState(
+  session: Pick<SessionListResponse, "ended" | "lastEventAt" | "createdAt">,
+  now: number,
+  waiting = false
+): SessionState {
+  if (session.ended) return "ended";
+  if (waiting) return "waiting";
+  const lastEventAt = Date.parse(session.lastEventAt ?? session.createdAt);
+  if (!Number.isNaN(lastEventAt) && now - lastEventAt >= IDLE_AFTER_MS) return "idle";
+  return "running";
 }
 
 /** The title to show: the session's own, else a fixed text. */
@@ -20,32 +47,31 @@ export function sessionTitle(t: SessionsTranslator, session: { title?: string | 
   return session.title?.trim() || t("untitled");
 }
 
-/** "Max 20x" style text of the Claude subscription a session ran on, or null when unknown. */
-export function subscriptionLabel(
-  session: Pick<SessionListResponse, "accountOrganizationName" | "seatTier" | "billingType">
-): string | null {
-  const parts = [session.accountOrganizationName, session.seatTier ?? session.billingType].filter(
-    (part): part is string => typeof part === "string" && part !== ""
-  );
-  return parts.length === 0 ? null : parts.join(" · ");
+const PULL_REQUEST_URL = /^https:\/\/github\.com\/[^/\s]+\/([^/\s]+)\/pull\/([0-9]+)/;
+
+/**
+ * A pull request as "repo#12", so the number says where it lives, and a
+ * ticket as its key. A pull request reference that is not a GitHub URL keeps
+ * its last segment.
+ */
+export function linkText(link: Pick<SessionLinkResponse, "kind" | "reference">): string {
+  if (link.kind !== "PULL_REQUEST") return link.reference;
+  const match = PULL_REQUEST_URL.exec(link.reference);
+  if (match) return `${match[1]}#${match[2]}`;
+  return `#${link.reference.split("/").pop()}`;
 }
 
-/** The option text of a subscription in the wall's select. */
-export function subscriptionOptionLabel(subscription: SessionFilterSubscription): string {
-  const tier = subscription.seatTier ?? subscription.billingType;
-  const name = subscription.name ?? subscription.uuid;
+/**
+ * The option text of a subscription in the wall's select: its Claude
+ * organization and readable plan, as "Acme (Max 20x)". An organization
+ * without a name reads as unnamed, never as its id.
+ */
+export function subscriptionOptionLabel(
+  t: SessionsTranslator,
+  tPlan: ClaudePlanTranslator,
+  subscription: SessionFilterSubscription
+): string {
+  const tier = planTierText(tPlan, subscription);
+  const name = subscription.name?.trim() || t("filters.unnamedSubscription");
   return tier ? `${name} (${tier})` : name;
-}
-
-/** "just now", "5 min ago", "3 h ago" or "2 d ago". */
-export function relativeTime(t: SessionsTranslator, iso: string, now: number): string {
-  const then = Date.parse(iso);
-  if (Number.isNaN(then)) return iso;
-  const seconds = Math.max(0, Math.round((now - then) / 1000));
-  if (seconds < 60) return t("relative.justNow");
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return t("relative.minutes", { minutes });
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return t("relative.hours", { hours });
-  return t("relative.days", { days: Math.floor(hours / 24) });
 }

@@ -35,7 +35,7 @@ const INDEX = doc("docs/private/conventions/_index.md");
 const CQRS = doc("docs/private/conventions/backend/03-service-cqrs-convention.md");
 const SECURITY = doc("docs/private/conventions/security/01-secrets.md", "p-org");
 const RULE = doc(".agents/rules/a.md");
-const OLD_LABEL = "Old location, removed with the village pack";
+const OLD_LABEL = "Other location";
 const FLYWAY_KEY = ".agents/skills/backend-persistence/references";
 const UI_KEY = ".agents/skills/frontend-ui/references";
 const ALL_OPEN = [
@@ -234,8 +234,9 @@ describe("ConventionsPage", () => {
 
   test("an inherited doc names its pack; the pack's own doc names none", () => {
     const html = render(PACK);
-    expect(html).toContain("from pack org");
-    expect(html).not.toContain("from pack village");
+    expect(html).toContain('href="/packs?pack=p-org"');
+    expect(html).not.toContain('href="/packs?pack=p-1"');
+    expect(html).toContain(">This pack<");
   });
 
   test("a pack offers New convention and one per skill folder, none in the old location; a repository's release offers none", () => {
@@ -248,7 +249,7 @@ describe("ConventionsPage", () => {
     expect(repository).not.toContain("New convention");
     expect(repository).not.toContain("New file in");
     expect(repository).not.toContain('title="Filter"');
-    expect(repository).toContain("from pack village");
+    expect(repository).toContain('href="/packs?pack=p-1"');
   });
 
   test("with references only, there is no old location and no convention list is asked for", () => {
@@ -278,7 +279,7 @@ describe("ConventionsPage", () => {
   test("the heading's description is the final copy, and no text has an em dash", () => {
     render(PACK);
     expect(description).toBe(
-      "Each folder below is a skill. Inside it are the references that skill uses: these are our conventions. In your checkout they are in .agents/skills/<skill>/references/."
+      "Conventions are reference docs that skills and rules cite. Each group below is the skill that holds them, in .agents/skills/<skill>/references/ of your checkout."
     );
     expect(description).not.toContain("\u2014");
     expect(OLD_LABEL).not.toContain("\u2014");

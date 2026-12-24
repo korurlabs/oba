@@ -82,6 +82,9 @@ describe("PackRepositories", () => {
 
   test("a member reads the rows and gets no action", () => {
     const html = render("MEMBER");
+    expect(html).toContain('href="/repositories/r-1"');
+    expect(html).toContain('href="/rules?scope=repository%3Ar-1&amp;release=3"');
+    expect(html).toContain(">Release 3</a>");
     expect(html).not.toContain('aria-label="Packs of app"');
     expect(html).not.toContain("Add to repository");
   });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { instantSchema } from "@oba/shared/lib/date-schemas";
 import { type LabelResponse } from "@/features/labels/schemas";
 import { projectListResponseSchema, type ProjectListResponse } from "@/features/projects/schemas";
 import { MilestoneStatusSchema } from "@/features/milestones/schemas";
@@ -28,6 +29,7 @@ export const TicketTypeSchema = z.enum([
   "PROBLEM",
   "REFACTOR",
   "DRILL",
+  "EXPIRATION",
 ]);
 export type TicketType = z.infer<typeof TicketTypeSchema>;
 export const TicketType = TicketTypeSchema.enum;
@@ -45,6 +47,27 @@ export const TicketDrillTypeSchema = z.enum([
 ]);
 export type TicketDrillType = z.infer<typeof TicketDrillTypeSchema>;
 export const TicketDrillType = TicketDrillTypeSchema.enum;
+
+/**
+ * How a drill ended against its success criteria. Apart from the ticket's
+ * status: a failed drill is finished work, and is Done once this is recorded.
+ */
+export const TicketDrillOutcomeSchema = z.enum(["PASSED", "PARTIALLY_PASSED", "FAILED"]);
+export type TicketDrillOutcome = z.infer<typeof TicketDrillOutcomeSchema>;
+
+/** What runs out on an EXPIRATION ticket; each kind is renewed in its own way. */
+export const TicketExpirationTypeSchema = z.enum([
+  "CERTIFICATE",
+  "DOMAIN",
+  "CREDENTIAL",
+  "SUBSCRIPTION",
+  "LICENSE",
+  "CONTRACT",
+  "WARRANTY",
+  "OTHER",
+]);
+export type TicketExpirationType = z.infer<typeof TicketExpirationTypeSchema>;
+export const TicketExpirationType = TicketExpirationTypeSchema.enum;
 
 export const TicketStatusSchema = z.enum([
   "TODO",
@@ -117,7 +140,26 @@ export const TICKET_ERROR_CODES = {
    * organization (422). `errorValues.vulnerabilityId` names the refused id.
    */
   vulnerabilityNotFound: "KAZ_VAL_104",
+  /** An EXPIRATION ticket was sent without its expiration details (422). */
+  expirationRequired: "KAZ_VAL_116",
+  /** Expiration details were sent on a ticket that is not an EXPIRATION (422). */
+  expirationNotAllowed: "KAZ_VAL_117",
+  /** The expiration's asset is not an inventory asset of this organization (422). */
+  expirationAssetNotFound: "KAZ_VAL_118",
+  /** A drill was set to Done while its outcome is not recorded (422). */
+  drillOutcomeRequired: "KAZ_VAL_120",
 } as const;
+
+// ── Expiration limits (mirror `TicketExpirationRequest`) ──
+
+/** Days before the expiry that the first reminder goes out. */
+export const TICKET_EXPIRATION_FIRST_REMINDER_DAYS_MIN = 1;
+export const TICKET_EXPIRATION_FIRST_REMINDER_DAYS_MAX = 365;
+/** A quarter ahead: time for a purchase order or a supplier's notice period. */
+export const TICKET_EXPIRATION_FIRST_REMINDER_DAYS_DEFAULT = 90;
+/** Months from one expiry to the next of a recurring renewal. */
+export const TICKET_EXPIRATION_RENEWAL_MONTHS_MIN = 1;
+export const TICKET_EXPIRATION_RENEWAL_MONTHS_MAX = 120;
 
 // ── Drill limits (mirror `TicketDrillRequest` and the ticket requests) ──
 
@@ -130,6 +172,8 @@ export const TICKET_DRILL_SCOPE_MAX_LENGTH = 5000;
 export const TICKET_DRILL_ALLOWED_FAULTS_MAX_LENGTH = 2000;
 export const TICKET_DRILL_ABORT_CONDITIONS_MAX_LENGTH = 2000;
 export const TICKET_DRILL_ROLLBACK_MAX_LENGTH = 5000;
+export const TICKET_DRILL_SCENARIO_MAX_LENGTH = 5000;
+export const TICKET_DRILL_SUCCESS_CRITERIA_MAX_LENGTH = 5000;
 
 // ── Request Schemas ─────────────────────────────────────────────────
 
@@ -157,6 +201,33 @@ export const ticketDrillRequestSchema = z.object({
   allowedFaults: z.string().max(TICKET_DRILL_ALLOWED_FAULTS_MAX_LENGTH).optional(),
   abortConditions: z.string().max(TICKET_DRILL_ABORT_CONDITIONS_MAX_LENGTH).optional(),
   rollback: z.string().max(TICKET_DRILL_ROLLBACK_MAX_LENGTH).optional(),
+  /** On any drill type, as is what follows; left out when blank, which the server refuses. */
+  scenario: z.string().max(TICKET_DRILL_SCENARIO_MAX_LENGTH).optional(),
+  successCriteria: z.string().max(TICKET_DRILL_SUCCESS_CRITERIA_MAX_LENGTH).optional(),
+  /** Required to set the ticket to Done (422 `KAZ_VAL_120`). */
+  outcome: TicketDrillOutcomeSchema.optional(),
+});
+
+/**
+ * Expiration details: required on EXPIRATION (422 `KAZ_VAL_116`), refused on
+ * any other type (422 `KAZ_VAL_117`). `expiresAt` is an instant in UTC with `Z`.
+ */
+export const ticketExpirationRequestSchema = z.object({
+  type: TicketExpirationTypeSchema,
+  expiresAt: z.string(),
+  firstReminderDays: z
+    .number()
+    .int()
+    .min(TICKET_EXPIRATION_FIRST_REMINDER_DAYS_MIN)
+    .max(TICKET_EXPIRATION_FIRST_REMINDER_DAYS_MAX),
+  /** Null for a one-off expiry. */
+  renewalMonths: z
+    .number()
+    .int()
+    .min(TICKET_EXPIRATION_RENEWAL_MONTHS_MIN)
+    .max(TICKET_EXPIRATION_RENEWAL_MONTHS_MAX)
+    .nullable(),
+  assetId: z.string().nullable(),
 });
 
 export const ticketCreateRequestSchema = z.object({
@@ -185,46 +256,54 @@ export const ticketCreateRequestSchema = z.object({
   reviewerIds: z.array(z.string()).optional(),
   labelIds: z.array(z.string()).optional(),
   drill: ticketDrillRequestSchema.optional(),
+  expiration: ticketExpirationRequestSchema.optional(),
 });
 
+/**
+ * The whole ticket as it is to be stored (PUT .../tickets/{ticketId}): every
+ * field is sent, null clears an optional field and `[]` empties a list. Build
+ * it with `toTicketUpdateRequest` from the detail, so the fields a caller does
+ * not change go back as they were read. `version` is the detail's version; a
+ * ticket changed since is refused with 409 `KAZ_STA_043`. The placement
+ * changes only through move, and a status alone through the status endpoint.
+ */
 export const ticketUpdateRequestSchema = z.object({
-  title: z.string().max(255).optional(),
-  description: z.string().max(10000).optional(),
-  type: TicketTypeSchema.optional(),
-  status: TicketStatusSchema.optional(),
-  priority: TicketPrioritySchema.optional(),
-  sprintId: z.string().optional(),
-  backlogId: z.string().optional(),
-  parentTicketId: z.string().optional(),
-  /** Detaches the parent ticket; wins over `parentTicketId` when both are sent. */
-  clearParent: z.boolean().optional(),
-  projectId: z.string().optional(),
-  milestoneId: z.string().optional(),
-  /** Detaches the milestone; wins over `milestoneId` when both are sent. */
-  clearMilestone: z.boolean().optional(),
-  /** Omitted keeps the current control link. */
-  controlId: z.string().optional(),
-  /** Detaches the control; wins over `controlId` when both are sent. */
-  clearControl: z.boolean().optional(),
-  /** Omitted keeps the current vulnerability link. */
-  vulnerabilityId: z.string().optional(),
-  /** Detaches the vulnerability; wins over `vulnerabilityId` when both are sent. */
-  clearVulnerability: z.boolean().optional(),
-  /** Absent keeps the incident's stored playbook; sent, it replaces it. */
-  playbookId: z.string().optional(),
-  /** Detaches the playbook; wins over `playbookId` when both are sent. */
-  clearPlaybook: z.boolean().optional(),
-  percentage: z.number().optional(),
-  weight: z.number().optional(),
-  missionRank: MissionRankSchema.optional(),
-  dueDate: z.string().nullable().optional(),
-  rca: z.string().max(10000).optional(),
-  lessonsLearned: z.string().max(10000).optional(),
-  assigneeIds: z.array(z.string()).optional(),
-  reviewerIds: z.array(z.string()).optional(),
-  labelIds: z.array(z.string()).optional(),
-  /** Absent keeps the stored drill details; sent, it replaces them as a whole. */
-  drill: ticketDrillRequestSchema.optional(),
+  title: z.string().min(1).max(255),
+  /** Null removes it; the server refuses a blank text. */
+  description: z.string().max(10000).nullable(),
+  type: TicketTypeSchema,
+  status: TicketStatusSchema,
+  priority: TicketPrioritySchema,
+  projectId: z.string().nullable(),
+  milestoneId: z.string().nullable(),
+  /** The compliance control the ticket implements; null detaches it. */
+  controlId: z.string().nullable(),
+  /** The vulnerability the ticket fixes; null detaches it. */
+  vulnerabilityId: z.string().nullable(),
+  /** The playbook an incident follows; the server refuses it on any other type (422 `KAZ_VAL_096`). */
+  playbookId: z.string().nullable(),
+  /** Null makes the ticket a top-level ticket. */
+  parentTicketId: z.string().nullable(),
+  /** Required; the server refuses a missing value or one outside 0 to 100 (422). */
+  percentage: z.number().int().min(0).max(100),
+  weight: z.number().nullable(),
+  missionRank: MissionRankSchema,
+  rca: z.string().max(10000).nullable(),
+  lessonsLearned: z.string().max(10000).nullable(),
+  dueDate: z.string().nullable(),
+  assigneeIds: z.array(z.string()),
+  reviewerIds: z.array(z.string()),
+  labelIds: z.array(z.string()),
+  /** Required for a DRILL ticket and refused on any other type; replaces the stored details whole. */
+  drill: ticketDrillRequestSchema.nullable(),
+  /** Required for an EXPIRATION ticket and refused on any other type; replaces the stored details whole. */
+  expiration: ticketExpirationRequestSchema.nullable(),
+  version: z.number().int(),
+});
+
+/** A status change alone (PUT .../tickets/{ticketId}/status); it carries no version. */
+export const ticketStatusUpdateRequestSchema = z.object({
+  status: TicketStatusSchema,
 });
 
 // ── Form Schema (used by the ticket form for client-side validation) ──
@@ -330,12 +409,71 @@ export const ticketFormSchema = z
     .string()
     .max(TICKET_DRILL_ROLLBACK_MAX_LENGTH, "ticket.drill.rollbackTooLong")
     .optional(),
+  /** What any drill rehearses, when it passes and how it ended. */
+  drillScenario: z
+    .string()
+    .max(TICKET_DRILL_SCENARIO_MAX_LENGTH, "ticket.drill.scenarioTooLong")
+    .optional(),
+  drillSuccessCriteria: z
+    .string()
+    .max(TICKET_DRILL_SUCCESS_CRITERIA_MAX_LENGTH, "ticket.drill.successCriteriaTooLong")
+    .optional(),
+  drillOutcome: z.preprocess(emptyToUndefined, TicketDrillOutcomeSchema.optional()),
+  /** Expiration fields, used and sent only while the type is EXPIRATION. */
+  expirationType: TicketExpirationTypeSchema.optional(),
+  /** The picked day; it is sent as the end of that day in the viewer's zone. */
+  expirationExpiresOn: z.date().nullable().optional(),
+  /** The message is an i18n key, resolved by `FormMessage`. */
+  expirationFirstReminderDays: z.preprocess(
+    emptyToUndefined,
+    z.coerce
+      .number()
+      .int("ticket.expiration.firstReminderRange")
+      .min(TICKET_EXPIRATION_FIRST_REMINDER_DAYS_MIN, "ticket.expiration.firstReminderRange")
+      .max(TICKET_EXPIRATION_FIRST_REMINDER_DAYS_MAX, "ticket.expiration.firstReminderRange")
+      .optional(),
+  ),
+  /** Empty for a one-off expiry. */
+  expirationRenewalMonths: z.preprocess(
+    emptyToUndefined,
+    z.coerce
+      .number()
+      .int("ticket.expiration.renewalRange")
+      .min(TICKET_EXPIRATION_RENEWAL_MONTHS_MIN, "ticket.expiration.renewalRange")
+      .max(TICKET_EXPIRATION_RENEWAL_MONTHS_MAX, "ticket.expiration.renewalRange")
+      .optional(),
+  ),
+  expirationAssetId: z.string().optional(),
   })
   // The fields a drill needs, as the server checks them: a drill type on every
   // DRILL ticket (422 KAZ_VAL_084), then a runbook for a procedure test, a
   // playbook for a response exercise, and the five experiment fields, not
   // blank, for a chaos experiment (422 KAZ_VAL_093).
   .superRefine((values, ctx) => {
+    // An EXPIRATION ticket needs its type, expiry and first reminder (422 KAZ_VAL_116).
+    if (values.type === "EXPIRATION") {
+      if (!values.expirationType) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["expirationType"],
+          message: "ticket.expiration.typeRequired",
+        });
+      }
+      if (!values.expirationExpiresOn) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["expirationExpiresOn"],
+          message: "ticket.expiration.expiresOnRequired",
+        });
+      }
+      if (values.expirationFirstReminderDays === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["expirationFirstReminderDays"],
+          message: "ticket.expiration.firstReminderRange",
+        });
+      }
+    }
     if (values.type !== "DRILL") return;
     if (!values.drillType) {
       ctx.addIssue({ code: "custom", path: ["drillType"], message: "ticket.drill.typeRequired" });
@@ -606,6 +744,10 @@ export const ticketListResponseSchema: z.ZodType<TicketListResponseRaw> = z.obje
   parentTicket: ticketParentResponseSchema.nullable().optional(),
   /** Drill type of a DRILL ticket; only the cross-board list sends it. */
   drillType: TicketDrillTypeSchema.nullable().optional(),
+  /** What runs out on an EXPIRATION ticket; null on other types. */
+  expirationType: TicketExpirationTypeSchema.nullable().optional(),
+  /** The expiry instant of an EXPIRATION ticket; null on other types. */
+  expiresAt: instantSchema.nullable().optional(),
 });
 
 // Helper type for the recursive schema definition
@@ -637,6 +779,8 @@ type TicketListResponseRaw = {
   sprint?: z.infer<typeof ticketSprintResponseSchema> | null;
   parentTicket?: z.infer<typeof ticketParentResponseSchema> | null;
   drillType?: TicketDrillType | null;
+  expirationType?: TicketExpirationType | null;
+  expiresAt?: string | null;
 };
 
 /**
@@ -661,10 +805,65 @@ export const ticketDrillResponseSchema = z.object({
   allowedFaults: z.string().nullable().optional(),
   abortConditions: z.string().nullable().optional(),
   rollback: z.string().nullable().optional(),
+  scenario: z.string().nullable().optional(),
+  successCriteria: z.string().nullable().optional(),
+  outcome: TicketDrillOutcomeSchema.nullable().optional(),
   previousTicketId: z.string().nullable().optional(),
   previousTicketKey: z.string().nullable().optional(),
   nextTicketId: z.string().nullable().optional(),
   nextTicketKey: z.string().nullable().optional(),
+});
+
+/**
+ * Expiration details of an EXPIRATION ticket. The asset key and name are null
+ * for a reader below MEMBER or a deleted asset. `previous*` is set on a ticket
+ * a renewal opened, `next*` once this ticket's completion opened the next one.
+ */
+export const ticketExpirationResponseSchema = z.object({
+  type: TicketExpirationTypeSchema,
+  expiresAt: instantSchema,
+  firstReminderDays: z.number(),
+  renewalMonths: z.number().nullable().optional(),
+  assetId: z.string().nullable().optional(),
+  assetKey: z.string().nullable().optional(),
+  assetName: z.string().nullable().optional(),
+  previousTicketId: z.string().nullable().optional(),
+  previousTicketKey: z.string().nullable().optional(),
+  nextTicketId: z.string().nullable().optional(),
+  nextTicketKey: z.string().nullable().optional(),
+});
+
+/**
+ * One reminder email of an EXPIRATION ticket: who got it, at which step
+ * (days before the expiry), for which expiry and when it was queued. The
+ * names come from the profile, also after the person was deleted, and each
+ * is null when the profile has none; no email is sent.
+ */
+export const ticketExpirationReminderResponseSchema = z.object({
+  recipientId: z.string(),
+  recipientFirstName: z.string().nullable(),
+  recipientLastName: z.string().nullable(),
+  leadDays: z.number(),
+  expiresAt: instantSchema,
+  sentAt: instantSchema,
+});
+
+export const ticketExpirationRecipientResponseSchema = z.object({
+  userId: z.string(),
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
+});
+
+/** A step still to go out; a `dueAt` in the past means the next daily run. */
+export const ticketExpirationPlannedReminderResponseSchema = z.object({
+  leadDays: z.number(),
+  dueAt: instantSchema,
+  recipients: z.array(ticketExpirationRecipientResponseSchema),
+});
+
+export const ticketExpirationRemindersResponseSchema = z.object({
+  sent: z.array(ticketExpirationReminderResponseSchema),
+  planned: z.array(ticketExpirationPlannedReminderResponseSchema),
 });
 
 // NOTE: LabelResponse is imported as a type from labels/schemas.
@@ -712,17 +911,22 @@ export const ticketDetailResponseSchema = z.object({
   backlog: z.object({ id: z.string() }).nullable().optional(),
   /** Null unless the type is DRILL. */
   drill: ticketDrillResponseSchema.nullable().optional(),
+  /** Null unless the type is EXPIRATION. */
+  expiration: ticketExpirationResponseSchema.nullable().optional(),
   /** The playbook an INCIDENT follows; key and title are null when it was deleted. */
   playbookId: z.string().nullable().optional(),
   playbookKey: z.string().nullable().optional(),
   playbookTitle: z.string().nullable().optional(),
   hasAgentRuns: z.boolean(),
+  /** Sent back with a full update, so a change saved meanwhile is refused instead of overwritten. */
+  version: z.number(),
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
 
 export type TicketCreateRequest = z.infer<typeof ticketCreateRequestSchema>;
 export type TicketUpdateRequest = z.infer<typeof ticketUpdateRequestSchema>;
+export type TicketStatusUpdateRequest = z.infer<typeof ticketStatusUpdateRequestSchema>;
 export type TicketMoveRequest = z.infer<typeof ticketMoveRequestSchema>;
 export type TicketBulkMoveRequest = z.infer<typeof ticketBulkMoveRequestSchema>;
 export type TicketBulkMoveResponse = z.infer<typeof ticketBulkMoveResponseSchema>;
@@ -736,6 +940,14 @@ export type TicketQueryRequest = z.infer<typeof ticketQueryRequestSchema>;
 export type TicketDetailResponse = z.infer<typeof ticketDetailResponseSchema>;
 export type TicketDrillRequest = z.infer<typeof ticketDrillRequestSchema>;
 export type TicketDrillResponse = z.infer<typeof ticketDrillResponseSchema>;
+export type TicketExpirationRequest = z.infer<typeof ticketExpirationRequestSchema>;
+export type TicketExpirationResponse = z.infer<typeof ticketExpirationResponseSchema>;
+export type TicketExpirationRemindersResponse = z.infer<
+  typeof ticketExpirationRemindersResponseSchema
+>;
+export type TicketExpirationRecipientResponse = z.infer<
+  typeof ticketExpirationRecipientResponseSchema
+>;
 export type TicketListResponse = z.infer<typeof ticketListResponseSchema>;
 export type TicketCreatedByResponse = z.infer<
   typeof ticketCreatedByResponseSchema

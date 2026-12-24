@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.identity.service.impl;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -100,6 +101,57 @@ class UserQueryServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Finding the user with an id")
+    class GetUserEntityById {
+
+        @Test
+        @DisplayName("A live user is found")
+        void liveUser_isFound() {
+            // Arrange: a user who is still on the platform.
+            User livePerson = user();
+            when(userRepository.findById(livePerson.getId())).thenReturn(Optional.of(livePerson));
+
+            // Act
+            User foundPerson = userQueryService.getUserEntityById(livePerson.getId());
+
+            // Assert
+            assertThat(foundPerson).isSameAs(livePerson);
+        }
+
+        @Test
+        @DisplayName("A deleted user that an earlier lookup left in the transaction is not found, as an unknown id is not")
+        void deletedUserFromAnEarlierLookup_isNotFound() {
+            // Arrange: a lookup of people including those who left put a deleted user in the transaction, and
+            // findById hands that copy back.
+            User deletedPerson = user();
+            deletedPerson.setDeleted(true);
+            when(userRepository.findById(deletedPerson.getId())).thenReturn(Optional.of(deletedPerson));
+
+            // Act
+            NotFoundException exception = assertThrows(NotFoundException.class,
+                    () -> userQueryService.getUserEntityById(deletedPerson.getId()));
+
+            // Assert: the same error an unknown id gets.
+            assertEquals(ExceptionDomainIdentityError.NOT_USER_FOUND.getCode(), exception.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("An unknown id is not found")
+        void unknownId_isNotFound() {
+            // Arrange: no user has the id.
+            UUID unknownId = UUID.randomUUID();
+            when(userRepository.findById(unknownId)).thenReturn(Optional.empty());
+
+            // Act
+            NotFoundException exception = assertThrows(NotFoundException.class,
+                    () -> userQueryService.getUserEntityById(unknownId));
+
+            // Assert
+            assertEquals(ExceptionDomainIdentityError.NOT_USER_FOUND.getCode(), exception.getErrorCode());
+        }
+    }
+
+    @Nested
     class FindUserByKeycloakId {
 
         @Test
@@ -157,6 +209,47 @@ class UserQueryServiceImplUnitTest {
                     () -> userQueryService.lockUserForKeyShare(userId));
 
             assertEquals(ExceptionDomainIdentityError.NOT_USER_FOUND.getCode(), exception.getErrorCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding people by id for history, including people who left")
+    class GetUserEntitiesByIdsIncludingDeleted {
+
+        @Test
+        @DisplayName("A deleted and a live person are both found in one lookup of the organization that includes deleted rows")
+        void deletedAndLivePeople_areBothFound() {
+            // Arrange: in one organization, one person left the platform and the other is still there.
+            UUID organizationId = UUID.randomUUID();
+            User deletedPerson = user();
+            deletedPerson.setDeleted(true);
+            User livePerson = user();
+            List<UUID> ids = List.of(deletedPerson.getId(), livePerson.getId());
+            when(userRepository.findAllByIdInOrganizationIncludingDeleted(organizationId, ids))
+                    .thenReturn(List.of(deletedPerson, livePerson));
+
+            // Act
+            List<User> people = userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, ids);
+
+            // Assert: both come back through the lookup scoped to the organization, and the lookup that
+            // hides deleted rows is never used.
+            assertThat(people).containsExactly(deletedPerson, livePerson);
+            verify(userRepository).findAllByIdInOrganizationIncludingDeleted(organizationId, ids);
+            verifyNoMoreInteractions(userRepository);
+        }
+
+        @Test
+        @DisplayName("No ids find nobody without a query")
+        void noIds_findNobodyWithoutAQuery() {
+            // Arrange: nothing to look up.
+            List<UUID> ids = List.of();
+
+            // Act
+            List<User> people = userQueryService.getUserEntitiesByIdsIncludingDeleted(UUID.randomUUID(), ids);
+
+            // Assert
+            assertThat(people).isEmpty();
+            verifyNoInteractions(userRepository);
         }
     }
 }

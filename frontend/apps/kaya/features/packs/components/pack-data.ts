@@ -48,15 +48,17 @@ export type VersionRow = {
   status: VersionStatus;
   statusVariant: BadgeVariant;
   createdAt: string;
-  /** The proposer's display name, or the user id when the member list does not name them. */
-  by: string;
+  /** The proposer's user id, for the link to their sessions. */
+  proposedBy: string;
+  /** Null when the user no longer exists, so the member list words it. */
+  proposedByName: string | null;
+  /** Null until approved, and for a seed approved without review. */
+  approvedBy: string | null;
+  approvedByName: string | null;
 };
 
 /** The versions as table rows, in the server's order (newest first). */
-export function versionRows(
-  versions: readonly VersionResponse[],
-  memberNames: ReadonlyMap<string, string>
-): VersionRow[] {
+export function versionRows(versions: readonly VersionResponse[]): VersionRow[] {
   return versions.map((version: VersionResponse) => {
     return {
       id: version.id,
@@ -64,7 +66,10 @@ export function versionRows(
       status: version.status,
       statusVariant: STATUS_VARIANTS[version.status],
       createdAt: version.createdAt,
-      by: memberNames.get(version.proposedBy) ?? version.proposedBy,
+      proposedBy: version.proposedBy,
+      proposedByName: version.proposedByName ?? null,
+      approvedBy: version.approvedBy ?? null,
+      approvedByName: version.approvedByName ?? null,
     };
   });
 }

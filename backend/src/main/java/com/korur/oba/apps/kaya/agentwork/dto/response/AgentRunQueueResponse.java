@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -16,6 +17,7 @@ import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
  * the agent's routine, how many fires count against the run's limit, and the ticket a build is held for
  * because both change the same files.
  */
+@Builder
 @Schema(description = "Queue state of a QUEUED agent run")
 public record AgentRunQueueResponse(
         @Schema(description = "Answer to the latest fire of the agent's routine; null before the first fire, "

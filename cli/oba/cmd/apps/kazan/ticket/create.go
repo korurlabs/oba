@@ -14,95 +14,95 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
 )
 
-const createHelp = `Creates a ticket on the board --board names, else on the default board, in the backlog unless
---sprint or --backlog says otherwise. A sub-ticket (--parent) lives on its parent's board and in
-its parent's sprint or backlog.
+const createHelp = `Creates one ticket from one JSON object on stdin, on the board --board names, else on the default
+board, in the backlog unless sprintId, backlogId or --sprint says otherwise. A sub-ticket (--parent
+or parentTicketId) lives on its parent's board and in its parent's sprint or backlog.
 
---title, --type, --priority, --status and --mission-rank are required. Each --attach adds a local
-file to the new ticket; the files are checked before the ticket is created.
+The keys are the API's field names and the values go to the API unchanged; a key the API does not
+know, in the ticket or in its drill, is refused before anything is sent. title, type, priority,
+status and missionRank are required, and type, priority, status and missionRank take the API's
+spelling (TASK is now FEATURE). dueDate is an RFC 3339 instant, such as 2027-01-31T17:00:00+01:00.
 
---playbook (a playbook key, such as KPBK-01, or its id) names the playbook an INCIDENT is worked
-by; it resolves to exactly one playbook of the organization or exits 2 before anything is
-created, and the agent reads it with 'oba kazan playbook get'. Only INCIDENT and DRILL tickets
-take it.
+A DRILL ticket needs "drill" with its "type". A PROCEDURE_TEST needs its runbook and a
+RESPONSE_EXERCISE its playbook; a CHAOS_EXPERIMENT follows no runbook and needs hypothesis, scope,
+allowedFaults, abortConditions and rollback, none blank, and may name the playbook under test.
+Every drill type also takes scenario (what it rehearses), successCriteria (when it passed) and
+outcome (PASSED, PARTIALLY_PASSED or FAILED), without which a drill cannot be DONE.
+intervalMonths (1 to 36) makes the drill recurring, null one-off. "drill" and --runbook on any
+other type, and --playbook on a type but INCIDENT and DRILL, are refused. An EXPIRATION ticket
+needs "expiration" with its "type" (CERTIFICATE, DOMAIN, CREDENTIAL, SUBSCRIPTION, LICENSE,
+CONTRACT, WARRANTY or OTHER), "expiresAt" (an RFC 3339 instant with Z or an offset, sent in
+UTC) and "firstReminderDays" (1 to 365); "renewalMonths" (1 to 120) makes it recurring, null
+one-off. "expiration" and --asset on any other type are refused. All of this is checked before any call.
 
---vulnerability (a vulnerability key, such as KVE-07, or its id) names the vulnerability the
-ticket fixes; a key resolves to exactly one vulnerability of the organization or exits 2 before
-anything is created. 'oba kazan vulnerability get' lists the tickets that fix it.
+These flags name another record by key, name or e-mail and fill its id; each is resolved before
+anything is created, a key that matches nothing exits 2, and each excludes the key it fills:
+--assignee and --reviewer (assigneeIds, reviewerIds), --milestone (milestoneId), --control
+(controlId), --vulnerability (vulnerabilityId), --playbook (playbookId of an INCIDENT,
+drill.playbookId of a DRILL), --runbook (drill.runbookId), --parent (parentTicketId; a key also
+picks the board), --sprint (sprintId) and --asset (expiration.assetId). An empty flag is refused. The agent working the ticket
+reads a playbook with 'oba kazan playbook get' and a runbook with 'oba kazan runbook get'.
 
-A DRILL ticket needs --drill-type. A PROCEDURE_TEST needs --runbook (a runbook key, such as
-KRBK-01, or its id), which resolves like --playbook; the agent working the ticket reads its
-steps with 'oba kazan runbook get'. A RESPONSE_EXERCISE needs --playbook, the response it
-rehearses. A CHAOS_EXPERIMENT follows no runbook and needs --hypothesis, --chaos-scope,
---allowed-faults, --abort-conditions and --rollback, none blank; its --playbook is optional and
-names the response under test. A PROCEDURE_TEST takes no playbook, the other types no runbook,
-and only a CHAOS_EXPERIMENT the five experiment flags; every drill flag is refused on any other
-ticket type, all before any call. --interval-months (1 to 36) makes the drill recurring.
---control names the compliance control the drill proves.
-
-With --attach and --json, the output is {"ticket": ..., "attachments": [...]}, plus
+Each --attach adds a local file to the new ticket; the files are checked before the ticket is
+created. With --attach and --json, the output is {"ticket": ..., "attachments": [...]}, plus
 "attachmentError" when the ticket was created but its files could not be attached.
 
-  oba kazan ticket create --title "Login crash" --type BUG --priority HIGH --status TODO \
-    --mission-rank S --attach ./screenshot.png --attach ./server.log
-  oba kazan ticket create --title "Restore drill" --type DRILL --priority MEDIUM --status TODO \
-    --mission-rank S --drill-type PROCEDURE_TEST --runbook KRBK-03 --interval-months 6 --control KCTL-52
-  oba kazan ticket create --title "Ransomware exercise" --type DRILL --priority MEDIUM --status TODO \
-    --mission-rank M --drill-type RESPONSE_EXERCISE --playbook KPBK-01 --interval-months 12
-  oba kazan ticket create --title "Database failover" --type DRILL --priority MEDIUM --status TODO \
-    --mission-rank M --drill-type CHAOS_EXPERIMENT --hypothesis "Writes resume within 60 seconds" \
-    --chaos-scope "Staging database cluster" --allowed-faults "Stop the primary node" \
-    --abort-conditions "Errors above 5% for 2 minutes" --rollback "Start the primary node again"`
+Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
+quoted 'EOF' stops the shell from expanding $ and backticks inside it:
+
+  oba kazan ticket create --assignee ada@example.com --attach ./screenshot.png <<'EOF'
+  {"title": "Login crash", "type": "BUG", "priority": "HIGH", "status": "TODO", "missionRank": "S"}
+  EOF
+  oba kazan ticket create --runbook KRBK-03 --control KCTL-52 <<'EOF'
+  {"title": "Restore drill", "type": "DRILL", "priority": "MEDIUM", "status": "TODO", "missionRank": "S",
+   "drill": {"type": "PROCEDURE_TEST", "intervalMonths": 6}}
+  EOF
+  oba kazan ticket create --asset KAST-03 <<'EOF'
+  {"title": "Renew wildcard certificate", "type": "EXPIRATION", "priority": "HIGH", "status": "TODO",
+   "missionRank": "S", "expiration": {"type": "CERTIFICATE", "expiresAt": "2027-03-31T23:59:59+02:00",
+   "firstReminderDays": 90, "renewalMonths": 12}}
+  EOF
+
+People typing by hand write the object to a file and redirect it, because a heredoc typed at the
+prompt lands in the shell history:
+
+  oba kazan ticket create < ticket.json`
 
 func newCreateCmd() *cobra.Command {
-	var in ticket.CreateInput
-	var storyPoints int
-	var drill drillFlags
+	var links linkFlags
+	var attach []string
 	cmd := &cobra.Command{
 		Use:   "create",
-		Short: "Create a ticket",
+		Short: "Create a ticket from one JSON object on stdin and its link flags",
 		Long:  createHelp,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			in.StoryPoints = changedInt(cmd, "story-points", storyPoints)
-			in.Drill = drill.input(cmd)
-			in.Playbook = drill.playbook
-			return runCreate(cmd, in)
+			return runCreate(cmd, ticket.CreateInput{Links: links.links(cmd), Attach: attach})
 		},
 	}
-	f := cmd.Flags()
-	f.StringVar(&in.Title, "title", "", "ticket title (required)")
-	f.StringVar(&in.Type, "type", "", "ticket type (required): "+strings.Join(ticket.Types, ", "))
-	f.StringVar(&in.Priority, "priority", "", "priority (required): LOWEST, LOW, MEDIUM, HIGH, HIGHEST (all types except INCIDENT) or P1, P2, P3 (INCIDENT)")
-	f.StringVar(&in.Status, "status", "", "status (required): "+strings.Join(ticket.Statuses, ", "))
-	f.StringVar(&in.MissionRank, "mission-rank", "", "mission rank (required): "+strings.Join(ticket.MissionRanks, ", "))
-	f.StringVar(&in.Description, "description", "", "ticket description")
-	f.StringVar(&in.Assignee, "assignee", "", "assignee emails, user ids or agent names (comma separated)")
-	f.StringVar(&in.Reviewer, "reviewer", "", "reviewer emails or user ids (comma separated)")
-	f.StringVar(&in.Label, "label", "", "label ids (comma separated)")
-	f.StringVar(&in.Project, "project", "", "project id")
-	f.StringVar(&in.Sprint, "sprint", "", "sprint name ('sprint' for the running one, else the newest)")
-	f.StringVar(&in.Backlog, "backlog", "", "backlog id")
-	f.StringVar(&in.Milestone, "milestone", "", "milestone id or name, on this board or a related board")
-	f.StringVar(&in.Control, "control", "", "compliance control the ticket implements: its key (such as KCTL-01), name or id")
-	f.StringVar(&in.Vulnerability, "vulnerability", "", "vulnerability the ticket fixes: its key (such as KVE-07) or id")
-	f.IntVar(&storyPoints, "story-points", 0, "story points (weight)")
-	f.StringVar(&in.DueDate, "due-date", "", "due date (YYYY-MM-DD, local midnight, or an RFC 3339 timestamp)")
-	f.StringVar(&in.Parent, "parent", "", "parent ticket key or id; a sub-ticket lives on its parent's board")
-	f.StringVar(&in.RCA, "rca", "", "root cause analysis")
-	f.StringVar(&in.LessonsLearned, "lessons-learned", "", "lessons learned")
-	addDrillFlags(cmd, &drill)
-	f.StringArrayVarP(&in.Attach, "attach", "a", nil, "attach a local file to the new ticket; repeat for more files (12 MB together at most)")
+	links.add(cmd, true)
+	cmd.Flags().StringArrayVarP(&attach, "attach", "a", nil, "attach a local file to the new ticket; repeat for more files (12 MB together at most)")
+	cmd.SetHelpFunc(fieldHelp(createHelp, ticket.CreateSchema, true))
 	return cmd
 }
 
+// runCreate reads the object, checks it against the live create schema and the rules of the
+// ticket type, resolves the link flags and creates the ticket.
 func runCreate(cmd *cobra.Command, in ticket.CreateInput) error {
-	prepared, err := ticket.PrepareCreate(in)
+	obj, err := ticketObject(cmd)
 	if err != nil {
 		return err
 	}
-	warnRetiredType(cmd, prepared.RetiredType)
+	in.Object = obj
 	c, r, err := start(cmd)
+	if err != nil {
+		return err
+	}
+	fields, err := ticket.LoadInputFields(c, ticket.CreateSchema)
+	if err != nil {
+		return err
+	}
+	prepared, err := ticket.PrepareCreate(fields, in)
 	if err != nil {
 		return err
 	}

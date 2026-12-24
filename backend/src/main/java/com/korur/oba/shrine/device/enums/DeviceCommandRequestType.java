@@ -12,7 +12,7 @@ package com.korur.oba.shrine.device.enums;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 public enum DeviceCommandRequestType {
 
@@ -31,7 +31,7 @@ public enum DeviceCommandRequestType {
     // RemoveProfile: removes a profile; for the enrollment profile this unenrolls the Mac.
     REMOVE_PROFILE,
 
-    // InstallEnterpriseApplication: an application package, such as Company Portal for Platform SSO.
+    // InstallEnterpriseApplication: an application package an organization requires, such as its login app.
     INSTALL_ENTERPRISE_APPLICATION,
 
     // DeviceLock: locks a lost Mac behind a PIN.
@@ -47,5 +47,8 @@ public enum DeviceCommandRequestType {
     DECLARATIVE_MANAGEMENT,
 
     // RotateFileVaultKey: replaces the FileVault recovery key and escrows the new one.
-    ROTATE_FILEVAULT_KEY
+    ROTATE_FILEVAULT_KEY,
+
+    // ProfileList: the configuration profiles installed on the Mac, asked with the daily inventory.
+    PROFILE_LIST
 }

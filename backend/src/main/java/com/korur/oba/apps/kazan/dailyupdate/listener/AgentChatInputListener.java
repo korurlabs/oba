@@ -12,8 +12,8 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
-import com.korur.oba.apps.kazan.chat.event.ChatPushRequestedEvent;
+import com.korur.oba.apps.chat.event.ChatMessageChangedEvent;
+import com.korur.oba.apps.chat.event.ChatPushRequestedEvent;
 import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateService;
 import com.korur.oba.connect.push.enums.PushKind;
 import com.korur.oba.connect.routine.core.constant.RoutineConstant;
@@ -26,7 +26,7 @@ import com.korur.oba.connect.routine.core.constant.RoutineConstant;
  *
  * Keeping listens to {@link ChatPushRequestedEvent}, because the chat resolves every mentioned user, agents
  * included, as a {@link PushKind#MENTION} recipient while the message is sent; devices and push settings are read
- * only by {@link com.korur.oba.apps.kazan.chat.listener.ChatPushListener}. Only a new message publishes that event,
+ * only by {@link com.korur.oba.apps.chat.listener.ChatPushListener}. Only a new message publishes that event,
  * so an edit keeps nothing. Messages outside a thread, and thread messages that mention nobody, are left alone; the
  * service checks the rest: the Updates channel, a thread under an agent's message, a person as the author and a
  * mention of that agent.

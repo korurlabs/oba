@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -467,6 +468,36 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
                     "SELECT status::text || '/' || deactivation_reason::text FROM shrine.device_enrollments "
                             + "WHERE id = ?", String.class, saved.getId()));
         }
+
+        /**
+         * Purpose:
+         * An enrollment that a check-out voids before it was ever promoted is written INACTIVE with the
+         * VOIDED reason and its time.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-21
+         */
+        @Test
+        @DisplayName("An INACTIVE enrollment with the VOIDED reason is written")
+        void voidedEnrollment_isWritten() {
+            // Arrange
+            // An AUTHENTICATED enrollment that a check-out ends before promotion.
+            DeviceEnrollment authenticated = anEnrollment(organization, device);
+            authenticated.setStatus(DeviceEnrollmentStatus.AUTHENTICATED);
+            DeviceEnrollment saved = deviceEnrollmentRepository.saveAndFlush(authenticated);
+            saved.setStatus(DeviceEnrollmentStatus.INACTIVE);
+            saved.setDeactivationReason(DeviceDeactivationReason.VOIDED);
+            saved.setDeactivatedAt(DEACTIVATED_AT);
+
+            // Act: the voided row is written.
+            deviceEnrollmentRepository.saveAndFlush(saved);
+
+            // Assert: the row holds the VOIDED reason.
+            assertEquals(DeviceDeactivationReason.VOIDED,
+                    deviceEnrollmentRepository.findById(saved.getId()).orElseThrow().getDeactivationReason());
+        }
     }
 
     /**
@@ -629,6 +660,42 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
 
             // Assert: nothing is found.
             assertTrue(found.isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("Listing an organization's ACTIVE enrollments in device order")
+    class FindByOrganizationIdAndStatusOrderByDeviceIdAsc {
+
+        @Test
+        @DisplayName("Lists only the organization's ACTIVE enrollments, by device id ascending")
+        void activeEnrollments_comeBackInDeviceOrder() {
+            // Arrange: three Macs of the organization, one of them retired, and an ACTIVE Mac of another one.
+            Device second = saveDevice(organization);
+            Device third = saveDevice(organization);
+            DeviceEnrollment firstActive = deviceEnrollmentRepository.saveAndFlush(
+                    anActiveEnrollment(organization, device));
+            DeviceEnrollment secondActive = deviceEnrollmentRepository.saveAndFlush(
+                    anActiveEnrollment(organization, second));
+            deviceEnrollmentRepository.saveAndFlush(anInactiveEnrollment(organization, third));
+            deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(otherOrganization,
+                    saveDevice(otherOrganization)));
+
+            // Act
+            List<DeviceEnrollment> found = deviceEnrollmentRepository.findByOrganizationIdAndStatusOrderByDeviceIdAsc(
+                    organization.getId(), DeviceEnrollmentStatus.ACTIVE);
+
+            // Assert: the two ACTIVE enrollments, ordered by their device ids. PostgreSQL orders a uuid by its
+            // bytes, which is the order of its lowercase text, not of UUID.compareTo.
+            List<UUID> expected = List.of(firstActive.getId(), secondActive.getId());
+            if (second.getId().toString().compareTo(device.getId().toString()) < 0) {
+                expected = List.of(secondActive.getId(), firstActive.getId());
+            }
+            List<UUID> foundIds = new ArrayList<>();
+            for (DeviceEnrollment enrollment : found) {
+                foundIds.add(enrollment.getId());
+            }
+            assertEquals(expected, foundIds);
         }
     }
 
@@ -796,6 +863,104 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
+     * Listing the ACTIVE enrollments whose certificate ends in a window while no renewal replaces them.
+     *
+     * Bigger picture:
+     * The query reads every organization, and other tests share the database, so each assertion names
+     * the enrollments this test wrote.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Listing ACTIVE enrollments that end without a renewal")
+    class FindEndingWithoutRenewal {
+
+        private final Instant endsBefore = Instant.parse("2027-01-03T07:15:00Z");
+        private final List<DeviceEnrollmentStatus> renewingStatuses =
+                List.of(DeviceEnrollmentStatus.PENDING, DeviceEnrollmentStatus.AUTHENTICATED);
+
+        private DeviceEnrollment saveActiveEndingAt(Organization owningOrganization, Instant notAfter) {
+            DeviceEnrollment enrollment = anActiveEnrollment(owningOrganization, saveDevice(owningOrganization));
+            enrollment.setIdentityCertificateNotAfter(notAfter);
+            return deviceEnrollmentRepository.saveAndFlush(enrollment);
+        }
+
+        private void saveRenewal(DeviceEnrollment renewed, DeviceEnrollmentStatus status) {
+            Device device = deviceRepository.findById(renewed.getDeviceId()).orElseThrow();
+            DeviceEnrollment renewal = anEnrollment(organization, device);
+            renewal.setRenewsEnrollmentId(renewed.getId());
+            if (status == DeviceEnrollmentStatus.INACTIVE) {
+                renewal.setStatus(DeviceEnrollmentStatus.INACTIVE);
+                renewal.setDeactivatedAt(DEACTIVATED_AT);
+                renewal.setDeactivationReason(DeviceDeactivationReason.EXPIRED);
+            } else {
+                renewal.setStatus(status);
+            }
+            deviceEnrollmentRepository.saveAndFlush(renewal);
+        }
+
+        private List<UUID> listIds(List<DeviceEnrollment> enrollments) {
+            List<UUID> ids = new ArrayList<>();
+            for (DeviceEnrollment enrollment : enrollments) {
+                ids.add(enrollment.getId());
+            }
+            return ids;
+        }
+
+        @Test
+        @DisplayName("An ending ACTIVE enrollment with no renewal, or only an ended one, is listed in every organization")
+        void endingWithoutLiveRenewal_isListed() {
+            // Arrange
+            // An ending enrollment with no renewal, one whose renewal expired, and one of another organization.
+            DeviceEnrollment unrenewed = saveActiveEndingAt(organization, Instant.parse("2027-01-02T10:00:00Z"));
+            DeviceEnrollment expiredRenewal = saveActiveEndingAt(organization, Instant.parse("2027-01-01T10:00:00Z"));
+            saveRenewal(expiredRenewal, DeviceEnrollmentStatus.INACTIVE);
+            DeviceEnrollment otherTenant = saveActiveEndingAt(otherOrganization, Instant.parse("2027-01-02T11:00:00Z"));
+
+            // Act
+            List<DeviceEnrollment> ending = deviceEnrollmentRepository.findEndingWithoutRenewal(
+                    DeviceEnrollmentStatus.ACTIVE, renewingStatuses, endsBefore);
+
+            // Assert: all three are listed, the soonest end first.
+            List<UUID> listed = listIds(ending);
+            assertTrue(listed.containsAll(List.of(unrenewed.getId(), expiredRenewal.getId(), otherTenant.getId())));
+            assertTrue(listed.indexOf(expiredRenewal.getId()) < listed.indexOf(unrenewed.getId()));
+        }
+
+        @Test
+        @DisplayName("A renewal under way, a later end or an enrollment that is not ACTIVE keeps it off the list")
+        void renewingLaterOrNotActive_isNotListed() {
+            // Arrange
+            // Ending enrollments renewed by a PENDING and an AUTHENTICATED row, one ending after the window,
+            // and a PENDING enrollment ending in it.
+            DeviceEnrollment pendingRenewal = saveActiveEndingAt(organization, Instant.parse("2027-01-02T10:00:00Z"));
+            saveRenewal(pendingRenewal, DeviceEnrollmentStatus.PENDING);
+            DeviceEnrollment authenticatedRenewal =
+                    saveActiveEndingAt(organization, Instant.parse("2027-01-02T10:00:00Z"));
+            saveRenewal(authenticatedRenewal, DeviceEnrollmentStatus.AUTHENTICATED);
+            DeviceEnrollment later = saveActiveEndingAt(organization, endsBefore);
+            DeviceEnrollment pending = anEnrollment(organization, saveDevice(organization));
+            pending.setIdentityCertificateNotAfter(Instant.parse("2027-01-02T10:00:00Z"));
+            deviceEnrollmentRepository.saveAndFlush(pending);
+
+            // Act
+            List<DeviceEnrollment> ending = deviceEnrollmentRepository.findEndingWithoutRenewal(
+                    DeviceEnrollmentStatus.ACTIVE, renewingStatuses, endsBefore);
+
+            // Assert: none of them is listed.
+            List<UUID> listed = listIds(ending);
+            assertFalse(listed.contains(pendingRenewal.getId()));
+            assertFalse(listed.contains(authenticatedRenewal.getId()));
+            assertFalse(listed.contains(later.getId()));
+            assertFalse(listed.contains(pending.getId()));
+        }
+    }
+
+    /**
+     * Purpose:
      * Deleting an organization, the only path that removes enrollment rows.
      *
      * @docType STANDARD
@@ -835,6 +1000,102 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
                     organization.getId()));
             assertEquals(0L, count("SELECT count(*) FROM shrine.devices WHERE organization_id = ?",
                     organization.getId()));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Finding the enrollments of a device in a set of statuses, the read a check-out uses to void the
+     * enrollments that never became ACTIVE.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("Finding the enrollments of a device in a set of statuses")
+    class FindByDeviceIdAndOrganizationIdAndStatusIn {
+
+        private final List<DeviceEnrollmentStatus> unpromoted =
+                List.of(DeviceEnrollmentStatus.PENDING, DeviceEnrollmentStatus.AUTHENTICATED);
+
+        @Test
+        @DisplayName("Finds the device's enrollments in the statuses, never an ACTIVE or ended one")
+        void enrollmentsInStatuses_areFound() {
+            // Arrange
+            // The Mac has a PENDING, an AUTHENTICATED, an ACTIVE and an ended enrollment.
+            DeviceEnrollment pending = deviceEnrollmentRepository.saveAndFlush(anEnrollment(organization, device));
+            DeviceEnrollment authenticated = anEnrollment(organization, device);
+            authenticated.setStatus(DeviceEnrollmentStatus.AUTHENTICATED);
+            authenticated = deviceEnrollmentRepository.saveAndFlush(authenticated);
+            deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(organization, device));
+            deviceEnrollmentRepository.saveAndFlush(anInactiveEnrollment(organization, device));
+
+            // Act: the unpromoted enrollments of the device are looked up.
+            List<DeviceEnrollment> found = deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatusIn(
+                    device.getId(), organization.getId(), unpromoted);
+
+            // Assert: exactly the PENDING and the AUTHENTICATED one are found.
+            assertEquals(2, found.size());
+            List<UUID> foundIds = List.of(found.get(0).getId(), found.get(1).getId());
+            assertTrue(foundIds.contains(pending.getId()));
+            assertTrue(foundIds.contains(authenticated.getId()));
+        }
+
+        @Test
+        @DisplayName("Another organization finds none of the device's enrollments")
+        void enrollmentsForOtherOrganization_areNotFound() {
+            // Arrange
+            // The organization's Mac has a PENDING enrollment.
+            deviceEnrollmentRepository.saveAndFlush(anEnrollment(organization, device));
+
+            // Act: another organization looks them up.
+            List<DeviceEnrollment> found = deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatusIn(
+                    device.getId(), otherOrganization.getId(), unpromoted);
+
+            // Assert: nothing is found.
+            assertTrue(found.isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("Counting forced deactivations for the retirement budget")
+    class CountByOrganizationIdAndDeactivationReasonAndDeactivatedAtGreaterThanEqual {
+
+        /**
+         * Builds an INACTIVE enrollment ended with the reason at the time.
+         */
+        private DeviceEnrollment anEndedEnrollment(Organization owningOrganization, DeviceDeactivationReason reason,
+                Instant deactivatedAt) {
+            DeviceEnrollment enrollment = anInactiveEnrollment(owningOrganization, saveDevice(owningOrganization));
+            enrollment.setDeactivationReason(reason);
+            enrollment.setDeactivatedAt(deactivatedAt);
+            return enrollment;
+        }
+
+        @Test
+        @DisplayName("Only the organization's forced deactivations in the window count")
+        void forcedCount_countsOnlyRecentForcedOfTheOrganization() {
+            // Arrange: a forced deactivation at the window's start, an older one, a recent voided one, and
+            // another organization's recent forced one.
+            Instant now = Instant.parse("2026-12-22T12:00:00Z");
+            Instant windowStart = now.minusSeconds(3600);
+            deviceEnrollmentRepository.saveAndFlush(anEndedEnrollment(organization, DeviceDeactivationReason.FORCED,
+                    windowStart));
+            deviceEnrollmentRepository.saveAndFlush(anEndedEnrollment(organization, DeviceDeactivationReason.FORCED,
+                    windowStart.minusSeconds(1)));
+            deviceEnrollmentRepository.saveAndFlush(anEndedEnrollment(organization, DeviceDeactivationReason.VOIDED,
+                    now.minusSeconds(60)));
+            deviceEnrollmentRepository.saveAndFlush(anEndedEnrollment(otherOrganization,
+                    DeviceDeactivationReason.FORCED, now.minusSeconds(60)));
+
+            // Act
+            long forced = deviceEnrollmentRepository.countByOrganizationIdAndDeactivationReasonAndDeactivatedAtGreaterThanEqual(
+                    organization.getId(), DeviceDeactivationReason.FORCED, windowStart);
+
+            // Assert: only the forced deactivation at the window's start.
+            assertEquals(1L, forced);
         }
     }
 }

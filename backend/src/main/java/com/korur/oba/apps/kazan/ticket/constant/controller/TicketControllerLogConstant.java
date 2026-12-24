@@ -17,12 +17,18 @@ public final class TicketControllerLogConstant {
 
     public static final String TICKET_GET_REQUEST = "Received request to get ticket";
     public static final String TICKET_GET_COMPLETED = "Get ticket request completed";
+    public static final String TICKET_EXPIRATION_REMINDERS_GET_REQUEST =
+            "Received request to get the expiry reminders of ticket {}";
+    public static final String TICKET_EXPIRATION_REMINDERS_GET_COMPLETED =
+            "Get expiry reminders of ticket {} request completed";
 
     public static final String TICKET_LIST_REQUEST = "Received request to list tickets";
     public static final String TICKET_LIST_COMPLETED = "List tickets request completed";
 
     public static final String TICKET_UPDATE_REQUEST = "Received request to update ticket";
     public static final String TICKET_UPDATE_COMPLETED = "Update ticket request completed";
+    public static final String TICKET_STATUS_UPDATE_REQUEST = "Received request to change a ticket status";
+    public static final String TICKET_STATUS_UPDATE_COMPLETED = "Change ticket status request completed";
 
     public static final String TICKET_DELETE_REQUEST = "Received request to delete ticket";
     public static final String TICKET_DELETE_COMPLETED = "Delete ticket request completed";

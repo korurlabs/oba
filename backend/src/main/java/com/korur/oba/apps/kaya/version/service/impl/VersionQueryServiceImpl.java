@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -86,8 +87,72 @@ public class VersionQueryServiceImpl implements VersionQueryService {
     public Page<VersionResponse> getVersions(UUID organizationId, VersionQueryRequest filter, QueryRequest page) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.LISTING_VERSIONS, organizationId, filter);
         Pageable pageable = sortResolver.toPageable(page);
-        return versionRepository.findAll(VersionSpecification.filterBy(organizationId, filter), pageable)
-                .map(versionMapper::toResponse);
+        Page<Version> versions = versionRepository.findAll(VersionSpecification.filterBy(organizationId, filter), pageable);
+        // The names and base numbers of the page are read once for the whole page.
+        List<VersionResponse> responses = getVersionResponses(organizationId, versions.getContent());
+        return new PageImpl<>(responses, versions.getPageable(), versions.getTotalElements());
+    }
+
+    @Override
+    public List<VersionResponse> getVersionResponses(UUID organizationId, List<Version> versions) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.BUILDING_VERSION_RESPONSES,
+                versions.size(), organizationId);
+        // The number of each version's base, read here for all the versions in one query, because the
+        // mapper reads no repository.
+        Map<UUID, Integer> baseVersionNumbers = findBaseVersionNumbers(organizationId, versions);
+        // Each version with its base number and its proposer's name, which the mapper reads once for all of them.
+        List<VersionResponse> responses = versionMapper.toResponses(versions, baseVersionNumbers);
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.VERSION_RESPONSES_BUILT,
+                responses.size(), baseVersionNumbers.size());
+        return responses;
+    }
+
+    @Override
+    public VersionResponse getVersionResponse(UUID organizationId, Version version) {
+        // One version is a page of one: the same lookups give the same fields as in a list.
+        return getVersionResponses(organizationId, List.of(version)).getFirst();
+    }
+
+    /**
+     * Purpose:
+     * Reads the number of every base version of the page in one query. The base is a lazy
+     * relation, so reading its number row by row would load one version per row.
+     *
+     * Bigger picture:
+     * A step of {@link #getVersionResponses}: the numbers go to
+     * {@link com.korur.oba.apps.kaya.version.mapper.VersionMapper#toResponses}, which looks each one up.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the versions
+     * @param versions       the versions of the page
+     * @return the number per base version id; empty when no version has a base
+     */
+    private Map<UUID, Integer> findBaseVersionNumbers(UUID organizationId, List<Version> versions) {
+        Set<UUID> baseVersions = new LinkedHashSet<>();
+        // Look at every version; reading the id of a lazy base loads nothing.
+        for (Version version : versions) {
+            // A first version has no base to note.
+            if (version.getBaseVersion() != null) {
+                baseVersions.add(version.getBaseVersion().getId());
+            }
+        }
+        Map<UUID, Integer> numbers = new HashMap<>();
+        // A page of first versions has no base to read.
+        if (baseVersions.isEmpty()) {
+            return numbers;
+        }
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.READING_BASE_NUMBERS,
+                baseVersions.size(), organizationId);
+        // Keep the number of every base the organization holds.
+        for (Version base : versionRepository.findByOrganizationIdAndIdIn(organizationId, baseVersions)) {
+            numbers.put(base.getId(), base.getNumber());
+        }
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.BASE_NUMBERS_READ,
+                numbers.size(), organizationId);
+        return numbers;
     }
 
     @Override

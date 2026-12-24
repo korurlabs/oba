@@ -313,19 +313,19 @@ describe("MachineActions confirmations from the row menu", () => {
 
 describe("MachinesTable", () => {
   /** The table keeps its columns in order and shows plan and usage as text, never raw values. */
-  test("shows version under the name, one account column and a compact usage cell", () => {
+  test("shows version under the name, one account column and a compact usage cell", async () => {
     viewer = { id: "user-ada", admin: false };
     const html = renderToStaticMarkup(intl(<MachinesTable machines={[machine()]} now={NOW} />));
-    const headers = [...html.matchAll(/<th [^>]*>([^<]*)/g)].map(([, text]) => text);
-    expect(headers).toEqual([
-      "Name",
-      "User",
-      "Account",
-      "Usage",
-      "Last seen",
+    const screen = await renderLive(intl(<MachinesTable machines={[machine()]} now={NOW} />));
+    expect(screen.byTag("th").map((header) => header.text)).toEqual([
+      "Machine",
+      "Owner",
+      "Claude account",
+      "Claude limits used",
+      "Last data received",
       "Sessions",
-      "Status",
-      "",
+      "Health",
+      "Actions",
     ]);
     expect(html).toContain("Claude Code 2.1.0");
     expect(html).toContain('title="ada@example.com"');
@@ -340,15 +340,34 @@ describe("MachinesTable", () => {
     expect(html).toContain("Actions for ada-laptop");
   });
 
-  /** A machine without an account or version says Not reported instead of an empty cell. */
-  test("says Not reported for a machine without an account", () => {
+  /** The owner and the Claude account open their own pages. */
+  test("links the owner to their sessions and the account to its page", () => {
+    viewer = { id: "user-ada", admin: false };
+    const html = renderToStaticMarkup(intl(<MachinesTable machines={[machine()]} now={NOW} />));
+    expect(html).toMatch(/href="\/\?userId=[^"]+"/);
+    expect(html).toMatch(/href="\/accounts\/[^"]+"/);
+  });
+
+  /** A machine that sent data has no login when its account is missing, which is not the same as no data. */
+  test("says no Claude login was reported for a machine with data but no account", () => {
     viewer = { id: "user-ada", admin: false };
     const html = renderToStaticMarkup(
       intl(
         <MachinesTable machines={[machine({ account: null, claudeCodeVersion: null })]} now={NOW} />
       )
     );
-    expect(html).toContain("Not reported");
-    expect(html).not.toContain("Claude Code");
+    expect(html).toContain("No Claude login reported");
+    expect(html).not.toContain("Claude Code 2.1.0");
+  });
+
+  /** An account's page leaves out the account and usage columns it already shows. */
+  test("leaves out the hidden columns", () => {
+    viewer = { id: "user-ada", admin: false };
+    const html = renderToStaticMarkup(
+      intl(<MachinesTable machines={[machine()]} now={NOW} hide={["account", "usage"]} />)
+    );
+    expect(html).not.toContain("Claude account");
+    expect(html).not.toContain("Claude limits used");
+    expect(html).toContain("Health");
   });
 });

@@ -63,7 +63,7 @@ class AgentPlanReaderUnitTest {
 
     private PlanFeedbackResponse feedback(int versionNumber, PlanFeedbackDecision kind, String comment) {
         return new PlanFeedbackResponse(UUID.randomUUID(), versionNumber,
-                new PlanReferenceResponse(UUID.randomUUID(), "Ada Lovelace"), kind, comment, 3, 4, "step 2",
+                new PlanReferenceResponse(UUID.randomUUID(), "Ada Lovelace", null), kind, comment, 3, 4, "step 2",
                 Instant.parse("2026-11-30T10:00:00Z"), null, null);
     }
 

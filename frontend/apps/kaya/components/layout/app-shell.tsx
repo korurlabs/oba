@@ -4,10 +4,12 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
+import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
 import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
+import { InboxBell } from "@oba/shared/features/inbox";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell } from "@oba/ui/sky/app-shell";
 
@@ -18,7 +20,6 @@ import { useIdentity } from "@/lib/identity/identity-context";
 import type { MembershipResponse } from "@/lib/identity/schemas";
 
 import { guardNavigation, kayaChangesItem, kayaNavSections } from "./kaya-sidebar";
-import { KayaLogo } from "./kaya-logo";
 
 export type AppShellProps = {
   children: ReactNode;
@@ -49,16 +50,19 @@ function KayaOrganizationSelector() {
 }
 
 /**
- * Page frame: the shared sky shell with Kaya's menu, its wordmark, the
- * member's change, the organization selector, the app switcher and the
- * account menu with its Dark mode switch in the top bar, and Changes at the
- * foot of the menu. The member's open change is known to every part of it,
- * and change mode frames the whole window. A menu link asks first while a
- * config edit is unsaved. The page takes the user's stored theme.
+ * Page frame: the shared sky shell with Kaya's menu, its logo, the
+ * member's change, the organization selector, the notification bell of the
+ * organization in use, the app switcher and the account menu with its Dark
+ * mode switch in the top bar, and Changes at the foot of the menu. The
+ * member's open change is known to every part of it, and change mode frames
+ * the whole window. A menu link asks first while a config edit is unsaved.
+ * The page takes the user's stored theme.
  */
 export function AppShell({ children }: AppShellProps) {
   const t = useTranslations("shell");
+  const tApps = useTranslations("apps");
   const tVersions = useTranslations("versions");
+  const { organization } = useIdentity();
   const darkMode = useDarkMode();
   useStoredTheme();
   // Profile is Account's page; Kaya has none of its own. Read on render,
@@ -68,13 +72,14 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <OpenChangeProvider>
       <SkyAppShell
-        logo={<KayaLogo className="h-6 w-auto sm:h-7" />}
-        homeLabel={t("homeLabel")}
+        logo={<AppLogo appId="kaya" />}
+        homeLabel={tApps("kaya.name")}
         menuWidthKey="kaya-sidebar-width"
         actions={
           <>
             <ChangeControl />
             <KayaOrganizationSelector />
+            <InboxBell organizationId={organization.organizationId} />
             <AppSwitcher currentAppId="kaya" />
             <ProfileDropdown profileHref={profileHref} darkMode={darkMode} />
           </>

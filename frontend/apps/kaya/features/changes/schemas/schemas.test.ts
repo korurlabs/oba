@@ -6,6 +6,7 @@ import en from "@/locales/en.json";
 import {
   CHANGE_LIMITS,
   changeDetailResponseSchema,
+  changeResponseSchema,
   createChangeSubmitRequestSchema,
   createReviewRequestSchema,
   reviewResultResponseSchema,
@@ -96,6 +97,7 @@ describe("responses as built", () => {
       ],
       canApprove: false,
       canReview: true,
+      repositoryCount: 2,
     });
     expect(detail.violations?.[0]?.rule).toBe("PATH");
     expect(detail.reviews[0]?.decision).toBe("COMMENT");
@@ -109,8 +111,44 @@ describe("responses as built", () => {
       violations: null,
       canApprove: false,
       canReview: false,
+      repositoryCount: 0,
     });
     expect(parsed.success).toBe(true);
+  });
+
+  /** A change counts its repositories, missing only from an older server; a gone reviewer has no name. */
+  test("a change counts its repositories and names its reviewers when they exist", () => {
+    const review = {
+      id: "r-1",
+      versionId: "v-7",
+      reviewerId: "user-bob",
+      decision: "COMMENT",
+      comment: "Looks fine",
+      createdAt: "2026-10-24T10:00:00Z",
+    };
+    const change = changeResponseSchema.parse({
+      version: VERSION,
+      requiredRole: "ADMIN",
+      reviews: [{ ...review, reviewerName: "Bob" }, review],
+      repositoryCount: 4,
+    });
+    expect(change.repositoryCount).toBe(4);
+    expect(change.reviews[0]?.reviewerName).toBe("Bob");
+    expect(change.reviews[1]?.reviewerName).toBeUndefined();
+    const uncounted = changeResponseSchema.parse({
+      version: VERSION,
+      requiredRole: "ADMIN",
+      reviews: [],
+    });
+    expect(uncounted.repositoryCount).toBeUndefined();
+    expect(
+      changeResponseSchema.safeParse({
+        version: VERSION,
+        requiredRole: "ADMIN",
+        reviews: [],
+        repositoryCount: "4",
+      }).success
+    ).toBe(false);
   });
 
   test("a review result with its releases", () => {

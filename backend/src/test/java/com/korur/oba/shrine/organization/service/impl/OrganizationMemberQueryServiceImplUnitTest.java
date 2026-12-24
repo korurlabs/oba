@@ -37,6 +37,7 @@ import java.util.UUID;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberPositionProjection;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberStatusProjection;
 import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
@@ -366,6 +367,59 @@ class OrganizationMemberQueryServiceImplUnitTest {
             // Assert
             assertTrue(positions.isEmpty());
             verifyNoInteractions(organizationMemberRepository);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading whether several users are still members of the organization, in one query")
+    class FindStatusesByUserIds {
+
+        @Test
+        @DisplayName("Each member gets its status and a user without a membership gets no entry")
+        void membersAndARemovedUser_givesTheStatusOfEachMemberOnly() {
+            // Arrange: the removed user has no membership row, so the database returns no row for them.
+            UUID organizationId = UUID.randomUUID();
+            UUID activeMember = UUID.randomUUID();
+            UUID disabledMember = UUID.randomUUID();
+            UUID removedMember = UUID.randomUUID();
+            List<OrganizationMemberStatusProjection> statusRows = List.of(
+                    aStatusRow(activeMember, OrganizationMemberStatus.ACTIVE),
+                    aStatusRow(disabledMember, OrganizationMemberStatus.DISABLED));
+            when(organizationMemberRepository.findStatusesByUserIds(eq(organizationId), anyCollection()))
+                    .thenReturn(statusRows);
+
+            // Act: the statuses are read for a list that names the active member twice.
+            Map<UUID, OrganizationMemberStatus> statuses = organizationMemberQueryServiceImpl.findStatusesByUserIds(
+                    organizationId, List.of(activeMember, disabledMember, removedMember, activeMember));
+
+            // Assert: the two members have their status, the removed user has none.
+            assertEquals(Map.of(activeMember, OrganizationMemberStatus.ACTIVE,
+                    disabledMember, OrganizationMemberStatus.DISABLED), statuses);
+            // Assert: one query asked about each of the three users once.
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Collection<UUID>> askedUsers = ArgumentCaptor.forClass(Collection.class);
+            verify(organizationMemberRepository).findStatusesByUserIds(eq(organizationId), askedUsers.capture());
+            assertEquals(3, askedUsers.getValue().size());
+        }
+
+        @Test
+        @DisplayName("No users means no statuses and no query")
+        void noUsers_readsNothingWithoutAQuery() {
+            // Act: the statuses of nobody are read.
+            Map<UUID, OrganizationMemberStatus> statuses =
+                    organizationMemberQueryServiceImpl.findStatusesByUserIds(UUID.randomUUID(), List.of());
+
+            // Assert: no statuses, and the database was not asked.
+            assertTrue(statuses.isEmpty());
+            verifyNoInteractions(organizationMemberRepository);
+        }
+
+        /** One membership row of the status query: a user and the status of the user's membership. */
+        private OrganizationMemberStatusProjection aStatusRow(UUID userId, OrganizationMemberStatus status) {
+            OrganizationMemberStatusProjection statusRow = mock(OrganizationMemberStatusProjection.class);
+            when(statusRow.getUserId()).thenReturn(userId);
+            when(statusRow.getStatus()).thenReturn(status);
+            return statusRow;
         }
     }
 }

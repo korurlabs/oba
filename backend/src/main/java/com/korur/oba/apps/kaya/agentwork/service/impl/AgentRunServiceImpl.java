@@ -47,12 +47,10 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
-import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
-import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
 import com.korur.oba.apps.kaya.agentwork.listener.AgentRunFireListener;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
@@ -139,8 +137,6 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final GithubClient githubClient;
     private final FileScopeOverlap fileScopeOverlap;
     private final AgentRunTicketReporter agentRunTicketReporter;
-    private final AgentRunSessionLinker agentRunSessionLinker;
-    private final RunAgentReader runAgentReader;
     private final AgentRunQueryService agentRunQueryService;
     private final UserQueryService userQueryService;
 
@@ -642,7 +638,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(organizationId, last.getAgentUserId()));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_RETRIED,
                 organizationId, ticketId, last.getAgentUserId(), last.getId(), run.getId(), run.getKind(), user.getId());
-        return agentRunMapper.toResponse(run, runAgentReader.agentNameOf(run), agentRunSessionLinker.sessionOf(run));
+        return agentRunMapper.toResponse(run);
     }
 
     @Override
@@ -722,7 +718,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(organizationId, agentUserId));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_RUN_STARTED_BY_USER,
                 run.getId(), ticketId, agentUserId, user.getId());
-        return agentRunMapper.toResponse(run, runAgentReader.agentNameOf(run), agentRunSessionLinker.sessionOf(run));
+        return agentRunMapper.toResponse(run);
     }
 
     @Override
@@ -1000,8 +996,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private AgentRunResponse responseOf(AgentRun run) {
         AgentRun stored = agentRunValidator.ensureRunFound(agentRunRepository.findById(run.getId()), run.getId(),
                 run.getOrganizationId());
-        return agentRunMapper.toResponse(stored, runAgentReader.agentNameOf(stored),
-                agentRunSessionLinker.sessionOf(stored));
+        return agentRunMapper.toResponse(stored);
     }
 
     /**
@@ -1012,8 +1007,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private AgentRunResponse buildResponseWithoutSessionLink(AgentRun run) {
         AgentRun stored = agentRunValidator.ensureRunFound(agentRunRepository.findById(run.getId()), run.getId(),
                 run.getOrganizationId());
-        return agentRunMapper.toNextResponse(stored, runAgentReader.agentNameOf(stored),
-                agentRunSessionLinker.sessionOf(stored));
+        return agentRunMapper.toNextResponse(stored);
     }
 
     /**

@@ -19,7 +19,8 @@ public enum TicketType {
     // Better behaviour of something that already works.
     IMPROVEMENT,
 
-    // Existing features going wrong in production, needs to be fixed urgently.
+    // Existing features going wrong in production, needs to be fixed urgently. An expiry that is still ahead,
+    // such as a certificate that ends next month, is an EXPIRATION.
     INCIDENT,
 
     // Issue that needs research before it can be resolved; typically takes time.
@@ -32,6 +33,11 @@ public enum TicketType {
     // Any board member may create one; it carries its drill details, exercises the ticket's control, and
     // follows the flow of any ticket.
     DRILL,
+
+    // A reminder ahead of an expiry that needs a renewal: a certificate, domain, credential, subscription,
+    // licence, contract or warranty. A failure that has already happened, such as a certificate that has
+    // expired in production, is an INCIDENT.
+    EXPIRATION,
 
     /**
      * Former name of FEATURE, kept so older CLIs and scripts that still send it keep working.

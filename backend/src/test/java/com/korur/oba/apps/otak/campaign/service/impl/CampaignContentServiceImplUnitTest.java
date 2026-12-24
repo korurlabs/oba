@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
 import com.korur.oba.apps.otak.campaign.dto.request.CampaignContentRequest;
 import com.korur.oba.apps.otak.campaign.dto.response.CampaignContentResponse;
 import com.korur.oba.apps.otak.campaign.entity.Campaign;
@@ -43,7 +44,6 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.legalentity.entity.LegalEntity;
 import com.korur.oba.shrine.legalentity.exception.ExceptionDomainLegalEntityError;
 import com.korur.oba.shrine.legalentity.service.LegalEntityQueryService;

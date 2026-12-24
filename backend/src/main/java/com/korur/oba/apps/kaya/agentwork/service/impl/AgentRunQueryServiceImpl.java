@@ -37,8 +37,6 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
-import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
-import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
@@ -48,7 +46,6 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
-import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -79,7 +76,6 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final AgentRunMapper agentRunMapper;
     private final UserQueryService userQueryService;
     private final AgentRunValidator agentRunValidator;
-    private final AgentRunSessionLinker agentRunSessionLinker;
     private final AgentPullRequestRepository agentPullRequestRepository;
     private final AgentPullRequestProperties agentPullRequestProperties;
     private final AgentRunProperties agentRunProperties;
@@ -92,19 +88,6 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     public List<AgentRunOfPullRequestProjection> findRunsOfPullRequest(UUID organizationId,
                                                                        String repositoryFullName, int number) {
         return agentRunRepository.findRunsOfPullRequest(organizationId, repositoryFullName, number);
-    }
-
-    @Override
-    public boolean isTicketChangedSincePlan(UUID organizationId, UUID planId) {
-        AgentPlanVersion plan = agentRunValidator.ensurePlanVersionFound(agentPlanVersionRepository.findById(planId)
-                .filter((AgentPlanVersion found) -> organizationId.equals(found.getOrganizationId())),
-                planId, organizationId);
-        Optional<AgentTicketView> ticket = agentTicketReader.findLive(organizationId, plan.getTicketId());
-        if (ticket.isEmpty()) {
-            return true;
-        }
-        String now = AgentRunTicketText.sha256(ticket.get().title(), ticket.get().description());
-        return !now.equals(plan.getTicketSha256());
     }
 
     @Override
@@ -123,12 +106,16 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         if (organizationId == null) {
             return Optional.empty();
         }
-        // Only the caller's own runs are read, so the caller is the run's agent and needs no lookup.
-        return agentRunRepository
+        // The caller's oldest queued run that waits for no other ticket
+        AgentRun next = agentRunRepository
                 .findFirstByOrganizationIdAndAgentUserIdAndStateAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
                         organizationId, agent.getId(), AgentRunState.QUEUED)
-                .map((AgentRun run) -> agentRunMapper.toNextResponse(run, UserDisplayNameHelper.displayNameOf(agent),
-                        agentRunSessionLinker.sessionOf(run)));
+                .orElse(null);
+        // An agent without such a run has nothing to start
+        if (next == null) {
+            return Optional.empty();
+        }
+        return Optional.of(agentRunMapper.toNextResponse(next));
     }
 
     /**

@@ -15,6 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 // 2. Third-party
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 
@@ -65,6 +67,13 @@ public class InvitationController {
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Create organization invitation")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Invitation created and sent"),
+            @ApiResponse(responseCode = "400", description = "Malformed request body or unknown role"),
+            @ApiResponse(responseCode = "403", description = "The caller is below ADMIN (GEN_SEC_003), or the invited person is an agent (AGT_SEC_002)"),
+            @ApiResponse(responseCode = "422", description = "Invalid body (GEN_VAL_001), already a member (INV_VAL_001), a pending invitation exists (INV_VAL_002), self invitation (INV_VAL_007), OWNER role (INV_VAL_008), or the organization's e-mail policy refuses the address: a MEMBER or ADMIN outside the allowed domains (ORG_VAL_004), a GUEST outside them (ORG_VAL_005) or a GUEST when guests are not accepted (ORG_VAL_006)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
     public ResponseEntity<CustomResponse<InvitationResponse>> createInvitation(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,

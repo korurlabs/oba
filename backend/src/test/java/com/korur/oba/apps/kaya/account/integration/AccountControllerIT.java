@@ -58,6 +58,7 @@ class AccountControllerIT extends AbstractIngestIT {
                     .andExpect(jsonPath("$.data[0].accountOrganizationName").value("Acme"))
                     .andExpect(jsonPath("$.data[0].lastSeenAt").exists())
                     .andExpect(jsonPath("$.data[0].users.length()").value(2))
+                    .andExpect(jsonPath("$.data[0].users[0].userKind").value("HUMAN"))
                     .andExpect(jsonPath("$.data[0].users[0].source").value("RECORDER"))
                     .andExpect(jsonPath("$.data[1].accountOrganizationUuid").doesNotExist())
                     .andExpect(jsonPath("$.data[1].users.length()").value(1))

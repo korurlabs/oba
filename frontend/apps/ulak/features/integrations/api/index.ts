@@ -1,7 +1,14 @@
 import { api } from "@/lib/api/client";
 import { API_ROUTES } from "@/lib/api-routes";
 import type { ApiResponse } from "@oba/shared/schema";
-import type { AppleConnection, AzureConnection, AzureConnectionRequest } from "../schemas";
+import type {
+  AppleConnection,
+  AzureConnection,
+  AzureConnectionRequest,
+  CloudflareConnection,
+  CloudflareConnectionRequest,
+  CloudflareConnectionUpdate,
+} from "../schemas";
 
 /**
  * The Azure connection endpoints name no organization in their path, so each
@@ -166,6 +173,49 @@ export async function deleteAppleConnection(
 ): Promise<void> {
   await api.delete(
     API_ROUTES.appleConnections.detail(connectionId),
+    organizationHeader(organizationId)
+  );
+}
+
+export async function listCloudflareConnections(organizationId: string) {
+  const res = await api.get<ApiResponse<CloudflareConnection[]>>(
+    API_ROUTES.cloudflareConnections.list,
+    organizationHeader(organizationId)
+  );
+  return res.data;
+}
+
+export async function createCloudflareConnection(
+  organizationId: string,
+  data: CloudflareConnectionRequest
+) {
+  const res = await api.post<ApiResponse<CloudflareConnection>>(
+    API_ROUTES.cloudflareConnections.list,
+    data,
+    organizationHeader(organizationId)
+  );
+  return res.data;
+}
+
+export async function updateCloudflareConnection(
+  organizationId: string,
+  connectionId: string,
+  data: CloudflareConnectionUpdate
+) {
+  const res = await api.put<ApiResponse<CloudflareConnection>>(
+    API_ROUTES.cloudflareConnections.detail(connectionId),
+    data,
+    organizationHeader(organizationId)
+  );
+  return res.data;
+}
+
+export async function deleteCloudflareConnection(
+  organizationId: string,
+  connectionId: string
+): Promise<void> {
+  await api.delete(
+    API_ROUTES.cloudflareConnections.detail(connectionId),
     organizationHeader(organizationId)
   );
 }

@@ -25,7 +25,6 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
@@ -72,7 +71,6 @@ public class LessonServiceImpl implements LessonService {
     private final AgentValidator agentValidator;
     private final LessonValidator lessonValidator;
     private final LessonMapper lessonMapper;
-    private final DeliveryProposalProperties deliveryProposalProperties;
     private final LessonDeliveryRateLimiter lessonDeliveryRateLimiter;
     private final LoggingService loggingService;
     private final Clock clock;
@@ -185,11 +183,11 @@ public class LessonServiceImpl implements LessonService {
                 request.claudeSessionId(), LessonStatus.PROPOSED);
         if (request.hasEvidence()) {
             LessonEvidence evidence = lessonEvidenceRepository.save(
-                    lessonMapper.toEvidence(request, lesson.getId(), user.getId(), LessonEvidenceKind.PROPOSAL));
+                    lessonMapper.toEvidence(request, lesson.getId(), user.getId()));
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.EVIDENCE_ADDED,
                     user.getId(), LessonEvidenceKind.PROPOSAL, evidence.getId(), lesson.getId(), organizationId);
         }
-        return lessonMapper.toDeliveryCreatedResponse(lesson.getId(), lessonUrlOf(lesson.getId()));
+        return lessonMapper.toDeliveryCreatedResponse(lesson);
     }
 
     @Override
@@ -208,7 +206,7 @@ public class LessonServiceImpl implements LessonService {
         Lesson lesson = lessonQueryService.getDeliveredEntity(principal, lessonId);
         lessonValidator.ensureEvidenceUrlAllowed(user, organizationId, request.url());
         LessonEvidence evidence = lessonEvidenceRepository.save(
-                lessonMapper.toEvidence(request, lesson.getId(), user.getId(), LessonEvidenceKind.RECURRENCE));
+                lessonMapper.toEvidence(request, lesson.getId(), user.getId()));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.EVIDENCE_ADDED,
                 user.getId(), LessonEvidenceKind.RECURRENCE, evidence.getId(), lessonId, organizationId);
         return lessonMapper.toEvidenceCreatedResponse(evidence.getId());
@@ -250,14 +248,6 @@ public class LessonServiceImpl implements LessonService {
     private boolean isAdmin(User user, UUID organizationId) {
         return organizationAccessQueryService.verifyTenantAccess(user, organizationId).getRole()
                 .isAtLeast(OrganizationMemberRole.ADMIN);
-    }
-
-    private String lessonUrlOf(UUID lessonId) {
-        String webUrl = deliveryProposalProperties.webUrl();
-        String origin = webUrl.endsWith(LessonConstant.URL_PATH_SEPARATOR)
-                ? webUrl.substring(0, webUrl.length() - LessonConstant.URL_PATH_SEPARATOR.length())
-                : webUrl;
-        return origin + LessonConstant.LESSON_PAGE_PATH + lessonId;
     }
 
     /**

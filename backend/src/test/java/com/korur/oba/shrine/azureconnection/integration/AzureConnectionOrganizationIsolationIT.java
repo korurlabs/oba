@@ -53,7 +53,7 @@ class AzureConnectionOrganizationIsolationIT extends AbstractAzureConnectionIT {
         connectionName = "Isolated " + uniqueSuffix();
         connectionId = createConnection(tenantA, jwt, connectionName, UUID.randomUUID(), UUID.randomUUID());
         subscriptionId = UUID.randomUUID();
-        jdbcTemplate.update("INSERT INTO shrine.azure_connection_subscriptions "
+        jdbcTemplate.update("INSERT INTO connect.azure_connection_subscriptions "
                 + "(subscription_id, display_name, state, connection_id) VALUES (?, 'Secret subscription', 'Enabled', ?::uuid)",
                 subscriptionId, connectionId);
     }
@@ -76,7 +76,7 @@ class AzureConnectionOrganizationIsolationIT extends AbstractAzureConnectionIT {
         assertAnswersNotFound(in(tenantB, put(CONNECTIONS_PATH + "/" + connectionId), jwt,
                 connectionBody("Hijacked", UUID.randomUUID(), UUID.randomUUID())));
 
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE id = ?::uuid AND name = ?",
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE id = ?::uuid AND name = ?",
                 connectionId, connectionName)).isEqualTo(1L);
     }
 
@@ -84,9 +84,9 @@ class AzureConnectionOrganizationIsolationIT extends AbstractAzureConnectionIT {
     void deleteWithHeaderOfAnotherOrganization_answers404AndDeletesNothing() throws Exception {
         assertAnswersNotFound(in(tenantB, delete(CONNECTIONS_PATH + "/" + connectionId), jwt, null));
 
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE id = ?::uuid", connectionId))
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE id = ?::uuid", connectionId))
                 .isEqualTo(1L);
-        assertThat(count("SELECT count(*) FROM shrine.azure_connection_subscriptions WHERE connection_id = ?::uuid",
+        assertThat(count("SELECT count(*) FROM connect.azure_connection_subscriptions WHERE connection_id = ?::uuid",
                 connectionId)).isEqualTo(1L);
     }
 
@@ -124,7 +124,7 @@ class AzureConnectionOrganizationIsolationIT extends AbstractAzureConnectionIT {
         String id = createConnection(tenantB, jwt, connectionName, UUID.randomUUID(), UUID.randomUUID());
 
         assertThat(id).isNotEqualTo(connectionId);
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE id = ?::uuid AND organization_id = ?",
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE id = ?::uuid AND organization_id = ?",
                 id, tenantB.organization().getId())).isEqualTo(1L);
     }
 }

@@ -7,9 +7,6 @@ import org.springframework.data.core.PropertyPath;
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Pattern;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 // 3. Java SDK
 import java.lang.reflect.Field;
@@ -33,9 +30,6 @@ import com.korur.oba.dojo.constant.CommonConstant;
  * public class TicketQueryRequest extends QuerySortRequest { ... }
  */
 @Schema(description = "Base query parameters for sorted requests")
-@Getter
-@Setter
-@NoArgsConstructor
 public abstract class QuerySortRequest {
 
     /** Dotted Java property names, such as name or owner.email. */
@@ -48,6 +42,22 @@ public abstract class QuerySortRequest {
     @Schema(description = "Sort direction (asc or desc)", example = "asc", nullable = true)
     @Pattern(regexp = "asc|desc", message = CommonConstant.SORT_DIRECTION_MESSAGE, flags = Pattern.Flag.CASE_INSENSITIVE)
     private String sortDirection;
+
+    public String getSortBy() {
+        return sortBy;
+    }
+
+    public void setSortBy(String sortBy) {
+        this.sortBy = sortBy;
+    }
+
+    public String getSortDirection() {
+        return sortDirection;
+    }
+
+    public void setSortDirection(String sortDirection) {
+        this.sortDirection = sortDirection;
+    }
 
     /**
      * The JPA entity sortBy is checked against: the entity of the repository this request queries.

@@ -4,6 +4,7 @@ package com.korur.oba.apps.kazan.ticket.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.LocalDate;
@@ -15,6 +16,7 @@ import com.korur.oba.apps.kazan.milestone.enums.MilestoneStatus;
 /**
  * Embedded milestone info on ticket responses.
  */
+@Builder
 @Schema(description = "Ticket milestone")
 public record TicketMilestoneResponse(
         @Schema(description = "Milestone id", example = "3f6c1d2e-8b7a-4c1e-9f0a-2b3c4d5e6f70")

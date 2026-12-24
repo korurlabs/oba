@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.plan.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -14,6 +15,22 @@ import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.kaya.plan.enums.PlanKind;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 
+/**
+ * Purpose:
+ * One row of the plans list: the plan with its repository, pack and user by name, and for an agent plan the key
+ * and board of its ticket.
+ *
+ * Bigger picture:
+ * Built by {@link com.korur.oba.apps.kaya.plan.mapper.PlanMapper#toListResponses}, which reads the tickets through
+ * {@link com.korur.oba.shrine.agent.service.AgentTicketReader} for the whole page at once, so the list can link
+ * the plan to its ticket and its ticket's runs without a request per row.
+ *
+ * @docType STANDARD
+ * @author Kadir Kara
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@Builder
 @Schema(description = "A plan in the plans list")
 public record PlanListResponse(
         @Schema(description = "Plan id")
@@ -30,6 +47,14 @@ public record PlanListResponse(
 
         @Schema(description = "Ticket of an agent plan; null for the other kinds", nullable = true, example = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d")
         UUID ticketId,
+
+        @Schema(description = "Key of the ticket of an agent plan, also of a ticket deleted since; null for the other "
+                + "kinds and when the ticket row was removed", nullable = true, example = "KZN-311")
+        String ticketKey,
+
+        @Schema(description = "ID of the board of the ticket of an agent plan; null for the other kinds and when the "
+                + "ticket row was removed", nullable = true, example = "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a")
+        UUID ticketBoardId,
 
         @Schema(description = "The repository")
         PlanReferenceResponse repository,

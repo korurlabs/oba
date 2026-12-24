@@ -7,6 +7,8 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,7 +33,7 @@ import com.korur.oba.dojo.repository.SoftDeleteRepository;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-21
  */
 @Repository
 public interface CompliancePolicyRepository
@@ -54,4 +56,22 @@ public interface CompliancePolicyRepository
      * @return the policy; empty when absent, deleted or of another organization
      */
     Optional<CompliancePolicy> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the organization's live policies among these IDs, by policy number.
+     *
+     * Bigger picture:
+     * Lets a mention of a policy resolve only to a policy of the organization of the
+     * request: a foreign, deleted or unknown ID is simply absent from the answer.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId ID of the organization of the request
+     * @param ids            IDs of the policies
+     * @return the policies found, by number
+     */
+    List<CompliancePolicy> findByOrganizationIdAndIdInOrderByNumberAsc(UUID organizationId, Collection<UUID> ids);
 }

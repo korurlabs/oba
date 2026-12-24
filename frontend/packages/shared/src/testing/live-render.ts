@@ -4,9 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 /**
  * A render that keeps state, effects and event handlers alive, for tests of
  * components whose behaviour depends on what happens after the first render.
- * No DOM library is installed, so the tree is drawn on a small stand-in for
- * the part of the DOM that React touches; elements are found by their text or
- * their attributes and pressed through the handlers React attached.
+ * The tree is drawn on a small stand-in for the part of the DOM that React
+ * touches; elements are found by their text or their attributes and pressed
+ * through the handlers React attached. Use this for such a component. A test of
+ * code that needs a real DOM, such as an editor with a view, registers
+ * `@happy-dom/global-registrator` instead.
  */
 
 type Listener = (event: unknown) => void;
@@ -218,11 +220,24 @@ function installGlobals(document: FakeDocument): void {
   });
 }
 
-/** Unmounts every live render and restores the globals it replaced. */
+/** Lets the timers and tasks that are already queued run, and what they queue in turn. */
+async function drain(): Promise<void> {
+  for (let round = 0; round < 3; round += 1) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+/**
+ * Unmounts every live render and restores the globals it replaced. An update a component queued
+ * before it was unmounted still runs afterwards, such as a link that became visible or an answer
+ * from the query cache, and React reads `window` for it. So the globals stay until that work is
+ * done: without them it fails between two tests, in whichever file happens to run by then.
+ */
 export async function cleanup(): Promise<void> {
   for (const unmount of [...mounted]) await unmount();
   mounted.clear();
   if (saved === null) return;
+  await act(drain);
   for (const [name, previous] of saved) {
     if (previous.present) scope[name] = previous.value;
     else delete scope[name];
@@ -248,6 +263,15 @@ export type Screen = {
   unmount: () => Promise<void>;
 };
 
+type ClickInit = {
+  button?: number;
+  metaKey?: boolean;
+  ctrlKey?: boolean;
+  shiftKey?: boolean;
+  altKey?: boolean;
+  preventDefault?: () => void;
+};
+
 export type Handle = {
   text: string;
   disabled: boolean;
@@ -256,8 +280,12 @@ export type Handle = {
   attribute: (name: string) => string | null;
   /** Runs the handler React attached to a change of a form control, with the value chosen. */
   change: (value: string) => Promise<void>;
-  /** Runs the handler React attached to a click, as the browser would. */
-  click: () => Promise<void>;
+  /**
+   * Runs the handler React attached to a click, as the browser would: the main
+   * button (0) unless `button` says otherwise, and any other button runs
+   * `onAuxClick` instead of `onClick`.
+   */
+  click: (event?: ClickInit) => Promise<void>;
   /** Runs the handler React attached to a key press on the element. */
   keyDown: (key: string) => Promise<void>;
   /** Runs the handler React attached to a form's submit. */
@@ -321,15 +349,18 @@ function handleOf(node: FakeNode, press: (work: () => void) => Promise<void>): H
         });
       }),
     focused: () => node.ownerDocument.activeElement === node,
-    click: () =>
+    click: ({ button = 0, preventDefault = () => undefined, ...modifiers }: ClickInit = {}) =>
       press(() => {
         const props = propsOf(node);
         if (props.disabled === true) return;
-        (props.onClick as ((event: unknown) => void) | undefined)?.({
-          type: "click",
+        const handler = button === 0 ? props.onClick : props.onAuxClick;
+        (handler as ((event: unknown) => void) | undefined)?.({
+          ...modifiers,
+          type: button === 0 ? "click" : "auxclick",
+          button,
           target: node,
           currentTarget: node,
-          preventDefault: () => undefined,
+          preventDefault,
           stopPropagation: () => undefined,
         });
       }),
@@ -372,12 +403,7 @@ export async function renderLive(element: ReactElement): Promise<Screen> {
         .filter((node: FakeNode) => node.nodeType === 1 && node.tagName === tag.toUpperCase())
         .map((node: FakeNode) => handleOf(node, press)),
     act: press,
-    settle: () =>
-      press(async () => {
-        for (let round = 0; round < 3; round += 1) {
-          await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        }
-      }),
+    settle: () => press(drain),
     rerender: (next: ReactElement) => press(() => root.render(next)),
     unmount,
   };

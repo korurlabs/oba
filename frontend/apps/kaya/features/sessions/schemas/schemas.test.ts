@@ -60,6 +60,31 @@ describe("sessionListResponseSchema", () => {
   });
 
   /**
+   * The user's kind, the conflicting user's kind, the account id and the
+   * waiting flag parse; each may be left out, as the API leaves out a null.
+   */
+  test("reads the user kinds, the account id and whether the session waits", () => {
+    const parsed = sessionListResponseSchema.parse({
+      ...SESSION,
+      userKind: "AGENT",
+      identityConflictUserKind: "HUMAN",
+      accountId: "acc-1",
+      waiting: true,
+    });
+    expect(parsed.userKind).toBe("AGENT");
+    expect(parsed.identityConflictUserKind).toBe("HUMAN");
+    expect(parsed.accountId).toBe("acc-1");
+    expect(parsed.waiting).toBe(true);
+    const bare = sessionListResponseSchema.parse(SESSION);
+    expect(bare.userKind).toBeUndefined();
+    expect(bare.accountId).toBeUndefined();
+    expect(bare.waiting).toBeUndefined();
+    expect(sessionListResponseSchema.safeParse({ ...SESSION, userKind: "ROBOT" }).success).toBe(
+      false
+    );
+  });
+
+  /**
    * A session link of kind KAZAN_TICKET with the source AGENT_RUN parses, and keeps that source.
    */
   test("reads the ticket link Kaya added for an agent run", () => {
@@ -106,6 +131,10 @@ describe("sessionQueryRequestSchema and repositories", () => {
     expect(sessionQueryRequestSchema.safeParse({ search: "a".repeat(201) }).success).toBe(false);
   });
 
+  test("takes an optional Claude account id", () => {
+    expect(sessionQueryRequestSchema.parse({ accountId: "acc-1" }).accountId).toBe("acc-1");
+  });
+
   test("reads a repository", () => {
     expect(
       repositoryResponseSchema.safeParse({
@@ -134,6 +163,18 @@ describe("sessionDetailResponseSchema", () => {
       handoffs: [{ path: "k/a.md", status: "PARTIAL" }],
     });
     expect(parsed.handoffs[0]?.status).toBe("PARTIAL");
+  });
+
+  test("reads the user kinds and the account id, null without a conflict or an account", () => {
+    const parsed = sessionDetailResponseSchema.parse({
+      ...DETAIL,
+      userKind: "HUMAN",
+      identityConflictUserKind: null,
+      accountId: null,
+    });
+    expect(parsed.userKind).toBe("HUMAN");
+    expect(parsed.identityConflictUserKind).toBeNull();
+    expect(parsed.accountId).toBeNull();
   });
 
   test("refuses a detail without its lists", () => {

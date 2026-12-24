@@ -12,6 +12,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
  * Kaya's reads of platform users: the user of a JWT, a user by id, and the users of an
@@ -88,14 +90,28 @@ public interface KayaUserQueryService {
     void lockUserForKeyShare(UUID userId);
 
     /**
-     * Resolves the display names of users, for lists of another domain that show who a row of the
-     * organization belongs to.
+     * Purpose:
+     * Resolves the display names of the people and agents of the organization, deleted users included,
+     * for history that keeps naming the person who made a row after that person left.
      *
-     * @param organizationId the organization of the rows
+     * Bigger picture:
+     * The versions, reviews, releases and packs pages name the people behind each change. A person who
+     * left still proposed that version or gave that review, so the name stays readable there. The lookup
+     * is limited to the members of the organization, removed members included, and to its agents, so an
+     * id of a user who never belonged to the organization has no entry and another organization's people
+     * are never named. The users are read through
+     * {@link com.korur.oba.shrine.identity.service.UserQueryService} in one query.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the rows, whose members and agents are named
      * @param userIds        the users; may be empty
-     * @return the display name per user id; an unknown id has no entry
+     * @return the display name per user id, deleted users included; an unknown id, or an id of a user
+     *         outside the organization, has no entry
      */
-    Map<UUID, String> getDisplayNames(UUID organizationId, Collection<UUID> userIds);
+    Map<UUID, String> getDisplayNamesIncludingDeleted(UUID organizationId, Collection<UUID> userIds);
 
     /**
      * Resolves the users among the ids that are people, of kind HUMAN, in one query. An agent, and an
@@ -106,4 +122,47 @@ public interface KayaUserQueryService {
      * @return the user per id of a person
      */
     Map<UUID, User> getHumanEntitiesByIds(Collection<UUID> userIds);
+
+    /**
+     * Purpose:
+     * Resolves whether each user is a person or an agent, as a {@link UserKind}, in one query, deleted users included.
+     *
+     * Bigger picture:
+     * A list of another domain, such as the session wall, the plans, the lessons or the agent runs, marks the agents
+     * among the users it names next to {@link #getDisplayNamesIncludingDeleted}, so a reader tells agents' work from
+     * people's. Those rows are history: a person or an agent that was deleted still made them, so it keeps its kind
+     * there as it keeps its name. The lookup is limited to the members of the organization, removed members included,
+     * and to its agents, so an id of a user who never belonged to the organization has no entry and another
+     * organization's people are never described. The users are read through
+     * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIdsIncludingDeleted}.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the rows, whose members and agents are described
+     * @param userIds        the users; may be empty
+     * @return the kind per user id, deleted users included; an unknown id, or an id of a user outside the
+     *         organization, has no entry
+     */
+    Map<UUID, UserKind> getKinds(UUID organizationId, Collection<UUID> userIds);
+
+    /**
+     * Purpose:
+     * Resolves the {@link OrganizationMemberStatus} each user has in the organization, in one query.
+     *
+     * Bigger picture:
+     * A response such as the machine list shows whether the person behind a row is still a member here. It reads the
+     * membership of this organization only, never the user's platform-wide status, which would tell members about the
+     * user's other organizations.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the request
+     * @param userIds        the users; may be empty
+     * @return the status per user id; a user who is no longer a member has no entry
+     */
+    Map<UUID, OrganizationMemberStatus> getMemberStatuses(UUID organizationId, Collection<UUID> userIds);
 }

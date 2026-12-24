@@ -19,6 +19,7 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
 
     // ── Not found (APL_NOT) ─────────────────────────────────────────────────
     NOT_APPLE_CONNECTION_FOUND("APL_NOT_001", "Apple connection not found.", ExceptionCategory.NOT),
+    NOT_APPLE_ACME_ORDER_FOUND("APL_NOT_002", "ACME order not found.", ExceptionCategory.NOT),
 
     // ── State (APL_STA) ─────────────────────────────────────────────────────
     STA_APPLE_CONNECTION_EXISTS("APL_STA_001",
@@ -27,13 +28,13 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
             "Macs of this organization are still enrolled, so the Apple connection cannot be deleted.",
             ExceptionCategory.STA),
     STA_APPLE_MDM_VENDOR_NOT_CONFIGURED("APL_STA_003",
-            "Ulak has no MDM vendor certificate yet, so no push certificate request can be signed.",
+            "The Admin app has no MDM vendor certificate yet, so no push certificate request can be signed.",
             ExceptionCategory.STA),
     STA_APPLE_APNS_REQUEST_MISSING("APL_STA_004",
             "No push certificate request is waiting. Download a new request, upload it at Apple, then upload its "
                     + "certificate.", ExceptionCategory.STA),
     STA_APPLE_ACME_NOT_CONFIGURED("APL_STA_006",
-            "Ulak has no public device address yet, so no enrollment profile can be made.", ExceptionCategory.STA),
+            "The Admin app has no public device address yet, so no enrollment profile can be made.", ExceptionCategory.STA),
     STA_APPLE_APNS_TOPIC_MISSING("APL_STA_007",
             "The Apple connection has no push certificate yet, so no enrollment profile can be made.",
             ExceptionCategory.STA),
@@ -80,6 +81,23 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
             "The ACME request payload could not be read.", ExceptionCategory.API),
     API_APPLE_ACME_ACCOUNT_MISSING("APL_API_010",
             "No ACME account exists for this key.", ExceptionCategory.API),
+    API_APPLE_ACME_IDENTIFIER_REJECTED("APL_API_011",
+            "The order must name one permanent-identifier with a live ClientIdentifier.", ExceptionCategory.API),
+    API_APPLE_ACME_ATTESTATION_REFUSED("APL_API_012",
+            "The device attestation does not verify for this order.", ExceptionCategory.API),
+    API_APPLE_ACME_ORDER_EXPIRED("APL_API_013", "The ACME order has expired.", ExceptionCategory.API),
+    API_APPLE_ACME_CSR_REFUSED("APL_API_014",
+            "The certificate request is unreadable, unsigned or not for the attested key.", ExceptionCategory.API),
+    API_APPLE_ACME_ORDER_NOT_READY("APL_API_015",
+            "The ACME order is not ready to be finalized.", ExceptionCategory.API),
+    API_APPLE_ACME_POST_AS_GET_PAYLOAD("APL_API_018",
+            "A POST-as-GET request must have an empty payload.", ExceptionCategory.API),
+    // Answered with 413: a Mac's message is refused above its limit before the signature is checked.
+    API_APPLE_MDM_BODY_TOO_LARGE("APL_API_016", "The device message is larger than allowed.",
+            ExceptionCategory.API),
+    // A Mac's message is an XML property list; anything else, or one with its own entity declarations, is refused.
+    API_APPLE_MDM_MESSAGE_UNREADABLE("APL_API_017", "The device message could not be read.",
+            ExceptionCategory.API),
 
     // ── State (APL_STA) ─────────────────────────────────────────────────────
     STA_APPLE_APNS_CERTIFICATE_MISSING("APL_STA_005",
@@ -111,8 +129,10 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
             "The key pairs of the Apple connection could not be generated.", ExceptionCategory.INT),
     INT_APPLE_APNS_REQUEST_FAILED("APL_INT_004",
             "The push certificate request could not be created.", ExceptionCategory.INT),
-    INT_APPLE_ENROLLMENT_PROFILE_FAILED("APL_INT_005",
-            "The enrollment profile could not be built or signed.", ExceptionCategory.INT),
+    INT_APPLE_PROFILE_SIGNING_FAILED("APL_INT_005",
+            "A configuration profile could not be signed.", ExceptionCategory.INT),
+    INT_APPLE_ACME_ISSUANCE_FAILED("APL_INT_006",
+            "The Mac identity certificate could not be issued.", ExceptionCategory.INT),
     INT_APPLE_ACME_ACCOUNT_KEY_UNREADABLE("APL_INT_007",
             "A verified ACME account key could not be read.", ExceptionCategory.INT);
 

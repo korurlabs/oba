@@ -1,6 +1,6 @@
 import { createLoader, parseAsInteger, parseAsString, parseAsStringEnum } from "nuqs/server";
 import type { Values } from "nuqs";
-import { DocumentLanguageSchema } from "@/features/document-templates/schemas";
+import { DocumentLanguageSchema } from "@oba/shared/features/document-templates/schemas";
 import {
   MAIL_TEMPLATE_LIMITS,
   MAIL_TEMPLATES_PAGE_SIZE,

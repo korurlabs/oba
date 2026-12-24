@@ -13,12 +13,12 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
 import com.korur.oba.apps.otak.campaign.constant.CampaignConstant;
 import com.korur.oba.apps.otak.campaign.enums.CampaignChannel;
 import com.korur.oba.apps.otak.campaign.enums.CampaignStatus;
 import com.korur.oba.apps.otak.relation.constant.RelationConstant;
 import com.korur.oba.dojo.annotation.NullOrNotBlank;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 
 /**
  * Request payload used to create or replace one content of a campaign, the body of

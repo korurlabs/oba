@@ -1,9 +1,12 @@
 package com.korur.oba.apps.kaya.lesson.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+// 2. Third-party
 
 // 3. Java SDK
 import java.util.Map;
@@ -14,6 +17,7 @@ import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.support.RequestStatements;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -697,5 +701,52 @@ class LessonControllerIT extends AbstractLessonIT {
         Map<String, Object> body = checkoutLesson(fixture.remote(), title, false);
         body.put("claudeSessionId", claudeSessionId);
         return body;
+    }
+
+    /**
+     * Lists the first page of the given size as the organization's ADMIN and counts the SQL statements
+     * the listing ran.
+     */
+    private long countStatementsOfListing(Fixture fixture, int amount) throws Exception {
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
+            mockMvc.perform(in(fixture.tenant(), get(LESSONS).param("amount", String.valueOf(amount))
+                            .param("page", "1"), fixture.adminJwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
+    }
+
+    @Nested
+    class ListingStatements {
+
+        /**
+         * A row names its repository, author, reviewer, session and recurrences, so these are read for
+         * the whole page at once, never one lesson at a time.
+         */
+        @Test
+        @DisplayName("A page of 2 and a page of 5 lessons by two authors run the same number of statements")
+        void pageOfTwoAndPageOfFive_runTheSameNumberOfStatements() throws Exception {
+            // Arrange: five lessons alternating between Ada and Bo, every other one in the repository.
+            Fixture fixture = newFixture();
+            for (int index = 0; index < 5; index++) {
+                Person author = fixture.bo();
+                String repositoryId = null;
+                if (index % 2 == 0) {
+                    author = fixture.ada();
+                    repositoryId = fixture.repositoryId();
+                }
+                String at = "2026-10-0" + (index + 1) + "T00:00:00Z";
+                insertLesson(fixture, author, "lesson " + index, repositoryId, at, at);
+            }
+            // The first call warms the plan caches and the connection pool, as a running server has.
+            countStatementsOfListing(fixture, 2);
+
+            // Act
+            long statementsForTwo = countStatementsOfListing(fixture, 2);
+            long statementsForFive = countStatementsOfListing(fixture, 5);
+
+            // Assert
+            assertEquals(statementsForTwo, statementsForFive, "statements for 5 vs 2 lessons");
+        }
     }
 }

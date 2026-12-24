@@ -66,7 +66,7 @@ export function planFilterCategories(
       options: [
         ...REVIEW_FILTERS.map((state: PlanReviewState) => ({
           value: state,
-          label: t(`reviewState.${state}`),
+          label: t(`reviewStateLabel.${state}`),
         })),
         { value: ALL_REVIEW_STATES, label: t("list.allReviewStates") },
       ],

@@ -53,7 +53,7 @@ abstract class AbstractBackupSourceIT extends AbstractTenantIT {
     protected UUID insertConnection(UUID organizationId, String name, String status) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO shrine.azure_connections (id, name, tenant_id, client_id, subject, status, organization_id)
+                INSERT INTO connect.azure_connections (id, name, tenant_id, client_id, subject, status, organization_id)
                 VALUES (?, ?, ?, ?, ?, ?::shrine_azure_connection_status_enum, ?)
                 """, id, name, UUID.randomUUID(), UUID.randomUUID(), "subject-" + UUID.randomUUID(), status,
                 organizationId);
@@ -63,7 +63,7 @@ abstract class AbstractBackupSourceIT extends AbstractTenantIT {
     /** Lists the subscription on the connection, as a successful check of the connection does. */
     protected void insertSubscription(UUID connectionId, UUID subscriptionId) {
         jdbcTemplate.update("""
-                INSERT INTO shrine.azure_connection_subscriptions (subscription_id, display_name, state, connection_id)
+                INSERT INTO connect.azure_connection_subscriptions (subscription_id, display_name, state, connection_id)
                 VALUES (?, 'Production', 'Enabled', ?)
                 """, subscriptionId, connectionId);
     }

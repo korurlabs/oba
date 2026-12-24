@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.release.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.UUID;
  * The packs a repository composes, the organization's required packs first and then its own in
  * display order, each with its mount folder, and its latest release.
  */
+@Builder
 @Schema(description = "The packs a repository composes and its latest release")
 public record RepositoryPackResponse(
         @Schema(description = "The repository", example = "4f5a6b7c-8d9e-4f0a-1b2c-3d4e5f6a7b8c")

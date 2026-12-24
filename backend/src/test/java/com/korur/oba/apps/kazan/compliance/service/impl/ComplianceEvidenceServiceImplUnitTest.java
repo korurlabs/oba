@@ -533,6 +533,40 @@ class ComplianceEvidenceServiceImplUnitTest {
 
         /**
          * Purpose:
+         * Pins that evidence Kazan recorded from a device check is refused before anything is touched.
+         *
+         * Bigger picture:
+         * Device posture evidence says what a check saw; an edit could make it certify a check that never happened.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("An edit of device posture evidence is refused and changes nothing")
+        void devicePostureEvidence_throwsConflictAndChangesNothing() {
+            // Arrange: Kazan recorded the item from a device check; the edit would turn it into a file item.
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).organizationId(organizationId)
+                    .title("Device posture of Mac C02TEST0001").type(ComplianceEvidenceType.DEVICE_POSTURE)
+                    .devicePostureSnapshotId(UUID.randomUUID()).build();
+            when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
+            doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN))
+                    .when(evidenceValidator).ensureEditableByMember(evidence);
+
+            // Act and Assert: the edit is refused as a conflict.
+            assertThatThrownBy(() -> service.updateEvidence(user, organizationId, evidenceId,
+                    anUpdateRequest(ComplianceEvidenceType.FILE, null, null, null, List.of(), 0L)))
+                    .isInstanceOf(ConflictException.class);
+
+            // Assert: the item keeps its type and title, and nothing was saved.
+            assertThat(evidence.getType()).isEqualTo(ComplianceEvidenceType.DEVICE_POSTURE);
+            assertThat(evidence.getTitle()).isEqualTo("Device posture of Mac C02TEST0001");
+            verify(evidenceRepository, never()).saveAndFlush(any());
+        }
+
+        /**
+         * Purpose:
          * Pins that the control list of an edit replaces the old links with controls of the organization and that
          * the caller becomes the editor.
          *

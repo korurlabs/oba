@@ -85,6 +85,7 @@ public final class SessionConstant {
     public static final String FIELD_REPOSITORY_ID = "repositoryId";
     public static final String FIELD_MACHINE_ID = "machineId";
     public static final String FIELD_ACCOUNT_ORGANIZATION_UUID = "accountOrganizationUuid";
+    public static final String FIELD_ACCOUNT_EMAIL = "accountEmail";
     public static final String FIELD_ENDED = "ended";
     public static final String FIELD_LAST_EVENT_AT = "lastEventAt";
     public static final String FIELD_SESSION = "session";
@@ -121,4 +122,6 @@ public final class SessionConstant {
     public static final String STREAM_EVENT_SESSION_UPDATED = "session-updated";
     public static final String STREAM_EVENT_HEARTBEAT = "heartbeat";
     public static final String STREAM_FIELD_AT = "at";
+    public static final String STREAM_HEARTBEAT_SCHEDULER_BEAN_NAME = "sessionStreamHeartbeatTaskScheduler";
+    public static final String STREAM_HEARTBEAT_THREAD_PREFIX = "session-heartbeat-";
 }

@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.signing.dto.embedded;
 
 // 2. Third-party
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.List;
@@ -23,6 +24,7 @@ import com.korur.oba.apps.kaya.signing.helper.SignedManifestWriter;
  * @param createdAt    ISO-8601 instant in UTC with millisecond precision
  * @param files        the delivered paths, sorted by path code point by code point
  */
+@Builder
 @JsonPropertyOrder({"organization", "remoteUrl", "number", "createdAt", "files"})
 public record SignedManifest(
         String organization,

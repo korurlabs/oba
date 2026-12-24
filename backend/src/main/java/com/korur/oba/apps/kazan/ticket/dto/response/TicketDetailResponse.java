@@ -4,6 +4,7 @@ package com.korur.oba.apps.kazan.ticket.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -23,6 +24,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 /**
  * Response payload for a detailed ticket view.
  */
+@Builder
 @Schema(description = "Ticket detail response")
 public record TicketDetailResponse(
 
@@ -169,9 +171,18 @@ public record TicketDetailResponse(
         @Schema(description = "Drill details; null unless the type is DRILL", nullable = true)
         TicketDrillResponse drill,
 
+        // Expiration details of an EXPIRATION ticket; null on every other type.
+        @Schema(description = "Expiration details; null unless the type is EXPIRATION", nullable = true)
+        TicketExpirationResponse expiration,
+
         // Whether agents ever ran on the ticket, so it links to its runs in Kaya after its agents are unassigned.
         @Schema(description = "True when an agent run of any kind or state was ever stored for the ticket",
                 example = "false")
-        boolean hasAgentRuns
+        boolean hasAgentRuns,
+
+        // The version a full update sends back, so a change saved meanwhile is refused instead of overwritten.
+        @Schema(description = "Ticket version; a full update sends it back", requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "3")
+        long version
 ) {
 }

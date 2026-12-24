@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import lombok.Builder;
 
 // 3. Java SDK
 
@@ -19,6 +20,7 @@ import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
  * APPROVE, both line bounds or neither, a range within the version) are checked by the service,
  * which answers them with KAY_PLN_002.
  */
+@Builder
 @Schema(description = "Feedback on one version of a plan, optionally anchored to a line range")
 public record PlanFeedbackRequest(
         @Schema(description = "The version the feedback is given on; APPROVE and REQUEST_CHANGES need the latest",

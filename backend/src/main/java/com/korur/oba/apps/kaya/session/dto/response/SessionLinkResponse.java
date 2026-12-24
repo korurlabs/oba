@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.session.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -13,6 +14,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.session.enums.SessionLinkKind;
 import com.korur.oba.apps.kaya.session.enums.SessionLinkSource;
 
+@Builder
 @Schema(description = "A pull request or Kazan ticket linked to a session")
 public record SessionLinkResponse(
         @Schema(description = "Link id")

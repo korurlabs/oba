@@ -1,7 +1,7 @@
 name: Release
 
 # Publishes one Oba release from a tag vX.Y.Z (or vX.Y.Z-rc.N):
-#   - seven images, ghcr.io/korurlabs/oba-<component>:X.Y.Z, plus :latest on a stable version
+#   - eight images, ghcr.io/korurlabs/oba-<component>:X.Y.Z, plus :latest on a stable version
 #   - the Helm chart, oci://ghcr.io/korurlabs/charts/oba version X.Y.Z, whose appVersion and
 #     image tags are the same X.Y.Z
 #   - the Artifact Hub metadata, on the same OCI repository under the tag artifacthub.io
@@ -84,6 +84,8 @@ jobs:
           - name: kalkan
             kind: frontend
           - name: otak
+            kind: frontend
+          - name: drive
             kind: frontend
           - name: ulak
             kind: frontend
@@ -272,8 +274,8 @@ jobs:
           sed -E -i "s#(image: ghcr\.io/korurlabs/oba-[a-z]+):.*#\1:${VERSION}#" "$chart"
           sed -E -i "s#(artifacthub\.io/prerelease:).*#\1 \"${PRERELEASE}\"#" "$chart"
           count=$(grep -c "image: ghcr.io/korurlabs/oba-[a-z]*:${VERSION}$" "$chart")
-          if [ "$count" -ne 7 ]; then
-            echo "::error::Expected 7 image entries tagged $VERSION in $chart, found $count."
+          if [ "$count" -ne 8 ]; then
+            echo "::error::Expected 8 image entries tagged $VERSION in $chart, found $count."
             exit 1
           fi
 
@@ -318,7 +320,7 @@ jobs:
           helm install oba oci://$CHART_OCI_REF --version $VERSION -f my-values.yaml
           \`\`\`
 
-          Images: \`$REGISTRY/oba-<component>:$VERSION\` for \`api\`, \`kazan\`, \`kaya\`, \`kalkan\`, \`otak\`, \`ulak\`, \`account\`.
+          Images: \`$REGISTRY/oba-<component>:$VERSION\` for \`api\`, \`kazan\`, \`kaya\`, \`kalkan\`, \`otak\`, \`drive\`, \`ulak\`, \`account\`.
           EOF
           args=(--repo "$GITHUB_REPOSITORY" --verify-tag --title "Oba $VERSION"
             --notes-file "$RUNNER_TEMP/notes.md" --generate-notes)

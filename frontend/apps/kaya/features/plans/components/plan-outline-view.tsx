@@ -6,6 +6,7 @@ import { Badge } from "@oba/ui/sky/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 import { Markdown } from "@/components/common/markdown";
 import { showHiddenCharacters } from "@/components/common/markdown-blocks";
+import { humanize } from "@/lib/claude-plan";
 
 import type { PlanHandoffResponse, PlanKind } from "../schemas";
 import {
@@ -50,7 +51,13 @@ function TextSection({ title, text }: { title: string; text: string | null }) {
 export function HandoffStatusBadge({ status }: { status: string | null | undefined }) {
   const t = useTranslations("plans.outline");
   if (!status) return <Badge variant="muted">{t("noStatusLine")}</Badge>;
-  return <Badge variant={STATUS_VARIANTS[status] ?? "muted"}>{status}</Badge>;
+  // The server reads only these statuses from a handoff; any other is humanized, never raw.
+  const known = status === "PARTIAL" || status === "DONE" || status === "BLOCKED";
+  return (
+    <Badge variant={STATUS_VARIANTS[status] ?? "muted"}>
+      {known ? t(`handoffStatus.${status}`) : humanize(status)}
+    </Badge>
+  );
 }
 
 function SessionOutlineView({ outline }: { outline: SessionOutline }) {

@@ -13,6 +13,11 @@ import {
   type TicketBulkMoveResult,
   type TicketDetail,
 } from "@/lib/schemas/tickets";
+import {
+  isStatusOnlyChange,
+  toTicketUpdateRequest,
+  type TicketUpdateChanges,
+} from "@/lib/ticketUpdatePayload";
 
 /*
  * The writes of the ticket screen. Each is sent with `_silentErrors`: the
@@ -20,31 +25,12 @@ import {
  * toast would say it twice. Each failure is also logged here.
  */
 
-/** The fields of `TicketUpdateRequest` the app writes; an omitted field keeps its value. */
-export interface TicketUpdateBody {
-  /** Sent with the priority the type allows, as Kazan web sends both. */
-  type?: string;
-  status?: string;
-  priority?: string;
-  missionRank?: string;
-  /** The full list: it replaces the assignees. */
-  assigneeIds?: string[];
-  /** The full list: it replaces the labels; an empty list removes them all. */
-  labelIds?: string[];
-  /** The API cannot take a project off a ticket, only set another. */
-  projectId?: string;
-  milestoneId?: string;
-  /** Takes the milestone off; it wins over `milestoneId`. */
-  clearMilestone?: boolean;
-  /** An instant with `Z`; the API cannot take a due date off a ticket, only set another. */
-  dueDate?: string;
-  /** Markdown, as Kazan web writes it; an empty text clears it. */
-  description?: string;
-  /** The root cause analysis an incident needs before it is set to Done. */
-  rca?: string;
-  /** The lessons learned an incident needs before it is set to Done. */
-  lessonsLearned?: string;
-}
+/**
+ * The fields of `TicketUpdateRequest` a write changes; every other field is
+ * sent back as the ticket was read (`toTicketUpdateRequest`). Null clears a
+ * field, an empty list removes every entry, and a blank text is sent as null.
+ */
+export type TicketUpdateBody = TicketUpdateChanges;
 
 /** A ticket update and how the ticket reads once it lands. */
 export interface TicketUpdate {
@@ -60,31 +46,86 @@ export interface TicketUpdate {
  */
 export type SubTicketMoveMode = "NONE" | "UNFINISHED" | "SELECTED";
 
+/**
+ * The mutation scope that makes writes run one after another. A full update
+ * carries the version it read, so a second write sent before the first one
+ * answers would carry a version the first already raised and be refused as
+ * outdated; in one scope, each write waits and reads the version the
+ * previous one stored.
+ */
+export function ticketWriteScope(scopeKey: string): { id: string } {
+  return { id: `ticket-write:${scopeKey}` };
+}
+
 function requireRef(ref: TicketRef | undefined): TicketRef {
   if (!ref) throw new Error("The ticket is not resolved yet");
   return ref;
 }
 
+/** `PUT .../tickets/{ticketId}` with the full update of `detail` and `changes` laid over it. */
+export async function putTicketUpdate(
+  target: TicketRef,
+  detail: TicketDetail,
+  changes: TicketUpdateChanges
+): Promise<TicketDetail> {
+  const response = await api.put(
+    API_ROUTES.tickets.byId(target.boardId, target.ticketId),
+    toTicketUpdateRequest(detail, changes),
+    { _silentErrors: true }
+  );
+  return readData(ticketDetailSchema, response.data);
+}
+
+/** `PUT .../tickets/{ticketId}/status`: the status alone, without a version. */
+export async function putTicketStatus(target: TicketRef, status: string): Promise<TicketDetail> {
+  const response = await api.put(
+    API_ROUTES.tickets.status(target.boardId, target.ticketId),
+    { status },
+    { _silentErrors: true }
+  );
+  return readData(ticketDetailSchema, response.data);
+}
+
 /**
- * `PUT /kazan/boards/{boardId}/tickets/{ticketId}`. The detail shows the
- * change at once and goes back to what it was if the API refuses it; the
- * answer of the API then replaces it.
+ * A write from a screen that holds no ticket detail, such as a board card:
+ * a status alone goes to the status route; any other change reads the
+ * ticket first and sends its full update with the changes laid over it.
+ */
+export async function putTicketChanges(
+  target: TicketRef,
+  changes: TicketUpdateChanges
+): Promise<TicketDetail> {
+  if (isStatusOnlyChange(changes)) return putTicketStatus(target, changes.status);
+  const response = await api.get(API_ROUTES.tickets.byId(target.boardId, target.ticketId), {
+    _silentErrors: true,
+  });
+  return putTicketUpdate(target, readData(ticketDetailSchema, response.data), changes);
+}
+
+/**
+ * Writes a change of the ticket screen: a status alone through
+ * `PUT .../{ticketId}/status`, any other change as the full update of
+ * `PUT /kazan/boards/{boardId}/tickets/{ticketId}`, built from the cached
+ * detail with its version. The detail shows the change at once and goes
+ * back to what it was if the API refuses it; the answer of the API then
+ * replaces it. A 409 (`TICKET_VERSION_OUTDATED_CODE`) means someone changed
+ * the ticket meanwhile; the caller says so, and the detail is read again.
  */
 export function useUpdateTicket(ref: TicketRef | undefined) {
   const queryClient = useQueryClient();
   const orgId: string | null = useActiveOrganizationId();
   const detailKey = ticketKeys.detail(orgId ?? "", ref?.boardId ?? "", ref?.ticketId ?? "");
   return useMutation<TicketDetail, Error, TicketUpdate, { previous?: TicketDetail }>({
+    scope: ticketWriteScope(`${ref?.boardId ?? ""}:${ref?.ticketId ?? ""}`),
     mutationFn: async ({ body }) => {
       const target: TicketRef = requireRef(ref);
-      const response = await api.put(
-        API_ROUTES.tickets.byId(target.boardId, target.ticketId),
-        body,
-        {
-          _silentErrors: true,
-        }
-      );
-      return readData(ticketDetailSchema, response.data);
+      if (isStatusOnlyChange(body)) return putTicketStatus(target, body.status);
+      // The cached detail already shows the change (onMutate runs first); the
+      // optimistic copy keeps the version read, and `body` lays the change over it.
+      // An earlier write of this ticket has stored its answer, and so its version, by now.
+      const detail: TicketDetail | undefined = queryClient.getQueryData<TicketDetail>(detailKey);
+      if (!detail) throw new Error("The ticket is not loaded yet");
+      return putTicketUpdate(target, detail, body);
     },
     onMutate: async ({ optimistic }) => {
       await queryClient.cancelQueries({ queryKey: detailKey });

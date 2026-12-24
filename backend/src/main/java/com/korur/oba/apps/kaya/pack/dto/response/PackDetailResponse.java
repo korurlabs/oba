@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.pack.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -16,6 +17,7 @@ import java.util.UUID;
  * A pack as the pack page shows it: the fields of {@link PackResponse} and the repositories that
  * compose the pack.
  */
+@Builder
 @Schema(description = "A pack of shared agent config of the organization, with the repositories that compose it")
 public record PackDetailResponse(
         @Schema(description = "Pack id", example = "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f")

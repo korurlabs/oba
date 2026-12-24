@@ -66,7 +66,7 @@ class AgentRunFailIT extends AbstractAgentRunIT {
                     "SELECT id FROM kazan.tickets WHERE id = ?::uuid FOR UPDATE", ticketId), false);
             Future<AgentRunResponse> fail = executor.submit(() -> agentRunService.fail(agent,
                     UUID.fromString(runId), new AgentRunFailRequest(REASON, DETAIL)));
-            Future<MvcResult> moveToDone = executor.submit(() -> updateTicket(ticketId, "{\"status\":\"DONE\"}"));
+            Future<MvcResult> moveToDone = executor.submit(() -> updateTicketStatus(ticketId, "DONE"));
             awaitBlockedSessions(2);
             ticketRow.end();
             failOutcome = outcomeOf(fail);

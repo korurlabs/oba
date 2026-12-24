@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import {
@@ -39,9 +40,16 @@ function requireOrgId(orgId: string | undefined): string {
   return orgId;
 }
 
-/** Every write of a direct conversation answers in the reader's language; the server's message is toasted as it is. */
-function toastError(error: Error): void {
-  toast.error(error.message);
+/**
+ * The toast of a refused direct or group write: the app's own text for a
+ * person without Chat access, whom the server names only as lacking "this
+ * app", else the server's message, which is already in the reader's language.
+ */
+function useToastDirectError(): (error: Error) => void {
+  const t = useTranslations("chat.direct");
+  return (error) => {
+    toast.error(isApiError(error, CHAT_ERROR_CODES.memberWithoutChatAccess) ? t("noChatAccess") : error.message);
+  };
 }
 
 /**
@@ -125,6 +133,7 @@ function storeConversation(queryClient: QueryClient, orgId: string, conversation
 
 /** Opens the direct message with one person, creating it the first time. */
 export function useOpenChatDirect() {
+  const toastError = useToastDirectError();
   const queryClient = useQueryClient();
   const orgId = useChatOrganizationId();
   return useMutation({
@@ -140,6 +149,7 @@ export function useOpenChatDirect() {
 
 /** Creates a group chat the reader owns. */
 export function useCreateChatGroup() {
+  const toastError = useToastDirectError();
   const queryClient = useQueryClient();
   const orgId = useChatOrganizationId();
   return useMutation({
@@ -154,6 +164,7 @@ export function useCreateChatGroup() {
 }
 
 export function useRenameChatGroup() {
+  const toastError = useToastDirectError();
   const queryClient = useQueryClient();
   const orgId = useChatOrganizationId();
   return useMutation({
@@ -169,6 +180,7 @@ export function useRenameChatGroup() {
 }
 
 export function useAddChatGroupMembers() {
+  const toastError = useToastDirectError();
   const queryClient = useQueryClient();
   const orgId = useChatOrganizationId();
   return useMutation({
@@ -184,6 +196,7 @@ export function useAddChatGroupMembers() {
 }
 
 export function useRemoveChatGroupMember() {
+  const toastError = useToastDirectError();
   const queryClient = useQueryClient();
   const orgId = useChatOrganizationId();
   return useMutation({
@@ -197,6 +210,7 @@ export function useRemoveChatGroupMember() {
 
 /** Leaves a group, or deletes it (owner): either way the reader loses it, so its content leaves the caches. */
 function useEndChatGroup(end: (channelId: string) => Promise<void>) {
+  const toastError = useToastDirectError();
   const queryClient = useQueryClient();
   const orgId = useChatOrganizationId();
   return useMutation({
@@ -225,6 +239,7 @@ export function useDeleteChatGroup() {
  * copies reach open lists through MESSAGE_CREATED like any message.
  */
 export function useForwardChatMessage() {
+  const toastError = useToastDirectError();
   const queryClient = useQueryClient();
   const orgId = useChatOrganizationId();
   return useMutation({
@@ -246,6 +261,7 @@ export function useForwardChatMessage() {
  * unread divider.
  */
 export function useQuickChatDirectMessage() {
+  const toastError = useToastDirectError();
   const queryClient = useQueryClient();
   const orgId = useChatOrganizationId();
   return useMutation({

@@ -24,6 +24,10 @@ public final class VersionServiceLogConstant {
     public static final String READING_FILE_HISTORY = "Reading the history of {} from version {} of organization {} for user {}";
     public static final String FILE_HISTORY_READ = "Found {} of {} versions changing {} on page {} of owner {}";
     public static final String DIFFING = "Diffing version {} against {}, path {}, in organization {}";
+    public static final String BUILDING_VERSION_RESPONSES = "Building {} version responses in organization {}";
+    public static final String VERSION_RESPONSES_BUILT = "Built {} version responses with {} base numbers";
+    public static final String READING_BASE_NUMBERS = "Reading the numbers of {} base versions in organization {}";
+    public static final String BASE_NUMBERS_READ = "Read {} base version numbers in organization {}";
 
     // --- Drafts ---
     public static final String DRAFT_CREATED = "Created draft {} number {} of owner {} from base {} for user {}";
@@ -42,6 +46,8 @@ public final class VersionServiceLogConstant {
     public static final String SUBMIT_UNCHANGED = "Draft {} does not change its base {}";
     public static final String SUBMIT_IN_REVIEW = "Owner {} already has version {} in review; draft {} refused";
     public static final String SUBMITTED = "Submitted draft {} of owner {} for review, executable change {}";
+    public static final String LOCKING_FOR_DECISION = "Locking version {} of organization {} for a decision";
+    public static final String LOCKED_FOR_DECISION = "Locked version {} for a decision, status {}";
     public static final String NOT_IN_REVIEW = "Version {} is {}, not in review; decision refused";
     public static final String APPROVE_BASE_NOT_CURRENT = "Version {} rests on {} but its owner is at version {}; approval refused";
     public static final String APPROVED = "Approved version {} of owner {}, superseding {}";

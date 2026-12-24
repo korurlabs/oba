@@ -64,7 +64,7 @@ class AzureConnectionVerifyIT extends AbstractAzureConnectionIT {
         assertThat(read(result, "$.data.lastVerifiedAt")).isNotEqualTo("null");
         assertThat(read(result, "$.data.subscriptions[0].subscriptionId")).isEqualTo(first.toString());
         assertThat(read(result, "$.data.subscriptions[1].displayName")).isEqualTo("Zeta");
-        assertThat(count("SELECT count(*) FROM shrine.azure_connection_subscriptions WHERE connection_id = ?::uuid",
+        assertThat(count("SELECT count(*) FROM connect.azure_connection_subscriptions WHERE connection_id = ?::uuid",
                 connectionId)).isEqualTo(2L);
     }
 
@@ -95,7 +95,7 @@ class AzureConnectionVerifyIT extends AbstractAzureConnectionIT {
         MvcResult result = verify(connectionId);
 
         assertThat(read(result, "$.data.subscriptions[0].subscriptionId")).isEqualTo(current.toString());
-        assertThat(count("SELECT count(*) FROM shrine.azure_connection_subscriptions WHERE connection_id = ?::uuid",
+        assertThat(count("SELECT count(*) FROM connect.azure_connection_subscriptions WHERE connection_id = ?::uuid",
                 connectionId)).isEqualTo(1L);
     }
 
@@ -133,7 +133,7 @@ class AzureConnectionVerifyIT extends AbstractAzureConnectionIT {
 
         assertThat(read(result, "$.data.lastError")).isEqualTo("AZR_UPS_009:AADSTS700213");
         assertThat(result.getResponse().getContentAsString()).doesNotContain("No matching federated identity");
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE id = ?::uuid AND last_error = ?",
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE id = ?::uuid AND last_error = ?",
                 connectionId, "AZR_UPS_009:AADSTS700213")).isEqualTo(1L);
     }
 

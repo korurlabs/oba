@@ -1,0 +1,115 @@
+package com.korur.oba.apps.chat.mapper;
+
+// 1. Framework-level
+
+// 2. Third-party
+import org.mapstruct.InjectionStrategy;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+import org.mapstruct.Named;
+
+// 3. Java SDK
+
+// 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatChannelCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatChannelUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
+import com.korur.oba.apps.chat.entity.ChatChannel;
+
+/**
+ * Maps chat channels between requests, entities and responses.
+ *
+ * The organization and the creator of a new channel are set by the channel
+ * service; the reader's membership and the member count of a response are
+ * computed there and passed in. The space, the space group, the position and
+ * the topic are managed by the channel service, so the request mappings leave
+ * them unchanged. Names are stored trimmed, so two names that
+ * differ only in surrounding spaces read the same.
+ */
+@Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
+public interface ChatChannelMapper {
+
+    /**
+     * Maps a create request to a new channel without organization, creator,
+     * type, visibility and slug. The channel service sets the type, because a
+     * request without one creates a text channel, and the visibility, which is
+     * always PUBLIC. It also derives the slug from the
+     * name and the slugs already taken in the organization.
+     *
+     * @param request the create request
+     * @return the new channel
+     */
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "deleted", ignore = true)
+    @Mapping(target = "organizationId", ignore = true)
+    @Mapping(target = "createdBy", ignore = true)
+    @Mapping(target = "type", ignore = true)
+    @Mapping(target = "slug", ignore = true)
+    @Mapping(target = "spaceId", ignore = true)
+    @Mapping(target = "spaceGroupId", ignore = true)
+    @Mapping(target = "position", ignore = true)
+    @Mapping(target = "topic", ignore = true)
+    @Mapping(target = "visibility", ignore = true)
+    @Mapping(target = "name", source = "name", qualifiedByName = "trimName")
+    @Mapping(target = "purpose", source = "purpose")
+    ChatChannel toEntity(ChatChannelCreateRequest request);
+
+    /**
+     * Applies a full update of name and purpose; the type and the visibility
+     * never change, and the slug is managed by the channel service.
+     *
+     * @param channel the stored channel
+     * @param request the update request
+     */
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "deleted", ignore = true)
+    @Mapping(target = "organizationId", ignore = true)
+    @Mapping(target = "createdBy", ignore = true)
+    @Mapping(target = "type", ignore = true)
+    @Mapping(target = "slug", ignore = true)
+    @Mapping(target = "spaceId", ignore = true)
+    @Mapping(target = "spaceGroupId", ignore = true)
+    @Mapping(target = "position", ignore = true)
+    @Mapping(target = "topic", ignore = true)
+    @Mapping(target = "visibility", ignore = true)
+    @Mapping(target = "name", source = "name", qualifiedByName = "trimName")
+    @Mapping(target = "purpose", source = "purpose")
+    void updateEntity(@MappingTarget ChatChannel channel, ChatChannelUpdateRequest request);
+
+    /**
+     * Maps a channel for one reader.
+     *
+     * @param channel     the channel
+     * @param member      true when the reader reads the channel: always for a public channel
+     * @param memberCount the member list size for a private channel, the ACTIVE organization members for a public one
+     * @return the response
+     */
+    @Mapping(target = "id", source = "channel.id")
+    @Mapping(target = "name", source = "channel.name")
+    @Mapping(target = "slug", source = "channel.slug")
+    @Mapping(target = "type", source = "channel.type")
+    @Mapping(target = "purpose", source = "channel.purpose")
+    @Mapping(target = "visibility", source = "channel.visibility")
+    @Mapping(target = "spaceId", source = "channel.spaceId")
+    @Mapping(target = "spaceGroupId", source = "channel.spaceGroupId")
+    @Mapping(target = "position", source = "channel.position")
+    @Mapping(target = "topic", source = "channel.topic")
+    @Mapping(target = "member", source = "member")
+    @Mapping(target = "memberCount", source = "memberCount")
+    @Mapping(target = "createdAt", source = "channel.createdAt")
+    ChatChannelResponse toResponse(ChatChannel channel, boolean member, int memberCount);
+
+    /**
+     * Trims a channel name; the request already refuses a name without
+     * visible characters.
+     */
+    @Named("trimName")
+    default String trimName(String name) {
+        return name == null ? null : name.trim();
+    }
+}

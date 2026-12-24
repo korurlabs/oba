@@ -34,7 +34,13 @@ public enum App {
     KALKAN(OrganizationMemberRole.GUEST),
 
     // Relations, their contacts and activities; no endpoint is open to a guest.
-    OTAK(OrganizationMemberRole.MEMBER);
+    OTAK(OrganizationMemberRole.MEMBER),
+
+    // The documents app: documents, document folders and document templates; no endpoint is open to a guest.
+    DRIVE(OrganizationMemberRole.MEMBER),
+
+    // The chat app: channels, direct messages, spaces and voice channels; open to a guest, as Kazan is.
+    CHAT(OrganizationMemberRole.GUEST);
 
     private final OrganizationMemberRole minimumRole;
 

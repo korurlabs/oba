@@ -14,12 +14,13 @@
     "integrations": "Integraties",
     "azureIntegration": "Azure",
     "appleIntegration": "Apple",
+    "cloudflareIntegration": "Cloudflare",
     "organizationSettings": "Organisatie-instellingen",
     "language": "Taal"
   },
   "organizationGate": {
     "title": "Kies een organisatie",
-    "description": "Ulak beheert één organisatie tegelijk. Kies er een waarvan je eigenaar of beheerder bent."
+    "description": "De Admin-app beheert één organisatie tegelijk. Kies er een waarvan je eigenaar of beheerder bent."
   },
   "agents": {
     "description": "De AI-agents die in deze organisatie werken, met hun rollen, apps en tokens.",
@@ -198,7 +199,14 @@
       },
       "apple": {
         "name": "Apple",
-        "description": "Je Macs worden via Apple Business en de pushdienst van Apple in Ulak ingeschreven.",
+        "description": "Je Macs worden via Apple Business en de pushdienst van Apple in de Admin-app ingeschreven.",
+        "notSetUp": "Niet ingesteld",
+        "open": "Beheren"
+      },
+      "cloudflare": {
+        "name": "Cloudflare Zero Trust",
+        "description": "Cloudflare Access toetst je apparaten aan de posture in de Admin-app voordat het ze toelaat.",
+        "connected": "Gekoppeld",
         "notSetUp": "Niet ingesteld",
         "open": "Beheren"
       }
@@ -371,7 +379,7 @@
       },
       "business": {
         "title": "Apple Business",
-        "description": "Koppel de verbinding aan Apple Business, zodat de toegewezen Macs zich in Ulak inschrijven.",
+        "description": "Koppel de verbinding aan Apple Business, zodat de toegewezen Macs zich in de Admin-app inschrijven.",
         "downloadStep": "Download het certificaat. Voeg in Apple Business een MDM-server met dit certificaat toe en wijs je Macs eraan toe.",
         "download": "Certificaat downloaden",
         "downloading": "Bezig met downloaden...",
@@ -386,7 +394,7 @@
       },
       "push": {
         "title": "Apple Push",
-        "description": "Geef de koppeling een pushcertificaat, zodat Ulak je Macs kan wekken om hun opdrachten op te halen.",
+        "description": "Geef de koppeling een pushcertificaat, zodat de Admin-app je Macs kan wekken om hun opdrachten op te halen.",
         "certificateExpires": "Het huidige pushcertificaat verloopt op {date}. Topic: {topic}.",
         "sameAccountTitle": "Vernieuw met hetzelfde Apple-account",
         "sameAccountDescription": "Log op identity.apple.com in met het Apple-account waarmee het huidige certificaat is gemaakt en kies Vernieuwen, niet Maken. Een certificaat van een ander account wordt geweigerd, omdat geen enkele ingeschreven Mac dan nog pushberichten ontvangt. Het huidige certificaat blijft werken tot je het nieuwe uploadt.",
@@ -413,6 +421,40 @@
         "confirmDescription": "De apparaat-CA, de FileVault-escrowsleutel en de Apple-gegevens worden definitief verwijderd en kunnen niet worden hersteld. Macs moeten zich dan via een nieuwe koppeling opnieuw inschrijven.",
         "cancel": "Annuleren"
       }
+    },
+    "cloudflare": {
+      "title": "Cloudflare-koppeling",
+      "description": "De koppeling noemt de Cloudflare Access-applicatie vóór de device posture-API van de Admin-app, zodat de Admin-app alleen posture-controles beantwoordt die Cloudflare voor deze organisatie heeft ondertekend. Elke organisatie heeft er één.",
+      "loading": "Cloudflare-koppeling laden",
+      "loadError": "De Cloudflare-koppeling kon niet worden geladen",
+      "setup": {
+        "application": "Voeg onder Access > Applications een self-hosted applicatie toe voor het pad van de device posture-API van de Admin-app.",
+        "policy": "Geef haar een Service Auth-beleid dat een service token toestaat, en gebruik dat token in de custom device posture-integratie.",
+        "values": "Kopieer je teamdomein en de AUD-tag van de applicatie uit het tabblad Overview en plak ze hieronder."
+      },
+      "teamDomainLabel": "Teamdomein",
+      "teamDomainFormat": "Vul een hostnaam in die eindigt op .cloudflareaccess.com",
+      "audTagLabel": "AUD-tag",
+      "audTagFormat": "Vul de AUD-tag in als 64 hexadecimale tekens",
+      "connect": "Koppelen",
+      "save": "Opslaan",
+      "saving": "Opslaan...",
+      "edit": "Bewerken",
+      "createdAt": "Gekoppeld op",
+      "updatedAt": "Laatst gewijzigd op",
+      "cancel": "Annuleren",
+      "createSuccess": "Cloudflare-koppeling gemaakt",
+      "updateSuccess": "Cloudflare-koppeling opgeslagen",
+      "deleteSuccess": "Cloudflare-koppeling verwijderd",
+      "errors": {
+        "CFL_NOT_001": "Deze Cloudflare-koppeling bestaat niet meer.",
+        "CFL_STA_001": "Deze organisatie heeft al een Cloudflare-koppeling.",
+        "CFL_STA_002": "Deze Access-applicatie is al aan een andere organisatie gekoppeld. Gebruik de AUD-tag van een eigen applicatie.",
+        "CFL_STA_003": "Iemand anders heeft de Cloudflare-koppeling gewijzigd. De pagina toont de nieuwe waarden; bewerk ze opnieuw."
+      },
+      "deleteConnection": "Koppeling verwijderen",
+      "deleteConfirmTitle": "De Cloudflare-koppeling verwijderen?",
+      "deleteConfirmDescription": "Device posture-controles via Cloudflare werken voor deze organisatie niet meer totdat je opnieuw koppelt."
     }
   },
   "errors": {
@@ -500,7 +542,7 @@
       "positionsNotSet": "Niet ingesteld",
       "positionsEdit": "Functies van {name} bewerken",
       "positionsTitle": "Functies van {name}",
-      "positionsDescription": "De functies van deze persoon in deze organisatie, zoals CISO. Kazan toont ze naast de risico's waarvan de persoon eigenaar is, en een interne auditor kan geen risico bezitten of goedkeuren. Kies er geen om ze allemaal te verwijderen.",
+      "positionsDescription": "De functies van deze persoon in deze organisatie, zoals CISO. Operate toont ze naast de risico's waarvan de persoon eigenaar is, en een interne auditor kan geen risico bezitten of goedkeuren. Kies er geen om ze allemaal te verwijderen.",
       "positionsPlaceholder": "Functies kiezen",
       "positionsHint": "Kies elke functie die van toepassing is.",
       "positionsInvalid": "Kies elke functie hooguit één keer.",
@@ -736,7 +778,7 @@
       "noMembers": "Geen actieve leden gevonden",
       "membersLoadError": "De leden konden niet worden geladen",
       "groupsLoadError": "De groepen konden niet worden geladen",
-      "ownerNote": "Een eigenaar heeft elke app zonder toekenning. Kaya en Otak vereisen de rol Lid of hoger.",
+      "ownerNote": "Een eigenaar heeft elke app zonder toekenning. De apps Agents, Relations en Drive vereisen de rol Lid of hoger.",
       "grantSuccess": "Toegang gegeven",
       "grantError": "Toegang geven mislukt. Probeer het opnieuw.",
       "revokeSuccess": "Toegang ingetrokken",
@@ -753,6 +795,37 @@
       "searchMembersLabel": "Leden zoeken",
       "grantsFilteredTitle": "Geen toekenningen voor deze zoekopdracht",
       "membersFilteredTitle": "Geen leden voor deze zoekopdracht"
+    },
+    "emailPolicy": {
+      "title": "E-maildomeinen van leden",
+      "description": "Alleen adressen op deze domeinen kunnen lid worden. Bestaande leden behouden hun rol. Een openstaande uitnodiging voor een adres dat deze regel weigert, kan niet meer worden geaccepteerd.",
+      "domains": "Toegestane domeinen",
+      "domainsHint": "Bijvoorbeeld korur.com. Zonder domeinen kan elk adres lid worden.",
+      "domainPlaceholder": "korur.com",
+      "addDomain": "Toevoegen",
+      "removeDomain": "{domain} verwijderen",
+      "noDomains": "Geen domeinen: elk e-mailadres kan lid worden.",
+      "guestPolicy": "Gasten",
+      "guestPolicies": {
+        "ANY_DOMAIN": "Gasten van elk domein",
+        "ALLOWED_DOMAINS": "Gasten alleen van de toegestane domeinen",
+        "NO_GUESTS": "Geen gasten"
+      },
+      "needsDomains": "voeg eerst een domein toe",
+      "domainFormat": "Voer een domein in zoals korur.com, zonder @",
+      "domainDuplicate": "Dit domein staat al in de lijst",
+      "domainsMax": "Geef maximaal 20 domeinen op",
+      "guestPolicyNeedsDomains": "Voeg minstens één domein toe voordat je gasten beperkt",
+      "loading": "E-maildomeinen laden",
+      "loadError": "De e-maildomeinen konden niet worden geladen. Laad de pagina opnieuw.",
+      "updateSuccess": "E-maildomeinen opgeslagen",
+      "updateError": "Opslaan van de e-maildomeinen is mislukt. Probeer het opnieuw.",
+      "inviteHint": "Toegestane domeinen: {domains}",
+      "refusals": {
+        "memberDomain": "Leden hebben een adres op een van de toegestane domeinen nodig",
+        "guestDomain": "Gasten hebben een adres op een van de toegestane domeinen nodig",
+        "noGuests": "Deze organisatie accepteert geen gasten"
+      }
     }
   },
   "onboarding": {
@@ -787,7 +860,7 @@
   },
   "noAccess": {
     "title": "Je beheert geen organisatie",
-    "description": "Ulak opent de actieve organisaties waarvan je eigenaar of beheerder bent. In je account beheer je je eigen profiel, instellingen en uitnodigingen, of maak je een organisatie aan.",
+    "description": "De Admin-app opent de actieve organisaties waarvan je eigenaar of beheerder bent. In je account beheer je je eigen profiel, instellingen en uitnodigingen, of maak je een organisatie aan.",
     "openAccount": "Open je account",
     "createOrganization": "Maak een organisatie aan"
   },
@@ -815,8 +888,8 @@
     "loadError": "De instellingen konden niet worden geladen.",
     "retry": "Opnieuw proberen",
     "noAccess": {
-      "title": "Geen toegang tot Kazan",
-      "description": "Je hebt geen toegang tot Kazan in deze organisatie, dus de instellingen worden niet getoond.",
+      "title": "Geen toegang tot Operate",
+      "description": "Je hebt geen toegang tot Operate in deze organisatie, dus de instellingen worden niet getoond.",
       "action": "Toegang openen"
     },
     "overview": {
@@ -832,7 +905,7 @@
       "openSettings": "Instellingen openen"
     },
     "kazan": {
-      "title": "Kazan-instellingen",
+      "title": "Operate-instellingen",
       "keysTitle": "Kwetsbaarheidssleutels",
       "vulnerabilityKeyPrefix": "Voorvoegsel van kwetsbaarheidssleutels",
       "vulnerabilityKeyPrefixRule": "2 tot 10 letters of cijfers, beginnend met een letter. Opgeslagen in hoofdletters.",
@@ -869,8 +942,8 @@
       "runbookKeyPrefixRule": "2 tot 10 letters of cijfers, beginnend met een letter. Opgeslagen in hoofdletters.",
       "runbookKeyPrefixInvalid": "Dit voorvoegsel volgt de regel hierboven niet.",
       "runbookExistingKeys": "Bestaande runbooks houden hun sleutels, zoals KRBK-07. Alleen nieuwe runbooks krijgen het nieuwe voorvoegsel, en hun nummers lopen door.",
-      "updateSuccess": "Kazan-instellingen opgeslagen.",
-      "updateError": "De Kazan-instellingen konden niet worden opgeslagen."
+      "updateSuccess": "Operate-instellingen opgeslagen.",
+      "updateError": "De Operate-instellingen konden niet worden opgeslagen."
     }
   },
   "devices": {
@@ -886,7 +959,9 @@
       "model": "Model",
       "osVersion": "macOS",
       "status": "Status",
-      "lastCheckIn": "Laatste check-in"
+      "lastCheckIn": "Laatste check-in",
+      "update": "Update",
+      "compliance": "Compliance"
     },
     "statuses": {
       "PENDING": "In afwachting",
@@ -901,6 +976,11 @@
     "unassigned": "Niet toegewezen",
     "suggestedOwner": "Voorgesteld: {email}",
     "neverCheckedIn": "Nooit",
+    "fileVaultKeyMissing": {
+      "badge": "Geen herstelsleutel",
+      "title": "Geen FileVault-herstelsleutel",
+      "description": "FileVault staat aan, maar de Admin-app heeft geen herstelsleutel van deze Mac, dus de sleutel kan niet worden getoond of vervangen. Zet FileVault uit en weer aan, of laat de gebruiker een nieuwe herstelsleutel maken."
+    },
     "pagination": {
       "label": "Pagina's met apparaten",
       "previous": "Vorige",
@@ -936,7 +1016,120 @@
       "saving": "Opslaan...",
       "ownerSuccess": "Eigenaar toegewezen",
       "ownerNotFound": "Deze persoon is geen actief lid van de organisatie",
-      "ownerError": "De eigenaar kon niet worden toegewezen"
+      "ownerError": "De eigenaar kon niet worden toegewezen",
+      "belowMinimumMacos": "Onder het vereiste minimum"
+    },
+    "security": {
+      "title": "Beveiliging",
+      "notReported": "De Mac heeft zijn beveiligingsstatus nog niet gemeld.",
+      "collectedAt": "Uitgelezen",
+      "items": {
+        "fileVault": "FileVault",
+        "firewall": "Firewall",
+        "systemIntegrityProtection": "Systeemintegriteitsbeveiliging"
+      },
+      "states": {
+        "on": "Aan",
+        "off": "Uit",
+        "unknown": "Niet gemeld"
+      }
+    },
+    "update": {
+      "title": "Software-update",
+      "notReported": "De Mac heeft nog geen updatestatus gemeld en er wordt geen update afgedwongen.",
+      "state": "Status",
+      "installState": "Installatiestatus",
+      "pendingVersion": "Wachtende versie",
+      "targetVersion": "Vereiste versie",
+      "deadline": "Uiterlijk installeren op",
+      "collectedAt": "Gelezen",
+      "none": "Geen",
+      "notEnforced": "Geen update afgedwongen",
+      "notReportedValue": "Niet gemeld",
+      "installStates": {
+        "none": "Inactief",
+        "downloading": "Bezig met downloaden",
+        "prepared": "Klaar om te installeren",
+        "installing": "Bezig met installeren",
+        "failed": "Mislukt"
+      },
+      "summary": {
+        "unknown": "Onbekend",
+        "enrollmentPending": "Aanmelding bezig",
+        "unenrolled": "Niet beheerd",
+        "failed": "Update mislukt",
+        "downloading": "{version} wordt gedownload",
+        "downloadingNoVersion": "Wordt gedownload",
+        "installing": "{version} wordt geïnstalleerd",
+        "installingNoVersion": "Wordt geïnstalleerd",
+        "overdue": "Te laat",
+        "due": "Uiterlijk {date}",
+        "available": "{version} beschikbaar",
+        "upToDate": "Up-to-date"
+      }
+    },
+    "compliance": {
+      "compliant": "Voldoet",
+      "openFindings": "{count, plural, one {# open bevinding} other {# open bevindingen}}",
+      "unenrolled": "Niet beheerd",
+      "enrollmentPending": "Aanmelding bezig",
+      "loading": "Wordt gecontroleerd",
+      "loadError": "Kon niet laden",
+      "unknown": "Onbekend"
+    },
+    "findings": {
+      "title": "Open bevindingen",
+      "loading": "Bevindingen laden",
+      "empty": "Geen open bevindingen. De Mac voldoet aan elke apparaatregel die Operate als laatste controleerde.",
+      "notChecked": "Geen open bevindingen. Operate controleert alleen ingeschreven Macs, dus deze Mac is mogelijk niet gecontroleerd.",
+      "openInKazan": "{ticket} openen in Operate: {title}",
+      "rule": "Regel: {rule}",
+      "priority": "Prioriteit {priority}",
+      "openedAt": "Geopend op {date}",
+      "rules": {
+        "FILEVAULT": "FileVault aan",
+        "FILEVAULT_KEY_ESCROW": "Herstelsleutel in de Admin-app",
+        "FIREWALL": "Firewall aan",
+        "OS_UPDATE": "Vereiste update geïnstalleerd",
+        "OS_MINIMUM": "Minimale macOS-versie",
+        "SIP": "System Integrity Protection aan",
+        "GATEKEEPER": "Gatekeeper aan",
+        "CHECK_IN": "Recente check-in",
+        "BASELINE_PROFILES": "Basisprofielen geïnstalleerd",
+        "MACOS_VULNERABILITIES": "macOS-beveiligingsupdates geïnstalleerd",
+        "APP_VULNERABILITIES": "Geïnstalleerde apps zonder bekende CVE's"
+      }
+    },
+    "profiles": {
+      "title": "Profielen",
+      "loading": "Profielen laden",
+      "emptyTitle": "Nog geen profielen",
+      "emptyDescription": "De profielen die je organisatie naar haar Macs stuurt, verschijnen hier.",
+      "versionCurrent": "v{version}",
+      "versionInstalled": "v{installed} van v{version}",
+      "versionNotInstalled": "v{version}, niet geïnstalleerd",
+      "versionNotConfirmed": "v{version}, niet bevestigd",
+      "columns": {
+        "displayName": "Profiel",
+        "state": "Status",
+        "version": "Versie",
+        "installStatus": "Laatste actie",
+        "reportedAt": "Gemeld"
+      },
+      "states": {
+        "CURRENT": "Actueel",
+        "OUTDATED": "Verouderd",
+        "MISSING": "Ontbreekt",
+        "NOT_REPORTED": "Niet gemeld"
+      },
+      "installStatuses": {
+        "INSTALL_PENDING": "Installatie in wachtrij",
+        "INSTALLED": "Geïnstalleerd",
+        "INSTALL_FAILED": "Installatie mislukt",
+        "REMOVE_PENDING": "Verwijdering in wachtrij",
+        "REMOVED": "Verwijderd",
+        "REMOVE_FAILED": "Verwijdering mislukt"
+      }
     },
     "commands": {
       "title": "Opdrachtgeschiedenis",
@@ -944,14 +1137,15 @@
       "emptyTitle": "Nog geen opdrachten",
       "emptyDescription": "Opdrachten die naar deze Mac zijn gestuurd verschijnen hier.",
       "errorReported": "Fout gemeld",
-      "requestedBySystem": "Ulak",
+      "requestedBySystem": "Admin-app",
       "columns": {
         "requestType": "Opdracht",
         "status": "Status",
         "requestedBy": "Aangevraagd door",
         "createdAt": "In wachtrij",
         "sentAt": "Verstuurd",
-        "completedAt": "Afgerond"
+        "completedAt": "Afgerond",
+        "errorCodes": "Fouten"
       },
       "statuses": {
         "QUEUED": "In wachtrij",
@@ -967,6 +1161,7 @@
         "DEVICE_INFORMATION": "Apparaatgegevens",
         "SECURITY_INFO": "Beveiligingsgegevens",
         "INSTALLED_APPLICATION_LIST": "Geïnstalleerde apps",
+        "PROFILE_LIST": "Geïnstalleerde profielen",
         "INSTALL_PROFILE": "Profiel installeren",
         "REMOVE_PROFILE": "Profiel verwijderen",
         "INSTALL_ENTERPRISE_APPLICATION": "App installeren",
@@ -979,7 +1174,9 @@
       "pagination": {
         "label": "Pagina's met opdrachten",
         "summary": "Pagina {page} van {pages} · {total} opdrachten"
-      }
+      },
+      "errorList": "Gemelde fouten: {errors}",
+      "moreErrors": "+{count} meer"
     },
     "appleCredentials": {
       "endingTitle": "Een Apple-referentie verloopt binnenkort",
@@ -995,6 +1192,100 @@
         "profileSigningNotAfter": "Certificaat voor profielondertekening",
         "filevaultEscrowNotAfter": "FileVault-escrowcertificaat"
       }
+    },
+    "actions": {
+      "title": "Acties",
+      "needsEnrollment": "Vergrendelen, wissen en uit gebruik nemen vereisen een actieve aanmelding.",
+      "serialNumber": "Serienummer",
+      "reason": "Reden",
+      "message": "Bericht op het vergrendelde scherm",
+      "cancel": "Annuleren",
+      "sending": "Versturen...",
+      "serialMismatch": "Typ het serienummer van deze Mac",
+      "reasonRequired": "Geef een reden",
+      "reasonTooLong": "Gebruik maximaal 500 tekens",
+      "messageTooLong": "Gebruik maximaal 200 tekens",
+      "noEnrollment": "Deze Mac heeft geen actieve aanmelding",
+      "alreadyRetiring": "Deze Mac wordt al uit gebruik genomen",
+      "noRecoveryKey": "Deze Mac heeft geen herstelsleutel in bewaring gegeven",
+      "noAppleConnection": "De organisatie heeft geen Apple-koppeling",
+      "budgetSpent": "Te veel acties dit uur. Probeer het later opnieuw.",
+      "error": "De actie kon niet worden verstuurd",
+      "lock": {
+        "button": "Vergrendelen",
+        "title": "Deze Mac vergrendelen",
+        "description": "De Mac {serial} wordt vergrendeld met een pincode van zes cijfers die de Admin-app aanmaakt. Typ het serienummer ter bevestiging.",
+        "confirm": "Mac vergrendelen",
+        "success": "Vergrendeling in de wachtrij gezet"
+      },
+      "erase": {
+        "button": "Wissen",
+        "title": "Deze Mac wissen",
+        "description": "Alle bestanden op de Mac {serial} worden gewist. Dit kan niet worden geannuleerd of ongedaan gemaakt. Typ het serienummer ter bevestiging.",
+        "confirm": "Mac wissen",
+        "success": "Wissen in de wachtrij gezet"
+      },
+      "retire": {
+        "button": "Uit gebruik nemen",
+        "title": "Deze Mac uit gebruik nemen",
+        "description": "De Admin-app verwijdert zijn profielen van de Mac {serial} en ontkoppelt de eigenaar. De Mac blijft toegewezen in Apple Business. Typ het serienummer ter bevestiging.",
+        "confirm": "Mac uit gebruik nemen",
+        "success": "Uit gebruik nemen in de wachtrij gezet"
+      },
+      "reveal": {
+        "button": "FileVault-sleutel tonen",
+        "title": "FileVault-herstelsleutel tonen",
+        "description": "De herstelsleutel van de Mac {serial} wordt eenmalig getoond. Het tonen wordt met je reden vastgelegd en elke eigenaar krijgt een e-mail.",
+        "confirm": "Sleutel tonen",
+        "recoveryKey": "Herstelsleutel",
+        "escrowedAt": "In bewaring gegeven op {date}",
+        "close": "Sluiten"
+      },
+      "sync": {
+        "button": "Nu synchroniseren",
+        "title": "Deze Mac synchroniseren",
+        "description": "De Mac {serial} wordt gevraagd om zijn apparaatgegevens, beveiligingsstatus, geïnstalleerde apps en profielen. In de geschiedenis zie je wanneer de Mac op elk verzoek heeft geantwoord.",
+        "confirm": "Nu synchroniseren",
+        "sending": "Synchroniseren...",
+        "success": "Inventaris opgevraagd bij de Mac",
+        "alreadyWaiting": "Er wacht al een inventarisverzoek op de Mac",
+        "needsEnrollment": "Synchroniseren vereist een actieve inschrijving."
+      }
+    },
+    "tabs": {
+      "label": "Apparaatpagina's",
+      "devices": "Apparaten",
+      "policy": "Beleid"
+    },
+    "policy": {
+      "loading": "Apparaatbeleid laden...",
+      "empty": "Er kon geen apparaatbeleid voor deze organisatie worden gelezen.",
+      "settingsTitle": "Apparaatbasislijn",
+      "settingsDescription": "De beveiligingsinstellingen waaraan elke beheerde Mac van deze organisatie moet voldoen.",
+      "fileVaultRequired": "FileVault verplichten",
+      "fileVaultRequiredHint": "De Macs moeten hun opstartschijf versleutelen.",
+      "firewallEnabled": "Firewall inschakelen",
+      "firewallEnabledHint": "De Macs moeten de applicatiefirewall aan laten staan.",
+      "screenLockSeconds": "Scherm vergrendelen na (seconden inactief)",
+      "minimumPasswordLength": "Minimale wachtwoordlengte",
+      "updateDeadlineDays": "Dagen om een beveiligingsupdate te installeren",
+      "minimumMacosVersion": "Minimale macOS-versie",
+      "minimumMacosVersionHint": "Bijvoorbeeld 14.0 of 15.1.2.",
+      "range": "Van {min} tot {max}.",
+      "macosVersionFormat": "Vul een versie in zoals 14.0 of 15.1.2.",
+      "save": "Basislijn opslaan",
+      "saving": "Opslaan...",
+      "saveSuccess": "Apparaatbasislijn opgeslagen",
+      "saveError": "De apparaatbasislijn kon niet worden opgeslagen",
+      "versionOutdated": "Een andere eigenaar heeft de basislijn intussen gewijzigd. Diens instellingen staan nu in het formulier; controleer ze en sla opnieuw op.",
+      "readOnly": "Alleen een eigenaar kan de apparaatbasislijn wijzigen.",
+      "effectTitle": "Wat een wijziging doet",
+      "effectDelivery": "De Admin-app ondertekent de gewijzigde instellingen opnieuw en stuurt ze naar elke beheerde Mac zodra die weer verbinding maakt.",
+      "effectMacosVersion": "De minimale macOS-versie zelf wordt niet naar de Macs gestuurd, maar de hoofdversie ervan bepaalt welke macOS-release de Macs vóór de updatedeadline moeten installeren.",
+      "effectEmail": "Elke eigenaar van de organisatie krijgt een e-mail over de wijziging.",
+      "defaults": "Deze organisatie volgt de standaardbasislijn; nog geen eigenaar heeft die gewijzigd.",
+      "changedBy": "Laatst gewijzigd op {date} door {name}.",
+      "changedAt": "Laatst gewijzigd op {date}."
     }
   }
 }

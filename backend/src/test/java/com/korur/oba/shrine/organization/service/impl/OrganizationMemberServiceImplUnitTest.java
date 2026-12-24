@@ -79,6 +79,7 @@ import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.mapper.OrganizationMemberMapper;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
+import com.korur.oba.shrine.organization.validator.OrganizationEmailPolicyValidator;
 import com.korur.oba.shrine.organization.validator.OrganizationValidator;
 
 @ExtendWith(MockitoExtension.class)
@@ -95,6 +96,9 @@ class OrganizationMemberServiceImplUnitTest {
 
     @Mock
     private OrganizationValidator organizationValidator;
+
+    @Mock
+    private OrganizationEmailPolicyValidator organizationEmailPolicyValidator;
 
     @Mock
     private AppAccessService appAccessService;
@@ -131,6 +135,23 @@ class OrganizationMemberServiceImplUnitTest {
     private void stubAuditLogMapper() {
         when(auditLogMapper.toRequest(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new AuditLogRequest(null, null, null, null, null, null, null));
+    }
+
+    private OrganizationMember activeHumanMember(UUID userId, String email, OrganizationMemberRole role) {
+        OrganizationMember member = OrganizationMember.builder()
+                .user(User.builder().id(userId).email(email).kind(UserKind.HUMAN).build())
+                .role(role)
+                .status(OrganizationMemberStatus.ACTIVE)
+                .build();
+        member.setId(UUID.randomUUID());
+        return member;
+    }
+
+    private OrganizationMember activeOwnerMember() {
+        return OrganizationMember.builder()
+                .role(OrganizationMemberRole.OWNER)
+                .status(OrganizationMemberStatus.ACTIVE)
+                .build();
     }
 
     // ── Tests ────────────────────────────────────────────────────────────────
@@ -432,6 +453,54 @@ class OrganizationMemberServiceImplUnitTest {
                     organizationMemberServiceImpl.changeMemberRole(
                             requestingUser, organizationId, sameUserId, request));
         }
+
+        @Test
+        @DisplayName("Raising a member to a role the e-mail policy refuses throws its code and keeps the old role")
+        void raiseRefusedByPolicy_throwsOrgVal004AndSavesNothing() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            UUID targetUserId = UUID.randomUUID();
+            User actor = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            OrganizationMember target = activeHumanMember(targetUserId, "t@gmail.com", OrganizationMemberRole.GUEST);
+            when(organizationValidator.ensureMemberExists(organizationId, targetUserId)).thenReturn(target);
+            when(organizationValidator.ensureMemberExists(organizationId, actor.getId())).thenReturn(activeOwnerMember());
+            doThrow(new ValidationException(ExceptionDomainOrganizationError.VAL_MEMBER_EMAIL_DOMAIN_NOT_ALLOWED))
+                    .when(organizationEmailPolicyValidator)
+                    .ensureRoleRaiseAllowed(organizationId, target, OrganizationMemberRole.MEMBER);
+
+            // Act
+            ValidationException exception = assertThrows(ValidationException.class,
+                    () -> organizationMemberServiceImpl.changeMemberRole(actor, organizationId, targetUserId,
+                            new OrganizationMemberRoleUpdateRequest(OrganizationMemberRole.MEMBER)));
+
+            // Assert
+            assertEquals("ORG_VAL_004", exception.getErrorCode());
+            assertEquals(OrganizationMemberRole.GUEST, target.getRole());
+            verify(organizationMemberRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Lowering a member's role is passed to the e-mail policy, which lets it through, and the lower role is saved")
+        void loweringAllowed_passesTheMemberToThePolicyAndSavesTheLowerRole() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            UUID targetUserId = UUID.randomUUID();
+            User actor = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            OrganizationMember target = activeHumanMember(targetUserId, "t@gmail.com", OrganizationMemberRole.ADMIN);
+            when(organizationValidator.ensureMemberExists(organizationId, targetUserId)).thenReturn(target);
+            when(organizationValidator.ensureMemberExists(organizationId, actor.getId())).thenReturn(activeOwnerMember());
+            when(organizationMemberRepository.save(target)).thenReturn(target);
+
+            // Act
+            organizationMemberServiceImpl.changeMemberRole(actor, organizationId, targetUserId,
+                    new OrganizationMemberRoleUpdateRequest(OrganizationMemberRole.GUEST));
+
+            // Assert
+            verify(organizationEmailPolicyValidator).ensureRoleRaiseAllowed(organizationId, target,
+                    OrganizationMemberRole.GUEST);
+            assertEquals(OrganizationMemberRole.GUEST, target.getRole());
+            verify(organizationMemberRepository).save(target);
+        }
     }
 
     @Nested
@@ -562,6 +631,31 @@ class OrganizationMemberServiceImplUnitTest {
                     organizationMemberServiceImpl.restoreMember(actor, organizationId, targetUserId));
 
             verify(organizationMemberRepository, never()).restoreByIdWithoutGithubLogin(any());
+        }
+
+        @Test
+        @DisplayName("Restoring a member whose e-mail the policy no longer allows for the stored role throws and restores nothing")
+        void restoreRefusedByPolicy_throwsAndRestoresNothing() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            UUID targetUserId = UUID.randomUUID();
+            User actor = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            OrganizationMember removed = activeHumanMember(targetUserId, "t@gmail.com", OrganizationMemberRole.MEMBER);
+            when(organizationMemberRepository.findDeletedByOrgIdAndUserId(organizationId, targetUserId))
+                    .thenReturn(Optional.of(removed));
+            when(organizationValidator.ensureMemberExists(organizationId, actor.getId())).thenReturn(activeOwnerMember());
+            doThrow(new ValidationException(ExceptionDomainOrganizationError.VAL_MEMBER_EMAIL_DOMAIN_NOT_ALLOWED))
+                    .when(organizationEmailPolicyValidator)
+                    .ensureEmailAllowedForRole(organizationId, "t@gmail.com", OrganizationMemberRole.MEMBER);
+
+            // Act
+            ValidationException exception = assertThrows(ValidationException.class,
+                    () -> organizationMemberServiceImpl.restoreMember(actor, organizationId, targetUserId));
+
+            // Assert
+            assertEquals("ORG_VAL_004", exception.getErrorCode());
+            verify(organizationMemberRepository, never()).restoreByIdWithoutGithubLogin(any());
+            verify(auditService, never()).log(any(AuditLogRequest.class));
         }
     }
 

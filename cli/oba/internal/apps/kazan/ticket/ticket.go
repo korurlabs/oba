@@ -15,7 +15,7 @@ import (
 // that a typo never reaches the API as a 400 or as a filter that silently matches nothing.
 var (
 	Statuses     = []string{"TODO", "IN_PROGRESS", "WAITING_FOR_THIRD_PARTY", "IN_REVIEW", "DONE"}
-	Types        = []string{"BUG", "FEATURE", "TECH_DEBT", "IMPROVEMENT", typeIncident, "PROBLEM", "REFACTOR", typeDrill}
+	Types        = []string{"BUG", "FEATURE", "TECH_DEBT", "IMPROVEMENT", typeIncident, "PROBLEM", "REFACTOR", typeDrill, typeExpiration}
 	Priorities   = []string{"LOWEST", "LOW", "MEDIUM", "HIGH", "HIGHEST", "P1", "P2", "P3"}
 	MissionRanks = []string{"XS", "S", "M", "L", "XL", "XXL"}
 	sortOrders   = []string{"ASC", "DESC"}
@@ -28,13 +28,10 @@ const AttachmentEntityType = "TICKET"
 // LOWEST to HIGHEST.
 const typeIncident = "INCIDENT"
 
-// TASK was replaced by FEATURE. Create and update still take it, so that scripts written for the
-// old type keep working, but send FEATURE. The list filter does not take it, since no stored
-// ticket has that type any more.
-const (
-	typeTaskRetired = "TASK"
-	typeFeature     = "FEATURE"
-)
+// TASK was replaced by FEATURE. Create and update refuse it with a pointer to FEATURE, since
+// values go to the API as read; the list filter does not take it, since no stored ticket has that
+// type any more.
+const typeTaskRetired = "TASK"
 
 // EnumValue matches value, case ignored, against allowed and returns the allowed spelling.
 func EnumValue(flag, value string, allowed []string) (string, error) {
@@ -58,16 +55,6 @@ func enumList(flag, csv string, allowed []string) ([]string, error) {
 		values = append(values, v)
 	}
 	return values, nil
-}
-
-// TypeValue reads a --type of create or update like EnumValue and turns the retired TASK into
-// FEATURE; retired reports that it did, so that the caller can warn.
-func TypeValue(value string) (typ string, retired bool, err error) {
-	if strings.EqualFold(strings.TrimSpace(value), typeTaskRetired) {
-		return typeFeature, true, nil
-	}
-	typ, err = EnumValue("type", value, Types)
-	return typ, false, err
 }
 
 // cell is an API text as one terminal-safe line.

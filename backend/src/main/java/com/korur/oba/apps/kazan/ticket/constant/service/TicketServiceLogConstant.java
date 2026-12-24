@@ -1,10 +1,17 @@
 package com.korur.oba.apps.kazan.ticket.constant.service;
 
 /**
+ * Purpose:
  * Log message constants for ticket service operations.
- * <p>
+ *
+ * Bigger picture:
  * These constants provide consistent logging at the service layer,
  * tracking business logic operations and their outcomes.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 public final class TicketServiceLogConstant {
 
@@ -14,11 +21,20 @@ public final class TicketServiceLogConstant {
 
     public static final String TICKET_CREATED = "Ticket created: {}";
     public static final String TICKET_UPDATED = "Ticket updated: {}";
+    public static final String TICKET_UPDATING = "Updating ticket {} from version {}";
+    public static final String TICKET_STATUS_UPDATING = "Changing the status of ticket {} to {}";
+    public static final String TICKET_STATUS_UPDATED = "Changed the status of ticket {} from {} to {}";
+    public static final String TICKET_MENTIONS_SYNCING = "Syncing the description mentions of updated ticket {}";
+    public static final String TICKET_MENTIONS_SYNC_HANDLED = "Description mentions of updated ticket {} handled: synced={}";
     public static final String TICKET_DELETED = "Ticket deleted: {}";
     public static final String TICKET_MOVING_FOR_AGENT_RUN =
             "Moving a ticket for an agent run: ticketId={}, agentUserId={}, from={}, to={}";
     public static final String TICKET_MOVED_FOR_AGENT_RUN =
             "Ticket move for an agent run handled: ticketId={}, agentUserId={}, to={}, moved={}";
+    public static final String RESOLVED_INCIDENT_CLOSING = "Closing a resolved incident: ticketId={}";
+    public static final String RESOLVED_INCIDENT_CLOSED = "Resolved incident handled: ticketId={}, closed={}";
+    public static final String RESOLVED_INCIDENT_STEP_STARTING = "Starting a resolved incident step: step={}";
+    public static final String RESOLVED_INCIDENT_STEP_FINISHED = "Finished a resolved incident step: step={}";
     public static final String TICKETS_DELETED = "{} tickets deleted";
     public static final String TICKET_MOVED = "Ticket moved: {} -> {}";
     public static final String TICKET_ASSIGNEES_UPDATED = "Ticket assignees updated: {}";
@@ -41,13 +57,19 @@ public final class TicketServiceLogConstant {
     public static final String TICKET_PERCENTAGE_SYNCED = "Ticket {} percentage set to {} from a daily update";
     public static final String INCIDENT_TICKET_CREATED = "Incident ticket {} created on board {} by system actor {}, playbook {}";
     public static final String INCIDENT_OPENED_PUBLISHED = "Urgent incident {} on board {} at priority {} published for the board members' alert";
-    public static final String INCIDENT_TICKET_ALREADY_OPEN = "Incident {} on board {} already has open ticket {}, nothing written";
+    public static final String INCIDENT_TICKET_ALREADY_OPEN = "Incident on board {} already has open ticket {}, nothing written";
     public static final String TICKET_DETAIL_BUILDING = "Building detail of ticket {}";
     public static final String TICKET_DETAIL_BUILT = "Detail of ticket {} built";
     public static final String OPEN_DRILL_TICKETS_FINDING = "Finding open drill tickets of a runbook: organizationId={}, runbookId={}";
     public static final String OPEN_DRILL_TICKETS_FOUND = "Open drill tickets of a runbook found: organizationId={}, runbookId={}, count={}";
     public static final String OPEN_PLAYBOOK_TICKETS_FINDING = "Finding open tickets of a playbook: organizationId={}, playbookId={}";
     public static final String OPEN_PLAYBOOK_TICKETS_FOUND = "Open tickets of a playbook found: organizationId={}, playbookId={}, count={}";
+    public static final String OPEN_INCIDENT_TICKETS_FINDING = "Finding open incident tickets by key: organizationId={}, keys={}";
+    public static final String OPEN_INCIDENT_TICKETS_FOUND = "Open incident tickets by key found: organizationId={}, count={}";
     public static final String DRILL_SUCCESSOR_CHECKING = "Checking for a live next drill ticket: previousTicketId={}";
     public static final String DRILL_SUCCESSOR_CHECKED = "Live next drill ticket checked: previousTicketId={}, exists={}";
+    public static final String ACCESSIBLE_TICKETS_SEARCHING = "Searching accessible tickets: userId={}, organizationId={}, amount={}";
+    public static final String ACCESSIBLE_TICKETS_SEARCHED = "Accessible tickets searched: userId={}, organizationId={}, count={}";
+    public static final String TICKETS_IN_ORGANIZATION_FINDING = "Finding tickets in an organization: organizationId={}, requested={}";
+    public static final String TICKETS_IN_ORGANIZATION_FOUND = "Tickets in an organization found: organizationId={}, count={}";
 }

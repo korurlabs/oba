@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 // 4. Internal
@@ -19,8 +20,10 @@ import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
+import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -165,6 +168,109 @@ public class TicketDrillValidator {
                 drill.playbookId(), organizationId);
         throw new ValidationException(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND,
                 Map.of(TicketConstant.FIELD_PLAYBOOK_ID, drill.playbookId()));
+    }
+
+    /**
+     * Refuses a runbook an update names in place of the stored one when it is no live runbook of the organization.
+     *
+     * A full update sends the drill details back every time, so the runbook the ticket already follows stays
+     * without a check, also once it is no longer live.
+     *
+     * @param organizationId the organization of the ticket
+     * @param drill          the drill details the update sends; null, or without a runbook, needs no check
+     * @param storedDrill    the drill details stored on the ticket; null when it has none
+     * @throws ValidationException 422 KAZ_VAL_081 naming the runbook ID
+     */
+    public void ensureChangedRunbookUsable(UUID organizationId, TicketDrillRequest drill, TicketDrill storedDrill) {
+        // The update keeps the runbook the ticket already follows.
+        if (drill != null && storedDrill != null && Objects.equals(drill.runbookId(), storedDrill.getRunbookId())) {
+            return;
+        }
+        ensureRunbookUsable(organizationId, drill);
+    }
+
+    /**
+     * Refuses a playbook an update names in place of the stored one when it is no live playbook of the
+     * organization.
+     *
+     * A full update sends the drill details back every time, so the playbook the drill already works stays
+     * without a check, also once it is no longer live.
+     *
+     * @param organizationId the organization of the ticket
+     * @param drill          the drill details the update sends; null, or without a playbook, needs no check
+     * @param storedDrill    the drill details stored on the ticket; null when it has none
+     * @throws ValidationException 422 KAZ_VAL_095 naming the playbook ID
+     */
+    public void ensureChangedPlaybookUsable(UUID organizationId, TicketDrillRequest drill, TicketDrill storedDrill) {
+        // The update keeps the playbook the drill already works.
+        if (drill != null && storedDrill != null
+                && Objects.equals(drill.playbookId(), storedDrill.getPlaybookId())) {
+            return;
+        }
+        ensurePlaybookUsable(organizationId, drill);
+    }
+
+    /**
+     * Refuses to set a drill to DONE while its outcome is not recorded, so a finished drill always says how it
+     * ended.
+     *
+     * A drill that was DONE already stays editable without an outcome, so drills closed before outcomes existed
+     * are not locked. A ticket that is no drill passes.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param ticket         the ticket with the write applied
+     * @param previousStatus the stored status before the write, or null on create
+     * @throws ValidationException 422 KAZ_VAL_120 for a drill without its outcome
+     */
+    public void ensureDrillCanBeClosed(Ticket ticket, TicketStatus previousStatus) {
+        // Only the move to DONE closes a ticket.
+        if (ticket.getStatus() != TicketStatus.DONE || previousStatus == TicketStatus.DONE) {
+            return;
+        }
+        // Another ticket has no outcome to record.
+        if (ticket.getType() != TicketType.DRILL || hasOutcome(ticket.getDrill())) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                TicketExceptionLogConstant.TICKET_NOT_DONE_DRILL_OUTCOME_MISSING, ticket.getId());
+        throw new ValidationException(ExceptionDomainKazanError.VAL_DRILL_CLOSE_REQUIRES_OUTCOME);
+    }
+
+    /**
+     * Whether a drill says how it ended. {@link #ensureDrillCanBeClosed} refuses a person's close without it; the
+     * move a merged agent pull request asks for must not throw, so it asks this instead and leaves the drill open
+     * for a person to judge.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param ticket the drill ticket
+     * @return true when the outcome is recorded; false otherwise, which is logged
+     */
+    public boolean isDrillOutcomeRecorded(Ticket ticket) {
+        // A judged drill may close.
+        if (hasOutcome(ticket.getDrill())) {
+            return true;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                TicketExceptionLogConstant.TICKET_NOT_DONE_DRILL_OUTCOME_MISSING, ticket.getId());
+        return false;
+    }
+
+    /**
+     * Whether the drill details say how the drill ended.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private static boolean hasOutcome(TicketDrill drill) {
+        return drill != null && drill.getOutcome() != null;
     }
 
     /**

@@ -6,7 +6,7 @@
   "scripts": {
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "bun test"
+    "test": "bun test --isolate"
   },
   "dependencies": {
     "@oba/ui": "workspace:*",
@@ -41,6 +41,7 @@
     "@tiptap/extension-code-block-lowlight": "^3.35.2",
     "@tiptap/extension-image": "^3.35.2",
     "@tiptap/extension-link": "^3.35.0",
+    "@tiptap/extension-mention": "3.35.2",
     "@tiptap/extension-placeholder": "^3.35.2",
     "@tiptap/extension-table": "3.35.2",
     "@tiptap/extension-task-item": "^3.35.2",
@@ -48,10 +49,13 @@
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
+    "@tiptap/suggestion": "3.35.2",
     "lowlight": "^3.3.0",
+    "prosemirror-markdown": "1.13.4",
     "tiptap-markdown": "^0.9.0"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "21.0.4",
     "@tailwindcss/postcss": "catalog:",
     "tailwindcss": "catalog:",
     "@types/bun": "catalog:",
@@ -68,6 +72,8 @@
   "exports": {
     "./postcss.config": "./postcss.config.mjs",
     "./styles/markdown-editor.css": "./src/styles/markdown-editor.css",
+    "./components/markdown-editor-mention": "./src/components/markdown-editor-mention.ts",
+    "./components/markdown-editor-serializers": "./src/components/markdown-editor-serializers.ts",
     "./components/*": "./src/components/*.tsx",
     "./components/app-header/*": "./src/components/app-header/*.tsx",
     "./hooks/*": "./src/hooks/*.ts",
@@ -99,7 +105,23 @@
     "./features/attachments/components": "./src/features/attachments/components/index.ts",
     "./features/attachments/hooks": "./src/features/attachments/hooks/index.ts",
     "./features/attachments/schemas": "./src/features/attachments/schemas/index.ts",
+    "./features/documents/api": "./src/features/documents/api/index.ts",
+    "./features/documents/schemas": "./src/features/documents/schemas/index.ts",
+    "./features/documents/constants/*": "./src/features/documents/constants/*.ts",
+    "./features/documents/hooks/*": "./src/features/documents/hooks/*.ts",
+    "./features/documents/lib/*": "./src/features/documents/lib/*.ts",
+    "./features/documents/components/apply-document-field-errors": "./src/features/documents/components/apply-document-field-errors.ts",
+    "./features/documents/components/document-form-fields": "./src/features/documents/components/document-form-fields.tsx",
+    "./features/document-templates/api": "./src/features/document-templates/api/index.ts",
+    "./features/document-templates/schemas": "./src/features/document-templates/schemas/index.ts",
+    "./features/document-templates/constants/*": "./src/features/document-templates/constants/*.ts",
+    "./features/document-templates/hooks/*": "./src/features/document-templates/hooks/*.ts",
+    "./features/document-templates/lib/*": "./src/features/document-templates/lib/*.ts",
+    "./features/inbox": "./src/features/inbox/index.ts",
+    "./features/mentions": "./src/features/mentions/index.ts",
+    "./features/mentions/api/prefetch-mentioned-in": "./src/features/mentions/api/prefetch-mentioned-in.ts",
     "./features/organizations/lib/*": "./src/features/organizations/lib/*.ts",
+    "./features/organizations/hooks/*": "./src/features/organizations/hooks/*.tsx",
     "./features/organizations/schemas": "./src/features/organizations/schemas/index.ts",
     "./helpers/*": "./src/helpers/*.ts",
     "./schema": "./src/schema/index.ts",

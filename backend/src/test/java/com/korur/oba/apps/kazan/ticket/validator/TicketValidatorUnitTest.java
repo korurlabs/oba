@@ -31,6 +31,7 @@ import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
@@ -108,14 +109,15 @@ class TicketValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Keeping a drill or incident of its own kind on update")
+    @DisplayName("Keeping a drill, incident or expiration of its own kind on update")
     class EnsureTicketKindUnchanged {
 
         @ParameterizedTest
-        @CsvSource({"DRILL,FEATURE", "FEATURE,DRILL", "INCIDENT,BUG", "BUG,INCIDENT", "DRILL,INCIDENT"})
-        @DisplayName("A type change into or out of DRILL or INCIDENT is refused with KAZ_VAL_115")
-        void changeIntoOrOutOfDrillOrIncident_throwsValidationException(TicketType storedType,
-                                                                       TicketType requestedType) {
+        @CsvSource({"DRILL,FEATURE", "FEATURE,DRILL", "INCIDENT,BUG", "BUG,INCIDENT", "DRILL,INCIDENT",
+                "EXPIRATION,BUG", "FEATURE,EXPIRATION", "DRILL,EXPIRATION"})
+        @DisplayName("A type change into or out of DRILL, INCIDENT or EXPIRATION is refused with KAZ_VAL_115")
+        void changeIntoOrOutOfFixedKind_throwsValidationException(TicketType storedType,
+                                                                  TicketType requestedType) {
             // Act and Assert: the change is refused with its code.
             assertThatThrownBy(() -> ticketValidator.ensureTicketKindUnchanged(storedType, requestedType))
                     .isInstanceOfSatisfying(ValidationException.class, ex -> {
@@ -125,8 +127,8 @@ class TicketValidatorUnitTest {
         }
 
         @ParameterizedTest
-        @CsvSource({"FEATURE,BUG", "FEATURE,TASK", "DRILL,DRILL", "INCIDENT,INCIDENT"})
-        @DisplayName("The same type, or a change between two types that are neither a drill nor an incident, passes")
+        @CsvSource({"FEATURE,BUG", "FEATURE,TASK", "DRILL,DRILL", "INCIDENT,INCIDENT", "EXPIRATION,EXPIRATION"})
+        @DisplayName("The same type, or a change between two types of none of these kinds, passes")
         void sameTypeOrOtherKinds_passes(TicketType storedType, TicketType requestedType) {
             // Act and Assert
             assertThatCode(() -> ticketValidator.ensureTicketKindUnchanged(storedType, requestedType))
@@ -134,7 +136,7 @@ class TicketValidatorUnitTest {
         }
 
         @ParameterizedTest
-        @EnumSource(value = TicketType.class, names = {"DRILL", "INCIDENT", "FEATURE"})
+        @EnumSource(value = TicketType.class, names = {"DRILL", "INCIDENT", "EXPIRATION", "FEATURE"})
         @DisplayName("An update that sends no type keeps the stored one and passes")
         void noTypeSent_passes(TicketType storedType) {
             // Act and Assert
@@ -306,6 +308,80 @@ class TicketValidatorUnitTest {
 
             // Assert: it does not.
             assertThat(boardRunsAnActiveSprint).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether a resolved backlog incident's board runs an ACTIVE sprint to close it in")
+    class IsBoardRunningAnActiveSprintToCloseIn {
+
+        @Test
+        @DisplayName("A board with an ACTIVE sprint lets oba close its resolved backlog incident")
+        void activeSprintFound_isTrue() {
+            // Arrange: a backlog ticket whose board runs an ACTIVE sprint.
+            Ticket backlogTicket = aBacklogTicketOnABoard();
+            Sprint startedFirst = Sprint.builder().build();
+
+            // Act: ask whether the board runs an ACTIVE sprint.
+            boolean boardRunsAnActiveSprint =
+                    ticketValidator.isBoardRunningAnActiveSprintToCloseIn(startedFirst, backlogTicket);
+
+            // Assert: it does.
+            assertThat(boardRunsAnActiveSprint).isTrue();
+        }
+
+        @Test
+        @DisplayName("A board without an ACTIVE sprint keeps its resolved backlog incident open")
+        void noActiveSprint_isFalse() {
+            // Arrange: a backlog ticket whose board runs no ACTIVE sprint.
+            Ticket backlogTicket = aBacklogTicketOnABoard();
+
+            // Act: ask whether the board runs an ACTIVE sprint.
+            boolean boardRunsAnActiveSprint = ticketValidator.isBoardRunningAnActiveSprintToCloseIn(null, backlogTicket);
+
+            // Assert: it does not.
+            assertThat(boardRunsAnActiveSprint).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking that an update names the stored version")
+    class EnsureVersion {
+
+        @Test
+        @DisplayName("An update that names the stored version passes")
+        void versionEqualsStoredVersion_passes() {
+            // Arrange: a ticket stored at version 4.
+            Ticket ticket = ticket(TicketType.FEATURE, TicketStatus.TODO);
+            ticket.setVersion(4L);
+
+            // Act and Assert: an update naming version 4 passes the check.
+            assertThatCode(() -> ticketValidator.ensureVersion(ticket, 4L)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An update that names an older version is refused as outdated")
+        void staleVersion_throwsConflictWithTheOutdatedVersionCode() {
+            // Arrange: a ticket stored at version 5.
+            Ticket ticket = ticket(TicketType.FEATURE, TicketStatus.TODO);
+            ticket.setVersion(5L);
+
+            // Act and Assert: an update naming version 4 is refused with the outdated version code.
+            assertThatThrownBy(() -> ticketValidator.ensureVersion(ticket, 4L))
+                    .isInstanceOfSatisfying(ConflictException.class, ex -> assertThat(ex.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.STA_TICKET_VERSION_OUTDATED.getCode()));
+        }
+
+        @Test
+        @DisplayName("An update that names a version newer than the stored one is refused")
+        void versionFromTheFuture_throwsConflict() {
+            // Arrange: a ticket stored at version 5.
+            Ticket ticket = ticket(TicketType.FEATURE, TicketStatus.TODO);
+            ticket.setVersion(5L);
+
+            // Act and Assert: an update naming version 6 is refused with a conflict.
+            assertThatThrownBy(() -> ticketValidator.ensureVersion(ticket, 6L))
+                    .isInstanceOf(ConflictException.class);
         }
     }
 

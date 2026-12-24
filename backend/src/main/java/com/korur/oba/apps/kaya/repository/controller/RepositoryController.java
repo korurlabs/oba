@@ -92,6 +92,46 @@ public class RepositoryController {
     }
 
     /**
+     * Purpose:
+     * Reads one repository of the organization, in the shape {@link #getRepositories} lists it.
+     *
+     * Bigger picture:
+     * Serves the repository page to every member who may read the list. An ARCHIVED repository is answered too, as
+     * the list shows it, and a repository of another organization answers KAY_NF_001 like an unknown id, so its
+     * existence is not revealed.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @GetMapping("/{id}")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Read a repository of the organization",
+            description = "The repository as the list gives it; an ARCHIVED repository is answered too")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or id not a UUID"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no repository of that id"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<RepositoryResponse>> getRepository(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID id) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                RepositoryControllerLogConstant.REPOSITORY_GET_REQUEST, id, organizationId);
+
+        RepositoryResponse response = repositoryQueryService.getRepository(organizationId, id);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                RepositoryControllerLogConstant.REPOSITORY_GET_COMPLETED, id, organizationId);
+
+        return ResponseUtil.ok(RepositoryControllerResponseConstant.RESPONSE_REPOSITORY_RETRIEVED, response);
+    }
+
+    /**
      * Connects a repository by its git remote and builds its first release from the organization's
      * required packs plus the packs the owner chose.
      */

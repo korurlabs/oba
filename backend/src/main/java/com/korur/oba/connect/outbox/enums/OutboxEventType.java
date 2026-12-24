@@ -35,5 +35,9 @@ public enum OutboxEventType {
 
     // ── Apple flows ───────────────────────────────────────────────────────────
     ULAK_DEVICE_PUSH,                  // apple - MDM push that wakes a Mac to fetch its queued commands
-    ULAK_DEVICE_OWNER_EMAIL            // notification - warns every OWNER of a sensitive action on a Mac
+    ULAK_DEVICE_OWNER_EMAIL,           // notification - warns every OWNER of a sensitive action on a Mac
+    ULAK_APPLE_CREDENTIAL_EMAIL,       // notification - warns OWNERs and ADMINs that an Apple credential ends
+
+    // ── Kazan flows ───────────────────────────────────────────────────────────
+    KAZAN_TICKET_EXPIRATION_EMAIL      // notification - reminds the people of an expiration ticket of its expiry
 }

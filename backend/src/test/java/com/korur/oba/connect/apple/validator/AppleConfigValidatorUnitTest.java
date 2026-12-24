@@ -12,6 +12,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
@@ -149,6 +150,28 @@ class AppleConfigValidatorUnitTest {
             assertThat(exception.getMessage()).startsWith(ENV_ACME);
             verify(loggingService).error(any(), eq(LogLayer.VALIDATOR),
                     eq(AppleConfigValidatorLogConstant.ACME_BASE_URL_NOT_ORIGIN), eq(ENV_ACME));
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureAttestationRootIsApple")
+    class EnsureAttestationRootIsApple {
+
+        @Test
+        @DisplayName("Apple's fingerprint passes")
+        void applesFingerprint_passes() {
+            // Act & Assert
+            validator.ensureAttestationRootIsApple(
+                    "ccf59ef8fcb3017d97f8b5fa6fa90e7a3f9283f76b55ac6cf6eda8b8b949f05b");
+        }
+
+        @Test
+        @DisplayName("Any other certificate stops the start")
+        void otherFingerprint_stopsStart() {
+            // Act & Assert
+            assertThatThrownBy(() -> validator.ensureAttestationRootIsApple(
+                    "0000000000000000000000000000000000000000000000000000000000000000"))
+                    .isInstanceOf(IllegalStateException.class);
         }
     }
 }

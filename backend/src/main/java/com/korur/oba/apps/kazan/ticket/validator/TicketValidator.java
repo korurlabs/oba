@@ -24,6 +24,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -59,6 +60,34 @@ public class TicketValidator {
                             backlogId == null ? "null" : backlogId.toString()));
         }
 
+    }
+
+    /**
+     * Purpose:
+     * Refuses a full update based on another version of the ticket than the stored one.
+     *
+     * Bigger picture:
+     * A full update sends every field back, so a client that read the ticket before someone else saved it would
+     * overwrite that change without knowing. The version the client read must still be the stored one; the
+     * client then reloads and applies its change again. A status change, a move and a reorder carry no version.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param ticket  the loaded ticket
+     * @param version the version the client read
+     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_TICKET_VERSION_OUTDATED} if the version
+     *         differs from the stored one
+     */
+    public void ensureVersion(Ticket ticket, long version) {
+        // The client read the stored version, so its change may go through.
+        if (version == ticket.getVersion()) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_VERSION_OUTDATED,
+                ticket.getId(), version, ticket.getVersion());
+        throw new ConflictException(ExceptionDomainKazanError.STA_TICKET_VERSION_OUTDATED);
     }
 
     /**
@@ -194,27 +223,28 @@ public class TicketValidator {
 
     /**
      * Purpose:
-     * Refuses an update that turns a DRILL or INCIDENT ticket into another type, or another ticket into one. An
-     * update without a type, with the stored type, or between two other types passes.
+     * Refuses an update that turns a DRILL, INCIDENT or EXPIRATION ticket into another type, or another ticket into
+     * one. An update without a type, with the stored type, or between two other types passes.
      *
      * Bigger picture:
-     * A drill carries its drill details and an incident its response (playbook, P1 to P3 priority, alerts), and
-     * both have their own create form. A type change would silently drop that data or open a drill or incident
-     * that never had it, so a ticket of the wrong kind is replaced by a new drill or incident instead. The
-     * deprecated TASK alias is neither kind, so it passes like FEATURE.
+     * A drill carries its drill details, an incident its response (playbook, P1 to P3 priority, alerts) and an
+     * expiration the expiry its reminders run from, and each has its own create form. A type change would silently
+     * drop that data, open such a ticket without it, or start or stop reminders, so a ticket of the wrong kind is
+     * replaced by a new ticket of the right type instead. The deprecated TASK alias is none of these kinds, so it
+     * passes like FEATURE.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-21
      * @param storedType    the ticket's type before the update
      * @param requestedType the type the update sends, or null for none
      * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_TICKET_KIND_FIXED} if the type changes
-     *         into or out of DRILL or INCIDENT
+     *         into or out of DRILL, INCIDENT or EXPIRATION
      */
     public void ensureTicketKindUnchanged(TicketType storedType, TicketType requestedType) {
-        // A type that stays, or a change between two types that are neither a drill nor an incident, lets the
-        // update go ahead.
+        // A type that stays, or a change between two types that are neither a drill, an incident nor an
+        // expiration, lets the update go ahead.
         if (!isKindChange(storedType, requestedType)) {
             return;
         }
@@ -297,14 +327,45 @@ public class TicketValidator {
     }
 
     /**
-     * Whether the update sends a type other than the stored one, and either of the two is DRILL or INCIDENT.
+     * Purpose:
+     * Whether the board of a backlog incident oba found solved runs an ACTIVE sprint to close it in.
+     *
+     * Bigger picture:
+     * A backlog ticket may only be TODO, so without such a sprint the incident stays open. A board without an ACTIVE
+     * sprint is an expected outcome, not a failure, so it is logged at WARN for a person to close the incident, and
+     * not thrown, which would count it and log it at ERROR as a failed close.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param startedFirst the board's ACTIVE sprint that started first; null when it runs none
+     * @param ticket       the backlog incident, named in the log
+     * @return true when the board runs an ACTIVE sprint; false otherwise, which is logged
+     */
+    public boolean isBoardRunningAnActiveSprintToCloseIn(Sprint startedFirst, Ticket ticket) {
+        // An ACTIVE sprint is there to count the closed incident in.
+        if (startedFirst != null) {
+            return true;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                TicketExceptionLogConstant.RESOLVED_INCIDENT_NOT_DONE_NO_ACTIVE_SPRINT, ticket.getId(),
+                ticket.getBoard().getId());
+        return false;
+    }
+
+    /**
+     * Whether the update sends a type other than the stored one, and either of the two is DRILL, INCIDENT or
+     * EXPIRATION.
      */
     private static boolean isKindChange(TicketType storedType, TicketType requestedType) {
         if (requestedType == null || requestedType == storedType) {
             return false;
         }
-        boolean storedIsFixedKind = storedType == TicketType.DRILL || storedType == TicketType.INCIDENT;
-        boolean requestedIsFixedKind = requestedType == TicketType.DRILL || requestedType == TicketType.INCIDENT;
+        boolean storedIsFixedKind = storedType == TicketType.DRILL || storedType == TicketType.INCIDENT
+                || storedType == TicketType.EXPIRATION;
+        boolean requestedIsFixedKind = requestedType == TicketType.DRILL || requestedType == TicketType.INCIDENT
+                || requestedType == TicketType.EXPIRATION;
         return storedIsFixedKind || requestedIsFixedKind;
     }
 

@@ -52,7 +52,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @RestController
 @RequiredArgsConstructor
@@ -71,8 +71,8 @@ public class DeviceSecretRevealController {
     @PostMapping(DeviceSecretRevealConstant.FILEVAULT_KEY_REVEAL_PATH)
     @RequiredUserAccess(OrganizationMemberRole.OWNER)
     @Operation(summary = "Reveal FileVault recovery key", description = "Returns the Mac's current recovery key "
-            + "once, not cached; audited with the reason and emailed to every owner; five reveals per "
-            + "organization per hour; organization owners only")
+            + "once, not cached; a managed Mac is asked to replace the key (rotationRequested); audited with the "
+            + "reason and emailed to every owner; five reveals per organization per hour; organization owners only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

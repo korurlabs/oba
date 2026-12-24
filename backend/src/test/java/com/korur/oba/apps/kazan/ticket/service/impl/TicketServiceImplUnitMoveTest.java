@@ -2,9 +2,11 @@ package com.korur.oba.apps.kazan.ticket.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -15,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -58,7 +61,6 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
-import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
@@ -70,14 +72,17 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
+import com.korur.oba.apps.kazan.ticket.validator.TicketExpirationValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.connect.azure.service.BlobUrlRewriter;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.service.MentionService;
 
 /**
  * Runs move and bulk move through the real {@link TicketHelper}, so the sub-ticket mode of the
@@ -112,6 +117,9 @@ class TicketServiceImplUnitMoveTest {
 
     @Mock
     private TicketMapper ticketMapper;
+
+    @Mock
+    private TicketQueryService ticketQueryService;
 
     @Mock
     private LoggingService loggingService;
@@ -168,18 +176,20 @@ class TicketServiceImplUnitMoveTest {
                 mock(LabelValidator.class),
                 mock(MilestoneValidator.class),
                 mock(TicketLinkValidator.class),
-                mock(TicketComplianceLinkReader.class),
                 ticketMapper,
-                mock(TicketQueryService.class),
+                ticketQueryService,
                 mock(TicketDrillValidator.class),
+                mock(TicketExpirationValidator.class),
                 ticketHelper,
                 mock(TicketCreationHelper.class),
                 new TicketStatusNormalizer(new LoggingService()),
                 new TicketTypeNormalizer(new LoggingService()),
                 mock(UserQueryService.class),
+                mock(BlobUrlRewriter.class),
                 loggingService,
                 entityManager,
-                mock(ApplicationEventPublisher.class));
+                mock(ApplicationEventPublisher.class),
+                mock(MentionService.class));
 
         user = User.builder().build();
         user.setId(UUID.randomUUID());
@@ -252,6 +262,22 @@ class TicketServiceImplUnitMoveTest {
             assertThat(parent.getSprint()).isEqualTo(sprintA);
             assertThat(doneSub.getSprint()).isEqualTo(sprintA);
             verify(sprintService).linkSprintToBoardIfNeeded(sprintB, board);
+        }
+
+        @Test
+        @DisplayName("A move flushes the ticket before its answer is built, so the answer carries the raised version")
+        void toSprint_flushesBeforeTheAnswerIsBuilt() {
+            // Arrange
+            ticketAndSprintBExist(unfinishedSub);
+
+            // Act
+            ticketService.moveTicket(user, organizationId, board.getId(), unfinishedSub.getId(),
+                    new TicketMoveRequest(sprintB.getId(), null, null, null, null));
+
+            // Assert
+            InOrder writeThenAnswer = inOrder(ticketRepository, ticketQueryService);
+            writeThenAnswer.verify(ticketRepository).flush();
+            writeThenAnswer.verify(ticketQueryService).toDetailResponse(any(), any());
         }
 
         @Test

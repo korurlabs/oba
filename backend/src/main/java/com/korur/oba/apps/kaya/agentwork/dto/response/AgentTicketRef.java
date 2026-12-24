@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -14,6 +15,7 @@ import java.util.UUID;
  * The ticket a run works on, with the title and description its brief serves: for a plan run the text
  * at its start, for a build or fix run the text its approved plan was made from.
  */
+@Builder
 @Schema(description = "Ticket served to a run")
 public record AgentTicketRef(
         @Schema(description = "ID of the ticket", example = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d")

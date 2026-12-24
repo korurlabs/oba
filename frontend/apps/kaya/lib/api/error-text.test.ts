@@ -21,7 +21,9 @@ describe("describeError", () => {
   /** A validation refusal reads as the general sentence followed by each field message. */
   test("adds the field messages of a validation refusal", () => {
     const error = new KayaApiError("x", 422, "GEN_VAL_001", { reason: "must be 10 to 1000" });
-    expect(describeError(t, error)).toBe("Kaya refused the values entered. must be 10 to 1000");
+    expect(describeError(t, error)).toBe(
+      "The Agents app refused the values entered. must be 10 to 1000"
+    );
   });
 
   /** An unknown code shows the server's message, and a plain error shows its own message. */
@@ -80,7 +82,7 @@ describe("describeError, every refusal a person can cause", () => {
   /** A validation refusal without field messages reads as the general sentence alone. */
   test("a validation refusal without field messages gives the general sentence alone", () => {
     expect(describeError(t, new KayaApiError("x", 422, "GEN_VAL_001", { max: 5 }))).toBe(
-      "Kaya refused the values entered."
+      "The Agents app refused the values entered."
     );
   });
 
@@ -111,7 +113,7 @@ describe("describeError, every refusal a person can cause", () => {
       ],
     });
     expect(describeError(t, error)).toBe(
-      "Kaya refused the configuration. .agents/hooks/pre-bash.sh: A hook must be a regular file, so that every change to the code it runs needs an owner's approval. CLAUDE.md: The file has 9 bytes; the limit is 8. PACK_DUPLICATE."
+      "The Agents app refused the configuration. .agents/hooks/pre-bash.sh: A hook must be a regular file, so that every change to the code it runs needs an owner's approval. CLAUDE.md: The file has 9 bytes; the limit is 8. PACK_DUPLICATE."
     );
     for (const rule of [
       "SYMLINK_CONTENT_REQUIRED",
@@ -231,7 +233,7 @@ describe("describeError, config changes and reviews", () => {
     ["KAY_CFG_015", 409, "Another change of this pack is already in review"],
     ["KAY_CFG_016", 409, "Nothing would change"],
     ["KAY_CFG_017", 409, "This change is no longer in review"],
-    ["KAY_CFG_018", 409, "Only a released version, approved or superseded, can be restored."],
+    ["KAY_CFG_018", 409, "Only an approved version, current or earlier, can be restored."],
     ["KAY_CFG_019", 422, "A proposal changes the files of one pack only"],
     ["KAY_CFG_020", 409, "This change was reviewed, so it is kept with its reviews"],
     ["KAY_CFG_004", 403, "You may not review this change."],

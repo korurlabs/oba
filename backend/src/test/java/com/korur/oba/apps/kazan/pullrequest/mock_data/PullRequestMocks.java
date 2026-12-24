@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.board.entity.Board;
-import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.pullrequest.dto.request.PullRequestShareCreateRequest;
 import com.korur.oba.apps.kazan.pullrequest.dto.request.PullRequestShareUpdateRequest;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestShareResponse;
@@ -47,7 +47,7 @@ public final class PullRequestMocks {
         return new GithubPullRequestPayload(number, title, GithubPullRequestState.OPEN, "ada-dev", "MEMBER",
                 Instant.parse("2026-10-27T08:00:00Z"), "https://github.com/" + REPOSITORY_FULL_NAME + "/pull/" + number,
                 headRef, "main", "0123456789abcdef0123456789abcdef01234567", REPOSITORY_FULL_NAME, null, "main", null,
-                null, null);
+                null, null, List.of());
     }
 
     public static PullRequestShareCreateRequest createRequest(PullRequestShareStatus status, String note,

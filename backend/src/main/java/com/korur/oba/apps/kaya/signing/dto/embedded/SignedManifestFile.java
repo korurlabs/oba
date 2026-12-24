@@ -5,6 +5,7 @@ package com.korur.oba.apps.kaya.signing.dto.embedded;
 // 2. Third-party
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.List;
@@ -25,6 +26,7 @@ import java.util.List;
  * @param deny     the deny rules of a guardrail, which the CLI merges into permissions.deny of
  *                 .claude/settings.json; absent otherwise
  */
+@Builder
 @JsonPropertyOrder({"path", "sha256", "mode", "target", "alwaysOn", "deny"})
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record SignedManifestFile(

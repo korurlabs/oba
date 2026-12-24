@@ -22,9 +22,9 @@ import {
 } from "@oba/ui/sky/dialog";
 import { Button } from "@oba/ui/sky/button";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { DocumentLanguageSchema } from "@/features/document-templates/schemas";
-import { useLegalEntities } from "@/features/documents/hooks/use-legal-entities";
-import type { LegalEntityListItem } from "@/features/documents/schemas";
+import { DocumentLanguageSchema } from "@oba/shared/features/document-templates/schemas";
+import { useLegalEntities } from "@oba/shared/features/documents/hooks/use-legal-entities";
+import type { LegalEntityListItem } from "@oba/shared/features/documents/schemas";
 import { cn } from "@/lib/utils";
 import { useCreateCampaignContent, useUpdateCampaignContent } from "../hooks/use-campaigns";
 import { campaignErrorText, campaignFieldErrors } from "../lib/campaign-error";

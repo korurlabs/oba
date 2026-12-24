@@ -21,7 +21,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
  * Purpose:
- * A Replay-Nonce an Apple connection's ACME server handed out, a row of shrine.apple_acme_nonces.
+ * A Replay-Nonce an Apple connection's ACME server handed out, a row of connect.apple_acme_nonces.
  *
  * Bigger picture:
  * Every signed ACME request carries one nonce, which is accepted once and only on the connection it was
@@ -35,7 +35,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @see com.korur.oba.connect.apple.repository.AppleAcmeNonceRepository
  */
 @Entity
-@Table(name = "apple_acme_nonces", schema = "shrine")
+@Table(name = "apple_acme_nonces", schema = "connect")
 @SuperBuilder
 @Getter
 @Setter

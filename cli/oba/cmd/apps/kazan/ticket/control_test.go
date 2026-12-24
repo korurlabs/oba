@@ -1,13 +1,11 @@
 package ticket
 
 import (
-	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 
-	"github.com/korurlabs/oba-cli/internal/apps/kazan/ticket"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/clitest"
 )
@@ -30,8 +28,7 @@ func TestCreateWithControlSendsTheControlOfTheExactKey(t *testing.T) {
 	serveControl(api)
 	api.Respond("POST /kazan/boards/"+idOps+"/tickets", http.StatusCreated,
 		`{"data":`+ticketJSON(idT43, "OPS-43", "Enforce MFA", idOps, "OPS")+`}`)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "Enforce MFA", "--type", "FEATURE",
-		"--priority", "HIGH", "--status", "TODO", "--mission-rank", "S", "--control", "KCTL-01")
+	_, _, err := createTicket(t, newTicket("Enforce MFA", ""), "--control", "KCTL-01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,8 +41,7 @@ func TestCreateWithControlSendsTheControlOfTheExactKey(t *testing.T) {
 func TestCreateWithUnknownControlCreatesNothing(t *testing.T) {
 	api := newTicketAPI(t)
 	api.Respond(controlKeyRoute("KCTL-99"), http.StatusOK, `{"data":[]}`)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "Enforce MFA", "--type", "FEATURE",
-		"--priority", "HIGH", "--status", "TODO", "--mission-rank", "S", "--control", "KCTL-99")
+	_, _, err := createTicket(t, newTicket("Enforce MFA", ""), "--control", "KCTL-99")
 	if client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "control KCTL-99 not found in this organization") {
 		t.Fatalf("err = %v, exit %d", err, client.ExitCode(err))
 	}
@@ -56,29 +52,49 @@ func TestCreateWithUnknownControlCreatesNothing(t *testing.T) {
 	}
 }
 
-func TestUpdateWithControlSendsOnlyTheControl(t *testing.T) {
+func TestCreateWithControlIDSendsItWithoutALookup(t *testing.T) {
 	api := newTicketAPI(t)
-	serveControl(api)
-	api.Respond("PUT /kazan/boards/"+idOps+"/tickets/"+idT42, http.StatusOK,
-		`{"data":`+ticketJSON(idT42, "OPS-42", "Login crash", idOps, "OPS")+`}`)
-	if _, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--control", "KCTL-01"); err != nil {
+	respondCreated(api)
+	if _, _, err := createTicket(t, newTicket("Enforce MFA", `,"controlId":"`+idKCTL01+`"`)); err != nil {
 		t.Fatal(err)
 	}
-	got := bodyOf(t, api, "PUT /kazan/boards/"+idOps+"/tickets/"+idT42)
-	if len(got) != 1 || got["controlId"] != idKCTL01 {
+	if got := bodyOf(t, api, "POST /kazan/boards/"+idOps+"/tickets"); got["controlId"] != idKCTL01 {
 		t.Errorf("body = %v", got)
 	}
 }
 
-func TestUpdateWithClearControlSendsOnlyTheClear(t *testing.T) {
+func TestCreateRefusesControlFlagBesideItsKey(t *testing.T) {
 	api := newTicketAPI(t)
-	api.Respond("PUT /kazan/boards/"+idOps+"/tickets/"+idT42, http.StatusOK,
-		`{"data":`+ticketJSON(idT42, "OPS-42", "Login crash", idOps, "OPS")+`}`)
-	if _, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--clear-control"); err != nil {
+	_, _, err := createTicket(t, newTicket("Enforce MFA", `,"controlId":"`+idKCTL01+`"`), "--control", "KCTL-01")
+	if err == nil || err.Error() != "give the control either as --control or as controlId, not both" {
+		t.Fatalf("err = %v", err)
+	}
+	if calls := api.Calls(); len(calls) != 0 {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+// storedControl is the control summary of a ticket linked to KCTL-01.
+const storedControl = `,"control":{"id":"` + idKCTL01 + `","key":"KCTL-01","name":"MFA enforced"}`
+
+func TestUpdateWithControlSendsTheWholeTicketWithTheControl(t *testing.T) {
+	api := updateDrillAPI(t, plainDetail(""))
+	serveControl(api)
+	if _, _, err := updateTicket(t, `{}`, "--control", "KCTL-01"); err != nil {
 		t.Fatal(err)
 	}
-	got := bodyOf(t, api, "PUT /kazan/boards/"+idOps+"/tickets/"+idT42)
-	if len(got) != 1 || got["clearControl"] != true {
+	got := sentBody(t, api)
+	if len(got) != 22 || got["controlId"] != idKCTL01 || got["title"] != "Login crash" || got["version"] != float64(3) {
+		t.Errorf("body = %v", got)
+	}
+}
+
+func TestUpdateWithNullControlClearsItWithoutALookup(t *testing.T) {
+	api := updateDrillAPI(t, plainDetail(storedControl))
+	if _, _, err := updateTicket(t, `{"controlId": null}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := sentBody(t, api); got["controlId"] != nil {
 		t.Errorf("body = %v", got)
 	}
 	for _, call := range api.Calls() {
@@ -88,39 +104,33 @@ func TestUpdateWithClearControlSendsOnlyTheClear(t *testing.T) {
 	}
 }
 
-func TestUpdateWithoutControlFlagsSendsNoControlField(t *testing.T) {
-	api := newTicketAPI(t)
-	api.Respond("PUT /kazan/boards/"+idOps+"/tickets/"+idT42, http.StatusOK,
-		`{"data":`+ticketJSON(idT42, "OPS-42", "Crash", idOps, "OPS")+`}`)
-	if _, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--title", "Crash"); err != nil {
+func TestUpdateWithoutControlKeepsTheStoredControl(t *testing.T) {
+	api := updateDrillAPI(t, plainDetail(storedControl))
+	if _, _, err := updateTicket(t, `{"title": "Crash"}`); err != nil {
 		t.Fatal(err)
 	}
-	got := bodyOf(t, api, "PUT /kazan/boards/"+idOps+"/tickets/"+idT42)
-	if _, ok := got["controlId"]; ok {
-		t.Errorf("body = %v", got)
-	}
-	if _, ok := got["clearControl"]; ok {
+	if got := sentBody(t, api); got["controlId"] != idKCTL01 || got["title"] != "Crash" {
 		t.Errorf("body = %v", got)
 	}
 }
 
-func TestUpdateRefusesAnEmptyControlOrBothControlFlags(t *testing.T) {
+func TestUpdateRefusesAnEmptyControlOrTheControlTwice(t *testing.T) {
 	cases := []struct {
-		args []string
-		want error
+		object string
+		flags  []string
+		want   string
 	}{
-		{[]string{"--control", ""}, ticket.ErrEmptyControl},
-		{[]string{"--control", "KCTL-01", "--clear-control"}, ticket.ErrControlAndClear},
+		{`{}`, []string{"--control", ""}, `--control is empty; give a value, or clear the control with "controlId": null`},
+		{`{"controlId": null}`, []string{"--control", "KCTL-01"}, "give the control either as --control or as controlId, not both"},
 	}
 	for _, tc := range cases {
 		api := newTicketAPI(t)
-		args := append([]string{"kazan", "ticket", "update", "OPS-42"}, tc.args...)
-		_, _, err := runCLI(t, "", args...)
-		if !errors.Is(err, tc.want) {
-			t.Errorf("%v: err = %v", tc.args, err)
+		_, _, err := updateTicket(t, tc.object, tc.flags...)
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("%v: err = %v", tc.flags, err)
 		}
 		if calls := api.Calls(); len(calls) != 0 {
-			t.Errorf("%v: calls = %v", tc.args, calls)
+			t.Errorf("%v: calls = %v", tc.flags, calls)
 		}
 	}
 }

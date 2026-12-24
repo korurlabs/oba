@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -18,6 +19,7 @@ import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
  * The fields a member writes on a lesson. An update replaces all three, so a null repository moves
  * the lesson to the whole organization.
  */
+@Builder
 @Schema(description = "A lesson as a member writes it; an update replaces every field")
 public record LessonRequest(
         @Schema(description = "The rule as a sentence, 1 to 300 characters", requiredMode = Schema.RequiredMode.REQUIRED,

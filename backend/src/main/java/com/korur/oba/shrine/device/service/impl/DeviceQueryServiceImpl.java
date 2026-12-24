@@ -20,6 +20,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.service.DeviceQueryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
+import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
@@ -42,7 +43,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -102,6 +103,22 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
         List<DeviceAssetEntry> entries = deviceMapper.toAssetEntries(enrolledDevices);
         // Record how many Macs are under management.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.ENROLLED_DEVICES_LISTED,
+                organizationId, entries.size());
+        return entries;
+    }
+
+    @Override
+    public List<DevicePostureEntry> listPostureDevices(UUID organizationId) {
+        // Record which organization's Macs are asked for to be checked.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.POSTURE_DEVICES_LISTING,
+                organizationId);
+        // Only an enrolled Mac is under management; pending, unenrolled and deleted ones are left out.
+        List<Device> enrolledDevices = deviceRepository.findByOrganizationIdAndStatusOrderBySerialNumberAsc(
+                organizationId, DeviceStatus.ENROLLED);
+        // Keep only what the device rules read about each Mac, with the protection state it last reported.
+        List<DevicePostureEntry> entries = deviceMapper.toPostureEntries(enrolledDevices);
+        // Record how many Macs are checked.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.POSTURE_DEVICES_LISTED,
                 organizationId, entries.size());
         return entries;
     }

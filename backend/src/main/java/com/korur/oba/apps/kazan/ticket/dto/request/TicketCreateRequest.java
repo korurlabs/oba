@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -40,7 +41,7 @@ public record TicketCreateRequest(
         String description,
 
         // Ticket type classification; INCIDENT uses the P1 to P3 priorities, every other type LOWEST to HIGHEST.
-        @Schema(description = "Ticket type: BUG, FEATURE, TECH_DEBT, IMPROVEMENT, INCIDENT, PROBLEM, REFACTOR or DRILL. TASK is a deprecated alias of FEATURE and is stored as FEATURE. DRILL needs drill", nullable = false)
+        @Schema(description = "Ticket type: BUG, FEATURE, TECH_DEBT, IMPROVEMENT, INCIDENT, PROBLEM, REFACTOR, DRILL or EXPIRATION. TASK is a deprecated alias of FEATURE and is stored as FEATURE. DRILL needs drill, EXPIRATION needs expiration", nullable = false)
         @NotNull(message = "Ticket type is required")
         TicketType type,
 
@@ -114,20 +115,29 @@ public record TicketCreateRequest(
         UUID playbookId,
 
         // List of user identifiers to assign to this ticket.
-        @Schema(description = "Assignee user ids", nullable = true)
-        List<UUID> assigneeIds,
+        @Schema(description = "Assignee user ids, at most " + TicketConstant.ASSIGNEE_IDS_MAX_SIZE, nullable = true)
+        @Size(max = TicketConstant.ASSIGNEE_IDS_MAX_SIZE, message = TicketConstant.ASSIGNEE_IDS_SIZE_MESSAGE)
+        List<@NotNull(message = "Assignee id must not be null") UUID> assigneeIds,
 
         // List of user identifiers to set as reviewers.
-        @Schema(description = "Reviewer user ids", nullable = true)
-        List<UUID> reviewerIds,
+        @Schema(description = "Reviewer user ids, at most " + TicketConstant.REVIEWER_IDS_MAX_SIZE, nullable = true)
+        @Size(max = TicketConstant.REVIEWER_IDS_MAX_SIZE, message = TicketConstant.REVIEWER_IDS_SIZE_MESSAGE)
+        List<@NotNull(message = "Reviewer id must not be null") UUID> reviewerIds,
 
         // List of label identifiers to attach to this ticket.
-        @Schema(description = "Label ids", nullable = true)
-        List<UUID> labelIds,
+        @Schema(description = "Label ids, at most " + TicketConstant.LABEL_IDS_MAX_SIZE, nullable = true)
+        @Size(max = TicketConstant.LABEL_IDS_MAX_SIZE, message = TicketConstant.LABEL_IDS_SIZE_MESSAGE)
+        List<@NotNull(message = "Label id must not be null") UUID> labelIds,
 
         // Drill details; sent only with type DRILL, which needs them.
         @Schema(description = "Drill details; required for type DRILL and refused for any other type", nullable = true)
         @Valid
-        TicketDrillRequest drill
+        TicketDrillRequest drill,
+
+        // Expiration details; sent only with type EXPIRATION, which needs them.
+        @Schema(description = "Expiration details; required for type EXPIRATION and refused for any other type",
+                nullable = true)
+        @Valid
+        TicketExpirationRequest expiration
 ) {
 }

@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -46,6 +47,17 @@ public class RepositoryQueryServiceImpl implements RepositoryQueryService {
     }
 
     @Override
+    public RepositoryResponse getRepository(UUID organizationId, UUID repositoryId) {
+        // Record what was asked, to explain a 404 on the repository page.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.READING_REPOSITORY,
+                repositoryId, organizationId);
+        // A repository of another organization answers the same 404 as an unknown id.
+        Repository repository = getEntityById(organizationId, repositoryId);
+        // The page shows the repository in the same shape as the list.
+        return repositoryMapper.toResponse(repository);
+    }
+
+    @Override
     public Repository getEntityById(UUID organizationId, UUID repositoryId) {
         // Looked up within the organization, so a repository of another organization answers the
         // same 404 as an unknown id.
@@ -55,5 +67,37 @@ public class RepositoryQueryServiceImpl implements RepositoryQueryService {
             return new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
                     Map.of(RepositoryConstant.FIELD_REPOSITORY_ID, repositoryId.toString()));
         });
+    }
+
+    @Override
+    public String getOwnerAndName(UUID organizationId, UUID repositoryId) {
+        // Record what was asked, to trace a repository name the reviewer agent was shown or refused on.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.NAMING_REPOSITORY,
+                repositoryId, organizationId);
+        // A repository of another organization answers the same 404 as an unknown id.
+        String remoteUrl = getEntityById(organizationId, repositoryId).getRemoteUrl();
+        // The stored remote is "host/owner/name" and GitHub names a repository without its host.
+        String ownerAndName = remoteUrl.substring(remoteUrl.indexOf(RepositoryConstant.PATH_SEPARATOR) + 1);
+        // Record the name given, to compare it with the reviewer agent's repository list.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.REPOSITORY_NAMED,
+                repositoryId, organizationId, ownerAndName);
+        return ownerAndName;
+    }
+
+    @Override
+    public List<Repository> getEntitiesByIds(UUID organizationId, Collection<UUID> repositoryIds) {
+        // The organization's repositories among the ids; an id of another organization stays unknown.
+        return findRepositoriesOfTheOrganization(organizationId, repositoryIds);
+    }
+
+    private List<Repository> findRepositoriesOfTheOrganization(UUID organizationId, Collection<UUID> repositoryIds) {
+        // Without ids there is nothing to read, so no query runs.
+        if (repositoryIds.isEmpty()) {
+            return List.of();
+        }
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.LOADING_REPOSITORIES,
+                repositoryIds.size(), organizationId);
+        // Only the organization's own rows are read, so an id of another organization stays unknown.
+        return repositoryRepository.findByOrganizationIdAndIdIn(organizationId, repositoryIds);
     }
 }

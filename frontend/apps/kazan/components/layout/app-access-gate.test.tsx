@@ -106,7 +106,7 @@ describe("AppAccessGate", () => {
 
     test("shows the no-access panel naming the organization, not the choose panel", () => {
       const html = markup();
-      expect(html).toContain("Kazan is not open to you in Acme");
+      expect(html).toContain("Operate is not open to you in Acme");
       expect(html).toContain(en.noAppAccess.description);
       expect(html).toContain(en.noAppAccess.openAccount);
       expect(html).not.toContain(CHOOSE);
@@ -116,7 +116,7 @@ describe("AppAccessGate", () => {
     test("covers /settings/columns as well, since the organization is chosen", () => {
       pathname = "/settings/columns";
       const html = markup();
-      expect(html).toContain("Kazan is not open to you in Acme");
+      expect(html).toContain("Operate is not open to you in Acme");
       expect(html).not.toContain('data-page=""');
     });
   });

@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.version.service.impl;
 
 // 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -78,6 +79,7 @@ import com.korur.oba.apps.kaya.version.entity.ItemOverride;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.enums.VersionSource;
 import com.korur.oba.apps.kaya.version.enums.VersionStatus;
+import com.korur.oba.apps.kaya.version.event.VersionSubmittedEvent;
 import com.korur.oba.apps.kaya.version.helper.ExecutableChangeDetector;
 import com.korur.oba.apps.kaya.version.helper.ThreeWayMerge;
 import com.korur.oba.apps.kaya.version.mapper.ItemOverrideMapper;
@@ -117,6 +119,7 @@ public class VersionServiceImpl implements VersionService {
     private final Clock clock;
     private final LoggingService loggingService;
     private final EntityManager entityManager;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     /**
      * The pack a version belongs to, as far as this domain needs it. Its files are stored at
@@ -199,7 +202,7 @@ public class VersionServiceImpl implements VersionService {
         copyOverrides(organizationId, current, draft);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.DRAFT_CREATED,
                 draft.getId(), draft.getNumber(), owner.id(), owner.currentVersionId(), user.getId());
-        return versionMapper.toResponse(draft);
+        return versionQueryService.getVersionResponse(organizationId, draft);
     }
 
     @Override
@@ -300,7 +303,7 @@ public class VersionServiceImpl implements VersionService {
         UUID baseId = base == null ? null : base.getId();
         if (Objects.equals(baseId, owner.currentVersionId())) {
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.REBASE_NOT_NEEDED, draftId, baseId);
-            return versionMapper.toResponse(draft);
+            return versionQueryService.getVersionResponse(organizationId, draft);
         }
 
         Set<String> keepDraft = pathsOf(request == null ? null : request.keepDraft());
@@ -353,7 +356,7 @@ public class VersionServiceImpl implements VersionService {
         syncOverrides(organizationId, draft, owner);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.REBASED,
                 draftId, baseId, owner.currentVersionId(), taken.size());
-        return versionMapper.toResponse(draft);
+        return versionQueryService.getVersionResponse(organizationId, draft);
     }
 
     @Override
@@ -384,7 +387,7 @@ public class VersionServiceImpl implements VersionService {
         versionRepository.saveAndFlush(draft);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.RESTORE_CREATED,
                 draft.getId(), draft.getNumber(), versionId, owner.id(), user.getId());
-        return versionMapper.toResponse(draft);
+        return versionQueryService.getVersionResponse(organizationId, draft);
     }
 
     @Override
@@ -421,6 +424,9 @@ public class VersionServiceImpl implements VersionService {
         versionRepository.saveAndFlush(draft);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.SUBMITTED,
                 draftId, owner.id(), draft.getExecutableChange());
+        // The reviewer agent is asked only after the commit, so a submit the release check refuses later in
+        // this transaction never reaches it.
+        applicationEventPublisher.publishEvent(new VersionSubmittedEvent(organizationId, draftId));
         return draft;
     }
 
@@ -472,7 +478,8 @@ public class VersionServiceImpl implements VersionService {
         versionRepository.saveAndFlush(draft);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.PROPOSED, draft.getId(), draft.getNumber(),
                 owner.id(), owner.currentVersionId(), proposed.size(), draft.getExecutableChange(), proposerId);
-        return versionMapper.toResponse(draft);
+        applicationEventPublisher.publishEvent(new VersionSubmittedEvent(organizationId, draft.getId()));
+        return versionQueryService.getVersionResponse(organizationId, draft);
     }
 
     @Override
@@ -569,6 +576,20 @@ public class VersionServiceImpl implements VersionService {
         itemOverrideRepository.delete(override);
         itemOverrideRepository.flush();
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.OVERRIDE_CLEARED, item, draftId);
+    }
+
+    @Override
+    @Transactional
+    public Version lockForDecision(UUID organizationId, UUID versionId) {
+        // Record which version a decision is about to lock.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.LOCKING_FOR_DECISION,
+                versionId, organizationId);
+        // Lock the row and read it again, as an approval or a rejection does, so the caller checks committed state.
+        Version version = lockedVersion(organizationId, versionId);
+        // Record the status the decision will be checked against.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.LOCKED_FOR_DECISION,
+                versionId, version.getStatus());
+        return version;
     }
 
     @Override

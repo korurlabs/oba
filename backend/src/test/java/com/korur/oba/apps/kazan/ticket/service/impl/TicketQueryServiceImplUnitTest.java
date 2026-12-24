@@ -19,11 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -34,6 +34,7 @@ import org.springframework.data.domain.Sort;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.mockito.invocation.Invocation;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -43,6 +44,7 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Root;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -58,26 +60,16 @@ import com.korur.oba.apps.kazan.board.helper.BoardHelper;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.playbook.entity.Playbook;
-import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
-import com.korur.oba.apps.kazan.runbook.entity.Runbook;
-import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
-import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.AllTicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
-import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
-import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
-import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
-import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
-import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketMapper;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
@@ -87,10 +79,22 @@ import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.exception.enums.ExceptionNotFoundError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.agent.service.AgentTicketRunReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.dojo.dto.SortResolver;
 
+/**
+ * Purpose:
+ * Pins the ticket reads: lists, details, access, the open tickets other domains ask about and the home dashboard.
+ *
+ * Bigger picture:
+ * Every repository and other domain is mocked, so each test proves what the read service asks for and how it
+ * shapes the answer, not the queries themselves.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
+ */
 @ExtendWith(MockitoExtension.class)
 class TicketQueryServiceImplUnitTest {
 
@@ -125,18 +129,6 @@ class TicketQueryServiceImplUnitTest {
 
     @Spy
     private SortResolver sortResolver = new SortResolver(new LoggingService());
-
-    @Mock
-    private RunbookQueryService runbookQueryService;
-
-    @Mock
-    private PlaybookQueryService playbookQueryService;
-
-    @Mock
-    private TicketComplianceLinkReader ticketComplianceLinkReader;
-
-    @Mock
-    private AgentTicketRunReader agentTicketRunReader;
 
     @InjectMocks
     private TicketQueryServiceImpl ticketQueryServiceImpl;
@@ -191,13 +183,14 @@ class TicketQueryServiceImplUnitTest {
                     queryRequest.getSprintId(), queryRequest.getBacklogId());
             when(ticketRepository.findAll(any(Specification.class), any(Sort.class)))
                     .thenReturn(List.of(ticket));
-            when(ticketMapper.toListResponse(eq(ticket), any())).thenReturn(expectedResponse);
+            when(ticketMapper.toListResponses(organizationId, user.getId(), List.of(ticket)))
+                    .thenReturn(List.of(expectedResponse));
 
             // Act
             List<TicketListResponse> result = ticketQueryServiceImpl.listTickets(user, organizationId, boardId, queryRequest);
 
             // Assert
-            assertNotNull(result);
+            assertThat(result).containsExactly(expectedResponse);
             verify(boardAccessService).verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.VIEWER);
             verify(ticketValidator).ensureTicketHasCorrectPlacement(
                     queryRequest.getSprintId(), queryRequest.getBacklogId());
@@ -460,7 +453,7 @@ class TicketQueryServiceImplUnitTest {
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.VIEWER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            when(ticketMapper.toDetailResponse(eq(ticket), isNull(), isNull(), eq(false), any())).thenReturn(expectedResponse);
+            when(ticketMapper.toDetailResponse(ticket, user.getId())).thenReturn(expectedResponse);
 
             // Act
             TicketDetailResponse result = ticketQueryServiceImpl.getTicket(user, organizationId, boardId, ticketId);
@@ -546,6 +539,29 @@ class TicketQueryServiceImplUnitTest {
 
             // Assert: a DONE ticket is history, so the read leaves it out and returns the open keys as they are.
             assertEquals(openKeys, result);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the open incidents by key")
+    class GetOpenIncidentTicketsByKeys {
+
+        @Test
+        @DisplayName("The incidents under the keys are read without the DONE ones")
+        void openIncidentTickets_areReadWithoutTheDoneTickets() {
+            // Arrange: the repository answers the tickets under the keys that are not DONE.
+            UUID organizationId = UUID.randomUUID();
+            Set<String> incidentKeys = Set.of("ulak-device:C02A:FILEVAULT", "ulak-device:C02A:FIREWALL");
+            List<Ticket> openTickets = List.of(Ticket.builder().key("OPS-7").build());
+            when(ticketRepository.findByOrganizationIdAndIncidentKeyInAndStatusNot(
+                    organizationId, incidentKeys, TicketStatus.DONE)).thenReturn(openTickets);
+
+            // Act
+            List<Ticket> openIncidentTickets =
+                    ticketQueryServiceImpl.getOpenIncidentTicketsByKeys(organizationId, incidentKeys);
+
+            // Assert: a DONE ticket is a solved incident, so the read leaves it out and returns the rest as it is.
+            assertEquals(openTickets, openIncidentTickets);
         }
     }
 
@@ -782,7 +798,7 @@ class TicketQueryServiceImplUnitTest {
             Ticket subTicket = Ticket.builder().title("Sub").key("B-2").type(TicketType.FEATURE).build();
             AllTicketListResponse mapped = mock(AllTicketListResponse.class);
             when(boardMemberQueryService.getMemberBoardIds(userId, organizationId)).thenReturn(List.of(boardId));
-            when(ticketMapper.toAllTicketListResponse(subTicket)).thenReturn(mapped);
+            when(ticketMapper.toAllTicketListResponses(List.of(subTicket))).thenReturn(List.of(mapped));
             try (MockedStatic<TicketSpecification> specification = mockStatic(TicketSpecification.class)) {
                 Specification<Ticket> built = mock(Specification.class);
                 specification.when(() -> TicketSpecification.filterByBoardsAssigneeAndStatuses(
@@ -982,184 +998,20 @@ class TicketQueryServiceImplUnitTest {
     class ToDetailResponse {
 
         @Test
-        @DisplayName("A procedure test's detail names its runbook and its neighbours")
-        void procedureTest_buildsDrillDetailWithRunbook() {
-            // Arrange: a procedure test with a live runbook and a previous and a next drill ticket.
-            Board board = Board.builder().name("Board").prefix("B").build();
-            board.setOrganizationId(organizationId);
-            UUID runbookId = UUID.randomUUID();
-            UUID previousId = UUID.randomUUID();
-            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(runbookId)
-                    .previousTicketId(previousId).build();
-            Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
+        @DisplayName("A ticket's detail is mapped for the reader the answer is for")
+        void ticket_isMappedForTheReader() {
+            // Arrange: a ticket and the detail the mapper builds for the reader.
+            Ticket ticket = Ticket.builder().key("B-1").type(TicketType.BUG).build();
             ticket.setId(UUID.randomUUID());
-            Runbook runbook = Runbook.builder().key("KRBK-01").title("Restore").build();
-            Ticket previous = Ticket.builder().key("B-3").build();
-            Ticket next = Ticket.builder().key("B-12").build();
-            TicketDrillResponse drillResponse = mock(TicketDrillResponse.class);
+            UUID readerId = UUID.randomUUID();
             TicketDetailResponse expected = mock(TicketDetailResponse.class);
-            when(runbookQueryService.getKeysByIds(organizationId, List.of(runbookId)))
-                    .thenReturn(Map.of(runbookId, "KRBK-01"));
-            when(runbookQueryService.getEntityById(organizationId, runbookId)).thenReturn(runbook);
-            when(ticketRepository.findById(previousId)).thenReturn(Optional.of(previous));
-            when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.of(next));
-            when(ticketMapper.toDrillResponse(drill, runbook, null, previous, next)).thenReturn(drillResponse);
-            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of(), Map.of());
-            when(ticketMapper.toDetailResponse(ticket, drillResponse, null, false, complianceLinks))
-                    .thenReturn(expected);
+            when(ticketMapper.toDetailResponse(ticket, readerId)).thenReturn(expected);
 
             // Act
-            TicketDetailResponse result = ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
+            TicketDetailResponse result = ticketQueryServiceImpl.toDetailResponse(ticket, readerId);
 
             // Assert
             assertThat(result).isSameAs(expected);
-        }
-
-        @Test
-        @DisplayName("A DRILL ticket whose runbook was deleted still opens, its runbook named by ID alone")
-        void drillTicketWithDeletedRunbook_buildsWithoutRunbook() {
-            // Arrange: the runbook is no longer live and there is no previous or next ticket.
-            Board board = Board.builder().name("Board").prefix("B").build();
-            board.setOrganizationId(organizationId);
-            UUID runbookId = UUID.randomUUID();
-            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(runbookId)
-                    .build();
-            Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
-            ticket.setId(UUID.randomUUID());
-            when(runbookQueryService.getKeysByIds(organizationId, List.of(runbookId))).thenReturn(Map.of());
-            when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
-
-            // Act
-            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of(), Map.of()));
-
-            // Assert
-            verify(ticketMapper).toDrillResponse(drill, null, null, null, null);
-            verify(runbookQueryService, never()).getEntityById(any(), any());
-        }
-
-        @Test
-        @DisplayName("A chaos experiment's detail names no runbook and reads none")
-        void chaosExperiment_buildsWithoutRunbookRead() {
-            // Arrange: a chaos experiment names no runbook and has no previous or next ticket.
-            Board board = Board.builder().name("Board").prefix("B").build();
-            board.setOrganizationId(organizationId);
-            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.CHAOS_EXPERIMENT).hypothesis("Holds")
-                    .scope("Staging").allowedFaults("Kill a pod").abortConditions("Errors").rollback("Restart")
-                    .build();
-            Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
-            ticket.setId(UUID.randomUUID());
-            when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
-
-            // Act
-            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of(), Map.of()));
-
-            // Assert: the drill is mapped without a runbook, and the runbook domain is never asked.
-            verify(ticketMapper).toDrillResponse(drill, null, null, null, null);
-            verifyNoInteractions(runbookQueryService);
-        }
-
-        @Test
-        @DisplayName("A response exercise's detail names its playbook and reads no runbook")
-        void responseExercise_buildsDrillDetailWithPlaybook() {
-            // Arrange: a response exercise with a live playbook and no previous or next ticket.
-            Board board = Board.builder().name("Board").prefix("B").build();
-            board.setOrganizationId(organizationId);
-            UUID playbookId = UUID.randomUUID();
-            TicketDrill drill = TicketDrill.builder().type(TicketDrillType.RESPONSE_EXERCISE).playbookId(playbookId)
-                    .build();
-            Ticket ticket = Ticket.builder().key("B-9").type(TicketType.DRILL).board(board).drill(drill).build();
-            ticket.setId(UUID.randomUUID());
-            Playbook playbook = Playbook.builder().key("KPBK-01").title("Ransomware").build();
-            when(playbookQueryService.getEntitiesByIds(organizationId, List.of(playbookId)))
-                    .thenReturn(Map.of(playbookId, playbook));
-            when(ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId())).thenReturn(Optional.empty());
-
-            // Act
-            ticketQueryServiceImpl.toDetailResponse(ticket, new TicketComplianceLinksInternal(Map.of(), Map.of()));
-
-            // Assert: the drill is mapped with its playbook, and the runbook domain is never asked.
-            verify(ticketMapper).toDrillResponse(drill, null, playbook, null, null);
-            verifyNoInteractions(runbookQueryService);
-        }
-
-        @Test
-        @DisplayName("An incident's detail names the playbook it is worked by")
-        void incidentWithPlaybook_buildsDetailWithPlaybook() {
-            // Arrange: an incident worked by a live playbook.
-            Board board = Board.builder().name("Board").prefix("B").build();
-            board.setOrganizationId(organizationId);
-            UUID playbookId = UUID.randomUUID();
-            Ticket ticket = Ticket.builder().key("B-2").type(TicketType.INCIDENT).board(board)
-                    .incident(TicketIncident.builder().playbookId(playbookId).build()).build();
-            Playbook playbook = Playbook.builder().key("KPBK-01").title("Ransomware").build();
-            when(playbookQueryService.getEntitiesByIds(organizationId, List.of(playbookId)))
-                    .thenReturn(Map.of(playbookId, playbook));
-            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of(), Map.of());
-
-            // Act
-            ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
-
-            // Assert: the detail is mapped with the playbook, read once.
-            verify(ticketMapper).toDetailResponse(ticket, null, playbook, false, complianceLinks);
-            verify(playbookQueryService).getEntitiesByIds(organizationId, List.of(playbookId));
-            verify(playbookQueryService, never()).getEntityById(any(), any());
-            verify(playbookQueryService, never()).getKeysByIds(any(), any());
-        }
-
-        @Test
-        @DisplayName("An incident whose playbook was deleted still opens, its playbook named by ID alone")
-        void incidentWithDeletedPlaybook_buildsWithoutPlaybook() {
-            // Arrange: the incident's playbook is no longer live.
-            Board board = Board.builder().name("Board").prefix("B").build();
-            board.setOrganizationId(organizationId);
-            UUID playbookId = UUID.randomUUID();
-            Ticket ticket = Ticket.builder().key("B-2").type(TicketType.INCIDENT).board(board)
-                    .incident(TicketIncident.builder().playbookId(playbookId).build()).build();
-            when(playbookQueryService.getEntitiesByIds(organizationId, List.of(playbookId))).thenReturn(Map.of());
-            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of(), Map.of());
-
-            // Act
-            ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
-
-            // Assert: the detail is mapped without the playbook, and no 404 lookup follows.
-            verify(ticketMapper).toDetailResponse(ticket, null, null, false, complianceLinks);
-            verify(playbookQueryService, never()).getEntityById(any(), any());
-        }
-
-        @Test
-        @DisplayName("Another ticket's detail has no drill details")
-        void otherTicket_buildsWithoutDrillData() {
-            // Arrange
-            Ticket ticket = Ticket.builder().key("B-1").type(TicketType.BUG).build();
-
-            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of(), Map.of());
-
-            // Act
-            ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
-
-            // Assert
-            verify(ticketMapper).toDetailResponse(eq(ticket), isNull(), isNull(), eq(false), eq(complianceLinks));
-            verifyNoInteractions(runbookQueryService);
-        }
-
-        /**
-         * A ticket agents ran on tells the mapper so, which keeps its link to the runs in Kaya after its agents are
-         * unassigned.
-         */
-        @Test
-        @DisplayName("A ticket agents ran on is marked as having agent runs")
-        void ticketWithAgentRuns_marksTheDetail() {
-            // Arrange: a ticket an agent ran on before it was unassigned.
-            Ticket ticket = Ticket.builder().key("B-1").type(TicketType.FEATURE).build();
-            ticket.setId(UUID.randomUUID());
-            when(agentTicketRunReader.hasRuns(ticket.getId())).thenReturn(true);
-            TicketComplianceLinksInternal complianceLinks = new TicketComplianceLinksInternal(Map.of(), Map.of());
-
-            // Act: the ticket's detail is built.
-            ticketQueryServiceImpl.toDetailResponse(ticket, complianceLinks);
-
-            // Assert: the mapper is told the ticket has agent runs.
-            verify(ticketMapper).toDetailResponse(ticket, null, null, true, complianceLinks);
         }
     }
 
@@ -1194,6 +1046,192 @@ class TicketQueryServiceImplUnitTest {
 
             // Assert
             assertThat(successorExists).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("search accessible tickets")
+    class SearchAccessibleTickets {
+
+        @Test
+        @DisplayName("An amount of zero asks for no tickets, so nothing is read")
+        void zeroAmount_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.searchAccessibleTickets(
+                    UUID.randomUUID(), organizationId, "oba", 0);
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(boardMemberQueryService, ticketRepository);
+        }
+
+        @Test
+        @DisplayName("A negative amount asks for no tickets, so nothing is read")
+        void negativeAmount_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.searchAccessibleTickets(
+                    UUID.randomUUID(), organizationId, "oba", -5);
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(boardMemberQueryService, ticketRepository);
+        }
+
+        @Test
+        @DisplayName("A missing search text matches nothing instead of every ticket")
+        void nullSearch_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.searchAccessibleTickets(
+                    UUID.randomUUID(), organizationId, null, 10);
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(boardMemberQueryService, ticketRepository);
+        }
+
+        @Test
+        @DisplayName("A blank search text matches nothing instead of every ticket")
+        void blankSearch_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.searchAccessibleTickets(
+                    UUID.randomUUID(), organizationId, "   ", 10);
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(boardMemberQueryService, ticketRepository);
+        }
+
+        @Test
+        @DisplayName("A user who is a member of no board finds no ticket")
+        void noMemberBoards_returnsEmptyWithoutQuerying() {
+            // Arrange
+            UUID userId = UUID.randomUUID();
+            when(boardMemberQueryService.getMemberBoardIds(userId, organizationId)).thenReturn(List.of());
+
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.searchAccessibleTickets(userId, organizationId, "oba", 10);
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(ticketRepository);
+        }
+
+        @Test
+        @DisplayName("Tickets on the member boards are searched on the first page, ordered by key")
+        void memberBoards_searchesFirstPageSortedByKey() {
+            // Arrange
+            UUID userId = UUID.randomUUID();
+            UUID boardId = UUID.randomUUID();
+            Ticket ticket = Ticket.builder().title("Oba").key("B-2").type(TicketType.FEATURE).build();
+            when(boardMemberQueryService.getMemberBoardIds(userId, organizationId)).thenReturn(List.of(boardId));
+            try (MockedStatic<TicketSpecification> specification = mockStatic(TicketSpecification.class)) {
+                Specification<Ticket> built = mock(Specification.class);
+                specification.when(() -> TicketSpecification.searchByBoards(List.of(boardId), "oba"))
+                        .thenReturn(built);
+                when(ticketRepository.findAll(eq(built), any(Pageable.class)))
+                        .thenReturn(new PageImpl<>(List.of(ticket)));
+
+                // Act
+                List<Ticket> result = ticketQueryServiceImpl.searchAccessibleTickets(userId, organizationId, "oba", 7);
+
+                // Assert
+                assertThat(result).containsExactly(ticket);
+                ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+                verify(ticketRepository).findAll(eq(built), pageable.capture());
+                assertThat(pageable.getValue().getPageNumber()).isZero();
+                assertThat(pageable.getValue().getPageSize()).isEqualTo(7);
+                assertThat(pageable.getValue().getSort().getOrderFor("key").getDirection())
+                        .isEqualTo(Sort.Direction.ASC);
+            }
+        }
+
+        @Test
+        @DisplayName("The search text never reaches the log")
+        void search_neverLogsTheSearchText() {
+            // Arrange
+            UUID userId = UUID.randomUUID();
+            UUID boardId = UUID.randomUUID();
+            when(boardMemberQueryService.getMemberBoardIds(userId, organizationId)).thenReturn(List.of(boardId));
+            try (MockedStatic<TicketSpecification> specification = mockStatic(TicketSpecification.class)) {
+                Specification<Ticket> built = mock(Specification.class);
+                specification.when(() -> TicketSpecification.searchByBoards(List.of(boardId), "secretneedle"))
+                        .thenReturn(built);
+                when(ticketRepository.findAll(eq(built), any(Pageable.class)))
+                        .thenReturn(new PageImpl<>(List.of()));
+
+                // Act
+                ticketQueryServiceImpl.searchAccessibleTickets(userId, organizationId, "secretneedle", 5);
+            }
+
+            // Assert: every value passed to the logger is collected, lowercased.
+            List<String> loggedValues = new ArrayList<>();
+            for (Invocation invocation : mockingDetails(loggingService).getInvocations()) {
+                for (Object argument : invocation.getArguments()) {
+                    loggedValues.add(String.valueOf(argument).toLowerCase());
+                }
+            }
+            assertThat(loggedValues).isNotEmpty();
+            for (String loggedValue : loggedValues) {
+                assertThat(loggedValue).doesNotContain("secretneedle");
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("find entities in an organization")
+    class FindEntityInOrganization {
+
+        @Test
+        @DisplayName("A missing list of ids finds nothing")
+        void nullIds_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.findEntityInOrganization(organizationId, null);
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(ticketRepository);
+        }
+
+        @Test
+        @DisplayName("An empty list of ids finds nothing")
+        void emptyIds_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.findEntityInOrganization(organizationId, Set.of());
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(ticketRepository);
+        }
+
+        @Test
+        @DisplayName("A missing organization finds nothing instead of widening the lookup")
+        void nullOrganizationId_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.findEntityInOrganization(null, Set.of(UUID.randomUUID()));
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(ticketRepository);
+        }
+
+        @Test
+        @DisplayName("The tickets are loaded through the organization and ids specification")
+        void idsAndOrganization_returnsTheTicketsTheRepositoryFinds() {
+            // Arrange
+            List<UUID> ticketIds = List.of(UUID.randomUUID(), UUID.randomUUID());
+            Ticket ticket = Ticket.builder().title("Oba").key("B-3").type(TicketType.FEATURE).build();
+            try (MockedStatic<TicketSpecification> specification = mockStatic(TicketSpecification.class)) {
+                Specification<Ticket> built = mock(Specification.class);
+                specification.when(() -> TicketSpecification.filterByOrganizationAndIds(organizationId, ticketIds))
+                        .thenReturn(built);
+                when(ticketRepository.findAll(built)).thenReturn(List.of(ticket));
+
+                // Act
+                List<Ticket> result = ticketQueryServiceImpl.findEntityInOrganization(organizationId, ticketIds);
+
+                // Assert
+                assertThat(result).containsExactly(ticket);
+            }
         }
     }
 }

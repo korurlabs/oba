@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.machine.dto.response;
 // 1. Framework-level
 
 // 2. Third-party
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -18,6 +19,7 @@ import java.util.UUID;
  * @param activeMachines the ACTIVE machines
  * @param lastSeenAt   when one of the machines was last seen; null when none was
  */
+@Builder
 public record MachineUserSummaryResponse(
         UUID userId,
         long machines,

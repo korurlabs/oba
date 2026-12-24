@@ -4,6 +4,7 @@ import { ORGANIZATION_WIDE, type LessonFilterParams } from "../hooks/use-lesson-
 import { LESSONS_PAGE_SIZE } from "../hooks/use-lessons";
 import type {
   LessonDecision,
+  LessonListResponse,
   LessonQueryRequest,
   LessonReferenceResponse,
   LessonSessionResponse,
@@ -65,32 +66,57 @@ export function emptyLessonsText(t: LessonsTranslator, filters: LessonFilterPara
   return t("list.noneYet");
 }
 
-/** A reference's name, or a short id when the name is no longer known. */
-export function referenceName(reference: LessonReferenceResponse): string {
-  return reference.name ?? reference.id.slice(0, 8);
+/**
+ * A reference's name, or the fallback word when the API no longer knows it,
+ * such as a user who left the organization. An id fragment means nothing to a
+ * reader, so it is never shown.
+ */
+export function referenceName(reference: LessonReferenceResponse, fallback: string): string {
+  return reference.name?.trim() || fallback;
 }
 
-/** The repository column's text: a lesson without a repository applies everywhere. */
+/** The repository column's text: a lesson without a repository applies to every repository. */
 export function repositoryText(
   t: LessonsTranslator,
   repository: LessonReferenceResponse | null | undefined
 ): string {
-  return repository ? referenceName(repository) : t("allRepositories");
+  return repository ? referenceName(repository, t("deletedRepository")) : t("organizationWide");
 }
 
-/** The first line of a lesson's text that holds anything, which the list shows under the title. */
+/** A markdown line marker at the start of a line: a heading, a list bullet or number, or a quote. */
+const LINE_MARKER = /^(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)+/;
+
+/**
+ * The first line of a lesson's text that holds anything, which the list shows
+ * under the title. The body is markdown, so a heading or bullet marker is
+ * dropped: "## Why" reads as "Why".
+ */
 export function firstLine(body: string): string {
-  return (
-    body
-      .split("\n")
-      .map((line: string) => line.trim())
-      .find((line: string) => line !== "") ?? ""
-  );
+  for (const line of body.split("\n")) {
+    const text = line.trim().replace(LINE_MARKER, "").trim();
+    if (text !== "") return text;
+  }
+  return "";
 }
 
-/** A session's title, or a short id for a session without one. */
-export function sessionText(session: LessonSessionResponse): string {
-  return session.title?.trim() || session.sessionId.slice(0, 8);
+/**
+ * Where a lesson was recorded, as far as the viewer may know. The API leaves
+ * out the session id when no session recorded the lesson and also when the
+ * session is not the viewer's to read, so those two cases cannot be told apart
+ * and share one word. A session id without a session is one Kaya never
+ * recorded, such as one on a machine that does not report to Kaya.
+ */
+export type RecordedIn =
+  | { kind: "session"; session: LessonSessionResponse }
+  | { kind: "unknownSession" }
+  | { kind: "none" };
+
+export function recordedIn(
+  lesson: Pick<LessonListResponse, "claudeSessionId" | "session">
+): RecordedIn {
+  if (lesson.session) return { kind: "session", session: lesson.session };
+  if (lesson.claudeSessionId) return { kind: "unknownSession" };
+  return { kind: "none" };
 }
 
 /**
@@ -101,7 +127,8 @@ export function sessionText(session: LessonSessionResponse): string {
  */
 export function repositoryChoices(
   repositories: readonly RepositoryResponse[],
-  current: LessonReferenceResponse | null | undefined
+  current: LessonReferenceResponse | null | undefined,
+  deletedName: string
 ): { id: string; name: string }[] {
   const choices = repositories
     .filter(
@@ -110,7 +137,7 @@ export function repositoryChoices(
     )
     .map(({ id, name }: RepositoryResponse) => ({ id, name }));
   if (current && !choices.some((choice) => choice.id === current.id)) {
-    choices.push({ id: current.id, name: referenceName(current) });
+    choices.push({ id: current.id, name: referenceName(current, deletedName) });
   }
   return choices.sort((left, right) => left.name.localeCompare(right.name));
 }

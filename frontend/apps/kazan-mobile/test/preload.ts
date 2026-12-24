@@ -15,6 +15,7 @@ mock.module("react-native", () => ({
   Platform: { OS: "ios" },
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
   Linking: { openSettings: async () => undefined },
+  Alert: { alert: () => undefined },
 }));
 
 mock.module("expo-router", () => ({

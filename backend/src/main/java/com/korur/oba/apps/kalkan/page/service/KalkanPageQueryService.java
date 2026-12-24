@@ -5,7 +5,9 @@ package com.korur.oba.apps.kalkan.page.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -55,6 +57,50 @@ public interface KalkanPageQueryService {
      *         live page has the id
      */
     KalkanPage getEntityById(UUID pageId);
+
+    /**
+     * Loads the live pages of the organization among the given ids, in one query.
+     *
+     * Performs no access check, like {@link #getEntity}: the caller checks the caller's level on
+     * each page's root. Callers pass a bounded number of ids, such as the ids of one mention list,
+     * because the ids become one IN list of bind parameters.
+     *
+     * @param organizationId the organization of the request
+     * @param pageIds        the pages; null or empty reads nothing
+     * @return the live pages of that organization; ids of another organization, deleted and unknown
+     *         ids are left out
+     */
+    List<KalkanPage> getEntities(UUID organizationId, Collection<UUID> pageIds);
+
+    /**
+     * Searches the live pages of the organization whose live title in any locale contains the text,
+     * case ignored, each page once, last change first.
+     *
+     * Performs no access check, like {@link #getEntity}: the caller checks the caller's level on
+     * each page's root. A percent, underscore or backslash in the text matches itself.
+     *
+     * @param organizationId the organization of the request
+     * @param search         the text; null, blank or longer than
+     *                       {@link com.korur.oba.apps.kalkan.page.constant.KalkanPageConstant#TITLE_SEARCH_MAX_LENGTH}
+     *                       after stripping matches nothing
+     * @param amount         the most pages to return; below one matches nothing, above
+     *                       {@link com.korur.oba.apps.kalkan.page.constant.KalkanPageConstant#TITLE_SEARCH_MAX_AMOUNT}
+     *                       is cut to it
+     * @return the matching pages
+     */
+    List<KalkanPage> searchByTitle(UUID organizationId, String search, int amount);
+
+    /**
+     * Reads the first live title in {@link KalkanLocale} order of each given page, in one query.
+     *
+     * Performs no access check and no organization filter: the caller loads the pages through a read
+     * scoped to the organization and checks the caller's level on each page's root first. It takes
+     * loaded pages instead of ids, so a title cannot be read by a bare id.
+     *
+     * @param pages the pages; null or empty reads nothing
+     * @return the title by page id; a page without a live title is left out
+     */
+    Map<UUID, String> getFirstTitles(Collection<KalkanPage> pages);
 
     /**
      * Lists every live page under the roots the caller can see, flat, parents before children.

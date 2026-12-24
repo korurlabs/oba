@@ -1,18 +1,9 @@
 import type { useTranslations } from "next-intl";
 
-import type { MachineAccount, MachineAgent, MachineResponse } from "../schemas";
+import type { MachineAgent, MachineResponse } from "../schemas";
 
 /** The translator of the `machines` messages, for the machine texts built outside a component. */
 export type MachinesTranslator = ReturnType<typeof useTranslations<"machines">>;
-
-/** "Korur · max · claude_max_20x"-style text of the account's subscription, or null. */
-export function accountSubscriptionText(account: MachineAccount | null | undefined): string | null {
-  if (account === null || account === undefined) return null;
-  const parts = [account.accountOrganizationName, account.billingType, account.seatTier].filter(
-    (part): part is string => typeof part === "string" && part !== ""
-  );
-  return parts.length === 0 ? null : parts.join(" · ");
-}
 
 /**
  * The command a developer runs, in any directory, to store a new recorder
@@ -55,6 +46,24 @@ export function needsAgentList(machines: readonly Pick<MachineResponse, "userKin
   return machines.some(
     (machine: Pick<MachineResponse, "userKind">) => machine.userKind === undefined
   );
+}
+
+/** How the owner's membership of the organization stands, when it is not an active one. */
+export type OwnerMembership = "disabled" | "formerMember";
+
+/**
+ * What a machine's owner is beside their name: nothing while they are an
+ * active member, disabled once an admin disabled them, and no longer a member
+ * once the answer sends null because they left the organization. The web app
+ * deploys apart from the API, so an answer without the field says nothing
+ * about the owner and gets no marker.
+ */
+export function ownerMembership(
+  machine: Pick<MachineResponse, "memberStatus">
+): OwnerMembership | null {
+  if (machine.memberStatus === "DISABLED") return "disabled";
+  if (machine.memberStatus === null) return "formerMember";
+  return null;
 }
 
 /** The agents a cloud key may be registered for: the active ones. */

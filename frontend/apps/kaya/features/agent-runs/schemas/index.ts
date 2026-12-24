@@ -50,7 +50,11 @@ export const AGENT_RUN_ERROR_CODES = {
 export type AgentRunErrorName = keyof typeof AGENT_RUN_ERROR_CODES;
 
 // ── Enum Schemas ───────────────────────────────────────────────────
-export const AgentRunKindSchema = z.enum(["PLAN", "BUILD"]);
+/**
+ * What a run does: PLAN proposes a plan, BUILD builds the approved plan, FIX
+ * answers review comments and CI_FIX repairs failed checks on its pull request.
+ */
+export const AgentRunKindSchema = z.enum(["PLAN", "BUILD", "FIX", "CI_FIX"]);
 export type AgentRunKind = z.infer<typeof AgentRunKindSchema>;
 export const AgentRunKind = AgentRunKindSchema.enum;
 
@@ -72,6 +76,17 @@ export const AgentPullRequestState = AgentPullRequestStateSchema.enum;
 export const AgentPullRequestCiStateSchema = z.enum(["PENDING", "GREEN", "RED", "NONE"]);
 export type AgentPullRequestCiState = z.infer<typeof AgentPullRequestCiStateSchema>;
 export const AgentPullRequestCiState = AgentPullRequestCiStateSchema.enum;
+
+/** The ticket's status in Kazan, by the names Kazan gives its statuses. */
+export const TicketStatusSchema = z.enum([
+  "TODO",
+  "IN_PROGRESS",
+  "WAITING_FOR_THIRD_PARTY",
+  "IN_REVIEW",
+  "DONE",
+]);
+export type TicketStatus = z.infer<typeof TicketStatusSchema>;
+export const TicketStatus = TicketStatusSchema.enum;
 
 /** The routine's answer to a fire of a run. */
 export const RoutineFireStatusSchema = z.enum(["FIRED", "FAILED", "RATE_LIMITED", "UNAUTHORIZED"]);
@@ -102,7 +117,7 @@ export const agentRunResponseSchema = z.object({
   id: z.string(),
   ticketId: z.string(),
   agentUserId: z.string(),
-  /** The agent's display name; null only when the agent is gone. */
+  /** The agent's display name, kept after the agent is deleted; null only when no user has the id. */
   agentName: z.string().nullish(),
   kind: AgentRunKindSchema,
   state: AgentRunStateSchema,
@@ -119,6 +134,13 @@ export const agentRunResponseSchema = z.object({
   waiting: z.boolean(),
   /** Why the run failed or was cancelled, as the agent or the server wrote it. */
   failureReason: z.string().nullish(),
+  /**
+   * What went wrong beyond the reason, in at most 2000 characters, as the
+   * run's agent session wrote it; shown as plain text. Null when none was
+   * given, for a run that did not fail, and when the reader may not read the
+   * run's session.
+   */
+  failureDetail: z.string().nullish(),
   /** The path of the workflow the run's kind follows; null for a kind without one. */
   workflowPath: z.string().nullable(),
   /**
@@ -188,7 +210,7 @@ export const agentRunListResponseSchema = z.object({
   kind: AgentRunKindSchema,
   state: AgentRunStateSchema,
   agentUserId: z.string(),
-  /** Null when the agent is gone. */
+  /** Kept after the agent is deleted; null only when no user has the id. */
   agentName: z.string().nullish(),
   /** Null when the ticket's row is gone. */
   ticketId: z.string().nullish(),
@@ -206,6 +228,17 @@ export const agentRunListResponseSchema = z.object({
   pullRequestUrl: z.string().nullish(),
   /** Null unless the run is QUEUED. */
   queue: agentRunQueueResponseSchema.nullish(),
+  /** The reason code of a failed or cancelled run, as the ticket's runs show it. */
+  failureReason: z.string().nullish(),
+  /** The ticket's current title, also of a deleted ticket; null when its row is gone. */
+  ticketTitle: z.string().nullish(),
+  /**
+   * The number, state and CI verdict of the pull request the run opened,
+   * the one `pullRequestUrl` links; null together when it opened none.
+   */
+  pullRequestNumber: z.number().int().nullish(),
+  pullRequestState: AgentPullRequestStateSchema.nullish(),
+  pullRequestCiState: AgentPullRequestCiStateSchema.nullish(),
 });
 
 /**
@@ -227,6 +260,11 @@ export const agentPullRequestResponseSchema = z.object({
   fixRunsUsed: z.number(),
   /** The push that reaches this count moves the ticket back to TODO for a person. */
   maxFixRuns: z.number(),
+  /**
+   * The head commit on which Kaya last reported merge conflicts to the agent;
+   * it stays when the head moves on. Null before the first report.
+   */
+  conflictHeadSha: z.string().nullish(),
 });
 
 /** An agent by the id a start names and the name its runs show. */
@@ -253,6 +291,15 @@ export const agentWorkResponseSchema = z.object({
   queue: agentRunQueueResponseSchema.nullish(),
   /** The ticket's key, also of a deleted ticket. */
   ticketKey: z.string(),
+  /** The ticket's current title. */
+  ticketTitle: z.string().nullish(),
+  /** The ticket's current status in Kazan. */
+  ticketStatus: TicketStatusSchema.nullish(),
+  /**
+   * True when the reader may approve the plan or request changes: a person
+   * who is an ADMIN or OWNER of the organization, not an agent.
+   */
+  callerCanDecide: z.boolean().optional(),
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────

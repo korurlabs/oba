@@ -13,14 +13,17 @@ import com.jayway.jsonpath.JsonPath;
 // 3. Java SDK
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.support.AbstractSessionIT;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
+import com.korur.oba.support.RequestStatements;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -52,6 +55,19 @@ class SessionControllerIT extends AbstractSessionIT {
                 .andReturn();
     }
 
+    /**
+     * Lists the first page of the given size as the organization's ADMIN and counts the SQL statements
+     * the listing ran.
+     */
+    private long countStatementsOfListing(Team team, int amount) throws Exception {
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
+            mockMvc.perform(in(team.tenant(), get("/kaya/sessions").param("amount", String.valueOf(amount))
+                            .param("page", "1"), jwtOf(team.tenant().admin().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
+    }
+
     private String agentOwnedBy(Team team, Person owner) {
         String agentId = createAgent(team.tenant(), "agent " + uniqueSuffix(), AgentFlow.ROUTINE,
                 AgentProvider.ANTHROPIC, "KAZAN", "KAYA");
@@ -64,8 +80,39 @@ class SessionControllerIT extends AbstractSessionIT {
         return JsonPath.read(result.getResponse().getContentAsString(), "$.data[*].sessionId");
     }
 
+    /** The id of the Kaya account ingest learned for the email in the team's organization. */
+    private String accountIdOf(Team team, String email) {
+        return jdbcTemplate.queryForObject("SELECT id::text FROM kaya.accounts WHERE organization_id = ? AND account_email = ?",
+                String.class, team.tenant().organization().getId(), email);
+    }
+
     @Nested
     class ListSessions {
+
+        @Test
+        @DisplayName("A tile names its user's kind, the account it ran under and whether it waits for a prompt")
+        void session_namesUserKindAccountAndWhetherItWaits() throws Exception {
+            // Arrange: Ada's session ran under her Claude account and stopped after a prompt; Cy's is still busy.
+            Team team = newTeam();
+            String email = "ada.claude@" + team.tenant().domain();
+            String waiting = ingestSession(team.adaLaptop(), remote(), 2, batch -> {
+                batch.put("events", List.of(event(1, "UserPromptSubmit"), event(2, "Stop")));
+                section(batch, "machine").put("account", account(email));
+            });
+            String busy = ingestSession(team.cyDesktop(), remote(), 1);
+            String waitingRow = "$.data[?(@.sessionId=='" + waiting + "')]";
+            String busyRow = "$.data[?(@.sessionId=='" + busy + "')]";
+
+            // Act: the session wall is listed.
+            String content = list(team, "").getResponse().getContentAsString();
+
+            // Assert: Ada's tile is a person's, names her account and waits; Cy's names no account and does not wait.
+            assertEquals(List.of("HUMAN"), JsonPath.read(content, waitingRow + ".userKind"));
+            assertEquals(List.of(accountIdOf(team, email)), JsonPath.read(content, waitingRow + ".accountId"));
+            assertEquals(List.of(true), JsonPath.read(content, waitingRow + ".waiting"));
+            assertNull(JsonPath.<List<String>>read(content, busyRow + ".accountId").get(0));
+            assertEquals(List.of(false), JsonPath.read(content, busyRow + ".waiting"));
+        }
 
         @Test
         void sessions_areOrderedByLastEventNewestFirst() throws Exception {
@@ -415,6 +462,28 @@ class SessionControllerIT extends AbstractSessionIT {
         }
 
         @Test
+        @DisplayName("Filtering by account keeps the sessions that ran under it; an unknown account matches none")
+        void accountId_returnsOnlySessionsOfThatAccount() throws Exception {
+            // Arrange: Ada's session ran under her account, Cy's under his, and one of Cy's under none.
+            Team team = newTeam();
+            String remote = remote();
+            String adaEmail = "ada.claude@" + team.tenant().domain();
+            String withAccount = ingestSession(team.adaLaptop(), remote, 1,
+                    batch -> section(batch, "machine").put("account", account(adaEmail)));
+            ingestSession(team.cyDesktop(), remote, 1,
+                    batch -> section(batch, "machine").put("account", account("cy.claude@" + team.tenant().domain())));
+            ingestSession(team.cyDesktop(), remote, 1);
+
+            // Act: the wall is filtered by Ada's account and by an account nobody has.
+            List<String> sessionsUnderAdasAccount = sessionsOf(list(team, "?accountId=" + accountIdOf(team, adaEmail)));
+            List<String> sessionsUnderAnUnknownAccount = sessionsOf(list(team, "?accountId=" + UUID.randomUUID()));
+
+            // Assert: only Ada's session ran under her account, and the unknown account matches none.
+            assertEquals(List.of(withAccount), sessionsUnderAdasAccount);
+            assertEquals(List.of(), sessionsUnderAnUnknownAccount);
+        }
+
+        @Test
         void ended_splitsFinishedFromRunningSessions() throws Exception {
             Team team = newTeam();
             String remote = remote();
@@ -481,6 +550,25 @@ class SessionControllerIT extends AbstractSessionIT {
 
     @Nested
     class Detail {
+
+        @Test
+        @DisplayName("The detail names the user's kind and the account the session ran under")
+        void session_namesUserKindAndAccount() throws Exception {
+            // Arrange: Ada's session ran under her Claude account.
+            Team team = newTeam();
+            String email = "ada.claude@" + team.tenant().domain();
+            String session = ingestSession(team.adaLaptop(), remote(), 1,
+                    batch -> section(batch, "machine").put("account", account(email)));
+
+            // Act: Ada opens the session's detail.
+            ResultActions detail = mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session),
+                    team.ada().jwt(), null));
+
+            // Assert: the detail is a person's and names her account.
+            detail.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.userKind").value("HUMAN"))
+                    .andExpect(jsonPath("$.data.accountId").value(accountIdOf(team, email)));
+        }
 
         @Test
         void session_returnsTheSummaryStagesSubagentsAndHandoffs() throws Exception {
@@ -738,6 +826,38 @@ class SessionControllerIT extends AbstractSessionIT {
 
             mockMvc.perform(in(team.tenant(), get("/kaya/chats/" + session), team.ada().jwt(), null))
                     .andExpect(status().isNotFound());
+        }
+    }
+
+    @Nested
+    class ListingStatements {
+
+        /**
+         * A tile names its repository, user, machine, account, links and whether it waits, so these are
+         * read for the whole page at once, never one session at a time.
+         */
+        @Test
+        @DisplayName("A page of 2 and a page of 5 sessions on two machines run the same number of statements")
+        void pageOfTwoAndPageOfFive_runTheSameNumberOfStatements() throws Exception {
+            // Arrange: five sessions alternating between Ada's laptop and Cy's desktop.
+            Team team = newTeam();
+            String remote = remote();
+            for (int index = 0; index < 5; index++) {
+                Machine machine = team.cyDesktop();
+                if (index % 2 == 0) {
+                    machine = team.adaLaptop();
+                }
+                ingestSession(machine, remote, index + 1);
+            }
+            // The first call warms the plan caches and the connection pool, as a running server has.
+            countStatementsOfListing(team, 2);
+
+            // Act
+            long statementsForTwo = countStatementsOfListing(team, 2);
+            long statementsForFive = countStatementsOfListing(team, 5);
+
+            // Assert
+            assertEquals(statementsForTwo, statementsForFive, "statements for 5 vs 2 sessions");
         }
     }
 }

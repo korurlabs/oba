@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 
@@ -14,7 +15,13 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 /**
  * The pull request an agent run opened for the ticket, as the ticket's runs in Kaya show it: its state and the
  * verdict of its checks, and how many of the pushes it may get were used.
+ *
+ * It also shows the head on which Kaya last reported merge conflicts, as
+ * {@link com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest} stores it, so a person sees that the agent was
+ * told about them. The review comments of a pending send and the head that changed agent configuration stay on the
+ * server.
  */
+@Builder
 @Schema(description = "Pull request of the ticket's agent runs in Kaya")
 public record AgentPullRequestResponse(
         @Schema(description = "Repository as owner/name", example = "korurlabs/sandbox")
@@ -40,6 +47,10 @@ public record AgentPullRequestResponse(
         int fixRunsUsed,
         @Schema(description = "Pushes the pull request may get before the ticket goes back to TODO and a person "
                 + "takes over", example = "10")
-        int maxFixRuns
+        int maxFixRuns,
+        @Schema(description = "Head commit on which Kaya last reported merge conflicts to the agent; it is not "
+                + "reported again for that head. Null before the first report", nullable = true,
+                example = "89abcdef0123456789abcdef0123456789abcdef")
+        String conflictHeadSha
 ) {
 }

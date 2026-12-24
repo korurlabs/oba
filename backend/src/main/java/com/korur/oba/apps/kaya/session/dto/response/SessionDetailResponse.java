@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.session.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -11,9 +12,11 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.apps.kaya.session.enums.SessionDeliveredBy;
 import com.korur.oba.apps.kaya.session.enums.SessionReleaseState;
 
+@Builder
 @Schema(description = "A session with what its view shows: subagents, skills used, handoffs and links")
 public record SessionDetailResponse(
         @Schema(description = "Session id")
@@ -37,6 +40,24 @@ public record SessionDetailResponse(
         @Schema(description = "User display name", example = "Ada Lovelace")
         String userDisplayName,
 
+        /**
+         * Purpose:
+         * Whether {@link #userId()} is a person or an agent, as a {@link UserKind}, also for a user who left; null
+         * when no user has the id.
+         *
+         * Bigger picture:
+         * The session pages mark the sessions agents ran, so a reader tells them from people's sessions.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "Whether the user is a person or an agent, also for a user who left; null when no user "
+                + "has the id", nullable = true,
+                example = "HUMAN")
+        UserKind userKind,
+
         @Schema(description = "Machine id")
         UUID machineId,
 
@@ -49,6 +70,23 @@ public record SessionDetailResponse(
 
         @Schema(description = "Display name of identityConflictUserId", nullable = true)
         String identityConflictUserDisplayName,
+
+        /**
+         * Purpose:
+         * The {@link UserKind} of {@link #identityConflictUserId()}; null without a conflict.
+         *
+         * Bigger picture:
+         * The conflict banner names the user who holds the conflicting git email and says whether that user is an
+         * agent, the same way the session pages mark the session's own user.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "Whether the conflicting user is a person or an agent; null without a conflict", nullable = true,
+                example = "AGENT")
+        UserKind identityConflictUserKind,
 
         @Schema(description = "Branch checked out", nullable = true, example = "feat/kaya")
         String branch,
@@ -64,6 +102,25 @@ public record SessionDetailResponse(
 
         @Schema(description = "Claude organization UUID (subscription)", nullable = true)
         String accountOrganizationUuid,
+
+        /**
+         * Purpose:
+         * The Kaya account the session ran under; null when the session reported no account or the account was
+         * removed.
+         *
+         * Bigger picture:
+         * Sessions hold no account id, so the account is the one whose email and provider organization equal
+         * {@link #accountEmail()} and {@link #accountOrganizationUuid()}; the unique key of an account makes that at
+         * most one.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "Id of the Kaya account the session ran under, matched by its email and Claude organization; "
+                + "null when the session reported no account or the account was removed", nullable = true)
+        UUID accountId,
 
         @Schema(description = "Claude organization name", nullable = true)
         String accountOrganizationName,

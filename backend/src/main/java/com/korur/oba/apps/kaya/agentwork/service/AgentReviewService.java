@@ -5,15 +5,20 @@ package com.korur.oba.apps.kaya.agentwork.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewPostRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Command service for the reviews the reviewer agent posts on pull requests. GitHub holds the review; after an
- * approval of an agent's pull request that Kaya has cleared, GitHub's auto-merge is turned on as well.
+ * approval of an agent's pull request that Kaya has cleared, GitHub's auto-merge is turned on as well. For an agent
+ * run's pull request Kaya also keeps which head the reviewer agent was last asked to review and which head got its
+ * verdict, so the sweep asks again for a head that still waits for one. Before each ask it removes the credit line
+ * the agents' hosted environment appends to an agent pull request's description.
  */
 public interface AgentReviewService {
 
@@ -25,13 +30,19 @@ public interface AgentReviewService {
      * organization, the pull request and that it is open, the author's membership, the head.
      * Nothing is posted unless every check passes.
      *
+     * Before an approval of an agent's pull request is posted, Kaya judges whether the head may merge without a
+     * person. When it may not, or could not be judged, Kaya first tries to turn off an auto-merge left on by an
+     * earlier approval, because the new approval could merge the head at once. That does not take a pull request out
+     * of the merge queue. A pull request no agent run opened is left alone.
+     *
      * After GitHub accepted an approval, GitHub's auto-merge is turned on for the approved head when the pull
      * request is an agent's pull request that Kaya has cleared, as
      * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isClearedForAutoMerge} decides: Kaya
      * knows the run that opened it and that run is not the reviewer agent's own, Kaya read the approved head, none of
      * its guards flagged the pull request, it merges into the default branch, and it is small enough to merge without
-     * a person.
-     * Its outcome is part of the answer and never fails the post.
+     * a person, as the repository's own size check on the approved head judges it where the repository has one.
+     * What became of auto-merge is part of the answer and never fails the post; only a failed lookup of the agent's
+     * pull request before an approval does, and then nothing is posted.
      *
      * @param user    the caller, the reviewer agent through its machine token
      * @param request the repository, the pull request number, the head the review was written on, the event and
@@ -51,6 +62,62 @@ public interface AgentReviewService {
      *         INT_GITHUB_NOT_CONFIGURED when the reviewer account's token is blank
      * @throws com.korur.oba.connect.github.exception.GithubOutcomeUnknownException
      *         when GitHub may have stored the review without saying so
+     * @throws RuntimeException
+     *         when the lookup of an approval's pull request in Kaya's database fails, with nothing posted: answered
+     *         503 GEN_UPS_004 for a database timeout, else 500 GEN_INT_001
      */
     AgentReviewResponse post(User user, AgentReviewPostRequest request);
+
+    /**
+     * Records an ask for the reviewer agent's review of a head of an agent run's pull request, which a GitHub
+     * delivery makes before it fires the reviewer's routine, so the sweep does not ask for the same head again
+     * before its wait has passed. A pull request no agent run opened records nothing.
+     *
+     * @param organizationId     the organization of the GitHub delivery
+     * @param repositoryFullName the repository as "owner/name", in any case
+     * @param number             the pull request number
+     * @param headSha            the head the reviewer agent is asked to review
+     */
+    void recordReviewAsk(UUID organizationId, String repositoryFullName, int number, String headSha);
+
+    /**
+     * Asks the reviewer agent again for a review of an agent run's open pull request whose head has no verdict
+     * yet, so a GitHub delivery that was lost or blocked, or a reviewer session that failed, never leaves it
+     * waiting for good. The ask is made only when
+     * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isReviewAskDue} finds it due and
+     * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isOpenPullRequestReviewWanted} finds
+     * that the rules of a delivery hold for the pull request as GitHub shows it now. It is claimed before the
+     * reviewer's routine is fired, so a delivery or another instance's sweep that asked meanwhile is not repeated.
+     *
+     * @param agentPullRequest the row of the pull request as the sweep read it
+     * @return true when the ask was claimed and the reviewer's routine asked
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
+     *         AGW_GITHUB_PULL_REQUEST_NOT_FOUND when GitHub has no such pull request
+     */
+    boolean askForMissingReview(AgentPullRequest agentPullRequest);
+
+    /**
+     * Removes the credit line that the hosted environment of the agents' cloud sessions appends to the description of
+     * every pull request a session opens or edits, before the reviewer agent is asked to review it. The repository
+     * forbids crediting a tool in a description, so the reviewer agent would request changes on every agent pull
+     * request, and the agent cannot take the line out itself, because its own edit gets it again.
+     *
+     * Only a pull request an agent run opened is touched; a person's description stays theirs. The description is read
+     * first and replaced only when it ends with the
+     * {@link com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant#HOSTED_CREDIT_SEPARATOR} line and
+     * {@link com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant#HOSTED_CREDIT_LINE} as its very last
+     * characters; only those two lines and the blank lines before them are removed. Both calls go through
+     * {@link com.korur.oba.connect.github.client.GithubReviewerClient}, because only the reviewer account may edit a
+     * description. An edit of the description that lands between the read and the edit is overwritten, a window of
+     * under a second, which is accepted because the agent rarely edits its description and the next ask removes the
+     * credit again.
+     *
+     * It never throws: a failed lookup, read or edit is logged at error, and the caller asks for the review anyway,
+     * because a credit left in place stays visible and the reviewer agent flags it.
+     *
+     * @param organizationId     the organization of the pull request
+     * @param repositoryFullName the repository as "owner/name", in any case
+     * @param number             the pull request number
+     */
+    void removeHostedCredit(UUID organizationId, String repositoryFullName, int number);
 }

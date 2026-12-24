@@ -21,6 +21,7 @@ import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -32,6 +33,8 @@ import java.net.SocketTimeoutException;
 import java.time.Instant;
 
 // 4. Internal
+import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
+import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
@@ -56,6 +59,13 @@ class GithubReviewerClientUnitTest {
     private static final String REVIEW_URL = "https://github.com/korurlabs/sandbox/pull/42#pullrequestreview-80";
     private static final String GRAPHQL_URL = "https://api.github.com/graphql";
     private static final String NODE_ID = "PR_kwDOAbc42";
+    private static final String PULL_REQUEST_URL = "https://api.github.com/repos/korurlabs/sandbox/pulls/42";
+    private static final String CHECK_NAME = "pr-size-limit";
+    private static final long GITHUB_ACTIONS_APP_ID = 15368L;
+    private static final String CHECK_RUNS_URL = "https://api.github.com/repos/korurlabs/sandbox/commits/" + HEAD_SHA
+            + "/check-runs?check_name=pr-size-limit&app_id=15368&per_page=100";
+    private static final String DESCRIPTION =
+            "Adds the null check.\n\n<!-- kaya-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->";
 
     @Mock
     private LoggingService loggingService;
@@ -342,6 +352,582 @@ class GithubReviewerClientUnitTest {
                     () -> client.enableAutoMerge(FULL_NAME, NUMBER, NODE_ID, HEAD_SHA));
 
             // Assert: the refusal names the missing configuration, and no request was sent.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+            server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading a pull request's description")
+    class FindPullRequestDescription {
+
+        /** The description is read once with the reviewer account's token and comes back as GitHub stored it. */
+        @Test
+        @DisplayName("The description is read once with the reviewer token and returned as GitHub stored it")
+        void validInput_readsTheDescriptionWithTheReviewerToken() {
+            // Arrange: GitHub answers with the pull request and its description, with line breaks.
+            server.expect(once(), requestTo(PULL_REQUEST_URL))
+                    .andExpect(method(HttpMethod.GET))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"number\":42,\"title\":\"Null check\",\"body\":\"Adds the null check.\\n\\n"
+                                    + "<!-- kaya-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->\"}"));
+
+            // Act: the description is read.
+            String description = client.findPullRequestDescription(FULL_NAME, NUMBER);
+
+            // Assert: the description came back with its line breaks, after one read.
+            assertThat(description).isEqualTo(DESCRIPTION);
+            server.verify();
+        }
+
+        /** GitHub answers null for a pull request without a description. */
+        @Test
+        @DisplayName("A pull request without a description answers null")
+        void noDescription_answersNull() {
+            // Arrange: GitHub answers with a pull request whose description is null.
+            server.expect(once(), requestTo(PULL_REQUEST_URL))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"number\":42,\"body\":null}"));
+
+            // Act: the description is read.
+            String description = client.findPullRequestDescription(FULL_NAME, NUMBER);
+
+            // Assert: there is no description.
+            assertThat(description).isNull();
+            server.verify();
+        }
+
+        /** Without a token nothing reaches GitHub. */
+        @Test
+        @DisplayName("A blank token answers not configured and sends nothing")
+        void blankToken_throwsNotConfiguredWithoutRequest() {
+            // Arrange: the token is blank.
+            properties.setToken("");
+
+            // Act: the description is read.
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.findPullRequestDescription(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names the missing configuration, and no request went out.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+            server.verify();
+        }
+
+        /** A name without an owner and a repository cannot be turned into an address. */
+        @Test
+        @DisplayName("A repository name without an owner is refused before anything is sent")
+        void nameWithoutOwner_throwsUnexpectedWithoutRequest() {
+            // Act: the description is read for a name with no "/".
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.findPullRequestDescription("sandbox", NUMBER));
+
+            // Assert: the refusal is unexpected, and no request went out.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode());
+            server.verify();
+        }
+
+        /** A refused token is reported as refused credentials and never carried in the refusal. */
+        @Test
+        @DisplayName("A token GitHub refuses answers refused credentials without the token in the refusal")
+        void unauthorized_throwsCredentialsRefusedWithoutTheToken() {
+            // Arrange: GitHub refuses the token.
+            server.expect(once(), requestTo(PULL_REQUEST_URL)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+            // Act: the description is read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.findPullRequestDescription(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names refused credentials and holds no token.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_CREDENTIALS_REFUSED.getCode());
+            assertThat(String.valueOf(exception.getMessage())).doesNotContain(TOKEN);
+            server.verify();
+        }
+
+        /** A read that timed out has no answer, so GitHub counts as unreachable. */
+        @Test
+        @DisplayName("A timeout answers unreachable")
+        void timeout_throwsUnreachable() {
+            // Arrange: the call times out.
+            server.expect(once(), requestTo(PULL_REQUEST_URL))
+                    .andRespond(withException(new SocketTimeoutException("read timed out")));
+
+            // Act: the description is read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.findPullRequestDescription(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names GitHub as unreachable.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Replacing a pull request's description")
+    class UpdatePullRequestDescription {
+
+        /** Only the description is sent, once, with the reviewer account's token, so nothing else changes. */
+        @Test
+        @DisplayName("Only the description is sent once with the reviewer token")
+        void validInput_sendsOnlyTheDescriptionWithTheReviewerToken() {
+            // Arrange: GitHub takes the new description.
+            server.expect(once(), requestTo(PULL_REQUEST_URL))
+                    .andExpect(method(HttpMethod.PATCH))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json("{\"body\":\"Adds the null check.\\n\\n"
+                            + "<!-- kaya-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->\"}", JsonCompareMode.STRICT))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"number\":42}"));
+
+            // Act: the description is replaced.
+            client.updatePullRequestDescription(FULL_NAME, NUMBER, DESCRIPTION);
+
+            // Assert: the one edit was sent with only the description.
+            server.verify();
+        }
+
+        /** Without a token nothing reaches GitHub. */
+        @Test
+        @DisplayName("A blank token answers not configured and sends nothing")
+        void blankToken_throwsNotConfiguredWithoutRequest() {
+            // Arrange: the environment set only spaces.
+            properties.setToken(" ");
+
+            // Act: the description is replaced.
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.updatePullRequestDescription(FULL_NAME, NUMBER, DESCRIPTION));
+
+            // Assert: the refusal names the missing configuration, and no request was sent.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+            server.verify();
+        }
+
+        /** A name without an owner and a repository cannot be turned into an address. */
+        @Test
+        @DisplayName("A repository name without an owner is refused before anything is sent")
+        void nameWithoutOwner_throwsUnexpectedWithoutRequest() {
+            // Act: the description is replaced for a name with no "/".
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.updatePullRequestDescription("sandbox", NUMBER, DESCRIPTION));
+
+            // Assert: the refusal is unexpected, and no request went out.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode());
+            server.verify();
+        }
+
+        /** A token without write access is refused by GitHub, which is reported as refused credentials. */
+        @Test
+        @DisplayName("An edit GitHub forbids answers refused credentials without the token in the refusal")
+        void forbidden_throwsCredentialsRefusedWithoutTheToken() {
+            // Arrange: GitHub forbids the edit, as it does for a token without write access.
+            server.expect(once(), requestTo(PULL_REQUEST_URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+            // Act: the description is replaced.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.updatePullRequestDescription(FULL_NAME, NUMBER, DESCRIPTION));
+
+            // Assert: the refusal names refused credentials and holds no token.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_CREDENTIALS_REFUSED.getCode());
+            assertThat(String.valueOf(exception.getMessage())).doesNotContain(TOKEN);
+            server.verify();
+        }
+
+        /** An edit can be sent again without harm, so a server error is reported as unreachable. */
+        @Test
+        @DisplayName("A server error answers unreachable")
+        void serverError_throwsUnreachable() {
+            // Arrange: GitHub answers with a server error.
+            server.expect(once(), requestTo(PULL_REQUEST_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act: the description is replaced.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.updatePullRequestDescription(FULL_NAME, NUMBER, DESCRIPTION));
+
+            // Assert: the refusal names GitHub as unreachable, not an unknown outcome.
+            assertThat(exception).isNotInstanceOf(GithubOutcomeUnknownException.class);
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the check runs of one name on a commit")
+    class ListCheckRuns {
+
+        /**
+         * The runs are read once with the reviewer account's token, for the name and the app, and each run's
+         * conclusion comes back.
+         */
+        @Test
+        @DisplayName("The runs of the name and the app on the commit are read once with the reviewer token, with "
+                + "their conclusions")
+        void validInput_readsTheRunsOfTheNameAndTheAppWithTheReviewerToken() {
+            // Arrange: GitHub answers the read for the name and the app with two runs of the check on the commit, one
+            // passed and one still running.
+            server.expect(once(), requestTo(CHECK_RUNS_URL))
+                    .andExpect(method(HttpMethod.GET))
+                    .andExpect(queryParam("app_id", "15368"))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"total_count\":2,\"check_runs\":["
+                                    + "{\"id\":11,\"name\":\"pr-size-limit\",\"status\":\"completed\","
+                                    + "\"conclusion\":\"success\",\"app\":{\"id\":15368}},"
+                                    + "{\"id\":12,\"name\":\"pr-size-limit\",\"status\":\"in_progress\","
+                                    + "\"conclusion\":null,\"app\":{\"id\":15368}}]}"));
+
+            // Act: the runs of the check are read.
+            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME,
+                    GITHUB_ACTIONS_APP_ID);
+
+            // Assert: both runs came back with their conclusions in GitHub's order, as the whole list, after one read.
+            assertThat(checkRuns.checkRuns()).extracting(GithubCheckRunPayload::conclusion)
+                    .containsExactly("success", null);
+            assertThat(checkRuns.complete()).isTrue();
+            server.verify();
+        }
+
+        /** A commit without a run of the name answers an empty list that is whole. */
+        @Test
+        @DisplayName("A commit without a run of the name answers no runs and a whole list")
+        void noRun_answersAnEmptyWholeList() {
+            // Arrange: GitHub holds no run of the check on the commit.
+            server.expect(once(), requestTo(CHECK_RUNS_URL))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"total_count\":0,\"check_runs\":[]}"));
+
+            // Act: the runs of the check are read.
+            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME,
+                    GITHUB_ACTIONS_APP_ID);
+
+            // Assert: no run came back, and nothing is missing.
+            assertThat(checkRuns.checkRuns()).isEmpty();
+            assertThat(checkRuns.complete()).isTrue();
+            server.verify();
+        }
+
+        /** Runs beyond the one page read may not have passed, so the list says it is not whole. */
+        @Test
+        @DisplayName("A commit with more runs of the name than one page holds answers an incomplete list")
+        void moreRunsThanOnePage_answersAnIncompleteList() {
+            // Arrange: GitHub counts 101 runs of the check but the page holds one.
+            server.expect(once(), requestTo(CHECK_RUNS_URL))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"total_count\":101,\"check_runs\":[{\"id\":11,\"name\":\"pr-size-limit\","
+                                    + "\"conclusion\":\"success\",\"app\":{\"id\":15368}}]}"));
+
+            // Act: the runs of the check are read.
+            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME,
+                    GITHUB_ACTIONS_APP_ID);
+
+            // Assert: the run read came back, and the list is marked incomplete.
+            assertThat(checkRuns.checkRuns()).extracting(GithubCheckRunPayload::conclusion).containsExactly("success");
+            assertThat(checkRuns.complete()).isFalse();
+            server.verify();
+        }
+
+        /**
+         * Any app with checks access can post a run of the same name, so a run another app posted, or one that names
+         * no app, is left out even when GitHub returns it.
+         */
+        @Test
+        @DisplayName("A run of the name that another app posted, or that names no app, is left out")
+        void runOfAnotherApp_isLeftOut() {
+            // Arrange: GitHub returns a run of the app, a run of another app and a run that names no app.
+            server.expect(once(), requestTo(CHECK_RUNS_URL))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"total_count\":3,\"check_runs\":["
+                                    + "{\"id\":11,\"name\":\"pr-size-limit\",\"conclusion\":\"failure\","
+                                    + "\"app\":{\"id\":15368}},"
+                                    + "{\"id\":12,\"name\":\"pr-size-limit\",\"conclusion\":\"success\","
+                                    + "\"app\":{\"id\":99}},"
+                                    + "{\"id\":13,\"name\":\"pr-size-limit\",\"conclusion\":\"success\"}]}"));
+
+            // Act: the runs of the check are read.
+            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME,
+                    GITHUB_ACTIONS_APP_ID);
+
+            // Assert: only the app's run came back, and the list GitHub sent was whole.
+            assertThat(checkRuns.checkRuns()).extracting(GithubCheckRunPayload::conclusion).containsExactly("failure");
+            assertThat(checkRuns.complete()).isTrue();
+            server.verify();
+        }
+
+        /** Without a token nothing reaches GitHub. */
+        @Test
+        @DisplayName("A blank token answers not configured and sends nothing")
+        void blankToken_throwsNotConfiguredWithoutRequest() {
+            // Arrange: the token is blank.
+            properties.setToken("");
+
+            // Act: the runs of the check are read.
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME, GITHUB_ACTIONS_APP_ID));
+
+            // Assert: the refusal names the missing configuration, and no request went out.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+            server.verify();
+        }
+
+        /** A name without an owner and a repository cannot be turned into an address. */
+        @Test
+        @DisplayName("A repository name without an owner is refused before anything is sent")
+        void nameWithoutOwner_throwsUnexpectedWithoutRequest() {
+            // Act: the runs of the check are read for a name with no "/".
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.listCheckRuns("sandbox", NUMBER, HEAD_SHA, CHECK_NAME, GITHUB_ACTIONS_APP_ID));
+
+            // Assert: the refusal is unexpected, and no request went out.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode());
+            server.verify();
+        }
+
+        /** A read changes nothing on GitHub, so a server error is reported as unreachable. */
+        @Test
+        @DisplayName("A server error answers unreachable")
+        void serverError_throwsUnreachable() {
+            // Arrange: GitHub answers with a server error.
+            server.expect(once(), requestTo(CHECK_RUNS_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act: the runs of the check are read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME, GITHUB_ACTIONS_APP_ID));
+
+            // Assert: the refusal names GitHub as unreachable.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling whether auto-merge is on")
+    class IsAutoMergeOn {
+
+        // GitHub answers the read of the pull request with this body.
+        private void gitHubShowsThePullRequest(String body) {
+            server.expect(once(), requestTo(PULL_REQUEST_URL))
+                    .andExpect(method(HttpMethod.GET))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON).body(body));
+        }
+
+        // GitHub names the auto-merge only while it is on.
+        @Test
+        @DisplayName("An open pull request with an auto-merge has it on")
+        void autoMergeSet_isTrue() {
+            // Arrange: the pull request names its auto-merge.
+            gitHubShowsThePullRequest(
+                    "{\"number\":42,\"state\":\"open\",\"auto_merge\":{\"merge_method\":\"squash\"}}");
+
+            // Act and Assert: auto-merge is on.
+            assertThat(client.isAutoMergeOn(FULL_NAME, NUMBER)).isTrue();
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("An open pull request with a null auto-merge has it off")
+        void autoMergeNull_isFalse() {
+            // Arrange: the pull request names no auto-merge.
+            gitHubShowsThePullRequest("{\"number\":42,\"state\":\"open\",\"auto_merge\":null}");
+
+            // Act and Assert: auto-merge is off.
+            assertThat(client.isAutoMergeOn(FULL_NAME, NUMBER)).isFalse();
+            server.verify();
+        }
+
+        // An answer that is no pull request must not read as auto-merge being off.
+        @Test
+        @DisplayName("An empty object answers unreachable")
+        void emptyObject_throwsUnreachable() {
+            // Arrange: GitHub answers an empty object.
+            gitHubShowsThePullRequest("{}");
+
+            // Act: the auto-merge is read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.isAutoMergeOn(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names GitHub as unreachable.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        // No body says nothing about the auto-merge.
+        @Test
+        @DisplayName("An answer without a body answers unreachable")
+        void answerWithoutBody_throwsUnreachable() {
+            // Arrange: GitHub answers without a body.
+            server.expect(once(), requestTo(PULL_REQUEST_URL)).andRespond(withStatus(HttpStatus.OK));
+
+            // Act: the auto-merge is read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.isAutoMergeOn(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names the cause.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        // A read changes nothing on GitHub.
+        @Test
+        @DisplayName("A server error answers unreachable")
+        void serverError_throwsUnreachable() {
+            // Arrange: GitHub answers with a server error.
+            server.expect(once(), requestTo(PULL_REQUEST_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act: the auto-merge is read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.isAutoMergeOn(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names the cause.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("A token GitHub refuses answers refused credentials without the token in the refusal")
+        void unauthorized_throwsCredentialsRefusedWithoutTheToken() {
+            // Arrange: GitHub refuses the token.
+            server.expect(once(), requestTo(PULL_REQUEST_URL)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+            // Act: the auto-merge is read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.isAutoMergeOn(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names the cause, and no token.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_CREDENTIALS_REFUSED.getCode());
+            assertThat(String.valueOf(exception.getMessage())).doesNotContain(TOKEN);
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("A blank token answers not configured and sends nothing")
+        void blankToken_throwsNotConfiguredWithoutRequest() {
+            // Arrange: the token is blank.
+            properties.setToken("");
+
+            // Act: the auto-merge is read.
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.isAutoMergeOn(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names the cause.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+            server.verify();
+        }
+
+        // A name without an owner and a repository cannot be turned into an address.
+        @Test
+        @DisplayName("A repository name without an owner is refused before anything is sent")
+        void nameWithoutOwner_throwsUnexpectedWithoutRequest() {
+            // Act: the auto-merge is read for a name with no "/".
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.isAutoMergeOn("sandbox", NUMBER));
+
+            // Assert: the refusal names the cause.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionInternalError.UNEXPECTED.getCode());
+            server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Turning off auto-merge")
+    class DisableAutoMerge {
+
+        // Auto-merge goes off whichever commit it was turned on for, so no head is sent.
+        @Test
+        @DisplayName("The mutation names only the pull request and is sent once with the reviewer token")
+        void validInput_sendsTheMutationWithoutAHead() {
+            // Arrange: GitHub takes the mutation.
+            server.expect(once(), requestTo(GRAPHQL_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json("{\"query\":\"mutation($pullRequestId: ID!) { "
+                            + "disablePullRequestAutoMerge(input: {pullRequestId: $pullRequestId}) "
+                            + "{ clientMutationId } }\",\"variables\":{\"pullRequestId\":\"" + NODE_ID + "\"}}",
+                            JsonCompareMode.STRICT))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"data\":{\"disablePullRequestAutoMerge\":{\"clientMutationId\":null}}}"));
+
+            // Act: auto-merge is turned off.
+            client.disableAutoMerge(FULL_NAME, NUMBER, NODE_ID);
+
+            // Assert: the one mutation was sent.
+            server.verify();
+        }
+
+        // A refused mutation must not pass as turned off.
+        @Test
+        @DisplayName("A 200 answer with GraphQL errors answers unreachable")
+        void answerWithErrors_throwsUnreachable() {
+            // Arrange: GitHub refuses the mutation with status 200.
+            server.expect(once(), requestTo(GRAPHQL_URL))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"errors\":[{\"message\":\"Resource not accessible\"}]}"));
+
+            // Act: auto-merge is turned off.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.disableAutoMerge(FULL_NAME, NUMBER, NODE_ID));
+
+            // Assert: the refusal names the cause.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        // Turning auto-merge off twice changes nothing, so no outcome is unknown.
+        @Test
+        @DisplayName("A server error answers unreachable")
+        void serverError_throwsUnreachable() {
+            // Arrange: GitHub answers with a server error.
+            server.expect(once(), requestTo(GRAPHQL_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act: auto-merge is turned off.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.disableAutoMerge(FULL_NAME, NUMBER, NODE_ID));
+
+            // Assert: the refusal names the cause.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("A token GitHub refuses answers refused credentials without the token in the refusal")
+        void unauthorized_throwsCredentialsRefusedWithoutTheToken() {
+            // Arrange: GitHub refuses the token.
+            server.expect(once(), requestTo(GRAPHQL_URL)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+            // Act: auto-merge is turned off.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.disableAutoMerge(FULL_NAME, NUMBER, NODE_ID));
+
+            // Assert: the refusal names the cause, and no token.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_CREDENTIALS_REFUSED.getCode());
+            assertThat(String.valueOf(exception.getMessage())).doesNotContain(TOKEN);
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("A blank token answers not configured and sends nothing")
+        void blankToken_throwsNotConfiguredWithoutRequest() {
+            // Arrange: the token is blank.
+            properties.setToken("");
+
+            // Act: auto-merge is turned off.
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.disableAutoMerge(FULL_NAME, NUMBER, NODE_ID));
+
+            // Assert: the refusal names the cause.
             assertThat(exception.getErrorCode())
                     .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
             server.verify();

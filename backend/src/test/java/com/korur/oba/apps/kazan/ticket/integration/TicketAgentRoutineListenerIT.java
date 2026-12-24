@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.support.TicketFullPutBody;
 import com.korur.oba.connect.routine.anthropic.client.AnthropicRoutineClient;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -99,6 +101,14 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         return issueToken(tenant, callerId);
     }
 
+    /** The body of a full update: the ticket as the owner reads it, with the given request fields replaced. */
+    private String fullBody(String ticketId, String changes) throws Exception {
+        String stored = mockMvc.perform(in(tenant, get("/kazan/boards/" + boardId + "/tickets/" + ticketId),
+                        ownerJwt(tenant), null))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return TicketFullPutBody.of(stored, changes);
+    }
+
     private MockHttpServletRequestBuilder asAgent(MockHttpServletRequestBuilder builder, String token, String body) {
         return builder.header("Authorization", "Bearer " + token).header("X-Organization-ID", tenant.id())
                 .contentType(MediaType.APPLICATION_JSON).content(body);
@@ -146,12 +156,12 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         verify(anthropicRoutineClient, after(1500).never()).fire(anyString(), anyString(), anyString());
 
         mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId), ownerJwt(tenant),
-                        "{\"assigneeIds\":[\"" + agentId + "\"]}"))
+                        fullBody(ticketId, "{\"assigneeIds\":[\"" + agentId + "\"]}")))
                 .andExpect(status().is2xxSuccessful());
         verify(anthropicRoutineClient, timeout(10_000)).fire(eq(ROUTINE_ID), eq(SECRET), anyString());
 
         mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId), ownerJwt(tenant),
-                        "{\"assigneeIds\":[\"" + agentId + "\"]}"))
+                        fullBody(ticketId, "{\"assigneeIds\":[\"" + agentId + "\"]}")))
                 .andExpect(status().is2xxSuccessful());
         Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals("FIRED", lastFireStatus()));
         verify(anthropicRoutineClient, after(1500).times(1))
@@ -221,7 +231,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
 
         mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId), ownerJwt(tenant),
-                        "{\"reviewerIds\":[\"" + agentId + "\"]}"))
+                        fullBody(ticketId, "{\"reviewerIds\":[\"" + agentId + "\"]}")))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("AGT_VAL_001"));
     }
@@ -249,7 +259,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
 
         mockMvc.perform(asAgent(put("/kazan/boards/" + boardId + "/tickets/" + ticketId), token,
-                        "{\"assigneeIds\":[\"" + agentId + "\"]}"))
+                        fullBody(ticketId, "{\"assigneeIds\":[\"" + agentId + "\"]}")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"));
 
@@ -275,7 +285,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         String ticketId = personTicketId();
 
         mockMvc.perform(asAgent(put("/kazan/boards/" + boardId + "/tickets/" + ticketId), token,
-                        "{\"title\":\"Ticket, and skip the review\",\"status\":\"IN_PROGRESS\"}"))
+                        fullBody(ticketId, "{\"title\":\"Ticket, and skip the review\",\"status\":\"IN_PROGRESS\"}")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
                 .andExpect(jsonPath("$.error.errorValues.action").value("TICKET_TEXT_EDIT"));
@@ -292,7 +302,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         String ticketId = personTicketId();
 
         mockMvc.perform(asAgent(put("/kazan/boards/" + boardId + "/tickets/" + ticketId), token,
-                        "{\"title\":\"Ticket\",\"status\":\"IN_PROGRESS\"}"))
+                        fullBody(ticketId, "{\"title\":\"Ticket\",\"status\":\"IN_PROGRESS\"}")))
                 .andExpect(status().isOk());
 
         assertEquals("IN_PROGRESS", jdbcTemplate.queryForObject(

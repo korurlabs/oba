@@ -81,7 +81,7 @@ public interface RelationQueryService {
      * relation column of a page of documents. A relation of another organization or a deleted
      * one is absent from the result.
      *
-     * Called by {@link com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper#relationNames}.
+     * Called by {@link com.korur.oba.apps.drive.document.mapper.DocumentMapperHelper#relationNames}.
      *
      * @param organizationId the organization
      * @param relationIds    the relations
@@ -120,7 +120,7 @@ public interface RelationQueryService {
      * query. No access check runs here; the caller has checked READ on the relation.
      *
      * Called by {@link com.korur.oba.apps.otak.relation.service.impl.RelationAttachmentQueryServiceImpl}
-     * and {@link com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper#outreachTitles}.
+     * and {@link com.korur.oba.apps.drive.document.mapper.DocumentMapperHelper#outreachTitles}.
      *
      * @param organizationId the organization
      * @param relationId     the relation
@@ -128,4 +128,31 @@ public interface RelationQueryService {
      *         has no mails
      */
     Map<UUID, String> getMailOutreachTitles(UUID organizationId, UUID relationId);
+
+    /**
+     * Purpose:
+     * Finds the first relations of the organization whose name contains the search text, for the
+     * mention picker of a comment or message.
+     *
+     * Bigger picture:
+     * Only relations of the given organization are read, of every type (lead, customer and supplier).
+     * The text is matched literally, with case ignored: a percent sign or an underscore in it matches
+     * only itself. A null or blank text matches every relation of the organization. The result is
+     * ordered by name with case ignored and then by id, so the same text gives the same list on every
+     * call. An amount below one returns an empty list without a query.
+     *
+     * Called by the search of {@link com.korur.oba.apps.otak.relation.helper.RelationMentionProvider}, which
+     * checks Otak access before it reads relations.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization whose relations are searched
+     * @param search         the text the name must contain; null or blank matches every name
+     * @param amount         the most relations to return
+     * @return at most amount relations, by name with case ignored and then by id; empty when amount is
+     *         below one or nothing matches
+     */
+    List<Relation> searchByName(UUID organizationId, String search, int amount);
 }

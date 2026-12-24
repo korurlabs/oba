@@ -5,13 +5,15 @@
  * create/edit form. Shared by BOTH shells that host the form, and both use
  * the same two-pane layout for create AND edit:
  *
- *   - left:  Title, Description, Attachments, Sub-tickets, Danger zone
+ *   - left:  Title, Description, Attachments, Sub-tickets, Mentioned in,
+ *            Danger zone
  *   - right: a ~20rem properties panel of label-left / value-right rows
  *
  * The only difference between the shells is `withTabs`: the full page
  * (`variant="page"`) splits the left pane into Details / Attachments /
- * Comments tabs (Comments for a saved ticket only),
- * the dialog (`variant="dialog"`) shows it as one column.
+ * Comments tabs (Comments for a saved ticket only), where "Mentioned in"
+ * sits below the comments; the dialog (`variant="dialog"`) shows it as one
+ * column.
  *
  * Must be rendered inside a <Form> (FormProvider) to access useFormContext.
  *
@@ -48,6 +50,7 @@ import {
   StorageEntityType,
   parseAttachmentIds,
 } from "@oba/shared/features/attachments";
+import { MentionedInPanel } from "@oba/shared/features/mentions";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { AgentBadge } from "@/components/shared/agent-badge";
 import { isAgent } from "@/lib/agent-member";
@@ -68,7 +71,9 @@ import { useOptionalBoardRoleContext } from "@/features/boards/providers/board-r
 import { useBoardRole } from "@/features/boards/hooks/use-board-role";
 import { useMemo, useCallback, type ReactNode } from "react";
 import { PANEL_CONTROL_CLASS, PanelSection } from "./ticket-panel-section";
-import { TicketDrillSection } from "./ticket-drill-section";
+import { TicketDrillBrief, TicketDrillSection } from "./ticket-drill-section";
+import { TicketExpirationSection } from "./ticket-expiration-section";
+import { TicketExpirationReminders } from "./ticket-expiration-reminders";
 import { TicketVulnerabilityField } from "./ticket-vulnerability-field";
 import { useLabels, useCreateLabel } from "@/features/labels/hooks/use-labels";
 import { useProjects, useCreateProject } from "@/features/projects/hooks/use-projects";
@@ -86,6 +91,7 @@ import { Link } from "@oba/shared/libs/i18n/navigation";
 import { useTicketPageTab, type TicketPageTab } from "../hooks/use-ticket-page-tab";
 import { kayaTicketRunsUrl } from "../lib/kaya-runs-link";
 import { isTicketDrillFormComplete } from "../lib/ticket-drill-form";
+import { isTicketExpirationFormComplete } from "../lib/ticket-expiration-form";
 import {
   TICKET_KIND_TYPE,
   ticketHoldsField,
@@ -1014,11 +1020,13 @@ export function TicketFormFields({
   );
 
   /**
-   * The properties panel, in four titled sections (five for a drill):
+   * The properties panel, in four titled sections (five for a drill or an
+   * expiration):
    *   - Workflow: where the ticket lives and its state
    *   - People:   who works on it
    *   - Details:  what kind of work it is, how it is classified and related
    *   - Drill:    for a DRILL ticket only, what the drill runs and proves
+   *   - Expiration: for an EXPIRATION ticket only, what runs out and when
    *   - Planning: when, how big, how far along
    *
    * `gap-3` between sections: with a heading and a divider marking each
@@ -1056,6 +1064,16 @@ export function TicketFormFields({
       </PanelSection>
       {watchedType === TicketType.DRILL && shows("drill") && (
         <TicketDrillSection control={control} ticket={ticket} disabled={isReadOnly} />
+      )}
+      {watchedType === TicketType.EXPIRATION && shows("expiration") && (
+        <TicketExpirationSection control={control} ticket={ticket} disabled={isReadOnly} />
+      )}
+      {mode === "edit" && ticket?.expiration && ticket.board && (
+        <TicketExpirationReminders
+          boardId={ticket.board.id}
+          ticketId={ticket.id}
+          expiration={ticket.expiration}
+        />
       )}
       <PanelSection title={t("ticket.sections.planning")}>
         {shows("milestone") && milestoneField}
@@ -1116,11 +1134,17 @@ export function TicketFormFields({
             onFileUpload={onFileUpload}
             onImageDrop={addPendingImage}
             onImageDelete={removePendingImageBySrc}
+            mentions
             disabled={isReadOnly}
           />
         </FormFieldWrapper>
       )}
     />
+  );
+
+  /** What a drill rehearses and when it passes, for a DRILL ticket only. */
+  const drillBrief = watchedType === TicketType.DRILL && shows("drill") && (
+    <TicketDrillBrief control={control} disabled={isReadOnly} />
   );
 
   /* Attachments.
@@ -1165,6 +1189,17 @@ export function TicketFormFields({
     <TicketComments boardId={ticket.board.id} ticketId={ticket.id} />
   );
 
+  /**
+   * What mentions this ticket (edit mode only): a new ticket has no id yet.
+   * The panel renders nothing for a member who may not read the ticket's
+   * mentions, so an empty wrapper hides its separator too.
+   */
+  const mentionedInSection = mode === "edit" && ticket && (
+    <div className="border-border border-t pt-3 empty:hidden">
+      <MentionedInPanel type="TICKET" id={ticket.id} />
+    </div>
+  );
+
   /** Sub-tickets (edit mode only, not for sub-tickets — depth limited to 1) */
   const subTicketsSection = mode === "edit" && ticket && !ticket.parentTicketId && (
     <div className="border-border border-t pt-3">
@@ -1204,10 +1239,12 @@ export function TicketFormFields({
     </div>
   );
 
-  // A new drill is created whole: the drill section is part of what makes it
-  // a drill, as the title and the board are part of any ticket.
-  const isDrillIncomplete =
-    mode === "create" && kind === "drill" && !isTicketDrillFormComplete(watch());
+  // A new drill or expiration is created whole: its section is part of what
+  // makes it that kind, as the title and the board are part of any ticket.
+  const isKindIncomplete =
+    mode === "create" &&
+    ((kind === "drill" && !isTicketDrillFormComplete(watch())) ||
+      (kind === "expiration" && !isTicketExpirationFormComplete(watch())));
 
   // Both shells put the footer last in a fixed-height flex column, so it is
   // pinned by the layout itself — the scrolling body is its sibling above.
@@ -1231,7 +1268,7 @@ export function TicketFormFields({
             !watch("title")?.trim() ||
             isLoading ||
             isBacklogPending ||
-            isDrillIncomplete ||
+            isKindIncomplete ||
             (mode === "create" && !boardSelector.selectedBoardId)
           }
         >
@@ -1299,6 +1336,7 @@ export function TicketFormFields({
                 >
                   {titleField}
                   {descriptionField}
+                  {drillBrief}
                   {subTicketsSection}
                   {dangerZone}
                 </TabsContent>
@@ -1312,8 +1350,13 @@ export function TicketFormFields({
                 </TabsContent>
 
                 {commentsSection && (
-                  <TabsContent value="comments" forceMount className="data-[state=inactive]:hidden">
+                  <TabsContent
+                    value="comments"
+                    forceMount
+                    className="space-y-4 data-[state=inactive]:hidden"
+                  >
                     {commentsSection}
+                    {mentionedInSection}
                   </TabsContent>
                 )}
               </Tabs>
@@ -1344,8 +1387,10 @@ export function TicketFormFields({
 
           <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-2">
             {descriptionField}
+            {drillBrief}
             {attachmentsSection}
             {subTicketsSection}
+            {mentionedInSection}
             {dangerZone}
           </div>
         </div>

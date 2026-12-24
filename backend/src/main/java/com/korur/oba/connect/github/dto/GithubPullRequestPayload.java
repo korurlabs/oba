@@ -6,6 +6,7 @@ package com.korur.oba.connect.github.dto;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 
 // 4. Internal
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -45,6 +46,7 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
  * @param additions      the lines the pull request adds, as GitHub counts them over every file and whitespace
  *                       included; null when GitHub left it out, as its list of pull requests does
  * @param deletions      the lines the pull request deletes, counted the same way; null when GitHub left it out
+ * @param labels         the labels on the pull request, empty when it has none; null when GitHub left them out
  */
 public record GithubPullRequestPayload(
         int number,
@@ -62,6 +64,7 @@ public record GithubPullRequestPayload(
         String defaultBranch,
         String nodeId,
         Integer additions,
-        Integer deletions
+        Integer deletions,
+        List<GithubLabelPayload> labels
 ) {
 }

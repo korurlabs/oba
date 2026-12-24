@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.session.dto.response;
 // 1. Framework-level
 
 // 2. Third-party
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -17,6 +18,7 @@ import java.util.UUID;
  * @param sessions       its sessions
  * @param lastEventAt the last event of its newest session; null without sessions
  */
+@Builder
 public record SessionCountSummaryResponse(
         UUID id,
         long sessions,

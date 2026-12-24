@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 // 4. Internal
 
 /**
- * GitHub REST API addresses, headers, limits and token lifetimes of the GitHub App, the GraphQL mutation the
+ * GitHub REST API addresses, headers, limits and token lifetimes of the GitHub App, the GraphQL mutations the
  * reviewer account sends, and the headers, signature and events of its webhook.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -41,6 +41,8 @@ public final class GithubConstant {
     public static final String PATH_ACCESS_TOKENS = "/app/installations/{installationId}/access_tokens";
     public static final String PATH_INSTALLATION_REPOSITORIES = "/installation/repositories";
     public static final String PATH_PULL_REQUESTS = "/repos/{owner}/{repo}/pulls";
+    // Read with GET; the reviewer account also replaces a description with PATCH on the same address
+    // (https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request).
     public static final String PATH_PULL_REQUEST = "/repos/{owner}/{repo}/pulls/{number}";
     public static final String PATH_SEARCH_ISSUES = "/search/issues";
     public static final String PATH_CONTRIBUTORS = "/repos/{owner}/{repo}/contributors";
@@ -58,7 +60,7 @@ public final class GithubConstant {
     public static final String PATH_WORKFLOW_RUN_JOBS = "/repos/{owner}/{repo}/actions/runs/{runId}/jobs";
     // Answers 302 with a Location that serves the plain text log for one minute.
     public static final String PATH_JOB_LOGS = "/repos/{owner}/{repo}/actions/jobs/{jobId}/logs";
-    // GitHub's GraphQL API; auto-merge can be turned on only through it.
+    // GitHub's GraphQL API; auto-merge can be turned on and off only through it.
     public static final String PATH_GRAPHQL = "/graphql";
 
     // ── GraphQL ─────────────────────────────────────────────────────────────
@@ -69,6 +71,10 @@ public final class GithubConstant {
     public static final String ENABLE_AUTO_MERGE_MUTATION = "mutation($pullRequestId: ID!, $expectedHeadOid: "
             + "GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $pullRequestId, "
             + "expectedHeadOid: $expectedHeadOid}) { clientMutationId } }";
+    // Turns off auto-merge for one pull request, whichever head it was turned on for: the mutation takes no
+    // expected head (https://docs.github.com/en/graphql/reference/pulls). Only the errors of the answer are read.
+    public static final String DISABLE_AUTO_MERGE_MUTATION = "mutation($pullRequestId: ID!) { "
+            + "disablePullRequestAutoMerge(input: {pullRequestId: $pullRequestId}) { clientMutationId } }";
 
     // Only a GitHub App may create a check run; it needs Checks write
     // (https://docs.github.com/en/rest/checks/runs#create-a-check-run).
@@ -234,6 +240,14 @@ public final class GithubConstant {
 
     public static final String CHECK_RUN_CONCLUSION_SUCCESS = "success";
 
+    // The GitHub Actions app, the one the repository's required checks name: only a run it posted comes from the
+    // repository's own workflow, as any other app with checks access could post a run of the same name.
+    public static final long GITHUB_ACTIONS_APP_ID = 15368L;
+
+    // A run stopped before it gave a verdict, for a workflow job most often because a newer run of the same
+    // workflow replaced it.
+    public static final String CHECK_RUN_CONCLUSION_CANCELLED = "cancelled";
+
     // The conclusions with which a check satisfies a required check: "Required status checks must have
     // a successful, skipped, or neutral status"
     // (https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
@@ -241,10 +255,10 @@ public final class GithubConstant {
             Set.of(CHECK_RUN_CONCLUSION_SUCCESS, "neutral", "skipped");
 
     // Shown on the check's page. It names no person, because the repository may be public.
-    public static final String APPROVAL_CHECK_RUN_TITLE = "Approved in Kazan";
+    public static final String APPROVAL_CHECK_RUN_TITLE = "Approved in Operate";
 
     public static final String APPROVAL_CHECK_RUN_SUMMARY = "A person who did not open, push to or author a "
-            + "commit of this pull request approved this commit in Kazan. A new push needs a new approval.";
+            + "commit of this pull request approved this commit in Operate. A new push needs a new approval.";
 
     // ── Merge conflict check run ────────────────────────────────────────────
 
@@ -273,9 +287,9 @@ public final class GithubConstant {
 
     public static final String AGENT_CONFIGURATION_CHECK_RUN_SUMMARY = "This commit changes files that steer the "
             + "agents working in this repository, such as .github, .agents, .claude or .kaya, AGENTS.md, CLAUDE.md "
-            + "or .mcp.json. Kaya refuses the agent's pushes to this pull request; a person reviews the change in the "
-            + "pull request approval view. Every later push to this pull request gets this check too, also one that "
-            + "undoes the change, because the CI of this commit already ran with it.";
+            + "or .mcp.json. The Agents app refuses the agent's pushes to this pull request; a person reviews the "
+            + "change in the pull request approval view. Every later push to this pull request gets this check "
+            + "too, also one that undoes the change, because the CI of this commit already ran with it.";
 
     // ── Push check run ──────────────────────────────────────────────────────
 

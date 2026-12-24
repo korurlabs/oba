@@ -8,6 +8,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
@@ -156,6 +157,34 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
         assertNull(foreignRun.get("sessionUrl"));
         assertNull(foreignRun.get("kayaSessionId"));
         assertFalse((Boolean) foreignRun.get("waiting"));
+    }
+
+    /**
+     * The failure detail is free text the agent's session wrote, so it follows the session URL: the member who owns
+     * one agent reads the detail of that agent's run only, and the reason code of both runs; an ADMIN reads the detail
+     * of both.
+     */
+    @Test
+    @DisplayName("The failure detail of a run shows only to a reader of its agent's sessions, the reason to all")
+    void getAgentWork_failedRuns_showTheDetailOnlyToAReaderOfTheAgentsSessions() throws Exception {
+        // Arrange: the ticket has a run of the member's agent and a run of an agent the member does not own, and
+        // both failed with a reason code and a free text detail.
+        String otherAgentId = addRunOfAnAgentTheMemberDoesNotOwn();
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET failure_reason = 'VERIFICATION_FAILED', "
+                + "failure_detail = 'mvn clean verify failed' WHERE ticket_id = ?::uuid", ticketId);
+
+        // Act: the member who owns one agent and an ADMIN read the ticket's runs.
+        MvcResult memberAnswer = readRuns(agentOwnerJwt());
+        MvcResult adminAnswer = readRuns(adminJwt());
+
+        // Assert: the member reads the detail of their own agent's run and only the reason of the other run; the
+        // ADMIN reads the detail of the other run too.
+        Map<String, Object> ownRun = runOfAgent(memberAnswer, agentId);
+        assertEquals("mvn clean verify failed", ownRun.get("failureDetail"));
+        Map<String, Object> foreignRun = runOfAgent(memberAnswer, otherAgentId);
+        assertEquals("VERIFICATION_FAILED", foreignRun.get("failureReason"));
+        assertNull(foreignRun.get("failureDetail"));
+        assertEquals("mvn clean verify failed", runOfAgent(adminAnswer, otherAgentId).get("failureDetail"));
     }
 
     /**

@@ -1,13 +1,16 @@
 package com.korur.oba.connect.apple.service.impl;
 
 // 1. Framework-level
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.jwk.JWK;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
 import java.text.ParseException;
@@ -15,6 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.constant.AppleAcmeConstant;
 import com.korur.oba.connect.apple.constant.service.AppleAcmeAccountServiceLogConstant;
 import com.korur.oba.connect.apple.dto.AppleAcmeAccountRegistration;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
@@ -59,7 +63,10 @@ public class AppleAcmeAccountServiceImpl implements AppleAcmeAccountService {
         return key;
     }
 
+    // Without a surrounding transaction the insert commits or rolls back alone, so after losing a race
+    // to a concurrent new-account with the same key the winner's row can still be read.
     @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public AppleAcmeAccountRegistration registerAccount(UlakAcmePrincipal principal) {
         // Record what was asked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeAccountServiceLogConstant.ACCOUNT_REGISTERING,
@@ -92,8 +99,30 @@ public class AppleAcmeAccountServiceImpl implements AppleAcmeAccountService {
                 .jwkThumbprint(thumbprint)
                 .publicJwk(principal.accountKey())
                 .build();
-        AppleAcmeAccount saved = appleAcmeAccountRepository.save(account);
-        return new AppleAcmeAccountRegistration(saved.getId(), true);
+        try {
+            AppleAcmeAccount saved = appleAcmeAccountRepository.saveAndFlush(account);
+            return new AppleAcmeAccountRegistration(saved.getId(), true);
+        } catch (DataIntegrityViolationException exception) {
+            // Only the one-account-per-key constraint means a concurrent request stored this key first;
+            // anything else is a fault.
+            String violatedConstraint = null;
+            Throwable cause = exception;
+            while (cause != null && violatedConstraint == null) {
+                if (cause instanceof ConstraintViolationException violation) {
+                    violatedConstraint = violation.getConstraintName();
+                }
+                cause = cause.getCause();
+            }
+            if (!AppleAcmeConstant.ACCOUNT_KEY_UNIQUE_CONSTRAINT.equalsIgnoreCase(violatedConstraint)) {
+                throw exception;
+            }
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeAccountServiceLogConstant.ACCOUNT_RACE_LOST,
+                    principal.connectionId());
+            AppleAcmeAccount winner = appleAcmeAccountRepository
+                    .findByConnectionIdAndJwkThumbprint(principal.connectionId(), thumbprint)
+                    .orElseThrow(() -> exception);
+            return new AppleAcmeAccountRegistration(winner.getId(), false);
+        }
     }
 
     private String computeThumbprint(UUID connectionId, String accountKey) {

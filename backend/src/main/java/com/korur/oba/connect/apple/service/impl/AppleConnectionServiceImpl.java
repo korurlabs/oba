@@ -133,8 +133,10 @@ public class AppleConnectionServiceImpl implements AppleConnectionService {
         // Record what was asked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionServiceLogConstant.CONNECTION_DELETING,
                 connectionId);
-        // A connection of another organization answers like a missing one.
-        AppleConnection connection = appleConnectionValidator.ensureConnectionExists(organizationId, connectionId);
+        // A connection of another organization answers like a missing one. The row lock makes a Mac's
+        // issuance in progress finish first, so its PENDING enrollment is seen below.
+        AppleConnection connection = appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId,
+                connectionId);
         // A Mac still enrolled would lose its identity's CA and its escrowed recovery key.
         appleConnectionValidator.ensureNoEnrolledMac(connection);
         // What the connection held, for the audit row, read before the row is gone.

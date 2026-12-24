@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.review.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -20,7 +21,9 @@ import java.util.UUID;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
+import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
+import com.korur.oba.support.RequestStatements;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -99,8 +102,80 @@ class ReviewIT extends AbstractVersionIT {
         return currentVersionOf(setId);
     }
 
+    private String adminName() {
+        return UserDisplayNameHelper.displayNameOf(tenant.admin().getUser());
+    }
+
+    private String ownerName() {
+        return UserDisplayNameHelper.displayNameOf(tenant.owner().getUser());
+    }
+
+    private String packName() {
+        return jdbcTemplate.queryForObject("SELECT name FROM kaya.packs WHERE id = ?", String.class, setId);
+    }
+
     private String statusOf(UUID version) {
         return jdbcTemplate.queryForObject("SELECT status::text FROM kaya.versions WHERE id = ?", String.class, version);
+    }
+
+    /**
+     * Purpose:
+     * Lists the first page of the given size of the changes in review, as a member, and counts the
+     * SQL statements it ran.
+     *
+     * Bigger picture:
+     * Only the statements of the request itself count, so a scheduled job that runs at the same time does
+     * not change the number.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-22
+     * @param amount the page size
+     * @return the number of prepared statements
+     * @throws Exception if the request fails
+     */
+    private long countStatementsOfListing(int amount) throws Exception {
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
+            mockMvc.perform(in(tenant, get("/kaya/changes")
+                                    .param("status", "IN_REVIEW")
+                                    .param("amount", String.valueOf(amount))
+                                    .param("page", "1"),
+                            member, null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
+    }
+
+    /**
+     * Purpose:
+     * Lists the first page of the given size of the history of AGENTS.md from the given version, as
+     * a member, and counts the SQL statements it ran.
+     *
+     * Bigger picture:
+     * Only the statements of the request itself count, so a scheduled job that runs at the same time does
+     * not change the number.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-22
+     * @param versionId the version whose pack's history is read
+     * @param amount    the page size
+     * @return the number of prepared statements
+     * @throws Exception if the request fails
+     */
+    private long countStatementsOfHistory(UUID versionId, int amount) throws Exception {
+        // Only the history's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
+            mockMvc.perform(in(tenant, get("/kaya/changes/history")
+                                    .param("versionId", versionId.toString())
+                                    .param("path", "AGENTS.md")
+                                    .param("amount", String.valueOf(amount))
+                                    .param("page", "1"),
+                            member, null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
     }
 
     // --- Approve ---
@@ -115,7 +190,24 @@ class ReviewIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.review.reviewerId").value(tenant.admin().getUser().getId().toString()))
                 .andExpect(jsonPath("$.data.version.status").value("APPROVED"))
                 .andExpect(jsonPath("$.data.releases.length()").value(1))
-                .andExpect(jsonPath("$.data.releases[0].number").value(1));
+                .andExpect(jsonPath("$.data.releases[0].number").value(1))
+                // Who did what: the reviewer is named, the approval names the approver, and the release
+                // names the pack, number and proposer of the version behind it.
+                .andExpect(jsonPath("$.data.review.reviewerName").value(adminName()))
+                .andExpect(jsonPath("$.data.version.approvedBy").value(tenant.admin().getUser().getId().toString()))
+                .andExpect(jsonPath("$.data.version.approvedByName").value(adminName()))
+                .andExpect(jsonPath("$.data.version.proposedByName").value(ownerName()))
+                .andExpect(jsonPath("$.data.version.baseVersionNumber").value(1))
+                .andExpect(jsonPath("$.data.releases[0].causePackId").value(setId.toString()))
+                .andExpect(jsonPath("$.data.releases[0].causePackName").value(packName()))
+                .andExpect(jsonPath("$.data.releases[0].causeVersionNumber").value(2))
+                .andExpect(jsonPath("$.data.releases[0].causeVersionProposedBy").value(proposer.toString()))
+                .andExpect(jsonPath("$.data.releases[0].causeVersionProposedByName").value(ownerName()));
+
+        mockMvc.perform(in(tenant, get("/kaya/changes/" + draft), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version.approvedByName").value(adminName()))
+                .andExpect(jsonPath("$.data.reviews[0].reviewerName").value(adminName()));
 
         assertEquals(draft, currentVersion());
         assertEquals("SUPERSEDED", statusOf(v1));
@@ -290,6 +382,11 @@ class ReviewIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data[0].version.packId").value(setId.toString()))
                 .andExpect(jsonPath("$.data[0].requiredRole").value("ADMIN"))
                 .andExpect(jsonPath("$.data[0].reviews[0].comment").value("Reads well"))
+                .andExpect(jsonPath("$.data[0].reviews[0].reviewerName").value(adminName()))
+                .andExpect(jsonPath("$.data[0].version.proposedByName").value(ownerName()))
+                .andExpect(jsonPath("$.data[0].version.baseVersionNumber").value(1))
+                .andExpect(jsonPath("$.data[0].version.approvedBy").doesNotExist())
+                .andExpect(jsonPath("$.data[0].repositoryCount").value(1))
                 .andReturn();
         assertEquals(List.of(draft.toString()), list(inReview, "$.data[*].version.id"));
 
@@ -297,6 +394,48 @@ class ReviewIT extends AbstractVersionIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0].version.id").value(draft.toString()));
+    }
+
+    /**
+     * Purpose:
+     * Proves that the changes list reads the proposers, the reviews, their reviewers, the base
+     * numbers and the repository counts once per page, so a longer page costs no extra queries.
+     *
+     * Bigger picture:
+     * Guards the batch lookups of
+     * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toChangeResponses}: a lookup that slips
+     * back into a loop makes the page of five run more statements than the page of two.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @throws Exception if a request fails
+     */
+    @Test
+    @DisplayName("A page of 2 and a page of 5 changes with reviews, bases and repositories run the same number of statements")
+    void getChanges_pageOfTwoAndPageOfFive_runTheSameNumberOfStatements() throws Exception {
+        // Arrange
+        // Five packs the repository composes, each with a change in review that the owner proposed on
+        // top of version 1 and the admin commented on.
+        for (int index = 0; index < 5; index++) {
+            UUID pack = insertRepositoryPack(tenant.organization(), repository.getId(),
+                    "count-" + index + "-" + uniqueSuffix().substring(0, 8));
+            approvedVersion(pack, 1);
+            UUID draft = startDraft(pack, owner);
+            save(draft, ".agents/templates/count-" + index + ".md", "Template " + index + "\n");
+            submit(draft);
+            review(admin, draft, "COMMENT", "Reads well").andExpect(status().isOk());
+        }
+        // The first call warms the plan caches and the connection pool, as a running server has.
+        countStatementsOfListing(2);
+
+        // Act
+        long statementsForTwo = countStatementsOfListing(2);
+        long statementsForFive = countStatementsOfListing(5);
+
+        // Assert
+        assertEquals(statementsForTwo, statementsForFive, "statements for 5 vs 2 changes");
     }
 
     @Test
@@ -316,6 +455,24 @@ class ReviewIT extends AbstractVersionIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.violations").doesNotExist())
                 .andExpect(jsonPath("$.data.canApprove").value(false));
+    }
+
+    @Test
+    @DisplayName("An opened change shows how many repositories its pack reaches, the same number as the list")
+    void getChange_showsTheRepositoriesItsPackReaches_asTheListDoes() throws Exception {
+        // Arrange
+        // A second repository of the organization composes the pack too, which has a change in review.
+        composePacks(saveRepository(tenant.organization()), setId);
+        UUID draft = inReview(v1, "AGENTS.md", "# Agents v2\n");
+
+        // Act and assert: the opened change and its row in the list both count the two repositories.
+        mockMvc.perform(in(tenant, get("/kaya/changes/" + draft), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.repositoryCount").value(2));
+        mockMvc.perform(in(tenant, get("/kaya/changes?status=IN_REVIEW&packId=" + setId), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].version.id").value(draft.toString()))
+                .andExpect(jsonPath("$.data[0].repositoryCount").value(2));
     }
 
     // --- Draft violations ---
@@ -366,6 +523,54 @@ class ReviewIT extends AbstractVersionIT {
         assertEquals(List.of(ownerDraft.toString(), approved.toString(), v1.toString()),
                 list(asOwner, "$.data[*].versionId"));
         assertEquals(List.of(approved.toString(), v1.toString()), list(asMember, "$.data[*].versionId"));
+    }
+
+    /**
+     * Purpose:
+     * Proves that the history of a file reads the versions' reviews and their reviewers once per
+     * page, so a longer page costs no extra queries for them.
+     *
+     * Bigger picture:
+     * Guards the batch lookups of
+     * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService#getFileHistory}. The path itself
+     * is still rendered one version at a time by
+     * {@link com.korur.oba.apps.kaya.render.service.RenderQueryService#renderPath}, one statement for
+     * every version of the page and its base, so the page of five runs exactly that many statements
+     * more than the page of two; a review or name lookup that slips back into a loop adds more.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @throws Exception if a request fails
+     */
+    @Test
+    @DisplayName("A page of 5 versions in a file's history runs no more statements than a page of 2 beyond rendering its extra versions")
+    void history_pageOfFive_runsOnlyTheRenderStatementsOfItsExtraVersions() throws Exception {
+        // Arrange
+        // Five more versions of the pack change AGENTS.md, each commented on by a second admin and
+        // approved by the first, so every entry carries reviews of two people.
+        OrganizationMember secondAdmin = createActiveMember(tenant.organization(), tenant.domain(),
+                OrganizationMemberRole.ADMIN);
+        UUID newest = v1;
+        for (int index = 2; index <= 6; index++) {
+            newest = inReview(currentVersion(), "AGENTS.md", "# Agents v" + index + "\n");
+            review(jwtOf(secondAdmin.getUser()), newest, "COMMENT", "Reads well").andExpect(status().isOk());
+            review(admin, newest, "APPROVE", "Approved").andExpect(status().isOk());
+        }
+        // The first call warms the plan caches and the connection pool, as a running server has.
+        countStatementsOfHistory(newest, 2);
+
+        // Act
+        long statementsForTwo = countStatementsOfHistory(newest, 2);
+        long statementsForFive = countStatementsOfHistory(newest, 5);
+
+        // Assert
+        // The page of two renders versions 6 and 5 and their base 4; the page of five renders 6 to 2 and
+        // their base 1. That is three versions more, each rendered with one statement of its own.
+        long extraRenderedVersions = 3;
+        assertEquals(statementsForTwo + extraRenderedVersions, statementsForFive,
+                "statements for 5 vs 2 history entries");
     }
 
     @Test

@@ -31,4 +31,10 @@ public final class AgentRunSweepServiceLogConstant {
     public static final String WAIT_RELEASED =
             "Agent run wait ended, the ticket it waited for builds no more: runId={}, waitingForTicketId={}";
     public static final String WAIT_RELEASE_FAILED = "Agent run wait release raised an error: runId={}";
+    public static final String REVIEW_ASK_FAILED =
+            "Agent run sweep failed to ask for the review of a pull request: pullRequestId={}";
+    public static final String REVIEW_ASKS_STARTED =
+            "Agent run sweep asks for the reviews agent pull requests still wait for";
+    public static final String REVIEW_ASKS_DONE =
+            "Agent run sweep asked for missing reviews: openPullRequests={}, asked={}";
 }

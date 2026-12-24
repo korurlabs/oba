@@ -6,17 +6,26 @@ import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.UriBuilder;
 
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.List;
 
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
+import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.dto.api.GithubApiAutoMergeRequest;
 import com.korur.oba.connect.github.dto.api.GithubApiAutoMergeVariables;
+import com.korur.oba.connect.github.dto.api.GithubApiCheckRun;
+import com.korur.oba.connect.github.dto.api.GithubApiCheckRunList;
 import com.korur.oba.connect.github.dto.api.GithubApiGraphqlAnswer;
+import com.korur.oba.connect.github.dto.api.GithubApiPullRequestAutoMerge;
+import com.korur.oba.connect.github.dto.api.GithubApiPullRequestDescription;
 import com.korur.oba.connect.github.dto.api.GithubApiReview;
 import com.korur.oba.connect.github.dto.api.GithubApiReviewRequest;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
@@ -47,6 +56,12 @@ import static com.korur.oba.connect.github.constant.client.GithubReviewerClientL
  * post is never repeated, and one without a definite answer throws {@link GithubOutcomeUnknownException}.
  *
  * After an approval it can also turn on GitHub's auto-merge for the pull request (see {@link #enableAutoMerge}).
+ * It can also read whether auto-merge is on and turn it off (see {@link #isAutoMergeOn} and
+ * {@link #disableAutoMerge}), so an approval does not merge a pull request through an auto-merge turned on earlier.
+ * It can also read and replace a pull request's description (see {@link #findPullRequestDescription} and
+ * {@link #updatePullRequestDescription}), because only a user with write access may edit one. And it can read the
+ * check runs of one name on a commit (see {@link #listCheckRuns}), so the pull request it approved is judged with
+ * the access that approved it.
  */
 public class GithubReviewerClient {
 
@@ -157,6 +172,171 @@ public class GithubReviewerClient {
     }
 
     /**
+     * Purpose:
+     * Tells whether GitHub's auto-merge is on for an open pull request.
+     *
+     * Bigger picture:
+     * Auto-merge stays on when a newer commit is pushed, so an approval can merge a commit it was never turned on
+     * for. This answer tells whether it has to be turned off with {@link #disableAutoMerge}. An answer that is not
+     * the open pull request asked for fails instead of reading as off.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-23
+     * @updated 2026-12-23
+     * @param fullName the repository's "owner/name"
+     * @param number   the pull request number
+     * @return true when auto-merge is on
+     * @throws InternalServerErrorException {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
+     *                                      token is blank, {@link ExceptionInternalError#UNEXPECTED} when the
+     *                                      repository name is not "owner/name"; both before anything is sent
+     * @throws ApplicationException         a GHB error when GitHub refused the call, answered with an error or
+     *                                      with anything but the open pull request, or gave no answer
+     */
+    public boolean isAutoMergeOn(String fullName, int number) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, AUTO_MERGE_READING, number, fullName);
+        // Without the token nothing can be read, so nothing is sent.
+        githubReviewerValidator.ensureTokenSet(fullName, number);
+        // The pull request's address needs both the owner and the name.
+        githubReviewerValidator.ensureOwnerAndName(fullName);
+        // The owner and the name are two path variables, because one variable would encode the "/" between them.
+        String[] repositoryName = fullName.split(GithubConstant.FULL_NAME_SEPARATOR, 2);
+        // Read the pull request and keep only what tells whether auto-merge is on.
+        GithubApiPullRequestAutoMerge pullRequest = getAutoMerge(fullName, repositoryName, number);
+        // Only the open pull request that was asked for can say that auto-merge is off.
+        githubReviewerValidator.ensureAutoMergeRead(pullRequest, fullName, number);
+        // GitHub names the auto-merge only while it is on.
+        boolean autoMergeOn = pullRequest.autoMerge() != null;
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, AUTO_MERGE_READ, number, fullName, autoMergeOn);
+        return autoMergeOn;
+    }
+
+    /**
+     * Purpose:
+     * Turns off GitHub's auto-merge for a pull request, so a person decides whether it merges.
+     *
+     * Bigger picture:
+     * It signs in with the reviewer account's token, as {@link #enableAutoMerge} does. The mutation names only the
+     * pull request, so it turns auto-merge off whichever commit it was turned on for. GitHub answers a refused
+     * mutation with status 200 and an errors list, so such an answer fails as a non-2xx answer does. It does not
+     * take a pull request out of the merge queue.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-23
+     * @updated 2026-12-23
+     * @param fullName          the repository's "owner/name", for the log
+     * @param number            the pull request number, for the log
+     * @param pullRequestNodeId GitHub's global node ID of the pull request
+     * @throws InternalServerErrorException {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
+     *                                      token is blank, before anything is sent
+     * @throws ApplicationException         a GHB error when GitHub refused the call, answered with an error, or
+     *                                      gave no answer
+     */
+    public void disableAutoMerge(String fullName, int number, String pullRequestNodeId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, AUTO_MERGE_DISABLING, number, fullName);
+        // Without the token nothing can be sent, so nothing is sent.
+        githubReviewerValidator.ensureTokenSet(fullName, number);
+        // Ask GitHub to stop merging the pull request by itself; turning auto-merge off names no head.
+        GithubApiGraphqlAnswer answer = postAutoMerge(fullName, number, new GithubApiAutoMergeRequest(
+                GithubConstant.DISABLE_AUTO_MERGE_MUTATION,
+                new GithubApiAutoMergeVariables(pullRequestNodeId, null)));
+        // A refused mutation still answers 200, so the answer's errors decide.
+        githubReviewerValidator.ensureAutoMergeDisabled(answer, fullName, number);
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, AUTO_MERGE_DISABLED, number, fullName);
+    }
+
+    /**
+     * Reads the description of a pull request with the reviewer account's token, so a description that this client
+     * is about to replace is read with the same access that replaces it.
+     *
+     * @param fullName the repository's "owner/name"
+     * @param number   the pull request number
+     * @return the description, Markdown; null when the pull request has none
+     * @throws InternalServerErrorException {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
+     *                                      token is blank, {@link ExceptionInternalError#UNEXPECTED} when the
+     *                                      repository name is not "owner/name"; both before anything is sent
+     * @throws ApplicationException         a GHB error when GitHub refused the call, answered with an error, or
+     *                                      gave no answer
+     */
+    public String findPullRequestDescription(String fullName, int number) {
+        // Without the token nothing can be read, so nothing is sent.
+        githubReviewerValidator.ensureTokenSet(fullName, number);
+        // The pull request's address needs both the owner and the name.
+        githubReviewerValidator.ensureOwnerAndName(fullName);
+        // The owner and the name are two path variables, because one variable would encode the "/" between them.
+        String[] repositoryName = fullName.split(GithubConstant.FULL_NAME_SEPARATOR, 2);
+        // Read the pull request and keep only its description.
+        return getDescription(fullName, repositoryName, number);
+    }
+
+    /**
+     * Replaces the description of a pull request with the reviewer account's token, because GitHub lets only people
+     * with write access to the repository edit a pull request; the App installation tokens of {@link GithubClient}
+     * only read. Only the description is sent, so the title, the state and the base branch stay as they are.
+     * Sending the same description twice changes nothing, so no failure here is an unknown outcome.
+     *
+     * @param fullName    the repository's "owner/name"
+     * @param number      the pull request number
+     * @param description the new description, Markdown
+     * @throws InternalServerErrorException {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
+     *                                      token is blank, {@link ExceptionInternalError#UNEXPECTED} when the
+     *                                      repository name is not "owner/name"; both before anything is sent
+     * @throws ApplicationException         a GHB error when GitHub refused the call, answered with an error, or
+     *                                      gave no answer
+     */
+    public void updatePullRequestDescription(String fullName, int number, String description) {
+        // Without the token nothing can be sent, so nothing is sent.
+        githubReviewerValidator.ensureTokenSet(fullName, number);
+        // The pull request's address needs both the owner and the name.
+        githubReviewerValidator.ensureOwnerAndName(fullName);
+        // The owner and the name are two path variables, because one variable would encode the "/" between them.
+        String[] repositoryName = fullName.split(GithubConstant.FULL_NAME_SEPARATOR, 2);
+        // Send only the description, so nothing else of the pull request changes.
+        patchDescription(fullName, repositoryName, number, new GithubApiPullRequestDescription(description));
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, DESCRIPTION_UPDATED, number, fullName);
+    }
+
+    /**
+     * Reads the check runs of one name that one GitHub App posted on a commit, with the reviewer account's token,
+     * such as the runs of a workflow job that judges every pull request. GitHub lets a classic token read them on a
+     * public repository without an added scope; only a private repository needs the repo scope
+     * (https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference).
+     *
+     * GitHub answers with its default filter, the latest runs, and GitHub Actions gives every workflow run a check
+     * suite of its own, so a commit that several workflow runs judged carries one run of the job for each of them,
+     * a cancelled one included. GitHub is asked for the app's runs only, and a run another app posted is left out
+     * all the same, because any app with checks access can post a run of the same name. One page of
+     * {@link GithubConstant#ACTIVITY_PER_PAGE} runs is read; a commit with more runs of that name is answered as
+     * incomplete, because the runs left out may not have passed.
+     *
+     * @param fullName  the repository's "owner/name"
+     * @param number    the pull request number, for the log
+     * @param headSha   the commit
+     * @param checkName the check run's name, for a workflow job the job's name
+     * @param appId     the ID of the GitHub App whose runs count, for a workflow job
+     *                  {@link GithubConstant#GITHUB_ACTIONS_APP_ID}
+     * @return the check runs of that app with what each concluded, without any when the commit has none of that
+     *         name
+     * @throws InternalServerErrorException {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
+     *                                      token is blank, {@link ExceptionInternalError#UNEXPECTED} when the
+     *                                      repository name is not "owner/name"; both before anything is sent
+     * @throws ApplicationException         a GHB error when GitHub refused the call, answered with an error, or
+     *                                      gave no answer
+     */
+    public GithubCheckRunListPayload listCheckRuns(String fullName, int number, String headSha, String checkName,
+                                                   long appId) {
+        // Without the token nothing can be read, so nothing is sent.
+        githubReviewerValidator.ensureTokenSet(fullName, number);
+        // The commit's address needs both the owner and the name.
+        githubReviewerValidator.ensureOwnerAndName(fullName);
+        // The owner and the name are two path variables, because one variable would encode the "/" between them.
+        String[] repositoryName = fullName.split(GithubConstant.FULL_NAME_SEPARATOR, 2);
+        // Read the commit's runs of that name by that app and keep what each concluded.
+        return getCheckRuns(fullName, repositoryName, number, headSha, checkName, appId);
+    }
+
+    /**
      * Sends the review with the reviewer account's token. Only an answer in the 4xx range proves GitHub stored
      * no review; a server error or a call without an answer may have stored one.
      */
@@ -197,6 +377,133 @@ public class GithubReviewerClient {
                     .body(request)
                     .retrieve()
                     .body(GithubApiGraphqlAnswer.class);
+        } catch (RestClientResponseException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, fullName, number,
+                    exception.getStatusCode().value());
+            throw GithubErrorTranslator.fromResponse(exception);
+        } catch (RestClientException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, fullName, number);
+            throw GithubErrorTranslator.unreachable();
+        }
+    }
+
+    /**
+     * Purpose:
+     * Reads the pull request with the reviewer account's token and keeps its number, state and auto-merge.
+     *
+     * Bigger picture:
+     * A non-2xx answer is translated as GitHub's other answers are, and a call without an answer is unreachable.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-23
+     * @updated 2026-12-23
+     * @param fullName       the repository's "owner/name", for the log
+     * @param repositoryName the owner and the name
+     * @param number         the pull request number
+     * @return GitHub's answer, null when it had no body
+     * @throws ApplicationException a GHB error when GitHub refused the call, answered with an error, or gave no
+     *                              answer
+     */
+    private GithubApiPullRequestAutoMerge getAutoMerge(String fullName, String[] repositoryName, int number) {
+        try {
+            return restClient.get()
+                    .uri(GithubConstant.PATH_PULL_REQUEST, repositoryName[0], repositoryName[1], number)
+                    .headers((HttpHeaders headers) -> headers.setBearerAuth(properties.getToken().trim()))
+                    .retrieve()
+                    .body(GithubApiPullRequestAutoMerge.class);
+        } catch (RestClientResponseException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, fullName, number,
+                    exception.getStatusCode().value());
+            throw GithubErrorTranslator.fromResponse(exception);
+        } catch (RestClientException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, fullName, number);
+            throw GithubErrorTranslator.unreachable();
+        }
+    }
+
+    /**
+     * Reads the pull request with the reviewer account's token and answers its description. A non-2xx answer is
+     * translated as GitHub's other answers are, and a call without an answer is unreachable.
+     */
+    private String getDescription(String fullName, String[] repositoryName, int number) {
+        try {
+            GithubApiPullRequestDescription pullRequest = restClient.get()
+                    .uri(GithubConstant.PATH_PULL_REQUEST, repositoryName[0], repositoryName[1], number)
+                    .headers((HttpHeaders headers) -> headers.setBearerAuth(properties.getToken().trim()))
+                    .retrieve()
+                    .body(GithubApiPullRequestDescription.class);
+            // An answer without a body holds no description.
+            if (pullRequest == null) {
+                return null;
+            }
+            return pullRequest.body();
+        } catch (RestClientResponseException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, fullName, number,
+                    exception.getStatusCode().value());
+            throw GithubErrorTranslator.fromResponse(exception);
+        } catch (RestClientException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, fullName, number);
+            throw GithubErrorTranslator.unreachable();
+        }
+    }
+
+    /**
+     * Reads one page of the commit's check runs of that name by that app with the reviewer account's token and
+     * answers what each concluded, marked incomplete when GitHub counts more runs than the page holds. A non-2xx
+     * answer is translated as GitHub's other answers are, and a call without an answer is unreachable.
+     */
+    private GithubCheckRunListPayload getCheckRuns(String fullName, String[] repositoryName, int number,
+                                                   String headSha, String checkName, long appId) {
+        try {
+            GithubApiCheckRunList list = restClient.get()
+                    .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_COMMIT_CHECK_RUNS)
+                            .queryParam(GithubConstant.PARAM_CHECK_NAME, checkName)
+                            .queryParam(GithubConstant.PARAM_APP_ID, appId)
+                            .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
+                            .build(repositoryName[0], repositoryName[1], headSha))
+                    .headers((HttpHeaders headers) -> headers.setBearerAuth(properties.getToken().trim()))
+                    .retrieve()
+                    .body(GithubApiCheckRunList.class);
+            // An answer without a body or without a list holds no run.
+            if (list == null || list.checkRuns() == null) {
+                return new GithubCheckRunListPayload(List.of(), true);
+            }
+            List<GithubCheckRunPayload> checkRuns = new ArrayList<>();
+            // Keep what every run of that app on the page concluded, in GitHub's order.
+            for (GithubApiCheckRun checkRun : list.checkRuns()) {
+                // A run another app posted, or one that names no app, is not the app's verdict.
+                if (checkRun.app() == null || checkRun.app().id() == null || checkRun.app().id() != appId) {
+                    continue;
+                }
+                checkRuns.add(new GithubCheckRunPayload(checkRun.conclusion()));
+            }
+            // GitHub counts the runs its own filter kept, so the page as GitHub sent it tells whether runs are missing.
+            return new GithubCheckRunListPayload(checkRuns, list.totalCount() <= list.checkRuns().size());
+        } catch (RestClientResponseException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, fullName, number,
+                    exception.getStatusCode().value());
+            throw GithubErrorTranslator.fromResponse(exception);
+        } catch (RestClientException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, fullName, number);
+            throw GithubErrorTranslator.unreachable();
+        }
+    }
+
+    /**
+     * Sends the new description with the reviewer account's token. A non-2xx answer is translated as GitHub's other
+     * answers are, and a call without an answer is unreachable.
+     */
+    private void patchDescription(String fullName, String[] repositoryName, int number,
+                                  GithubApiPullRequestDescription request) {
+        try {
+            restClient.patch()
+                    .uri(GithubConstant.PATH_PULL_REQUEST, repositoryName[0], repositoryName[1], number)
+                    .headers((HttpHeaders headers) -> headers.setBearerAuth(properties.getToken().trim()))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .toBodilessEntity();
         } catch (RestClientResponseException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, fullName, number,
                     exception.getStatusCode().value());

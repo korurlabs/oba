@@ -91,6 +91,33 @@ export function composeDraftFiles(
   return [...files.filter((file: ScopeFile) => file.ownerId !== ownerId), ...own].sort(byPath);
 }
 
+/**
+ * Whether a file the scope lists is in force: the release or pack version the
+ * scope shows delivers it. While a member has an open change, the scope lists
+ * the change's files in place of its pack's, and a file that only the change
+ * holds reaches no repository until the change is approved.
+ */
+export function isFileInForce(
+  file: Pick<ScopeFile, "path" | "ownerId">,
+  shown: {
+    edit: { target: { id: string } } | null;
+    release: ReleaseDetailResponse | null;
+    version: VersionDetailResponse | null;
+  }
+): boolean {
+  if (shown.edit === null || shown.edit.target.id !== file.ownerId) return true;
+  if (shown.release !== null) {
+    return shown.release.files.some(
+      (entry: ReleaseEntry) => entry.path === file.path && entry.ownerId === file.ownerId
+    );
+  }
+  return (
+    shown.version !== null &&
+    shown.version.packId === file.ownerId &&
+    shown.version.files.some((entry: VersionFileResponse) => entry.path === file.path)
+  );
+}
+
 // ── Skills ──────────────────────────────────────────────────────────
 const SKILL_FILE = /^\.(agents|claude)\/skills\/([^/]+)\/SKILL\.md$/;
 

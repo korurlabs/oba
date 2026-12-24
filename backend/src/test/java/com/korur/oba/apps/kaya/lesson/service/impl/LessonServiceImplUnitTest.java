@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.lesson.mapper.LessonMapper;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -33,6 +34,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDecisionRequest;
@@ -47,7 +49,6 @@ import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceKind;
 import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceSource;
 import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryRateLimiter;
-import com.korur.oba.apps.kaya.lesson.mapper.LessonMapperImpl;
 import com.korur.oba.apps.kaya.lesson.repository.LessonEvidenceRepository;
 import com.korur.oba.apps.kaya.lesson.repository.LessonRepository;
 import com.korur.oba.apps.kaya.lesson.service.LessonQueryService;
@@ -112,8 +113,9 @@ class LessonServiceImplUnitTest {
     void setUp() {
         service = new LessonServiceImpl(lessonRepository, lessonEvidenceRepository, lessonQueryService, repositoryQueryService,
                 organizationAccessQueryService, userAccessHelper, new AgentValidator(mock(UserQueryService.class), loggingService),
-                new LessonValidator(userAccessHelper, repositoryQueryService, loggingService), new LessonMapperImpl(),
-                new DeliveryProposalProperties(WEB_URL), lessonDeliveryRateLimiter, loggingService,
+                new LessonValidator(userAccessHelper, repositoryQueryService, loggingService),
+                new LessonMapper(repositoryQueryService, mock(KayaUserQueryService.class),
+                        new DeliveryProposalProperties(WEB_URL)), lessonDeliveryRateLimiter, loggingService,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

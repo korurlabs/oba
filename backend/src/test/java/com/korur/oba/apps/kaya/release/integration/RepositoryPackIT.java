@@ -34,6 +34,7 @@ import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.signing.service.SigningService;
 import com.korur.oba.apps.kaya.version.repository.VersionRepository;
+import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
 
 import static org.hamcrest.Matchers.hasItem;
@@ -143,10 +144,23 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.packs.length()").value(2))
                 .andExpect(jsonPath("$.data.packs[0].name").value("org"));
+        // The release row holds only its cause version's id; the list names the pack, number and
+        // proposer behind it.
+        Map<String, Object> cause = jdbcTemplate.queryForMap("""
+                SELECT v.pack_id, v.number, p.name
+                FROM kaya.releases r JOIN kaya.versions v ON v.id = r.cause_version_id JOIN kaya.packs p ON p.id = v.pack_id
+                WHERE r.repository_id = ?
+                """, repository.getId());
         mockMvc.perform(in(tenant, get(base + "/releases"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].number").value(1));
+                .andExpect(jsonPath("$.data[0].number").value(1))
+                .andExpect(jsonPath("$.data[0].causePackId").value(cause.get("pack_id").toString()))
+                .andExpect(jsonPath("$.data[0].causePackName").value(cause.get("name")))
+                .andExpect(jsonPath("$.data[0].causeVersionNumber").value(cause.get("number")))
+                .andExpect(jsonPath("$.data[0].causeVersionProposedBy").value(proposer.toString()))
+                .andExpect(jsonPath("$.data[0].causeVersionProposedByName")
+                        .value(UserDisplayNameHelper.displayNameOf(tenant.owner().getUser())));
         MvcResult detail = mockMvc.perform(in(tenant, get(base + "/releases/1"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.fileCount").value(7))

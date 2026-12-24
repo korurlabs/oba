@@ -6,7 +6,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -45,7 +44,6 @@ import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
 import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
-import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -95,10 +93,12 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
                 loggingService);
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository,
                 mock(PlanFeedbackRepository.class), mock(SessionQueryService.class), mock(KayaUserQueryService.class),
-                repositoryQueryService, mock(PackQueryService.class), mock(OrganizationAccessQueryService.class),
+                repositoryQueryService, mock(OrganizationAccessQueryService.class),
                 mock(UserAccessHelper.class), new DeliveryProposalProperties("https://kaya.example.com/"),
-                Mappers.getMapper(PlanMapper.class), loggingService, new SortResolver(loggingService),
-                agentTicketReader, mock(AgentChatInputQueryService.class),
+                new PlanMapper(repositoryQueryService, mock(PackQueryService.class),
+                        mock(KayaUserQueryService.class), agentTicketReader, mock(AgentChatInputQueryService.class),
+                        mock(SessionQueryService.class), new DeliveryProposalProperties("https://kaya.example.com/")),
+                loggingService, new SortResolver(loggingService),
                 new PlanValidator(planVersionRepository, loggingService), agentReviewValidator);
     }
 
@@ -130,15 +130,15 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
         @DisplayName("The reviewer agent reads the version's text, the plan's ticket, the repository as owner/name "
                 + "and whether the version is the latest")
         void reviewerOnALatestVersion_returnsTheVersionWithTicketAndRepository() {
-            // Arrange: an agent plan at version 2 for a live ticket, in the repository github.com/korurlabs/oba.
+            // Arrange: an agent plan at version 2 for a live ticket, in the repository GitHub names korurlabs/oba.
             Plan plan = givenPlan(PlanKind.AGENT, 2);
             PlanVersion version = givenVersion(plan, 2);
             AgentTicketView ticket = new AgentTicketView(plan.getTicketId(), "ACME-241", "Add the review",
                     "The description", null, false, UUID.randomUUID(), organizationId, false);
             when(agentTicketReader.findAllByIds(organizationId, List.of(plan.getTicketId())))
                     .thenReturn(Map.of(plan.getTicketId(), ticket));
-            when(repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()))
-                    .thenReturn(Repository.builder().remoteUrl("github.com/korurlabs/oba").build());
+            when(repositoryQueryService.getOwnerAndName(organizationId, plan.getRepositoryId()))
+                    .thenReturn("korurlabs/oba");
 
             // Act: the reviewer agent reads the version.
             AgentPlanReviewResponse response = planQueryService.getAgentPlanReview(reviewer, plan.getId(),
@@ -157,8 +157,8 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
             Plan plan = givenPlan(PlanKind.AGENT, 3);
             PlanVersion version = givenVersion(plan, 2);
             when(agentTicketReader.findAllByIds(organizationId, List.of(plan.getTicketId()))).thenReturn(Map.of());
-            when(repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()))
-                    .thenReturn(Repository.builder().remoteUrl("github.com/korurlabs/oba").build());
+            when(repositoryQueryService.getOwnerAndName(organizationId, plan.getRepositoryId()))
+                    .thenReturn("korurlabs/oba");
 
             // Act: the reviewer agent reads the older version.
             AgentPlanReviewResponse response = planQueryService.getAgentPlanReview(reviewer, plan.getId(),
@@ -188,10 +188,10 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
         @DisplayName("A plan for a repository not on the review list is refused with KAY_AGW_046 before its version "
                 + "or ticket is read, so it waits for an admin")
         void repositoryNotListed_isRefusedBeforeTheVersionIsRead() {
-            // Arrange: an agent plan in github.com/korurlabs/other, which the reviewer agent does not review.
+            // Arrange: an agent plan in korurlabs/other, which the reviewer agent does not review.
             Plan plan = givenPlan(PlanKind.AGENT, 1);
-            when(repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()))
-                    .thenReturn(Repository.builder().remoteUrl("github.com/korurlabs/other").build());
+            when(repositoryQueryService.getOwnerAndName(organizationId, plan.getRepositoryId()))
+                    .thenReturn("korurlabs/other");
 
             // Act: the reviewer agent reads a version of it.
             ValidationException refusal = assertThrows(ValidationException.class,

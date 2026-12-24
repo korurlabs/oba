@@ -21,8 +21,6 @@ import com.korur.oba.apps.kaya.review.entity.Review;
 @Repository
 public interface ReviewRepository extends JpaRepository<Review, UUID>, JpaSpecificationExecutor<Review> {
 
-    List<Review> findByVersionIdOrderByCreatedAtAscIdAsc(UUID versionId);
-
     /** The reviews of a page of versions in one query, oldest first per version. */
     List<Review> findByVersionIdInOrderByCreatedAtAscIdAsc(Collection<UUID> versionIds);
 }

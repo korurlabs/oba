@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.session.service.impl;
 
 // 1. Framework-level
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -13,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
+import java.lang.reflect.Method;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,6 +24,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.session.constant.SessionConstant;
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.dto.response.SessionUpdatedStreamResponse;
 import com.korur.oba.apps.kaya.session.event.SessionUpdatedEvent;
@@ -137,7 +140,7 @@ class SessionLiveServiceImplUnitTest {
             SessionLiveServiceImpl service = newService();
             User member = userOf(memberId);
             when(sessionQueryService.getReader(member, organizationId)).thenReturn(memberReader());
-            when(sessionMapper.toUpdatedStreamResponse(any(), any()))
+            when(sessionMapper.toUpdatedStreamResponse(any()))
                     .thenReturn(new SessionUpdatedStreamResponse(SESSION_ID, NOW));
             SseEmitter emitter = service.subscribe(member, organizationId);
 
@@ -154,7 +157,7 @@ class SessionLiveServiceImplUnitTest {
             SessionLiveServiceImpl service = newService();
             User member = userOf(memberId);
             when(sessionQueryService.getReader(member, organizationId)).thenReturn(memberReader());
-            when(sessionMapper.toUpdatedStreamResponse(any(), any()))
+            when(sessionMapper.toUpdatedStreamResponse(any()))
                     .thenReturn(new SessionUpdatedStreamResponse(SESSION_ID, NOW));
             SseEmitter emitter = service.subscribe(member, organizationId);
 
@@ -171,7 +174,7 @@ class SessionLiveServiceImplUnitTest {
             User member = userOf(memberId);
             when(sessionQueryService.getReader(admin, organizationId)).thenReturn(adminReader());
             when(sessionQueryService.getReader(member, organizationId)).thenReturn(memberReader());
-            when(sessionMapper.toUpdatedStreamResponse(any(), any()))
+            when(sessionMapper.toUpdatedStreamResponse(any()))
                     .thenReturn(new SessionUpdatedStreamResponse(SESSION_ID, NOW));
             SseEmitter adminEmitter = service.subscribe(admin, organizationId);
             SseEmitter memberEmitter = service.subscribe(member, organizationId);
@@ -216,6 +219,19 @@ class SessionLiveServiceImplUnitTest {
             assertThat(countOf(framesOf(adminEmitter), "heartbeat")).isEqualTo(2);
             assertThat(countOf(framesOf(memberEmitter), "heartbeat")).isEqualTo(2);
             assertThat(framesOf(memberEmitter)).doesNotContain("session-updated");
+        }
+
+        @Test
+        @DisplayName("The heartbeat runs on the scheduler of its own, not on the shared default one")
+        void heartbeat_runsOnTheDedicatedScheduler() throws NoSuchMethodException {
+            // Arrange: the scheduled method.
+            Method heartbeat = SessionLiveServiceImpl.class.getMethod("sendHeartbeats");
+
+            // Act: read its schedule.
+            Scheduled scheduled = heartbeat.getAnnotation(Scheduled.class);
+
+            // Assert: the dedicated scheduler's bean name.
+            assertThat(scheduled.scheduler()).isEqualTo(SessionConstant.STREAM_HEARTBEAT_SCHEDULER_BEAN_NAME);
         }
     }
 }

@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -90,6 +91,43 @@ public interface UserRepository extends SoftDeleteRepository<User, UUID>, JpaSpe
             )
             """, nativeQuery = true)
     boolean existsDeletedByKeycloakId(@Param("keycloakId") String keycloakId);
+
+    /**
+     * Purpose:
+     * Finds the users with the given ids that belong to the organization, whether or not they are
+     * deleted, so a person who left keeps the name they had on the rows they made there.
+     *
+     * Bigger picture:
+     * A person belongs to the organization through a membership row, an agent through its own
+     * agent_organization_id. Neither the user nor the membership is filtered on its deleted flag: a
+     * person who left the platform, or was removed from the organization, still made those rows. An id
+     * of a user who never belonged to the organization finds nothing, so a caller cannot read the
+     * names of another organization's people. The @SoftDelete filter hides a deleted user from every
+     * derived query, findAllById included, which is why this lookup reads the tables natively, as
+     * {@link com.korur.oba.shrine.organization.repository.OrganizationMemberRepository#findByOrgIdAndUserIdIncludingDeleted}
+     * does for a membership. Its only caller,
+     * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIdsIncludingDeleted},
+     * skips it for an empty list.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization the users belong to, as members or as agents
+     * @param ids            the user ids, not empty
+     * @return the users of the organization found, deleted ones included, in no particular order
+     */
+    @Query(value = """
+            SELECT u.* FROM shrine.users u
+            WHERE u.id IN (:ids)
+              AND (u.agent_organization_id = :organizationId
+                   OR EXISTS (
+                       SELECT 1 FROM shrine.organization_members m
+                       WHERE m.user_id = u.id AND m.organization_id = :organizationId
+                   ))
+            """, nativeQuery = true)
+    List<User> findAllByIdInOrganizationIncludingDeleted(@Param("organizationId") UUID organizationId,
+                                                         @Param("ids") Collection<UUID> ids);
 
     /**
      * Updates a user's status directly without loading the entity.

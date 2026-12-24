@@ -29,6 +29,7 @@ const actualEffective = { ...(await import("../hooks/use-effective")) };
 const actualVersions = { ...(await import("@/features/versions/hooks/use-versions")) };
 const actualSession = { ...(await import("@/features/versions/hooks/use-draft-session")) };
 const actualTree = { ...(await import("./pack-tree")) };
+const actualMembers = { ...(await import("@/features/members/hooks/use-members")) };
 
 mock.module("next/navigation", () => ({
   ...actualNavigation,
@@ -54,7 +55,14 @@ const READY = {
   owners: [],
   release: null,
   newestReleaseNumber: null,
-  version: { number: 1, status: "APPROVED", files: [] },
+  version: {
+    id: "v-1",
+    number: 1,
+    status: "APPROVED",
+    files: [],
+    proposedBy: "u-1",
+    decidedAt: "2026-12-18T10:00:00Z",
+  },
 };
 let content: object = READY;
 mock.module("../hooks/use-scope-content", () => ({
@@ -83,6 +91,10 @@ mock.module("@/features/versions/hooks/use-draft-session", () => ({
       : SESSION,
 }));
 mock.module("./pack-tree", () => ({ ...actualTree, PackTree: () => null }));
+mock.module("@/features/members/hooks/use-members", () => ({
+  ...actualMembers,
+  useMembers: () => ({ data: { data: [{ userId: "u-1", displayName: "Mert" }] } }),
+}));
 afterAll(() => {
   mock.module("next/navigation", () => actualNavigation);
   mock.module("../hooks/use-scope", () => actualScope);
@@ -91,6 +103,7 @@ afterAll(() => {
   mock.module("@/features/versions/hooks/use-versions", () => actualVersions);
   mock.module("@/features/versions/hooks/use-draft-session", () => actualSession);
   mock.module("./pack-tree", () => actualTree);
+  mock.module("@/features/members/hooks/use-members", () => actualMembers);
 });
 
 const { ScopePage } = await import("./scope-page");
@@ -118,10 +131,16 @@ const SOURCE_LINE = "Pack village: version 1 (approved), 0 files.";
 const OLDER_RELEASE = "an older release";
 
 describe("ScopePage frame", () => {
-  test("a list shows its heading, with no source line and no Show inherited checkbox", () => {
+  test("a list shows its heading and its source line, with no Show inherited checkbox", () => {
     editing = false;
     const html = render("list");
-    expect(html).not.toContain(SOURCE_LINE);
+    expect(html).toContain(SOURCE_LINE);
+    expect(html).toContain("Proposed by ");
+    expect(html).toContain('href="/?userId=u-1"');
+    expect(html).toContain(">Mert</a>");
+    expect(html).toContain(', approved <time dateTime="2026-12-18T10:00:00Z"');
+    expect(html).toContain('href="/changes/v-1"');
+    expect(html).toContain(">Open version 1</a>");
     expect(html).not.toContain(OLDER_RELEASE);
     expect(html).toContain(">Rules</h1>");
     expect(html).not.toContain("Show inherited");

@@ -1,6 +1,8 @@
 package com.korur.oba.connect.apple.service.impl;
 
 // 1. Framework-level
+import org.bouncycastle.cms.CMSSignedData;
+import org.bouncycastle.cms.SignerInformation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -11,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
@@ -40,7 +43,9 @@ import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.fixture.AppleCredentialTestData;
 import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
+import com.korur.oba.connect.apple.helper.AppleEnrollmentHelper;
 import com.korur.oba.connect.apple.helper.FileVaultRecoveryKeyDecryptor;
+import com.korur.oba.connect.apple.mdm.helper.ConfigurationProfileSigner;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.mdm.validator.EnrollmentProfileValidator;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
@@ -61,7 +66,7 @@ import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading an Apple connection")
@@ -97,11 +102,15 @@ class AppleConnectionQueryServiceImplUnitTest {
     private AppleConnectionQueryServiceImpl buildService(AppleConnectionValidator validator,
                                                          ApplePlatformSettings platformSettings) {
         AppleCredentialValidator credentialValidator = new AppleCredentialValidator(loggingService);
-        return new AppleConnectionQueryServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
-                validator, new AppleCredentialHelper(credentialValidator, loggingService),
+        AppleCredentialHelper credentialHelper = new AppleCredentialHelper(credentialValidator, loggingService);
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        return new AppleConnectionQueryServiceImpl(appleConnectionRepository,
+                new AppleConnectionMapper(credentialHelper, new AppleEnrollmentHelper(loggingService), clock),
+                validator, credentialHelper,
                 new FileVaultRecoveryKeyDecryptor(credentialValidator, loggingService),
+                new ConfigurationProfileSigner(credentialHelper, aesEncryptionService, loggingService),
                 new EnrollmentProfileValidator(platformSettings, loggingService), platformSettings,
-                aesEncryptionService, JsonMapper.builder().build(), Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
+                aesEncryptionService, JsonMapper.builder().build(), clock, loggingService);
     }
 
     private AppleConnection aConnection() {
@@ -217,67 +226,81 @@ class AppleConnectionQueryServiceImplUnitTest {
     @DisplayName("findDeviceConnection")
     class FindDeviceConnection {
 
-        private AppleConnection aConnectedConnection() {
+        private static final String TOPIC = "com.apple.mgmt.External.test";
+        private static final Credential DEVICE_CA =
+                AppleCredentialTestData.ecP384("Ulak Device CA", Instant.parse("2046-12-20T09:30:00Z"));
+
+        private AppleConnection aDeviceConnection() {
             AppleConnection connection = aConnection();
+            connection.setDeviceCaCertificate(DEVICE_CA.certificatePem());
+            connection.setApnsTopic(TOPIC);
+            return connection;
+        }
+
+        private AppleConnection aConnectedConnection() {
+            AppleConnection connection = aDeviceConnection();
             connection.setStatus(AppleConnectionStatus.CONNECTED);
             connection.setAbmServerTokenEncrypted("encrypted-server-token");
-            connection.setAbmTokenNotAfter(Instant.now().plusSeconds(86_400));
+            connection.setAbmTokenNotAfter(NOW.plusSeconds(86_400));
             connection.setApnsKeyEncrypted("encrypted-push-key");
-            connection.setApnsCertificateNotAfter(Instant.now().plusSeconds(86_400));
+            connection.setApnsCertificateNotAfter(NOW.plusSeconds(86_400));
             return connection;
         }
 
         @Test
         @DisplayName("A connected connection with unexpired Apple values is open for enrollment")
         void connectedConnection_isOpenForEnrollment() {
-            // Arrange
+            // Arrange: the connection is connected with an unexpired token and push certificate.
             when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(aConnectedConnection()));
 
-            // Act
+            // Act: the device path's connection is resolved.
             Optional<AppleDeviceConnection> found = service.findDeviceConnection(connectionId);
 
             // Assert: the organization comes from the row and enrollment is open.
-            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, true));
+            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, true,
+                    DEVICE_CA.certificate(), TOPIC));
         }
 
         @Test
         @DisplayName("A connection whose push certificate expired is found but closed for enrollment")
         void expiredPushCertificate_closesEnrollment() {
-            // Arrange
+            // Arrange: the push certificate expired a minute ago.
             AppleConnection connection = aConnectedConnection();
-            connection.setApnsCertificateNotAfter(Instant.now().minusSeconds(60));
+            connection.setApnsCertificateNotAfter(NOW.minusSeconds(60));
             when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(connection));
 
-            // Act
+            // Act: the device path's connection is resolved.
             Optional<AppleDeviceConnection> found = service.findDeviceConnection(connectionId);
 
-            // Assert
-            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, false));
+            // Assert: it is found, closed for enrollment.
+            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, false,
+                    DEVICE_CA.certificate(), TOPIC));
         }
 
         @Test
         @DisplayName("A PENDING connection is found but closed for enrollment")
         void pendingConnection_closesEnrollment() {
-            // Arrange
-            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(aConnection()));
+            // Arrange: the connection is still PENDING.
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(aDeviceConnection()));
 
-            // Act
+            // Act: the device path's connection is resolved.
             Optional<AppleDeviceConnection> found = service.findDeviceConnection(connectionId);
 
-            // Assert
-            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, false));
+            // Assert: it is found, closed for enrollment.
+            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, false,
+                    DEVICE_CA.certificate(), TOPIC));
         }
 
         @Test
         @DisplayName("An unknown connection is not found")
         void unknownConnection_isNotFound() {
-            // Arrange
+            // Arrange: no connection has the id.
             when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.empty());
 
-            // Act
+            // Act: the device path's connection is resolved.
             Optional<AppleDeviceConnection> found = service.findDeviceConnection(connectionId);
 
-            // Assert
+            // Assert: nothing is found.
             assertThat(found).isEmpty();
         }
     }
@@ -302,10 +325,54 @@ class AppleConnectionQueryServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("signProfile")
+    class SignProfile {
+
+        private static final String STORED_SIGNER_KEY = "stored-signer-key-that-must-never-be-printed";
+
+        @Test
+        @DisplayName("A profile is signed by the organization's connection's profile signer")
+        void profile_isSignedByTheConnectionSigner() throws Exception {
+            // Arrange: the connection holds a profile signer, its key stored encrypted.
+            Credential signer = AppleCredentialTestData.rsa("Ulak Profile Signing", Instant.now().plus(365,
+                    ChronoUnit.DAYS));
+            AppleConnection connection = aConnection();
+            connection.setProfileSigningCertificate(signer.certificatePem());
+            connection.setProfileSigningKeyEncrypted(STORED_SIGNER_KEY);
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(connection));
+            when(aesEncryptionService.decrypt(STORED_SIGNER_KEY)).thenReturn(signer.pkcs8KeyPem());
+            byte[] profile = "<plist>profile</plist>".getBytes(StandardCharsets.UTF_8);
+
+            // Act
+            byte[] signedProfile = service.signProfile(organizationId, profile);
+
+            // Assert: the signature encapsulates the profile and names the signer's certificate.
+            CMSSignedData signedData = new CMSSignedData(signedProfile);
+            assertThat((byte[]) signedData.getSignedContent().getContent()).isEqualTo(profile);
+            SignerInformation signerInfo = signedData.getSignerInfos().getSigners().iterator().next();
+            assertThat(signerInfo.getSID().getSerialNumber()).isEqualTo(signer.certificate().getSerialNumber());
+        }
+
+        @Test
+        @DisplayName("An organization without a connection answers 404 and no key is decrypted")
+        void organizationWithoutConnection_answersNotFound() {
+            // Arrange: no connection.
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.signProfile(organizationId, new byte[] {1}))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());
+            verifyNoInteractions(aesEncryptionService);
+        }
+    }
+
+    @Nested
     @DisplayName("openFileVaultRecoveryKey")
     class OpenFileVaultRecoveryKey {
 
-        private static final String RECOVERY_KEY = "plain-recovery-key-that-must-never-be-printed";
+        private static final String RECOVERY_KEY = "TEST-ONLY-0000-0000-0000-0001";
         private static final String STORED_ESCROW_KEY = "stored-escrow-key-that-must-never-be-printed";
 
         @Test
@@ -337,6 +404,105 @@ class AppleConnectionQueryServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.openFileVaultRecoveryKey(organizationId, "cms"))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("canOpenFileVaultRecoveryKey")
+    class CanOpenFileVaultRecoveryKey {
+
+        private static final String RECOVERY_KEY = "TEST-ONLY-0000-0000-0000-0001";
+        private static final String STORED_ESCROW_KEY = "stored-escrow-key-that-must-never-be-printed";
+
+        private final Credential escrow = AppleCredentialTestData.rsa("Ulak FileVault Escrow",
+                Instant.now().plus(3650, ChronoUnit.DAYS));
+
+        private void aConnectionWithTheEscrowPair() {
+            AppleConnection connection = aConnection();
+            connection.setFilevaultEscrowCertificate(escrow.certificatePem());
+            connection.setFilevaultEscrowKeyEncrypted(STORED_ESCROW_KEY);
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(connection));
+            when(aesEncryptionService.decrypt(STORED_ESCROW_KEY)).thenReturn(escrow.pkcs8KeyPem());
+        }
+
+        @Test
+        @DisplayName("A key escrowed to the organization's escrow certificate opens")
+        void keyForTheEscrowCertificate_opens() {
+            // Arrange: the Mac reported a key encrypted to the organization's escrow certificate.
+            aConnectionWithTheEscrowPair();
+            String recoveryKeyCms = Base64.getEncoder().encodeToString(AbmTestData.envelope(
+                    RECOVERY_KEY.getBytes(StandardCharsets.UTF_8), escrow.certificate()));
+
+            // Act
+            boolean opens = service.canOpenFileVaultRecoveryKey(organizationId, recoveryKeyCms);
+
+            // Assert
+            assertThat(opens).isTrue();
+        }
+
+        @Test
+        @DisplayName("A key escrowed to another server's certificate does not open")
+        void keyForAnotherCertificate_doesNotOpen() {
+            // Arrange: the Mac reported a key encrypted to a certificate the organization does not hold.
+            aConnectionWithTheEscrowPair();
+            Credential otherEscrow = AppleCredentialTestData.rsa("Other Escrow", Instant.now().plus(3650,
+                    ChronoUnit.DAYS));
+            String recoveryKeyCms = Base64.getEncoder().encodeToString(AbmTestData.envelope(
+                    RECOVERY_KEY.getBytes(StandardCharsets.UTF_8), otherEscrow.certificate()));
+
+            // Act
+            boolean opens = service.canOpenFileVaultRecoveryKey(organizationId, recoveryKeyCms);
+
+            // Assert
+            assertThat(opens).isFalse();
+        }
+
+        @Test
+        @DisplayName("An organization without a connection answers 404")
+        void organizationWithoutConnection_answersNotFound() {
+            // Arrange: no connection.
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.canOpenFileVaultRecoveryKey(organizationId, "cms"))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("getFileVaultEscrowCertificate")
+    class GetFileVaultEscrowCertificate {
+
+        @Test
+        @DisplayName("The organization's escrow certificate is returned as DER, the form a command carries")
+        void storedCertificate_isReturnedAsDer() throws Exception {
+            // Arrange: the connection holds an escrow certificate as PEM.
+            Credential escrow = AppleCredentialTestData.rsa("Ulak FileVault Escrow", Instant.now().plus(3650,
+                    ChronoUnit.DAYS));
+            AppleConnection connection = aConnection();
+            connection.setFilevaultEscrowCertificate(escrow.certificatePem());
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(connection));
+
+            // Act: ask for the certificate.
+            byte[] escrowCertificate = service.getFileVaultEscrowCertificate(organizationId);
+
+            // Assert: the bytes are the certificate's own DER.
+            assertThat(escrowCertificate).isEqualTo(escrow.certificate().getEncoded());
+        }
+
+        @Test
+        @DisplayName("An organization without a connection answers 404")
+        void organizationWithoutConnection_answersNotFound() {
+            // Arrange: no connection.
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert: the request is refused as missing.
+            assertThatThrownBy(() -> service.getFileVaultEscrowCertificate(organizationId))
                     .isInstanceOf(NotFoundException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());

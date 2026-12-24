@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.api.GithubApiGraphqlAnswer;
+import com.korur.oba.connect.github.dto.api.GithubApiPullRequestAutoMerge;
 import com.korur.oba.connect.github.dto.api.GithubApiReview;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
@@ -28,7 +29,8 @@ import static com.korur.oba.connect.github.constant.validator.GithubReviewerVali
 /**
  * Checks around a review that {@link GithubReviewerClient} posts as the reviewer account: before the post, that
  * the account's token is set and that the repository name holds an owner and a name; after it, that GitHub's
- * answer names the stored review. After auto-merge is turned on, that GitHub's answer holds no error.
+ * answer names the stored review. After auto-merge is turned on or off, that GitHub's answer holds no error. After
+ * auto-merge is read, that GitHub's answer is the open pull request that was asked for.
  *
  * Each failure is a server fault, not a refused request: the caller has already checked the agent, the
  * repository and the pull request. So every failure is logged at error. The token is never logged.
@@ -110,6 +112,61 @@ public class GithubReviewerValidator {
         // the repository.
         if (answer == null || (answer.errors() != null && !answer.errors().isEmpty())) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, AUTO_MERGE_REFUSED, fullName, number, headSha,
+                    answer);
+            throw new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures GitHub's answer to the auto-merge read is the open pull request that was asked for.
+     *
+     * Bigger picture:
+     * Only on that pull request does a missing auto-merge mean that it is off. An empty answer shows none either,
+     * and neither does a merged pull request, which must not pass as one whose auto-merge was turned off in time.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-23
+     * @updated 2026-12-23
+     * @param answer   GitHub's answer, null when it had no body
+     * @param fullName the repository's "owner/name", for the log
+     * @param number   the number of the pull request that was asked for
+     * @throws BadGatewayException {@link ExceptionDomainGithubError#UPS_GITHUB_UNREACHABLE} when the answer is
+     *                             missing, has no number or another one, or is not an open pull request
+     */
+    public void ensureAutoMergeRead(GithubApiPullRequestAutoMerge answer, String fullName, int number) {
+        // Any answer but the open pull request that was asked for says nothing about its auto-merge.
+        if (answer == null || answer.number() == null || answer.number() != number
+                || !GithubConstant.STATE_OPEN.equals(answer.state())) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, AUTO_MERGE_READ_INCOMPLETE, fullName, number,
+                    answer);
+            throw new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures GitHub turned auto-merge off.
+     *
+     * Bigger picture:
+     * GitHub answers a refused GraphQL mutation with status 200 and an errors list, so the list decides. An answer
+     * without a body proves nothing and counts as refused, because the pull request may then still merge by itself.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-23
+     * @updated 2026-12-23
+     * @param answer   GitHub's answer, null when it had no body
+     * @param fullName the repository's "owner/name", for the log
+     * @param number   the pull request number, for the log
+     * @throws BadGatewayException {@link ExceptionDomainGithubError#UPS_GITHUB_UNREACHABLE} when the answer is
+     *                             missing or holds an error
+     */
+    public void ensureAutoMergeDisabled(GithubApiGraphqlAnswer answer, String fullName, int number) {
+        // The answer is logged whole, because its errors name why GitHub left auto-merge on.
+        if (answer == null || (answer.errors() != null && !answer.errors().isEmpty())) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, AUTO_MERGE_TURN_OFF_REFUSED, fullName, number,
                     answer);
             throw new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
         }

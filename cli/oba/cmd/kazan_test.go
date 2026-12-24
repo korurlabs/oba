@@ -150,6 +150,14 @@ func TestJSONKazanBulkDeletePartialFailurePrintsTheResults(t *testing.T) {
 	}
 }
 
+// kazanTicketCreateDoc is the API document with the ticket create and drill schemas the create
+// checks its object against.
+const kazanTicketCreateDoc = `{"openapi":"3.1.0","components":{"schemas":{
+  "TicketCreateRequest":{"type":"object","required":["title","type","priority","status","missionRank"],"properties":{
+    "title":{"type":"string"},"type":{"type":"string"},"priority":{"type":"string"},"status":{"type":"string"},
+    "missionRank":{"type":"string"},"drill":{"$ref":"#/components/schemas/TicketDrillRequest"}}},
+  "TicketDrillRequest":{"type":"object","properties":{"type":{"type":"string"}}}}}}`
+
 func TestJSONKazanCreateUploadFailurePrintsTheTicket(t *testing.T) {
 	api := signedIn(t)
 	api.Respond("GET /kazan/boards", http.StatusOK, kazanTreeJSON)
@@ -162,8 +170,24 @@ func TestJSONKazanCreateUploadFailurePrintsTheTicket(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, errOut, err := run(t, "kazan", "--board", "OPS", "ticket", "create", "--title", "Logout", "--type", "BUG",
-		"--priority", "HIGH", "--status", "TODO", "--mission-rank", "S", "--attach", file, "--json")
+	api.Respond("GET /v3/api-docs", http.StatusOK, kazanTicketCreateDoc)
+	// The create reads its ticket from stdin and refuses a terminal there, so the test process's
+	// own stdin is replaced by a pipe.
+	stdinRead, stdinWrite, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	realStdin := os.Stdin
+	os.Stdin = stdinRead
+	t.Cleanup(func() {
+		os.Stdin = realStdin
+		_ = stdinRead.Close()
+		_ = stdinWrite.Close()
+	})
+
+	out, errOut, err := clitest.RunCLI(t, rootCmd,
+		`{"title":"Logout","type":"BUG","priority":"HIGH","status":"TODO","missionRank":"S"}`,
+		"kazan", "--board", "OPS", "ticket", "create", "--attach", file, "--json")
 	if err == nil || !strings.Contains(err.Error(), "ticket OPS-43 created, but uploading its attachments failed") {
 		t.Fatalf("err = %v", err)
 	}

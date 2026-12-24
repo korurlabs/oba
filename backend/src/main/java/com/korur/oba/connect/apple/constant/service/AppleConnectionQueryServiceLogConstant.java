@@ -4,6 +4,11 @@ package com.korur.oba.connect.apple.constant.service;
  * Log message constants for the reads of Apple connections. They name ids and counts, never a key, a
  * certificate or a token.
  * Kept final with a private constructor to prevent instantiation or extension.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-22
  */
 public final class AppleConnectionQueryServiceLogConstant {
 
@@ -27,6 +32,12 @@ public final class AppleConnectionQueryServiceLogConstant {
     public static final String RECOVERY_KEY_OPENING = "Opening an escrowed FileVault recovery key";
     public static final String RECOVERY_KEY_OPENED =
             "Opened an escrowed FileVault recovery key with Apple connection: connectionId={}";
+    public static final String RECOVERY_KEY_CHECKING = "Checking that an escrowed FileVault recovery key opens";
+    public static final String RECOVERY_KEY_CHECKED = "Checked an escrowed FileVault recovery key: connectionId={}, "
+            + "opens={}";
+    public static final String ESCROW_CERTIFICATE_READING = "Reading the FileVault escrow certificate";
+    public static final String ESCROW_CERTIFICATE_READ =
+            "Read the FileVault escrow certificate of Apple connection: connectionId={}";
     public static final String ABM_SYNC_CONNECTIONS_LISTING = "Listing Apple connections to sync with Apple Business";
     public static final String ABM_SYNC_CONNECTIONS_LISTED =
             "Listed Apple connections to sync with Apple Business: count={}";
@@ -38,4 +49,6 @@ public final class AppleConnectionQueryServiceLogConstant {
     public static final String ABM_PROFILE_BUILDING =
             "Building the Apple Business enrollment profile: connectionId={}, devices={}";
     public static final String ABM_PROFILE_BUILT = "Built the Apple Business enrollment profile: connectionId={}";
+    public static final String PROFILE_SIGNING = "Signing a configuration profile for the organization's connection";
+    public static final String PROFILE_SIGNED = "Signed a configuration profile with Apple connection: connectionId={}";
 }

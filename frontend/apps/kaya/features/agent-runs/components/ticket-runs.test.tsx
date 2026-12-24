@@ -224,7 +224,7 @@ describe("TicketRuns", () => {
     [
       "a ticket Kaya does not know on the board",
       new KayaApiError("Ticket not found.", 404, "KAY_AGW_039"),
-      "Kaya does not know this ticket on this board.",
+      "The Agents app does not know this ticket on this board.",
     ],
     [
       "a reader who is neither an admin or owner nor the owner of the ticket's agents",
@@ -252,12 +252,13 @@ describe("TicketRuns", () => {
   });
 
   /**
-   * Each run state shows its badge label, next to the run's kind and its agent's name.
+   * Each run state shows its badge label, next to the run's kind and its agent's name. A plan run
+   * that succeeded says it submitted a plan, so it does not read as a finished ticket.
    */
   test.each([
     ["QUEUED", "Queued"],
     ["RUNNING", "Running"],
-    ["SUCCEEDED", "Succeeded"],
+    ["SUCCEEDED", "Plan submitted"],
     ["FAILED", "Failed"],
     ["TIMED_OUT", "Timed out"],
     ["CANCELLED", "Cancelled"],
@@ -269,18 +270,34 @@ describe("TicketRuns", () => {
   });
 
   /**
-   * Each review state of the newest version shows its badge, an older version without a state shows
-   * as superseded, and the plan text shows.
+   * Each review state of the newest version shows its badge, and the plan text shows.
    */
   test.each([
-    ["OPEN", "Open"],
+    ["OPEN", "Waiting for review"],
     ["APPROVED", "Approved"],
     ["CHANGES_REQUESTED", "Changes requested"],
-    [null, "Superseded"],
   ] as const)("renders a %s plan version", (state, label) => {
     const html = render({ plans: [plan(1, state)] });
     expect(html).toContain(`>${label}<`);
     expect(html).toContain("Plan text v1");
+  });
+
+  /**
+   * An older version without a review state shows no status badge, only its number, repository,
+   * date and plan text.
+   */
+  test("renders an older plan version without a status badge", () => {
+    const html = render({ plans: [plan(1, null), plan(2, "OPEN")] });
+    const start = html.indexOf('id="plan-version-1"');
+    const older = html.slice(start, html.indexOf("</article>", start));
+    expect(older).toContain(">Plan v1<");
+    expect(older).toContain("acme/api");
+    expect(older).toContain(
+      new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(NOW)
+    );
+    expect(older).toContain("Plan text v1");
+    expect(older).not.toContain('data-slot="badge"');
+    expect(html).not.toContain("Superseded");
   });
 
   /**
@@ -429,15 +446,17 @@ describe("TicketRuns", () => {
   });
 
   /**
-   * A running run whose session waits for a person shows the "Waiting for you" badge; a running run
-   * that does not wait shows none.
+   * A running run whose session waits for a person shows the "Waiting for input" badge, not
+   * "Waiting for you", because the reader is not who it waits for; a running run that does not
+   * wait shows none.
    */
   test("marks a running run whose session waits for a person as a waiting session is marked", () => {
     const html = render({
       runs: [run({ state: "RUNNING", kayaSessionId: "session-1", waiting: true })],
     });
-    expect(html).toContain("Waiting for you");
-    expect(render({ runs: [run({ state: "RUNNING" })] })).not.toContain("Waiting for you");
+    expect(html).toContain("Waiting for input");
+    expect(html).not.toContain("Waiting for you");
+    expect(render({ runs: [run({ state: "RUNNING" })] })).not.toContain("Waiting for input");
   });
 
   /**
@@ -512,21 +531,20 @@ describe("TicketRuns", () => {
   });
 
   /**
-   * A run whose agent name is null or missing names its agent by the first eight characters of the
-   * agent's id.
+   * A run whose agent name is null or missing names its agent as unknown, never by its id, and
+   * still links to that agent's runs.
    */
   test.each([
     ["null", null],
     ["missing", undefined],
-  ] as const)(
-    "shows a short form of the agent's id when the run's agent name is %s",
-    (_name, agentName) => {
-      const html = render({
-        runs: [run({ agentUserId: "9f8e7d6c-0000-4000-8000-000000000003", agentName })],
-      });
-      expect(html).toContain(">Agent 9f8e7d6c<");
-    }
-  );
+  ] as const)("names an unknown agent when the run's agent name is %s", (_name, agentName) => {
+    const html = render({
+      runs: [run({ agentUserId: "9f8e7d6c-0000-4000-8000-000000000003", agentName })],
+    });
+    expect(html).toContain(">Unknown user<");
+    expect(html).toContain('href="/runs?agentUserId=9f8e7d6c-0000-4000-8000-000000000003"');
+    expect(html).not.toContain(">Agent 9f8e7d6c<");
+  });
 
   /**
    * Without an agent the reader may start, Start shows no picker and no button, says who may start
@@ -543,7 +561,7 @@ describe("TicketRuns", () => {
     );
     expect(html).not.toContain("<select");
     expect(html).not.toContain(">Start<");
-    expect(section(html, "agent-start-title")).not.toContain("Kazan");
+    expect(section(html, "agent-start-title")).not.toContain("Operate");
   });
 
   /**
@@ -583,11 +601,13 @@ describe("TicketRuns", () => {
   });
 
   /**
-   * An open run offers Cancel; a failed newest run offers Retry and shows its failure reason
-   * escaped, as text.
+   * An open run offers Cancel, which asks before it stops the agent; a failed newest run offers
+   * Retry and shows its failure reason escaped, as text.
    */
   test("offers Cancel on an open run and Retry on the newest failed run", () => {
-    expect(render({ runs: [run({ state: "RUNNING" })] })).toContain(">Cancel run<");
+    const open = render({ runs: [run({ state: "RUNNING" })] });
+    expect(open).toContain(">Cancel run<");
+    expect(section(open, "agent-runs-title")).toContain('aria-haspopup="dialog"');
     const failed = render({ runs: [run({ state: "FAILED", failureReason: "Tests <failed>" })] });
     expect(failed).toContain(">Retry<");
     expect(failed).toContain("Tests &lt;failed&gt;");
@@ -630,7 +650,8 @@ describe("TicketRuns", () => {
    */
   test("shows the pull request's state and CI, and the way to review only while it is open", () => {
     const open = render({ pullRequest: pullRequest() });
-    expect(open).toContain("acme/api #7");
+    expect(open).toContain(">acme/api</a> #7");
+    expect(open).toContain('href="https://github.com/acme/api"');
     expect(open).toContain(">Open<");
     expect(open).toContain(">CI passed<");
     expect(open).toContain('href="https://github.com/acme/api/pull/7"');
@@ -679,7 +700,7 @@ describe("TicketRuns", () => {
     expect(html).toContain('href="https://kazan.test/ticket/KZN-1"');
     expect(html).toContain('target="_blank"');
     expect(html).toContain("KZN-1");
-    expect(html).toContain("in Kazan");
+    expect(html).toContain("in Operate");
   });
 
   /**
@@ -700,10 +721,143 @@ describe("TicketRuns", () => {
   });
 
   /**
-   * The pull request section counts the fix pushes against their limit.
+   * The pull request section counts the pushes against their limit and says what the limit does.
    */
-  test("shows the fix pushes of the pull request against their limit", () => {
+  test("shows the pushes of the pull request against their limit", () => {
     const html = render({ pullRequest: pullRequest({ fixRunsUsed: 3 }) });
-    expect(html).toContain("Fix pushes: 3 of 10.");
+    expect(html).toContain(
+      "Pushes: 3 of 10 allowed. At 10, the ticket goes back to TODO for a person."
+    );
+  });
+
+  /**
+   * A reader who may not decide on the plan is offered to view the waiting version, not to review it.
+   */
+  test("offers to view, not review, the waiting version to a reader who may not decide", () => {
+    const html = render({ plans: [plan(2, "OPEN")], callerCanDecide: false });
+    expect(html).toContain("View plan v2");
+    expect(html).not.toContain("Review plan v2");
+  });
+
+  /**
+   * The flow status at the top names the current step and says in one sentence why the ticket
+   * waits; a stopped run shows its failure reason in words, with the raw code kept on hover.
+   */
+  test("says where the ticket stands and why it waits", () => {
+    const review = section(render({ plans: [plan(2, "OPEN")], runs: [run()] }), "agent-flow-title");
+    expect(review).toContain(">Waiting<");
+    expect(review).toContain('aria-current="step"');
+    expect(review).toContain("Waiting for the review of plan v2.");
+
+    const failed = section(
+      render({
+        runs: [run({ kind: "BUILD", state: "FAILED", failureReason: "DEADLINE_PASSED" })],
+      }),
+      "agent-flow-title"
+    );
+    expect(failed).toContain(">Stopped<");
+    expect(failed).toContain("The build run failed, so the work stopped.");
+    expect(failed).toContain("The run did not finish before its deadline.");
+    expect(failed).toContain('title="DEADLINE_PASSED"');
+    expect(failed).toContain("Use Retry on the newest run below to run it again.");
+
+    const merged = section(
+      render({ runs: [run({ kind: "BUILD" })], pullRequest: pullRequest({ state: "MERGED" }) }),
+      "agent-flow-title"
+    );
+    expect(merged).toContain(">Done<");
+    expect(merged).toContain("Pull request #7 is merged.");
+    expect(merged).not.toContain('aria-current="step"');
+  });
+
+  /**
+   * A build run names the plan version it works from and links to that version's card on the page.
+   */
+  test("links a build run to the plan version it works from", () => {
+    const html = render({
+      plans: [plan(1, null), plan(2, "APPROVED")],
+      runs: [run({ kind: "BUILD", planId: "version-2" })],
+    });
+    expect(section(html, "agent-runs-title")).toContain('href="#plan-version-2"');
+    expect(html).toContain('id="plan-version-2"');
+  });
+
+  /**
+   * The heading names the ticket by its current title, over the title the newest plan read, and
+   * shows its status in Kazan; an answer without them keeps the plan's title and shows no status.
+   */
+  test("heads the page with the ticket's title and status", () => {
+    const html = render({
+      ticketTitle: "Show why an agent run failed",
+      ticketStatus: "IN_PROGRESS",
+      plans: [plan(1, "OPEN", { servedTitle: "An older title" })],
+    });
+    expect(html).toContain(">Show why an agent run failed</h1>");
+    expect(html).not.toContain(">An older title</h1>");
+    expect(html).toContain('title="The ticket&#x27;s status in Operate"');
+    expect(html).toContain(">In progress<");
+
+    const older = render({ plans: [plan(1, "OPEN", { servedTitle: "An older title" })] });
+    expect(older).toContain(">An older title</h1>");
+    expect(older).not.toContain("status in Operate");
+    expect(render({})).toContain(">Agent runs of a ticket</h1>");
+  });
+
+  /**
+   * A failed run shows the detail its session gave under the reason, as text: markup stays
+   * escaped and its line breaks are kept.
+   */
+  test("shows a failed run's detail as text, with its line breaks", () => {
+    const detail = "mvn verify failed:\n  <b>AgentRunIT</b>";
+    const html = section(
+      render({
+        runs: [
+          run({
+            kind: "BUILD",
+            state: "FAILED",
+            failureReason: "VERIFICATION_FAILED",
+            failureDetail: detail,
+          }),
+        ],
+      }),
+      "agent-runs-title"
+    );
+    expect(html).toContain("Details from the agent:");
+    expect(html).toContain(escaped(detail));
+    expect(html).not.toContain("<b>");
+    expect(html).toContain("whitespace-pre-wrap");
+    expect(html.indexOf("Verification failed.")).toBeLessThan(html.indexOf("mvn verify failed"));
+
+    const none = section(render({ runs: [run({ state: "FAILED" })] }), "agent-runs-title");
+    expect(none).not.toContain("Details from the agent:");
+  });
+
+  /**
+   * A merge conflict Kaya reported on the head of an open pull request is flagged with the
+   * commit's short SHA, linked to the commit; one on an earlier head says the head moved on; none
+   * reported shows nothing.
+   */
+  test("shows the merge conflict Kaya reported, by short SHA", () => {
+    const atHead = section(
+      render({ pullRequest: pullRequest({ conflictHeadSha: HEAD_SHA }) }),
+      "agent-pull-request-title"
+    );
+    expect(atHead).toContain("Merge conflict at commit");
+    expect(atHead).toContain(`href="https://github.com/acme/api/commit/${HEAD_SHA}"`);
+    expect(atHead).toContain(">0123456<");
+    expect(atHead).toContain("text-warning-text");
+
+    const earlier = section(
+      render({ pullRequest: pullRequest({ conflictHeadSha: "f".repeat(40) }) }),
+      "agent-pull-request-title"
+    );
+    expect(earlier).toContain("The Agents app reported a merge conflict to the agent at commit");
+    expect(earlier).toContain(">fffffff<");
+    expect(earlier).toContain("has changed since");
+    expect(earlier).not.toContain("text-warning-text");
+
+    const none = section(render({ pullRequest: pullRequest() }), "agent-pull-request-title");
+    expect(none).not.toContain("merge conflict");
+    expect(none).not.toContain("Merge conflict");
   });
 });

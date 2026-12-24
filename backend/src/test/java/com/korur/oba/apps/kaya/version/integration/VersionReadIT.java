@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.version.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 // 2. Third-party
@@ -15,10 +16,14 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
+import com.korur.oba.support.RequestStatements;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -58,6 +63,44 @@ class VersionReadIT extends AbstractVersionIT {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
     }
 
+    /** Records an approval of the version by the given person. */
+    private void insertApproval(UUID versionId, UUID reviewerId) {
+        jdbcTemplate.update("""
+                INSERT INTO kaya.reviews (version_id, reviewer_id, decision)
+                VALUES (?, ?, 'APPROVE'::review_review_decision_enum)
+                """, versionId, reviewerId);
+    }
+
+    /**
+     * Purpose:
+     * Lists the first page of the given size of the pack's versions, as a member, and counts the SQL
+     * statements it ran.
+     *
+     * Bigger picture:
+     * Only the statements of the request itself count, so a scheduled job that runs at the same time does
+     * not change the number.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-22
+     * @param packId the pack whose versions are listed
+     * @param amount the page size
+     * @return the number of prepared statements
+     * @throws Exception if the request fails
+     */
+    private long countStatementsOfListing(UUID packId, int amount) throws Exception {
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
+            mockMvc.perform(in(tenant, get("/kaya/versions")
+                                    .param("packId", packId.toString())
+                                    .param("amount", String.valueOf(amount))
+                                    .param("page", "1"),
+                            member, null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
+    }
+
     // --- GET /versions ---
 
     @Test
@@ -87,6 +130,77 @@ class VersionReadIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].id").value(first.toString()))
                 .andExpect(jsonPath("$.data[0].baseVersionId").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("each version names its proposer, its approver from the APPROVE review, and its base number")
+    void getVersions_namesProposerApproverAndBaseNumber() throws Exception {
+        // Arrange
+        UUID pack = insertPack(tenant.organization(), "org");
+        UUID first = insertVersion(pack, 1, "SUPERSEDED", null);
+        UUID second = insertVersion(pack, 2, "APPROVED", first);
+        User approver = tenant.admin().getUser();
+        jdbcTemplate.update("""
+                INSERT INTO kaya.reviews (version_id, reviewer_id, decision)
+                VALUES (?, ?, 'APPROVE'::review_review_decision_enum)
+                """, second, approver.getId());
+
+        // Act and assert
+        mockMvc.perform(in(tenant, get("/kaya/versions").param("packId", pack.toString()), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(second.toString()))
+                .andExpect(jsonPath("$.data[0].proposedByName")
+                        .value(UserDisplayNameHelper.displayNameOf(tenant.owner().getUser())))
+                .andExpect(jsonPath("$.data[0].approvedBy").value(approver.getId().toString()))
+                .andExpect(jsonPath("$.data[0].approvedByName").value(UserDisplayNameHelper.displayNameOf(approver)))
+                .andExpect(jsonPath("$.data[0].baseVersionNumber").value(1))
+                .andExpect(jsonPath("$.data[1].id").value(first.toString()))
+                .andExpect(jsonPath("$.data[1].approvedBy").doesNotExist())
+                .andExpect(jsonPath("$.data[1].baseVersionNumber").doesNotExist());
+    }
+
+    /**
+     * Purpose:
+     * Proves that the version list reads the proposers, the base numbers, the approvals and the
+     * approvers' names once per page, so a longer page costs no extra queries.
+     *
+     * Bigger picture:
+     * Guards the batch lookups behind
+     * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService#getVersionsWithApprovers}: a
+     * lookup that slips back into a loop makes the page of five run more statements than the page of
+     * two.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @throws Exception if a request fails
+     */
+    @Test
+    @DisplayName("A page of 2 and a page of 5 versions with bases and approvers run the same number of statements")
+    void getVersions_pageOfTwoAndPageOfFive_runTheSameNumberOfStatements() throws Exception {
+        // Arrange
+        // Six versions of one pack, each built on the one before and approved, by the owner and the
+        // admin in turn; the newest is the current one.
+        UUID pack = insertPack(tenant.organization(), "count");
+        List<User> approvers = List.of(tenant.owner().getUser(), tenant.admin().getUser());
+        UUID base = null;
+        for (int number = 1; number <= 5; number++) {
+            UUID superseded = insertVersion(pack, number, "SUPERSEDED", base);
+            insertApproval(superseded, approvers.get(number % 2).getId());
+            base = superseded;
+        }
+        UUID current = insertVersion(pack, 6, "APPROVED", base);
+        insertApproval(current, tenant.admin().getUser().getId());
+        // The first call warms the plan caches and the connection pool, as a running server has.
+        countStatementsOfListing(pack, 2);
+
+        // Act
+        long statementsForTwo = countStatementsOfListing(pack, 2);
+        long statementsForFive = countStatementsOfListing(pack, 5);
+
+        // Assert
+        assertEquals(statementsForTwo, statementsForFive, "statements for 5 vs 2 versions");
     }
 
     @Test

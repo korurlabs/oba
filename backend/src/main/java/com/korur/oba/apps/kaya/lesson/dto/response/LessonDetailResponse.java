@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.lesson.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -16,6 +17,7 @@ import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonReferenceRespo
 import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonSessionResponse;
 import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 
+@Builder
 @Schema(description = "A lesson with the session that recorded it")
 public record LessonDetailResponse(
         @Schema(description = "Lesson id", example = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")

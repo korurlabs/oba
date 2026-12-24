@@ -5,6 +5,7 @@ import type { ApiResponse } from "@oba/shared/schema";
 import type {
   TicketCreateRequest,
   TicketUpdateRequest,
+  TicketStatusUpdateRequest,
   TicketMoveRequest,
   TicketOrderUpdateRequest,
   TicketBulkMoveRequest,
@@ -12,6 +13,7 @@ import type {
   TicketDetailResponse,
   TicketListResponse,
   TicketCommentResponse,
+  TicketExpirationRemindersResponse,
 } from "../schemas";
 
 export async function createTicket(
@@ -61,6 +63,14 @@ export async function getTicketComments(boardId: string, ticketId: string) {
   return res.data;
 }
 
+/** An EXPIRATION ticket's sent reminders, newest first, and the steps still planned, soonest first. */
+export async function getTicketExpirationReminders(boardId: string, ticketId: string) {
+  const res = await api.get<ApiResponse<TicketExpirationRemindersResponse>>(
+    API_ROUTES.tickets.expirationReminders(boardId, ticketId),
+  );
+  return res.data;
+}
+
 export async function updateTicket(
   boardId: string,
   ticketId: string,
@@ -68,6 +78,19 @@ export async function updateTicket(
 ) {
   const res = await api.put<ApiResponse<TicketDetailResponse>>(
     API_ROUTES.tickets.detail(boardId, ticketId),
+    data,
+  );
+  return res.data;
+}
+
+/** Changes only the status, so a drag or toggle does not need the whole ticket or its version. */
+export async function updateTicketStatus(
+  boardId: string,
+  ticketId: string,
+  data: TicketStatusUpdateRequest,
+) {
+  const res = await api.put<ApiResponse<TicketDetailResponse>>(
+    API_ROUTES.tickets.status(boardId, ticketId),
     data,
   );
   return res.data;

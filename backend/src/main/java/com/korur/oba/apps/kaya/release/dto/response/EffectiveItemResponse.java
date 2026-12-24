@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.release.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -16,6 +17,7 @@ import com.korur.oba.apps.kaya.render.enums.EntityKind;
  * One item of a pack's effective config: an item the pack stores itself, or an item of an ancestor
  * that wins on the pack's chain.
  */
+@Builder
 @Schema(description = "An item of a pack's effective config with the pack it comes from")
 public record EffectiveItemResponse(
         @Schema(description = "The item: a file path, or a skill directory ending in a slash",

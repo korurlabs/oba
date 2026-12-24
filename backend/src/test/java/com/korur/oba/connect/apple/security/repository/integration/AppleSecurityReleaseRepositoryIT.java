@@ -189,4 +189,61 @@ class AppleSecurityReleaseRepositoryIT extends ObaIntegrationTest {
             assertThat(toRead).hasSize(1);
         }
     }
+
+    @Nested
+    @DisplayName("Finding the releases of major versions")
+    class FindAllByMajorVersionIn {
+
+        @Test
+        @DisplayName("Answers every release of the asked major versions and none of another")
+        void releasesOfTheMajors_areAllFound() {
+            // Arrange: two releases of one major version and one of another; five-digit majors, which the
+            // three-digit versions of the other tests never take.
+            int major = ThreadLocalRandom.current().nextInt(10000, 50000);
+            int otherMajor = major + 50000;
+            AppleSecurityRelease older = releaseRepository.saveAndFlush(
+                    aRelease(major + ".1", LocalDate.of(2026, 11, 1), null));
+            AppleSecurityRelease newer = releaseRepository.saveAndFlush(
+                    aRelease(major + ".2", LocalDate.of(2026, 12, 1), null));
+            releaseRepository.saveAndFlush(aRelease(otherMajor + ".1", LocalDate.of(2026, 12, 1), null));
+
+            // Act
+            List<AppleSecurityRelease> found = releaseRepository.findAllByMajorVersionIn(List.of(major));
+
+            // Assert: both releases of the major version, not only the latest.
+            assertThat(found).extracting(AppleSecurityRelease::getId)
+                    .containsExactlyInAnyOrder(older.getId(), newer.getId());
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the CVEs of several releases")
+    class FindAllByReleaseIdIn {
+
+        @Test
+        @DisplayName("Answers every CVE of the asked releases and none of another")
+        void cvesOfTheReleases_areAllFound() {
+            // Arrange: two releases with CVEs and a third whose CVE is not asked for.
+            AppleSecurityRelease first = releaseRepository.saveAndFlush(
+                    aRelease(aVersion(), LocalDate.of(2026, 12, 14), "https://support.apple.com/en-us/150144"));
+            AppleSecurityRelease second = releaseRepository.saveAndFlush(
+                    aRelease(aVersion(), LocalDate.of(2026, 12, 14), "https://support.apple.com/en-us/150145"));
+            AppleSecurityRelease other = releaseRepository.saveAndFlush(
+                    aRelease(aVersion(), LocalDate.of(2026, 12, 14), "https://support.apple.com/en-us/150146"));
+            cveRepository.saveAndFlush(AppleSecurityReleaseCve.builder().releaseId(first.getId())
+                    .cveId("CVE-2026-145419").build());
+            cveRepository.saveAndFlush(AppleSecurityReleaseCve.builder().releaseId(second.getId())
+                    .cveId("CVE-2026-145420").build());
+            cveRepository.saveAndFlush(AppleSecurityReleaseCve.builder().releaseId(other.getId())
+                    .cveId("CVE-2026-145421").build());
+
+            // Act
+            List<AppleSecurityReleaseCve> found = cveRepository.findAllByReleaseIdIn(
+                    List.of(first.getId(), second.getId()));
+
+            // Assert: the CVEs of the two asked releases only.
+            assertThat(found).extracting(AppleSecurityReleaseCve::getCveId)
+                    .containsExactlyInAnyOrder("CVE-2026-145419", "CVE-2026-145420");
+        }
+    }
 }

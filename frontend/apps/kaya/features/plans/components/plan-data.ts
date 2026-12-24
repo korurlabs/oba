@@ -5,14 +5,19 @@ import { scopeValue } from "@/features/scope/components/scope-data";
 import type { PlanFilterParams } from "../hooks/use-plan-filter-params";
 import { ALL_REVIEW_STATES } from "../hooks/use-plan-filter-params";
 import { PLANS_PAGE_SIZE } from "../hooks/use-plans";
-import type { PlanQueryRequest, PlanReferenceResponse, PlanReviewState } from "../schemas";
+import type {
+  PlanListResponse,
+  PlanQueryRequest,
+  PlanReferenceResponse,
+  PlanReviewState,
+} from "../schemas";
 
 type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "secondary";
 
 /** The translator of the `plans` messages, the words of the plan pages and their helpers. */
 export type PlansTranslator = ReturnType<typeof useTranslations<"plans">>;
 
-/** The badge of each review state; its words are `plans.reviewState`. */
+/** The badge of each review state; its words are `plans.reviewStateLabel`. */
 export const REVIEW_VARIANTS: Readonly<Record<PlanReviewState, BadgeVariant>> = {
   OPEN: "info",
   APPROVED: "success",
@@ -81,6 +86,17 @@ export function emptyPlansText(
 /** A reference's name, or a short id when the name is no longer known. */
 export function referenceName(reference: PlanReferenceResponse): string {
   return reference.name ?? reference.id.slice(0, 8);
+}
+
+/**
+ * Whether the plan's author is an agent, so their link opens the agent's runs.
+ * The author's kind decides; an author no longer known has none, and then an
+ * agent plan's author is still its agent.
+ */
+export function planUserIsAgent(plan: Pick<PlanListResponse, "kind" | "user">): boolean {
+  const kind = plan.user.userKind;
+  if (kind === null || kind === undefined) return plan.kind === "AGENT";
+  return kind === "AGENT";
 }
 
 /** The pack page a plan's pack opens: its rules in the pack scope. */

@@ -17,6 +17,14 @@ export async function listAllRepositories() {
   return res.data;
 }
 
+/** One repository of the organization, archived or not; an unknown id answers 404 KAY_NF_001. */
+export async function getRepository(id: string) {
+  const res = await api.get<ApiResponse<RepositoryListResponse>>(
+    API_ROUTES.repositories.detail(id)
+  );
+  return res.data;
+}
+
 /**
  * Connects a repository by its git remote and builds its first release from
  * the organization's required packs; owners only.
