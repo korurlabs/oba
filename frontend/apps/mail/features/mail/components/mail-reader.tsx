@@ -93,7 +93,7 @@ export function MailReader({
           {
             from: mail.mailbox ?? "own",
             to: "",
-            subject: `Fwd: ${mail.subject}`,
+            subject: mail.subject.startsWith("Fwd: ") ? mail.subject : `Fwd: ${mail.subject}`,
             text: `\n\n${forwardedLine(mail)}\n\n${mail.text}`,
           },
           mail
