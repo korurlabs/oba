@@ -27,11 +27,6 @@ const actualMenu = { ...(await import("./kazan-menu")) };
 const actualDarkMode = { ...(await import("@oba/shared/features/users/hooks/use-dark-mode")) };
 const actualGate = { ...(await import("./app-access-gate")) };
 const actualSync = { ...(await import("./account-session-sync")) };
-const actualTitle = { ...(await import("./chat-unread-title")) };
-const actualBubble = { ...(await import("@/features/chat/components/direct/chat-direct-bubble")) };
-const actualToolbar = {
-  ...(await import("@/features/chat/components/direct/chat-direct-toolbar-button")),
-};
 const actualWatcher = {
   ...(await import("@/features/incidents/components/incident-alert-watcher")),
 };
@@ -105,18 +100,6 @@ mock.module("./account-session-sync", () => ({
   ...actualSync,
   AccountSessionSync: () => <i data-effect="session-sync" />,
 }));
-mock.module("./chat-unread-title", () => ({
-  ...actualTitle,
-  ChatUnreadTitle: () => <i data-effect="unread-title" />,
-}));
-mock.module("@/features/chat/components/direct/chat-direct-bubble", () => ({
-  ...actualBubble,
-  ChatDirectBubble: () => <i data-effect="direct-bubble" />,
-}));
-mock.module("@/features/chat/components/direct/chat-direct-toolbar-button", () => ({
-  ...actualToolbar,
-  ChatDirectToolbarButton: () => <i data-effect="direct-toolbar" />,
-}));
 mock.module("@/features/incidents/components/incident-alert-watcher", () => ({
   ...actualWatcher,
   IncidentAlertWatcher: () => <i data-effect="incident-alert" />,
@@ -148,9 +131,6 @@ afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => actualDarkMode);
   mock.module("./app-access-gate", () => actualGate);
   mock.module("./account-session-sync", () => actualSync);
-  mock.module("./chat-unread-title", () => actualTitle);
-  mock.module("@/features/chat/components/direct/chat-direct-bubble", () => actualBubble);
-  mock.module("@/features/chat/components/direct/chat-direct-toolbar-button", () => actualToolbar);
   mock.module("@/features/incidents/components/incident-alert-watcher", () => actualWatcher);
   mock.module("@oba/shared/features/inbox", () => actualInbox);
   mock.module(
@@ -304,10 +284,17 @@ describe("KazanAppShell page area", () => {
   test("mounts the session effects outside the gate, so every page runs them", () => {
     const html = markup();
     const gate = html.indexOf("data-gate");
-    for (const effect of ["session-sync", "incident-alert", "unread-title", "inbox-sync"]) {
+    for (const effect of ["session-sync", "incident-alert", "inbox-sync"]) {
       const at = html.indexOf(`data-effect="${effect}"`);
       expect(at).toBeGreaterThan(-1);
       expect(at).toBeLessThan(gate);
     }
+  });
+
+  test("holds no chat: no unread title, direct message bubble or toolbar button", () => {
+    const html = markup();
+    expect(html).not.toContain("unread-title");
+    expect(html).not.toContain("direct-bubble");
+    expect(html).not.toContain("direct-toolbar");
   });
 });

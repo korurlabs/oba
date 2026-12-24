@@ -18,7 +18,6 @@ import {
   LEGACY_CHANNEL_ID_PARAM,
 } from "../lib/chat-route";
 import { CHAT_PAGE_SIZE, type ChatChannelPurpose, type ChatChannelResponse } from "../schemas";
-import { VoiceStage } from "@/features/voice/components/voice-stage";
 import { ChatView } from "./chat-view";
 
 /** Runs a prefetch request; a failure is logged and rethrown, so nothing is cached and the client fetches. */
@@ -172,21 +171,6 @@ export async function ChatRoutePage({ channelId, filter }: { channelId?: string;
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
       <ChatView />
-    </HydrationBoundary>
-  );
-}
-
-/**
- * A voice channel's page: the stage of its call instead of the chat view, so
- * no message list or composer ever opens on a channel that holds no
- * messages. The channel list `loadChatRoute` prefetched goes along, so the
- * stage renders from the HTML.
- */
-export async function ChatVoiceRoutePage({ channelId }: { channelId: string }) {
-  const { queryClient } = await loadChatRoute();
-  return (
-    <HydrationBoundary state={dehydrate(queryClient)}>
-      <VoiceStage channelId={channelId} />
     </HydrationBoundary>
   );
 }

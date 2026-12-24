@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { attachmentResponseSchema } from "@oba/shared/features/attachments/schemas";
+import { instantSchema } from "@oba/shared/lib/date-schemas";
 import { organizationRoleSchema } from "@oba/shared/features/users/schema";
 import { parseMentions, type ParsedMentions } from "@oba/shared/lib/mention-tokens";
 import { updateAuthorResponseSchema, updateResponseSchema } from "@/features/updates/schemas";
 import { PullRequestShareStatusSchema, pullRequestShareResponseSchema } from "@/features/pull-requests/schemas";
-import { chatVoiceStateSignalSchema } from "@/features/voice/schemas";
 
 // ── Limits (mirror the chat requests and validator on the server) ───
 
@@ -803,6 +803,16 @@ export const chatPresenceSignalSchema = z.object({
 export const chatChannelSignalSchema = z.object({
   type: z.literal("CHANNEL_CHANGED"),
   channelId: z.string(),
+});
+
+/**
+ * Who is in one voice channel of the Chat app, after every join or leave.
+ * Kazan shows no voice channels, so it only recognises the frame and drops it.
+ */
+export const chatVoiceStateSignalSchema = z.object({
+  type: z.literal("VOICE_STATE"),
+  channelId: z.string(),
+  participants: z.array(z.object({ userId: z.string(), joinedAt: instantSchema })),
 });
 
 /** A frame of the organization topic or of a channel topic. */
