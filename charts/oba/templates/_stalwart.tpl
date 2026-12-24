@@ -133,6 +133,11 @@ set SenderAuth - - {"dmarcVerify":{"match":{"0":{"if":"local_port == 25","then":
 replace SieveSystemScript - - {{ $scripts | toJson }}
 {{- /* Messages are held in memory while they arrive. */}}
 set MtaStageData - - {{ dict "maxMessageSize" (dict "match" dict "else" "36700160") "script" $script | toJson }}
+{{- /* The same limit for a message a signed-in person sends or imports. */}}
+set Email - - {"maxMessageSize":36700160,"maxAttachmentSize":26214400}
+{{- /* Uploads wait up to an hour for their message, and all of them count together. */}}
+set Jmap - - {"maxUploadSize":36700160,"uploadQuota":314572800}
+set SpamSettings - - {{ dict "scoreSpam" .spamScore | toJson }}
 replace Tracer - - {"console":{"@type":"Stdout","level":"info","ansi":false}}
 {{- /* The defaults add up to more than the memory limit. */}}
 set Cache - - {"messages":134217728,"messagesLarge":0,"groupwareLarge":0}
@@ -172,6 +177,31 @@ upsert Domain domain-{{ $i }} {{ dict "name" $domain | toJson }} {{ dict "name" 
 set SystemSettings - - {{ dict "defaultHostname" .hostname "defaultDomainId" "#domain-0" "maxBufferedMemory" 268435456 | toJson }}
 {{- end }}
 expire Account {{ include "oba.stalwart.accountsSecret" $ | default "-" }} {"name":"oba-accounts"} oba-accounts
+{{- /*
+What a person may do: mail, contacts and calendars, but no passwords or keys of their
+own. At a sign-in Stalwart creates an account for any address it does not know yet,
+one with a capital letter included, and has no setting against it. So when Oba manages
+the mailboxes, this role lacks what opens a mailbox, and Oba grants that to each
+account it creates. Any other account stays shut and gets no mail.
+*/}}
+{{- $open := dict "authenticate" true "emailReceive" true "emailSend" true }}
+{{- $person := dict "calendarAlarmsSend" true "calendarSchedulingSend" true "calendarSchedulingReceive" true "jmapCoreEcho" true }}
+{{- $all := "Get Changes Query QueryChanges Create Update Destroy" }}
+{{- $some := "Get Changes Create Update Destroy" }}
+{{- range $type, $verbs := dict
+  "Mailbox" $all "Email" (printf "%s Copy Import Parse" $all) "Thread" "Get Changes" "SearchSnippet" "Get"
+  "Identity" $some "EmailSubmission" $all "VacationResponse" "Get Create Update Destroy"
+  "Blob" "Get Copy Lookup Upload" "Quota" "Get Changes Query QueryChanges" "PushSubscription" "Get Create Update Destroy"
+  "AddressBook" $some "ContactCard" (printf "%s Copy Parse" $all) "Principal" "Get Changes Query QueryChanges GetAvailability"
+  "Calendar" $some "CalendarEvent" (printf "%s Copy Parse" $all) "CalendarEventNotification" "Get Query" "ParticipantIdentity" $some }}
+{{- range $verb := splitList " " $verbs }}
+{{- $_ := set $person (printf "jmap%s%s" $type $verb) true }}
+{{- end }}
+{{- end }}
+{{- if not .accounts.domains }}
+{{- $person = merge $person $open }}
+{{- end }}
+upsert Role person {"description":"oba-person"} {{ dict "description" "oba-person" "enabledPermissions" $person | toJson }}
 {{- if .accounts.domains }}
 {{- if not .domains }}
 {{- fail "stalwart.accounts.domains needs stalwart.domains" }}
@@ -184,16 +214,16 @@ of a person and read their new mail. The right is to test a delivery, on a path
 that is closed.
 */}}
 {{- $may := dict "liveDeliveryTest" true "sysDomainGet" true "sysDomainQuery" true "sysAccountGet" true "sysAccountQuery" true "sysAccountCreate" true "sysAccountUpdate" true }}
-{{- $permissions := dict "@type" "Merge" "enabledPermissions" $may "disabledPermissions" (dict "impersonate" true "sysAccountDestroy" true) }}
+{{- $permissions := dict "@type" "Merge" "enabledPermissions" (merge $may $open) "disabledPermissions" (dict "impersonate" true "sysAccountDestroy" true) }}
 upsert Account accounts {"name":"oba-accounts"} {{ dict "@type" "User" "name" "oba-accounts" "domainId" "#domain-0" "description" "Creates and blocks mailboxes for Oba" "roles" (dict "@type" "User") "permissions" $permissions | toJson }}
 key ApiKey accounts {{ include "oba.stalwart.accountsSecret" $ }} {"description":"Oba","permissions":{"@type":"Disable","permissions":{"liveDeliveryTest":true}}}
 {{- end }}
-{{- $directory := dict "directoryId" nil }}
+{{- $sign := dict "defaultUserRoleIds" (dict "#person" true) "directoryId" nil }}
 {{- if .oidc.issuer }}
-{{- $directory = dict "directoryId" "#sign-in" }}
+{{- $_ := set $sign "directoryId" "#sign-in" }}
 upsert Directory sign-in {} {{ dict "@type" "Oidc" "description" "Sign-in" "issuerUrl" .oidc.issuer "claimUsername" .oidc.usernameClaim "acceptedAudiences" (dict .oidc.audience true) "unscopedTokens" "reject" | toJson }}
 {{- end }}
-set Authentication - - {{ $directory | toJson }}
+set Authentication - - {{ $sign | toJson }}
 {{- $certificate := dict "certificate" (dict "@type" "File" "filePath" "/tls/tls.crt") "privateKey" (dict "@type" "File" "filePath" "/tls/tls.key") }}
 replace Certificate - - {{ ternary (dict "smtp" $certificate) dict (ne .tls.existingSecret "") | toJson }}
 {{- /* A route name Stalwart does not know falls back to direct delivery, so it is written once. */}}

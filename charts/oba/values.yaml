@@ -1044,11 +1044,14 @@ stalwart:
     # The claim with the mailbox address. People must not be able to choose it.
     usernameClaim: email
   # Lets Oba create a mailbox when somebody joins an organization and block it when
-  # they leave. Without it, a mailbox appears at the first sign-in.
+  # they leave. Only a mailbox that Oba opened then lets anybody in. Without it, a
+  # mailbox appears at the first sign-in.
   accounts:
     # organizationId:emailDomain, with :mailDomain behind it when mailboxes are on
     # another domain than the sign-in addresses.
     domains: []
+  # Mail that scores this much or more goes to Junk. Higher lets more through.
+  spamScore: 5
   # A kubernetes.io/tls Secret for the hostname. Empty offers a self-signed one.
   tls:
     existingSecret: ""
