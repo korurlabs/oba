@@ -3,6 +3,8 @@ import { API_ROUTES } from "@/lib/api-routes";
 import type { ApiResponse } from "@oba/shared/schema";
 import type {
   DeviceActionRequest,
+  DeviceBaseline,
+  DeviceBaselineUpdateRequest,
   DeviceActionResult,
   DeviceCommand,
   DeviceCommandQueryRequest,
@@ -122,5 +124,27 @@ export async function revealFileVaultKey(
       headers: { "X-Organization-ID": organizationId },
     }
   );
+  return res.data;
+}
+
+/** The organization's effective baseline: its own, or the defaults with version 0 while it set none. */
+export async function getDeviceBaseline(organizationId: string) {
+  const res = await api.get<ApiResponse<DeviceBaseline>>(API_ROUTES.devices.baseline, {
+    headers: { "X-Organization-ID": organizationId },
+  });
+  return res.data;
+}
+
+/**
+ * Replaces the baseline as a whole; OWNER only. A version other than the
+ * stored one answers 409 `DEV_STA_005`.
+ */
+export async function updateDeviceBaseline(
+  organizationId: string,
+  data: DeviceBaselineUpdateRequest
+) {
+  const res = await api.put<ApiResponse<DeviceBaseline>>(API_ROUTES.devices.baseline, data, {
+    headers: { "X-Organization-ID": organizationId },
+  });
   return res.data;
 }

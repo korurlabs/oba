@@ -187,7 +187,7 @@ export function ChatChannelForm({
             <ListRow
               key={member.userId}
               title={chatMemberName(member)}
-              subtitle={chatMemberPickSubtitle(member.email, blocked, t("memberNoKazanAccess"))}
+              subtitle={chatMemberPickSubtitle(member.email, blocked, t("memberNoChatAccess"))}
               wrap={blocked}
               avatar={{ name: chatMemberName(member) }}
               accessory="checkbox"

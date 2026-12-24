@@ -932,6 +932,11 @@
     "unassigned": "Atanmadı",
     "suggestedOwner": "Önerilen: {email}",
     "neverCheckedIn": "Hiç",
+    "fileVaultKeyMissing": {
+      "badge": "Kurtarma anahtarı yok",
+      "title": "FileVault kurtarma anahtarı yok",
+      "description": "FileVault açık, ancak Ulak bu Mac'in kurtarma anahtarını tutmuyor; bu yüzden anahtar gösterilemez veya yenilenemez. FileVault'u kapatıp yeniden açın ya da kullanıcının yeni bir kurtarma anahtarı oluşturmasını sağlayın."
+    },
     "pagination": {
       "label": "Cihaz sayfaları",
       "previous": "Önceki",
@@ -967,7 +972,23 @@
       "saving": "Kaydediliyor...",
       "ownerSuccess": "Sahip atandı",
       "ownerNotFound": "Bu kişi kuruluşun etkin bir üyesi değil",
-      "ownerError": "Sahip atanamadı"
+      "ownerError": "Sahip atanamadı",
+      "belowMinimumMacos": "Gerekli asgari sürümün altında"
+    },
+    "security": {
+      "title": "Güvenlik",
+      "notReported": "Mac güvenlik durumunu henüz bildirmedi.",
+      "collectedAt": "Okunma zamanı",
+      "items": {
+        "fileVault": "FileVault",
+        "firewall": "Güvenlik duvarı",
+        "systemIntegrityProtection": "Sistem Bütünlüğü Koruması"
+      },
+      "states": {
+        "on": "Açık",
+        "off": "Kapalı",
+        "unknown": "Bildirilmedi"
+      }
     },
     "profiles": {
       "title": "Profiller",
@@ -1013,7 +1034,8 @@
         "requestedBy": "İsteyen",
         "createdAt": "Kuyruğa alındı",
         "sentAt": "Gönderildi",
-        "completedAt": "Tamamlandı"
+        "completedAt": "Tamamlandı",
+        "errorCodes": "Hatalar"
       },
       "statuses": {
         "QUEUED": "Kuyrukta",
@@ -1042,7 +1064,9 @@
       "pagination": {
         "label": "Komut sayfaları",
         "summary": "Sayfa {page} / {pages} · {total} komut"
-      }
+      },
+      "errorList": "Bildirilen hatalar: {errors}",
+      "moreErrors": "+{count} daha"
     },
     "appleCredentials": {
       "endingTitle": "Bir Apple kimlik bilgisinin süresi yakında doluyor",
@@ -1117,6 +1141,41 @@
         "alreadyWaiting": "Mac için bekleyen bir envanter isteği zaten var",
         "needsEnrollment": "Eşitleme için etkin bir kayıt gerekir."
       }
+    },
+    "tabs": {
+      "label": "Cihaz sayfaları",
+      "devices": "Cihazlar",
+      "policy": "Politika"
+    },
+    "policy": {
+      "loading": "Cihaz politikası yükleniyor...",
+      "empty": "Bu organizasyon için cihaz politikası okunamadı.",
+      "settingsTitle": "Cihaz temel ayarları",
+      "settingsDescription": "Bu organizasyonun yönetilen her Mac'inin karşılaması gereken güvenlik ayarları.",
+      "fileVaultRequired": "FileVault zorunlu",
+      "fileVaultRequiredHint": "Mac'ler başlangıç disklerini şifrelemelidir.",
+      "firewallEnabled": "Güvenlik duvarını aç",
+      "firewallEnabledHint": "Mac'ler uygulama güvenlik duvarını açık tutmalıdır.",
+      "screenLockSeconds": "Ekran kilidi (boşta geçen saniye)",
+      "minimumPasswordLength": "En kısa parola uzunluğu",
+      "updateDeadlineDays": "Güvenlik güncellemesini kurma süresi (gün)",
+      "minimumMacosVersion": "En düşük macOS sürümü",
+      "minimumMacosVersionHint": "Örneğin 14.0 veya 15.1.2.",
+      "range": "{min} ile {max} arası.",
+      "macosVersionFormat": "14.0 veya 15.1.2 gibi bir sürüm girin.",
+      "save": "Temel ayarları kaydet",
+      "saving": "Kaydediliyor...",
+      "saveSuccess": "Cihaz temel ayarları kaydedildi",
+      "saveError": "Cihaz temel ayarları kaydedilemedi",
+      "versionOutdated": "Başka bir sahip bu arada temel ayarları değiştirdi. Onun ayarları şimdi gösteriliyor; kontrol edip yeniden kaydedin.",
+      "readOnly": "Cihaz temel ayarlarını yalnızca bir sahip değiştirebilir.",
+      "effectTitle": "Bir değişiklik ne yapar",
+      "effectDelivery": "Ulak değişen ayarları yeniden imzalar ve yönetilen her Mac'e bir sonraki bağlantısında gönderir.",
+      "effectMacosVersion": "En düşük macOS sürümünün kendisi Mac'lere gönderilmez, ancak ana sürümü Mac'lerin güncelleme son tarihine kadar hangi macOS sürümünü yüklemesi gerektiğini belirler.",
+      "effectEmail": "Organizasyonun her sahibi değişiklikle ilgili bir e-posta alır.",
+      "defaults": "Bu organizasyon varsayılan temel ayarları kullanıyor; henüz hiçbir sahip değiştirmedi.",
+      "changedBy": "Son değişiklik {date}, {name}.",
+      "changedAt": "Son değişiklik {date}."
     }
   }
 }

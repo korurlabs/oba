@@ -21,7 +21,9 @@ interface DeviceColumnsOptions {
  * The device table. Every column but the owner sorts on the server. A Mac
  * without an assigned owner shows the owner it reports as a suggestion, so an
  * admin sees whom to assign, and a value the Mac has not reported yet reads
- * as missing rather than empty.
+ * as missing rather than empty. A Mac encrypted without a recovery key in
+ * Ulak is marked beside its status, because its key can be neither revealed
+ * nor rotated.
  */
 export function useDeviceColumns({ sortBy, sortDirection, onSort }: DeviceColumnsOptions) {
   const t = useTranslations("devices");
@@ -115,9 +117,14 @@ export function useDeviceColumns({ sortBy, sortDirection, onSort }: DeviceColumn
         id: "status",
         header: () => header("status", t("columns.status")),
         cell: ({ row }) => (
-          <Badge variant={DEVICE_STATUS_VARIANTS[row.original.status]}>
-            {t(`statuses.${row.original.status}`)}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant={DEVICE_STATUS_VARIANTS[row.original.status]}>
+              {t(`statuses.${row.original.status}`)}
+            </Badge>
+            {row.original.fileVaultKeyMissing === true && (
+              <Badge variant="warning">{t("fileVaultKeyMissing.badge")}</Badge>
+            )}
+          </div>
         ),
       },
       {

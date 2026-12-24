@@ -83,6 +83,14 @@ const device: DeviceDetail = {
     certificateNotAfter: "2027-12-20T00:00:00Z",
     awaitingConfiguration: false,
   },
+  security: {
+    fileVaultEnabled: true,
+    firewallEnabled: false,
+    systemIntegrityProtectionEnabled: null,
+    collectedAt: "2026-12-20T09:01:05Z",
+  },
+  belowMinimumMacos: false,
+  fileVaultKeyMissing: false,
 };
 
 const render = () =>
@@ -106,6 +114,22 @@ describe("DeviceDetailView", () => {
     expect(html).toContain("on(2027-12-20T00:00:00Z)");
     expect(html).toContain("profiles");
     expect(html).toContain("commands");
+  });
+
+  test("shows the security state the Mac reported", () => {
+    const html = render();
+    expect(html).toContain("items.fileVault");
+    expect(html).toContain("at(2026-12-20T09:01:05Z)");
+  });
+
+  test("flags a macOS version below the minimum, and only then", () => {
+    expect(render()).not.toContain("detail.belowMinimumMacos");
+
+    result.data = { data: { ...device, belowMinimumMacos: true } };
+    expect(render()).toContain("detail.belowMinimumMacos");
+
+    result.data = { data: { ...device, belowMinimumMacos: null } };
+    expect(render()).not.toContain("detail.belowMinimumMacos");
   });
 
   test("names the assigned owner and offers to change it", () => {
@@ -152,6 +176,22 @@ describe("DeviceDetailView", () => {
 
     result = { isLoading: false, error: new ApiError("Boom", { status: 500 }) };
     expect(render()).toContain("load-error");
+  });
+
+  test("warns when FileVault is on and Ulak holds no recovery key", () => {
+    result.data = { data: { ...device, fileVaultKeyMissing: true } };
+
+    const html = render();
+    // The translator stub drops the namespace, so the notice's keys read bare.
+    expect(html).toContain(">title<");
+    expect(html).toContain(">description<");
+  });
+
+  test("shows no key warning when the key is held or FileVault is not reported", () => {
+    expect(render()).not.toContain(">description<");
+
+    result.data = { data: { ...device, fileVaultKeyMissing: null } };
+    expect(render()).not.toContain(">description<");
   });
 
   test("offers the device actions to an owner only", () => {

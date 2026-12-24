@@ -663,6 +663,42 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
         }
     }
 
+    @Nested
+    @DisplayName("Listing an organization's ACTIVE enrollments in device order")
+    class FindByOrganizationIdAndStatusOrderByDeviceIdAsc {
+
+        @Test
+        @DisplayName("Lists only the organization's ACTIVE enrollments, by device id ascending")
+        void activeEnrollments_comeBackInDeviceOrder() {
+            // Arrange: three Macs of the organization, one of them retired, and an ACTIVE Mac of another one.
+            Device second = saveDevice(organization);
+            Device third = saveDevice(organization);
+            DeviceEnrollment firstActive = deviceEnrollmentRepository.saveAndFlush(
+                    anActiveEnrollment(organization, device));
+            DeviceEnrollment secondActive = deviceEnrollmentRepository.saveAndFlush(
+                    anActiveEnrollment(organization, second));
+            deviceEnrollmentRepository.saveAndFlush(anInactiveEnrollment(organization, third));
+            deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(otherOrganization,
+                    saveDevice(otherOrganization)));
+
+            // Act
+            List<DeviceEnrollment> found = deviceEnrollmentRepository.findByOrganizationIdAndStatusOrderByDeviceIdAsc(
+                    organization.getId(), DeviceEnrollmentStatus.ACTIVE);
+
+            // Assert: the two ACTIVE enrollments, ordered by their device ids. PostgreSQL orders a uuid by its
+            // bytes, which is the order of its lowercase text, not of UUID.compareTo.
+            List<UUID> expected = List.of(firstActive.getId(), secondActive.getId());
+            if (second.getId().toString().compareTo(device.getId().toString()) < 0) {
+                expected = List.of(secondActive.getId(), firstActive.getId());
+            }
+            List<UUID> foundIds = new ArrayList<>();
+            for (DeviceEnrollment enrollment : found) {
+                foundIds.add(enrollment.getId());
+            }
+            assertEquals(expected, foundIds);
+        }
+    }
+
     /**
      * Purpose:
      * Telling whether an organization still has an enrollment in one of the open statuses, the check
