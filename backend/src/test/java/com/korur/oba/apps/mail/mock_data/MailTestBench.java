@@ -22,7 +22,9 @@ import com.korur.oba.apps.mail.helper.MailInvitationHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
+import com.korur.oba.apps.mail.mapper.MailboxEventMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
+import com.korur.oba.apps.mail.service.impl.MailboxCalendarQueryServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxChangeServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxQueryServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxWriteServiceImpl;
@@ -81,6 +83,7 @@ public final class MailTestBench implements AutoCloseable {
     public final MailChangeHelper changeHelper;
     public final StalwartCalendarClient calendarClient;
     public final MailInvitationHelper invitationHelper;
+    public final MailboxCalendarQueryServiceImpl calendarService;
     public final MailboxChangeServiceImpl changeService;
     public final StalwartSubmissionClient submissionClient;
     public final MailboxWriteServiceImpl writeService;
@@ -102,6 +105,8 @@ public final class MailTestBench implements AutoCloseable {
         mailLocator = new MailLocator(mailClient, loggingService);
         calendarClient = config.stalwartCalendarClient(jmapClient, JsonMapper.builder().build());
         invitationHelper = new MailInvitationHelper(calendarClient, loggingService);
+        calendarService = new MailboxCalendarQueryServiceImpl(accessHelper, invitationHelper,
+                new MailboxEventMapper(), calendarClient, loggingService);
         queryService = new MailboxQueryServiceImpl(accessHelper, mailLocator,
                 new MailContentReader(new MailHtmlFilter()), invitationHelper, validator, new MailboxMessageMapper(),
                 mailClient, fileClient, loggingService);
