@@ -23,7 +23,6 @@ import {
 import {
   chatSignalSchema,
   chatUserSignalSchema,
-  type ChatChannelResponse,
   type ChatChannelSignal,
   type ChatMemberResponse,
   type ChatMessageResponse,
@@ -107,17 +106,10 @@ async function applyChannelListChanged(
   orgId: string,
   signal: ChatChannelSignal,
 ): Promise<void> {
-  // A channel the channel list does not hold is a direct conversation, whose every change
-  // (renamed, people added or removed, someone left) writes a system message into it.
-  const channels = queryClient.getQueryData<ChatChannelResponse[]>(CHAT_KEYS.channels(orgId));
-  const direct = !!channels && !channels.some((channel) => channel.id === signal.channelId);
   await Promise.all([
-    direct ? queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channel(orgId, signal.channelId) }) : undefined,
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channelMembers(orgId, signal.channelId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(orgId) }),
-    // A direct conversation's CHANGED (created, renamed, members, deleted) reaches its members' queues.
-    queryClient.invalidateQueries({ queryKey: CHAT_KEYS.directAll(orgId) }),
   ]);
 }
 
@@ -168,8 +160,6 @@ export function useChatChannelListRealtime(): void {
       runSignalTask(applyChannelListChanged(queryClient, orgId, parsed.data));
     } else if (parsed.data.type === "UNREAD_CHANGED") {
       queryClient.setQueryData<ChatUnreadResponse>(CHAT_KEYS.unread(orgId), parsed.data.unread);
-      // A new message may lead the inbox now; it refetches only while it is shown.
-      runSignalTask(queryClient.invalidateQueries({ queryKey: CHAT_KEYS.directList(orgId) }));
     }
   };
 
@@ -311,11 +301,6 @@ async function applyMessageUpdated(
 }
 
 export interface UseChatRealtimeOptions {
-  /**
-   * The channel to follow; by default the one the chat route names. The
-   * direct message panel names its open conversation, which no route does.
-   */
-  channelId?: string;
   /** The thread open in the panel; its list is re-synced and its new messages counted. */
   threadId?: string | null;
   /**
@@ -364,11 +349,10 @@ export interface UseChatRealtimeOptions {
  * `RTM_SEC_002` refusal it refetches every chat query, so the REST error state
  * of a lost membership shows.
  */
-export function useChatRealtime({ channelId: followedChannelId, threadId = null, onSignal }: UseChatRealtimeOptions = {}) {
+export function useChatRealtime({ threadId = null, onSignal }: UseChatRealtimeOptions = {}) {
   const queryClient = useQueryClient();
   const orgId = useChatOrganizationId();
-  const routeChannelId = useChatOpenChannelId();
-  const channelId = followedChannelId ?? routeChannelId;
+  const channelId = useChatOpenChannelId();
   const meId = useChatMeId();
   const { status, errorCode } = useRealtimeStatus();
 

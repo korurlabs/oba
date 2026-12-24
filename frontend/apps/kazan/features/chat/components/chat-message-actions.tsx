@@ -22,7 +22,6 @@ import { toast } from "sonner";
 import {
   Copy,
   Ellipsis,
-  Forward,
   Link2,
   MessageSquarePlus,
   MessagesSquare,
@@ -68,7 +67,6 @@ import type { ChatChannelResponse, ChatMessageResponse } from "../schemas";
 import { useChatCanWrite, useChatRole } from "./chat-composer";
 import { ChatDeleteMessageDialog } from "./chat-delete-message-dialog";
 import { ChatEmojiPicker } from "./chat-emoji-picker";
-import { ChatForwardDialog } from "./chat-forward-dialog";
 import { useChatReact } from "./chat-reactions";
 import {
   ChatReadByContextItem,
@@ -103,7 +101,6 @@ export type ChatMessageActionId =
   | "react"
   | "thread"
   | "pin"
-  | "forward"
   | "copyText"
   | "copyLink"
   | "edit"
@@ -114,7 +111,6 @@ const ACTION_ORDER: readonly ChatMessageActionId[] = [
   "react",
   "thread",
   "pin",
-  "forward",
   "copyText",
   "copyLink",
   "edit",
@@ -126,7 +122,6 @@ const FOCUS_MOVING_ACTIONS: ReadonlySet<ChatMessageActionId> = new Set([
   "reply",
   "react",
   "thread",
-  "forward",
   "edit",
   "delete",
 ]);
@@ -174,8 +169,6 @@ function allowedActions(message: ChatMessageResponse, rights: ChatActionRights):
     react: rights.canWrite,
     thread: rights.threads && (!!message.thread || (!message.threadId && rights.canWrite)),
     pin: rights.canWrite && (own || moderates),
-    // A card stands for its daily update or share, which are not copied elsewhere.
-    forward: rights.canWrite && chatEditable,
     copyText: hasText,
     copyLink: inChannel,
     edit: rights.canWrite && !rights.closed && own && chatEditable,
@@ -189,7 +182,6 @@ const ACTION_ICONS: Record<ChatMessageActionId, LucideIcon> = {
   react: SmilePlus,
   thread: MessageSquarePlus,
   pin: Pin,
-  forward: Forward,
   copyText: Copy,
   copyLink: Link2,
   edit: Pencil,
@@ -209,7 +201,6 @@ type ActionLabelKey =
   | "openThread"
   | "pin"
   | "unpin"
-  | "forward"
   | "copyText"
   | "copyLink"
   | "edit"
@@ -286,7 +277,6 @@ export function ChatMessageActionsProvider({
     channelsRef.current = channels;
   });
   const [confirmingDelete, setConfirmingDelete] = useState<ChatMessageResponse | null>(null);
-  const [forwarding, setForwarding] = useState<ChatMessageResponse | null>(null);
   const linkableChannelIds = useMemo(
     () => (channels ? new Set(channels.map((channel) => channel.id)) : undefined),
     [channels],
@@ -325,9 +315,6 @@ export function ChatMessageActionsProvider({
           return;
         case "pin":
           pin({ messageId: message.id, pinned: !message.pinnedAt });
-          return;
-        case "forward":
-          setForwarding(message);
           return;
         case "copyText":
           void copy(chatMessageText(message, textLabels), "text");
@@ -376,7 +363,6 @@ export function ChatMessageActionsProvider({
     <ChatMessageActionsContext.Provider value={value}>
       {children}
       <ChatDeleteMessageDialog message={confirmingDelete} onClose={() => setConfirmingDelete(null)} />
-      <ChatForwardDialog message={forwarding} onClose={() => setForwarding(null)} />
     </ChatMessageActionsContext.Provider>
   );
 }
@@ -796,7 +782,7 @@ export function ChatMessageToolbar({ row }: { row: ChatMessageRowController }) {
 /** The menu's sections: conversation actions, then copying, then editing and deleting. */
 const ACTION_GROUPS: readonly (readonly ChatMessageActionId[])[] = [
   ["reply", "react", "thread", "pin"],
-  ["forward", "copyText", "copyLink"],
+  ["copyText", "copyLink"],
   ["edit", "delete"],
 ];
 
