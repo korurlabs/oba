@@ -218,7 +218,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // Only an expiration ticket is reminded of an expiry, so asking another ticket for its reminders is a mistake of the caller.
     VAL_TICKET_NOT_EXPIRATION("KAZ_VAL_119", "Only an Expiration ticket has expiry reminders.", ExceptionCategory.VAL),
     // A general channel is read through its space, so it goes only into a live space of its own organization; a purpose channel is read by every member and goes into none.
-    VAL_CHAT_CHANNEL_SPACE_MISMATCH("KAZ_VAL_120", "Only a General channel goes into a space, the space must be a chat space of this organization, and a channel does not change between General and another purpose.", ExceptionCategory.VAL),
+    VAL_CHAT_CHANNEL_SPACE_MISMATCH("KAZ_VAL_125", "Only a General channel goes into a space, the space must be a chat space of this organization, and a channel does not change between General and another purpose.", ExceptionCategory.VAL),
+
+    VAL_DRILL_CLOSE_REQUIRES_OUTCOME("KAZ_VAL_120", "A drill can only be set to Done once its outcome is recorded.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

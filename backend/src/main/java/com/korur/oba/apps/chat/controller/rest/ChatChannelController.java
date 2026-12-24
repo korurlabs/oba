@@ -152,7 +152,7 @@ public class ChatChannelController {
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "422", description = "Visibility DIRECT (KAZ_VAL_065), a voice channel with a purpose "
                     + "other than GENERAL (KAZ_VAL_112), or a named space that is not a live space of the organization "
-                    + "or is named for a purpose channel (KAZ_VAL_120)"),
+                    + "or is named for a purpose channel (KAZ_VAL_125)"),
             @ApiResponse(responseCode = "409", description = "Another live channel holds the requested purpose (KAZ_STA_016), "
                     + "or a concurrent write took the channel's slug; retrying succeeds (KAZ_STA_017)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -187,7 +187,7 @@ public class ChatChannelController {
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Channel not found (KAZ_NOT_015)"),
             @ApiResponse(responseCode = "422", description = "Visibility DIRECT (KAZ_VAL_065), a voice channel with a purpose "
-                    + "other than GENERAL (KAZ_VAL_112), or a change between GENERAL and another purpose (KAZ_VAL_120)"),
+                    + "other than GENERAL (KAZ_VAL_112), or a change between GENERAL and another purpose (KAZ_VAL_125)"),
             @ApiResponse(responseCode = "409", description = "Another live channel holds the requested purpose (KAZ_STA_016), "
                     + "or a concurrent write took the channel's new slug; retrying succeeds (KAZ_STA_017)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
