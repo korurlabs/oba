@@ -21,7 +21,7 @@ import com.korur.oba.shrine.device.repository.DevicePackageRepository;
 
 /**
  * Purpose:
- * The rules of installing a device package, each refusal logged before the throw.
+ * The rules of installing and no longer requiring a device package, each refusal logged before the throw.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -55,6 +55,31 @@ public class DevicePackageValidator {
      */
     public DevicePackage ensurePackageExists(UUID organizationId, UUID packageId) {
         return devicePackageRepository.findByIdAndOrganizationId(packageId, organizationId).orElseThrow(() -> {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DevicePackageValidatorLogConstant.PACKAGE_NOT_FOUND,
+                    packageId);
+            return new NotFoundException(ExceptionDomainDeviceError.NOT_DEVICE_PACKAGE_FOUND);
+        });
+    }
+
+    /**
+     * Purpose:
+     * Returns the package of an app the organization requires, locked until the transaction ends, or refuses
+     * with 404.
+     *
+     * Bigger picture:
+     * An app no longer required and another organization's app read as missing, the same as in the list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization of the request
+     * @param packageId      the device package ID
+     * @return the locked package
+     * @throws NotFoundException DEV_NOT_006 when the organization requires no app with the ID
+     */
+    public DevicePackage ensureRequiredPackageExistsForUpdate(UUID organizationId, UUID packageId) {
+        return devicePackageRepository.findRequiredForUpdate(packageId, organizationId).orElseThrow(() -> {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DevicePackageValidatorLogConstant.PACKAGE_NOT_FOUND,
                     packageId);
             return new NotFoundException(ExceptionDomainDeviceError.NOT_DEVICE_PACKAGE_FOUND);

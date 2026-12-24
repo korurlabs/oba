@@ -139,8 +139,8 @@ public final class AgentPullRequestConstant {
      * commit, shortened to seven characters.
      */
     public static final String COMMENT_AGENT_CONFIGURATION =
-            "PR #%d changes agent configuration on head %.7s; Kaya refuses the agent's pushes to it from now on. A"
-                    + " person reviews the change; the pull request approval view lists the files.";
+            "PR #%d changes agent configuration on head %.7s; the Agents app refuses the agent's pushes to it from now"
+                    + " on. A person reviews the change; the pull request approval view lists the files.";
 
     /**
      * A head reached the pull request without the push check the agent's session makes before each push:

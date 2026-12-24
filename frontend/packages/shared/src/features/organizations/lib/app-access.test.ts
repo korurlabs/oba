@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { GRANTED_APP_OF } from "../../../constants/apps";
 import type { UserMe, UserOrganization } from "../../users/schema";
 import { canOpenApp, hasApp, organizationsWithApp } from "./app-access";
 
@@ -73,9 +74,11 @@ describe("canOpenApp", () => {
     expect(canOpenApp(me([]), "vault")).toBe(true);
   });
 
-  test("mail needs an ACTIVE organization and no grant", () => {
-    expect(canOpenApp(me([organization("Korur")]), "mail")).toBe(true);
-    expect(canOpenApp(me([organization("Closed", ["KAZAN"], "DISABLED")]), "mail")).toBe(false);
+  test("mail needs an ACTIVE organization, which must grant it once the API knows that grant", () => {
+    const grantIsKnown = GRANTED_APP_OF.mail !== undefined;
+    expect(canOpenApp(me([organization("Korur", ["MAIL"])]), "mail")).toBe(true);
+    expect(canOpenApp(me([organization("Korur", ["KAZAN"])]), "mail")).toBe(!grantIsKnown);
+    expect(canOpenApp(me([organization("Closed", ["MAIL"], "DISABLED")]), "mail")).toBe(false);
     expect(canOpenApp(me([]), "mail")).toBe(false);
     expect(canOpenApp(null, "mail")).toBe(false);
   });
@@ -113,12 +116,12 @@ describe("canOpenApp", () => {
     expect(canOpenApp(null, "otak")).toBe(false);
   });
 
-  test("opens aru only where an ACTIVE organization lists the app", () => {
-    const user = me([organization("Korur", ["ARU"]), organization("Other", ["OTAK"])]);
+  test("opens drive only where an ACTIVE organization lists the app", () => {
+    const user = me([organization("Korur", ["DRIVE"]), organization("Other", ["OTAK"])]);
 
-    expect(canOpenApp(user, "aru")).toBe(true);
-    expect(canOpenApp(me([organization("Korur", ["OTAK"])]), "aru")).toBe(false);
-    expect(canOpenApp(me([organization("Closed", ["ARU"], "DISABLED")]), "aru")).toBe(false);
+    expect(canOpenApp(user, "drive")).toBe(true);
+    expect(canOpenApp(me([organization("Korur", ["OTAK"])]), "drive")).toBe(false);
+    expect(canOpenApp(me([organization("Closed", ["DRIVE"], "DISABLED")]), "drive")).toBe(false);
   });
 
   test("refuses kazan and kaya when no membership has apps", () => {

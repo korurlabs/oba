@@ -20,7 +20,7 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
 import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
@@ -29,7 +29,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  *
  * A mail template is complete on creation: the name, language, subject and body are all
  * required, so there is no ready state, unlike a
- * {@link com.korur.oba.apps.aru.template.entity.DocumentTemplate} that waits for its
+ * {@link com.korur.oba.apps.drive.template.entity.DocumentTemplate} that waits for its
  * files. It has no files of its own.
  *
  * Organization scoping. Every mail template belongs to one organization and is only read

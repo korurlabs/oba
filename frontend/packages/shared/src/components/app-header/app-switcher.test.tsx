@@ -34,7 +34,7 @@ const MANAGER: Membership[] = [
     name: "Korur",
     role: "OWNER",
     organizationStatus: "ACTIVE",
-    apps: ["KAZAN", "KAYA", "KALKAN", "OTAK", "ARU", "CHAT"],
+    apps: ["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"],
   },
 ];
 let meResult: { data?: { success: boolean; data?: { organizations: Membership[] } } };
@@ -64,7 +64,7 @@ const CONFIG = {
     kaya: "https://kaya.example.test",
     kalkan: "https://kalkan.example.test",
     otak: "https://otak.example.test",
-    aru: "https://aru.example.test",
+    drive: "https://drive.example.test",
     mail: "https://mail.example.test",
     ulak: "https://ulak.example.test",
     account: "https://account.example.test",
@@ -116,7 +116,7 @@ describe("AppSwitcher", () => {
       "otak",
       "chat",
       "mail",
-      "aru",
+      "drive",
       "vault",
     ]);
   });
@@ -366,7 +366,7 @@ describe("AppSwitcher app access", () => {
   });
 
   test("lists mail for a user with an active organization and vault for everyone", () => {
-    meResult = withOrganizations([member()]);
+    meResult = withOrganizations([member(["MAIL"])]);
     expect(renderSwitcher(<AppSwitcher currentAppId="account" />)).toContain("mail.name");
 
     meResult = withOrganizations([]);

@@ -1,7 +1,7 @@
 import type { AppMark } from "../components/app-marks/app-mark";
 import { AccountMark } from "../components/app-marks/account-mark";
-import { AruMark } from "../components/app-marks/aru-mark";
 import { ChatMark } from "../components/app-marks/chat-mark";
+import { DriveMark } from "../components/app-marks/drive-mark";
 import { KalkanMark } from "../components/app-marks/kalkan-mark";
 import { KayaMark } from "../components/app-marks/kaya-mark";
 import { KazanMark } from "../components/app-marks/kazan-mark";
@@ -13,7 +13,7 @@ import type { GrantedApp } from "../features/users/schema";
 import { getRuntimeConfig, type RuntimeConfig } from "../lib/runtime-config";
 
 /** Identifier of an Oba web app; also its key under `apps` in the shared locales. */
-export type ObaAppId = "kazan" | "kaya" | "kalkan" | "otak" | "aru" | "mail" | "ulak" | "account";
+export type ObaAppId = "kazan" | "kaya" | "kalkan" | "otak" | "drive" | "mail" | "ulak" | "account";
 
 /**
  * An app of the app menu; also its key under `apps` in the shared locales.
@@ -96,7 +96,7 @@ export const OBA_APP_IDS = [
   "kaya",
   "kalkan",
   "otak",
-  "aru",
+  "drive",
   "ulak",
 ] as const satisfies readonly ObaAppId[];
 
@@ -112,7 +112,7 @@ export const MENU_APP_IDS = [
   "otak",
   "chat",
   "mail",
-  "aru",
+  "drive",
   "vault",
 ] as const satisfies readonly MenuAppId[];
 
@@ -125,7 +125,7 @@ export const APP_MARKS: Record<ObaAppId | MenuAppId, AppMark> = {
   kaya: KayaMark,
   kalkan: KalkanMark,
   otak: OtakMark,
-  aru: AruMark,
+  drive: DriveMark,
   chat: ChatMark,
   mail: MailMark,
   vault: VaultMark,
@@ -162,5 +162,5 @@ export const GRANTED_APP_OF: Partial<Record<ObaAppId, GrantedApp>> = {
   kaya: "KAYA",
   kalkan: "KALKAN",
   otak: "OTAK",
-  aru: "ARU",
+  drive: "DRIVE",
 };

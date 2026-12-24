@@ -202,27 +202,46 @@ class NvdCveServiceImplUnitTest {
             when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
 
             // Act: mark it imported up to a later time.
-            service.markProductImported(PRODUCT_ID, MODIFIED.plusSeconds(3600));
+            service.markProductImported(PRODUCT_ID, MODIFIED.plusSeconds(3600), true);
 
             // Assert: the lock comes first and the time moved.
             InOrder order = inOrder(cveRepository, productRepository);
             order.verify(cveRepository).lockImport(NvdConstant.IMPORT_LOCK_KEY);
             order.verify(productRepository).findById(PRODUCT_ID);
             assertThat(product.getCvesModifiedThrough()).isEqualTo(MODIFIED.plusSeconds(3600));
+            assertThat(product.isCvesImportComplete()).isTrue();
+        }
+
+        @Test
+        @DisplayName("A window that ends before the present marks the import incomplete")
+        void windowBeforeThePresent_marksIncomplete() {
+            // Arrange: the application's last import had reached the present.
+            NvdCpeProduct product = NvdCpeProduct.builder().id(PRODUCT_ID).cvesModifiedThrough(MODIFIED)
+                    .cvesImportComplete(true).build();
+            when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+
+            // Act: a catch-up window that does not reach the present is marked.
+            service.markProductImported(PRODUCT_ID, MODIFIED.plusSeconds(3600), false);
+
+            // Assert: the time moved and the newer changes are known to be missing.
+            assertThat(product.getCvesModifiedThrough()).isEqualTo(MODIFIED.plusSeconds(3600));
+            assertThat(product.isCvesImportComplete()).isFalse();
         }
 
         @Test
         @DisplayName("An earlier time than the stored one changes nothing")
         void earlierTime_changesNothing() {
             // Arrange: another pod already imported the application further.
-            NvdCpeProduct product = NvdCpeProduct.builder().id(PRODUCT_ID).cvesModifiedThrough(MODIFIED).build();
+            NvdCpeProduct product = NvdCpeProduct.builder().id(PRODUCT_ID).cvesModifiedThrough(MODIFIED)
+                    .cvesImportComplete(true).build();
             when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
 
-            // Act: mark it imported up to an earlier time.
-            service.markProductImported(PRODUCT_ID, MODIFIED.minusSeconds(3600));
+            // Act: mark it imported up to an earlier time, by a window that ends before the present.
+            service.markProductImported(PRODUCT_ID, MODIFIED.minusSeconds(3600), false);
 
-            // Assert: the time stays.
+            // Assert: the time and the complete import stay.
             assertThat(product.getCvesModifiedThrough()).isEqualTo(MODIFIED);
+            assertThat(product.isCvesImportComplete()).isTrue();
         }
 
         @Test
@@ -233,10 +252,11 @@ class NvdCveServiceImplUnitTest {
             when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
 
             // Act: mark it imported.
-            service.markProductImported(PRODUCT_ID, MODIFIED);
+            service.markProductImported(PRODUCT_ID, MODIFIED, false);
 
-            // Assert: the time is set.
+            // Assert: the time is set, and the import is not complete yet.
             assertThat(product.getCvesModifiedThrough()).isEqualTo(MODIFIED);
+            assertThat(product.isCvesImportComplete()).isFalse();
         }
     }
 }

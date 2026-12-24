@@ -42,11 +42,6 @@ public final class ChatConstant {
     public static final String FIELD_CHANNEL_ID = "channelId";
 
     /**
-     * Field name constant for the members of a private channel.
-     */
-    public static final String FIELD_MEMBER_IDS = "memberIds";
-
-    /**
      * Field name constant for the visibility of a channel.
      */
     public static final String FIELD_VISIBILITY = "visibility";
@@ -277,6 +272,11 @@ public final class ChatConstant {
      * Longest channel name, the length of chat_channels.name.
      */
     public static final int MAX_CHANNEL_NAME_LENGTH = 80;
+
+    /**
+     * Longest space name, the length of chat_spaces.name.
+     */
+    public static final int MAX_SPACE_NAME_LENGTH = 80;
 
     /**
      * Most users one request may put on a private channel's member list.
