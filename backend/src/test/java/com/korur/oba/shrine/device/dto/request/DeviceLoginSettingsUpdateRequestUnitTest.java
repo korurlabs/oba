@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.device.dto.request;
 
 // 2. Third-party
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
@@ -10,6 +11,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+// 3. Java SDK
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -27,6 +31,7 @@ class DeviceLoginSettingsUpdateRequestUnitTest {
 
     private static final String ISSUER = "https://auth.example.com/realms/staff";
     private static final String TEAM_ID = "TEAMID0000";
+    private static final long VERSION = 3L;
     private static final ValidatorFactory FACTORY = Validation.buildDefaultValidatorFactory();
 
     private final Validator validator = FACTORY.getValidator();
@@ -39,7 +44,14 @@ class DeviceLoginSettingsUpdateRequestUnitTest {
     @Test
     @DisplayName("An HTTPS realm address and a ten-character team id are accepted")
     void validValues_areAccepted() {
-        assertThat(validator.validate(new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID))).isEmpty();
+        // Arrange: a realm address over HTTPS and a team id as Apple issues it.
+        DeviceLoginSettingsUpdateRequest request = new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID, VERSION);
+
+        // Act: the request is validated.
+        Set<ConstraintViolation<DeviceLoginSettingsUpdateRequest>> violations = validator.validate(request);
+
+        // Assert: nothing is refused.
+        assertThat(violations).isEmpty();
     }
 
     @ParameterizedTest
@@ -50,7 +62,14 @@ class DeviceLoginSettingsUpdateRequestUnitTest {
             "https://auth.example.com/realms/a b"})
     @DisplayName("Any other address is refused")
     void otherIssuer_isRefused(String issuer) {
-        assertThat(validator.validate(new DeviceLoginSettingsUpdateRequest(issuer, TEAM_ID))).isNotEmpty();
+        // Arrange: an address that is not the HTTPS address of a realm.
+        DeviceLoginSettingsUpdateRequest request = new DeviceLoginSettingsUpdateRequest(issuer, TEAM_ID, VERSION);
+
+        // Act: the request is validated.
+        Set<ConstraintViolation<DeviceLoginSettingsUpdateRequest>> violations = validator.validate(request);
+
+        // Assert: the address is refused.
+        assertThat(violations).isNotEmpty();
     }
 
     @ParameterizedTest
@@ -58,6 +77,13 @@ class DeviceLoginSettingsUpdateRequestUnitTest {
     @ValueSource(strings = {"teamid0000", "TEAMID000", "TEAMID00000", "TEAM-D0000"})
     @DisplayName("Any other team id is refused")
     void otherTeamId_isRefused(String teamId) {
-        assertThat(validator.validate(new DeviceLoginSettingsUpdateRequest(ISSUER, teamId))).isNotEmpty();
+        // Arrange: a team id that is not ten uppercase letters or digits.
+        DeviceLoginSettingsUpdateRequest request = new DeviceLoginSettingsUpdateRequest(ISSUER, teamId, VERSION);
+
+        // Act: the request is validated.
+        Set<ConstraintViolation<DeviceLoginSettingsUpdateRequest>> violations = validator.validate(request);
+
+        // Assert: the team id is refused.
+        assertThat(violations).isNotEmpty();
     }
 }

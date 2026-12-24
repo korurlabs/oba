@@ -31,6 +31,7 @@ class DeviceLoginSettingsMapperUnitTest {
     private static final String ISSUER = "https://auth.example.com/realms/staff";
     // Not a real team: a placeholder of the right form.
     private static final String TEAM_ID = "TEAMID0000";
+    private static final long VERSION = 3L;
 
     private final DeviceLoginSettingsMapper mapper = new DeviceLoginSettingsMapper();
 
@@ -40,6 +41,7 @@ class DeviceLoginSettingsMapperUnitTest {
                 .organizationId(UUID.randomUUID())
                 .issuer(ISSUER)
                 .teamId(TEAM_ID)
+                .version(VERSION)
                 .build();
     }
 
@@ -48,16 +50,16 @@ class DeviceLoginSettingsMapperUnitTest {
     class ToResponse {
 
         @Test
-        @DisplayName("The response shows the issuer and the team id, and nothing else")
-        void storedSettings_showIssuerAndTeamId() {
+        @DisplayName("The response shows the issuer, the team id and the version, and nothing else")
+        void storedSettings_showIssuerTeamIdAndVersion() {
             // Arrange: stored settings.
             DeviceLoginSettings stored = aStoredSettingsRow();
 
             // Act: the settings are mapped.
             DeviceLoginSettingsResponse response = mapper.toResponse(stored);
 
-            // Assert: both values are the stored ones.
-            assertThat(response).isEqualTo(new DeviceLoginSettingsResponse(ISSUER, TEAM_ID));
+            // Assert: all three values are the stored ones, so a change can send the version back.
+            assertThat(response).isEqualTo(new DeviceLoginSettingsResponse(ISSUER, TEAM_ID, VERSION));
         }
     }
 

@@ -4,7 +4,9 @@ package com.korur.oba.shrine.device.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -51,4 +53,13 @@ public class DeviceLoginSettings extends BaseEntity {
     /** Apple team that signs the login app; macOS loads the extension of this team only. */
     @Column(name = "team_id", length = 10, nullable = false)
     private String teamId;
+
+    /**
+     * Optimistic locking counter, bumped by every write, so an OWNER who changes an older copy is refused instead
+     * of overwriting a newer change. A new row starts at 1, because 0 is the version of no settings.
+     */
+    @Version
+    @Builder.Default
+    @Column(name = "version", nullable = false)
+    private long version = 1L;
 }

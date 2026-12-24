@@ -14,6 +14,10 @@ import com.korur.oba.shrine.device.constant.DeviceLoginSettingsConstant;
  * Purpose:
  * Request payload to set where the people of the organization sign in on their Macs.
  *
+ * Bigger picture:
+ * The settings are replaced as a whole, so the request carries the version the client read, and a change made
+ * from an older copy is refused with 409 instead of overwriting a newer one.
+ *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
@@ -37,6 +41,11 @@ public record DeviceLoginSettingsUpdateRequest(
         @NotBlank(message = DeviceLoginSettingsConstant.TEAM_ID_FORMAT_MESSAGE)
         @Pattern(regexp = DeviceLoginSettingsConstant.TEAM_ID_REGEX,
                 message = DeviceLoginSettingsConstant.TEAM_ID_FORMAT_MESSAGE)
-        String teamId
+        String teamId,
+
+        // The version the client read; a missing one is refused with 422, any other than the stored one with 409.
+        @Schema(description = "The settings version the change is based on, 0 while the organization has no "
+                + "settings", requiredMode = Schema.RequiredMode.REQUIRED, example = "3")
+        long version
 ) {
 }

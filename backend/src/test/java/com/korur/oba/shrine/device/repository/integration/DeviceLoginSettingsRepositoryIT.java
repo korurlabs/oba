@@ -15,6 +15,13 @@ import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 // 4. Internal
 import com.korur.oba.shrine.device.constant.DeviceLoginSettingsConstant;
@@ -24,6 +31,7 @@ import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,6 +57,9 @@ class DeviceLoginSettingsRepositoryIT extends ObaIntegrationTest {
     private static final String ISSUER = "https://auth.example.com/realms/staff";
     // Not a real team: a placeholder of the right form.
     private static final String TEAM_ID = "TEAMID0000";
+    // Long enough for a lock that is not held to be taken; a test that waits this long has found a held lock.
+    private static final long BLOCKED_MILLIS = 1_000L;
+    private static final long DONE_SECONDS = 30L;
 
     @Autowired
     private DeviceLoginSettingsRepository deviceLoginSettingsRepository;
@@ -118,21 +129,94 @@ class DeviceLoginSettingsRepositoryIT extends ObaIntegrationTest {
     class LockSettings {
 
         @Test
-        @DisplayName("Both organizations take their own lock inside one transaction")
-        void ownAndOtherOrganization_bothLock() {
-            // Arrange: the lock needs a transaction.
-            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        @DisplayName("A second change of the same organization waits until the first one commits")
+        void sameOrganization_secondWaitsForFirst() throws Exception {
+            // Arrange: a first transaction holds the organization's lock until it is released.
+            CountDownLatch firstHolds = new CountDownLatch(1);
+            CountDownLatch releaseFirst = new CountDownLatch(1);
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            try {
+                Future<Long> first = pool.submit(() -> holdLock(organization.getId(), firstHolds, releaseFirst));
+                assertTrue(firstHolds.await(DONE_SECONDS, TimeUnit.SECONDS));
 
-            // Act: the organization and another organization each take their lock in the same transaction.
-            Long locks = transaction.execute((TransactionStatus status) ->
-                    deviceLoginSettingsRepository.lockSettings(
-                            String.format(DeviceLoginSettingsConstant.SETTINGS_LOCK_KEY, organization.getId()))
-                            + deviceLoginSettingsRepository.lockSettings(String.format(
-                                    DeviceLoginSettingsConstant.SETTINGS_LOCK_KEY, otherOrganization.getId())));
+                // Act: a second transaction asks for the same organization's lock.
+                Future<Long> second = pool.submit(() -> takeLock(organization.getId()));
 
-            // Assert: each lock answers once and neither waits for the other.
-            assertEquals(2L, locks);
+                // Assert: it waits while the first holds the lock, and gets it once the first commits.
+                assertThrows(TimeoutException.class, () -> second.get(BLOCKED_MILLIS, TimeUnit.MILLISECONDS));
+                releaseFirst.countDown();
+                assertEquals(1L, first.get(DONE_SECONDS, TimeUnit.SECONDS));
+                assertEquals(1L, second.get(DONE_SECONDS, TimeUnit.SECONDS));
+            } finally {
+                releaseFirst.countDown();
+                pool.shutdownNow();
+            }
         }
+
+        @Test
+        @DisplayName("A change of another organization does not wait for the organization's lock")
+        void otherOrganization_doesNotWait() throws Exception {
+            // Arrange: a first transaction holds the organization's lock until it is released.
+            CountDownLatch firstHolds = new CountDownLatch(1);
+            CountDownLatch releaseFirst = new CountDownLatch(1);
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            try {
+                Future<Long> first = pool.submit(() -> holdLock(organization.getId(), firstHolds, releaseFirst));
+                assertTrue(firstHolds.await(DONE_SECONDS, TimeUnit.SECONDS));
+
+                // Act: a second transaction asks for the other organization's lock.
+                Future<Long> second = pool.submit(() -> takeLock(otherOrganization.getId()));
+
+                // Assert: it gets its lock while the first still holds the organization's.
+                assertEquals(1L, second.get(DONE_SECONDS, TimeUnit.SECONDS));
+                assertFalse(first.isDone());
+                releaseFirst.countDown();
+                assertEquals(1L, first.get(DONE_SECONDS, TimeUnit.SECONDS));
+            } finally {
+                releaseFirst.countDown();
+                pool.shutdownNow();
+            }
+        }
+
+        // Takes the organization's lock in its own transaction, which commits at once and frees it.
+        private Long takeLock(UUID organizationId) {
+            return new TransactionTemplate(transactionManager).execute((TransactionStatus status) ->
+                    deviceLoginSettingsRepository.lockSettings(
+                            String.format(DeviceLoginSettingsConstant.SETTINGS_LOCK_KEY, organizationId)));
+        }
+
+        // Takes the organization's lock in its own transaction and keeps it until released, at most 30 seconds.
+        private Long holdLock(UUID organizationId, CountDownLatch holds, CountDownLatch release) {
+            return new TransactionTemplate(transactionManager).execute((TransactionStatus status) -> {
+                long locks = deviceLoginSettingsRepository.lockSettings(
+                        String.format(DeviceLoginSettingsConstant.SETTINGS_LOCK_KEY, organizationId));
+                holds.countDown();
+                awaitRelease(release);
+                return locks;
+            });
+        }
+
+        private void awaitRelease(CountDownLatch release) {
+            try {
+                assertTrue(release.await(DONE_SECONDS, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while holding the lock", interrupted);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("A new row starts at version 1, because 0 is the version of no settings")
+    void newRow_startsAtVersionOne() {
+        // Arrange: settings the organization stores for the first time.
+        DeviceLoginSettings settings = aSettingsRow(organization, ISSUER);
+
+        // Act: the settings are stored.
+        DeviceLoginSettings saved = deviceLoginSettingsRepository.saveAndFlush(settings);
+
+        // Assert: the row starts at 1, so a change sent with 0 from an empty screen no longer matches it.
+        assertEquals(1L, saved.getVersion());
     }
 
     @Test

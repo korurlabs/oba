@@ -22,6 +22,10 @@ public record DeviceLoginSettingsResponse(
         String issuer,
 
         @Schema(description = "Apple team ID that signs the login app", requiredMode = Schema.RequiredMode.REQUIRED)
-        String teamId
+        String teamId,
+
+        @Schema(description = "The version a change must send back", requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "3")
+        long version
 ) {
 }

@@ -26,7 +26,7 @@ public class DeviceLoginSettingsMapper {
 
     /**
      * Purpose:
-     * Maps the settings to the admin API response.
+     * Maps the settings to the admin API response, with the version a change must send back.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -39,6 +39,7 @@ public class DeviceLoginSettingsMapper {
         return DeviceLoginSettingsResponse.builder()
                 .issuer(settings.getIssuer())
                 .teamId(settings.getTeamId())
+                .version(settings.getVersion())
                 .build();
     }
 
