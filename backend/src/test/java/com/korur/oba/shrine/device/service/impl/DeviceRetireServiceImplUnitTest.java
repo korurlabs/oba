@@ -174,7 +174,8 @@ class DeviceRetireServiceImplUnitTest {
      */
     private void aQueueThatStoresCommands() {
         when(deviceCommandService.enqueueRequestedProfileCommand(eq(organizationId), eq(deviceId),
-                any(DeviceCommandRequestType.class), anyString(), anyString(), any(UUID.class), any(Instant.class)))
+                any(DeviceCommandRequestType.class), anyString(), anyString(), any(UUID.class), any(Instant.class),
+                eq(true)))
                 .thenAnswer(invocation -> DeviceCommand.builder()
                         .commandUuid(UUID.randomUUID())
                         .requestType(invocation.getArgument(2))
@@ -242,7 +243,7 @@ class DeviceRetireServiceImplUnitTest {
             ArgumentCaptor<String> plist = ArgumentCaptor.forClass(String.class);
             verify(deviceCommandService).enqueueRequestedProfileCommand(eq(organizationId), eq(deviceId),
                     eq(DeviceCommandRequestType.REMOVE_PROFILE), plist.capture(), eq("com.korur.ulak.enrollment"),
-                    eq(owner.getId()), eq(NOW.plus(Duration.ofDays(7))));
+                    eq(owner.getId()), eq(NOW.plus(Duration.ofDays(7))), eq(true));
             assertThat(plist.getValue()).contains("RemoveProfile").contains("com.korur.ulak.enrollment");
             assertThat(response.requestType()).isEqualTo(DeviceCommandRequestType.REMOVE_PROFILE);
             assertThat(response.deadlineAt()).isEqualTo(NOW.plus(Duration.ofDays(7)));
