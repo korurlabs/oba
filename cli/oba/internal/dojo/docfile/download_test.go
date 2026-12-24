@@ -36,8 +36,8 @@ func TestWriteFileRefusesOverwrite(t *testing.T) {
 }
 
 func TestDownloadHTMLWithoutFiles(t *testing.T) {
-	_, err := DownloadHTML(nil, "document d1", "oba document upload d1 <file.html>")
-	if err == nil || err.Error() != "document d1 has no files yet; upload its HTML with 'oba document upload d1 <file.html>' first" {
+	_, err := DownloadHTML(nil, "document d1", "oba drive upload d1 <file.html>")
+	if err == nil || err.Error() != "document d1 has no files yet; upload its HTML with 'oba drive upload d1 <file.html>' first" {
 		t.Errorf("err = %v", err)
 	}
 }

@@ -110,13 +110,13 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
      * any ticket is opened, so a refused report never costs the evidence.
      *
      * Step 5 - Report the findings:
-     * Each failed rule opens a P1 ticket, one open ticket per rule and Mac; a refused report is logged and changes
-     * no result.
+     * Each failed rule opens a P1 ticket, one open ticket per rule and Mac, and each rule a Mac passes again closes its
+     * open ticket; a refused report or a failed close is logged and changes no result.
      *
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the organization
      * @return one posture per enrolled Mac, ordered by serial number
      */
@@ -142,6 +142,8 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
         devicePostureEvidenceService.recordPostures(organizationId, postures);
         // Open a ticket for every rule a Mac fails, so someone fixes the Mac.
         deviceFindingService.reportFailedRules(organizationId, postures);
+        // Close the ticket of every rule a Mac passes again, since the Mac was fixed.
+        deviceFindingService.closePassedRules(organizationId, postures);
         // Record how many Macs were checked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, POSTURE_CHECKED, organizationId, postures.size());
         return postures;
