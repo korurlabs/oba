@@ -21,8 +21,6 @@ public final class StalwartManagementClientLogConstant {
     public static final String ACCOUNT_FOUND = "Looked for accounts in mail domain {}: found={}";
     public static final String ACCOUNT_READING = "Reading account {}";
     public static final String ACCOUNT_GONE = "Account {} is gone";
-    public static final String ACCOUNT_RENAMING = "Giving account {} another address";
-    public static final String ACCOUNT_RENAMED = "Gave account {} another address";
     public static final String ACCOUNT_CREATING = "Creating an account in mail domain {}";
     public static final String ACCOUNT_CREATED = "Created account {}";
     public static final String ACCOUNT_BLOCKING = "Changing the access of account {}: blocked={}";
