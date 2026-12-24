@@ -179,6 +179,23 @@ class KazanMemberAccessIT extends AbstractTenantIT {
     }
 
     @Test
+    @DisplayName("Without a channel the member list reports Kazan and Chat access apart: one with only Chat, one with only Kazan")
+    void chatMembers_withoutChannel_reportKazanAndChatAccessApart() throws Exception {
+        // Arrange: the ADMIN holds only Kazan, the MEMBER gets only Chat.
+        jdbcTemplate.update("INSERT INTO shrine.organization_app_grants (organization_id, app, user_id) "
+                + "VALUES (?, 'CHAT'::shrine_app_grant_app_enum, ?)", tenant.organization().getId(),
+                tenant.member().getUser().getId());
+
+        // Act and assert
+        mockMvc.perform(in(tenant, get("/kazan/chat/members"), owner, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.userId == '" + adminId + "')].kazanAccess").value(true))
+                .andExpect(jsonPath("$.data[?(@.userId == '" + adminId + "')].chatAccess").value(false))
+                .andExpect(jsonPath("$.data[?(@.userId == '" + memberId + "')].kazanAccess").value(false))
+                .andExpect(jsonPath("$.data[?(@.userId == '" + memberId + "')].chatAccess").value(true));
+    }
+
+    @Test
     void createPrivateChannel_memberWithoutKazan_answers422() throws Exception {
         mockMvc.perform(in(tenant, post("/kazan/chat/channels"), owner,
                         "{\"name\":\"private" + uniqueSuffix() + "\",\"visibility\":\"PRIVATE\",\"purpose\":\"GENERAL\","

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import { USERS_KEYS } from "@oba/shared/features/users/hooks/use-get-me";
 import { useRealtimeStatus } from "@/features/realtime/hooks/use-realtime-status";
+import { isMemberWithoutKazanAccessError } from "@/lib/kazan-member-access";
 import {
   addChatReaction,
   changeChatThreadStatus,
@@ -71,7 +72,7 @@ function useChatErrorMessage(): (error: Error) => string {
   const tComposer = useTranslations("chat.composer");
   return (error) => {
     if (isThreadClosedError(error)) return t("closedError");
-    if (isApiError(error, CHAT_ERROR_CODES.memberWithoutKazanAccess)) {
+    if (isMemberWithoutKazanAccessError(error)) {
       return tComposer("mentionWithoutKazanAccess");
     }
     return error.message;

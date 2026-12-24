@@ -1160,6 +1160,7 @@
     },
     "memberAccess": {
       "noAccess": "Geen toegang tot Kazan",
+      "noChatAccess": "Geen toegang tot Chat",
       "noAccessHint": "Geen toegang tot Kazan. Een eigenaar of beheerder kan Kazan toekennen in Ulak.",
       "refused": "Dit lid heeft geen toegang tot Kazan. Een eigenaar of beheerder kan Kazan toekennen in Ulak."
     },
@@ -3560,7 +3561,7 @@
         "memberNotActive": "Iedereen die je toevoegt moet een actief lid van de organisatie zijn.",
         "notFound": "Dit kanaal bestaat niet meer, of je hebt er geen toegang meer toe.",
         "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen.",
-        "noKazanAccess": "Iedereen die je toevoegt moet toegang tot Kazan hebben. Een eigenaar of beheerder kan Kazan toekennen in Ulak."
+        "noChatAccess": "Iedereen die je toevoegt moet toegang tot Chat hebben. Een eigenaar of beheerder kan Chat toekennen in Ulak."
       }
     },
     "forward": {
@@ -3659,6 +3660,7 @@
       "left": "Je hebt de groep verlaten",
       "deleted": "Groep verwijderd",
       "start": "Begin van het gesprek",
+      "noChatAccess": "Iedereen aan wie je een bericht stuurt moet toegang tot Chat hebben. Een eigenaar of beheerder kan Chat toekennen in Ulak.",
       "composerPlaceholderGroup": "Bericht aan {name}",
       "pin": "Vastzetten in de bovenbalk",
       "unpin": "Losmaken uit de bovenbalk",

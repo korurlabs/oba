@@ -83,6 +83,9 @@ class ChatMemberQueryServiceImplUnitTest {
         when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
                 List.of(grace.getUserId(), ada.getUserId(), alan.getUserId())))
                 .thenReturn(Set.of(grace.getUserId(), ada.getUserId()));
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT,
+                List.of(grace.getUserId(), ada.getUserId(), alan.getUserId())))
+                .thenReturn(Set.of(ada.getUserId()));
 
         // Act
         List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false, false);
@@ -90,11 +93,11 @@ class ChatMemberQueryServiceImplUnitTest {
         // Assert
         assertThat(members).containsExactly(
                 new ChatMemberResponse(grace.getUserId(), "Grace", "Hopper", "grace@example.com",
-                        OrganizationMemberRole.MEMBER, true, true),
+                        OrganizationMemberRole.MEMBER, true, true, false),
                 new ChatMemberResponse(ada.getUserId(), "Ada", "Lovelace", "ada@example.com",
-                        OrganizationMemberRole.OWNER, false, true),
+                        OrganizationMemberRole.OWNER, false, true, true),
                 new ChatMemberResponse(alan.getUserId(), "Alan", "Turing", "turing@example.com",
-                        OrganizationMemberRole.GUEST, false, false));
+                        OrganizationMemberRole.GUEST, false, false, false));
         verify(organizationMemberQueryService).listActiveMemberKindSummaries(any(UUID.class), any(Instant.class));
     }
 
@@ -163,7 +166,7 @@ class ChatMemberQueryServiceImplUnitTest {
 
         // Assert
         assertThat(members).containsExactly(new ChatMemberResponse(nameless.getUserId(), null, null,
-                "new@example.com", OrganizationMemberRole.ADMIN, true, false));
+                "new@example.com", OrganizationMemberRole.ADMIN, true, false, false));
     }
 
     @Test
@@ -200,6 +203,8 @@ class ChatMemberQueryServiceImplUnitTest {
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
         when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
                 List.of(ada.getUserId(), grace.getUserId()))).thenReturn(Set.of(ada.getUserId()));
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT,
+                List.of(ada.getUserId(), grace.getUserId()))).thenReturn(Set.of());
 
         // Act
         List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, channel.getId(), false,
@@ -234,6 +239,74 @@ class ChatMemberQueryServiceImplUnitTest {
     }
 
     @Test
+    @DisplayName("Without a channel a member who holds only Chat may be added to a conversation but not picked in Kazan")
+    void noChannel_memberWithOnlyChat_hasChatAccessButNoKazanAccess() {
+        // Arrange: Grace may open Chat but not Kazan.
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(grace));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(grace.getUserId())))
+                .thenReturn(Set.of());
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT, List.of(grace.getUserId())))
+                .thenReturn(Set.of(grace.getUserId()));
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false, false);
+
+        // Assert: Chat access is set, Kazan access is not.
+        assertThat(members).extracting(ChatMemberResponse::userId, ChatMemberResponse::kazanAccess,
+                        ChatMemberResponse::chatAccess)
+                .containsExactly(tuple(grace.getUserId(), false, true));
+    }
+
+    @Test
+    @DisplayName("Without a channel a member who holds only Kazan may be picked in Kazan but not added to a conversation")
+    void noChannel_memberWithOnlyKazan_hasKazanAccessButNoChatAccess() {
+        // Arrange: Alan may open Kazan but not Chat.
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(alan));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(alan.getUserId())))
+                .thenReturn(Set.of(alan.getUserId()));
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT, List.of(alan.getUserId())))
+                .thenReturn(Set.of());
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false, false);
+
+        // Assert: Kazan access is set, Chat access is not.
+        assertThat(members).extracting(ChatMemberResponse::userId, ChatMemberResponse::kazanAccess,
+                        ChatMemberResponse::chatAccess)
+                .containsExactly(tuple(alan.getUserId(), true, false));
+    }
+
+    @Test
+    @DisplayName("In a Kazan purpose channel Chat access is still read against Chat, not the channel's app")
+    void purposeChannel_reportsChatAccessAgainstChat() {
+        // Arrange: a Kazan purpose channel; Grace may open Chat but not Kazan.
+        ChatChannel channel = channel(ChatChannelVisibility.PUBLIC);
+        when(chatChannelQueryService.verifyChannelAccess(organizationId, reader.getId(), channel.getId()))
+                .thenReturn(channel);
+        when(chatChannelQueryService.findReaderApp(channel.getId())).thenReturn(App.KAZAN);
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(grace));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(grace.getUserId())))
+                .thenReturn(Set.of());
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT, List.of(grace.getUserId())))
+                .thenReturn(Set.of(grace.getUserId()));
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, channel.getId(), false,
+                false);
+
+        // Assert: Grace cannot be mentioned there but holds Chat.
+        assertThat(members).extracting(ChatMemberResponse::userId, ChatMemberResponse::kazanAccess,
+                        ChatMemberResponse::chatAccess)
+                .containsExactly(tuple(grace.getUserId(), false, true));
+    }
+
+    @Test
     void authorsOnly_listsTheAuthorsOfTheChannel() {
         // Arrange
         ChatChannel channel = channel(ChatChannelVisibility.PUBLIC);
@@ -262,6 +335,8 @@ class ChatMemberQueryServiceImplUnitTest {
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(agent.getUserId()));
         when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(ada.getUserId())))
                 .thenReturn(Set.of(ada.getUserId()));
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT, List.of(ada.getUserId())))
+                .thenReturn(Set.of(ada.getUserId()));
 
         // Act
         List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false, false);
@@ -285,6 +360,9 @@ class ChatMemberQueryServiceImplUnitTest {
         when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
                 List.of(scout.getUserId(), ada.getUserId(), keeper.getUserId())))
                 .thenReturn(Set.of(scout.getUserId(), ada.getUserId()));
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT,
+                List.of(scout.getUserId(), ada.getUserId(), keeper.getUserId())))
+                .thenReturn(Set.of(ada.getUserId()));
 
         // Act
         List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false, true);

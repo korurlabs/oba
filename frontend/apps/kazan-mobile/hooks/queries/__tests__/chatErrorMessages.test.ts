@@ -51,6 +51,7 @@ mock.module("expo-router", () => ({ useIsFocused: () => true }));
 const { ApiError } = await import("@/lib/api");
 const { chatChannelErrorMessage, chatSendErrorMessage } =
   await import("@/hooks/queries/chatMutations");
+const { chatDirectErrorMessage } = await import("@/hooks/queries/chatDirect");
 
 function refusal(code: string, message: string = "Refused by the server"): Error {
   return new ApiError(message, { status: 422, code, kind: "client" });
@@ -75,8 +76,8 @@ describe("chatSendErrorMessage", () => {
 });
 
 describe("chatChannelErrorMessage", () => {
-  it("explains a member without Kazan in the app's words", () => {
-    expect(chatChannelErrorMessage(refusal("APP_VAL_002"))).toBe("chatChannelErrorNoKazanAccess");
+  it("explains a member without Chat in the app's words", () => {
+    expect(chatChannelErrorMessage(refusal("APP_VAL_002"))).toBe("chatChannelErrorNoChatAccess");
   });
 
   it("explains another refusal the app maps in its own words", () => {
@@ -91,5 +92,21 @@ describe("chatChannelErrorMessage", () => {
 
   it("falls back to the generic text when the server sends no message", () => {
     expect(chatChannelErrorMessage(new Error(" "))).toBe("apiErrorGeneric");
+  });
+});
+
+describe("chatDirectErrorMessage", () => {
+  it("explains a person without Chat in the app's words", () => {
+    expect(chatDirectErrorMessage(refusal("APP_VAL_002"))).toBe("chatDirectErrorNoChatAccess");
+  });
+
+  it("shows the server's message for any other refusal", () => {
+    expect(chatDirectErrorMessage(refusal("KAZ_VAL_064", "Guests cannot join"))).toBe(
+      "Guests cannot join"
+    );
+  });
+
+  it("falls back to the generic text when the server sends no message", () => {
+    expect(chatDirectErrorMessage(new Error(" "))).toBe("apiErrorGeneric");
   });
 });

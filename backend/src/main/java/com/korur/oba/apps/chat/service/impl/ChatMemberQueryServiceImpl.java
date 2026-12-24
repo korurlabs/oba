@@ -59,9 +59,12 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * Whether each listed member may open the channel's app (Kazan for the daily
  * updates and pull requests channels, Chat for every other channel) is read
  * for the whole list with one query, so the mention list can show a member it
- * cannot mention. A list without a channel reports Kazan access, because only
- * the Kazan pull request reviewer pickers ask without one, and they read the
- * flag as Kazan access; every mention list names its channel.
+ * cannot mention. A list without a channel reports Kazan access in that flag,
+ * which the Kazan pull request reviewer pickers read; every mention list names
+ * its channel. Whether each member may open Chat is read for the whole list
+ * with a second query, whatever channel is named: the direct conversation and
+ * channel member pickers also ask without a channel, because the people they
+ * offer are not in a channel yet, and the server adds only people with Chat.
  */
 @Service
 @RequiredArgsConstructor
@@ -115,10 +118,12 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
         }
         Set<UUID> mentionableUserIds = appAccessQueryService.findUserIdsWithAppAccess(organizationId,
                 selectReaderApp(channelId), memberIds);
+        // Who may open Chat, for the pickers that add people to a conversation or a channel.
+        Set<UUID> chatUserIds = appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT, memberIds);
         List<ChatMemberResponse> responses = new ArrayList<>();
         for (OrganizationMemberKindSummaryProjection member : members) {
             responses.add(chatMessageMapper.toMemberResponse(member, online.contains(member.getUserId()),
-                    mentionableUserIds.contains(member.getUserId())));
+                    mentionableUserIds.contains(member.getUserId()), chatUserIds.contains(member.getUserId())));
         }
         responses.sort(MEMBER_ORDER);
         return responses;

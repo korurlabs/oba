@@ -481,8 +481,9 @@ public class ChatController {
             description = "ACTIVE members with an ACTIVE account, online first, then by first name, last name and "
                     + "email; search matches the name or the email, case-insensitive. kazanAccess false marks a "
                     + "member who may not open the channel's app (Kazan for a purpose channel and without channelId, "
-                    + "Chat for any other channel) and cannot be mentioned there (KAZ_VAL_044). Agents are listed only with "
-                    + "includeAgents")
+                    + "Chat for any other channel) and cannot be mentioned there (KAZ_VAL_044). chatAccess false marks a "
+                    + "member without the Chat app, whatever channelId is, who cannot join a channel or a direct "
+                    + "conversation. Agents are listed only with includeAgents")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
