@@ -42,9 +42,9 @@ public class DeviceWarpProfileValidator {
      * Whether the organization connected Cloudflare, so its Macs have a team to enroll WARP in.
      *
      * Bigger picture:
-     * Without a connection no WARP profile is built. That is logged at warn on each profile list answer, so an
-     * organization that runs Macs but never connected Cloudflare shows up in the logs instead of silently
-     * leaving its Macs without WARP.
+     * Without a connection no WARP profile is built, and one a Mac still lists is removed. That is logged at
+     * warn on each profile list answer, so an organization that runs Macs without a Cloudflare connection shows
+     * up in the logs instead of silently leaving its Macs without WARP.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -59,7 +59,7 @@ public class DeviceWarpProfileValidator {
         if (teamName.isPresent()) {
             return true;
         }
-        // No connection: the Macs keep running without WARP until an admin connects Cloudflare.
+        // No connection: the Macs run without a WARP profile until an admin connects Cloudflare.
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                 DeviceWarpProfileValidatorLogConstant.NO_CLOUDFLARE_CONNECTION, deviceId);
         return false;

@@ -25,14 +25,16 @@ public interface DeviceWarpProfileService {
     /**
      * Purpose:
      * Saves the WARP profile from the organization's Cloudflare team and queues InstallProfile on the Mac when it
-     * does not list the profile or never confirmed its current version, unless an install of it is still open.
+     * does not list the profile or never confirmed its current version, unless a sent install of it is still
+     * open; a waiting install is replaced. Without a connection it queues RemoveProfile when the Mac still lists
+     * the profile, unless a removal of it is still open.
      *
      * Bigger picture:
      * Runs in the check-in transaction, after its device-row lock; the save then takes the organization's WARP
      * profile lock, which no path takes before a device-row lock, so parallel answers never save twice or
      * deadlock. An unchanged team keeps its version without a new signature; a changed team raises it, and each Mac
-     * gets it with its next answer, as does a failed install. Without a Cloudflare connection nothing is built or
-     * queued, which is logged at warn. No push: the Mac fetches the install in this command session.
+     * gets it with its next answer, as does a failed install. Without a Cloudflare connection nothing is built,
+     * which is logged at warn. No push: the Mac fetches the command in this command session.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -42,7 +44,7 @@ public interface DeviceWarpProfileService {
      * @param deviceId                    the device ID
      * @param enrollmentId                the Mac's ACTIVE enrollment
      * @param installedProfileIdentifiers the PayloadIdentifiers the Mac reported as installed
-     * @return the number of installs queued, 0 or 1
+     * @return the number of commands queued, 0 or 1
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException APL_NOT_001 when the profile
      *         changed and the organization has no Apple connection to sign it with
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException APL_INT_005

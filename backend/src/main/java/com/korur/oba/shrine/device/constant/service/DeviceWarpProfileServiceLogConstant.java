@@ -19,11 +19,13 @@ public final class DeviceWarpProfileServiceLogConstant {
     public static final String WARP_PROFILE_DELIVERING = "Delivering the WARP profile to a Mac: enrollmentId={}, "
             + "reportedProfiles={}";
     public static final String WARP_PROFILE_DELIVERED = "Delivered the WARP profile to a Mac: enrollmentId={}, "
-            + "installs={}";
+            + "commands={}";
     public static final String WARP_PROFILE_CURRENT = "The Mac runs the current WARP profile: enrollmentId={}, "
             + "version={}";
-    public static final String WARP_INSTALL_STILL_OPEN = "A WARP profile install is still open for the Mac: "
-            + "enrollmentId={}";
+    public static final String WARP_WAITING_INSTALLS_CANCELED = "Canceled the waiting WARP profile installs of a Mac: "
+            + "enrollmentId={}, canceled={}";
+    public static final String WARP_COMMAND_STILL_OPEN = "A WARP profile command is still open for the Mac: "
+            + "enrollmentId={}, requestType={}";
     public static final String STEP_STARTING = "Starting a WARP profile step: step={}";
     public static final String STEP_FINISHED = "Finished a WARP profile step: step={}";
 }

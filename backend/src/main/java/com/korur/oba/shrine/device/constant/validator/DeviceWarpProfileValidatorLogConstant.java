@@ -15,6 +15,6 @@ public final class DeviceWarpProfileValidatorLogConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
-    public static final String NO_CLOUDFLARE_CONNECTION = "No WARP profile built for a Mac: the organization has no "
-            + "Cloudflare connection: deviceId={}";
+    public static final String NO_CLOUDFLARE_CONNECTION = "The organization has no Cloudflare connection, so the Mac "
+            + "gets no WARP profile and loses one it still has: deviceId={}";
 }

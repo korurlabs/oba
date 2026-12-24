@@ -13,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -20,6 +21,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,10 +29,12 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.cloudflare.service.CloudflareConnectionQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DeviceBaselineConstant;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.entity.DeviceProfile;
 import com.korur.oba.shrine.device.entity.DeviceProfileInstall;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.helper.DeviceBaselineProfileHelper;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceProfileInstallRepository;
@@ -42,9 +46,10 @@ import com.korur.oba.shrine.device.validator.DeviceWarpProfileValidator;
  * Purpose:
  * Pins how the Cloudflare WARP profile reaches a Mac on its ProfileList answer: built from the organization's
  * team and saved under the profile lock, queued when the Mac lacks it or never confirmed the current version,
- * never queued twice while an install is open, and neither built nor queued without a Cloudflare connection.
+ * replacing a waiting install and never queued twice while a sent one is open, and removed again from a Mac
+ * that still lists it once the organization has no Cloudflare connection.
  *
- * @docType TEST
+ * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-24
@@ -92,13 +97,23 @@ class DeviceWarpProfileServiceImplUnitTest {
 
     // The organization connected the korur team, and saving the built profile stores it at the given version.
     private DeviceProfile storedWarpProfileAtVersion(int version) {
-        DeviceProfile warpProfile = DeviceProfile.builder().id(UUID.randomUUID()).organizationId(organizationId)
-                .identifier(WARP_IDENTIFIER).version(version).build();
-        when(cloudflareConnectionQueryService.findTeamName(organizationId)).thenReturn(Optional.of("korur"));
-        when(deviceBaselineProfileHelper.buildWarpProfile(organizationId, "korur")).thenReturn(WARP_PLIST);
+        return storedWarpProfileOfTeamAtVersion("korur", version);
+    }
+
+    // The organization's connection names the team, and saving the built profile stores it at the given version.
+    private DeviceProfile storedWarpProfileOfTeamAtVersion(String teamName, int version) {
+        DeviceProfile warpProfile = aWarpProfileAtVersion(version);
+        when(cloudflareConnectionQueryService.findTeamName(organizationId)).thenReturn(Optional.of(teamName));
+        when(deviceBaselineProfileHelper.buildWarpProfile(organizationId, teamName)).thenReturn(WARP_PLIST);
         when(deviceProfileService.saveProfile(organizationId, WARP_IDENTIFIER, "Ulak Cloudflare WARP", WARP_PLIST))
                 .thenReturn(warpProfile);
         return warpProfile;
+    }
+
+    // A stored WARP profile of the organization at the given version.
+    private DeviceProfile aWarpProfileAtVersion(int version) {
+        return DeviceProfile.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                .identifier(WARP_IDENTIFIER).version(version).build();
     }
 
     // The Mac confirmed the given version of the profile.
@@ -111,9 +126,21 @@ class DeviceWarpProfileServiceImplUnitTest {
 
     // Whether an install of the WARP profile is still open on the enrollment.
     private void installOpen(boolean open) {
+        commandOpen(DeviceCommandRequestType.INSTALL_PROFILE, open);
+    }
+
+    // Whether a WARP command of the kind is still open on the enrollment.
+    private void commandOpen(DeviceCommandRequestType requestType, boolean open) {
         when(deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndProfileIdentifierAndStatusIn(enrollmentId,
-                DeviceCommandRequestType.INSTALL_PROFILE, WARP_IDENTIFIER, DeviceConstant.OPEN_COMMAND_STATUSES))
-                .thenReturn(open);
+                requestType, WARP_IDENTIFIER, DeviceConstant.OPEN_COMMAND_STATUSES)).thenReturn(open);
+    }
+
+    // The waiting WARP installs of the enrollment are cancelled.
+    private void verifyWaitingInstallsCanceled(InOrder inOrder) {
+        inOrder.verify(deviceCommandRepository).cancelWaitingProfileCommands(eq(enrollmentId),
+                eq(DeviceCommandRequestType.INSTALL_PROFILE), eq(WARP_IDENTIFIER),
+                eq(DeviceBaselineConstant.WAITING_COMMAND_STATUSES), eq(DeviceCommandStatus.CANCELED),
+                any(Instant.class));
     }
 
     @Nested
@@ -178,9 +205,30 @@ class DeviceWarpProfileServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A Mac with an install of the profile still open gets no second one")
+        @DisplayName("A changed team domain rebuilds the profile and replaces a waiting install with the new version")
+        void teamDomainChanged_replacesWaitingInstallWithNewVersion() {
+            // Arrange: the team became korur-labs, so saving stores version 2; the Mac confirmed version 1, and
+            // only waiting installs were open, which the cancel ends.
+            DeviceProfile warpProfile = storedWarpProfileOfTeamAtVersion("korur-labs", 2);
+            macConfirmedVersion(warpProfile, 1);
+            installOpen(false);
+
+            // Act
+            int queuedInstalls = service.deliverWarpProfile(organizationId, deviceId, enrollmentId,
+                    List.of(WARP_IDENTIFIER));
+
+            // Assert: built from the new team, the waiting installs cancelled, then version 2 queued.
+            assertThat(queuedInstalls).isEqualTo(1);
+            verify(deviceBaselineProfileHelper).buildWarpProfile(organizationId, "korur-labs");
+            InOrder inOrder = inOrder(deviceCommandRepository, deviceProfileService);
+            verifyWaitingInstallsCanceled(inOrder);
+            inOrder.verify(deviceProfileService).installProfile(organizationId, deviceId, warpProfile.getId(), false);
+        }
+
+        @Test
+        @DisplayName("A Mac with a sent install of the profile still open gets no second one")
         void installStillOpen_queuesNothing() {
-            // Arrange: the Mac lacks the profile, but an install of it is still waiting.
+            // Arrange: the Mac lacks the profile, and an install of it was sent and is still unanswered.
             storedWarpProfileAtVersion(1);
             installOpen(true);
 
@@ -205,6 +253,52 @@ class DeviceWarpProfileServiceImplUnitTest {
             assertThat(queuedInstalls).isZero();
             verifyNoInteractions(deviceBaselineProfileHelper, deviceProfileRepository, deviceProfileService,
                     deviceProfileInstallRepository, deviceCommandRepository);
+        }
+
+        @Test
+        @DisplayName("A deleted Cloudflare connection removes the profile from a Mac that lists it, without a push")
+        void connectionDeleted_profileListed_queuesRemoval() {
+            // Arrange: the organization deleted its connection, the Mac still lists the stored profile, and no
+            // removal of it is open.
+            DeviceProfile warpProfile = aWarpProfileAtVersion(1);
+            when(cloudflareConnectionQueryService.findTeamName(organizationId)).thenReturn(Optional.empty());
+            when(deviceProfileRepository.findByOrganizationIdAndIdentifier(organizationId, WARP_IDENTIFIER))
+                    .thenReturn(Optional.of(warpProfile));
+            commandOpen(DeviceCommandRequestType.REMOVE_PROFILE, false);
+
+            // Act
+            int queuedCommands = service.deliverWarpProfile(organizationId, deviceId, enrollmentId,
+                    List.of(WARP_IDENTIFIER));
+
+            // Assert: a waiting install is cancelled first, so it cannot bring the profile back, then one removal
+            // without its own push; nothing is built or installed.
+            assertThat(queuedCommands).isEqualTo(1);
+            InOrder inOrder = inOrder(deviceCommandRepository, deviceProfileService);
+            verifyWaitingInstallsCanceled(inOrder);
+            inOrder.verify(deviceProfileService).removeProfile(organizationId, deviceId, warpProfile.getId(), false);
+            verify(deviceProfileRepository, never()).lockProfile(any());
+            verify(deviceProfileService, never()).installProfile(any(), any(), any(), anyBoolean());
+            verifyNoInteractions(deviceBaselineProfileHelper);
+        }
+
+        @Test
+        @DisplayName("A Mac with a removal of the profile still open gets no second one")
+        void connectionDeleted_removalStillOpen_queuesNothing() {
+            // Arrange: the connection is gone, the Mac still lists the profile, and a removal of it is open.
+            when(cloudflareConnectionQueryService.findTeamName(organizationId)).thenReturn(Optional.empty());
+            when(deviceProfileRepository.findByOrganizationIdAndIdentifier(organizationId, WARP_IDENTIFIER))
+                    .thenReturn(Optional.of(aWarpProfileAtVersion(1)));
+            commandOpen(DeviceCommandRequestType.REMOVE_PROFILE, true);
+
+            // Act
+            int queuedCommands = service.deliverWarpProfile(organizationId, deviceId, enrollmentId,
+                    List.of(WARP_IDENTIFIER));
+
+            // Assert: nothing cancelled and nothing queued.
+            assertThat(queuedCommands).isZero();
+            verify(deviceCommandRepository, never()).cancelWaitingProfileCommands(any(), any(), any(), any(), any(),
+                    any());
+            verifyNoInteractions(deviceProfileService);
         }
     }
 }

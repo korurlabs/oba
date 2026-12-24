@@ -241,7 +241,6 @@ public class DeviceBaselineProfileHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_STARTING,
                 "buildFileVaultPayloads");
         // The same organization always gets the same UUID, so an unchanged baseline builds the same bytes.
-        // The same organization always gets the same UUID, so an unchanged team builds the same bytes.
         String uuidName = String.format(DeviceBaselineProfileConstant.PAYLOAD_UUID_NAME_FORMAT, organizationId,
                 DeviceBaselineProfileConstant.FILEVAULT_PAYLOAD_IDENTIFIER);
         String payloadUuid = UUID.nameUUIDFromBytes(uuidName.getBytes(StandardCharsets.UTF_8)).toString();
@@ -294,7 +293,6 @@ public class DeviceBaselineProfileHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_STARTING,
                 "buildEscrowPayload");
         // The same organization always gets the same UUID, so an unchanged certificate builds the same bytes.
-        // The same organization always gets the same UUID, so an unchanged team builds the same bytes.
         String uuidName = String.format(DeviceBaselineProfileConstant.PAYLOAD_UUID_NAME_FORMAT, organizationId,
                 DeviceBaselineProfileConstant.ESCROW_PAYLOAD_IDENTIFIER);
         String payloadUuid = UUID.nameUUIDFromBytes(uuidName.getBytes(StandardCharsets.UTF_8)).toString();
@@ -318,7 +316,6 @@ public class DeviceBaselineProfileHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_STARTING,
                 "buildFirewallPayloads");
         // The same organization always gets the same UUID, so an unchanged baseline builds the same bytes.
-        // The same organization always gets the same UUID, so an unchanged team builds the same bytes.
         String uuidName = String.format(DeviceBaselineProfileConstant.PAYLOAD_UUID_NAME_FORMAT, organizationId,
                 DeviceBaselineProfileConstant.FIREWALL_PAYLOAD_IDENTIFIER);
         String payloadUuid = UUID.nameUUIDFromBytes(uuidName.getBytes(StandardCharsets.UTF_8)).toString();
@@ -352,7 +349,6 @@ public class DeviceBaselineProfileHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_STARTING,
                 "buildPasscodePayload");
         // The same organization always gets the same UUID, so an unchanged baseline builds the same bytes.
-        // The same organization always gets the same UUID, so an unchanged team builds the same bytes.
         String uuidName = String.format(DeviceBaselineProfileConstant.PAYLOAD_UUID_NAME_FORMAT, organizationId,
                 DeviceBaselineProfileConstant.PASSCODE_PAYLOAD_IDENTIFIER);
         String payloadUuid = UUID.nameUUIDFromBytes(uuidName.getBytes(StandardCharsets.UTF_8)).toString();
@@ -392,8 +388,7 @@ public class DeviceBaselineProfileHelper {
             NSArray payloads) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_STARTING,
                 "buildProfile");
-        // The same organization always gets the same UUID, so an unchanged baseline builds the same bytes.
-        // The same organization always gets the same UUID, so an unchanged team builds the same bytes.
+        // The same organization always gets the same UUID, so unchanged content builds the same bytes.
         String uuidName = String.format(DeviceBaselineProfileConstant.PAYLOAD_UUID_NAME_FORMAT, organizationId,
                 identifier);
         String profileUuid = UUID.nameUUIDFromBytes(uuidName.getBytes(StandardCharsets.UTF_8)).toString();
