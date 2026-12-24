@@ -99,8 +99,8 @@ function render(): string {
   );
 }
 
-const NO_APP_TITLE = "Kaya is not open to you";
-const NOT_MEMBER_TITLE = "You are not a member of an organization on Kaya";
+const NO_APP_TITLE = "The Agents app is not open to you";
+const NOT_MEMBER_TITLE = "You are not a member of an organization in the Agents app";
 
 /** Clicks the rendered button whose text contains the label, and fails if there is none. */
 function click(label: string): void {
@@ -157,7 +157,7 @@ describe("identity gate", () => {
     me = { error: new KayaApiError("x", 401, "GEN_AUT_001") };
     search = "error=SessionRejected";
     const html = render();
-    expect(html).toContain("Kaya did not accept your session");
+    expect(html).toContain("The Agents app did not accept your session");
     expect(html).toContain("Sign out and sign in again");
     expect(html).not.toContain('aria-busy="true"');
     expect(html).not.toContain("Signing in failed");
@@ -220,7 +220,10 @@ describe("identity gate", () => {
   });
 
   test("a disabled user sees the disabled page before the no-app page", () => {
-    me = { data: { ...MEMBER_OF_ONE, userStatus: "DISABLED", memberships: [], kayaWithheld: true }, error: null };
+    me = {
+      data: { ...MEMBER_OF_ONE, userStatus: "DISABLED", memberships: [], kayaWithheld: true },
+      error: null,
+    };
     expect(render()).toContain("Your account is disabled");
   });
 
@@ -296,7 +299,7 @@ describe("identity gate", () => {
   test("any other failure of the user call shows its message with a retry", () => {
     me = { error: new KayaApiError("Kaya answered 500", 500, null) };
     const html = render();
-    expect(html).toContain("Kaya could not load your account");
+    expect(html).toContain("The Agents app could not load your account");
     expect(html).toContain("Kaya answered 500");
     expect(html).toContain("Try again");
   });
@@ -304,7 +307,7 @@ describe("identity gate", () => {
   test("a refused action of one user (GEN_SEC_003) is an ordinary failure", () => {
     me = { error: new KayaApiError("Only the user", 403, "GEN_SEC_003", { machineId: "a" }) };
     const html = render();
-    expect(html).toContain("Kaya could not load your account");
+    expect(html).toContain("The Agents app could not load your account");
     expect(html).not.toContain("Your account is disabled");
   });
 });

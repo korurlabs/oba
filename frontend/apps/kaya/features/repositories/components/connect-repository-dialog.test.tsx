@@ -137,7 +137,7 @@ describe("ConnectRepositoryDialog", () => {
 
   test("it describes the required and chosen packs", () => {
     expect(render(true)).toContain(
-      "Kaya delivers the organization&#x27;s required packs and the packs you choose."
+      "The Agents app delivers the organization&#x27;s required packs and the packs you choose."
     );
   });
 });
