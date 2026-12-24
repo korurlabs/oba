@@ -19,6 +19,7 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -91,6 +92,47 @@ public class ChatSpaceMapper {
      */
     public void updateEntity(ChatSpace space, ChatSpaceUpdateRequest request) {
         space.setName(request.name().trim());
+    }
+
+    /**
+     * Maps a request to a new group (section) of an organization's space, at
+     * the given position and created by the caller.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param organizationId the organization of the space
+     * @param spaceId        the space the group goes into
+     * @param creatorId      the user who creates the group
+     * @param position       the place of the group in the space
+     * @param request        the create request
+     * @return the new group
+     */
+    public ChatSpaceGroup toGroupEntity(UUID organizationId, UUID spaceId, UUID creatorId, int position,
+                                        ChatSpaceGroupRequest request) {
+        return ChatSpaceGroup.builder()
+                // Names are stored trimmed, as space names are.
+                .name(request.name().trim())
+                .position(position)
+                .spaceId(spaceId)
+                .createdBy(creatorId)
+                .organizationId(organizationId)
+                .build();
+    }
+
+    /**
+     * Applies a full update of a group: its name, stored trimmed as on create.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param group   the stored group
+     * @param request the update request
+     */
+    public void updateGroupEntity(ChatSpaceGroup group, ChatSpaceGroupRequest request) {
+        group.setName(request.name().trim());
     }
 
     /**

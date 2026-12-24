@@ -169,6 +169,12 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_CHANNEL_POSITION_SELECTING = "Chat channel position requested: organization {}, space {}";
     public static final String CHAT_CHANNEL_POSITION_SELECTED = "Chat channel position selected: organization {}, space {}, position {}";
     public static final String CHAT_CHANNEL_SPACE_SELECTED = "Chat channel space selected: organization {}, purpose {}, space {}";
+    public static final String CHAT_SPACE_GROUP_CREATING = "Chat space group create requested: space {}";
+    public static final String CHAT_SPACE_GROUP_CREATED = "Chat space group created: group {}, space {}, position {}";
+    public static final String CHAT_SPACE_GROUP_UPDATING = "Chat space group rename requested: group {}";
+    public static final String CHAT_SPACE_GROUP_UPDATED = "Chat space group renamed: group {}";
+    public static final String CHAT_SPACE_GROUP_FINDING = "Chat space group requested: organization {}, group {}";
+    public static final String CHAT_SPACE_GROUP_FOUND = "Chat space group found: organization {}, group {}, space {}";
 
     // ── Direct messages ──────────────────────────────────────────────────────
     public static final String CHAT_DIRECT_OPENED = "Chat direct message opened: channelId={}, organizationId={}, created={}";

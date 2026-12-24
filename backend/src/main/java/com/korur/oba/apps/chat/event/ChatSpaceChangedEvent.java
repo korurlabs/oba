@@ -12,10 +12,10 @@ import java.util.UUID;
 
 /**
  * Published when a space was created, renamed or deleted, when users were
- * named on it or taken off its list, or when organization groups were
- * assigned to it or taken off it. Consumers act after the commit and tell the
- * space's readers, the users in affectedUserIds and the online owners and
- * admins, who see every space. MEMBERS_REMOVED and ORGANIZATION_GROUP_REMOVED
+ * named on it or taken off its list, when organization groups were assigned
+ * to it or taken off it, or when one of its groups was created or renamed.
+ * Consumers act after the commit and tell the space's readers, the users in
+ * affectedUserIds and the online owners and admins, who see every space. MEMBERS_REMOVED and ORGANIZATION_GROUP_REMOVED
  * can end a user's right to read the space's channels, so the realtime layer
  * checks those users' open subscriptions again.
  *
@@ -49,6 +49,8 @@ public record ChatSpaceChangedEvent(Type type,
         MEMBERS_ADDED,
         MEMBERS_REMOVED,
         ORGANIZATION_GROUPS_ADDED,
-        ORGANIZATION_GROUP_REMOVED
+        ORGANIZATION_GROUP_REMOVED,
+        GROUP_CREATED,
+        GROUP_UPDATED
     }
 }

@@ -21,6 +21,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -175,6 +176,48 @@ class ChatSpaceMapperUnitTest {
 
             // Assert: the name is stored trimmed.
             assertThat(space.getName()).isEqualTo("Design");
+        }
+    }
+
+    @Nested
+    @DisplayName("toGroupEntity: building a new group of a space")
+    class ToGroupEntity {
+
+        @Test
+        @DisplayName("The name is stored trimmed, in the given space and place, with the creator")
+        void request_buildsTrimmedGroupOfTheSpace() {
+            // Arrange: a space, a creator and a request named " Projects ".
+            UUID spaceId = UUID.randomUUID();
+            UUID creatorId = UUID.randomUUID();
+
+            // Act: the request is mapped for position 4.
+            ChatSpaceGroup group = mapper.toGroupEntity(organizationId, spaceId, creatorId, 4,
+                    new ChatSpaceGroupRequest(" Projects "));
+
+            // Assert: the group is named "Projects", sits at position 4 of the space and names its creator.
+            assertThat(group.getName()).isEqualTo("Projects");
+            assertThat(group.getSpaceId()).isEqualTo(spaceId);
+            assertThat(group.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(group.getPosition()).isEqualTo(4);
+            assertThat(group.getCreatedBy()).isEqualTo(creatorId);
+        }
+    }
+
+    @Nested
+    @DisplayName("updateGroupEntity: applying a group rename")
+    class UpdateGroupEntity {
+
+        @Test
+        @DisplayName("The new name is stored trimmed")
+        void request_setsTrimmedName() {
+            // Arrange: a stored group named "Old".
+            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Old").organizationId(organizationId).build();
+
+            // Act: the rename to " Roadmap  " is applied.
+            mapper.updateGroupEntity(group, new ChatSpaceGroupRequest(" Roadmap  "));
+
+            // Assert: the group is named "Roadmap".
+            assertThat(group.getName()).isEqualTo("Roadmap");
         }
     }
 
