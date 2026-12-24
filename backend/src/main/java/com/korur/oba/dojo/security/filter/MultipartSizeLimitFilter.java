@@ -137,13 +137,17 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-16
-     * @updated 2026-12-16
+     * @updated 2026-12-24
+     * @param request the incoming request
+     * @return the limit in bytes, {@link #CLOUDFLARE_POSTURE_LIMIT_BYTES} for Cloudflare's posture request
      */
     private static long selectLimit(HttpServletRequest request) {
         if (isEditorCallback(request)) {
             return EDITOR_CALLBACK_LIMIT_BYTES;
         }
-        if (isCloudflarePosture(request)) {
+        // Cloudflare's posture request lists at most 1,000 devices, so it has its own limit
+        if (HttpMethod.POST.matches(request.getMethod())
+                && SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH.equals(RequestPathHelper.pathWithinApplication(request))) {
             return CLOUDFLARE_POSTURE_LIMIT_BYTES;
         }
         if (HttpMethod.POST.matches(request.getMethod())
@@ -169,12 +173,15 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
 
     /**
      * Purpose:
-     * Tells whether the request is a POST of Cloudflare's device posture request.
+     * Tells whether the request is a POST of Cloudflare's device posture request, on
+     * {@link SecurityConstant#ULAK_CLOUDFLARE_POSTURE_PATH}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
+     * @param request the incoming request
+     * @return true for a POST of the posture path within the application
      */
     private static boolean isCloudflarePosture(HttpServletRequest request) {
         return HttpMethod.POST.matches(request.getMethod())
@@ -194,6 +201,12 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
      * @author Merthan Tukus
      * @since 2026-12-19
      * @updated 2026-12-24
+     * @param request     the incoming request
+     * @param response    its response, which gets the 413 when the body is too large
+     * @param filterChain the rest of the chain, which gets the body from memory
+     * @param limitBytes  the limit of the request's method and path
+     * @throws ServletException when the rest of the chain fails
+     * @throws IOException      when the body cannot be read or the refusal cannot be written
      */
     private void passBodyWithinLimit(HttpServletRequest request, HttpServletResponse response,
                                      FilterChain filterChain, long limitBytes)
@@ -202,6 +215,7 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
         try (InputStream input = request.getInputStream()) {
             body = input.readNBytes((int) limitBytes + 1);
         }
+        // A body longer than its limit is refused; the bytes read so far are dropped
         if (body.length > limitBytes) {
             refuse(request, response, limitBytes);
             return;

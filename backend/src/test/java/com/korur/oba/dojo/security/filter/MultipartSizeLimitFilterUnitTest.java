@@ -418,6 +418,21 @@ class MultipartSizeLimitFilterUnitTest {
         }
 
         @Test
+        @DisplayName("Cloudflare's posture request declared above 1 MiB is refused unread")
+        void cloudflarePostureDeclaredAboveTheLimit_isRefusedUnread() throws Exception {
+            // Arrange: a JSON body whose declared length is one byte above the limit.
+            MockHttpServletRequest request = declaring("POST", "/ulak/cloudflare/posture", "application/json",
+                    MultipartSizeLimitFilter.CLOUDFLARE_POSTURE_LIMIT_BYTES + 1);
+
+            // Act: filter it.
+            filter.doFilter(request, response, chain);
+
+            // Assert: refused with 413 before any chain runs.
+            assertThat(chain.getRequest()).isNull();
+            assertThat(response.getStatus()).isEqualTo(413);
+        }
+
+        @Test
         @DisplayName("Cloudflare's posture request passes a JSON body of exactly 1 MiB intact")
         void cloudflarePostureAtTheLimit_passesIntact() throws Exception {
             // Arrange: a JSON body of exactly the limit.

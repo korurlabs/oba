@@ -64,6 +64,8 @@ public class CloudflarePostureSecurityConfig {
             HttpSecurity http,
             CloudflareAccessTokenValidator cloudflareAccessTokenValidator,
             LoggingService loggingService) throws Exception {
+        // Match only a POST of the posture path, stay stateless, verify the Access token before authorization and
+        // answer a request without the posture authority 401
         http
                 .securityMatcher(PathPatternRequestMatcher.withDefaults()
                         .matcher(HttpMethod.POST, SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH))
@@ -79,6 +81,7 @@ public class CloudflarePostureSecurityConfig {
                 .authorizeHttpRequests(auth -> {
                     auth.anyRequest().hasAuthority(SecurityConstant.AUTHORITY_INTEGRATION_CLOUDFLARE_POSTURE);
                 });
+        // Build the chain
         return http.build();
     }
 }

@@ -19,6 +19,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -36,6 +37,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.constant.SecurityConstant;
+import com.korur.oba.dojo.security.constant.SecurityLogConstant;
 
 /**
  * Purpose:
@@ -98,6 +100,9 @@ class CloudflarePostureFilterUnitTest {
             assertThat(authentication.getAuthorities()).extracting("authority")
                     .containsExactly(SecurityConstant.AUTHORITY_INTEGRATION_CLOUDFLARE_POSTURE);
             assertThat(chain.getRequest()).isNotNull();
+            verify(loggingService).info(any(LogPrefix.class), eq(LogLayer.FILTER),
+                    eq(SecurityLogConstant.CLOUDFLARE_POSTURE_AUTHENTICATION), eq("POST"),
+                    eq(SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH), eq(SecurityLogConstant.OUTCOME_AUTHENTICATED));
         }
 
         @Test
@@ -110,12 +115,38 @@ class CloudflarePostureFilterUnitTest {
             // Act: filter the request.
             filter.doFilter(request, new MockHttpServletResponse(), chain);
 
-            // Assert: no authentication, and the token appears in no log argument.
+            // Assert: no authentication, passed on, a refused outcome, and the token appears in no log argument.
             assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-            ArgumentCaptor<Object[]> logArguments = ArgumentCaptor.forClass(Object[].class);
+            assertThat(chain.getRequest()).isNotNull();
+            verify(loggingService).warn(any(LogPrefix.class), eq(LogLayer.FILTER),
+                    eq(SecurityLogConstant.CLOUDFLARE_POSTURE_AUTHENTICATION), eq("POST"),
+                    eq(SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH), eq(SecurityLogConstant.OUTCOME_TOKEN_REFUSED));
+            ArgumentCaptor<Object[]> warnArguments = ArgumentCaptor.forClass(Object[].class);
             verify(loggingService, atLeastOnce()).warn(any(LogPrefix.class), any(LogLayer.class), anyString(),
-                    logArguments.capture());
-            assertThat(Arrays.deepToString(logArguments.getAllValues().toArray())).doesNotContain(TOKEN);
+                    warnArguments.capture());
+            ArgumentCaptor<Object[]> observeArguments = ArgumentCaptor.forClass(Object[].class);
+            verify(loggingService, atLeastOnce()).observe(any(LogPrefix.class), any(LogLayer.class), anyString(),
+                    observeArguments.capture());
+            assertThat(Arrays.deepToString(warnArguments.getAllValues().toArray())).doesNotContain(TOKEN);
+            assertThat(Arrays.deepToString(observeArguments.getAllValues().toArray())).doesNotContain(TOKEN);
+        }
+
+        @Test
+        @DisplayName("A blank Access token header is not checked and stays unauthenticated")
+        void blankHeader_staysUnauthenticatedWithoutCheck() throws Exception {
+            // Arrange: a header of spaces only.
+            request.addHeader(SecurityConstant.CLOUDFLARE_ACCESS_TOKEN_HEADER, "   ");
+
+            // Act: filter the request.
+            filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+            // Assert: no authentication, no token check, passed on with the missing outcome.
+            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+            verifyNoInteractions(cloudflareAccessTokenValidator);
+            assertThat(chain.getRequest()).isNotNull();
+            verify(loggingService).warn(any(LogPrefix.class), eq(LogLayer.FILTER),
+                    eq(SecurityLogConstant.CLOUDFLARE_POSTURE_AUTHENTICATION), eq("POST"),
+                    eq(SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH), eq(SecurityLogConstant.OUTCOME_TOKEN_MISSING));
         }
 
         @Test

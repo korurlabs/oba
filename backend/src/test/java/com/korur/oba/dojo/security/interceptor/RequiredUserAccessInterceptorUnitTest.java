@@ -65,6 +65,7 @@ import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationEr
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -252,6 +253,27 @@ class RequiredUserAccessInterceptorUnitTest {
         }
 
         @Test
+        void preHandle_cloudflarePostureAuthenticationOnItsPath_passes() throws Exception {
+            SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                    "cloudflare", null,
+                    AuthorityUtils.createAuthorityList(SecurityConstant.AUTHORITY_INTEGRATION_CLOUDFLARE_POSTURE)));
+            request.setMethod("POST");
+            request.setRequestURI(SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH);
+
+            assertTrue(interceptor.preHandle(request, response, handler("unannotated")));
+            verifyNoInteractions(validator);
+        }
+
+        @Test
+        void cloudflarePosturePath_isAnIntegrationChainPathAndNeitherPublicNorExempt() {
+            assertTrue(List.of(SecurityConstant.INTEGRATION_CHAIN_PATHS)
+                    .contains(SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH));
+            assertFalse(List.of(SecurityConstant.PUBLIC_PATHS).contains(SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH));
+            assertFalse(List.of(SecurityConstant.ORGANIZATION_EXEMPT_PATHS)
+                    .contains(SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH));
+        }
+
+        @Test
         void preHandle_unannotatedExemptPath_passesWithoutChecks() throws Exception {
             request.setRequestURI("/users/me");
 
@@ -313,6 +335,20 @@ class RequiredUserAccessInterceptorUnitTest {
             verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.HANDLER),
                     eq(SecurityLogConstant.ACCESS_DENIED_AUTHENTICATION_UNSUPPORTED), any(HandlerMethod.class),
                     eq("/kazan/chat/channels"), eq(UsernamePasswordAuthenticationToken.class.getName()));
+        }
+
+        @Test
+        void preHandle_cloudflarePostureAuthenticationOutsideItsPath_throwsForbidden() throws Exception {
+            SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                    "cloudflare", null,
+                    AuthorityUtils.createAuthorityList(SecurityConstant.AUTHORITY_INTEGRATION_CLOUDFLARE_POSTURE)));
+            request.setRequestURI("/ulak/devices");
+
+            ForbiddenException exception = assertThrows(ForbiddenException.class,
+                    () -> interceptor.preHandle(request, response, handler("guestOk")));
+
+            assertEquals("GEN_SEC_002", exception.getErrorCode());
+            verifyNoInteractions(validator);
         }
 
         @Test
