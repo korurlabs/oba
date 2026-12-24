@@ -21,6 +21,8 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceFindingInternal;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceDeviceFindingQueryService;
 import com.korur.oba.apps.kazan.compliance.util.ComplianceDeviceVersionUtil;
 import com.korur.oba.connect.apple.helper.AppleMdmPlistHelper;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -29,18 +31,21 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
 import com.korur.oba.shrine.device.constant.DeviceUpdateDeclarationConstant;
+import com.korur.oba.shrine.device.constant.service.DeviceFindingQueryServiceLogConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
+import com.korur.oba.shrine.device.dto.response.DeviceComplianceResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceCommandErrorEmbeddedResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceEnrollmentEmbeddedResponse;
+import com.korur.oba.shrine.device.dto.response.embedded.DeviceFindingEmbeddedResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceOwnerEmbeddedResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceSecurityEmbeddedResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceUpdateEmbeddedResponse;
@@ -85,6 +90,7 @@ public class DeviceMapper {
     private final DeviceDeclarationQueryService deviceDeclarationQueryService;
     private final AppleMdmPlistHelper appleMdmPlistHelper;
     private final DeviceHelper deviceHelper;
+    private final ComplianceDeviceFindingQueryService complianceDeviceFindingQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -749,5 +755,130 @@ public class DeviceMapper {
                     systemIntegrityProtectionEnabled, null, null, macsWithEscrowedKey.contains(device.getId())));
         }
         return entries;
+    }
+
+    /**
+     * Purpose:
+     * Maps a Mac to its compliance: the open findings Kazan holds for it and how many there are.
+     *
+     * Bigger picture:
+     * Kazan knows a Mac by its serial number and keeps each failed device rule as an open ticket, so the findings
+     * are read through {@link ComplianceDeviceFindingQueryService}, oldest first, with what the page needs to link
+     * to each ticket.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param device the Mac, of the organization that asked
+     * @return the compliance of the Mac
+     */
+    public DeviceComplianceResponse toComplianceResponse(Device device) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceFindingQueryServiceLogConstant.MAPPING_COMPLIANCE,
+                device.getId());
+        // Kazan knows the Mac by its serial number and keeps its findings as open tickets
+        Map<String, List<ComplianceDeviceFindingInternal>> findingsOfTheMac = complianceDeviceFindingQueryService
+                .getOpenFindingsBySerialNumber(device.getOrganizationId(), List.of(device.getSerialNumber()));
+        // The Mac's compliance is built the same way as a row of the list
+        List<DeviceComplianceResponse> compliance = buildComplianceRows(List.of(device), findingsOfTheMac);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceFindingQueryServiceLogConstant.COMPLIANCE_MAPPED,
+                device.getId(), compliance.get(0).openFindingCount());
+        return compliance.get(0);
+    }
+
+    /**
+     * Purpose:
+     * Maps a page of Macs to their compliance, in the given order.
+     *
+     * Bigger picture:
+     * The open findings of every Mac on the page are read from Kazan in one lookup, so a page costs one query
+     * however many Macs it shows.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param devices the Macs, all of the organization that asked, in the order to keep
+     * @return the compliance of each Mac, in the same order
+     */
+    public List<DeviceComplianceResponse> toComplianceResponses(List<Device> devices) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                DeviceFindingQueryServiceLogConstant.MAPPING_COMPLIANCE_LIST, devices.size());
+        // Kazan knows each Mac by its serial number
+        List<String> serialNumbers = selectSerialNumbers(devices);
+        // The open findings of every Mac on the page, read in one lookup
+        Map<String, List<ComplianceDeviceFindingInternal>> findingsOfEachMac = findOpenFindingsOfEachMac(devices,
+                serialNumbers);
+        // One compliance per Mac, in the page's order
+        List<DeviceComplianceResponse> rows = buildComplianceRows(devices, findingsOfEachMac);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                DeviceFindingQueryServiceLogConstant.COMPLIANCE_LIST_MAPPED, rows.size());
+        return rows;
+    }
+
+    /** Selects the serial number of each Mac, which Kazan knows it by, in the order the Macs come. */
+    private List<String> selectSerialNumbers(List<Device> devices) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceFindingQueryServiceLogConstant.STEP_STARTING,
+                "selectSerialNumbers");
+        List<String> serialNumbers = new ArrayList<>();
+        // Take the serial number of every Mac
+        for (Device device : devices) {
+            serialNumbers.add(device.getSerialNumber());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceFindingQueryServiceLogConstant.STEP_FINISHED,
+                "selectSerialNumbers");
+        return serialNumbers;
+    }
+
+    /**
+     * Reads the open findings of each Mac by serial number, in one lookup. The Macs of one call all belong to the
+     * organization that asked, so the first one names it.
+     */
+    private Map<String, List<ComplianceDeviceFindingInternal>> findOpenFindingsOfEachMac(List<Device> devices,
+                                                                                       List<String> serialNumbers) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceFindingQueryServiceLogConstant.STEP_STARTING,
+                "findOpenFindingsOfEachMac");
+        Map<String, List<ComplianceDeviceFindingInternal>> findingsOfEachMac = new HashMap<>();
+        // No Macs have no findings to read
+        if (!devices.isEmpty()) {
+            findingsOfEachMac = complianceDeviceFindingQueryService.getOpenFindingsBySerialNumber(
+                    devices.get(0).getOrganizationId(), serialNumbers);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceFindingQueryServiceLogConstant.STEP_FINISHED,
+                "findOpenFindingsOfEachMac");
+        return findingsOfEachMac;
+    }
+
+    /**
+     * Builds the compliance of each Mac, in the order the Macs come: one row per open finding, in the order Kazan
+     * gives them, and their count, the summary the device list shows. Kazan answers a list for every serial number
+     * asked, empty when the Mac has no open finding.
+     */
+    private List<DeviceComplianceResponse> buildComplianceRows(
+            List<Device> devices, Map<String, List<ComplianceDeviceFindingInternal>> findingsOfEachMac) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceFindingQueryServiceLogConstant.STEP_STARTING,
+                "buildComplianceRows");
+        List<DeviceComplianceResponse> rows = new ArrayList<>();
+        for (Device device : devices) {
+            List<DeviceFindingEmbeddedResponse> openFindings = new ArrayList<>();
+            // Describe every open finding of the Mac with what the page needs to link to its Kazan ticket
+            for (ComplianceDeviceFindingInternal finding : findingsOfEachMac.get(device.getSerialNumber())) {
+                openFindings.add(DeviceFindingEmbeddedResponse.builder()
+                        .ticketKey(finding.ticketKey())
+                        .title(finding.title())
+                        .ruleKey(finding.ruleKey())
+                        .priority(finding.priority())
+                        .openedAt(finding.openedAt())
+                        .build());
+            }
+            rows.add(DeviceComplianceResponse.builder()
+                    .deviceId(device.getId())
+                    .openFindingCount(openFindings.size())
+                    .openFindings(openFindings)
+                    .build());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceFindingQueryServiceLogConstant.STEP_FINISHED,
+                "buildComplianceRows");
+        return rows;
     }
 }
