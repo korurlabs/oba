@@ -1,33 +1,31 @@
 "use client";
 
-import { useState } from "react";
-import { Paperclip } from "lucide-react";
+import { Paperclip, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
 import { ToggleGroup, ToggleGroupItem } from "@oba/ui/sky/toggle-group";
 import { useReplyToMail } from "../hooks/use-mail-changes";
-import { ReplyVersion, ReplyVersionSchema, type Mail } from "../schemas";
+import { useUnsentReply } from "../hooks/use-unsent";
+import { ReplyVersionSchema, type Mail } from "../schemas";
 
 export type ReplyBoxProps = {
   mail: Mail;
-  /** What the user typed; undefined while the prepared draft stands. */
-  text: string | undefined;
-  onTextChange: (text: string | undefined) => void;
   onSent: () => void;
 };
 
 /**
  * The reply to the open mail. When AI prepared one it is already filled in,
  * marked as such, and can be swapped for a shorter or a Turkish one; from the
- * first change on it is the user's own text. Nothing is sent without a press
- * on Send.
+ * first change on it is the user's own text. The file that goes with the reply
+ * is the one shown below it. Nothing is sent without a press on Send.
  */
-export function ReplyBox({ mail, text, onTextChange, onSent }: ReplyBoxProps) {
+export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
   const t = useTranslations("mail.response");
-  const [version, setVersion] = useState<ReplyVersion>(ReplyVersion.normal);
+  const [{ version, text, hasAttachment }, change] = useUnsentReply(mail.id);
   const { mutate, isPending } = useReplyToMail();
   const prepared = mail.preparedReply;
   const isPrepared = prepared !== null && text === undefined;
+  const attachment = hasAttachment ? prepared?.attachment : null;
   const reply = text ?? prepared?.texts[version] ?? "";
   const canSend = reply.trim() !== "" && !isPending;
 
@@ -36,7 +34,7 @@ export function ReplyBox({ mail, text, onTextChange, onSent }: ReplyBoxProps) {
       aria-label={t("title")}
       onSubmit={(event) => {
         event.preventDefault();
-        if (canSend) mutate({ mailId: mail.id, text: reply }, { onSuccess: onSent });
+        if (canSend) mutate({ mailId: mail.id, text: reply, hasAttachment }, { onSuccess: onSent });
       }}
       className="focus-within:border-ring mx-4 mb-4 shrink-0 overflow-hidden rounded-[18px] border"
     >
@@ -55,8 +53,12 @@ export function ReplyBox({ mail, text, onTextChange, onSent }: ReplyBoxProps) {
             onValueChange={(next) => {
               const chosen = ReplyVersionSchema.safeParse(next);
               if (!chosen.success) return;
-              setVersion(chosen.data);
-              onTextChange(undefined);
+              // Going back from own text to the prepared reply brings its file back too.
+              change({
+                version: chosen.data,
+                text: undefined,
+                hasAttachment: hasAttachment || !isPrepared,
+              });
             }}
           >
             {ReplyVersionSchema.options.map((option) => (
@@ -74,7 +76,7 @@ export function ReplyBox({ mail, text, onTextChange, onSent }: ReplyBoxProps) {
       </div>
       <textarea
         value={reply}
-        onChange={(event) => onTextChange(event.target.value)}
+        onChange={(event) => change({ text: event.target.value })}
         aria-label={t("title")}
         placeholder={t("placeholder")}
         rows={prepared ? 4 : 2}
@@ -82,14 +84,29 @@ export function ReplyBox({ mail, text, onTextChange, onSent }: ReplyBoxProps) {
       />
       <div className="flex flex-wrap items-center gap-2 pt-0.5 pr-2.5 pb-2.5 pl-4">
         <p className="flex min-w-0 flex-1 items-center gap-2 text-[13.5px]">
-          {prepared?.attachment && reply !== "" && (
+          {attachment && (
             <>
               <Paperclip aria-hidden className="text-muted-foreground size-4 shrink-0" />
-              <span className="truncate">{prepared.attachment}</span>
+              <span className="truncate">{attachment}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t("removeAttachment", { name: attachment })}
+                onClick={() => change({ hasAttachment: false })}
+                className="size-7 shrink-0"
+              >
+                <X aria-hidden />
+              </Button>
             </>
           )}
         </p>
-        <Button type="button" variant="ghost" size="lg" onClick={() => onTextChange("")}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="lg"
+          onClick={() => change({ text: "", hasAttachment: false })}
+        >
           {t("clear")}
         </Button>
         <Button type="submit" size="lg" disabled={!canSend} className="font-semibold">

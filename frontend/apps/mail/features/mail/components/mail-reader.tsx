@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { ArrowLeft, FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
@@ -30,8 +29,6 @@ export function MailReader({ mailId, onPick, onClose, className }: MailReaderPro
   const t = useTranslations("mail");
   const { data, isError, refetch } = useMail(mailId);
   const mail = data?.data;
-  // Kept here and not in the reply box, so a half written reply survives a look at another mail.
-  const [replies, setReplies] = useState<Record<string, string | undefined>>({});
 
   return (
     <section
@@ -47,8 +44,6 @@ export function MailReader({ mailId, onPick, onClose, className }: MailReaderPro
           <MailResponse
             key={`response-${mail.id}`}
             mail={mail}
-            replyText={replies[mail.id]}
-            onReplyTextChange={(text) => setReplies((all) => ({ ...all, [mail.id]: text }))}
             onAnswered={() => onPick(mail.id)}
           />
         </>

@@ -8,9 +8,6 @@ import { ReplyBox } from "./reply-box";
 
 export type MailResponseProps = {
   mail: Mail;
-  /** What the user typed for this mail; undefined while the prepared draft stands. */
-  replyText: string | undefined;
-  onReplyTextChange: (text: string | undefined) => void;
   onAnswered: () => void;
 };
 
@@ -19,12 +16,7 @@ export type MailResponseProps = {
  * the answer already given. Mail outside the inbox and mail a system sent
  * take no answer.
  */
-export function MailResponse({
-  mail,
-  replyText,
-  onReplyTextChange,
-  onAnswered,
-}: MailResponseProps) {
+export function MailResponse({ mail, onAnswered }: MailResponseProps) {
   const t = useTranslations("mail.answers");
 
   if (mail.answer) {
@@ -39,7 +31,5 @@ export function MailResponse({
   if (mail.invitation) {
     return <InvitationBar mailId={mail.id} invitation={mail.invitation} onAnswered={onAnswered} />;
   }
-  return (
-    <ReplyBox mail={mail} text={replyText} onTextChange={onReplyTextChange} onSent={onAnswered} />
-  );
+  return <ReplyBox mail={mail} onSent={onAnswered} />;
 }

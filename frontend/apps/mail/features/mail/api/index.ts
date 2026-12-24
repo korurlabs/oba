@@ -112,9 +112,12 @@ function previewOf(text: string): string {
 export async function replyToMail({
   mailId,
   text,
+  hasAttachment,
 }: {
   mailId: string;
   text: string;
+  /** Whether the prepared attachment goes with it. */
+  hasAttachment: boolean;
 }): Promise<ApiResponse<MailChange>> {
   const mail = requireMail(mailId);
   const reply: Mail = {
@@ -130,9 +133,10 @@ export async function replyToMail({
     preview: previewOf(text),
     text,
     summary: null,
-    attachment: mail.preparedReply?.attachment
-      ? { name: mail.preparedReply.attachment, isSavedToAru: true }
-      : null,
+    attachment:
+      hasAttachment && mail.preparedReply?.attachment
+        ? { name: mail.preparedReply.attachment, isSavedToAru: true }
+        : null,
     preparedReply: null,
   };
   const answered: Mail = { ...mail, answer: MailAnswer.replied, needsAnswer: false };
