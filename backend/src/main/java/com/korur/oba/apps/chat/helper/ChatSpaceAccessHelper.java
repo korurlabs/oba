@@ -25,8 +25,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * every active owner and admin of the organization.
  *
  * Bigger picture:
- * The channel list, the access check before a channel is opened and the people a channel's
- * messages reach decide with this helper who may see a space and its channels. The realtime
+ * The channel list, the access check before a channel is opened, the people a channel's
+ * messages reach and the member list of a space decide with this helper who may see a space, its
+ * channels and its readers. The realtime
  * subscription check and the search scope decide in SQL instead, through
  * {@link com.korur.oba.apps.chat.repository.ChatChannelRepository#existsReadableChannel} and
  * {@link com.korur.oba.apps.chat.repository.ChatChannelRepository#findReadableChannelIds}, which
