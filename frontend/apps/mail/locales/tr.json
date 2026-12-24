@@ -32,7 +32,8 @@
     "shared": "Ortak posta kutuları",
     "planning": "Planlama",
     "calendar": "Takvim",
-    "language": "Dil"
+    "language": "Dil",
+    "preview": "Bu, örnek postalarla hazırlanmış bir ön izlemedir. Hiçbir şey gönderilmez veya başka bir uygulamaya kaydedilmez."
   },
   "organizationGate": {
     "title": "Henüz bir organizasyon yok",

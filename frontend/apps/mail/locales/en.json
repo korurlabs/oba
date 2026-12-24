@@ -32,7 +32,8 @@
     "shared": "Shared mailboxes",
     "planning": "Planning",
     "calendar": "Calendar",
-    "language": "Language"
+    "language": "Language",
+    "preview": "This is a preview with sample mail. Nothing is sent or saved in another app."
   },
   "organizationGate": {
     "title": "No organization yet",

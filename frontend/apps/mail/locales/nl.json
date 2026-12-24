@@ -32,7 +32,8 @@
     "shared": "Gedeelde postbussen",
     "planning": "Planning",
     "calendar": "Agenda",
-    "language": "Taal"
+    "language": "Taal",
+    "preview": "Dit is een preview met voorbeeldmail. Er wordt niets verstuurd of in een andere app bewaard."
   },
   "organizationGate": {
     "title": "Nog geen organisatie",
