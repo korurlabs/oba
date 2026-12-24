@@ -87,7 +87,7 @@ export type SkyNavEntryProps = {
 };
 
 /**
- * One menu link. Its look (the neon rail on the page in view, the hover glow)
+ * One menu link. Its look (the fill of the page in view, the hover glow)
  * lives in `styles.css` with the rest of the menu panel. An app that draws
  * its own menu content uses it for its plain links, so they match the
  * sections' links. A click closes the menu sheet on a narrow window.
@@ -168,10 +168,10 @@ export type SkySidebarProps = {
 /**
  * The left menu: the app's pages in sections and any menu content of its
  * own, then the footer links, on a sky-blue HUD panel that floats beside the
- * page, centred between the top bar and the window's foot, and only as tall
- * as its links. On a window too short for it, the links scroll inside the
- * panel and the footer stays in view. It collapses to icons. The panel's
- * surface and placement are styled in `styles.css`.
+ * page, starting just below the top bar and only as tall as its links. On a
+ * window too short for it, the links scroll inside the panel and the footer
+ * stays in view. It collapses to icons. The panel's surface and placement are
+ * styled in `styles.css`.
  */
 export function SkySidebar({
   sections = [],
@@ -190,7 +190,7 @@ export function SkySidebar({
       variant="floating"
       collapsible="icon"
       // The container spans from the top bar to the window's foot; the panel
-      // is centred in that span (see `styles.css`).
+      // starts at the top of that span (see `styles.css`).
       style={{ top: "3.5rem", bottom: 0, height: "auto" }}
     >
       <SidebarContent className="gap-4 pt-4 pb-2">
