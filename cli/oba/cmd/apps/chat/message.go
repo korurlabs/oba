@@ -27,7 +27,8 @@ func newReadCmd() *cobra.Command {
 		Use:   "read <channel>",
 		Short: "Print the newest messages of a channel or a thread, oldest first",
 		Long: "Prints the newest messages of the channel, oldest first, each with its time, author and id. " +
-			"--thread <messageId> reads the thread started on that message (or the thread it is in) instead. " +
+			"--thread <messageId> reads the thread started on that message (or the thread it is in) instead; " +
+			"a thread id works too, for the thread of a deleted message. " +
 			"With --json the API's page: items, hasOlder and hasNewer.\n\n" +
 			"  oba chat read general --limit 10\n  oba chat read general --thread <messageId>",
 		Args: cobra.ExactArgs(1),
@@ -35,8 +36,8 @@ func newReadCmd() *cobra.Command {
 			return runRead(cmd, args[0], thread, limit)
 		},
 	}
-	cmd.Flags().IntVar(&limit, "limit", defaultLimit, fmt.Sprintf("number of messages, 1 to %d", chat.MaxLimit))
-	cmd.Flags().StringVar(&thread, "thread", "", "id of the message whose thread to read")
+	cmd.Flags().IntVar(&limit, "limit", defaultLimit, fmt.Sprintf("number of messages, 1 to %d", client.ChatMaxLimit))
+	cmd.Flags().StringVar(&thread, "thread", "", "id of the message whose thread to read, or of the thread")
 	return cmd
 }
 
@@ -53,7 +54,7 @@ func newSendCmd() *cobra.Command {
 			return runSend(cmd, args, thread)
 		},
 	}
-	cmd.Flags().StringVar(&thread, "thread", "", "id of the message whose thread to reply in")
+	cmd.Flags().StringVar(&thread, "thread", "", "id of the message whose thread to reply in, or of the thread")
 	return cmd
 }
 
@@ -71,8 +72,8 @@ func newDMCmd() *cobra.Command {
 }
 
 func runRead(cmd *cobra.Command, channelRef, thread string, limit int) error {
-	if limit < 1 || limit > chat.MaxLimit {
-		return fmt.Errorf("--limit must be 1 to %d", chat.MaxLimit)
+	if limit < 1 || limit > client.ChatMaxLimit {
+		return fmt.Errorf("--limit must be 1 to %d", client.ChatMaxLimit)
 	}
 	c, channelID, err := resolveChannel(channelRef)
 	if err != nil {
@@ -84,7 +85,7 @@ func runRead(cmd *cobra.Command, channelRef, thread string, limit int) error {
 			return err
 		}
 	}
-	page, err := chat.ListMessages(c, channelID, threadID, limit)
+	page, err := c.ListChatMessages(channelID, threadID, limit)
 	if err != nil {
 		return err
 	}
@@ -107,7 +108,7 @@ func runSend(cmd *cobra.Command, args []string, thread string) error {
 			return err
 		}
 	}
-	sent, err := chat.Send(c, channelID, threadID, text)
+	sent, err := c.SendChatMessage(channelID, threadID, text)
 	if err != nil {
 		return err
 	}
@@ -132,15 +133,15 @@ func runDM(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	channelID, err := chat.OpenDirect(c.Unrecorded(), userID)
+	direct, err := c.Unrecorded().OpenChatDirect(userID)
 	if err != nil {
 		return err
 	}
-	sent, err := chat.Send(c, channelID, "", text)
+	sent, err := c.SendChatMessage(direct.ID, "", text)
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Sent message %s to user %s (channel %s)\n", sent.ID, userID, channelID)
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Sent message %s to user %s (channel %s)\n", sent.ID, userID, direct.ID)
 	return nil
 }
 

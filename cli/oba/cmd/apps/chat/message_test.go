@@ -291,3 +291,225 @@ func TestDMUnknownMemberIsNotFound(t *testing.T) {
 	}
 	wantCalls(t, api, "GET /chat/members")
 }
+
+func TestReadFindsTheChannelByEachStepOfTheOrder(t *testing.T) {
+	const channels = `{"data":[` +
+		`{"id":"` + chanGeneral + `","name":"Town Hall","slug":"general","type":"TEXT"},` +
+		`{"id":"` + chanReleases + `","name":"town hall","slug":"releases","type":"TEXT"},` +
+		`{"id":"` + chanOps1 + `","name":"Release Notes","slug":"ops-team","type":"TEXT"}]}`
+	for name, tc := range map[string]struct{ arg, channelID string }{
+		"id":                     {chanOps2, chanOps2},
+		"slug with case ignored": {"#GENERAL", chanGeneral},
+		"exact name":             {"town hall", chanReleases},
+		"name with case ignored": {"release NOTES", chanOps1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := newChatAPI(t)
+			api.Respond("GET /chat/channels", http.StatusOK, channels)
+			api.Handle("GET /chat/messages", func(w http.ResponseWriter, r *http.Request) {
+				if got := r.URL.Query().Get("channelId"); got != tc.channelID {
+					t.Errorf("channelId = %s, want %s", got, tc.channelID)
+				}
+				clitest.WriteJSON(w, pageJSON)
+			})
+			if _, _, err := runCLI(t, "", "chat", "read", tc.arg); err != nil {
+				t.Fatal(err)
+			}
+			if tc.arg == tc.channelID {
+				wantCalls(t, api, "GET /chat/messages")
+				return
+			}
+			wantCalls(t, api, "GET /chat/channels", "GET /chat/messages")
+		})
+	}
+}
+
+func TestReadWithoutAChannelMakesNoCall(t *testing.T) {
+	for _, arg := range []string{"", " ", "#"} {
+		api := newChatAPI(t)
+		_, _, err := runCLI(t, "", "chat", "read", arg)
+		if err == nil || !strings.Contains(err.Error(), "a channel name or id is required") {
+			t.Errorf("read %q: err = %v", arg, err)
+		}
+		wantCalls(t, api)
+	}
+}
+
+func TestReadSaysWhatAMessageWithoutTextIs(t *testing.T) {
+	system := func(event, users, content string) string {
+		return `"content":"` + content + `","systemEvent":"` + event + `","systemUserIds":[` + users + `]`
+	}
+	bob := `"` + userBob1 + `"`
+	for name, tc := range map[string]struct{ fields, want string }{
+		"daily update":             {`"content":"","dailyUpdateId":"u-1","dailyUpdate":{"summaryText":"1. OPS-12\n2. None"}`, "  1. OPS-12\n  2. None\n"},
+		"daily update not visible": {`"content":"","dailyUpdateId":"u-1","dailyUpdate":null`, "  [daily update, not visible to you]\n"},
+		"pull request":             {`"content":"","pullRequestShareId":"p-1","pullRequestShare":{"summaryText":"Sidebar\nStatus: In Review"}`, "  Sidebar\n  Status: In Review\n"},
+		"deleted pull request":     {`"content":"","pullRequestShareId":"p-1","pullRequestShare":null`, "  [pull request share, deleted]\n"},
+		"group created":            {system("GROUP_CREATED", bob, ""), "  [created the group with Bob Stone]\n"},
+		"members added":            {system("MEMBERS_ADDED", bob+`,"u-9"`, ""), "  [added Bob Stone, u-9]\n"},
+		"member removed":           {system("MEMBER_REMOVED", bob, ""), "  [removed Bob Stone]\n"},
+		"member left":              {system("MEMBER_LEFT", `"`+userAda+`"`, ""), "  [left the group]\n"},
+		"group renamed":            {system("GROUP_RENAMED", "", "Launch"), "  [renamed the group to Launch]\n"},
+		"group name removed":       {system("GROUP_RENAMED", "", ""), "  [removed the group's name]\n"},
+		"owner changed":            {system("OWNER_CHANGED", bob, ""), "  [left the group to Bob Stone, its new owner]\n"},
+		"unknown event":            {system("GROUP_ARCHIVED", "", ""), "  [GROUP_ARCHIVED]\n"},
+		"unknown kind":             {`"content":""`, "  [no text; --json shows the whole message]\n"},
+		"files only":               {`"content":"","attachments":[{}]`, "  [1 files]\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := newChatAPI(t)
+			api.Respond("GET /chat/messages", http.StatusOK, `{"data":{"items":[{"id":"`+msgRoot+`","author":{"userId":"`+userAda+
+				`","firstName":"Ada","lastName":"Lovelace"},"createdAt":"2026-12-24T08:15:00Z","users":{`+bob+
+				`:{"userId":`+bob+`,"firstName":"Bob","lastName":"Stone"}},`+tc.fields+`}],"hasOlder":false}}`)
+			out, _, err := runCLI(t, "", "chat", "read", chanGeneral)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, body, _ := strings.Cut(out, "Ada Lovelace  "+msgRoot+"\n"); body != tc.want {
+				t.Errorf("body = %q, want %q", body, tc.want)
+			}
+		})
+	}
+}
+
+func TestReadShowsADeletedThreadRoot(t *testing.T) {
+	api := newChatAPI(t)
+	api.Respond("GET /chat/messages", http.StatusOK, `{"data":{"items":[{"id":"`+msgRoot+
+		`","deleted":true,"author":null,"content":"","createdAt":"2026-12-24T08:15:00Z"}],"hasOlder":false}}`)
+	out, _, err := runCLI(t, "", "chat", "read", chanGeneral)
+	if err != nil || !strings.HasSuffix(out, "  (deleted)  "+msgRoot+"\n") {
+		t.Errorf("out = %q, err = %v", out, err)
+	}
+}
+
+func TestReadPointsToTheThreadOfADeletedMessageByItsOwnID(t *testing.T) {
+	api := newChatAPI(t)
+	api.Respond("GET /chat/messages", http.StatusOK, `{"data":{"items":[{"id":"`+msgRoot+
+		`","deleted":true,"author":null,"content":"","createdAt":"2026-12-24T08:15:00Z",`+
+		`"thread":{"threadId":"`+threadID+`","messageCount":3}}],"hasOlder":false}}`)
+	out, _, err := runCLI(t, "", "chat", "read", chanGeneral)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "(deleted)  "+msgRoot) || !strings.Contains(out, "--thread "+threadID+"]") {
+		t.Errorf("out = %s", out)
+	}
+}
+
+// threadJSON is thread threadID in channel, whose first message was deleted.
+func threadJSON(channel string) string {
+	return `{"data":{"id":"` + threadID + `","channelId":"` + channel + `","rootMessageId":"` + msgRoot + `"}}`
+}
+
+func TestReadThreadByItsOwnIDReadsTheThread(t *testing.T) {
+	api := newChatAPI(t)
+	api.Respond("GET /chat/messages/"+threadID, http.StatusNotFound, `{}`)
+	api.Respond("GET /chat/threads/"+threadID, http.StatusOK, threadJSON(chanGeneral))
+	api.Respond("GET /chat/threads/"+threadID+"/messages", http.StatusOK, pageJSON)
+	if _, _, err := runCLI(t, "", "chat", "read", chanGeneral, "--thread", threadID); err != nil {
+		t.Fatal(err)
+	}
+	wantCalls(t, api, "GET /chat/messages/"+threadID, "GET /chat/threads/"+threadID, "GET /chat/threads/"+threadID+"/messages")
+}
+
+func TestSendThreadOfAnotherChannelByItsOwnIDSendsNothing(t *testing.T) {
+	api := newChatAPI(t)
+	api.Respond("GET /chat/messages/"+threadID, http.StatusNotFound, `{}`)
+	api.Respond("GET /chat/threads/"+threadID, http.StatusOK, threadJSON(chanReleases))
+	_, _, err := runCLI(t, "", "chat", "send", chanGeneral, "On it", "--thread", threadID)
+	if err == nil || !strings.Contains(err.Error(), "is not in channel "+chanGeneral) {
+		t.Fatalf("err = %v", err)
+	}
+	wantCalls(t, api, "GET /chat/messages/"+threadID, "GET /chat/threads/"+threadID)
+}
+
+func TestSendThreadOfAnUnknownIDIsNotFound(t *testing.T) {
+	api := newChatAPI(t)
+	api.Respond("GET /chat/messages/"+msgRoot, http.StatusNotFound, `{}`)
+	api.Respond("GET /chat/threads/"+msgRoot, http.StatusNotFound, `{}`)
+	_, _, err := runCLI(t, "", "chat", "send", chanGeneral, "On it", "--thread", msgRoot)
+	if client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "no message or thread "+msgRoot) {
+		t.Fatalf("err = %v", err)
+	}
+	wantCalls(t, api, "GET /chat/messages/"+msgRoot, "GET /chat/threads/"+msgRoot)
+}
+
+func TestSendThreadLookupFailureSendsNothing(t *testing.T) {
+	api := newChatAPI(t)
+	api.Respond("GET /chat/messages/"+msgRoot, http.StatusForbidden, `{}`)
+	_, _, err := runCLI(t, "", "chat", "send", chanGeneral, "On it", "--thread", msgRoot)
+	if client.ExitCode(err) != 3 {
+		t.Fatalf("err = %v", err)
+	}
+	wantCalls(t, api, "GET /chat/messages/"+msgRoot)
+}
+
+func TestSendThreadThatIsNoIDMakesNoCall(t *testing.T) {
+	api := newChatAPI(t)
+	_, _, err := runCLI(t, "", "chat", "send", chanGeneral, "On it", "--thread", "first")
+	if err == nil || !strings.Contains(err.Error(), `--thread takes a message id, not "first"`) {
+		t.Fatalf("err = %v", err)
+	}
+	wantCalls(t, api)
+}
+
+func TestSendThreadOfAReplyStaysInItsThread(t *testing.T) {
+	api := newChatAPI(t)
+	api.Respond("GET /chat/messages/"+msgReply, http.StatusOK, `{"data":{"id":"`+msgReply+`","channelId":"`+chanGeneral+
+		`","threadId":"`+threadID+`","content":"x","thread":null}}`)
+	var got sentRequest
+	handleSend(t, api, &got)
+	if _, _, err := runCLI(t, "", "chat", "send", chanGeneral, "On it", "--thread", msgReply); err != nil {
+		t.Fatal(err)
+	}
+	if got.ThreadID != threadID {
+		t.Errorf("sent = %+v", got)
+	}
+	wantCalls(t, api, "GET /chat/messages/"+msgReply, "POST /chat/messages")
+}
+
+func TestSendAndDMWithoutARecipientMakeNoCall(t *testing.T) {
+	for _, tc := range []struct{ verb, arg, want string }{
+		{"send", "", "a channel name or id is required"},
+		{"send", "#", "a channel name or id is required"},
+		{"dm", " ", "a member e-mail, name or user id is required"},
+	} {
+		api := newChatAPI(t)
+		_, _, err := runCLI(t, "", "chat", tc.verb, tc.arg, "hi")
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s %q: err = %v", tc.verb, tc.arg, err)
+		}
+		wantCalls(t, api)
+	}
+}
+
+func TestDMByUserIDReadsNoMembers(t *testing.T) {
+	api := newChatAPI(t)
+	api.Respond("POST /chat/direct", http.StatusOK, `{"data":{"id":"`+directID+`"}}`)
+	var got sentRequest
+	handleSend(t, api, &got)
+	if _, _, err := runCLI(t, "", "chat", "dm", userAda, "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if body := api.Request("POST /chat/direct").Body; body != `{"userId":"`+userAda+`"}` || got.ChannelID != directID {
+		t.Errorf("direct body = %s, sent = %+v", body, got)
+	}
+	wantCalls(t, api, "POST /chat/direct", "POST /chat/messages")
+}
+
+func TestDMByExactNameWinsOverOneWithOtherCase(t *testing.T) {
+	api := newChatAPI(t)
+	api.Respond("GET /chat/members", http.StatusOK, `{"data":[`+
+		`{"userId":"`+userBob1+`","firstName":"bob","lastName":"stone","email":"bob@example.com"},`+
+		`{"userId":"`+userBob2+`","firstName":"Bob","lastName":"Stone","email":"bob2@example.com"}]}`)
+	api.Respond("POST /chat/direct", http.StatusOK, `{"data":{"id":"`+directID+`"}}`)
+	var got sentRequest
+	handleSend(t, api, &got)
+	if _, _, err := runCLI(t, "", "chat", "dm", "Bob Stone", "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if body := api.Request("POST /chat/direct").Body; body != `{"userId":"`+userBob2+`"}` {
+		t.Errorf("direct body = %s", body)
+	}
+	wantCalls(t, api, "GET /chat/members", "POST /chat/direct", "POST /chat/messages")
+}

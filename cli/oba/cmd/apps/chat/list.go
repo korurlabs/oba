@@ -9,6 +9,7 @@ import (
 
 	"github.com/korurlabs/oba-cli/cmd/jsonresult"
 	"github.com/korurlabs/oba-cli/internal/apps/chat"
+	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
 
@@ -54,7 +55,7 @@ func runSpaceList(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	spaces, err := chat.ListSpaces(c)
+	spaces, err := c.ListChatSpaces()
 	if err != nil {
 		return err
 	}
@@ -73,7 +74,7 @@ func runChannelList(cmd *cobra.Command, spaceRef string) error {
 		return err
 	}
 	lookup := c.Unrecorded()
-	spaces, err := chat.ListSpaces(lookup)
+	spaces, err := lookup.ListChatSpaces()
 	if err != nil {
 		return err
 	}
@@ -89,11 +90,11 @@ func runChannelList(cmd *cobra.Command, spaceRef string) error {
 	for _, s := range spaces {
 		names[s.ID] = s.Name
 	}
-	channels, raw, err := chat.ListChannels(lookup)
+	channels, raw, err := lookup.ListChatChannels()
 	if err != nil {
 		return err
 	}
-	kept := make([]chat.Channel, 0, len(channels))
+	kept := make([]client.ChatChannel, 0, len(channels))
 	keptRaw := make([]json.RawMessage, 0, len(raw))
 	for i, ch := range channels {
 		if !bySpace || strings.EqualFold(ch.SpaceID, spaceID) {
