@@ -145,7 +145,7 @@ export async function listFilteredChannelMessages(
   filter: PullRequestChannelFilter,
   cursor: ChatMessageCursor
 ): Promise<ChatMessagePage> {
-  const response = await api.get(API_ROUTES.chat.messages, {
+  const response = await api.get(API_ROUTES.kazanChat.messages, {
     params: {
       ...cursor,
       channelId,
@@ -160,7 +160,7 @@ export async function listFilteredChannelMessages(
 
 /** The members who have a live message in the channel. */
 export async function listChannelAuthors(channelId: string): Promise<ChatMemberResponse[]> {
-  const response = await api.get(API_ROUTES.chat.members, {
+  const response = await api.get(API_ROUTES.kazanChat.members, {
     params: { channelId, authorsOnly: true },
   });
   return readData(z.array(chatMemberResponseSchema), response.data);

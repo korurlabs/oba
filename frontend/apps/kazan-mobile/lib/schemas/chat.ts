@@ -3,7 +3,7 @@ import { attachmentResponseSchema } from "@oba/shared/features/attachments/schem
 import { organizationRoleSchema } from "@oba/shared/features/users/schema";
 
 /*
- * Wire shapes of the Kazan chat (`/kazan/chat/*`) and of its realtime
+ * Wire shapes of the chat (`/chat/*`, and `/kazan/chat/*` for Kazan holders) and of its realtime
  * signals, the same as the web app reads. Instants are ISO strings with `Z`.
  */
 
@@ -247,6 +247,10 @@ export const chatChannelCreateRequestSchema = z.object({
   visibility: ChatChannelVisibilitySchema,
   purpose: ChatChannelPurposeSchema,
   memberIds: z.array(z.string()).optional(),
+  /** A general channel's space; null puts it in the organization's first space. */
+  spaceId: z.string().nullish(),
+  /** Null lists the channel above the space's groups. */
+  spaceGroupId: z.string().nullish(),
 });
 
 /**
@@ -260,6 +264,14 @@ export const chatChannelUpdateRequestSchema = z.object({
   visibility: ChatChannelVisibilitySchema,
   purpose: ChatChannelPurposeSchema,
   memberIds: z.array(z.string()).max(CHAT_CHANNEL_MAX_MEMBER_IDS).optional(),
+  /** Another space moves a general channel there; null keeps the space. */
+  spaceId: z.string().nullish(),
+  /** A group of the (new) space; null keeps the group unless `clearSpaceGroup` is true. */
+  spaceGroupId: z.string().nullish(),
+  /** True takes the channel out of its group; wins over `spaceGroupId`. */
+  clearSpaceGroup: z.boolean().optional(),
+  /** The update is a full one: a missing topic clears it. */
+  topic: z.string().nullish(),
 });
 
 /** Adds users to a private channel's member list (422 `KAZ_VAL_052` for a public channel). */
@@ -471,9 +483,37 @@ export const chatChannelResponseSchema = z.object({
   type: z.string(),
   purpose: ChatChannelPurposeSchema,
   visibility: ChatChannelVisibilitySchema,
+  /** Null for Updates and Pull Requests, which belong to no space; absent from APIs without spaces. */
+  spaceId: z.string().nullish(),
+  /** Null for a channel at the top of its space, above the groups. */
+  spaceGroupId: z.string().nullish(),
+  /** Place in its group, or among the ungrouped channels of its space, lowest first. */
+  position: z.number().optional(),
+  topic: z.string().nullish(),
   member: z.boolean(),
   memberCount: z.number(),
   createdAt: z.string(),
+});
+
+/** A group of channels inside a space. */
+export const chatSpaceGroupSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  position: z.number(),
+});
+
+/**
+ * A space the reader sees, in the organization's order: its readers' own
+ * spaces, every space for OWNER and ADMIN (`member` false when they only see
+ * it listed). Groups come lowest position first. Managing spaces is web-only.
+ */
+export const chatSpaceSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  position: z.number(),
+  member: z.boolean(),
+  memberCount: z.number(),
+  groups: z.array(chatSpaceGroupSchema),
 });
 
 /**
@@ -682,11 +722,18 @@ export const chatThreadMembershipSignalSchema = z.object({
   member: z.boolean(),
 });
 
+/** A space was created, changed, reordered or deleted, or the reader gained or lost it. */
+export const chatSpaceSignalSchema = z.object({
+  type: z.literal("SPACE_CHANGED"),
+  spaceId: z.string(),
+});
+
 /** A frame of the reader's own queue. */
 export const chatUserSignalSchema = z.discriminatedUnion("type", [
   chatUnreadSignalSchema,
   chatThreadMembershipSignalSchema,
   chatChannelSignalSchema,
+  chatSpaceSignalSchema,
 ]);
 
 // ── Inferred Types ──────────────────────────────────────────────────
@@ -716,6 +763,8 @@ export type ChatMessagePage = z.infer<typeof chatMessagePageSchema>;
 export type ChatConversationUnreadResponse = z.infer<typeof chatConversationUnreadResponseSchema>;
 export type ChatUnread = z.infer<typeof chatUnreadSchema>;
 export type ChatChannelResponse = z.infer<typeof chatChannelResponseSchema>;
+export type ChatSpace = z.infer<typeof chatSpaceSchema>;
+export type ChatSpaceGroup = z.infer<typeof chatSpaceGroupSchema>;
 export type ChatMemberResponse = z.infer<typeof chatMemberResponseSchema>;
 export type ChatDirectConversation = z.infer<typeof chatDirectConversationSchema>;
 export type ChatReadReceiptResponse = z.infer<typeof chatReadReceiptResponseSchema>;

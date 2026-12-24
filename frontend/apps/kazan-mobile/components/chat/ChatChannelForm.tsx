@@ -26,6 +26,7 @@ import {
   useChatChannels,
   useChatMeId,
   useChatMembers,
+  useChatSpaces,
 } from "@/hooks/queries/chat";
 import { useTranslation, type TranslationKey } from "@/i18n";
 import {
@@ -35,6 +36,7 @@ import {
   ChatChannelVisibility,
   type ChatChannelResponse,
   type ChatMemberResponse,
+  type ChatSpace,
 } from "@/lib/schemas/chat";
 
 const VISIBILITIES: readonly ChatChannelVisibility[] = [
@@ -94,6 +96,10 @@ export function ChatChannelForm({
   const { dismiss } = useSheet();
   const meId: string | undefined = useChatMeId();
   const channels: ChatChannelResponse[] | undefined = useChatChannels().data;
+  const spaces: ChatSpace[] = useChatSpaces().data ?? [];
+  // A null space is the organization's first, where the server puts the channel.
+  const space: ChatSpace | undefined =
+    spaces.find((candidate) => candidate.id === draft.spaceId) ?? spaces[0];
   const isPrivate: boolean = draft.visibility === ChatChannelVisibility.PRIVATE;
   // Members are picked only for a channel that becomes private; any other change keeps its list.
   const picksMembers: boolean = channel ? chatChannelMakesPrivate(channel, draft) : isPrivate;
@@ -285,6 +291,33 @@ export function ChatChannelForm({
         <View className="px-4">
           <FormWarning message={t("chatChannelPurposePrivateWarning")} />
         </View>
+      ) : null}
+      {draft.purpose === ChatChannelPurpose.GENERAL && space ? (
+        <>
+          <ListSection header={t("chatChannelSpace")}>
+            {spaces.map((candidate) => (
+              <ListRow
+                key={candidate.id}
+                title={candidate.name}
+                accessory="radio"
+                checked={candidate.id === space.id}
+                // Groups belong to one space, so another space starts above its groups.
+                onPress={() => onChange({ ...draft, spaceId: candidate.id, spaceGroupId: null })}
+              />
+            ))}
+          </ListSection>
+          <ListSection header={t("chatChannelGroup")} error={fieldErrors.spaceGroupId}>
+            {[null, ...space.groups].map((group) => (
+              <ListRow
+                key={group?.id ?? "none"}
+                title={group?.name ?? t("chatChannelNoGroup")}
+                accessory="radio"
+                checked={(group?.id ?? null) === draft.spaceGroupId}
+                onPress={() => onChange({ ...draft, spaceGroupId: group?.id ?? null })}
+              />
+            ))}
+          </ListSection>
+        </>
       ) : null}
     </View>
   );

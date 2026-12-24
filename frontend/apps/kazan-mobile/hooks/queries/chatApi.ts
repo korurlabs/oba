@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { api, ORGANIZATION_HEADER, readData } from "@/lib/api";
 import { API_ROUTES } from "@/lib/apiRoutes";
+import { chatRoutesFor } from "@/lib/chatSurface";
+import { getActiveOrganizationId } from "@/lib/organizationStore";
 import {
   CHAT_PAGE_SIZE,
   CHAT_SEARCH_PAGE_SIZE,
@@ -12,6 +14,7 @@ import {
   chatMessageResponseSchema,
   chatReactionSummaryResponseSchema,
   chatReadReceiptsResponseSchema,
+  chatSpaceSchema,
   chatThreadPageSchema,
   chatThreadResponseSchema,
   chatTicketSuggestionSchema,
@@ -30,6 +33,7 @@ import {
   type ChatReactionSummaryResponse,
   type ChatReadReceiptsResponse,
   type ChatReadStateRequest,
+  type ChatSpace,
   type ChatThreadCreateRequest,
   type ChatThreadPage,
   type ChatThreadResponse,
@@ -47,9 +51,20 @@ import {
 /** Writes the user does not start by hand stay out of the global toast. */
 const SILENT = { _silentErrors: true } as const;
 
+/** The chat surface of the active organization (lib/chatSurface.ts). */
+function surface() {
+  return chatRoutesFor(getActiveOrganizationId());
+}
+
 export async function listChatChannels(): Promise<ChatChannelResponse[]> {
-  const response = await api.get(API_ROUTES.chat.channels);
+  const response = await api.get(surface().channels);
   return readData(z.array(chatChannelResponseSchema), response.data);
+}
+
+/** The reader's spaces in the organization's order, each with its groups. Chat holders only. */
+export async function listChatSpaces(): Promise<ChatSpace[]> {
+  const response = await api.get(API_ROUTES.chat.spaces);
+  return readData(z.array(chatSpaceSchema), response.data);
 }
 
 const channelLatestMessageSchema = z.object({
@@ -62,7 +77,7 @@ export type ChannelLatestMessage = z.infer<typeof channelLatestMessageSchema>;
 
 /** The newest message of every channel the reader can read, in one request. */
 export async function listChannelLatestMessages(): Promise<ChannelLatestMessage[]> {
-  const response = await api.get(API_ROUTES.chat.channelLatestMessages);
+  const response = await api.get(surface().channelLatestMessages);
   return readData(z.array(channelLatestMessageSchema), response.data);
 }
 
@@ -72,7 +87,7 @@ export async function listChannelMessages(
   cursor: ChatMessageCursor,
   limit: number = CHAT_PAGE_SIZE
 ): Promise<ChatMessagePage> {
-  const response = await api.get(API_ROUTES.chat.messages, {
+  const response = await api.get(surface().messages, {
     params: { ...cursor, channelId, limit },
   });
   return readData(chatMessagePageSchema, response.data);
@@ -89,7 +104,7 @@ export async function listChannelDayMessages(
   signal?: AbortSignal,
   limit: number = CHAT_PAGE_SIZE
 ): Promise<ChatMessagePage> {
-  const response = await api.get(API_ROUTES.chat.messages, {
+  const response = await api.get(surface().messages, {
     params: { ...cursor, channelId, day, limit },
     signal,
   });
@@ -102,7 +117,7 @@ export async function listThreadMessages(
   cursor: ChatMessageCursor,
   limit: number = CHAT_PAGE_SIZE
 ): Promise<ChatMessagePage> {
-  const response = await api.get(API_ROUTES.chat.threadMessages(threadId), {
+  const response = await api.get(surface().threadMessages(threadId), {
     params: { ...cursor, limit },
   });
   return readData(chatMessagePageSchema, response.data);
@@ -117,7 +132,7 @@ export async function getChatMessage(
   messageId: string,
   silent: boolean = false
 ): Promise<ChatMessageResponse> {
-  const response = await api.get(API_ROUTES.chat.message(messageId), silent ? SILENT : undefined);
+  const response = await api.get(surface().message(messageId), silent ? SILENT : undefined);
   return readData(chatMessageResponseSchema, response.data);
 }
 
@@ -154,7 +169,7 @@ export async function createChatMessage(
       type: file.mimeType ?? UNKNOWN_FILE_TYPE,
     } as unknown as Blob);
   }
-  const response = await api.post(API_ROUTES.chat.messages, formData, {
+  const response = await api.post(chatRoutesFor(organizationId).messages, formData, {
     headers: { "Content-Type": "multipart/form-data", [ORGANIZATION_HEADER]: organizationId },
     ...SILENT,
     onUploadProgress:
@@ -171,20 +186,20 @@ export async function updateChatMessage(
   messageId: string,
   content: string
 ): Promise<ChatMessageResponse> {
-  const response = await api.put(API_ROUTES.chat.message(messageId), { content });
+  const response = await api.put(surface().message(messageId), { content });
   return readData(chatMessageResponseSchema, response.data);
 }
 
 /** Silent: a refusal gets its own text from the delete hook. */
 export async function deleteChatMessage(messageId: string): Promise<void> {
-  await api.delete(API_ROUTES.chat.message(messageId), SILENT);
+  await api.delete(surface().message(messageId), SILENT);
 }
 
 export async function addChatReaction(
   messageId: string,
   emoji: string
 ): Promise<ChatReactionSummaryResponse[]> {
-  const response = await api.post(API_ROUTES.chat.reactions(messageId), { emoji });
+  const response = await api.post(surface().reactions(messageId), { emoji });
   return readData(z.array(chatReactionSummaryResponseSchema), response.data);
 }
 
@@ -192,7 +207,7 @@ export async function removeChatReaction(
   messageId: string,
   emoji: string
 ): Promise<ChatReactionSummaryResponse[]> {
-  const response = await api.delete(API_ROUTES.chat.reactions(messageId), { params: { emoji } });
+  const response = await api.delete(surface().reactions(messageId), { params: { emoji } });
   return readData(z.array(chatReactionSummaryResponseSchema), response.data);
 }
 
@@ -201,8 +216,8 @@ export async function setChatMessagePinned(
   pinned: boolean
 ): Promise<ChatMessageResponse> {
   const response = pinned
-    ? await api.put(API_ROUTES.chat.pin(messageId))
-    : await api.delete(API_ROUTES.chat.pin(messageId));
+    ? await api.put(surface().pin(messageId))
+    : await api.delete(surface().pin(messageId));
   return readData(chatMessageResponseSchema, response.data);
 }
 
@@ -214,7 +229,7 @@ export async function listChatPins(
   channelId: string,
   before: string | undefined
 ): Promise<ChatMessagePage> {
-  const response = await api.get(API_ROUTES.chat.pins, {
+  const response = await api.get(surface().pins, {
     params: { channelId, before, limit: CHAT_PAGE_SIZE },
   });
   return readData(chatMessagePageSchema, response.data);
@@ -235,7 +250,7 @@ export async function searchChatMessages(
   input: ChatSearchInput,
   before: string | undefined
 ): Promise<ChatMessagePage> {
-  const response = await api.get(API_ROUTES.chat.search, {
+  const response = await api.get(surface().search, {
     params: {
       q: input.q,
       channelId: input.channelId ?? undefined,
@@ -259,7 +274,7 @@ export async function listChatMembers(
   authorsOnly: boolean = false,
   includeAgents: boolean = false
 ): Promise<ChatMemberResponse[]> {
-  const response = await api.get(API_ROUTES.chat.members, {
+  const response = await api.get(surface().members, {
     params: {
       channelId,
       authorsOnly: authorsOnly || undefined,
@@ -278,7 +293,7 @@ export async function listChatThreads(
   status: ChatThreadStatus,
   before: string | undefined
 ): Promise<ChatThreadPage> {
-  const response = await api.get(API_ROUTES.chat.threads, {
+  const response = await api.get(surface().threads, {
     params: { channelId, status, before, limit: CHAT_PAGE_SIZE },
   });
   return readData(chatThreadPageSchema, response.data);
@@ -286,7 +301,7 @@ export async function listChatThreads(
 
 /** One thread with its root message, members and the reader's rights. */
 export async function getChatThread(threadId: string): Promise<ChatThreadResponse> {
-  const response = await api.get(API_ROUTES.chat.thread(threadId));
+  const response = await api.get(surface().thread(threadId));
   return readData(chatThreadResponseSchema, response.data);
 }
 
@@ -296,7 +311,7 @@ export async function getChatThread(threadId: string): Promise<ChatThreadRespons
  * create hook.
  */
 export async function createChatThread(data: ChatThreadCreateRequest): Promise<ChatThreadResponse> {
-  const response = await api.post(API_ROUTES.chat.threads, data, SILENT);
+  const response = await api.post(surface().threads, data, SILENT);
   return readData(chatThreadResponseSchema, response.data);
 }
 
@@ -305,7 +320,7 @@ export async function updateChatThread(
   threadId: string,
   data: ChatThreadUpdateRequest
 ): Promise<ChatThreadResponse> {
-  const response = await api.put(API_ROUTES.chat.thread(threadId), data);
+  const response = await api.put(surface().thread(threadId), data);
   return readData(chatThreadResponseSchema, response.data);
 }
 
@@ -314,7 +329,7 @@ export async function changeChatThreadStatus(
   threadId: string,
   status: ChatThreadStatus
 ): Promise<ChatThreadResponse> {
-  const response = await api.put(API_ROUTES.chat.threadStatus(threadId), { status });
+  const response = await api.put(surface().threadStatus(threadId), { status });
   return readData(chatThreadResponseSchema, response.data);
 }
 
@@ -324,8 +339,8 @@ export async function setChatThreadMembership(
   member: boolean
 ): Promise<ChatThreadResponse> {
   const response = member
-    ? await api.put(API_ROUTES.chat.threadMembership(threadId))
-    : await api.delete(API_ROUTES.chat.threadMembership(threadId));
+    ? await api.put(surface().threadMembership(threadId))
+    : await api.delete(surface().threadMembership(threadId));
   return readData(chatThreadResponseSchema, response.data);
 }
 
@@ -399,7 +414,7 @@ export async function searchChatTickets(search: string): Promise<ChatTicketSugge
 }
 
 export async function getChatUnread(): Promise<ChatUnread> {
-  const response = await api.get(API_ROUTES.chat.unread, SILENT);
+  const response = await api.get(surface().unread, SILENT);
   return readData(chatUnreadSchema, response.data);
 }
 
@@ -412,7 +427,7 @@ export async function getChatReadReceipts(
   channelId: string,
   threadId: string | null
 ): Promise<ChatReadReceiptsResponse> {
-  const response = await api.get(API_ROUTES.chat.readReceipts, {
+  const response = await api.get(surface().readReceipts, {
     ...SILENT,
     params: threadId ? { channelId, threadId } : { channelId },
   });
@@ -421,7 +436,7 @@ export async function getChatReadReceipts(
 
 /** Moves the read position; the answer is the reader's whole unread state. */
 export async function markChatRead(data: ChatReadStateRequest): Promise<ChatUnread> {
-  const response = await api.put(API_ROUTES.chat.readState, data);
+  const response = await api.put(surface().readState, data);
   return readData(chatUnreadSchema, response.data);
 }
 

@@ -22,6 +22,7 @@ import {
 export const chatKeys = {
   all: (orgId: string) => ["chat", orgId] as const,
   channels: (orgId: string) => [...chatKeys.all(orgId), "channels"] as const,
+  spaces: (orgId: string) => [...chatKeys.all(orgId), "spaces"] as const,
   channelMessagesAll: (orgId: string) => [...chatKeys.all(orgId), "channel"] as const,
   channel: (orgId: string, channelId: string) =>
     [...chatKeys.channelMessagesAll(orgId), channelId] as const,

@@ -20,13 +20,7 @@ import {
 
 /** Every action of the channel menu, in the order it lists them. */
 export type ChatChannelMenuActionId =
-  | "members"
-  | "pins"
-  | "create"
-  | "change"
-  | "manageMembers"
-  | "leave"
-  | "delete";
+  "members" | "pins" | "create" | "change" | "manageMembers" | "leave" | "delete";
 
 const MENU_ORDER: readonly ChatChannelMenuActionId[] = [
   "members",
@@ -131,17 +125,23 @@ export interface ChatChannelDraft {
   visibility: ChatChannelVisibility;
   purpose: ChatChannelPurpose;
   memberIds: readonly string[];
+  /** The space of a general channel; null lets the server pick the organization's first space. */
+  spaceId: string | null;
+  /** The group inside the space; null lists the channel above the groups. */
+  spaceGroupId: string | null;
 }
 
 /** The change form of a channel starts from its current values, with no members picked. */
 export function chatChannelUpdateDraft(
-  channel: Pick<ChatChannelResponse, "name" | "visibility" | "purpose">
+  channel: Pick<ChatChannelResponse, "name" | "visibility" | "purpose" | "spaceId" | "spaceGroupId">
 ): ChatChannelDraft {
   return {
     name: channel.name,
     visibility: channel.visibility,
     purpose: channel.purpose,
     memberIds: [],
+    spaceId: channel.spaceId ?? null,
+    spaceGroupId: channel.spaceGroupId ?? null,
   };
 }
 
@@ -228,7 +228,7 @@ export function chatChannelUpdateValid(
  * so it counts as unchanged.
  */
 export function chatChannelUpdateChanged(
-  channel: Pick<ChatChannelResponse, "visibility">,
+  channel: ChatChannelPlace,
   initial: ChatChannelDraft,
   draft: ChatChannelDraft
 ): boolean {
@@ -237,25 +237,38 @@ export function chatChannelUpdateChanged(
     update.name !== initial.name.trim() ||
     update.visibility !== initial.visibility ||
     update.purpose !== initial.purpose ||
+    draft.spaceId !== initial.spaceId ||
+    draft.spaceGroupId !== initial.spaceGroupId ||
     (update.memberIds?.length ?? 0) > 0
   );
 }
+
+/** What an update needs of the channel beyond the draft. */
+type ChatChannelPlace = Pick<ChatChannelResponse, "visibility" | "spaceGroupId" | "topic">;
 
 /**
  * The update a change sends: the trimmed name, the visibility and the
  * purpose, and the picked members only when the channel becomes private.
  * Any other update with members is refused by the server, even an empty list
- * is left out then.
+ * is left out then. A general channel also sends its space and group, with
+ * `clearSpaceGroup` when it leaves its group, because a null group keeps the
+ * current one. The topic, which only the web edits, goes back unchanged: the
+ * update is a full one, and a missing topic would clear it.
  */
 export function chatChannelUpdateRequest(
-  channel: Pick<ChatChannelResponse, "visibility">,
+  channel: ChatChannelPlace,
   draft: ChatChannelDraft
 ): ChatChannelUpdateRequest {
+  const general: boolean = draft.purpose === ChatChannelPurpose.GENERAL;
   return {
     name: draft.name.trim(),
     visibility: draft.visibility,
     purpose: draft.purpose,
     memberIds: chatChannelMakesPrivate(channel, draft) ? [...draft.memberIds] : undefined,
+    spaceId: general ? draft.spaceId : null,
+    spaceGroupId: general ? draft.spaceGroupId : null,
+    clearSpaceGroup: general && draft.spaceGroupId === null && !!channel.spaceGroupId,
+    topic: channel.topic ?? null,
   };
 }
 

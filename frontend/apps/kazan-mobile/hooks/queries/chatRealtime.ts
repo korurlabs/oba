@@ -112,6 +112,7 @@ export function changedUnreadChannelIds(
 async function resyncChannelList(queryClient: QueryClient, orgId: string): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: chatKeys.channels(orgId) }),
+    queryClient.invalidateQueries({ queryKey: chatKeys.spaces(orgId) }),
     queryClient.invalidateQueries({ queryKey: chatKeys.unread(orgId) }),
     queryClient.invalidateQueries({ queryKey: chatKeys.previewsAll(orgId) }),
   ]);
@@ -170,6 +171,15 @@ export function useChatChannelListRealtime(): void {
             queryKey: chatKeys.threadDetail(orgId, signal.threadId),
           }),
           queryClient.invalidateQueries({ queryKey: chatKeys.threadsAll(orgId) }),
+        ])
+      );
+    } else if (signal.type === "SPACE_CHANGED") {
+      // A space change can show, hide or regroup channels and their unread counts.
+      runSignalTask(
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: chatKeys.spaces(orgId) }),
+          queryClient.invalidateQueries({ queryKey: chatKeys.channels(orgId) }),
+          queryClient.invalidateQueries({ queryKey: chatKeys.unread(orgId) }),
         ])
       );
     } else if (signal.type === "UNREAD_CHANGED") {

@@ -9,6 +9,8 @@ import {
   type ChatChannelResponse,
   type ChatConversationUnreadResponse,
   type ChatMessageResponse,
+  type ChatSpace,
+  type ChatSpaceGroup,
   type ChatUnread,
 } from "@/lib/schemas/chat";
 
@@ -82,6 +84,61 @@ export function chatSwitcherChannels(
   return chatHomeSections(ordered).chats.filter(
     (channel) => !text || channel.name.toLowerCase().includes(text)
   );
+}
+
+// ── Spaces ──────────────────────────────────────────────────────────
+
+/** One block of a space's channel list: the channels outside a group (`group` null), or one group. */
+export interface ChatSpaceSection {
+  group: ChatSpaceGroup | null;
+  channels: ChatChannelResponse[];
+}
+
+/** The space shown first: the first one the reader reads, else the first listed, else none. */
+export function chatDefaultSpace(spaces: readonly ChatSpace[]): ChatSpace | null {
+  return spaces.find((space) => space.member) ?? spaces[0] ?? null;
+}
+
+/**
+ * The general channels of one space as the server lays them out: the
+ * channels outside a group first, then each group in its order, every
+ * channel in server order. A channel whose group the space no longer lists
+ * counts as ungrouped, and a group without a channel is left out. Without a
+ * space (an API from before spaces, or a member without Chat) every general
+ * channel forms one block.
+ */
+export function chatSpaceSections(
+  channels: readonly ChatChannelResponse[],
+  space: ChatSpace | null
+): ChatSpaceSection[] {
+  const general: ChatChannelResponse[] = chatHomeSections(channels).chats;
+  if (!space) return general.length > 0 ? [{ group: null, channels: general }] : [];
+  const inSpace: ChatChannelResponse[] = general.filter((channel) => channel.spaceId === space.id);
+  const groupIds = new Set<string>(space.groups.map((group) => group.id));
+  const sections: ChatSpaceSection[] = [
+    {
+      group: null,
+      channels: inSpace.filter(
+        (channel) => !channel.spaceGroupId || !groupIds.has(channel.spaceGroupId)
+      ),
+    },
+    ...space.groups.map((group) => ({
+      group,
+      channels: inSpace.filter((channel) => channel.spaceGroupId === group.id),
+    })),
+  ];
+  return sections.filter((section) => section.channels.length > 0);
+}
+
+/** Unread messages of a space's own channels, for the count on its picker chip. */
+export function chatSpaceUnread(
+  channels: readonly ChatChannelResponse[],
+  spaceId: string,
+  unread: ChatUnread | undefined
+): number {
+  return channels
+    .filter((channel) => channel.spaceId === spaceId)
+    .reduce((total, channel) => total + (chatChannelUnread(unread, channel.id)?.unread ?? 0), 0);
 }
 
 /** The reader's unread entry of one channel itself (not its threads). */

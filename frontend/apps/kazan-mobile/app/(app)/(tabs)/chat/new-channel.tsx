@@ -31,6 +31,8 @@ const EMPTY_DRAFT: ChatChannelDraft = {
   visibility: ChatChannelVisibility.PUBLIC,
   purpose: ChatChannelPurpose.GENERAL,
   memberIds: [],
+  spaceId: null,
+  spaceGroupId: null,
 };
 
 /**
@@ -54,6 +56,8 @@ export default function NewChannelSheet() {
   const name: string = draft.name.trim();
   const nameTooLong: boolean = name.length > CHAT_CHANNEL_NAME_MAX;
   const isPrivate: boolean = draft.visibility === ChatChannelVisibility.PRIVATE;
+  // Only a general channel belongs to a space.
+  const general: boolean = draft.purpose === ChatChannelPurpose.GENERAL;
   // The form says why; a public channel sends no members, so its picks do not count.
   const tooManyMembers: boolean = isPrivate && chatChannelMembersOverLimit(draft.memberIds);
 
@@ -68,6 +72,8 @@ export default function NewChannelSheet() {
         purpose: draft.purpose,
         // A public channel is open to everyone; the server refuses a member list for it.
         memberIds: isPrivate ? [...draft.memberIds] : undefined,
+        spaceId: general ? draft.spaceId : null,
+        spaceGroupId: general ? draft.spaceGroupId : null,
       },
       {
         onSuccess: (channel: ChatChannelResponse) => {

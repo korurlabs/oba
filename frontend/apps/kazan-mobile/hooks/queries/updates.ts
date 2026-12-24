@@ -102,7 +102,7 @@ export async function listUpdateChannelDay(
   filter: UpdateChannelFilter,
   cursor: ChatMessageCursor
 ): Promise<ChatMessagePage> {
-  const response = await api.get(API_ROUTES.chat.messages, {
+  const response = await api.get(API_ROUTES.kazanChat.messages, {
     params: {
       ...cursor,
       channelId,

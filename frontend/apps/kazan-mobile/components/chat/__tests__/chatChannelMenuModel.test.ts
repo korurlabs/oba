@@ -201,6 +201,8 @@ function draft(overrides: Partial<ChatChannelDraft> = {}): ChatChannelDraft {
     visibility: ChatChannelVisibility.PUBLIC,
     purpose: ChatChannelPurpose.GENERAL,
     memberIds: [],
+    spaceId: null,
+    spaceGroupId: null,
     ...overrides,
   };
 }
@@ -220,7 +222,32 @@ describe("chatChannelUpdateRequest", () => {
       visibility: ChatChannelVisibility.PRIVATE,
       purpose: ChatChannelPurpose.GENERAL,
       memberIds: [ALICE],
+      spaceId: null,
+      spaceGroupId: null,
+      clearSpaceGroup: false,
+      topic: null,
     });
+  });
+
+  it("moves a general channel and keeps its topic, which the full update would clear", () => {
+    const grouped = chatChannel({ spaceId: "s1", spaceGroupId: "g1", topic: "Releases" });
+    const request = chatChannelUpdateRequest(grouped, draft({ spaceId: "s2", spaceGroupId: "g2" }));
+    expect(request).toMatchObject({ spaceId: "s2", spaceGroupId: "g2", clearSpaceGroup: false });
+    expect(request.topic).toBe("Releases");
+  });
+
+  it("clears the group only when a grouped channel leaves it", () => {
+    const grouped = chatChannel({ spaceId: "s1", spaceGroupId: "g1" });
+    expect(chatChannelUpdateRequest(grouped, draft({ spaceId: "s1" })).clearSpaceGroup).toBe(true);
+    expect(chatChannelUpdateRequest(publicChannel, draft()).clearSpaceGroup).toBe(false);
+  });
+
+  it("sends no place for a channel with a purpose", () => {
+    const request = chatChannelUpdateRequest(
+      publicChannel,
+      draft({ purpose: ChatChannelPurpose.DAILY_UPDATES, spaceId: "s1", spaceGroupId: "g1" })
+    );
+    expect(request).toMatchObject({ spaceId: null, spaceGroupId: null, clearSpaceGroup: false });
   });
 
   it("sends an empty member list when a public channel becomes private with nobody picked", () => {
@@ -270,6 +297,8 @@ describe("chatChannelUpdateDraft", () => {
       visibility: ChatChannelVisibility.PUBLIC,
       purpose: ChatChannelPurpose.DAILY_UPDATES,
       memberIds: [],
+      spaceId: null,
+      spaceGroupId: null,
     });
   });
 });
@@ -402,6 +431,13 @@ describe("chatChannelUpdateChanged", () => {
         draft({ purpose: ChatChannelPurpose.PULL_REQUESTS })
       )
     ).toBe(true);
+  });
+
+  it("is true for another space or group", () => {
+    expect(chatChannelUpdateChanged(publicChannel, initial, draft({ spaceId: "s2" }))).toBe(true);
+    expect(chatChannelUpdateChanged(publicChannel, initial, draft({ spaceGroupId: "g1" }))).toBe(
+      true
+    );
   });
 
   it("is false when the draft went back to public with the authors still picked", () => {

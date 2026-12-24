@@ -178,7 +178,7 @@ describe("channel management requests", () => {
     expect(channel.visibility).toBe("PRIVATE");
     expect(channel.memberCount).toBe(1);
     expect(calls[0]?.method).toBe("put");
-    expect(calls[0]?.url).toBe(`/kazan/chat/channels/${THROWAWAY_ID}`);
+    expect(calls[0]?.url).toBe(`/chat/channels/${THROWAWAY_ID}`);
     expect(calls[0]?._silentErrors).toBe(true);
     expect(JSON.parse(calls[0]?.data as string)).toEqual({
       name: "zz-u1-throwaway-1794412572-renamed",
@@ -206,7 +206,7 @@ describe("channel management requests", () => {
     await deleteChatChannel(THROWAWAY_ID);
 
     expect(calls[0]?.method).toBe("delete");
-    expect(calls[0]?.url).toBe(`/kazan/chat/channels/${THROWAWAY_ID}`);
+    expect(calls[0]?.url).toBe(`/chat/channels/${THROWAWAY_ID}`);
     expect(calls[0]?._silentErrors).toBe(true);
   });
 
