@@ -1009,6 +1009,8 @@ function Toolbar({
 function inPlaceToolbarClass(held: boolean): string {
   return cn(
     "sticky top-28 z-20 h-0 [&>div]:bg-card [&>div]:w-fit [&>div]:-translate-y-full [&>div]:rounded-md [&>div]:border [&>div]:shadow-md",
+    // One row that scrolls sideways on a phone: a second row would cover what is above the text.
+    "max-sm:[&>div]:max-w-full max-sm:[&>div]:flex-nowrap max-sm:[&>div]:overflow-x-auto max-sm:[&>div>*]:shrink-0",
     !held && "invisible group-focus-within/in-place:visible"
   );
 }
