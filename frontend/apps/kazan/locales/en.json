@@ -548,10 +548,19 @@
         "RESPONSE_EXERCISE": "Response exercise",
         "CHAOS_EXPERIMENT": "Chaos experiment"
       },
-      "typeHints": {
-        "PROCEDURE_TEST": "Can we carry out this task correctly? Follows a runbook, such as a backup restore or a certificate rotation.",
-        "RESPONSE_EXERCISE": "Do we handle this situation end to end? Works a playbook, such as a ransomware or phishing response or a full-site recovery.",
-        "CHAOS_EXPERIMENT": "Does the system hold when this breaks? States the experiment, such as stopping a node or adding latency."
+      "outcome": "Outcome",
+      "outcomePlaceholder": "Not recorded",
+      "outcomeRequired": "Record the outcome before you set the drill to Done.",
+      "scenario": "Scenario",
+      "scenarioPlaceholder": "For example: an attacker deleted the production database server and every app fails at once.",
+      "successCriteria": "Success criteria",
+      "successCriteriaPlaceholder": "For example: all rows are back within 4 hours and the data loss is recorded.",
+      "scenarioTooLong": "The scenario holds at most 5000 characters.",
+      "successCriteriaTooLong": "The success criteria hold at most 5000 characters.",
+      "outcomes": {
+        "PASSED": "Passed",
+        "PARTIALLY_PASSED": "Partially passed",
+        "FAILED": "Failed"
       }
     }
   },
@@ -1066,6 +1075,7 @@
         "milestoneCleared": "{count, plural, one {# ticket} other {# tickets}} lost the milestone, because it does not belong to the target board or a related board: {keys}",
         "backlogStatusNotAllowed": "A ticket in the backlog can only be To Do. Move it to a sprint first, then change its status.",
         "incidentCloseRequiresRca": "An incident can only be set to Done once its root cause analysis (RCA) and lessons learned are filled in.",
+        "drillOutcomeRequired": "A drill can only be set to Done once its outcome is recorded. Open the drill and choose one.",
         "versionOutdated": "Someone else changed this ticket meanwhile. It has been reloaded; apply your change again.",
         "controlNotFound": "The control is not a control of this organization. It may have been deleted; choose another control.",
         "vulnerabilityNotFound": "The vulnerability is not a vulnerability of this organization. It may have been deleted; choose another vulnerability.",
@@ -3514,8 +3524,11 @@
         "purposeDailyUpdates": "Daily updates",
         "purposePullRequests": "Pull requests",
         "autoPostPrivate": "This purpose needs a public channel. Make the channel public or choose General.",
-        "dailyUpdatesTaken": "{name} receives the daily updates. Set that channel to General first to choose Daily updates here.",
-        "pullRequestsTaken": "{name} is the pull requests channel. Set that channel to General first to choose Pull requests here.",
+        "autoPostPrivateChange": "This purpose needs a public channel. Make the channel public.",
+        "dailyUpdatesTaken": "{name} receives the daily updates.",
+        "pullRequestsTaken": "{name} is the pull requests channel.",
+        "dailyUpdatesTakenDelete": "Delete that channel first to choose Daily updates here.",
+        "pullRequestsTakenDelete": "Delete that channel first to choose Pull requests here.",
         "saving": "Saving…",
         "save": "Save",
         "create": "Create"
@@ -3558,7 +3571,7 @@
         "membersNotExpected": "Members can only be chosen when a channel becomes private.",
         "notPrivate": "Members are managed only in a private channel.",
         "purposePrivate": "Set this channel to General before making it private.",
-        "purposeTaken": "Another channel already has this purpose. Set that channel to General first.",
+        "purposeTaken": "Another channel already has this purpose. Delete that channel first.",
         "memberNotActive": "Everyone you add must be an active member of the organization.",
         "notFound": "This channel no longer exists, or you no longer have access to it.",
         "notAllowed": "Only an owner or admin of the organization can do this.",

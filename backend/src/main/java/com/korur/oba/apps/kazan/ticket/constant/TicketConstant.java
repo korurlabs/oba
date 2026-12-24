@@ -327,6 +327,16 @@ public final class TicketConstant {
     public static final int DRILL_ROLLBACK_MAX_LENGTH = 5000;
 
     /**
+     * Most characters of a drill's scenario.
+     */
+    public static final int DRILL_SCENARIO_MAX_LENGTH = 5000;
+
+    /**
+     * Most characters of a drill's success criteria.
+     */
+    public static final int DRILL_SUCCESS_CRITERIA_MAX_LENGTH = 5000;
+
+    /**
      * Validation message for a drill interval outside its range.
      */
     public static final String DRILL_INTERVAL_MONTHS_MESSAGE = "Interval months must be between "
@@ -361,4 +371,16 @@ public final class TicketConstant {
      */
     public static final String DRILL_ROLLBACK_SIZE_MESSAGE = "Rollback must not exceed " + DRILL_ROLLBACK_MAX_LENGTH
             + " characters";
+
+    /**
+     * Validation message for a scenario over its length limit.
+     */
+    public static final String DRILL_SCENARIO_SIZE_MESSAGE = "Scenario must not exceed " + DRILL_SCENARIO_MAX_LENGTH
+            + " characters";
+
+    /**
+     * Validation message for success criteria over their length limit.
+     */
+    public static final String DRILL_SUCCESS_CRITERIA_SIZE_MESSAGE = "Success criteria must not exceed "
+            + DRILL_SUCCESS_CRITERIA_MAX_LENGTH + " characters";
 }
