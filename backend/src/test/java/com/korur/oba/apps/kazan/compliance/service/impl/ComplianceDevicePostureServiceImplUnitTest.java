@@ -94,8 +94,9 @@ class ComplianceDevicePostureServiceImplUnitTest {
 
     private static List<ComplianceDeviceRuleOutcome> outcomesOf(ComplianceDevicePostureInternal posture) {
         List<ComplianceDeviceRuleOutcome> outcomes = new ArrayList<>();
-        for (ComplianceDeviceRuleResultInternal result : posture.results()) {
-            outcomes.add(result.outcome());
+        // Keep each rule's outcome, in the order of the results.
+        for (ComplianceDeviceRuleResultInternal ruleResult : posture.results()) {
+            outcomes.add(ruleResult.outcome());
         }
         return outcomes;
     }
@@ -104,10 +105,10 @@ class ComplianceDevicePostureServiceImplUnitTest {
                                                                ComplianceDeviceRuleKey ruleKey) {
         ComplianceDeviceRuleResultInternal found = null;
         // Look through the Mac's results for the asked rule.
-        for (ComplianceDeviceRuleResultInternal result : posture.results()) {
+        for (ComplianceDeviceRuleResultInternal ruleResult : posture.results()) {
             // Each rule has one result, so the match is the rule's result.
-            if (result.ruleKey() == ruleKey) {
-                found = result;
+            if (ruleResult.ruleKey() == ruleKey) {
+                found = ruleResult;
             }
         }
         return found;
@@ -115,14 +116,15 @@ class ComplianceDevicePostureServiceImplUnitTest {
 
     private static List<ComplianceDeviceRuleKey> keysOf(ComplianceDevicePostureInternal posture) {
         List<ComplianceDeviceRuleKey> keys = new ArrayList<>();
-        for (ComplianceDeviceRuleResultInternal result : posture.results()) {
-            keys.add(result.ruleKey());
+        // Keep each result's rule key, in the order of the results.
+        for (ComplianceDeviceRuleResultInternal ruleResult : posture.results()) {
+            keys.add(ruleResult.ruleKey());
         }
         return keys;
     }
 
     @Nested
-    @DisplayName("checkDevices")
+    @DisplayName("Checking every enrolled Mac of an organization")
     class CheckDevices {
 
         @Test
@@ -220,7 +222,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
             // Act
             List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
 
-            // Assert: the last rule, the baseline profiles, passes.
+            // Assert: the baseline profile rule passes.
             assertThat(resultOf(postures.getFirst(), ComplianceDeviceRuleKey.BASELINE_PROFILES).outcome()).isEqualTo(
                     ComplianceDeviceRuleOutcome.PASS);
         }

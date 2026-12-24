@@ -78,7 +78,7 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
     // Reads Apple's security releases of the Macs' major versions.
     private final AppleSecurityReleaseQueryService appleSecurityReleaseQueryService;
 
-    // Judges one Mac against every device rule.
+    // Judges one Mac against every device rule but the vulnerability rule.
     private final ComplianceDeviceRule deviceRule;
 
     // Judges one Mac's macOS against the CVEs Apple's releases of its major version fix.

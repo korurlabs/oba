@@ -176,14 +176,17 @@ public class ComplianceDeviceFindingMapper {
      * @param missingCveIds the fixed CVEs the Mac still carries, sorted
      * @return the section starting with a section break, or empty when no CVE is missed
      */
-    private static String buildMissingCvesSection(List<String> missingCveIds) {
-        // A rule that names no CVE adds no section.
-        if (missingCveIds.isEmpty()) {
-            return "";
+    private String buildMissingCvesSection(List<String> missingCveIds) {
+        // Record how many CVEs the section is built for; the CVEs themselves stay out of the log.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                ComplianceDeviceFindingServiceLogConstant.MISSING_CVES_SECTION_BUILDING, missingCveIds.size());
+        StringBuilder section = new StringBuilder();
+        // A rule that names no CVE adds no section; otherwise the label carries the total, so the ticket says how
+        // many CVEs the Mac misses even past the cap.
+        if (!missingCveIds.isEmpty()) {
+            section.append(SECTION_BREAK).append(LABEL_MISSING_CVES).append(missingCveIds.size())
+                    .append(MISSING_CVES_COUNT_END);
         }
-        // The label carries the total, so the ticket says how many CVEs the Mac misses even past the cap.
-        StringBuilder section = new StringBuilder(SECTION_BREAK + LABEL_MISSING_CVES + missingCveIds.size()
-                + MISSING_CVES_COUNT_END);
         // How many CVEs are named: all of them, or the cap when there are more.
         int listed = Math.min(missingCveIds.size(), MISSING_CVES_LISTED_MAX);
         // List the first CVEs in sorted order, up to the cap.
@@ -198,6 +201,9 @@ public class ComplianceDeviceFindingMapper {
         if (missingCveIds.size() > listed) {
             section.append(MISSING_CVES_MORE_START).append(missingCveIds.size() - listed).append(MISSING_CVES_MORE_END);
         }
+        // Record that the section is built.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                ComplianceDeviceFindingServiceLogConstant.MISSING_CVES_SECTION_BUILT, missingCveIds.size());
         return section.toString();
     }
 }
