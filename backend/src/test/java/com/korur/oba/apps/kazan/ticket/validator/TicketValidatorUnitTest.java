@@ -312,6 +312,39 @@ class TicketValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Asking whether a resolved backlog incident's board runs an ACTIVE sprint to close it in")
+    class IsBoardRunningAnActiveSprintToCloseIn {
+
+        @Test
+        @DisplayName("A board with an ACTIVE sprint lets oba close its resolved backlog incident")
+        void activeSprintFound_isTrue() {
+            // Arrange: a backlog ticket whose board runs an ACTIVE sprint.
+            Ticket backlogTicket = aBacklogTicketOnABoard();
+            Sprint startedFirst = Sprint.builder().build();
+
+            // Act: ask whether the board runs an ACTIVE sprint.
+            boolean boardRunsAnActiveSprint =
+                    ticketValidator.isBoardRunningAnActiveSprintToCloseIn(startedFirst, backlogTicket);
+
+            // Assert: it does.
+            assertThat(boardRunsAnActiveSprint).isTrue();
+        }
+
+        @Test
+        @DisplayName("A board without an ACTIVE sprint keeps its resolved backlog incident open")
+        void noActiveSprint_isFalse() {
+            // Arrange: a backlog ticket whose board runs no ACTIVE sprint.
+            Ticket backlogTicket = aBacklogTicketOnABoard();
+
+            // Act: ask whether the board runs an ACTIVE sprint.
+            boolean boardRunsAnActiveSprint = ticketValidator.isBoardRunningAnActiveSprintToCloseIn(null, backlogTicket);
+
+            // Assert: it does not.
+            assertThat(boardRunsAnActiveSprint).isFalse();
+        }
+    }
+
+    @Nested
     @DisplayName("Checking that an update names the stored version")
     class EnsureVersion {
 

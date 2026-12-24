@@ -41,7 +41,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { getDisplayName } from "@/components/ui/user-avatar";
-import { hasKazanAccess } from "@/lib/kazan-member-access";
 import {
   useChatChannels,
   useCreateChatChannel,
@@ -78,7 +77,7 @@ const CHANNEL_ERROR_KEYS: Record<ChatChannelDialogErrorCode, string> = {
   [CHAT_ERROR_CODES.mentionNotMember]: "memberNotActive",
   [CHAT_ERROR_CODES.channelNotFound]: "notFound",
   [CHAT_ERROR_CODES.channelMemberRemoveRefused]: "notAllowed",
-  [CHAT_ERROR_CODES.memberWithoutKazanAccess]: "noKazanAccess",
+  [CHAT_ERROR_CODES.memberWithoutChatAccess]: "noChatAccess",
   // The organization-level refusal of a reader who is no longer OWNER or ADMIN.
   ORG_SEC_003: "notAllowed",
 };
@@ -305,7 +304,7 @@ function ChannelFormFields({
   });
 
   // Pre-selects the authors once per opening, unless the admin already picked
-  // members. An author without Kazan access is left out: the server refuses
+  // members. An author without Chat access is left out: the server refuses
   // them as a member, and the picker shows why.
   const prefilledRef = useRef(false);
   useEffect(() => {
@@ -316,7 +315,7 @@ function ChannelFormFields({
     prefilledRef.current = true;
     if (getFieldState("memberIds").isDirty) return;
     const authorIds = authors
-      .filter((author) => author.userId !== meId && hasKazanAccess(author))
+      .filter((author) => author.userId !== meId && author.chatAccess === true)
       .map((author) => author.userId);
     setValue("memberIds", authorIds, { shouldDirty: true });
   }, [makesPrivate, authors, meId, setValue, getFieldState]);
@@ -341,8 +340,8 @@ function ChannelFormFields({
     .map((member) => ({
       value: member.userId,
       label: memberDisplayName(member),
-      disabled: !hasKazanAccess(member),
-      disabledLabel: tAccess("noAccess"),
+      disabled: member.chatAccess !== true,
+      disabledLabel: tAccess("noChatAccess"),
     }));
 
   return (

@@ -11,18 +11,15 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
-import com.korur.oba.apps.chat.dto.projection.ChatChannelMemberCountProjection;
 import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
@@ -41,18 +38,25 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.organization.entity.OrganizationMember;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
- * Implementation of chat channel reads and of the channel access check.
+ * Purpose:
+ * Implements chat channel reads and the channel access check. The contract is on
+ * {@link ChatChannelQueryService}; this class documents how each read is carried out.
  *
- * The channel list costs a fixed number of queries whatever the number of
- * channels: the channels, the reader's private memberships, the private
- * member counts and the organization's member count, the last three only
- * when there is something to count. An organization has few enough channels
- * that the list is filtered in memory.
+ * Bigger picture:
+ * The channel list holds public channels only: direct messages and group chats are left out by the
+ * query, and the database refuses any other visibility (chat_channels_visibility_ck). Everyone
+ * active in the organization reads a public channel, so every listed channel shares one head count
+ * and the list costs a fixed number of queries whatever the number of channels: the channels, the
+ * reader's two app grants and, when anything is listed, the organization's member count. An
+ * organization has few enough channels that the list is filtered in memory.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -71,34 +75,19 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
 
     @Override
     public List<ChatChannelResponse> listChannels(User user, UUID organizationId) {
-        boolean admin = isOwnerOrAdmin(organizationId, user.getId());
-
+        // Record the start.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNELS_LISTING,
+                user.getId(), organizationId);
+        // Every channel but the direct messages and group chats is public.
+        List<ChatChannel> publicChannels = chatChannelRepository
+                .findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId,
+                        ChatChannelVisibility.DIRECT);
         // Only the channels of the apps the reader may open are listed.
-        List<ChatChannel> channels = selectChannelsOfOpenApps(organizationId, user.getId(),
-                chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId,
-                        ChatChannelVisibility.DIRECT));
-        List<UUID> privateIds = channels.stream()
-                .filter(channel -> channel.getVisibility() != ChatChannelVisibility.PUBLIC)
-                .map(ChatChannel::getId)
-                .toList();
-        Set<UUID> memberOf = privateIds.isEmpty()
-                ? Set.of()
-                : new HashSet<>(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(user.getId(),
-                        privateIds));
-        Map<UUID, Integer> privateCounts = countPrivateMembers(privateIds);
-        boolean anyPublic = privateIds.size() < channels.size();
-        int organizationCount = anyPublic ? (int) organizationMemberQueryService.countActiveMembers(organizationId) : 0;
-
-        List<ChatChannelResponse> responses = channels.stream()
-                .filter(channel -> channel.getVisibility() == ChatChannelVisibility.PUBLIC
-                        || admin
-                        || memberOf.contains(channel.getId()))
-                .map(channel -> channel.getVisibility() == ChatChannelVisibility.PUBLIC
-                        ? chatChannelMapper.toResponse(channel, true, organizationCount)
-                        : chatChannelMapper.toResponse(channel, memberOf.contains(channel.getId()),
-                                privateCounts.getOrDefault(channel.getId(), 0)))
-                .toList();
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNELS_LISTED,
+        List<ChatChannel> channels = selectChannelsOfOpenApps(organizationId, user.getId(), publicChannels);
+        // Everyone active in the organization reads a public channel, so all share one head count.
+        List<ChatChannelResponse> responses = mapPublicChannels(organizationId, channels);
+        // Record how many channels the reader sees.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNELS_LISTED,
                 user.getId(), organizationId, responses.size());
         return responses;
     }
@@ -108,7 +97,7 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
         Optional<ChatChannel> channel = channelId == null
                 ? Optional.empty()
                 : chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId);
-        // A private channel the user is not on, or a channel of an app the
+        // A group chat the user is not on, or a channel of an app the
         // user may not open, is reported exactly like a missing one, so its
         // existence is not revealed.
         return channel
@@ -215,17 +204,6 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
     }
 
     /**
-     * Tells whether the user owns or administers the organization; those see
-     * every private channel in the list, without reading its content.
-     */
-    private boolean isOwnerOrAdmin(UUID organizationId, UUID userId) {
-        OrganizationMemberRole role = organizationMemberQueryService.findMember(organizationId, userId)
-                .map(OrganizationMember::getRole)
-                .orElse(null);
-        return role == OrganizationMemberRole.OWNER || role == OrganizationMemberRole.ADMIN;
-    }
-
-    /**
      * The app a reader of a channel with this purpose must be allowed to
      * open: Chat for a general channel, Kazan for the daily updates and pull
      * requests channels.
@@ -283,17 +261,18 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
     }
 
     /**
-     * The member list sizes of the private channels; a channel without
-     * members is absent and counts 0.
+     * Maps public channels for a reader, who counts as in each of them. The organization's active
+     * members are counted once for the whole list, and not at all when nothing is listed.
      */
-    private Map<UUID, Integer> countPrivateMembers(List<UUID> privateIds) {
-        if (privateIds.isEmpty()) {
-            return Map.of();
+    private List<ChatChannelResponse> mapPublicChannels(UUID organizationId, List<ChatChannel> channels) {
+        List<ChatChannelResponse> responses = new ArrayList<>();
+        if (channels.isEmpty()) {
+            return responses;
         }
-        Map<UUID, Integer> counts = new HashMap<>();
-        for (ChatChannelMemberCountProjection row : chatChannelMemberRepository.countMembersByChannelIds(privateIds)) {
-            counts.put(row.getChannelId(), row.getMemberCount() == null ? 0 : row.getMemberCount());
+        int organizationCount = (int) organizationMemberQueryService.countActiveMembers(organizationId);
+        for (ChatChannel channel : channels) {
+            responses.add(chatChannelMapper.toResponse(channel, true, organizationCount));
         }
-        return counts;
+        return responses;
     }
 }

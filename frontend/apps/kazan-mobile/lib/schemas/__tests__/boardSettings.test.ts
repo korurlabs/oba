@@ -153,6 +153,25 @@ describe("board settings responses", () => {
     );
     expect(members.map((item) => item.kazanAccess)).toEqual([false, undefined]);
   });
+
+  test("reads a chat member's Chat access apart from Kazan access", () => {
+    const member = {
+      userId: "a0000000-0000-0000-0000-000000000003",
+      firstName: "Chat",
+      lastName: null,
+      email: "chat@example.com",
+      role: "MEMBER",
+      online: false,
+    };
+    const members = readData(
+      z.array(chatMemberResponseSchema),
+      envelope([{ ...member, kazanAccess: false, chatAccess: true }, member])
+    );
+    expect(members.map((item) => [item.kazanAccess, item.chatAccess])).toEqual([
+      [false, true],
+      [undefined, undefined],
+    ]);
+  });
 });
 
 /*

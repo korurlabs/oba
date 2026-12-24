@@ -15,11 +15,18 @@ import com.korur.oba.connect.livekit.dto.LiveKitWebhookEvent;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
+ * Purpose:
  * Voice channels: joining a channel's room on the LiveKit media server, and keeping the copy of who is
  * connected that LiveKit's webhooks report.
  *
+ * Bigger picture:
  * Every reader of a voice channel may join it. Media never passes through Oba; Oba only signs the token that
  * lets a browser into the channel's room. LiveKit is the source of truth for who is connected.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-19
+ * @updated 2026-12-24
  */
 public interface ChatVoiceService {
 
@@ -33,7 +40,7 @@ public interface ChatVoiceService {
      * @return the media server's address, the room and the token
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         NOT_CHAT_CHANNEL_FOUND (KAZ_NOT_015) when the channel is absent, deleted, of another organization
-     *         or private without the caller on its list
+     *         or a group chat without the caller on its list
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         VAL_CHAT_CHANNEL_NOT_VOICE (KAZ_VAL_114) for a channel that is not a voice channel
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException
@@ -83,16 +90,6 @@ public interface ChatVoiceService {
      * @param channelId the voice channel
      */
     void endChannel(UUID channelId);
-
-    /**
-     * Removes from a voice channel, inside the caller's transaction, every participant who can no longer read it
-     * after a member was removed or the channel became private. They are disconnected from the room once the
-     * change commits.
-     *
-     * @param organizationId the channel's organization
-     * @param channelId      the voice channel
-     */
-    void removeLostReaders(UUID organizationId, UUID channelId);
 
     /**
      * Lists the channels LiveKit holds an open room for, including rooms whose channel was deleted since.

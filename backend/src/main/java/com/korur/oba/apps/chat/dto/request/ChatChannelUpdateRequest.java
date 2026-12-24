@@ -16,9 +16,17 @@ import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 
 /**
- * Full update of a channel: name and purpose; the type and the visibility
- * never change. Visibility is still accepted, as null or PUBLIC, for clients
- * that send it.
+ * Purpose:
+ * Full update of a channel: name and purpose.
+ *
+ * Bigger picture:
+ * The type and the visibility never change. Visibility is still accepted, as
+ * null or PUBLIC, for clients that send it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Schema(description = "Chat channel update request")
 public record ChatChannelUpdateRequest(

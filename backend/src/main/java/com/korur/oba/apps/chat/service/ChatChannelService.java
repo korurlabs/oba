@@ -15,12 +15,19 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.event.OrganizationCreatedEvent;
 
 /**
+ * Purpose:
  * Write operations for chat channels: create, change and delete a channel,
  * and create the channels every new organization starts with.
  *
+ * Bigger picture:
  * Only an organization's owners and admins manage channels. A channel of another organization is reported as
  * not found. Each change publishes a {@link com.korur.oba.apps.chat.event.ChatChannelChangedEvent}, which the
  * realtime layer sends after the commit.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 public interface ChatChannelService {
 

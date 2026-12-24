@@ -19,12 +19,18 @@ import java.util.UUID;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 
 /**
- * Entity representing a collapsible group of channels inside one
- * {@link ChatSpace}.
+ * Purpose:
+ * A collapsible group of channels inside one {@link ChatSpace}.
  *
- * A group belongs to the organization of its space, and its channels belong
- * to the same space; the services keep both true. Deleting a group is soft,
- * so the service moves its channels out of it first.
+ * Bigger picture:
+ * A channel is listed under a group through the spaceGroupId column of {@link ChatChannel}. The database does not
+ * check that a group shares its space's organization or that its channels are in its space; the writing code must.
+ * Deleting is soft, and the foreign key clears a channel's group only on a hard delete, so channels leave first.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Entity
 @Table(name = "chat_space_groups", schema = "kazan")
@@ -39,31 +45,55 @@ public class ChatSpaceGroup extends SoftDeleteBaseEntity {
 
     /**
      * Display name, trimmed; two groups may share a name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @Column(name = "name", length = 80, nullable = false)
     private String name;
 
     /**
      * Place of the group in its space, lowest first.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @Column(name = "position", nullable = false)
     private int position;
 
     /**
      * Space the group belongs to.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @Column(name = "space_id", nullable = false)
     private UUID spaceId;
 
     /**
-     * Organization of the space, so a lookup by ID is scoped without loading
-     * the space.
+     * Organization of the space, so a lookup by ID is scoped without loading the space.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @Column(name = "organization_id", nullable = false)
     private UUID organizationId;
 
     /**
      * User who created the group; null once the creator is deleted.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @Column(name = "created_by_id", nullable = true)
     private UUID createdBy;

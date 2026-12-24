@@ -13,8 +13,16 @@ import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
 /**
- * Repository interface for {@link ChatSpaceGroup} entity database operations.
- * Derived queries skip deleted groups.
+ * Purpose:
+ * Database access for {@link ChatSpaceGroup}.
+ *
+ * Bigger picture:
+ * Extends {@link SoftDeleteRepository} because space groups are soft-deleted: derived queries skip deleted groups.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Repository
 public interface ChatSpaceGroupRepository extends SoftDeleteRepository<ChatSpaceGroup, UUID> {
