@@ -3,6 +3,7 @@
 import { forwardRef, useMemo, type ReactNode } from "react";
 import { FileText, LayoutTemplate } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
 import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
@@ -16,7 +17,6 @@ import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
 import { AppAccessGate } from "./app-access-gate";
-import { AruLogo } from "./aru-logo";
 
 /**
  * The shell's menu and top bar link through the locale-aware link, so a page
@@ -84,7 +84,7 @@ export function AruAppShell({
   return (
     <OrganizationIdProvider organizationId={organizationId}>
       <SkyAppShell
-        logo={<AruLogo className="h-6 w-auto sm:h-7" />}
+        logo={<AppLogo appId="aru" />}
         homeLabel={tApps("aru.name")}
         menuWidthKey="aru-sidebar-width"
         actions={
