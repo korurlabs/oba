@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -15,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,6 +36,7 @@ import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceGroupRepository;
+import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -47,6 +50,8 @@ class ChatSpaceGroupServiceImplUnitTest {
 
     @Mock
     private ChatSpaceGroupRepository chatSpaceGroupRepository;
+    @Mock
+    private ChatSpaceRepository chatSpaceRepository;
     @Mock
     private ChatChannelRepository chatChannelRepository;
     @Mock
@@ -127,6 +132,30 @@ class ChatSpaceGroupServiceImplUnitTest {
             ChatSpaceChangedEvent event = publishedEvent();
             assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.GROUP_CREATED);
             assertThat(event.spaceId()).isEqualTo(space.getId());
+        }
+
+        @Test
+        @DisplayName("The space row is locked before its groups are counted, so concurrent creates stay within the limit")
+        void concurrentCreates_lockTheSpaceBeforeCounting() {
+            // Arrange: a space with 49 groups, one below the limit.
+            ChatSpace space = space();
+            ChatSpaceGroupRequest request = new ChatSpaceGroupRequest("Projects");
+            ChatSpaceGroup newGroup = group(space.getId(), 50);
+            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
+            when(chatSpaceGroupRepository.countBySpaceId(space.getId())).thenReturn(49L);
+            when(chatSpaceGroupRepository.findLastPosition(space.getId())).thenReturn(49);
+            when(chatSpaceMapper.toGroupEntity(organizationId, space.getId(), admin.getId(), 50, request))
+                    .thenReturn(newGroup);
+            when(chatSpaceGroupRepository.save(newGroup)).thenReturn(newGroup);
+
+            // Act: the admin adds a group.
+            service.createGroup(admin, organizationId, space.getId(), request);
+
+            // Assert: the space row lock comes first, then the count the limit is held against.
+            InOrder order = inOrder(chatSpaceRepository, chatSpaceGroupRepository, chatValidator);
+            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(space.getId(), organizationId);
+            order.verify(chatSpaceGroupRepository).countBySpaceId(space.getId());
+            order.verify(chatValidator).ensureSpaceGroupLimitNotReached(space.getId(), 49L);
         }
 
         @Test

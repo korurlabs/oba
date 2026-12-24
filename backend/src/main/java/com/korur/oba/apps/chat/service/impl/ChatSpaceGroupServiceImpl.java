@@ -23,6 +23,7 @@ import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
 import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceGroupRepository;
+import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceGroupService;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
@@ -47,6 +48,7 @@ public class ChatSpaceGroupServiceImpl implements ChatSpaceGroupService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatSpaceGroupServiceImpl.class);
 
     private final ChatSpaceGroupRepository chatSpaceGroupRepository;
+    private final ChatSpaceRepository chatSpaceRepository;
     private final ChatChannelRepository chatChannelRepository;
     private final ChatSpaceQueryService chatSpaceQueryService;
     private final ChatSpaceMapper chatSpaceMapper;
@@ -62,6 +64,8 @@ public class ChatSpaceGroupServiceImpl implements ChatSpaceGroupService {
 
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
+        // Creates in the same space wait for each other here, so each one counts the groups the one before added.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // A space has at most 50 live groups.
         chatValidator.ensureSpaceGroupLimitNotReached(spaceId, chatSpaceGroupRepository.countBySpaceId(spaceId));
         // The new group goes after the space's last group, with the caller as its creator.

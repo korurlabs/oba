@@ -1,6 +1,10 @@
 package com.korur.oba.apps.chat.repository;
 
 // 1. Framework-level
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
@@ -68,6 +72,26 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
      * @return the space, empty when it is deleted, unknown or of another organization
      */
     Optional<ChatSpace> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Reads a space of an organization with a row lock held until the
+     * transaction ends (PESSIMISTIC_WRITE, a SELECT ... FOR UPDATE in
+     * PostgreSQL). A group create takes it before it counts the space's
+     * groups, so two creates in one space run one after the other and the
+     * second counts the group the first added.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param id             ID of the space
+     * @param organizationId ID of the organization
+     * @return the locked space, empty when the organization has none with the id
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM ChatSpace s WHERE s.id = :id AND s.organizationId = :organizationId")
+    Optional<ChatSpace> findByIdAndOrganizationIdForUpdate(@Param("id") UUID id,
+                                                          @Param("organizationId") UUID organizationId);
 
     /**
      * Lists the live spaces of an organization in its shared order, the ID
