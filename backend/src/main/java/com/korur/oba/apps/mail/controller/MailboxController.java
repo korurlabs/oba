@@ -27,7 +27,6 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
