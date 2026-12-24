@@ -62,7 +62,7 @@ class ComplianceDeviceFindingQueryServiceImplUnitTest {
     @InjectMocks
     private ComplianceDeviceFindingQueryServiceImpl service;
 
-    /** An open ticket of the given Mac and rule. */
+    // An open ticket of the given Mac and rule.
     private static Ticket anOpenTicket(String serialNumber, ComplianceDeviceRuleKey ruleKey) {
         return Ticket.builder()
                 .key("OPS-" + ruleKey.ordinal())
@@ -71,7 +71,7 @@ class ComplianceDeviceFindingQueryServiceImplUnitTest {
                 .build();
     }
 
-    /** The finding the mapper reads back from a ticket. */
+    // The finding the mapper reads back from a ticket.
     private static ComplianceDeviceFindingInternal aFinding(String ticketKey, ComplianceDeviceRuleKey ruleKey) {
         return ComplianceDeviceFindingInternal.builder()
                 .ticketKey(ticketKey)

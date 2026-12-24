@@ -331,6 +331,27 @@ class TicketRepositoryIT extends ObaIntegrationTest {
         assertEquals(List.of("ITEST-OLDER", "ITEST-NEWER"), keys);
     }
 
+    private UUID insertIncidentTicket(UUID boardId, UUID userId, String incidentKey, String status,
+                                      Instant createdAt) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.tickets (id, title, key, type, status, mission_rank, board_id, created_by_id,
+                                           incident_key, created_at)
+                VALUES (?, 'itest incident', ?, 'INCIDENT'::kazan_ticket_type_enum, ?::kazan_ticket_status_enum,
+                        'M'::kazan_mission_rank_enum, ?, ?, ?, ?)
+                """, id, "ITEST-" + id, status, boardId, userId, incidentKey, Timestamp.from(createdAt));
+        ticketIds.add(id);
+        return id;
+    }
+
+    private List<UUID> selectTicketIdsInOrder(List<Ticket> tickets) {
+        List<UUID> ticketIdsInOrder = new ArrayList<>();
+        for (Ticket ticket : tickets) {
+            ticketIdsInOrder.add(ticket.getId());
+        }
+        return ticketIdsInOrder;
+    }
+
     @Test
     void findByOrganizationIdAndIncidentKeyInAndStatusNot_sameKeyOnAnotherOrganizationsBoard_staysHidden() {
         // Arrange: the same Mac fails the same rule in two organizations, each with an open ticket under the same key.
@@ -338,19 +359,37 @@ class TicketRepositoryIT extends ObaIntegrationTest {
         UUID otherBoard = insertBoard();
         UUID user = insertUser();
         String incidentKey = "ulak-device:C02ITEST:FILEVAULT";
-        UUID ownFinding = insertTicket(board, user, "INCIDENT");
-        UUID foreignFinding = insertTicket(otherBoard, user, "INCIDENT");
-        for (UUID id : List.of(ownFinding, foreignFinding)) {
-            jdbc.update("UPDATE kazan.tickets SET incident_key = ?, status = 'TODO'::kazan_ticket_status_enum "
-                    + "WHERE id = ?", incidentKey, id);
-        }
+        Instant openedAt = Instant.parse("2026-12-01T09:00:00Z");
+        UUID ownFinding = insertIncidentTicket(board, user, incidentKey, "TODO", openedAt);
+        insertIncidentTicket(otherBoard, user, incidentKey, "TODO", openedAt);
 
         // Act
-        List<Ticket> result = ticketRepository.findByOrganizationIdAndIncidentKeyInAndStatusNot(
+        List<Ticket> openFindings = ticketRepository.findByOrganizationIdAndIncidentKeyInAndStatusNot(
                 organizationOf(board), List.of(incidentKey), TicketStatus.DONE);
 
         // Assert: only the ticket of the organization asked about.
-        assertEquals(List.of(ownFinding), result.stream().map(Ticket::getId).toList());
+        assertEquals(List.of(ownFinding), selectTicketIdsInOrder(openFindings));
+    }
+
+    @Test
+    void findByOrganizationIdAndIncidentKeyInAndStatusNot_keepsOnlyOpenTicketsUnderTheKeys_oldestFirst() {
+        // Arrange: one Mac fails FileVault and the firewall, the newer ticket inserted first, and an earlier
+        // FileVault ticket under the same key is DONE.
+        UUID board = insertBoard();
+        UUID user = insertUser();
+        String fileVaultKey = "ulak-device:C02ITEST:FILEVAULT";
+        String firewallKey = "ulak-device:C02ITEST:FIREWALL";
+        Instant start = Instant.parse("2026-12-01T09:00:00Z");
+        UUID newerFinding = insertIncidentTicket(board, user, firewallKey, "IN_PROGRESS", start.plusSeconds(60));
+        UUID olderFinding = insertIncidentTicket(board, user, fileVaultKey, "TODO", start);
+        insertIncidentTicket(board, user, fileVaultKey, "DONE", start.minusSeconds(60));
+
+        // Act
+        List<Ticket> openFindings = ticketRepository.findByOrganizationIdAndIncidentKeyInAndStatusNot(
+                organizationOf(board), List.of(fileVaultKey, firewallKey), TicketStatus.DONE);
+
+        // Assert: the open tickets under the keys, oldest first, without the DONE one.
+        assertEquals(List.of(olderFinding, newerFinding), selectTicketIdsInOrder(openFindings));
     }
 
     @Test
