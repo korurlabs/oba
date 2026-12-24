@@ -259,7 +259,7 @@
   /* The focus ring's offset takes the panel colour, not the page's white. */
   --background: #d8ecff;
   --ring: #2f8fe9;
-  /* Azure strokes: brackets, rail, label marks. */
+  /* Azure strokes: brackets, label marks. */
   --sky-azure: #2f8fe9;
   /* The active icon: deep enough to keep 3:1 against the sky. */
   --sky-azure-deep: #1a64b8;

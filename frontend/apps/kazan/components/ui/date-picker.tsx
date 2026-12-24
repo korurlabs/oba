@@ -86,7 +86,7 @@ function DatePicker({
             disabled={disabled}
             className={cn(
               "bg-background text-foreground dark:bg-input/30 border-input flex h-11 w-full items-center justify-between rounded-md border px-4 py-2 text-sm whitespace-nowrap shadow-xs transition-colors duration-150",
-              "hover:border-primary/55 hover:bg-background dark:hover:bg-input/50",
+              "hover:border-primary/75 hover:bg-background dark:hover:bg-input/50",
               "focus:border-primary focus:ring-primary outline-none focus:ring-1 focus:ring-offset-0",
               open && "border-primary ring-primary ring-1",
               "disabled:bg-muted disabled:cursor-not-allowed disabled:opacity-50",
