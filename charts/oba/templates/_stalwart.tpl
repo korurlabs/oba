@@ -134,9 +134,13 @@ replace SieveSystemScript - - {{ $scripts | toJson }}
 {{- /* Messages are held in memory while they arrive. */}}
 set MtaStageData - - {{ dict "maxMessageSize" (dict "match" dict "else" "36700160") "script" $script | toJson }}
 {{- /* The same limit for a message a signed-in person sends or imports. */}}
-set Email - - {"maxMessageSize":36700160,"maxAttachmentSize":26214400}
-{{- /* Uploads wait up to an hour for their message, and all of them count together. */}}
-set Jmap - - {"maxUploadSize":36700160,"uploadQuota":314572800}
+set Email - - {"maxMessageSize":36700160,"maxAttachmentSize":26400000}
+{{- /*
+Uploads wait up to an hour for their message, and all of them count together. While one
+arrives it takes three times its size in memory, outside maxBufferedMemory. So a person
+sends one at a time, and the API limits those of all people.
+*/}}
+set Jmap - - {"maxUploadSize":36700160,"uploadQuota":314572800,"maxConcurrentUploads":1}
 set SpamSettings - - {{ dict "scoreSpam" .spamScore | toJson }}
 replace Tracer - - {"console":{"@type":"Stdout","level":"info","ansi":false}}
 {{- /* The defaults add up to more than the memory limit. */}}
@@ -182,10 +186,11 @@ What a person may do: mail, contacts and calendars, but no passwords or keys of 
 own. At a sign-in Stalwart creates an account for any address it does not know yet,
 one with a capital letter included, and has no setting against it. So when Oba manages
 the mailboxes, this role lacks what opens a mailbox, and Oba grants that to each
-account it creates. Any other account stays shut and gets no mail.
+account it creates. Any other account stays shut. It still receives: Stalwart accepts
+mail for every account that exists, and would lose what the account may not take.
 */}}
-{{- $open := dict "authenticate" true "emailReceive" true "emailSend" true }}
-{{- $person := dict "calendarAlarmsSend" true "calendarSchedulingSend" true "calendarSchedulingReceive" true "jmapCoreEcho" true }}
+{{- $open := dict "authenticate" true "emailSend" true }}
+{{- $person := dict "emailReceive" true "calendarAlarmsSend" true "calendarSchedulingSend" true "calendarSchedulingReceive" true "jmapCoreEcho" true }}
 {{- $all := "Get Changes Query QueryChanges Create Update Destroy" }}
 {{- $some := "Get Changes Create Update Destroy" }}
 {{- range $type, $verbs := dict
