@@ -88,12 +88,10 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_MEMBERS_SELECTED = "Chat members selected: members={}";
     public static final String CHAT_MEMBER_RESPONSES_BUILDING = "Chat member responses building: members={}";
     public static final String CHAT_MEMBER_RESPONSES_BUILT = "Chat member responses built: responses={}";
-    public static final String CHAT_MEMBERS_NARROWING = "Chat member list narrowing: channelId={}, spaceId={}, authorsOnly={}";
-    public static final String CHAT_MEMBERS_NARROWED = "Chat member list narrowed: channelId={}, spaceId={}, narrowed={}";
     public static final String CHAT_CHANNEL_MEMBERS_SELECTING = "Chat channel member list selecting: channelId={}, authorsOnly={}";
     public static final String CHAT_CHANNEL_MEMBERS_SELECTED = "Chat channel member list selected: channelId={}, narrowed={}";
     public static final String CHAT_MEMBERS_SPACE_READERS_FINDING = "Chat member list space readers finding: spaceId={}, userId={}";
-    public static final String CHAT_MEMBERS_SPACE_READERS_FOUND = "Chat member list space readers found: spaceId={}, userId={}, readers={}";
+    public static final String CHAT_MEMBERS_SPACE_READERS_FOUND = "Chat member list space readers found: spaceId={}, userId={}, narrowed={}";
     public static final String CHAT_CHANNEL_PURPOSE_FINDING = "Chat channel purpose finding: channelId={}";
     public static final String CHAT_CHANNEL_PURPOSE_FOUND = "Chat channel purpose found: channelId={}, purpose={}";
     public static final String CHAT_READER_APP_CHANNEL_MISSING = "Chat channel {} not found: its readers count as Chat readers";
@@ -135,10 +133,10 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_PEOPLE_BUILT = "Chat space people to name built: {}";
     public static final String CHAT_SPACE_MEMBERS_BUILDING = "Chat space member rows building: space {}, people {}";
     public static final String CHAT_SPACE_MEMBERS_BUILT = "Chat space member rows built: space {}, rows {}";
-    public static final String CHAT_SPACE_IDS_SELECTING = "Chat space IDs selecting: spaces {}";
-    public static final String CHAT_SPACE_IDS_SELECTED = "Chat space IDs selected: {}";
-    public static final String CHAT_SPACE_READ_IDS_FINDING = "Chat spaces read by user finding: user {}, listed spaces {}";
-    public static final String CHAT_SPACE_READ_IDS_FOUND = "Chat spaces read by user found: user {}, read spaces {}";
+    public static final String CHAT_LISTED_SPACES_SELECTING = "Chat listed spaces selecting: spaces {}";
+    public static final String CHAT_LISTED_SPACES_SELECTED = "Chat listed spaces selected: {}";
+    public static final String CHAT_SPACES_READ_BY_READER_FINDING = "Chat spaces read by user finding: user {}, listed spaces {}";
+    public static final String CHAT_SPACES_READ_BY_READER_FOUND = "Chat spaces read by user found: user {}, read spaces {}";
     public static final String CHAT_SPACE_READERS_COUNTING = "Chat space readers counting: spaces {}";
     public static final String CHAT_SPACE_READERS_COUNTED = "Chat space readers counted: spaces {}";
     public static final String CHAT_SPACE_GROUPS_FINDING = "Chat space groups finding: spaces {}";

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -17,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -279,6 +281,23 @@ class ChatSpaceServiceImplUnitTest {
 
             // Assert: the space is built at position 0.
             verify(chatSpaceMapper).toEntity(organizationId, admin.getId(), 0, request);
+        }
+
+        @Test
+        @DisplayName("The organization is locked before its spaces are counted against the limit")
+        void validRequest_locksTheOrganizationBeforeCounting() {
+            // Arrange: the organization has no live space yet.
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId)).thenReturn(List.of());
+            givenMapperBuildsTheSpaceAt(0, request);
+
+            // Act: the admin creates the space.
+            service.createSpace(admin, organizationId, request);
+
+            // Assert: the lock comes first, so a create running at the same time counts after this one.
+            InOrder order = inOrder(organizationQueryService, chatSpaceRepository, chatValidator);
+            order.verify(organizationQueryService).lockOrganization(organizationId);
+            order.verify(chatSpaceRepository).findByOrganizationIdOrderByPositionAscIdAsc(organizationId);
+            order.verify(chatValidator).ensureSpaceLimitNotReached(organizationId, 0);
         }
 
         @Test

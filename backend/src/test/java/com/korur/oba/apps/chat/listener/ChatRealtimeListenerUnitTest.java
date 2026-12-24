@@ -69,6 +69,7 @@ import com.korur.oba.apps.chat.event.ChatReadStateChangedEvent;
 import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
 import com.korur.oba.apps.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.chat.event.ChatVoiceChangedEvent;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
@@ -85,8 +86,6 @@ import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class ChatRealtimeListenerUnitTest {
@@ -112,7 +111,7 @@ class ChatRealtimeListenerUnitTest {
     @Mock
     private ChatSpaceQueryService chatSpaceQueryService;
     @Mock
-    private OrganizationMemberQueryService organizationMemberQueryService;
+    private ChatSpaceAccessHelper chatSpaceAccessHelper;
 
     private ChatRealtimeListener listener;
 
@@ -133,7 +132,7 @@ class ChatRealtimeListenerUnitTest {
     void setUp() {
         listener = new ChatRealtimeListener(realtimeSignalBus, realtimeSessionRegistry, chatReadStateQueryService,
                 chatMessageQueryService, chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
-                chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService, organizationMemberQueryService,
+                chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService, chatSpaceAccessHelper,
                 new LoggingService());
     }
 
@@ -300,7 +299,7 @@ class ChatRealtimeListenerUnitTest {
                     realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
                     chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
                     chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService,
-                    organizationMemberQueryService, loggingService);
+                    chatSpaceAccessHelper, loggingService);
             when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
                     .thenThrow(new IllegalStateException("storage down"));
 
@@ -389,7 +388,7 @@ class ChatRealtimeListenerUnitTest {
                     realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
                     chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
                     chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService,
-                    organizationMemberQueryService, loggingService);
+                    chatSpaceAccessHelper, loggingService);
             when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
                     .thenReturn(Optional.empty());
             when(chatMessageQueryService.findMessageVersion(organizationId, messageId))
@@ -1139,7 +1138,7 @@ class ChatRealtimeListenerUnitTest {
                     realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
                     chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
                     chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService,
-                    organizationMemberQueryService, loggingService);
+                    chatSpaceAccessHelper, loggingService);
             // The subscription check fails.
             doThrow(new IllegalStateException("broker down")).when(realtimeSessionRegistry)
                     .revalidateSubscriptions(anyCollection(), anyString());
@@ -1268,8 +1267,7 @@ class ChatRealtimeListenerUnitTest {
             // Arrange: the space has one reader, one admin is online and one is not, and a former reader is affected.
             UUID formerReaderId = UUID.randomUUID();
             when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId));
-            when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
-                    Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)))
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId))
                     .thenReturn(Set.of(adminId, offlineAdminId));
             when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(adminId, offlineId));
 

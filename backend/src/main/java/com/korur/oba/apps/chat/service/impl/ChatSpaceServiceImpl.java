@@ -53,8 +53,11 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * before or after spaces existed. No agent is named on it: a new
  * organization has none yet.
  *
- * Every other write publishes a space change after commit, which tells the
- * space's readers, the users it concerns and the online owners and admins.
+ * Creating a space locks the organization row before it counts the
+ * spaces, so two creates at the limit never both pass. Every write other
+ * than the default space publishes a space change after commit, which tells
+ * the space's readers, the users it concerns and the online owners and
+ * admins.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -105,6 +108,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATING,
                 organizationId, request.memberIds().size());
 
+        // The organization is locked first, so two creates count its spaces one after the other.
+        organizationQueryService.lockOrganization(organizationId);
         // The organization's live spaces, in its order.
         List<ChatSpace> spaces = chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId);
         // An organization has at most 50 spaces.
