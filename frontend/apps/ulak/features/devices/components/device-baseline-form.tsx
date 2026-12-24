@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
@@ -99,19 +99,17 @@ function BaselineSettingsCard({
   const t = useTranslations("devices");
   const schema = useMemo(() => deviceBaselineFormSchema(t), [t]);
   const updateBaseline = useUpdateDeviceBaseline(organizationId);
-  const [editVersion, setEditVersion] = useState<number>(baseline.version);
+  // The baseline the form shows and saves against. It follows the stored
+  // baseline only while nothing is edited, and settings and version move as one.
+  const [shown, setShown] = useState<DeviceBaseline>(baseline);
+  const shownValues = useMemo(() => toFormValues(shown), [shown]);
   const form = useForm<DeviceBaselineFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: toFormValues(baseline),
+    values: shownValues,
     mode: "onChange",
   });
   const { isDirty, isValid } = form.formState;
-
-  useEffect(() => {
-    if (isDirty || baseline.version === editVersion) return;
-    form.reset(toFormValues(baseline));
-    setEditVersion(baseline.version);
-  }, [baseline, editVersion, form, isDirty]);
+  if (!isDirty && baseline.version !== shown.version) setShown(baseline);
   const disabled = !isOwner || updateBaseline.isPending;
 
   return (
@@ -125,7 +123,7 @@ function BaselineSettingsCard({
           <form
             onSubmit={form.handleSubmit((values) =>
               updateBaseline.mutate(
-                { ...values, version: editVersion },
+                { ...values, version: shown.version },
                 {
                   onSuccess: onReload,
                   onError: (error: Error) => {
