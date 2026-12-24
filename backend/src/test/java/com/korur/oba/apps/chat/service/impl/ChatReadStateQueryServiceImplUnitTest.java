@@ -87,7 +87,8 @@ class ChatReadStateQueryServiceImplUnitTest {
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
                 dailyUpdateQueryService, null, loggingService);
         service = new ChatReadStateQueryServiceImpl(chatMessageRepository, chatReadStateRepository,
-                chatChannelQueryService, validator, new ChatReadStateMapperImpl(), appAccessQueryService);
+                chatChannelQueryService, validator, new ChatReadStateMapperImpl(), appAccessQueryService,
+                loggingService);
         // Every user may open both apps unless a test says otherwise.
         lenient().when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), any(), anyCollection()))
                 .thenAnswer(invocation -> new HashSet<UUID>(invocation.getArgument(2)));
@@ -124,6 +125,28 @@ class ChatReadStateQueryServiceImplUnitTest {
                     new ChatConversationUnreadResponse(threadB, channelId, spaceId, 1, 0, null, null));
             assertThat(unread.total()).isEqualTo(7);
             assertThat(unread.mentionTotal()).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("A member who may open Chat but not Kazan gets no unread row for the Updates channel")
+        void chatWithoutKazan_updatesChannelIsLeftOut() {
+            // Arrange: unread messages in the Updates channel and in a general channel; the user holds Chat only.
+            UUID updatesId = UUID.randomUUID();
+            when(chatChannelQueryService.findDailyUpdateChannelId(organizationId)).thenReturn(Optional.of(updatesId));
+            when(chatMessageRepository.findUnreadCounts(user.getId(), organizationId)).thenReturn(List.of(
+                    new UnreadRow(user.getId(), updatesId, null, null, 3, 1, null, null),
+                    new UnreadRow(user.getId(), channelId, null, null, 2, 0, null, null)));
+            when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.KAZAN), anyCollection()))
+                    .thenReturn(Set.of());
+
+            // Act
+            ChatUnreadResponse unread = service.getUnread(user, organizationId);
+
+            // Assert: only the general channel counts.
+            assertThat(unread.channels()).containsExactly(
+                    new ChatConversationUnreadResponse(channelId, channelId, null, 2, 0, null, null));
+            assertThat(unread.total()).isEqualTo(2);
+            assertThat(unread.mentionTotal()).isZero();
         }
 
         @Test

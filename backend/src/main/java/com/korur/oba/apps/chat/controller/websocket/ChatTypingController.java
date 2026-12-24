@@ -41,8 +41,8 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
  * interval; faster frames are dropped, because each one fans out to every
  * online member. The session registry holds that throttle with the session's
  * other send windows, so it ends with the session. The organization role,
- * MEMBER or higher as for sending, is checked here; access to Kazan is
- * checked before the frame reaches this controller, by
+ * MEMBER or higher as for sending, is checked here; access to Chat or Kazan
+ * is checked before the frame reaches this controller, by
  * {@link com.korur.oba.apps.chat.helper.ChatRealtimeDestinationAuthorizer#authorizeSend};
  * the channel and thread rules live in {@link ChatMessageService#signalTyping}.
  *

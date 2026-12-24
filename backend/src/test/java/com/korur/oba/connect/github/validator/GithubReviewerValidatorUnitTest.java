@@ -26,11 +26,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.connect.github.dto.api.GithubApiGraphqlAnswer;
+import com.korur.oba.connect.github.dto.api.GithubApiGraphqlError;
+import com.korur.oba.connect.github.dto.api.GithubApiPullRequestAutoMerge;
 import com.korur.oba.connect.github.dto.api.GithubApiReview;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
 import com.korur.oba.connect.github.properties.GithubReviewerProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
@@ -144,6 +148,92 @@ class GithubReviewerValidatorUnitTest {
             // Act and Assert: the answer is refused as an unknown outcome.
             assertThrows(GithubOutcomeUnknownException.class,
                     () -> validator.ensureReviewAnswered(review, FULL_NAME, NUMBER, HEAD_SHA));
+        }
+    }
+
+    @Nested
+    @DisplayName("Requiring the open pull request in the answer to the auto-merge read")
+    class EnsureAutoMergeRead {
+
+        // Reads the answer for pull request 42 and expects it to be refused as unreachable.
+        private void assertRefused(GithubApiPullRequestAutoMerge answer) {
+            BadGatewayException refusal = assertThrows(BadGatewayException.class,
+                    () -> validator.ensureAutoMergeRead(answer, FULL_NAME, NUMBER));
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+        }
+
+        // Only on this answer does a missing auto-merge mean that it is off.
+        @Test
+        @DisplayName("The open pull request asked for passes")
+        void openPullRequestAskedFor_passes() {
+            // Act and Assert: the open pull request 42 passes.
+            assertThatCode(() -> validator.ensureAutoMergeRead(
+                    new GithubApiPullRequestAutoMerge(NUMBER, "open", null), FULL_NAME, NUMBER))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("No answer is refused as unreachable")
+        void noAnswer_isRefusedAsUnreachable() {
+            // Act and Assert: an answer without a body is refused.
+            assertRefused(null);
+        }
+
+        @Test
+        @DisplayName("An answer without a number is refused as unreachable")
+        void answerWithoutNumber_isRefusedAsUnreachable() {
+            // Act and Assert: an answer that names no pull request is refused.
+            assertRefused(new GithubApiPullRequestAutoMerge(null, "open", null));
+        }
+
+        @Test
+        @DisplayName("Another pull request's number is refused as unreachable")
+        void otherNumber_isRefusedAsUnreachable() {
+            // Act and Assert: pull request 43 does not answer for 42.
+            assertRefused(new GithubApiPullRequestAutoMerge(NUMBER + 1, "open", null));
+        }
+
+        // A merged pull request shows no auto-merge either, and must not pass as turned off in time.
+        @Test
+        @DisplayName("A closed pull request is refused as unreachable")
+        void closedPullRequest_isRefusedAsUnreachable() {
+            // Act and Assert: the closed pull request is refused.
+            assertRefused(new GithubApiPullRequestAutoMerge(NUMBER, "closed", null));
+        }
+    }
+
+    @Nested
+    @DisplayName("Requiring GitHub to have turned auto-merge off")
+    class EnsureAutoMergeDisabled {
+
+        // Checks the answer and expects it to be refused as unreachable.
+        private void assertRefused(GithubApiGraphqlAnswer answer) {
+            BadGatewayException refusal = assertThrows(BadGatewayException.class,
+                    () -> validator.ensureAutoMergeDisabled(answer, FULL_NAME, NUMBER));
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+        }
+
+        @Test
+        @DisplayName("An answer without errors passes")
+        void answerWithoutErrors_passes() {
+            // Act and Assert: an answer without an errors list passes.
+            assertThatCode(() -> validator.ensureAutoMergeDisabled(new GithubApiGraphqlAnswer(null), FULL_NAME,
+                    NUMBER)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("No answer is refused as unreachable")
+        void noAnswer_isRefusedAsUnreachable() {
+            // Act and Assert: an answer without a body proves nothing.
+            assertRefused(null);
+        }
+
+        @Test
+        @DisplayName("An answer with errors is refused as unreachable")
+        void answerWithErrors_isRefusedAsUnreachable() {
+            // Act and Assert: an answer with an error is refused.
+            assertRefused(new GithubApiGraphqlAnswer(
+                    List.of(new GithubApiGraphqlError("FORBIDDEN", "Resource not accessible"))));
         }
     }
 }

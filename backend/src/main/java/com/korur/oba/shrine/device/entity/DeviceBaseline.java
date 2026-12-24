@@ -4,6 +4,8 @@ package com.korur.oba.shrine.device.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import lombok.Builder;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -30,7 +32,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  * @see com.korur.oba.shrine.device.repository.DeviceBaselineRepository
  */
 @Entity
@@ -86,4 +88,13 @@ public class DeviceBaseline extends BaseEntity {
      */
     @Column(name = "updated_by_user_id", nullable = true)
     private UUID updatedByUserId;
+
+    /**
+     * Optimistic locking counter, bumped by every write, so an owner who changes an older copy is refused instead
+     * of overwriting a newer change. A new row starts at 1, because 0 is the version of the defaults.
+     */
+    @Version
+    @Builder.Default
+    @Column(name = "version", nullable = false)
+    private long version = 1L;
 }

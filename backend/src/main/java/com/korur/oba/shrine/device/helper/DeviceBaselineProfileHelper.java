@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 // 2. Third-party
 import com.dd.plist.NSArray;
+import com.dd.plist.NSData;
 import com.dd.plist.NSDictionary;
 import lombok.RequiredArgsConstructor;
 
@@ -24,15 +25,16 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 
 /**
  * Purpose:
- * Builds the firewall and passcode profiles of an organization's Macs from its effective device baseline,
- * as unsigned XML property lists.
+ * Builds the firewall, passcode and FileVault profiles of an organization's Macs from its effective device
+ * baseline, and the FileVault escrow profile from its escrow certificate, as unsigned XML property lists.
  *
  * Bigger picture:
  * Every UUID in a profile is derived from the organization and a fixed identifier, so the same baseline
  * always gives the same bytes and its stored version is kept. A baseline that turns the firewall off gives
  * the firewall profile without its payload: installing it ends Ulak's enforcement and never turns the
- * firewall off. The passcode profile has no switch, because the baseline always sets a screen lock and a
- * password length.
+ * firewall off; the same holds for FileVault. The passcode profile has no switch, because the baseline always
+ * sets a screen lock and a password length. The escrow payload sits in a profile of its own that no baseline
+ * strips, so a Mac keeps escrowing its recovery key to Ulak whatever the baseline says about FileVault.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -119,6 +121,157 @@ public class DeviceBaselineProfileHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 DeviceBaselineProfileHelperLogConstant.PASSCODE_PROFILE_BUILT, screenLockMinutes);
         return profile;
+    }
+
+    /**
+     * Purpose:
+     * Builds the FileVault profile: FileVault turns on at the next login when the baseline requires it.
+     *
+     * Bigger picture:
+     * The Mac asks the person for their password at login and cannot skip the prompt, because a profile sent
+     * by MDM carries no password of its own. A personal recovery key is created and never shown to the person,
+     * since it is escrowed to Ulak through the escrow profile. A baseline that does not require FileVault gets
+     * the profile without its payload: installing it ends Ulak's enforcement and never turns FileVault off.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization whose Macs receive the profile
+     * @param baseline       the organization's effective baseline
+     * @return the profile as an XML property list, unsigned
+     */
+    public String buildFileVaultProfile(UUID organizationId, DeviceBaselineEntry baseline) {
+        // Record whether the baseline requires FileVault.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                DeviceBaselineProfileHelperLogConstant.BUILDING_FILEVAULT_PROFILE, baseline.fileVaultRequired());
+        // The FileVault payload when the baseline requires FileVault, none when it does not.
+        NSArray payloads = buildFileVaultPayloads(organizationId, baseline.fileVaultRequired());
+        // Wrap the payloads in the profile the Mac installs under its fixed identifier.
+        String profile = buildProfile(organizationId, DeviceConstant.BASELINE_FILEVAULT_PROFILE_IDENTIFIER,
+                DeviceBaselineProfileConstant.FILEVAULT_PROFILE_DISPLAY_NAME,
+                DeviceBaselineProfileConstant.FILEVAULT_PROFILE_DESCRIPTION, payloads);
+        // Record how many payloads the profile carries.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                DeviceBaselineProfileHelperLogConstant.FILEVAULT_PROFILE_BUILT, payloads.count());
+        return profile;
+    }
+
+    /**
+     * Purpose:
+     * Builds the FileVault escrow profile: the organization's escrow certificate and the escrow payload that
+     * names it, so the Mac encrypts its personal recovery key to that certificate.
+     *
+     * Bigger picture:
+     * The Mac stores the encrypted key and returns it in its security report, where only the organization's
+     * escrow key opens it. macOS escrows the key FileVault creates after this profile is installed, so the
+     * profile does not depend on the baseline and is never stripped. The certificate carries no private key
+     * and is not a trusted root.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId    the organization whose Macs receive the profile
+     * @param escrowCertificate the DER of the organization's FileVault escrow certificate
+     * @return the profile as an XML property list, unsigned
+     */
+    public String buildFileVaultEscrowProfile(UUID organizationId, byte[] escrowCertificate) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                DeviceBaselineProfileHelperLogConstant.BUILDING_FILEVAULT_ESCROW_PROFILE);
+        // The same organization always gets the same certificate UUID, which the escrow payload names.
+        String certificateUuidName = String.format(DeviceBaselineProfileConstant.PAYLOAD_UUID_NAME_FORMAT,
+                organizationId, DeviceBaselineProfileConstant.ESCROW_CERTIFICATE_PAYLOAD_IDENTIFIER);
+        String certificatePayloadUuid =
+                UUID.nameUUIDFromBytes(certificateUuidName.getBytes(StandardCharsets.UTF_8)).toString();
+        // The certificate payload the Mac encrypts its recovery key to.
+        NSDictionary certificatePayload = buildEscrowCertificatePayload(certificatePayloadUuid, escrowCertificate);
+        // The escrow payload, pointing at the certificate payload of the same profile.
+        NSDictionary escrowPayload = buildEscrowPayload(organizationId, certificatePayloadUuid);
+        NSArray payloads = new NSArray(certificatePayload, escrowPayload);
+        // Wrap both in the profile the Mac installs under its fixed identifier.
+        String profile = buildProfile(organizationId, DeviceConstant.BASELINE_FILEVAULT_ESCROW_PROFILE_IDENTIFIER,
+                DeviceBaselineProfileConstant.FILEVAULT_ESCROW_PROFILE_DISPLAY_NAME,
+                DeviceBaselineProfileConstant.FILEVAULT_ESCROW_PROFILE_DESCRIPTION, payloads);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                DeviceBaselineProfileHelperLogConstant.FILEVAULT_ESCROW_PROFILE_BUILT, payloads.count());
+        return profile;
+    }
+
+    // The FileVault payload, on at the next login with a hidden personal recovery key, or no payload at all
+    // when the baseline does not require FileVault.
+    private NSArray buildFileVaultPayloads(UUID organizationId, boolean fileVaultRequired) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_STARTING,
+                "buildFileVaultPayloads");
+        // The same organization always gets the same UUID, so an unchanged baseline builds the same bytes.
+        String uuidName = String.format(DeviceBaselineProfileConstant.PAYLOAD_UUID_NAME_FORMAT, organizationId,
+                DeviceBaselineProfileConstant.FILEVAULT_PAYLOAD_IDENTIFIER);
+        String payloadUuid = UUID.nameUUIDFromBytes(uuidName.getBytes(StandardCharsets.UTF_8)).toString();
+        NSArray payloads = new NSArray(0);
+        // A baseline without FileVault gets no payload, so a setting that turns FileVault off is never sent.
+        if (fileVaultRequired) {
+            NSDictionary payload = new NSDictionary();
+            payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_TYPE,
+                    DeviceBaselineProfileConstant.FILEVAULT_PAYLOAD_TYPE);
+            payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_VERSION, EnrollmentProfileConstant.PAYLOAD_VERSION);
+            payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_IDENTIFIER,
+                    DeviceBaselineProfileConstant.FILEVAULT_PAYLOAD_IDENTIFIER);
+            payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_UUID, payloadUuid);
+            payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_DISPLAY_NAME,
+                    DeviceBaselineProfileConstant.FILEVAULT_PAYLOAD_DISPLAY_NAME);
+            payload.put(DeviceBaselineProfileConstant.KEY_ENABLE, DeviceBaselineProfileConstant.FILEVAULT_ENABLE_ON);
+            payload.put(DeviceBaselineProfileConstant.KEY_DEFER, true);
+            payload.put(DeviceBaselineProfileConstant.KEY_DEFER_FORCE_AT_USER_LOGIN_MAX_BYPASS_ATTEMPTS,
+                    DeviceBaselineProfileConstant.FILEVAULT_MAX_BYPASS_ATTEMPTS);
+            payload.put(DeviceBaselineProfileConstant.KEY_USE_RECOVERY_KEY, true);
+            payload.put(DeviceBaselineProfileConstant.KEY_SHOW_RECOVERY_KEY, false);
+            payloads = new NSArray(payload);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_FINISHED,
+                "buildFileVaultPayloads");
+        return payloads;
+    }
+
+    // The escrow certificate as a PKCS #1 certificate payload, without a private key.
+    private NSDictionary buildEscrowCertificatePayload(String payloadUuid, byte[] escrowCertificate) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_STARTING,
+                "buildEscrowCertificatePayload");
+        NSDictionary payload = new NSDictionary();
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_TYPE,
+                DeviceBaselineProfileConstant.ESCROW_CERTIFICATE_PAYLOAD_TYPE);
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_VERSION, EnrollmentProfileConstant.PAYLOAD_VERSION);
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_IDENTIFIER,
+                DeviceBaselineProfileConstant.ESCROW_CERTIFICATE_PAYLOAD_IDENTIFIER);
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_UUID, payloadUuid);
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_DISPLAY_NAME,
+                DeviceBaselineProfileConstant.ESCROW_CERTIFICATE_PAYLOAD_DISPLAY_NAME);
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_CONTENT, new NSData(escrowCertificate));
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_FINISHED,
+                "buildEscrowCertificatePayload");
+        return payload;
+    }
+
+    // The escrow payload: where the key goes, as the person sees it, and which certificate encrypts it.
+    private NSDictionary buildEscrowPayload(UUID organizationId, String certificatePayloadUuid) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_STARTING,
+                "buildEscrowPayload");
+        // The same organization always gets the same UUID, so an unchanged certificate builds the same bytes.
+        String uuidName = String.format(DeviceBaselineProfileConstant.PAYLOAD_UUID_NAME_FORMAT, organizationId,
+                DeviceBaselineProfileConstant.ESCROW_PAYLOAD_IDENTIFIER);
+        String payloadUuid = UUID.nameUUIDFromBytes(uuidName.getBytes(StandardCharsets.UTF_8)).toString();
+        NSDictionary payload = new NSDictionary();
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_TYPE, DeviceBaselineProfileConstant.ESCROW_PAYLOAD_TYPE);
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_VERSION, EnrollmentProfileConstant.PAYLOAD_VERSION);
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_IDENTIFIER,
+                DeviceBaselineProfileConstant.ESCROW_PAYLOAD_IDENTIFIER);
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_UUID, payloadUuid);
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_DISPLAY_NAME,
+                DeviceBaselineProfileConstant.ESCROW_PAYLOAD_DISPLAY_NAME);
+        payload.put(DeviceBaselineProfileConstant.KEY_LOCATION, DeviceBaselineProfileConstant.ESCROW_LOCATION);
+        payload.put(DeviceBaselineProfileConstant.KEY_ENCRYPT_CERT_PAYLOAD_UUID, certificatePayloadUuid);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_FINISHED,
+                "buildEscrowPayload");
+        return payload;
     }
 
     // The firewall payload, on and in stealth mode, or no payload at all when the baseline does not enforce it.

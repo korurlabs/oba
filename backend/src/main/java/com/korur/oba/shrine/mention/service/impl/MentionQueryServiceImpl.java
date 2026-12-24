@@ -10,8 +10,10 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +29,7 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.constant.MentionConstant;
 import com.korur.oba.shrine.mention.constant.service.MentionQueryServiceLogConstant;
+import com.korur.oba.shrine.mention.dto.internal.MentionRow;
 import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
 import com.korur.oba.shrine.mention.dto.request.MentionKeyRequest;
 import com.korur.oba.shrine.mention.dto.request.MentionResolveRequest;
@@ -44,8 +47,8 @@ import com.korur.oba.shrine.mention.validator.MentionValidator;
 
 /**
  * Purpose:
- * Reads which objects mention a given object, resolves mentioned items to their label and link, and searches for
- * items to mention; see {@link MentionQueryService}.
+ * Reads which objects mention a given object, resolves mentioned items to their label and link, searches for
+ * items to mention, and reads the stored mentions of an app's sources; see {@link MentionQueryService}.
  *
  * Bigger picture:
  * Readability is asked of app access and each type's provider, never of another domain's repository.
@@ -132,6 +135,22 @@ public class MentionQueryServiceImpl implements MentionQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.TARGETS_LISTED,
                 openTypes, request.getAmount(), targetRows.size());
         return targetRows;
+    }
+
+    @Override
+    public Map<UUID, List<MentionRow>> listBySources(UUID organizationId, MentionEntityType sourceType,
+                                                     Collection<UUID> sourceIds) {
+        // Record the kind and number of sources asked about.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.BY_SOURCES_LISTING,
+                sourceType, sourceIds.size());
+        // Read the mentions of all the sources at once, within the organization only.
+        List<EntityMention> mentions = findMentionsOfSources(organizationId, sourceType, sourceIds);
+        // Hand each source its own mentions, in position order.
+        Map<UUID, List<MentionRow>> mentionsBySource = groupMentionsBySource(mentions);
+        // Record how many mentions were read and how many sources have any.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.BY_SOURCES_LISTED,
+                sourceType, mentions.size(), mentionsBySource.size());
+        return mentionsBySource;
     }
 
     private Map<MentionEntityType, Set<UUID>> groupSourcesByType(List<EntityMention> mentions) {
@@ -297,5 +316,40 @@ public class MentionQueryServiceImpl implements MentionQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.MATCHING_ROWS_BUILT,
                 targetRows.size());
         return targetRows;
+    }
+
+    private List<EntityMention> findMentionsOfSources(UUID organizationId, MentionEntityType sourceType,
+                                                      Collection<UUID> sourceIds) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SOURCE_MENTIONS_FINDING,
+                sourceType, sourceIds.size());
+        List<EntityMention> mentions = new ArrayList<>();
+        // Without a source there is nothing to find, so the database is not asked.
+        if (!sourceIds.isEmpty()) {
+            mentions.addAll(entityMentionRepository
+                    .findByOrganizationIdAndSourceTypeAndSourceIdInOrderByPositionAscTargetTypeAscIdAsc(
+                            organizationId, sourceType, sourceIds));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SOURCE_MENTIONS_FOUND,
+                sourceType, mentions.size());
+        return mentions;
+    }
+
+    private Map<UUID, List<MentionRow>> groupMentionsBySource(List<EntityMention> mentions) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.MENTIONS_GROUPING,
+                mentions.size());
+        Map<UUID, List<MentionRow>> mentionsBySource = new HashMap<>();
+        // Add every mention to its source in the order read, so each source keeps the position order.
+        for (EntityMention mention : mentions) {
+            List<MentionRow> mentionsOfSource = mentionsBySource.get(mention.getSourceId());
+            // Open a source's list at its first mention, so a source without mentions gets no entry.
+            if (mentionsOfSource == null) {
+                mentionsOfSource = new ArrayList<>();
+                mentionsBySource.put(mention.getSourceId(), mentionsOfSource);
+            }
+            mentionsOfSource.add(entityMentionMapper.toRow(mention));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.MENTIONS_GROUPED,
+                mentionsBySource.size());
+        return mentionsBySource;
     }
 }

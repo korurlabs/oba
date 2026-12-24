@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -51,6 +52,9 @@ public class DeviceBaselineProfileServiceImpl implements DeviceBaselineProfileSe
     // Builds the profile content from the baseline.
     private final DeviceBaselineProfileHelper deviceBaselineProfileHelper;
 
+    // Reads the organization's FileVault escrow certificate for the escrow profile.
+    private final AppleConnectionQueryService appleConnectionQueryService;
+
     // Versions, signs and stores each profile.
     private final DeviceProfileService deviceProfileService;
 
@@ -77,10 +81,26 @@ public class DeviceBaselineProfileServiceImpl implements DeviceBaselineProfileSe
         DeviceProfile storedPasscodeProfile = deviceProfileService.saveProfile(organizationId,
                 DeviceConstant.BASELINE_PASSCODE_PROFILE_IDENTIFIER,
                 DeviceBaselineProfileConstant.PASSCODE_PROFILE_DISPLAY_NAME, passcodeProfile);
+        // The certificate every Mac of the organization encrypts its FileVault recovery key to.
+        byte[] escrowCertificate = appleConnectionQueryService.getFileVaultEscrowCertificate(organizationId);
+        // The escrow profile, which no baseline strips.
+        String fileVaultEscrowProfile = deviceBaselineProfileHelper.buildFileVaultEscrowProfile(organizationId,
+                escrowCertificate);
+        // FileVault on at the next login, or no enforcement when the baseline does not require it.
+        String fileVaultProfile = deviceBaselineProfileHelper.buildFileVaultProfile(organizationId, baseline);
+        // Store the escrow profile, then the FileVault profile, the same way.
+        DeviceProfile storedFileVaultEscrowProfile = deviceProfileService.saveProfile(organizationId,
+                DeviceConstant.BASELINE_FILEVAULT_ESCROW_PROFILE_IDENTIFIER,
+                DeviceBaselineProfileConstant.FILEVAULT_ESCROW_PROFILE_DISPLAY_NAME, fileVaultEscrowProfile);
+        DeviceProfile storedFileVaultProfile = deviceProfileService.saveProfile(organizationId,
+                DeviceConstant.BASELINE_FILEVAULT_PROFILE_IDENTIFIER,
+                DeviceBaselineProfileConstant.FILEVAULT_PROFILE_DISPLAY_NAME, fileVaultProfile);
         // Record the versions the organization now has.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceBaselineProfileServiceLogConstant.BASELINE_PROFILES_SAVED, storedFirewallProfile.getVersion(),
-                storedPasscodeProfile.getVersion());
-        return List.of(storedFirewallProfile, storedPasscodeProfile);
+                storedPasscodeProfile.getVersion(), storedFileVaultEscrowProfile.getVersion(),
+                storedFileVaultProfile.getVersion());
+        return List.of(storedFirewallProfile, storedPasscodeProfile, storedFileVaultEscrowProfile,
+                storedFileVaultProfile);
     }
 }

@@ -3,6 +3,7 @@ package com.korur.oba.shrine.device.repository.integration;
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +32,9 @@ class DeviceBaselineRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private DeviceBaselineRepository deviceBaselineRepository;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     private Organization organization;
 
@@ -87,6 +91,20 @@ class DeviceBaselineRepositoryIT extends ObaIntegrationTest {
 
             // Assert
             assertFalse(found.isPresent());
+        }
+    }
+
+    @Nested
+    @DisplayName("lockBaseline")
+    class LockBaseline {
+
+        @Test
+        @DisplayName("The lock is taken before the organization has a baseline row")
+        void noRow_lockIsTaken() {
+            // Act and Assert: the advisory lock answers once, inside the test's transaction.
+            Long taken = transactionTemplate.execute(status ->
+                    deviceBaselineRepository.lockBaseline("ulak-baseline:" + organization.getId()));
+            assertEquals(1L, taken);
         }
     }
 

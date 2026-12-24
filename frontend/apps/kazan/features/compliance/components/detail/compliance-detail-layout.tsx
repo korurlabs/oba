@@ -144,13 +144,23 @@ const ignoreChange = (): undefined => undefined;
  * A long text of an item, such as a description or a policy's body, in its
  * own section. The texts are Markdown, so the shared editor renders them
  * read-only: headings, lists and tables read as they were written. Nothing
- * shows when the text is blank.
+ * shows when the text is blank. Only a text whose mentions are stored turns
+ * `mentions` on: in any other text a chip would promise a link that the
+ * mentioned item never shows.
  */
-export function DetailMarkdown({ title, markdown }: { title: string; markdown: string | null }) {
+export function DetailMarkdown({
+  title,
+  markdown,
+  mentions = false,
+}: {
+  title: string;
+  markdown: string | null;
+  mentions?: boolean;
+}) {
   if (!markdown?.trim()) return null;
   return (
     <DetailSection title={title}>
-      <MarkdownEditor value={markdown} onChange={ignoreChange} readOnly />
+      <MarkdownEditor value={markdown} onChange={ignoreChange} readOnly mentions={mentions} />
     </DetailSection>
   );
 }

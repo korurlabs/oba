@@ -2,7 +2,7 @@ package com.korur.oba.connect.apple.mdm.constant.helper;
 
 /**
  * Log messages of the device command builder. They name the command and its profile, never the
- * PIN or the message shown on the Mac.
+ * PIN, the message shown on the Mac or a FileVault recovery key.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class DeviceActionCommandBuilderLogConstant {
@@ -23,4 +23,6 @@ public final class DeviceActionCommandBuilderLogConstant {
     public static final String ERASE_DEVICE_BUILT = "Built an EraseDevice command";
     public static final String BUILDING_REMOVE_PROFILE = "Building a RemoveProfile command: profileIdentifier={}";
     public static final String REMOVE_PROFILE_BUILT = "Built a RemoveProfile command";
+    public static final String BUILDING_ROTATE_FILEVAULT_KEY = "Building a RotateFileVaultKey command";
+    public static final String ROTATE_FILEVAULT_KEY_BUILT = "Built a RotateFileVaultKey command";
 }

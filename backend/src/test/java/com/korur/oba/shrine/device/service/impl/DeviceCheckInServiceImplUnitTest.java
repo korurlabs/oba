@@ -62,6 +62,7 @@ import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
+import com.korur.oba.shrine.device.service.DeviceFileVaultKeyService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.service.DeviceRetireService;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
@@ -128,6 +129,8 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private DeviceRetireService deviceRetireService;
     @Mock
+    private DeviceFileVaultKeyService deviceFileVaultKeyService;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -141,7 +144,8 @@ class DeviceCheckInServiceImplUnitTest {
                 deviceEnrollmentRequestRepository, new DeviceEnrollmentMapper(),
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
                 aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, deviceDeclarationQueryService,
-                deviceDeclarationStatusService, deviceProfileService, deviceRetireService, loggingService);
+                deviceDeclarationStatusService, deviceProfileService, deviceRetireService,
+                deviceFileVaultKeyService, loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -813,6 +817,78 @@ class DeviceCheckInServiceImplUnitTest {
             // Assert
             assertEquals(DeviceCommandStatus.ERROR, sent.getStatus());
             verifyNoInteractions(deviceInventoryService);
+        }
+
+        @Test
+        @DisplayName("An acknowledged FileVault key rotation escrows the new key the Mac returned")
+        void acknowledgedRotation_escrowsTheNewKey() {
+            // Arrange: a rotation was sent, and the Mac answers with the new key encrypted to the escrow.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.ROTATE_FILEVAULT_KEY);
+            nextCommandIs(active, null);
+            when(appleMdmPlistHelper.readRotatedRecoveryKey("<plist>result</plist>"))
+                    .thenReturn(Optional.of("rotated-cms-that-must-never-be-printed"));
+
+            // Act: the Mac reports the rotation as done.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert: the new key goes to the escrow, which makes it the device's current key.
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, sent.getStatus());
+            verify(deviceFileVaultKeyService).escrow(ORGANIZATION_ID, DEVICE_ID,
+                    "rotated-cms-that-must-never-be-printed");
+        }
+
+        @Test
+        @DisplayName("An acknowledged rotation without a new key escrows nothing and keeps the replaced key")
+        void acknowledgedRotationWithoutKey_escrowsNothing() {
+            // Arrange: the Mac acknowledges the rotation but returns no new key.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.ROTATE_FILEVAULT_KEY);
+            nextCommandIs(active, null);
+            when(appleMdmPlistHelper.readRotatedRecoveryKey("<plist>result</plist>")).thenReturn(Optional.empty());
+
+            // Act: the Mac reports the rotation as done.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert: the command is acknowledged and the escrow is left as it is.
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, sent.getStatus());
+            verifyNoInteractions(deviceFileVaultKeyService);
+        }
+
+        @Test
+        @DisplayName("A rotation that ends in Error reads no key and escrows nothing")
+        void failedRotation_escrowsNothing() {
+            // Arrange: a rotation was sent.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.ROTATE_FILEVAULT_KEY);
+            nextCommandIs(active, null);
+
+            // Act: the Mac reports that the rotation failed.
+            service.connect(principal(active), report(DeviceConnectStatus.ERROR, sent));
+
+            // Assert: the old key stays the current one.
+            assertEquals(DeviceCommandStatus.ERROR, sent.getStatus());
+            verify(appleMdmPlistHelper, never()).readRotatedRecoveryKey(any());
+            verifyNoInteractions(deviceFileVaultKeyService);
+        }
+
+        @Test
+        @DisplayName("An acknowledged command of another kind escrows no key")
+        void acknowledgedOtherCommand_escrowsNothing() {
+            // Arrange: a DeviceInformation was sent.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            nextCommandIs(active, null);
+
+            // Act: the Mac answers it.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert: no rotation answer is read and the escrow is left as it is.
+            verify(appleMdmPlistHelper, never()).readRotatedRecoveryKey(any());
+            verifyNoInteractions(deviceFileVaultKeyService);
         }
 
         @Test
