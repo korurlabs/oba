@@ -37,16 +37,19 @@ public class MailboxEventMapper {
      * @return the event as the user sees it
      */
     public MailboxEventResponse toResponse(StalwartCalendarEvent event, String ownAddress) {
-        return MailboxEventResponse.builder()
+        MailboxEventResponse.MailboxEventResponseBuilder response = MailboxEventResponse.builder()
                 .id(event.id())
                 .title(Objects.requireNonNullElse(event.title(), ""))
-                .startsAt(event.utcStart())
-                .endsAt(event.utcEnd())
+                .isAllDay(event.isAllDay())
                 .place(selectPlace(event))
                 .people(selectPeople(event, ownAddress))
                 .notes(Objects.requireNonNullElse(event.description(), ""))
-                .invitation(selectInvitation(event, ownAddress))
-                .build();
+                .invitation(selectInvitation(event, ownAddress));
+        // Whole days have dates, which are the same in every time zone
+        if (event.isAllDay()) {
+            return response.startDate(event.start().toLocalDate()).endDate(event.lastDay()).build();
+        }
+        return response.startsAt(event.utcStart()).endsAt(event.utcEnd()).build();
     }
 
     private MailboxEventPlace selectPlace(StalwartCalendarEvent event) {
