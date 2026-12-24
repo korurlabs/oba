@@ -108,17 +108,14 @@ public class MailboxMessageMapper {
     private List<MailboxAttachmentResponse> toAttachmentResponses(StalwartEmail email) {
         List<MailboxAttachmentResponse> attachments = new ArrayList<>();
         for (StalwartEmailPart file : MailFileListHelper.list(email)) {
-            attachments.add(new MailboxAttachmentResponse(file.blobId(),
-                    MailFileNameHelper.clean(file.name()), selectContentType(file), file.size()));
+            String contentType = MailboxConstant.TYPE_UNKNOWN;
+            if (file.type() != null && MailboxConstant.CONTENT_TYPE.matcher(file.type()).matches()) {
+                contentType = file.type();
+            }
+            attachments.add(new MailboxAttachmentResponse(file.blobId(), MailFileNameHelper.clean(file.name()),
+                    contentType, file.size()));
         }
         return attachments;
-    }
-
-    private String selectContentType(StalwartEmailPart file) {
-        if (file.type() != null && MailboxConstant.CONTENT_TYPE.matcher(file.type()).matches()) {
-            return file.type();
-        }
-        return MailboxConstant.TYPE_UNKNOWN;
     }
 
     private MailboxKey findSender(StalwartEmail email, OpenMailboxes mailboxes) {
