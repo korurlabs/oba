@@ -150,7 +150,7 @@ describe("AccessTab grants", () => {
     expect(html).toContain("kaya.name");
     expect(html).toContain("kalkan.name");
     expect(html).toContain("otak.name");
-    expect(html).toContain("aru.name");
+    expect(html).toContain("drive.name");
     expect(html).toContain("chat.name");
     expect(html.match(/access\.noGrants/g)).toHaveLength(6);
   });
@@ -176,7 +176,7 @@ describe("AccessTab grants", () => {
     expect(html).toContain("Developers");
     expect(html).toContain("access.targetUser");
     expect(html).toContain("access.targetGroup");
-    // Only the Kalkan, Otak, Aru and Chat cards stay empty.
+    // Only the Kalkan, Otak, Drive and Chat cards stay empty.
     expect(html.match(/access\.noGrants/g)).toHaveLength(4);
   });
 

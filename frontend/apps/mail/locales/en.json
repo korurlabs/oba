@@ -75,8 +75,8 @@
     },
     "todayAt": "Today, {time}",
     "summary": "Summary by AI",
-    "saveToAru": "Save to Drive",
-    "savedToAru": "Saved in Drive",
+    "saveToDrive": "Save to Drive",
+    "savedToDrive": "Saved in Drive",
     "actions": {
       "label": "Actions for this mail",
       "back": "Back to the list",
