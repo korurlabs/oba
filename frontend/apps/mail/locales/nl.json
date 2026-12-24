@@ -103,6 +103,7 @@
       "draftSaved": "Concept bewaard",
       "errors": {
         "undoTooLate": "Dit kan niet meer ongedaan worden gemaakt.",
+        "noDrive": "Je hebt geen toegang tot Drive. Vraag je beheerder erom.",
         "senderRefused": "Je kunt niet vanaf dit adres versturen.",
         "recipientInvalid": "Dit is geen volledig mailadres.",
         "notSent": "De mailserver heeft deze mail niet geaccepteerd. Hij is niet verzonden.",
@@ -173,6 +174,7 @@
       "limit": "Tot 20 bestanden van elk 12 MB en samen 25 MB. Je kunt 300 MB per uur uploaden.",
       "remove": "{name} verwijderen",
       "uploading": "{name} wordt geüpload",
+      "attachAgain": "De pagina is opnieuw geladen. Voeg deze bestanden nog een keer toe: {files}",
       "tooLarge": "{name} is niet bijgevoegd. Een bestand mag maximaal 12 MB zijn.",
       "tooMany": "Een mail kan maximaal {count} bestanden hebben.",
       "quotaUsed": "{name} is niet bijgevoegd. Je hebt in een uur 300 MB geüpload, en meer mag niet. Probeer het later opnieuw.",
@@ -220,6 +222,10 @@
     "sessionEnded": {
       "title": "Je sessie is verlopen",
       "hint": "Log opnieuw in om je mail en agenda te zien."
+    },
+    "userChanged": {
+      "title": "Er is nu iemand anders ingelogd",
+      "hint": "Mail opent nu het postvak van die persoon."
     },
     "noAccess": {
       "title": "Mail is niet voor je open in deze organisatie",

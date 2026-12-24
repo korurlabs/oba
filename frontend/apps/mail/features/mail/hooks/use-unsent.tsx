@@ -1,8 +1,11 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
+import { keepUnsent, takeUnsent } from "../lib/kept-unsent";
+import { mailOwner } from "../lib/mail-owner";
 import { ReplyVersion, type ComposeValues, type Attachment } from "../schemas";
+import { useMailOwner, usePageUser } from "./use-mail-owner";
 
 /** The reply to one mail as the user left it. */
 export type UnsentReply = {
@@ -12,12 +15,31 @@ export type UnsentReply = {
   text: string | undefined;
   /** The files that go with it. */
   attachments: Attachment[];
+  lostFiles: Attachment[];
 };
+
+/** A mail as the user left it. */
+export type UnsentMail = ComposeValues & {
+  /** Files that went with it before the page was loaded again, which keeps text only. */
+  lostFiles: Attachment[];
+};
+
+function loseFiles<T extends { attachments: Attachment[]; lostFiles: Attachment[] }>(
+  texts: Texts<T>["all"]
+): Texts<T>["all"] {
+  const lose = (text: T) => ({
+    ...text,
+    attachments: [],
+    lostFiles: [...text.lostFiles, ...text.attachments],
+  });
+  return Object.fromEntries(Object.entries(texts).map(([key, text]) => [key, text && lose(text)]));
+}
 
 const UNTOUCHED: UnsentReply = {
   version: ReplyVersion.normal,
   text: undefined,
   attachments: [],
+  lostFiles: [],
 };
 
 type Texts<T> = {
@@ -25,6 +47,7 @@ type Texts<T> = {
   set: (key: string, value: T | undefined) => void;
   update: (key: string, change: (value: T | undefined) => T) => void;
   putBack: (key: string, value: T) => void;
+  putAllBack: (values: Texts<T>["all"]) => void;
   /** How often a text was put back. A form reads its text once, so each time needs a new form. */
   putBackCount: number;
 };
@@ -39,13 +62,18 @@ function useTexts<T>(): Texts<T> {
     set(key, value);
     setPutBackCount((count) => count + 1);
   };
-  return { all, set, update, putBack, putBackCount };
+  const putAllBack: Texts<T>["putAllBack"] = (values) => {
+    setAll(values);
+    setPutBackCount((count) => count + 1);
+  };
+  return { all, set, update, putBack, putAllBack, putBackCount };
 }
 
 const RepliesContext = createContext<Texts<UnsentReply> | null>(null);
-const MailsContext = createContext<Texts<ComposeValues> | null>(null);
+const MailsContext = createContext<Texts<UnsentMail> | null>(null);
 
 type SendIds = {
+  known: Map<string, { content: string; sendId: string }>;
   /** The id of this mail or reply as it is written now; a changed text is another mail. */
   of: (key: string, content: unknown) => string;
   /** The mail was sent, so writing the same again is a new one. */
@@ -53,8 +81,9 @@ type SendIds = {
 };
 
 function createSendIds(): SendIds {
-  const known = new Map<string, { content: string; sendId: string }>();
+  const known: SendIds["known"] = new Map();
   return {
+    known,
     of: (key, value) => {
       const content = JSON.stringify(value);
       const before = known.get(key);
@@ -70,26 +99,122 @@ function createSendIds(): SendIds {
 const SendIdsContext = createContext<SendIds | null>(null);
 
 /**
+ * The changes of written text that are on their way: sending or saving a mail,
+ * or deleting its draft. They are known above the pages, because the form that
+ * started one may be gone and another one open with the same text by the time
+ * it is answered.
+ */
+type OnItsWay = {
+  keys: ReadonlySet<string>;
+  /** Starts a change, unless one of the same text is on its way already. */
+  start: (key: string) => boolean;
+  end: (key: string, isDone: boolean) => void;
+  /** How many changes of a text succeeded. Its form closes when one more does. */
+  doneCounts: Readonly<Record<string, number>>;
+};
+
+function useChangesOnTheirWay(): OnItsWay {
+  // Two presses can come before the page shows that the first one counted.
+  const running = useRef(new Set<string>());
+  const [keys, setKeys] = useState<OnItsWay["keys"]>(new Set());
+  const [doneCounts, setDoneCounts] = useState<OnItsWay["doneCounts"]>({});
+  const start: OnItsWay["start"] = (key) => {
+    if (running.current.has(key)) return false;
+    running.current.add(key);
+    setKeys(new Set(running.current));
+    return true;
+  };
+  const end: OnItsWay["end"] = (key, isDone) => {
+    running.current.delete(key);
+    setKeys(new Set(running.current));
+    if (isDone) setDoneCounts((counts) => ({ ...counts, [key]: (counts[key] ?? 0) + 1 }));
+  };
+  return { keys, start, end, doneCounts };
+}
+
+const OnItsWayContext = createContext<OnItsWay | null>(null);
+/** The organization the page last had. A lost session names none, and its text must stay in view. */
+const LastOrganizationContext = createContext<string | null>(null);
+
+type KeptTexts = {
+  replies: Texts<UnsentReply>["all"];
+  mails: Texts<UnsentMail>["all"];
+  sendIds: { [key: string]: { content: string; sendId: string } };
+};
+
+/**
  * Keeps what the user wrote and did not send. It stands above the pages,
  * because every folder and the calendar is a page of its own: text kept in a
- * page is gone as soon as the user looks something up in another one.
+ * page is gone as soon as the user looks something up in another one. Text
+ * also survives a new load of the page, such as a sign-in brings.
  */
 export function UnsentProvider({ children }: { children: ReactNode }) {
+  const userId = usePageUser();
+  const organizationId = useOrganizationId();
+  const [lastOrganizationId, setLastOrganizationId] = useState(organizationId);
+  if (organizationId && organizationId !== lastOrganizationId) {
+    setLastOrganizationId(organizationId);
+  }
+  const replies = useTexts<UnsentReply>();
+  const mails = useTexts<UnsentMail>();
+
   const [sendIds] = useState(createSendIds);
+  const latest = useRef({ replies, mails });
+  useEffect(() => {
+    latest.current = { replies, mails };
+  });
+  useEffect(() => {
+    if (!userId) return;
+    const kept = takeUnsent<KeptTexts>(userId);
+    if (kept) {
+      latest.current.replies.putAllBack(loseFiles(kept.replies));
+      latest.current.mails.putAllBack(loseFiles(kept.mails));
+      for (const [key, sent] of Object.entries(kept.sendIds)) sendIds.known.set(key, sent);
+    }
+    const keep = () => {
+      const { replies, mails } = latest.current;
+      const kept: KeptTexts = {
+        replies: replies.all,
+        mails: mails.all,
+        sendIds: Object.fromEntries(sendIds.known),
+      };
+      keepUnsent(userId, kept);
+    };
+    window.addEventListener("pagehide", keep);
+    return () => window.removeEventListener("pagehide", keep);
+  }, [userId, sendIds]);
+
   return (
-    <SendIdsContext value={sendIds}>
-      <RepliesContext value={useTexts<UnsentReply>()}>
-        <MailsContext value={useTexts<ComposeValues>()}>{children}</MailsContext>
-      </RepliesContext>
-    </SendIdsContext>
+    <LastOrganizationContext value={lastOrganizationId}>
+      <OnItsWayContext value={useChangesOnTheirWay()}>
+        <SendIdsContext value={sendIds}>
+          <RepliesContext value={replies}>
+            <MailsContext value={mails}>{children}</MailsContext>
+          </RepliesContext>
+        </SendIdsContext>
+      </OnItsWayContext>
+    </LastOrganizationContext>
   );
 }
 
-/** The texts of the current organization, so none shows up under another. */
+/** Whose text the page shows. Unlike the owner of the mail, it stays when the session is lost. */
+export function useTextOwner(): string {
+  const owner = useMailOwner();
+  const lastOwner = mailOwner(usePageUser(), useContext(LastOrganizationContext));
+  return owner ?? lastOwner ?? "";
+}
+
+export function useOnItsWay(): OnItsWay {
+  const onItsWay = useContext(OnItsWayContext);
+  if (!onItsWay) throw new Error("Changing mail needs the UnsentProvider");
+  return onItsWay;
+}
+
+/** The texts of the current owner, so none shows up under another. */
 function useOwnTexts<T>(texts: Texts<T> | null) {
-  const organizationId = useOrganizationId();
+  const owner = useTextOwner();
   if (!texts) throw new Error("Unsent text needs the UnsentProvider");
-  const keyOf = (id: string) => `${organizationId}/${id}`;
+  const keyOf = (id: string) => `${owner}/${id}`;
   return {
     get: (id: string) => texts.all[keyOf(id)],
     set: (id: string, value: T | undefined) => texts.set(keyOf(id), value),
@@ -108,31 +233,34 @@ export function useUnsentReply(mailId: string) {
       ...now,
       ...(typeof part === "function" ? part(now) : part),
     }));
-  return [reply, change] as const;
+  const forget = () => replies.set(mailId, undefined);
+  return [reply, change, forget] as const;
 }
 
 /** A mail the user is writing, by the mail it is about or "new"; undefined until the first change. */
 export function useUnsentMail(id: string) {
   const mails = useOwnTexts(useContext(MailsContext));
+  const textKey = `${useTextOwner()}/mail/${id}`;
   return {
+    /** Names the text for the changes of it that are on their way. */
+    textKey,
+    /** How often it was sent, saved or deleted, by this form or by one that is gone. */
+    doneCount: useOnItsWay().doneCounts[textKey] ?? 0,
     unsent: mails.get(id),
-    setUnsent: (values: ComposeValues | undefined) => mails.set(id, values),
-    putBack: (values: ComposeValues) => mails.putBack(id, values),
+    setUnsent: (values: UnsentMail | undefined) => mails.set(id, values),
+    putBack: (values: ComposeValues) => mails.putBack(id, { ...values, lostFiles: [] }),
   };
 }
 
 /**
- * The ids mail is sent under. They are kept beside the texts, so a mail that
- * is sent again after a look at another page is still the same mail.
+ * The ids mail is sent under, by the key of the text. They are kept beside the
+ * texts, so a mail that is sent again after a look at another page or after a
+ * new sign-in is still the same mail.
  */
 export function useSendIds(): SendIds {
-  const organizationId = useOrganizationId();
   const sendIds = useContext(SendIdsContext);
   if (!sendIds) throw new Error("Sending mail needs the UnsentProvider");
-  return {
-    of: (key, content) => sendIds.of(`${organizationId}/${key}`, content),
-    forget: (key) => sendIds.forget(`${organizationId}/${key}`),
-  };
+  return sendIds;
 }
 
 /** Changes when an Undo put a written mail back, so the open form can take it over. */

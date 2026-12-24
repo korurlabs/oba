@@ -17,9 +17,6 @@ type Running = { size: number; controller: AbortController };
 const sizeOf = (files: Iterable<{ size: number }>) =>
   [...files].reduce((total, { size }) => total + size, 0);
 
-/** At the top, because at the bottom the message would lie over the Send button. */
-const showError = (text: string) => toast.error(text, { position: "top-center" });
-
 /** The texts under `mail.files` for a file that was not attached. */
 function refusalOf(error: unknown): "tooLarge" | "quotaUsed" | null {
   if (!isApiError(error)) return null;
@@ -44,7 +41,7 @@ export function useUploads(
   useEffect(() => {
     const all = running.current;
     return () => {
-      if (all.size > 0) showError(t("stopped"));
+      if (all.size > 0) toast.error(t("stopped"));
       for (const { controller } of all.values()) controller.abort();
       all.clear();
     };
@@ -65,7 +62,7 @@ export function useUploads(
       const refusal = refusalOf(error);
       const problem = mailProblemOf(error);
       const reason = problem === "failed" ? "" : tProblem(`${problem}.title`);
-      showError(t(refusal ?? "failed", { name: file.name, reason }));
+      toast.error(t(refusal ?? "failed", { name: file.name, reason }));
     } finally {
       running.current.delete(id);
       if (!controller.signal.aborted) {
@@ -76,11 +73,11 @@ export function useUploads(
 
   const pick = (files: readonly File[]) => {
     const room = MAX_FILES - attached.length - running.current.size;
-    if (files.length > room) showError(t("tooMany", { count: MAX_FILES }));
+    if (files.length > room) toast.error(t("tooMany", { count: MAX_FILES }));
     for (const file of files.slice(0, Math.max(room, 0))) {
       const total = sizeOf(attached) + sizeOf(running.current.values()) + file.size;
-      if (file.size > MAX_FILE_BYTES) showError(t("tooLarge", { name: file.name }));
-      else if (total > MAX_MAIL_BYTES) showError(t("tooLargeTogether", { name: file.name }));
+      if (file.size > MAX_FILE_BYTES) toast.error(t("tooLarge", { name: file.name }));
+      else if (total > MAX_MAIL_BYTES) toast.error(t("tooLargeTogether", { name: file.name }));
       else void upload(file);
     }
   };

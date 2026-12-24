@@ -7,6 +7,7 @@ import { auth } from "@oba/shared/libs/auth";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { MailView } from "@/features/mail/components/mail-view";
 import { mailParams } from "@/features/mail/hooks/mail-params";
+import { mailOwner } from "@/features/mail/lib/mail-owner";
 import { prefetchMails } from "@/features/mail/lib/prefetch";
 import { MailFolderSchema, MailViewSchema } from "@/features/mail/schemas";
 
@@ -42,11 +43,11 @@ export default async function MailFolderPage({
 
   const { search, mail } = await loadMailParams(searchParams);
   const session = await auth();
-  const organizationId = session?.user?.defaultOrganizationId;
+  const owner = mailOwner(session?.sub, session?.user?.defaultOrganizationId);
   const queryClient = makeQueryClient();
-  if (organizationId) {
+  if (owner) {
     const request = { view: view.data, search: search ?? undefined };
-    await prefetchMails(queryClient, organizationId, request, mail);
+    await prefetchMails(queryClient, owner, request, mail);
   }
 
   return (

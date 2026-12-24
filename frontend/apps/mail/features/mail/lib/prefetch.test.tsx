@@ -13,11 +13,13 @@ const { MailView } = await import("../components/mail-view");
 
 afterEach(restore);
 
+const OWNER = "u-1/org-1";
+
 /** What the server sends for a page. */
 async function serverState(view: View): Promise<DehydratedState> {
   const queryClient = makeQueryClient();
-  await prefetchMailMenu(queryClient, "org-1");
-  await prefetchMails(queryClient, "org-1", { view, search: undefined }, null);
+  await prefetchMailMenu(queryClient, OWNER);
+  await prefetchMails(queryClient, OWNER, { view, search: undefined }, null);
   return dehydrate(queryClient);
 }
 

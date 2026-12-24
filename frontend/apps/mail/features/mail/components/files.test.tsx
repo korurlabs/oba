@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from "bun:test";
 import type { Screen } from "@oba/shared/testing/live-render";
 import { allowRequests, failRequests, Refusal, requests } from "../__tests__/fake-api";
-import { press, renderMail, restore, toasts, TwoPages, undo } from "../__tests__/harness";
+import {
+  leavePage,
+  press,
+  renderMail,
+  restore,
+  toasts,
+  TwoPages,
+  undo,
+} from "../__tests__/harness";
 
 /** What the browser's file dialog gives, which has no stand-in in these tests. */
 let picked: File[] = [];
@@ -187,5 +195,49 @@ describe("a received file", () => {
     await press(screen, NAME);
     expect(texts()).toEqual([text]);
     expect(saved).toEqual([]);
+  });
+});
+
+describe("files after a new load of the page", () => {
+  const AGAIN = "Attach these files once more: ";
+
+  test("have to be attached to the mail again, and the form names them", async () => {
+    const before = await compose();
+    await attach(before, file("a.txt"), file("b.txt"));
+    await leavePage();
+
+    const screen = await renderMail(<MailView view="sent" />, "?compose=new");
+    expect(screen.byAttribute("name", "to")[0]?.value).toBe("mert@korur.example");
+    expect(screen.text()).toContain(`${AGAIN}a.txt, b.txt`);
+    await attach(screen, file("a.txt"));
+    expect(screen.text()).toContain(`${AGAIN}b.txt`);
+    await leavePage();
+
+    const again = await renderMail(<MailView view="sent" />, "?compose=new");
+    expect(again.text()).toContain(`${AGAIN}a.txt, b.txt`);
+    await submit(again);
+    expect(sentFiles("post /mail/messages")).toEqual([]);
+  });
+
+  test("of a forwarded mail still go along", async () => {
+    const forward = "?mail=atlas-sla&compose=forward";
+    const before = await renderMail(<MailView view="inbox" />, forward);
+    await before.byAttribute("name", "to")[0]?.change("mert@korur.example");
+    await leavePage();
+    const screen = await renderMail(<MailView view="inbox" />, forward);
+    expect(screen.text()).not.toContain(AGAIN);
+    await submit(screen);
+    expect(sentFiles("post /mail/messages")).toEqual(["file-1"]);
+  });
+
+  test("have to be attached to a reply again", async () => {
+    const open = () => renderMail(<MailView view="inbox" />, "?mail=atlas-network");
+    const before = await open();
+    await attach(before, file("a.txt"));
+    await leavePage();
+    const screen = await open();
+    expect(screen.text()).toContain(`${AGAIN}a.txt`);
+    await press(screen, "Clear");
+    expect(screen.text()).not.toContain(AGAIN);
   });
 });

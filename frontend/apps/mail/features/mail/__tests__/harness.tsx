@@ -2,7 +2,14 @@ import { mock } from "bun:test";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { createContext, useContext, useState, type ReactElement, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import shared from "@oba/shared/locales/en.json";
 import { RuntimeConfigProvider } from "@oba/shared/providers";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
@@ -23,6 +30,39 @@ mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () =
 }));
 
 const SESSION = { user: { defaultOrganizationId: "org-1" } };
+/** Who the browser's session belongs to; null when it is lost. */
+let signedInUser: string | null = "u-1";
+const sessionReaders = new Set<() => void>();
+const actualNextAuth = { ...(await import("next-auth/react")) };
+mock.module("next-auth/react", () => ({
+  ...actualNextAuth,
+  getSession: async () => null,
+  useSession: () => {
+    const user = useSyncExternalStore(
+      (reader) => {
+        sessionReaders.add(reader);
+        return () => sessionReaders.delete(reader);
+      },
+      () => signedInUser
+    );
+    return user ? { data: { sub: user }, status: "authenticated" } : { data: null };
+  },
+}));
+
+/** The person the next page is loaded for. */
+export function nextUser(userId: string): void {
+  signedInUser = userId;
+}
+
+/** Another person signs in to this browser, as in a second window. */
+export async function signInAs(screen: Screen, userId: string | null): Promise<void> {
+  await screen.act(() => {
+    signedInUser = userId;
+    for (const reader of sessionReaders) reader();
+  });
+  await screen.settle();
+}
+
 const actualSession = { ...(await import("@oba/shared/libs/auth/client-session")) };
 mock.module("@oba/shared/libs/auth/client-session", () => ({
   ...actualSession,
@@ -49,7 +89,8 @@ type Toast = { id?: string; text: string; action?: { label: string; onClick: () 
 export const toasts: Toast[] = [];
 
 const actualSonner = { ...(await import("sonner")) };
-const dismiss = (id: string) => {
+const dismiss = (id?: string) => {
+  if (id === undefined) toasts.length = 0;
   const index = toasts.findIndex((toast) => toast.id === id);
   if (index > -1) toasts.splice(index, 1);
 };
@@ -59,12 +100,42 @@ const record = (text: string, options?: Omit<Toast, "text">) => {
 };
 mock.module("sonner", () => ({
   ...actualSonner,
-  toast: { success: record, error: record, dismiss },
+  toast: { success: record, error: record, info: record, dismiss },
 }));
 
+const { PageUserProvider } = await import("../hooks/use-mail-owner");
 const { UnsentProvider } = await import("../hooks/use-unsent");
 const { MailView } = await import("../components/mail-view");
 const { useMailParams } = await import("../hooks/use-mail-params");
+
+/** What the browser tab keeps over a new load of the page. */
+const tabStorage = new Map<string, string>();
+Object.assign(globalThis, {
+  sessionStorage: {
+    getItem: (key: string) => tabStorage.get(key) ?? null,
+    setItem: (key: string, value: string) => void tabStorage.set(key, value),
+    removeItem: (key: string) => void tabStorage.delete(key),
+  },
+});
+export const tabHolds = (text: string) => [...tabStorage.values()].join().includes(text);
+
+const leaveListeners = new Set<() => void>();
+/** The test's document sends no events, so the page's wish to know of its end is caught here. */
+function CatchPageHide({ children }: { children: ReactNode }) {
+  Object.assign(window, {
+    addEventListener: (type: string, listener: () => void) =>
+      void (type === "pagehide" && leaveListeners.add(listener)),
+    removeEventListener: (_: string, listener: () => void) => void leaveListeners.delete(listener),
+  });
+  return children;
+}
+
+/** The browser leaves the page, as it does for a sign-in; the test then renders it again. */
+export async function leavePage(): Promise<void> {
+  for (const listener of leaveListeners) listener();
+  leaveListeners.clear();
+  await cleanup();
+}
 
 /** Two pages of the app, of which one is open; "Go to" opens the other as a new page. */
 export function TwoPages({ views }: { views: readonly [View, View] }) {
@@ -106,7 +177,10 @@ export function TwoOrganizations({ children }: { children: ReactNode }) {
 /** Takes back what a test left behind; every test file runs it after each test. */
 export async function restore(): Promise<void> {
   await cleanup();
+  leaveListeners.clear();
+  tabStorage.clear();
   toasts.length = 0;
+  signedInUser = "u-1";
   resetMails();
   extraEvents.length = 0;
   resetFakeApi();
@@ -131,7 +205,11 @@ export async function renderMail(
       >
         <NuqsTestingAdapter searchParams={searchParams} hasMemory>
           <QueryClientProvider client={client}>
-            <UnsentProvider>{element}</UnsentProvider>
+            <CatchPageHide>
+              <PageUserProvider renderedFor={signedInUser}>
+                <UnsentProvider>{element}</UnsentProvider>
+              </PageUserProvider>
+            </CatchPageHide>
           </QueryClientProvider>
         </NuqsTestingAdapter>
       </NextIntlClientProvider>
