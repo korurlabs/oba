@@ -11,7 +11,7 @@ package com.korur.oba.apps.kazan.compliance.constant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public final class ComplianceDeviceFindingConstant {
 
@@ -36,6 +36,10 @@ public final class ComplianceDeviceFindingConstant {
     public static final String DESCRIPTION_ACTION = "Fix the Mac, or ask its owner to. The next discovery sync checks "
             + "it again; while the rule keeps failing, no second ticket is opened for it.";
     public static final String LINE_BREAK = "\n";
+    // The review of a finding closed because its Mac passes the rule again; the check's instant ends the first text.
+    public static final String RCA_PASSED_AGAIN = "Ulak found the Mac passing this device rule again at ";
+    public static final String LESSONS_LEARNED_PASSED_AGAIN = "None recorded: Ulak closed the finding itself when "
+            + "the Mac passed the rule again. If it fails again, a new ticket is opened.";
     public static final String SECTION_BREAK = "\n\n";
 
     // ── What each rule asks of a Mac ────────────────────────────────────────

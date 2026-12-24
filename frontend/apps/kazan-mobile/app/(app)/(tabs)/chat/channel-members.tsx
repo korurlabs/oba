@@ -200,7 +200,7 @@ export default function ChannelMembersSheet() {
             <ListRow
               key={member.userId}
               title={member.userId === meId ? t("chatChannelMembersMe", { name }) : name}
-              subtitle={chatMemberPickSubtitle(null, blocked, t("memberNoKazanAccess"))}
+              subtitle={chatMemberPickSubtitle(null, blocked, t("memberNoChatAccess"))}
               avatar={{ name }}
               accessory="checkbox"
               checked={checked}

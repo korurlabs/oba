@@ -119,6 +119,10 @@
     "chat": {
       "name": "Chat"
     },
+    "mail": {
+      "name": "Mail",
+      "description": "Mail en agenda"
+    },
     "ulak": {
       "name": "Ulak",
       "description": "Agents, mensen en rechten"

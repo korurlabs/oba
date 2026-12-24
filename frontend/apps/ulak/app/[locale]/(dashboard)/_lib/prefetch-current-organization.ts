@@ -28,6 +28,8 @@ import {
   APPLE_CONNECTION_KEYS,
   AZURE_CONNECTION_KEYS,
 } from "@/features/integrations/hooks/query-keys";
+import { getDeviceBaseline } from "@/features/devices/api";
+import { DEVICE_KEYS } from "@/features/devices/hooks/query-keys";
 import type { OrganizationSection } from "@/features/organizations/components/current-organization-page";
 
 interface OrganizationQuery {
@@ -141,6 +143,13 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
     // device id; the members fill the owner dialog.
     case "device":
       return [membersQuery(organizationId)];
+    case "devicePolicy":
+      return [
+        {
+          queryKey: DEVICE_KEYS.baseline(organizationId),
+          queryFn: () => getDeviceBaseline(organizationId),
+        },
+      ];
     case "settings":
       return [emailPolicyQuery(organizationId)];
     case "appSettings":

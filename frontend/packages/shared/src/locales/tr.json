@@ -119,6 +119,10 @@
     "chat": {
       "name": "Chat"
     },
+    "mail": {
+      "name": "Mail",
+      "description": "Posta ve takvim"
+    },
     "ulak": {
       "name": "Ulak",
       "description": "Ajanlar, insanlar ve yetkiler"

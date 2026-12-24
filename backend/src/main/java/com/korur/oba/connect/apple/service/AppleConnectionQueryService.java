@@ -13,7 +13,6 @@ import java.util.UUID;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.abm.dto.AbmSyncState;
 import com.korur.oba.connect.apple.abm.dto.api.AbmProfileRequest;
-import com.korur.oba.connect.apple.dto.AppleMdmConnection;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 
 /**
@@ -69,18 +68,21 @@ public interface AppleConnectionQueryService {
 
     /**
      * Purpose:
-     * Finds the connection a device path names, for the device security chains.
+     * Finds the connection a device path names, for the device security chains and the check-in.
      *
      * Bigger picture:
-     * A Mac reaches its organization only through the connection id in its URLs, before anyone is
-     * authenticated, so the lookup is by id alone and its organization comes from the row.
+     * A Mac has no user and no organization header: the connection id in its URLs is the only source of
+     * the organization, and the connection's device CA the only anchor of the Mac's identity. The lookup is
+     * by id alone, before anyone is authenticated, so the result is used only to authenticate and route the
+     * device request.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      * @param connectionId the connection id from the path
-     * @return the connection, empty when no connection has that id
+     * @return the connection with its organization, enrollment state, device CA and push topic, empty when
+     *         no connection has that id
      */
     Optional<AppleDeviceConnection> findDeviceConnection(UUID connectionId);
 
@@ -228,18 +230,4 @@ public interface AppleConnectionQueryService {
      *         STA_APPLE_APNS_TOPIC_MISSING
      */
     AbmProfileRequest buildAbmEnrollmentProfile(UUID connectionId, List<String> serialNumbers);
-
-    /**
-     * Purpose:
-     * Resolves the connection a Mac names in its device path.
-     *
-     * Bigger picture:
-     * A Mac has no user and no organization header: the connection in its path is the only source of the
-     * organization, and its device CA the only anchor of the Mac's identity. The read is not scoped to an
-     * organization, so the result is used only to authenticate the device request.
-     *
-     * @param connectionId the ID in the path
-     * @return the connection with its device CA, empty when no connection has that ID
-     */
-    Optional<AppleMdmConnection> findMdmConnection(UUID connectionId);
 }

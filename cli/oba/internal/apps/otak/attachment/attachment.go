@@ -3,7 +3,7 @@
 // own mail of a MAIL outreach, found from the outreach; a relation or content is addressed
 // directly. An
 // attachment is uploaded from local files; a document's PDF reaches a mail through
-// 'oba document attach-to-mail'. The API refuses every change to the attachments of a mail once
+// 'oba drive attach-to-mail'. The API refuses every change to the attachments of a mail once
 // its outreach is SENT.
 package attachment
 

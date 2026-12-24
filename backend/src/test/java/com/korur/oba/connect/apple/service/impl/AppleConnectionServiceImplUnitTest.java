@@ -65,6 +65,7 @@ import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
 import com.korur.oba.connect.apple.helper.ApnsCsrSigner;
 import com.korur.oba.connect.apple.helper.AppleConnectionKeyGenerator;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
+import com.korur.oba.connect.apple.helper.AppleEnrollmentHelper;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.connect.apple.validator.AppleConnectionValidator;
@@ -94,7 +95,7 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Writing an Apple connection")
@@ -158,7 +159,9 @@ class AppleConnectionServiceImplUnitTest {
         // The real decryptor, so the upload is tested with tokens built the way Apple Business builds them.
         AbmServerTokenDecryptor abmServerTokenDecryptor = new AbmServerTokenDecryptor(appleCredentialValidator,
                 objectMapper, loggingService);
-        service = new AppleConnectionServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
+        service = new AppleConnectionServiceImpl(appleConnectionRepository,
+                new AppleConnectionMapper(appleCredentialHelper, new AppleEnrollmentHelper(loggingService),
+                        CLOCK),
                 appleConnectionValidator, appleConnectionKeyGenerator, apnsCsrSigner, appleCredentialHelper,
                 abmServerTokenDecryptor, abmClient, aesEncryptionService, objectMapper,
                 new TransactionTemplate(transactionManager), CLOCK, organizationQueryService, auditService,

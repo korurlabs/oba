@@ -1160,7 +1160,9 @@
     },
     "memberAccess": {
       "noAccess": "No Kazan access",
+      "noChatAccess": "No Chat access",
       "noAccessHint": "No Kazan access. An owner or admin can grant Kazan in Ulak.",
+      "noChatAccessHint": "No Chat access. An owner or admin can grant Chat in Ulak.",
       "refused": "This member has no Kazan access. An owner or admin can grant Kazan in Ulak."
     },
     "presence": {
@@ -3182,7 +3184,7 @@
       "send": "Send",
       "save": "Save",
       "counter": "{count}/{max}",
-      "mentionWithoutKazanAccess": "You mentioned a member without Kazan access. Remove the mention, or ask an owner or admin to grant Kazan in Ulak."
+      "mentionNotMember": "You mentioned someone who cannot read this conversation. Remove the mention to send the message."
     },
     "mentions": {
       "title": "Members",
@@ -3560,7 +3562,7 @@
         "memberNotActive": "Everyone you add must be an active member of the organization.",
         "notFound": "This channel no longer exists, or you no longer have access to it.",
         "notAllowed": "Only an owner or admin of the organization can do this.",
-        "noKazanAccess": "Everyone you add must have Kazan access. An owner or admin can grant Kazan in Ulak."
+        "noChatAccess": "Everyone you add must have Chat access. An owner or admin can grant Chat in Ulak."
       }
     },
     "forward": {
@@ -3659,6 +3661,7 @@
       "left": "You left the group",
       "deleted": "Group deleted",
       "start": "Start of the conversation",
+      "noChatAccess": "Everyone you message must have Chat access. An owner or admin can grant Chat in Ulak.",
       "composerPlaceholderGroup": "Message {name}",
       "pin": "Pin to the top bar",
       "unpin": "Unpin from the top bar",
