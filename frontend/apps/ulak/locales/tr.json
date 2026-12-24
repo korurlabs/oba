@@ -1096,7 +1096,8 @@
         "GATEKEEPER": "Gatekeeper açık",
         "CHECK_IN": "Yakın zamanda bağlantı",
         "BASELINE_PROFILES": "Temel profiller kurulu",
-        "MACOS_VULNERABILITIES": "macOS güvenlik güncellemeleri yüklü"
+        "MACOS_VULNERABILITIES": "macOS güvenlik güncellemeleri yüklü",
+        "APP_VULNERABILITIES": "Yüklü uygulamalarda bilinen CVE yok"
       }
     },
     "profiles": {

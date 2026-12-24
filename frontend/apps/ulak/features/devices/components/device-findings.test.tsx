@@ -98,6 +98,12 @@ describe("DeviceFindings", () => {
     expect(render()).toContain("rule:{&quot;rule&quot;:&quot;rules.MACOS_VULNERABILITIES&quot;}");
   });
 
+  test("labels a finding of the installed app vulnerabilities rule", () => {
+    result = answer([{ ...finding, ruleKey: "APP_VULNERABILITIES" }]);
+
+    expect(render()).toContain("rule:{&quot;rule&quot;:&quot;rules.APP_VULNERABILITIES&quot;}");
+  });
+
   test("shows a rule key this app does not know yet as it came", () => {
     result = answer([{ ...finding, ruleKey: "SCREEN_SHARING" }]);
     const html = render();
