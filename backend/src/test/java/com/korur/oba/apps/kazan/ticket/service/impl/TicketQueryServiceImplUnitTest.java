@@ -82,6 +82,11 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.dojo.dto.SortResolver;
 
+/**
+ * Pins the ticket reads: lists, details, access, the open tickets other domains ask about and the home dashboard.
+ *
+ * @updated 2026-12-24
+ */
 @ExtendWith(MockitoExtension.class)
 class TicketQueryServiceImplUnitTest {
 
@@ -526,6 +531,28 @@ class TicketQueryServiceImplUnitTest {
 
             // Assert: a DONE ticket is history, so the read leaves it out and returns the open keys as they are.
             assertEquals(openKeys, result);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the open incidents by key")
+    class GetOpenIncidentTicketsByKeys {
+
+        @Test
+        @DisplayName("The incidents under the keys are read without the DONE ones")
+        void openIncidentTickets_areReadWithoutTheDoneTickets() {
+            // Arrange: the repository answers the tickets under the keys that are not DONE.
+            UUID organizationId = UUID.randomUUID();
+            Set<String> incidentKeys = Set.of("ulak-device:C02A:FILEVAULT", "ulak-device:C02A:FIREWALL");
+            List<Ticket> openTickets = List.of(Ticket.builder().key("OPS-7").build());
+            when(ticketRepository.findByOrganizationIdAndIncidentKeyInAndStatusNot(
+                    organizationId, incidentKeys, TicketStatus.DONE)).thenReturn(openTickets);
+
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.getOpenIncidentTicketsByKeys(organizationId, incidentKeys);
+
+            // Assert: a DONE ticket is a solved incident, so the read leaves it out and returns the rest as it is.
+            assertEquals(openTickets, result);
         }
     }
 

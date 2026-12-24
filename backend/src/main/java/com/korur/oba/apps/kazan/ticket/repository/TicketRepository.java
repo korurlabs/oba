@@ -38,6 +38,8 @@ import com.korur.oba.dojo.repository.SoftDeleteRepository;
  * <p>
  * Query methods follow Spring Data JPA naming conventions for automatic
  * implementation generation.
+ *
+ * @updated 2026-12-24
  */
 @Repository
 public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
@@ -151,6 +153,35 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
             ORDER BY t.expires_at ASC, t.id ASC
             """, nativeQuery = true)
     List<UUID> findIdsDueForExpirationReminder(@Param("now") Instant now);
+
+    /**
+     * Purpose:
+     * Finds the live tickets of an organization that carry one of the given incident keys and are not in the given
+     * status, oldest first.
+     *
+     * Bigger picture:
+     * Called with DONE to read the open incidents a source reported under keys it can rebuild, such as the device
+     * findings of a set of Macs, in one query over every board of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization the tickets' boards belong to
+     * @param incidentKeys   the incident keys to look for
+     * @param status         status the tickets must not have
+     * @return the matching tickets, oldest first
+     */
+    @Query("""
+            SELECT t FROM Ticket t
+            WHERE t.board.organizationId = :organizationId
+              AND t.incident.incidentKey IN :incidentKeys
+              AND t.status <> :status
+            ORDER BY t.createdAt ASC, t.key ASC
+            """)
+    List<Ticket> findByOrganizationIdAndIncidentKeyInAndStatusNot(@Param("organizationId") UUID organizationId,
+                                                                 @Param("incidentKeys") Collection<String> incidentKeys,
+                                                                 @Param("status") TicketStatus status);
 
     /**
      * Finds the keys of the live tickets of an organization that rehearse the given runbook and are not in the
