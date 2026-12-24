@@ -32,15 +32,21 @@ const CONFIG = {
 };
 
 /** A message the user saw, with the action it offered. */
-type Toast = { text: string; action?: { label: string; onClick: () => void } };
+type Toast = { id?: string; text: string; action?: { label: string; onClick: () => void } };
 export const toasts: Toast[] = [];
 
 const actualSonner = { ...(await import("sonner")) };
-const record = (text: string, options?: Omit<Toast, "text">) =>
-  toasts.push({ text, action: options?.action });
+const dismiss = (id: string) => {
+  const index = toasts.findIndex((toast) => toast.id === id);
+  if (index > -1) toasts.splice(index, 1);
+};
+const record = (text: string, options?: Omit<Toast, "text">) => {
+  if (options?.id) dismiss(options.id);
+  toasts.push({ id: options?.id, text, action: options?.action });
+};
 mock.module("sonner", () => ({
   ...actualSonner,
-  toast: { success: record, error: record, info: record },
+  toast: { success: record, error: record, dismiss },
 }));
 
 const { UnsentProvider } = await import("../hooks/use-unsent");
