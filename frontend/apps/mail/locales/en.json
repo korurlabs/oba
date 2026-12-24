@@ -73,6 +73,31 @@
       "blocked": "No dangerous mail has been blocked.",
       "unread": "You have no unread mail.",
       "search": "No mail matches your search."
+    },
+    "todayAt": "Today, {time}",
+    "summary": "Summary by AI",
+    "saveToAru": "Save to Aru",
+    "savedToAru": "Saved in Aru",
+    "openError": "This mail could not be opened",
+    "openErrorHint": "It may have been deleted. Try again, or pick another mail.",
+    "actions": {
+      "label": "Actions for this mail",
+      "back": "Back to the list",
+      "archive": "Archive",
+      "later": "Later",
+      "toInbox": "Move to inbox",
+      "createTicket": "Create ticket"
+    },
+    "changes": {
+      "undo": "Undo",
+      "error": "That did not work. Try again.",
+      "moved": {
+        "inbox": "Moved to inbox",
+        "later": "Back in your inbox tomorrow",
+        "archive": "Mail archived"
+      },
+      "ticketCreated": "Ticket created in Kazan",
+      "attachmentSaved": "Saved in Aru"
     }
   }
 }

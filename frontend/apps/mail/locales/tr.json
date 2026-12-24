@@ -73,6 +73,31 @@
       "blocked": "Tehlikeli posta engellenmedi.",
       "unread": "Okunmamış postanız yok.",
       "search": "Aramanızla eşleşen posta yok."
+    },
+    "todayAt": "Bugün, {time}",
+    "summary": "Yapay zekâ özeti",
+    "saveToAru": "Aru'ya kaydet",
+    "savedToAru": "Aru'ya kaydedildi",
+    "openError": "Bu posta açılamadı",
+    "openErrorHint": "Silinmiş olabilir. Tekrar deneyin veya başka bir posta seçin.",
+    "actions": {
+      "label": "Bu postanın işlemleri",
+      "back": "Listeye dön",
+      "archive": "Arşivle",
+      "later": "Sonra",
+      "toInbox": "Gelen kutusuna taşı",
+      "createTicket": "Bilet oluştur"
+    },
+    "changes": {
+      "undo": "Geri al",
+      "error": "Bu işlem yapılamadı. Tekrar deneyin.",
+      "moved": {
+        "inbox": "Gelen kutusuna taşındı",
+        "later": "Yarın gelen kutunuzda",
+        "archive": "Posta arşivlendi"
+      },
+      "ticketCreated": "Kazan'da bilet oluşturuldu",
+      "attachmentSaved": "Aru'ya kaydedildi"
     }
   }
 }

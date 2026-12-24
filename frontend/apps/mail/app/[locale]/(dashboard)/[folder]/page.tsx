@@ -26,8 +26,8 @@ export async function generateMetadata({
 /**
  * Mail list
  *
- * One folder or shared mailbox. The list is prefetched with the search of the
- * URL, so it renders with data in the first HTML payload; a segment that names
+ * One folder or shared mailbox. The list, with the search of the
+ * URL, and the open mail are prefetched, so the page renders with data in the first HTML payload; a segment that names
  * neither answers 404. The dashboard layout gates auth.
  */
 export default async function MailFolderPage({
@@ -40,15 +40,13 @@ export default async function MailFolderPage({
   const view = MailViewSchema.safeParse((await params).folder);
   if (!view.success) notFound();
 
-  const { search } = await loadMailParams(searchParams);
+  const { search, mail } = await loadMailParams(searchParams);
   const session = await auth();
   const organizationId = session?.user?.defaultOrganizationId;
   const queryClient = makeQueryClient();
   if (organizationId) {
-    await prefetchMails(queryClient, organizationId, {
-      view: view.data,
-      search: search ?? undefined,
-    });
+    const request = { view: view.data, search: search ?? undefined };
+    await prefetchMails(queryClient, organizationId, request, mail);
   }
 
   return (
