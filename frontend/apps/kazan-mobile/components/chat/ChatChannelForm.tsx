@@ -9,6 +9,7 @@ import {
   chatChannelMakesPublic,
   chatChannelMembersOverLimit,
   chatChannelPrivateWithPurpose,
+  chatChannelPurposeChoices,
   type ChatChannelDraft,
 } from "@/components/chat/chatChannelMenuModel";
 import { chatMemberPickBlocked, chatMemberPickSubtitle } from "@/components/chat/chatMembersModel";
@@ -42,12 +43,6 @@ const VISIBILITIES: readonly ChatChannelVisibility[] = [
   ChatChannelVisibility.PRIVATE,
 ];
 
-const PURPOSES: readonly ChatChannelPurpose[] = [
-  ChatChannelPurpose.GENERAL,
-  ChatChannelPurpose.DAILY_UPDATES,
-  ChatChannelPurpose.PULL_REQUESTS,
-];
-
 const PURPOSE_LABELS: Record<ChatChannelPurpose, TranslationKey> = {
   GENERAL: "chatNewChannelPurposeGeneral",
   DAILY_UPDATES: "chatNewChannelPurposeDailyUpdates",
@@ -78,7 +73,8 @@ export interface ChatChannelFormProps {
  * the members of a channel that becomes private, and its purpose. Daily
  * updates and pull requests each go to one public channel, so a purpose
  * another channel holds is offered disabled, and a private channel offers
- * only General.
+ * only General. A change offers only the purposes the server accepts for
+ * the channel.
  */
 export function ChatChannelForm({
   draft,
@@ -258,7 +254,7 @@ export function ChatChannelForm({
       </View>
       {picksMembers ? membersBody : null}
       <ListSection header={t("chatNewChannelPurpose")} footer={t("chatNewChannelPurposeInfo")}>
-        {PURPOSES.map((purpose) => {
+        {chatChannelPurposeChoices(channel).map((purpose) => {
           const holder: ChatChannelResponse | undefined = holderOf(purpose);
           const disabled: boolean =
             purpose !== ChatChannelPurpose.GENERAL && (isPrivate || !!holder);

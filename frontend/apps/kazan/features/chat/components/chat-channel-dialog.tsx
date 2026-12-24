@@ -98,6 +98,19 @@ export function chatChannelErrorKey(error: Error | null): string | null {
   return CHANNEL_ERROR_KEYS[error.code];
 }
 
+/**
+ * The purposes the form offers. A new channel may take any of them. A change
+ * keeps a channel on its side of the line the server draws: a GENERAL
+ * channel stays GENERAL, and a purpose channel may only swap to the other
+ * purpose, because the space a GENERAL channel lives in and the purpose list
+ * a purpose channel lives in do not mix.
+ */
+export function chatChannelPurposeChoices(channel: ChatChannelResponse | undefined): ChatChannelPurpose[] {
+  if (!channel) return [ChatChannelPurpose.GENERAL, ChatChannelPurpose.DAILY_UPDATES, ChatChannelPurpose.PULL_REQUESTS];
+  if (channel.purpose === ChatChannelPurpose.GENERAL) return [ChatChannelPurpose.GENERAL];
+  return [ChatChannelPurpose.DAILY_UPDATES, ChatChannelPurpose.PULL_REQUESTS];
+}
+
 /** The translated refusal of a failed channel write, shown next to the form that sent it. */
 export function ChatChannelWriteError({ error }: { error: Error | null }) {
   const t = useTranslations("chat.channels.errors");
@@ -322,10 +335,15 @@ function ChannelFormFields({
 
   // Each purpose other than GENERAL has one channel per organization; the
   // server refuses a second one, so its option stays closed while another
-  // channel holds it. The holder itself keeps it selectable.
+  // channel holds it. The holder itself keeps it selectable. Only an offered
+  // purpose names its holder: deleting the holder frees nothing the form
+  // cannot offer.
   const { data: channels } = useChatChannels();
+  const choices = chatChannelPurposeChoices(channel);
   const holderOf = (held: ChatChannelPurpose) =>
-    channels?.find((other) => other.purpose === held && other.id !== channel?.id);
+    choices.includes(held)
+      ? channels?.find((other) => other.purpose === held && other.id !== channel?.id)
+      : undefined;
   const dailyUpdatesHolder = holderOf(ChatChannelPurpose.DAILY_UPDATES);
   const pullRequestsHolder = holderOf(ChatChannelPurpose.PULL_REQUESTS);
   const purposeDescription = [
@@ -416,19 +434,19 @@ function ChannelFormFields({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value={ChatChannelPurpose.GENERAL}>{t("purposeGeneral")}</SelectItem>
-                    <SelectItem
-                      value={ChatChannelPurpose.DAILY_UPDATES}
-                      disabled={!!dailyUpdatesHolder}
-                    >
-                      {t("purposeDailyUpdates")}
-                    </SelectItem>
-                    <SelectItem
-                      value={ChatChannelPurpose.PULL_REQUESTS}
-                      disabled={!!pullRequestsHolder}
-                    >
-                      {t("purposePullRequests")}
-                    </SelectItem>
+                    {choices.includes(ChatChannelPurpose.GENERAL) && (
+                      <SelectItem value={ChatChannelPurpose.GENERAL}>{t("purposeGeneral")}</SelectItem>
+                    )}
+                    {choices.includes(ChatChannelPurpose.DAILY_UPDATES) && (
+                      <SelectItem value={ChatChannelPurpose.DAILY_UPDATES} disabled={!!dailyUpdatesHolder}>
+                        {t("purposeDailyUpdates")}
+                      </SelectItem>
+                    )}
+                    {choices.includes(ChatChannelPurpose.PULL_REQUESTS) && (
+                      <SelectItem value={ChatChannelPurpose.PULL_REQUESTS} disabled={!!pullRequestsHolder}>
+                        {t("purposePullRequests")}
+                      </SelectItem>
+                    )}
                   </SelectGroup>
                 </SelectContent>
               </Select>
