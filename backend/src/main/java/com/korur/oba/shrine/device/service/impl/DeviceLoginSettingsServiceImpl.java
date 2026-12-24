@@ -69,15 +69,8 @@ public class DeviceLoginSettingsServiceImpl implements DeviceLoginSettingsServic
         // A change made from an older copy is refused, so it never overwrites a newer one.
         deviceLoginSettingsValidator.ensureVersion(storedSettings, request.version());
         Map<String, Object> valuesBefore = buildValuesBefore(storedSettings);
-        DeviceLoginSettings settings;
-        // A stored row keeps its id and takes the new values, so the audit trail of the organization points at one
-        // row; a first save starts it.
-        if (storedSettings.isPresent()) {
-            settings = storedSettings.get();
-            deviceLoginSettingsMapper.updateEntity(settings, request);
-        } else {
-            settings = deviceLoginSettingsMapper.toEntity(organizationId, request);
-        }
+        // The stored row takes the new values, or a first save builds a new one.
+        DeviceLoginSettings settings = buildSettingsToStore(storedSettings, organizationId, request);
         // Flush now: Hibernate raises the version only at the flush, and the response must carry the new version,
         // because the next change sends it back.
         DeviceLoginSettings savedSettings = deviceLoginSettingsRepository.saveAndFlush(settings);
@@ -128,5 +121,24 @@ public class DeviceLoginSettingsServiceImpl implements DeviceLoginSettingsServic
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginSettingsServiceLogConstant.STEP_FINISHED,
                 "buildValuesBefore");
         return valuesBefore;
+    }
+
+    /** The row to store: the stored row with the new values, or a new row for a first save. */
+    private DeviceLoginSettings buildSettingsToStore(Optional<DeviceLoginSettings> storedSettings,
+            UUID organizationId, DeviceLoginSettingsUpdateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginSettingsServiceLogConstant.STEP_STARTING,
+                "buildSettingsToStore");
+        DeviceLoginSettings settings;
+        // A stored row keeps its id and takes the new values, so the audit trail of the organization points at one
+        // row; a first save starts it.
+        if (storedSettings.isPresent()) {
+            settings = storedSettings.get();
+            deviceLoginSettingsMapper.updateEntity(settings, request);
+        } else {
+            settings = deviceLoginSettingsMapper.toEntity(organizationId, request);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginSettingsServiceLogConstant.STEP_FINISHED,
+                "buildSettingsToStore");
+        return settings;
     }
 }
