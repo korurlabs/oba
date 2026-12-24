@@ -1,0 +1,459 @@
+{
+  "metadata": {
+    "description": "Documents, folders and templates of your organization"
+  },
+  "sidebar": {
+    "navigation": "Navigation",
+    "documents": "Document",
+    "templates": "Template",
+    "language": "Language"
+  },
+  "errors": {
+    "somethingWentWrong": "Something went wrong",
+    "unexpectedError": "An unexpected error occurred. Please try refreshing the page or contact support if the problem persists.",
+    "tryAgain": "Try Again",
+    "goHome": "Go Home",
+    "errorDetails": "Error Details (Development Only):",
+    "notFound": {
+      "title": "Page not found",
+      "description": "This page does not exist, or you do not have access to it. Check the link, or go back to Home."
+    },
+    "signInFailed": {
+      "title": "Signing in failed",
+      "description": "Your sign-in could not be completed. Try again; if it keeps failing, contact support.",
+      "action": "Sign in again",
+      "code": "Error code: {code}"
+    }
+  },
+  "organizationGate": {
+    "title": "No organization yet",
+    "description": "Drive keeps the documents of an organization. Create or join one in your account first.",
+    "action": "Open your account"
+  },
+  "noAppAccess": {
+    "title": "Drive is not open to you in this organization",
+    "description": "An owner or admin of the organization grants access to Drive in the Admin app.",
+    "openAccount": "Open account"
+  },
+  "relations": {
+    "types": {
+      "LEAD": "Lead",
+      "SUPPLIER": "Supplier",
+      "CUSTOMER": "Customer"
+    },
+    "errors": {
+      "notFound": "This relation no longer exists.",
+      "forbidden": "You do not have permission to do this.",
+      "loadHint": "Check your connection and try again.",
+      "noOtakAccess": "Relations are read from the Relations app, which is not open to you in this organization."
+    }
+  },
+  "documents": {
+    "title": "Documents",
+    "subtitle": "Every company file in one library, in folders. Upload files here, or drop them on the list.",
+    "new": "New document",
+    "newTitle": "New document",
+    "newDescription": "Pick the relation, the legal entity that issues it and optionally a template to start from. You edit the content afterwards with the CLI.",
+    "editTitle": "Edit document",
+    "editDescription": "Change the title, type, language or issuing legal entity. The files stay as they are.",
+    "filesTitle": "Replace files",
+    "filesDescription": "Upload the HTML file and the PDF made from it, together. PDF copies already sent with mails keep what they were.",
+    "loadError": "The documents could not be loaded",
+    "reloadError": "The documents could not be refreshed; the list may be out of date.",
+    "loading": "Loading documents...",
+    "legalEntitiesLoadError": "The legal entities could not be loaded",
+    "loadingLegalEntities": "Loading legal entities...",
+    "noLegalEntities": "The organization has no legal entities yet. An admin adds them before documents can be created.",
+    "empty": "No documents yet",
+    "emptyHint": "Create a document for a relation, from scratch or from a template.",
+    "emptyFiltered": "No documents match these filters",
+    "emptyFilteredHint": "Change or clear the filters to see more documents.",
+    "tableLabel": "Documents",
+    "noRelation": "Unknown relation",
+    "deleteTitle": "Delete document",
+    "deleteConfirm": "Delete \"{title}\"? PDF copies already sent with mails stay with those mails.",
+    "deleteAction": "Delete document",
+    "edited": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "by": "{time} by {name}"
+    },
+    "modified": {
+      "today": "Today {time}",
+      "yesterday": "Yesterday {time}",
+      "unknownEditor": "Unknown"
+    },
+    "columns": {
+      "title": "Title",
+      "relation": "Relation",
+      "legalEntity": "Legal entity",
+      "type": "Type",
+      "updatedAt": "Modified",
+      "updatedBy": "Modified by",
+      "actions": "Actions"
+    },
+    "filters": {
+      "searchLabel": "Search documents",
+      "searchPlaceholder": "Search by title",
+      "relationLabel": "Relation",
+      "legalEntityLabel": "Legal entity",
+      "legalEntityUnknown": "Selected legal entity",
+      "typeLabel": "Type",
+      "languageLabel": "Language",
+      "clear": "Clear filters",
+      "legalEntitiesLoadError": "The legal entities could not be loaded."
+    },
+    "pagination": {
+      "label": "Pages",
+      "previous": "Previous",
+      "next": "Next",
+      "summary": "Page {page} of {pages} · {total, plural, one {# document} other {# documents}}"
+    },
+    "form": {
+      "relation": "Relation",
+      "relationPlaceholder": "Choose a relation",
+      "relationSearchPlaceholder": "Search relations",
+      "legalEntity": "Legal entity",
+      "legalEntityPlaceholder": "Choose a legal entity",
+      "searchPlaceholder": "Search",
+      "title": "Title",
+      "titlePlaceholder": "Such as Proposal penetration test",
+      "type": "Type",
+      "language": "Language",
+      "template": "Template",
+      "templateHint": "Optional. The document starts with a copy of the template's files and takes its type and language.",
+      "templatePlaceholder": "Start without a template",
+      "templateSearchPlaceholder": "Search templates",
+      "htmlFile": "HTML file",
+      "pdfFile": "PDF file",
+      "create": "Create document",
+      "save": "Save changes",
+      "saving": "Saving...",
+      "upload": "Upload files",
+      "uploading": "Uploading...",
+      "cancel": "Cancel",
+      "errors": {
+        "titleRequired": "Title is required",
+        "titleMax": "Title must be at most 200 characters",
+        "relationRequired": "Choose a relation",
+        "legalEntityRequired": "Choose a legal entity",
+        "htmlFileRequired": "Choose the HTML file; both files are uploaded together",
+        "htmlFileType": "Choose an .html file",
+        "pdfFileRequired": "Choose the PDF file; both files are uploaded together",
+        "pdfFileType": "Choose a .pdf file",
+        "filesTooLarge": "The two files together must be at most 12 MB"
+      }
+    },
+    "toast": {
+      "created": "Document created",
+      "updated": "Document saved",
+      "filesUploaded": "Files uploaded",
+      "deleted": "Document deleted",
+      "saveError": "The document could not be saved",
+      "uploadError": "The files could not be uploaded",
+      "deleteError": "The document could not be deleted",
+      "downloadError": "The file could not be downloaded"
+    },
+    "upload": {
+      "button": "Upload",
+      "dropHint": "Drop the files to upload them to {name}",
+      "progressLabel": "Upload",
+      "summary": "{done} of {total} uploaded",
+      "close": "Close",
+      "state": {
+        "waiting": "Waiting",
+        "uploading": "Uploading, {percent}%",
+        "done": "Uploaded",
+        "tooLarge": "Larger than 250 MB",
+        "failed": "Not uploaded"
+      },
+      "toast": {
+        "done": "{count, plural, one {# file uploaded} other {# files uploaded}}",
+        "tooLarge": "{name} is larger than 250 MB and was not uploaded.",
+        "failed": "{name} was not uploaded: {reason}",
+        "failedReason": "the upload failed."
+      }
+    },
+    "errors": {
+      "notFound": "This document no longer exists.",
+      "templateNotFound": "This template no longer exists.",
+      "fileNotHtmlOrPdf": "The file is not the HTML or PDF file it should be.",
+      "templateOfOtherLegalEntity": "This template belongs to another legal entity.",
+      "legalEntityNotFound": "This legal entity no longer exists.",
+      "relationNotFound": "This relation no longer exists.",
+      "uploadFailed": "The files could not be stored. Try again later.",
+      "noDriveAccess": "You do not have access to Drive.",
+      "forbidden": "You do not have permission to do this.",
+      "validation": "Check the highlighted fields.",
+      "loadHint": "Check your connection and try again.",
+      "folderNotFound": "This folder no longer exists.",
+      "folderNameTaken": "A folder with this name already exists here.",
+      "folderNotEmpty": "This folder still holds folders or documents. Move or delete them first.",
+      "folderIntoOwnSubtree": "A folder cannot move into itself or one of its subfolders.",
+      "fileTooLarge": "The file is larger than 250 MB, the most the library takes."
+    },
+    "detail": {
+      "title": "Document",
+      "back": "Back to documents",
+      "loading": "Loading document...",
+      "loadError": "The document could not be loaded",
+      "notFoundTitle": "Document not found",
+      "notFoundDescription": "It may have been deleted, or the link is wrong.",
+      "noFiles": "No files",
+      "edited": "Edited {text}",
+      "edit": "Edit",
+      "replaceFiles": "Replace files",
+      "delete": "Delete",
+      "deleting": "Deleting...",
+      "preview": "Preview",
+      "previewNoFiles": "This document has no files yet. Upload them, or download it with the CLI and upload it again.",
+      "details": "Details",
+      "relation": "Relation",
+      "legalEntity": "Legal entity",
+      "type": "Type",
+      "language": "Language",
+      "template": "Template",
+      "noTemplate": "None",
+      "templateLoading": "Loading...",
+      "templateUnavailable": "No longer available",
+      "lastEdited": "Last edited",
+      "created": "Created",
+      "content": "Content",
+      "downloadPdf": "Open PDF",
+      "downloadHtml": "Open HTML",
+      "noFilesHint": "No files to open yet.",
+      "commandHint": "Edit the content locally with the CLI:",
+      "copyCommand": "Copy command",
+      "commandCopied": "Command copied",
+      "commandCopyError": "The command could not be copied",
+      "snapshots": "Sent copies ({count})",
+      "noSnapshots": "No PDF copy of this document has been sent with a mail yet.",
+      "mailWithoutOutreach": "Mail without outreach",
+      "file": "File",
+      "fileType": "File type",
+      "fileSize": "Size",
+      "sourceModifiedAt": "Last changed in the source library",
+      "sourceModifiedBy": "Changed by",
+      "downloadFile": "Download"
+    },
+    "folders": {
+      "breadcrumb": "Folder path",
+      "contents": {
+        "folders": "{count, plural, one {# folder} other {# folders}}",
+        "documents": "{count, plural, one {# document} other {# documents}}",
+        "both": "{folders, plural, one {# folder} other {# folders}}, {documents, plural, one {# document} other {# documents}}",
+        "empty": "Empty"
+      },
+      "empty": "This folder is empty",
+      "emptyHint": "Nothing is filed in this folder yet.",
+      "notFoundTitle": "Folder not found",
+      "notFoundDescription": "This folder does not exist or was deleted.",
+      "backToRoot": "Back to documents",
+      "newMenu": "New",
+      "newFolder": "New folder",
+      "actions": {
+        "menu": "Actions for {name}",
+        "rename": "Rename",
+        "move": "Move",
+        "moveToFolder": "Move to folder",
+        "delete": "Delete",
+        "openDetails": "Open details"
+      },
+      "toast": {
+        "created": "Folder created",
+        "renamed": "Folder renamed",
+        "moved": "Folder moved",
+        "deleted": "Folder deleted",
+        "documentMoved": "Document moved",
+        "saveError": "The folder could not be saved",
+        "moveError": "The move failed",
+        "deleteError": "The folder could not be deleted"
+      },
+      "form": {
+        "createTitle": "New folder",
+        "createDescription": "The folder is created in the folder you have open.",
+        "renameTitle": "Rename folder",
+        "renameDescription": "The folder keeps its place and its documents.",
+        "name": "Name",
+        "create": "Create folder",
+        "save": "Save name",
+        "errors": {
+          "nameRequired": "Name is required",
+          "nameMax": "Name must be at most 255 characters",
+          "nameSlash": "Name may not contain / or \\"
+        }
+      },
+      "picker": {
+        "title": "Move {name}",
+        "folderDescription": "Pick the folder it moves into. Its subfolders and documents move along.",
+        "documentDescription": "Pick the folder the document is filed in.",
+        "label": "Destination folder",
+        "current": "Current location",
+        "confirm": "Move here",
+        "loading": "Loading folders...",
+        "loadError": "The folders could not be loaded"
+      },
+      "delete": {
+        "title": "Delete {name}",
+        "description": "The folder is empty and is deleted for everyone. This cannot be undone.",
+        "notEmpty": "This folder still holds {folders, plural, =0 {no folders} one {# folder} other {# folders}} and {documents, plural, =0 {no documents} one {# document} other {# documents}}. Move or delete them first.",
+        "confirm": "Delete folder"
+      }
+    },
+    "editor": {
+      "title": "Edit document",
+      "open": "Open in editor",
+      "back": "Back to document",
+      "loading": "Loading editor...",
+      "errorTitle": "The editor could not be opened",
+      "loadFailed": "The editor did not load. Reload the page to try again; if your session expired, you are asked to sign in first.",
+      "reload": "Reload page",
+      "notEditable": "Only Word (.docx) and Excel (.xlsx) files of at most 100 MB open in the editor.",
+      "notConfigured": "The editor is not available yet. Ask an administrator to set it up."
+    }
+  },
+  "documentTemplates": {
+    "title": "Templates",
+    "subtitle": "Approved documents every reach-out can carry, each an HTML file with the PDF made from it.",
+    "new": "New template",
+    "newTitle": "New template",
+    "editTitle": "Edit template",
+    "dialogDescription": "A document template is an HTML file with the PDF made from it.",
+    "loadError": "The templates could not be loaded.",
+    "reloadError": "The templates could not be refreshed; this list may be out of date.",
+    "loadOneError": "The template could not be loaded.",
+    "loading": "Loading the templates",
+    "loadingOne": "Loading the template",
+    "empty": "No templates yet",
+    "emptyHint": "Add a document once, then use it for every lead.",
+    "emptyHintMember": "An admin of the organization adds the templates.",
+    "emptyFiltered": "No templates match these filters",
+    "emptyFilteredHint": "Try another name, type or language, or clear the filters.",
+    "tableLabel": "Templates",
+    "preview": "Preview {name}",
+    "edit": "Edit {name}",
+    "delete": "Delete {name}",
+    "deleteTitle": "Delete template",
+    "deleteConfirm": "Delete {name}? Attachments copied from it stay as they are. This cannot be undone.",
+    "deleteAction": "Delete",
+    "previewTitle": "Template",
+    "previewDescription": "Loading the template",
+    "previewNoFiles": "This template has no files yet. An admin uploads its HTML and PDF file.",
+    "previewFrameTitle": "PDF of {name}",
+    "openPdf": "Open the PDF in a new tab",
+    "downloadPdf": "Download the PDF",
+    "types": {
+      "PROPOSAL": "Proposal",
+      "NDA": "NDA",
+      "TERMS": "Terms",
+      "REPORT": "Report",
+      "SERVICE_SHEET": "Service sheet",
+      "PRESENTATION": "Presentation",
+      "OTHER": "Other",
+      "CONTRACT": "Contract",
+      "SIGNATURE": "Signature"
+    },
+    "languages": {
+      "NL": "Dutch",
+      "TR": "Turkish",
+      "EN": "English"
+    },
+    "ready": {
+      "yes": "Ready",
+      "no": "Needs files"
+    },
+    "updated": {
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
+    "columns": {
+      "name": "Name",
+      "type": "Type",
+      "language": "Language",
+      "legalEntity": "Legal entity",
+      "ready": "Status",
+      "updatedAt": "Updated",
+      "actions": "Actions"
+    },
+    "filters": {
+      "searchLabel": "Search document templates",
+      "searchPlaceholder": "Search by name",
+      "typeLabel": "Type",
+      "languageLabel": "Language",
+      "legalEntityLabel": "Legal entity",
+      "legalEntityUnknown": "Selected legal entity",
+      "clear": "Clear filters",
+      "legalEntitiesLoadError": "The legal entities could not be loaded."
+    },
+    "pagination": {
+      "label": "Pages",
+      "previous": "Previous",
+      "next": "Next",
+      "summary": "Page {page} of {pages} · {total, plural, one {# template} other {# templates}}"
+    },
+    "form": {
+      "type": "Type",
+      "language": "Language",
+      "name": "Name",
+      "namePlaceholder": "Such as First contact",
+      "filesHint": "Upload the HTML file and the PDF made from it, together. Without them the template is saved but cannot be used yet.",
+      "filesReplaceHint": "The stored files stay unless you pick a new HTML file and a new PDF, together.",
+      "htmlFile": "HTML file",
+      "pdfFile": "PDF file",
+      "openCurrentPdf": "Open the current PDF",
+      "create": "Create template",
+      "save": "Save changes",
+      "saving": "Saving...",
+      "cancel": "Cancel",
+      "legalEntity": "Legal entity",
+      "legalEntityAll": "All legal entities",
+      "legalEntityHint": "Leave empty when every legal entity may use the template.",
+      "errors": {
+        "nameRequired": "Name is required",
+        "nameMax": "Name must be at most 100 characters",
+        "htmlFileType": "Choose an .html file",
+        "pdfFileType": "Choose a .pdf file",
+        "htmlFileRequired": "Choose the HTML file too; both files are uploaded together",
+        "pdfFileRequired": "Choose the PDF file too; both files are uploaded together",
+        "filesTooLarge": "The two files together must be at most 12 MB"
+      },
+      "signatureHint": "A signature is the HTML table pasted under a mail; it needs no PDF.",
+      "pdfFileOptional": "PDF file (optional)"
+    },
+    "toast": {
+      "created": "Template created",
+      "updated": "Template saved",
+      "filesUploaded": "Files uploaded",
+      "deleted": "Template deleted",
+      "saveError": "The template could not be saved",
+      "uploadError": "The files could not be uploaded",
+      "deleteError": "The template could not be deleted"
+    },
+    "errors": {
+      "notFound": "This template no longer exists.",
+      "nameTaken": "The organization already has a template with this name in this language.",
+      "fileNotHtmlOrPdf": "The file is not the HTML or PDF file it should be.",
+      "uploadFailed": "The files could not be stored. Try again later.",
+      "forbidden": "You do not have permission to do this.",
+      "validation": "Check the highlighted fields.",
+      "loadHint": "Check your connection and try again.",
+      "legalEntityNotFound": "This legal entity no longer exists.",
+      "signatureRefused": "The HTML has no signature table (a table with id \"signature\").",
+      "signatureTypeLocked": "The type cannot change to or from Signature while files are stored. Create a new template instead."
+    },
+    "legalEntityAll": "All",
+    "previewHtmlOnly": "This signature has no PDF. Download its HTML and open it in a browser to view it.",
+    "downloadHtml": "Download the HTML"
+  },
+  "filterPopover": {
+    "trigger": "Filter",
+    "chooseCategory": "Select a filter field to start",
+    "searchOptions": "Search...",
+    "noOptions": "No options",
+    "loading": "Loading",
+    "clear": "Clear all"
+  },
+  "searchInput": {
+    "clear": "Clear search"
+  }
+}

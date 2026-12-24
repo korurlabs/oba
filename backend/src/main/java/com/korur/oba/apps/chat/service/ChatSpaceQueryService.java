@@ -113,18 +113,4 @@ public interface ChatSpaceQueryService {
      *         space is missing or not read by the user
      */
     ChatSpace verifySpaceAccess(UUID organizationId, UUID userId, UUID spaceId);
-
-    /**
-     * Checks whether a user owns or administers the organization, and so
-     * sees and manages every space.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-22
-     * @updated 2026-12-24
-     * @param organizationId the organization
-     * @param userId         the user
-     * @return true for an OWNER or ADMIN
-     */
-    boolean readsEverySpace(UUID organizationId, UUID userId);
 }
