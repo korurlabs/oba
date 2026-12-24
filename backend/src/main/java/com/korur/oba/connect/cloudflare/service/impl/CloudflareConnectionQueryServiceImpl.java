@@ -81,6 +81,7 @@ public class CloudflareConnectionQueryServiceImpl implements CloudflareConnectio
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 CloudflareConnectionQueryServiceLogConstant.RESPONSES_BUILDING, connection.isPresent());
         List<CloudflareConnectionResponse> responses = new ArrayList<>();
+        // An organization without a connection gets an empty list.
         if (connection.isPresent()) {
             responses.add(cloudflareConnectionMapper.toResponse(connection.get()));
         }
