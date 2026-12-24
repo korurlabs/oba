@@ -268,8 +268,10 @@ class ComplianceDevicePostureServiceImplUnitTest {
             // Act
             List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
 
-            // Assert: the very postures the check returns, with the Mac's device ID, go to the findings.
+            // Assert: the very postures the check returns, with the Mac's device ID, go to the findings, both to
+            // report the failed rules and to close the findings of the passed ones.
             verify(deviceFindingService).reportFailedRules(organizationId, postures);
+            verify(deviceFindingService).closePassedRules(organizationId, postures);
             assertThat(postures.getFirst().deviceId()).isEqualTo(deviceId);
         }
 
@@ -288,6 +290,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
             InOrder order = inOrder(devicePostureEvidenceService, deviceFindingService);
             order.verify(devicePostureEvidenceService).recordPostures(organizationId, postures);
             order.verify(deviceFindingService).reportFailedRules(organizationId, postures);
+            order.verify(deviceFindingService).closePassedRules(organizationId, postures);
             ComplianceDevicePostureInternal posture = postures.getFirst();
             assertThat(posture.observation().fileVaultEnabled()).isFalse();
             assertThat(posture.observation().osVersion()).isEqualTo("15.2");
