@@ -31,7 +31,9 @@ import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.chat.event.ChatChannelChangedEvent;
 import com.korur.oba.apps.chat.mapper.ChatChannelMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
+import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatChannelService;
+import com.korur.oba.apps.chat.service.ChatSpaceService;
 import com.korur.oba.apps.chat.service.ChatVoiceService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -57,7 +59,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  *
  * A purpose other than GENERAL is unique among the live channels of an
  * organization. A channel asking for such a purpose while another channel
- * holds it is refused; the admin sets that channel to GENERAL first. The
+ * holds it is refused; the admin deletes that channel first. The
  * unique index chat_channels_purpose_uk is the final guard when two requests
  * take the purpose at once. Events are published inside the transaction and
  * consumed after the commit.
@@ -69,6 +71,11 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * does not move the channel's URL. The unique index
  * chat_channels_organization_id_slug_uk refuses a slug a concurrent write
  * took after the check.
+ *
+ * A GENERAL channel is read through its space, so it always has one: the
+ * space the request names, or the organization's first live space. A channel
+ * with another purpose is read by every member and has no space, so an
+ * update never changes a channel between GENERAL and another purpose.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -82,6 +89,8 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatChannelServiceImpl.class);
 
     private final ChatChannelRepository chatChannelRepository;
+    private final ChatSpaceRepository chatSpaceRepository;
+    private final ChatSpaceService chatSpaceService;
     private final ChatVoiceService chatVoiceService;
     private final ChatChannelMapper chatChannelMapper;
     private final ChatValidator chatValidator;
@@ -100,12 +109,15 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         if (request.purpose() != ChatChannelPurpose.GENERAL) {
             ensurePurposeFree(organizationId, null, request.purpose());
         }
+        UUID spaceId = selectChannelSpace(organizationId, request.purpose(), request.spaceId());
 
         ChatChannel newChannel = chatChannelMapper.toEntity(request);
         newChannel.setType(type);
         // Every channel is public; direct messages and group chats are made by their own service.
         newChannel.setVisibility(ChatChannelVisibility.PUBLIC);
         newChannel.setOrganizationId(organizationId);
+        newChannel.setSpaceId(spaceId);
+        newChannel.setPosition(selectChannelPosition(organizationId, spaceId));
         newChannel.setCreatedBy(user.getId());
         newChannel.setSlug(nextFreeSlug(organizationId, newChannel.getName(), null));
         ChatChannel channel = saveChannel(newChannel, organizationId);
@@ -126,6 +138,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         ChatChannel channel = requireChannel(organizationId, user.getId(), channelId);
         chatValidator.ensureNotDirect(request.visibility(), channelId);
         chatValidator.ensureVoiceChannelGeneral(channelId, channel.getType(), request.purpose());
+        chatValidator.ensurePurposeChangeKeepsSpace(channelId, channel.getPurpose(), request.purpose());
 
         // The channel that already holds the purpose keeps it without a lookup.
         if (request.purpose() != ChatChannelPurpose.GENERAL && channel.getPurpose() != request.purpose()) {
@@ -164,7 +177,9 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     @EventListener
     @Transactional
     public void onOrganizationCreated(OrganizationCreatedEvent event) {
-        int created = chatChannelRepository.insertInitialChannelsIfAbsent(event.organizationId());
+        // The organization's space comes first, with its Everyone group, so "General" has a space to go into.
+        UUID spaceId = chatSpaceService.findOrCreateDefaultSpace(event.organizationId());
+        int created = chatChannelRepository.insertInitialChannelsIfAbsent(event.organizationId(), spaceId);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_INITIAL_CHANNELS_CREATED,
                 event.organizationId(), created);
     }
@@ -196,6 +211,59 @@ public class ChatChannelServiceImpl implements ChatChannelService {
             return ChatChannelType.TEXT;
         }
         return requestedType;
+    }
+
+    /**
+     * Picks the space a new channel goes into. A named space must be a live
+     * space of the organization and the channel a GENERAL one; without a
+     * named space a GENERAL channel goes into the organization's first live
+     * space and a purpose channel into none.
+     *
+     * @return the space, or null for a purpose channel
+     */
+    private UUID selectChannelSpace(UUID organizationId, ChatChannelPurpose purpose, UUID requestedSpaceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTING,
+                organizationId, purpose, requestedSpaceId);
+        UUID spaceId = null;
+        if (requestedSpaceId != null) {
+            boolean spaceOfOrganization = chatSpaceRepository.existsByIdAndOrganizationId(requestedSpaceId,
+                    organizationId);
+            chatValidator.ensureChannelSpace(organizationId, purpose, requestedSpaceId, spaceOfOrganization);
+            spaceId = requestedSpaceId;
+        } else if (purpose == ChatChannelPurpose.GENERAL) {
+            spaceId = chatSpaceService.findOrCreateDefaultSpace(organizationId);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTED,
+                organizationId, purpose, spaceId);
+        return spaceId;
+    }
+
+    /**
+     * Picks the place of a new channel in its space: after every channel of
+     * the space that is in no group, so it joins the end of the list as the
+     * channels placed by migration do. A channel without a space is listed by
+     * purpose, not by place, and keeps 0.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space the channel goes into, or null for a purpose channel
+     * @return the position of the new channel
+     */
+    private int selectChannelPosition(UUID organizationId, UUID spaceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_POSITION_SELECTING,
+                organizationId, spaceId);
+        if (spaceId == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    ChatServiceLogConstant.CHAT_CHANNEL_POSITION_SELECTED, organizationId, spaceId, 0);
+            return 0;
+        }
+        int position = chatChannelRepository.findLastUngroupedPosition(spaceId) + 1;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_POSITION_SELECTED,
+                organizationId, spaceId, position);
+        return position;
     }
 
     /**

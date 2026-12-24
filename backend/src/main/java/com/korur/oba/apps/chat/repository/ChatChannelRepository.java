@@ -234,9 +234,29 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
                                           @Param("purpose") String purpose);
 
     /**
+     * Finds the highest position among the live channels of a space that are
+     * in no group of it, the end of the list a new channel joins.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
+     * @param spaceId ID of the space
+     * @return the highest position, 0 when the space has no such channel
+     */
+    @Query(value = """
+            SELECT COALESCE(MAX(c.position), 0) FROM kazan.chat_channels c
+            WHERE c.space_id = :spaceId
+              AND c.space_group_id IS NULL
+              AND c.deleted = false
+            """, nativeQuery = true)
+    int findLastUngroupedPosition(@Param("spaceId") UUID spaceId);
+
+    /**
      * Creates the channels every organization starts with: "General", then
      * "Updates" for the daily updates, then "Pull Requests" for the pull request talk,
-     * all public, one millisecond apart so the creation order is stable. Runs
+     * all public, one millisecond apart so the creation order is stable. "General"
+     * goes first into the given space; the purpose channels take no space. Runs
      * only for an organization without any channel, deleted ones included, so
      * running it twice creates nothing the second time; ON CONFLICT also
      * leaves a live {@link ChatChannelPurpose#DAILY_UPDATES} or
@@ -246,16 +266,20 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
      * channels has every slug free.
      *
      * @param organizationId ID of the organization
+     * @param spaceId        ID of the organization's live space that "General" goes into
      * @return number of channels created, 3 or 0
      */
     @Modifying
     @Query(value = """
             INSERT INTO kazan.chat_channels
-                (id, name, slug, type, purpose, visibility, organization_id, created_by_id, deleted, created_at, updated_at)
+                (id, name, slug, type, purpose, visibility, organization_id, space_id, position, created_by_id,
+                 deleted, created_at, updated_at)
             SELECT gen_random_uuid(), v.name, v.slug, CAST('TEXT' AS kazan_chat_channel_type_enum),
                    CAST(v.purpose AS kazan_chat_channel_purpose_enum),
                    CAST('PUBLIC' AS kazan_chat_channel_visibility_enum),
-                   :organizationId, NULL, false, v.created_at, v.created_at
+                   :organizationId, CASE WHEN v.purpose = 'GENERAL' THEN CAST(:spaceId AS uuid) END,
+                   CASE WHEN v.purpose = 'GENERAL' THEN 1 ELSE 0 END,
+                   NULL, false, v.created_at, v.created_at
             FROM (VALUES ('General', 'general', 'GENERAL', now()),
                          ('Updates', 'updates', 'DAILY_UPDATES', now() + INTERVAL '1 millisecond'),
                          ('Pull Requests', 'pr', 'PULL_REQUESTS', now() + INTERVAL '2 milliseconds'))
@@ -264,7 +288,7 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
                               WHERE c.organization_id = :organizationId)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
-    int insertInitialChannelsIfAbsent(@Param("organizationId") UUID organizationId);
+    int insertInitialChannelsIfAbsent(@Param("organizationId") UUID organizationId, @Param("spaceId") UUID spaceId);
 
     /**
      * Finds the live one-to-one conversation of a pair in an organization.

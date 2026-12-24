@@ -217,6 +217,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_TICKET_EXPIRATION_ASSET_NOT_FOUND("KAZ_VAL_118", "The asset must be an active inventory asset of this organization.", ExceptionCategory.VAL),
     // Only an expiration ticket is reminded of an expiry, so asking another ticket for its reminders is a mistake of the caller.
     VAL_TICKET_NOT_EXPIRATION("KAZ_VAL_119", "Only an Expiration ticket has expiry reminders.", ExceptionCategory.VAL),
+    // A general channel is read through its space, so it goes only into a live space of its own organization; a purpose channel is read by every member and goes into none.
+    VAL_CHAT_CHANNEL_SPACE_MISMATCH("KAZ_VAL_125", "Only a General channel goes into a space, the space must be a chat space of this organization, and a channel does not change between General and another purpose.", ExceptionCategory.VAL),
 
     VAL_DRILL_CLOSE_REQUIRES_OUTCOME("KAZ_VAL_120", "A drill can only be set to Done once its outcome is recorded.", ExceptionCategory.VAL),
 
@@ -288,7 +290,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_CHAT_THREAD_EXISTS("KAZ_STA_013", "This message already has a thread.", ExceptionCategory.STA),
     STA_CHAT_THREAD_CLOSED("KAZ_STA_014", "This thread is closed.", ExceptionCategory.STA),
     STA_CHAT_DAILY_UPDATE_POSTED("KAZ_STA_015", "This update is already in the chat.", ExceptionCategory.STA),
-    STA_CHAT_PURPOSE_TAKEN("KAZ_STA_016", "Another channel already has this purpose. Set that channel to General first.", ExceptionCategory.STA),
+    STA_CHAT_PURPOSE_TAKEN("KAZ_STA_016", "Another channel already has this purpose. Delete that channel first.", ExceptionCategory.STA),
     STA_SLUG_TAKEN("KAZ_STA_017", "Another item took this name a moment ago. Try again.", ExceptionCategory.STA),
     STA_BOARD_IN_OTHER_SPRINT_SERIES("KAZ_STA_018", "This board already belongs to another repeating sprint series. Turn that series off or unlink the board from its sprint first.", ExceptionCategory.STA),
     STA_BOARD_MEMBER_NOT_IN_ORGANIZATION("KAZ_STA_019", "This user is not a member of the board's organization.", ExceptionCategory.STA),
