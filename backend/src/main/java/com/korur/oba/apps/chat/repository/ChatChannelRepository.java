@@ -237,6 +237,10 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
      * Finds the highest position among the live channels of a space that are
      * in no group of it, the end of the list a new channel joins.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      * @param spaceId ID of the space
      * @return the highest position, 0 when the space has no such channel
      */
