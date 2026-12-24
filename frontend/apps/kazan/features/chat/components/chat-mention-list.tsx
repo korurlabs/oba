@@ -11,7 +11,7 @@ import { useChatMembers } from "../hooks/use-chat-messages";
 import {
   CHAT_MENTION_EVERYONE,
   CHAT_MENTION_HERE,
-  ChatChannelVisibility,
+  ChatChannelPurpose,
   type ChatMemberResponse,
 } from "../schemas";
 
@@ -84,6 +84,25 @@ export function useSuggestionKeys(
   return { activeIndex, setActiveIndex };
 }
 
+/** The `kazan.memberAccess` texts of a member who cannot be mentioned. */
+export interface ChatMentionBlockedKeys {
+  label: "noAccess" | "noChatAccess";
+  hint: "noAccessHint" | "noChatAccessHint";
+}
+
+/**
+ * Why a member cannot be mentioned, named by the app the conversation
+ * belongs to: Kazan for a purpose channel such as Updates, Chat for a
+ * general channel and for a direct conversation (`null`). Naming the wrong
+ * app would send an admin to grant an app that does not unblock the member.
+ */
+export function chatMentionBlockedKeys(purpose: ChatChannelPurpose | null): ChatMentionBlockedKeys {
+  if (purpose !== null && purpose !== ChatChannelPurpose.GENERAL) {
+    return { label: "noAccess", hint: "noAccessHint" };
+  }
+  return { label: "noChatAccess", hint: "noChatAccessHint" };
+}
+
 interface ChatMentionListProps {
   /** The text typed after `@`. */
   query: string;
@@ -97,8 +116,9 @@ interface ChatMentionListProps {
  * `@everyone` and `@here`. In a public channel those are the organization's
  * active members; in a private channel or a direct conversation only its members, because
  * the server refuses a mention of anyone else with 422 `KAZ_VAL_044`. A
- * member without Kazan access is listed but cannot be picked, because the
- * server refuses that mention too.
+ * member without access to the channel's app (Kazan for a purpose channel
+ * such as Updates, Chat for a general one) is listed but cannot be picked,
+ * because the server refuses that mention too.
  */
 export function ChatMentionList({ query, onSelect, ref }: ChatMentionListProps) {
   const t = useTranslations("chat.mentions");
@@ -110,6 +130,7 @@ export function ChatMentionList({ query, onSelect, ref }: ChatMentionListProps) 
   const direct = !!channels && !!openChannelId && !channel;
   // Until the open channel is known, offering the organization's members could offer someone the channel refuses.
   const channelKnown = !!channel || direct;
+  const blockedKeys = chatMentionBlockedKeys(channel?.purpose ?? null);
   const {
     data: members,
     isLoading: membersLoading,
@@ -117,8 +138,8 @@ export function ChatMentionList({ query, onSelect, ref }: ChatMentionListProps) 
     refetch: refetchMembers,
   } = useChatMembers({
     enabled: channelKnown,
-    // A private channel's and a direct conversation's readers are their member lists.
-    channelId: direct || channel?.visibility === ChatChannelVisibility.PRIVATE ? (openChannelId ?? null) : null,
+    // The channel decides who may be mentioned and which app's access counts, so every channel sends its id.
+    channelId: openChannelId ?? null,
     includeAgents: true,
   });
   const isError = membersError || channelsError;
@@ -184,7 +205,7 @@ export function ChatMentionList({ query, onSelect, ref }: ChatMentionListProps) 
             role="option"
             aria-selected={index === activeIndex}
             aria-disabled={item.kind === "member" && !item.canMention ? true : undefined}
-            title={item.kind === "member" && !item.canMention ? tAccess("noAccessHint") : undefined}
+            title={item.kind === "member" && !item.canMention ? tAccess(blockedKeys.hint) : undefined}
             onMouseEnter={() => setActiveIndex(index)}
             // Keeps the editor focused, so the choice lands at the caret.
             onMouseDown={(event) => event.preventDefault()}
@@ -214,7 +235,7 @@ export function ChatMentionList({ query, onSelect, ref }: ChatMentionListProps) 
                   <span className="text-muted-foreground truncate text-xs">{item.member.email}</span>
                 )}
                 {!item.canMention && (
-                  <span className="text-muted-foreground shrink-0 text-xs">({tAccess("noAccess")})</span>
+                  <span className="text-muted-foreground shrink-0 text-xs">({tAccess(blockedKeys.label)})</span>
                 )}
                 <span className="sr-only">{item.member.online ? t("online") : t("offline")}</span>
               </>

@@ -4,6 +4,7 @@ import {
   activeChatMentionQuery,
   activeChatTicketQuery,
   chatComposerDraft,
+  chatMentionBlockedKey,
   chatMentionPick,
   chatMentionPickable,
   chatTicketPick,
@@ -14,7 +15,7 @@ import {
   chatReturnTypedAt,
   serializeChatComposerText,
 } from "@/components/chat/chatMentions";
-import type { ChatMemberResponse } from "@/lib/schemas/chat";
+import { ChatChannelPurpose, type ChatMemberResponse } from "@/lib/schemas/chat";
 
 import { ALICE, ME, TICKET, chatMessage } from "./chatFixtures";
 
@@ -180,5 +181,22 @@ describe("chatReturnTypedAt", () => {
     expect(chatReturnTypedAt("hi @al", "hi @ali")).toBeNull();
     expect(chatReturnTypedAt("hi", "hi\n\n")).toBeNull();
     expect(chatReturnTypedAt("hi", "h")).toBeNull();
+  });
+});
+
+describe("chatMentionBlockedKey", () => {
+  it("names Chat for a blocked member in a general channel", () => {
+    const blocked = chatMentionSuggestions([member({ kazanAccess: false })], "")[0];
+    expect(blocked !== undefined && chatMentionPickable(blocked)).toBe(false);
+    expect(chatMentionBlockedKey(ChatChannelPurpose.GENERAL)).toBe("memberNoChatAccess");
+  });
+
+  it("names Chat for a blocked member in a direct conversation", () => {
+    expect(chatMentionBlockedKey(null)).toBe("memberNoChatAccess");
+  });
+
+  it("names Kazan for a blocked member in a purpose channel", () => {
+    expect(chatMentionBlockedKey(ChatChannelPurpose.DAILY_UPDATES)).toBe("memberNoKazanAccess");
+    expect(chatMentionBlockedKey(ChatChannelPurpose.PULL_REQUESTS)).toBe("memberNoKazanAccess");
   });
 });

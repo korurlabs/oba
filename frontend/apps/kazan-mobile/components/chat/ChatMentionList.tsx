@@ -3,6 +3,7 @@ import * as React from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 
 import {
+  chatMentionBlockedKey,
   chatMentionPickable,
   chatMentionSuggestions,
   type ChatMentionSuggestion,
@@ -13,7 +14,11 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useThemeColors } from "@/components/ui/use-theme-colors";
 import { useTranslation } from "@/i18n";
-import { CHAT_MENTION_EVERYONE, type ChatMemberResponse } from "@/lib/schemas/chat";
+import {
+  CHAT_MENTION_EVERYONE,
+  type ChatChannelPurpose,
+  type ChatMemberResponse,
+} from "@/lib/schemas/chat";
 import { cn } from "@/lib/utils";
 
 /** The list stays above the keyboard and the field; longer lists scroll. */
@@ -30,6 +35,8 @@ type ChatMentionListProps = {
   query: string;
   /** Who can be mentioned; undefined while loading. */
   members: readonly ChatMemberResponse[] | undefined;
+  /** The open channel's purpose, which names the app a blocked member lacks; null in a direct conversation. */
+  channelPurpose: ChatChannelPurpose | null;
   error: boolean;
   onRetry: () => void;
   onPick: (suggestion: ChatMentionSuggestion) => void;
@@ -39,9 +46,11 @@ type ChatMentionListProps = {
 function SuggestionRow({
   suggestion,
   active,
+  channelPurpose,
   onPick,
 }: {
   suggestion: ChatMentionSuggestion;
+  channelPurpose: ChatChannelPurpose | null;
   /** The first pickable row, which Return picks. */
   active: boolean;
   onPick: (suggestion: ChatMentionSuggestion) => void;
@@ -55,7 +64,7 @@ function SuggestionRow({
   const subtitle: string | null =
     suggestion.kind === "member"
       ? disabled
-        ? t("memberNoKazanAccess")
+        ? t(chatMentionBlockedKey(channelPurpose))
         : suggestion.member.email
       : t(suggestion.kind === CHAT_MENTION_EVERYONE ? "chatMentionEveryone" : "chatMentionHere");
   const online: boolean = suggestion.kind === "member" && suggestion.member.online;
@@ -99,13 +108,15 @@ function SuggestionRow({
 /**
  * The `@` suggestions above the composer: matching members with email and
  * online dot, then `@everyone` ("Notify every member") and `@here`
- * ("Notify the members who are online"). A member without Kazan is listed
+ * ("Notify the members who are online"). A member without access to the
+ * conversation's app (Kazan in a purpose channel, Chat elsewhere) is listed
  * but cannot be picked, because the server refuses that mention. The first
  * pickable suggestion is highlighted, and Return in the field picks it.
  */
 export function ChatMentionList({
   query,
   members,
+  channelPurpose,
   error,
   onRetry,
   onPick,
@@ -157,6 +168,7 @@ export function ChatMentionList({
             key={suggestion.key}
             suggestion={suggestion}
             active={suggestion === first}
+            channelPurpose={channelPurpose}
             onPick={onPick}
           />
         ))}

@@ -19,11 +19,13 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
+ * Purpose:
  * Read operations for chat channels and the one access check every chat
  * operation on a channel, message or thread goes through.
  *
+ * Bigger picture:
  * A channel the user cannot read is reported as not found, never as
- * forbidden, so a channel ID reveals nothing about private channels or other
+ * forbidden, so a channel ID reveals nothing about group chats or other
  * organizations.
  *
  * Reading a channel also needs the app it belongs to: the daily updates and
@@ -31,14 +33,19 @@ import com.korur.oba.shrine.identity.entity.User;
  * channel and every direct conversation is part of Chat and needs CHAT. So a
  * member who may open only Kazan reads those two channels and nothing else,
  * and a member who may open only Chat never reads them.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 public interface ChatChannelQueryService {
 
     /**
-     * Lists the channels of the organization the reader may see, in creation
-     * order, among those of the apps the reader may open: every public channel, the private channels the reader is a
-     * member of, and for an owner or admin every private channel, with member
-     * false where the admin is not on its list. Each user orders the list on
+     * Lists the public channels of the organization, in creation order,
+     * among those of the apps the reader may open. Direct messages and group
+     * chats are left out, and no other visibility can be stored, so the
+     * reader counts as in every listed channel. Each user orders the list on
      * the client.
      *
      * @param user           the reader; any ACTIVE member of an ACTIVE organization
@@ -51,7 +58,7 @@ public interface ChatChannelQueryService {
      * Ensures the user may act in a channel and returns it: the channel is
      * live, of the organization, and public or has the user on its member
      * list, and the user may open the channel's app. Owners and admins read a
-     * private channel only after adding themselves.
+     * group chat only as its members.
      *
      * This checks the channel only, not the user's organization role. The
      * caller checks the role once beforehand: {@link com.korur.oba.dojo.security.annotation.RequiredUserAccess}

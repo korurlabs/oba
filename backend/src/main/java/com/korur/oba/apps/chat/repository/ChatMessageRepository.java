@@ -877,7 +877,7 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
      * created_at is compared with last_read_at first and the ID only breaks a
      * tie. Without a read state the position is the join time. For a channel
      * it is the later of the organization membership's created_at and the
-     * channel membership's created_at, so a user added to a private channel
+     * channel membership's created_at, so a user added to a group chat
      * does not see its older history as unread; a public channel has no
      * member rows and keeps the organization join time. For a thread it is
      * the thread member's created_at. The mention count uses the same

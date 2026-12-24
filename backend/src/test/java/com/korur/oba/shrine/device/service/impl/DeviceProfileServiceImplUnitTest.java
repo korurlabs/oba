@@ -39,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -217,17 +218,18 @@ class DeviceProfileServiceImplUnitTest {
             DeviceProfileInstall install = anInstall(DeviceProfileInstallStatus.INSTALLED, 1, 1, UUID.randomUUID());
             when(deviceValidator.ensureProfileExists(ORGANIZATION_ID, profile.getId())).thenReturn(profile);
             when(deviceCommandService.enqueueProfileCommand(eq(ORGANIZATION_ID), eq(DEVICE_ID),
-                    eq(DeviceCommandRequestType.INSTALL_PROFILE), anyString(), eq(IDENTIFIER))).thenReturn(queued);
+                    eq(DeviceCommandRequestType.INSTALL_PROFILE), anyString(), eq(IDENTIFIER), eq(true)))
+                    .thenReturn(queued);
             when(deviceProfileInstallRepository.findByDeviceIdAndProfileIdAndOrganizationId(DEVICE_ID,
                     profile.getId(), ORGANIZATION_ID)).thenReturn(Optional.of(install));
 
             // Act: the profile is installed on the Mac.
-            DeviceCommand command = service.installProfile(ORGANIZATION_ID, DEVICE_ID, profile.getId());
+            DeviceCommand command = service.installProfile(ORGANIZATION_ID, DEVICE_ID, profile.getId(), true);
 
             // Assert: the plist carries the signed bytes as data, and the row waits for version 2.
             ArgumentCaptor<String> plist = ArgumentCaptor.forClass(String.class);
             verify(deviceCommandService).enqueueProfileCommand(eq(ORGANIZATION_ID), eq(DEVICE_ID),
-                    eq(DeviceCommandRequestType.INSTALL_PROFILE), plist.capture(), eq(IDENTIFIER));
+                    eq(DeviceCommandRequestType.INSTALL_PROFILE), plist.capture(), eq(IDENTIFIER), eq(true));
             assertThat(plist.getValue()).contains("<string>InstallProfile</string>")
                     .contains("<key>Payload</key>").contains(Base64.getEncoder().encodeToString(SIGNED));
             assertThat(command).isSameAs(queued);
@@ -247,12 +249,13 @@ class DeviceProfileServiceImplUnitTest {
             DeviceCommand queued = aCommand(DeviceCommandRequestType.INSTALL_PROFILE, DeviceCommandStatus.QUEUED);
             when(deviceValidator.ensureProfileExists(ORGANIZATION_ID, profile.getId())).thenReturn(profile);
             when(deviceCommandService.enqueueProfileCommand(eq(ORGANIZATION_ID), eq(DEVICE_ID),
-                    eq(DeviceCommandRequestType.INSTALL_PROFILE), anyString(), eq(IDENTIFIER))).thenReturn(queued);
+                    eq(DeviceCommandRequestType.INSTALL_PROFILE), anyString(), eq(IDENTIFIER), eq(true)))
+                    .thenReturn(queued);
             when(deviceProfileInstallRepository.findByDeviceIdAndProfileIdAndOrganizationId(DEVICE_ID,
                     profile.getId(), ORGANIZATION_ID)).thenReturn(Optional.empty());
 
             // Act: the profile is installed on the Mac.
-            service.installProfile(ORGANIZATION_ID, DEVICE_ID, profile.getId());
+            service.installProfile(ORGANIZATION_ID, DEVICE_ID, profile.getId(), true);
 
             // Assert: a new row waits for version 2, and nothing is installed yet.
             ArgumentCaptor<DeviceProfileInstall> saved = ArgumentCaptor.forClass(DeviceProfileInstall.class);
@@ -272,9 +275,41 @@ class DeviceProfileServiceImplUnitTest {
                     .thenThrow(new NotFoundException(ExceptionDomainDeviceError.NOT_DEVICE_PROFILE_FOUND));
 
             // Act and Assert: the refusal reaches the caller and no command waits for the Mac.
-            assertThatThrownBy(() -> service.installProfile(ORGANIZATION_ID, DEVICE_ID, profileId))
+            assertThatThrownBy(() -> service.installProfile(ORGANIZATION_ID, DEVICE_ID, profileId, true))
                     .isInstanceOf(NotFoundException.class);
-            verify(deviceCommandService, never()).enqueueProfileCommand(any(), any(), any(), any(), any());
+            verify(deviceCommandService, never()).enqueueProfileCommand(any(), any(), any(), any(), any(), anyBoolean());
+        }
+    }
+
+    @Nested
+    @DisplayName("installProfile without its own push")
+    class InstallProfileWithoutPush {
+
+        @Test
+        @DisplayName("Installing without a push queues the command without one and marks the target version pending")
+        void knownProfile_queuesWithoutPushAndRecordsTheTarget() {
+            // Arrange: version 2 of a profile that no command ever reached on this Mac.
+            DeviceProfile profile = aStoredProfile(2, PAYLOAD);
+            profile.setSignedProfileBase64(Base64.getEncoder().encodeToString(SIGNED));
+            DeviceCommand queued = aCommand(DeviceCommandRequestType.INSTALL_PROFILE, DeviceCommandStatus.QUEUED);
+            when(deviceValidator.ensureProfileExists(ORGANIZATION_ID, profile.getId())).thenReturn(profile);
+            when(deviceCommandService.enqueueProfileCommand(eq(ORGANIZATION_ID), eq(DEVICE_ID),
+                    eq(DeviceCommandRequestType.INSTALL_PROFILE), anyString(), eq(IDENTIFIER), eq(false)))
+                    .thenReturn(queued);
+            when(deviceProfileInstallRepository.findByDeviceIdAndProfileIdAndOrganizationId(DEVICE_ID,
+                    profile.getId(), ORGANIZATION_ID)).thenReturn(Optional.empty());
+
+            // Act: the profile is installed on the Mac, which the caller pushes later.
+            DeviceCommand command = service.installProfile(ORGANIZATION_ID, DEVICE_ID, profile.getId(), false);
+
+            // Assert: the command asked for no push of its own, and the row waits for version 2.
+            verify(deviceCommandService, never()).enqueueProfileCommand(any(), any(), any(), any(), any(), eq(true));
+            assertThat(command).isSameAs(queued);
+            ArgumentCaptor<DeviceProfileInstall> saved = ArgumentCaptor.forClass(DeviceProfileInstall.class);
+            verify(deviceProfileInstallRepository).save(saved.capture());
+            assertThat(saved.getValue().getStatus()).isEqualTo(DeviceProfileInstallStatus.INSTALL_PENDING);
+            assertThat(saved.getValue().getTargetVersion()).isEqualTo(2);
+            assertThat(saved.getValue().getLastCommandId()).isEqualTo(queued.getId());
         }
     }
 
@@ -290,7 +325,8 @@ class DeviceProfileServiceImplUnitTest {
             DeviceCommand queued = aCommand(DeviceCommandRequestType.REMOVE_PROFILE, DeviceCommandStatus.QUEUED);
             when(deviceValidator.ensureProfileExists(ORGANIZATION_ID, profile.getId())).thenReturn(profile);
             when(deviceCommandService.enqueueProfileCommand(eq(ORGANIZATION_ID), eq(DEVICE_ID),
-                    eq(DeviceCommandRequestType.REMOVE_PROFILE), anyString(), eq(IDENTIFIER))).thenReturn(queued);
+                    eq(DeviceCommandRequestType.REMOVE_PROFILE), anyString(), eq(IDENTIFIER), eq(true)))
+                    .thenReturn(queued);
             when(deviceProfileInstallRepository.findByDeviceIdAndProfileIdAndOrganizationId(DEVICE_ID,
                     profile.getId(), ORGANIZATION_ID)).thenReturn(Optional.empty());
 
@@ -300,7 +336,7 @@ class DeviceProfileServiceImplUnitTest {
             // Assert: the plist names the profile, and a new row waits for the removal.
             ArgumentCaptor<String> plist = ArgumentCaptor.forClass(String.class);
             verify(deviceCommandService).enqueueProfileCommand(eq(ORGANIZATION_ID), eq(DEVICE_ID),
-                    eq(DeviceCommandRequestType.REMOVE_PROFILE), plist.capture(), eq(IDENTIFIER));
+                    eq(DeviceCommandRequestType.REMOVE_PROFILE), plist.capture(), eq(IDENTIFIER), eq(true));
             assertThat(plist.getValue()).contains("<string>RemoveProfile</string>")
                     .contains("<string>" + IDENTIFIER + "</string>");
             ArgumentCaptor<DeviceProfileInstall> saved = ArgumentCaptor.forClass(DeviceProfileInstall.class);
@@ -320,7 +356,8 @@ class DeviceProfileServiceImplUnitTest {
             DeviceProfileInstall install = anInstall(DeviceProfileInstallStatus.INSTALLED, 1, 1, UUID.randomUUID());
             when(deviceValidator.ensureProfileExists(ORGANIZATION_ID, profile.getId())).thenReturn(profile);
             when(deviceCommandService.enqueueProfileCommand(eq(ORGANIZATION_ID), eq(DEVICE_ID),
-                    eq(DeviceCommandRequestType.REMOVE_PROFILE), anyString(), eq(IDENTIFIER))).thenReturn(queued);
+                    eq(DeviceCommandRequestType.REMOVE_PROFILE), anyString(), eq(IDENTIFIER), eq(true)))
+                    .thenReturn(queued);
             when(deviceProfileInstallRepository.findByDeviceIdAndProfileIdAndOrganizationId(DEVICE_ID,
                     profile.getId(), ORGANIZATION_ID)).thenReturn(Optional.of(install));
 
@@ -346,7 +383,7 @@ class DeviceProfileServiceImplUnitTest {
             // Act and Assert: the refusal reaches the caller and no command waits for the Mac.
             assertThatThrownBy(() -> service.removeProfile(ORGANIZATION_ID, DEVICE_ID, profileId))
                     .isInstanceOf(NotFoundException.class);
-            verify(deviceCommandService, never()).enqueueProfileCommand(any(), any(), any(), any(), any());
+            verify(deviceCommandService, never()).enqueueProfileCommand(any(), any(), any(), any(), any(), anyBoolean());
         }
     }
 
