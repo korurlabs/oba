@@ -24,4 +24,6 @@ public final class ChatSpaceAccessHelperLogConstant {
     public static final String OWNERS_AND_ADMINS_FOUND = "Found the owners and admins of organization {}: people={}";
     public static final String SPACE_READ_CHECKING = "Checking whether user may read chat space {}: userId={}";
     public static final String SPACE_READ_CHECKED = "Checked whether user may read chat space {}: userId={}, allowed={}";
+    public static final String OWNER_ADMIN_OR_READER_CHECKING = "Checking whether user is an owner, admin or reader of chat space {}: userId={}";
+    public static final String OWNER_ADMIN_OR_READER_CHECKED = "Checked whether user is an owner, admin or reader of chat space {}: userId={}, ownerAdminOrReader={}";
 }
