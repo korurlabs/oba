@@ -192,6 +192,8 @@ describe("TicketDrillStart", () => {
     );
     await screen.byText(t.button)!.click();
     await screen.byText(t.confirm)!.click();
+    // The pending state reaches the dialog a tick after the press.
+    await screen.settle();
 
     await screen.act(() => requestClose());
     expect(screen.text()).toContain(t.title);
