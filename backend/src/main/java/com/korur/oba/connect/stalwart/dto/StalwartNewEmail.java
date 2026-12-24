@@ -15,6 +15,7 @@ import java.util.Map;
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-24
+ * @param messageId   the id it carries to its recipients, or null to let the server make one
  * @param mailboxIds  the folders to put it in
  * @param keywords    its marks
  * @param from        who it is from
@@ -29,6 +30,7 @@ import java.util.Map;
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record StalwartNewEmail(
+        List<String> messageId,
         Map<String, Boolean> mailboxIds,
         Map<String, Boolean> keywords,
         List<StalwartEmailAddress> from,

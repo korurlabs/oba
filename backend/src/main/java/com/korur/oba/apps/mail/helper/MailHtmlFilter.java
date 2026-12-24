@@ -41,6 +41,21 @@ public class MailHtmlFilter {
     private static final String IMAGE_SOURCE = "src";
 
     /**
+     * Tells whether HTML has so many tags that parsing it could use up the memory. Such HTML must not be given to the
+     * other methods.
+     *
+     * @param html the HTML as the sender wrote it
+     * @return whether it has too many tags
+     */
+    public boolean isTooComplex(String html) {
+        int tags = 0;
+        for (int position = html.indexOf('<'); position >= 0; position = html.indexOf('<', position + 1)) {
+            tags++;
+        }
+        return tags > MailHtmlConstant.TAGS_MAX;
+    }
+
+    /**
      * Filters the HTML of a mail.
      *
      * @param html             the HTML as the sender wrote it

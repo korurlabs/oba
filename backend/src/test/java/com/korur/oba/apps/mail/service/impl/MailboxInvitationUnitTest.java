@@ -12,9 +12,13 @@ import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.EventAnswer;
+import com.korur.oba.apps.mail.dto.internal.MailUndo;
+import com.korur.oba.apps.mail.dto.response.MailboxInvitationResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
@@ -87,11 +91,30 @@ class MailboxInvitationUnitTest {
         }
 
         @Test
-        @DisplayName("One that was called off, or that invites somebody else, is not offered")
+        @DisplayName("One of whole days has dates and no time")
+        void allDayInvitation_hasDates() {
+            // Arrange: two whole days.
+            bench.stalwart.answerMethod("CalendarEvent/parse", parsed(event("e1", DAY, "needs-action",
+                    ",\"showWithoutTime\":true").replace("PT1H", "P2D")));
+            bench.stalwart.answerMethod("CalendarEvent/get", "{\"list\":[]}");
+
+            // Act: open the mail.
+            MailboxInvitationResponse invitation = bench.queryService.getMail("own.m1", false).invitation();
+
+            // Assert: the first and the last day.
+            assertThat(invitation).isEqualTo(MailboxInvitationResponse.builder().isAllDay(true).isFree(true)
+                    .startDate(LocalDate.parse(DAY)).endDate(LocalDate.parse("2026-12-29")).build());
+        }
+
+        @Test
+        @DisplayName("One that was called off, or that invites somebody else, an answer to the user's own meeting "
+                + "and the user's own invitation are not offered")
         void notForTheUser_isLeftOut() {
             // Act and Assert: the mail is shown without a question.
             for (String event : List.of(event("e1", DAY, "needs-action", ",\"status\":\"cancelled\""),
-                    event("e1", DAY, "needs-action", "").replace("Ayla@example.test", "can@example.test"))) {
+                    event("e1", DAY, "needs-action", "").replace("Ayla@example.test", "can@example.test"),
+                    event("e1", DAY, "accepted", "").replace("\"request\"", "\"reply\""),
+                    event("e1", DAY, "accepted", "").replace("berk@", "ayla@").replace("Ayla@", "can@"))) {
                 bench.stalwart.answerMethod("CalendarEvent/parse", parsed(event));
                 assertThat(bench.queryService.getMail("own.m1", false).invitation()).isNull();
             }
@@ -100,11 +123,15 @@ class MailboxInvitationUnitTest {
         @Test
         @DisplayName("When the invitation cannot be read, the mail can still be read")
         void unreadableInvitation_mailIsShown() {
-            // Arrange: an invitation with a date nobody can read.
-            bench.stalwart.answerMethod("CalendarEvent/parse",
-                    parsed(event("e1", DAY, "accepted", "").replace(DAY, "someday")));
+            // Arrange and Act and Assert: a date nobody can read, and a file the server cannot parse or find.
+            for (String answer : List.of(parsed(event("e1", DAY, "accepted", "").replace(DAY, "someday")),
+                    "{\"notParsable\":[\"b-ics\"]}", "{\"notFound\":[\"b-ics\"]}")) {
+                bench.stalwart.answerMethod("CalendarEvent/parse", answer);
+                assertThat(bench.queryService.getMail("own.m1", false).invitation()).isNull();
+            }
 
-            // Act and Assert: the mail without its invitation.
+            // Arrange, Act and Assert: a server that refuses to parse at all.
+            bench.stalwart.refuseMethod("CalendarEvent/parse", "invalidArguments");
             assertThat(bench.queryService.getMail("own.m1", false).invitation()).isNull();
         }
     }
@@ -129,6 +156,22 @@ class MailboxInvitationUnitTest {
             assertThat(givenAnswer(1)).isEqualTo("needs-action");
             JsonNode marked = bench.stalwart.callsOf("Email/set").getFirst().path("update").path("m1");
             assertThat(marked.path("keywords/oba-accepted").asBoolean()).isTrue();
+        }
+
+        @Test
+        @DisplayName("An undo that was changed on the way touches nobody's answer")
+        void changedUndo_isRefused() {
+            // Arrange: an unknown answer, and an event without the user in it.
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(event("e1", DAY, "accepted", "")
+                    .replace("Ayla@", "can@")));
+
+            // Act and Assert: both refused, and nothing changed.
+            for (EventAnswer answer : List.of(new EventAnswer("uid-e1", "delegated"),
+                    new EventAnswer("uid-e1", "declined"))) {
+                String token = bench.undoTokenHelper.write(new MailUndo(null, answer, List.of()));
+                assertThatThrownBy(() -> bench.changeService.undoChange(token)).isInstanceOf(NotFoundException.class);
+            }
+            assertThat(bench.stalwart.callsOf("CalendarEvent/set")).isEmpty();
         }
 
         @Test

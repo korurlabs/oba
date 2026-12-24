@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
@@ -79,17 +80,21 @@ public class MailComposeHelper {
      * Builds a new mail.
      *
      * @param request        what the user wrote
+     * @param sendId         the id it can be found by when it is sent again, or null for a draft
      * @param sender         the address it is from
      * @param draftsFolderId the folder it starts in
      * @return the mail
      */
-    public StalwartNewEmail buildMail(MailboxWriteRequest request, StalwartIdentity sender, String draftsFolderId) {
+    public StalwartNewEmail buildMail(MailboxWriteRequest request, UUID sendId, StalwartIdentity sender,
+                                      String draftsFolderId) {
         // A draft may have no recipient yet
         List<StalwartEmailAddress> recipients = new ArrayList<>();
         if (!request.to().isBlank()) {
-            recipients.add(new StalwartEmailAddress(null, request.to().trim()));
+            // The mail server takes an address with a capital letter for another one
+            recipients.add(new StalwartEmailAddress(null, request.to().trim().toLowerCase(Locale.ROOT)));
         }
         return start(sender, draftsFolderId, request.text(), request.attachments())
+                .messageId(buildMessageId(sendId, sender))
                 .to(recipients)
                 .subject(request.subject())
                 .build();
@@ -113,11 +118,19 @@ public class MailComposeHelper {
         List<String> references = new ArrayList<>(answered.references());
         references.addAll(answered.messageId());
         return start(sender, draftsFolderId, request.text(), request.attachments())
+                .messageId(buildMessageId(request.sendId(), sender))
                 .to(recipients)
                 .subject(buildReplySubject(answered.subject()))
                 .inReplyTo(answered.messageId())
                 .references(references)
                 .build();
+    }
+
+    private List<String> buildMessageId(UUID sendId, StalwartIdentity sender) {
+        if (sendId == null) {
+            return null;
+        }
+        return List.of(sendId + sender.email().substring(sender.email().lastIndexOf('@')));
     }
 
     private StalwartNewEmail.StalwartNewEmailBuilder start(StalwartIdentity sender, String draftsFolderId, String text,
