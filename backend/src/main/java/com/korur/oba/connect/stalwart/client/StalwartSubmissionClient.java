@@ -47,6 +47,7 @@ public class StalwartSubmissionClient {
 
     private static final String ACCOUNT_ID = "accountId";
     private static final String CREATE = "create";
+    private static final String CREATED = "created";
     private static final String NEW_MAIL = "mail";
     private static final String ATTACHMENTS = "attachments";
     private static final String NEW_SENDING = "sending";
@@ -106,7 +107,8 @@ public class StalwartSubmissionClient {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_CREATING, accountId);
         JsonNode answer = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION,
                 List.of(buildCreation(accountId, email))).find(NEW_MAIL);
-        String emailId = readCreatedEmailId(accountId, answer);
+        ensureCreated(accountId, answer);
+        String emailId = answer.path(CREATED).path(NEW_MAIL).path("id").asString("");
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_CREATED, emailId);
         return emailId;
     }
@@ -140,7 +142,8 @@ public class StalwartSubmissionClient {
         StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION,
                 List.of(buildCreation(accountId, email), send));
         // The mail exists from here on, also when the server refuses to send it
-        String emailId = readCreatedEmailId(accountId, answers.find(NEW_MAIL));
+        ensureCreated(accountId, answers.find(NEW_MAIL));
+        String emailId = answers.find(NEW_MAIL).path(CREATED).path(NEW_MAIL).path("id").asString("");
         String submissionId = findSubmissionId(accountId, answers.find(NEW_SENDING));
         String refusal = null;
         if (submissionId == null) {
@@ -183,7 +186,7 @@ public class StalwartSubmissionClient {
     }
 
     /**
-     * Finds the sending of a mail. One that was canceled does not count.
+     * Finds the sending of a mail. One that was canceled is only answered when there is no other.
      *
      * @param accessToken the signed-in user's own access token
      * @param accountId   the user's own mailbox
@@ -199,19 +202,19 @@ public class StalwartSubmissionClient {
                 "properties", List.of("id", UNDO_STATUS, DELIVERY_STATUS)), NEW_SENDING);
         JsonNode answer = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION,
                 List.of(findOfMail, readFound)).find(NEW_SENDING);
-        // The one that is still valid, with the addresses the server turned down
+        // The one that is still valid if there is one, with the addresses the server turned down
         Optional<StalwartSubmission> submission = selectSubmission(answer);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_FOUND, emailId, submission.isPresent());
         return submission;
     }
 
     /**
-     * Cancels a sending.
+     * Cancels a sending. One that is canceled already stays so.
      *
      * @param accessToken  the signed-in user's own access token
      * @param accountId    the user's own mailbox
      * @param submissionId the sending
-     * @return whether it was in time; a mail that has left cannot be called back
+     * @return whether it is canceled; a mail that has left cannot be called back
      */
     public boolean cancelSending(String accessToken, String accountId, String submissionId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_CANCELING, submissionId, accountId);
@@ -220,9 +223,17 @@ public class StalwartSubmissionClient {
                         "update", Map.of(submissionId, Map.of(UNDO_STATUS, CANCELED))), NEW_SENDING)))
                 .find(NEW_SENDING);
         // Only a confirmed cancel counts: the user must not believe a mail is back that went out
-        boolean isInTime = answer.path("updated").has(submissionId);
-        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_CANCELED, submissionId, isInTime);
-        return isInTime;
+        boolean isCanceled = answer.path("updated").has(submissionId);
+        if (!isCanceled) {
+            // The server refuses a second cancel, which follows when the user's first try got stuck after it
+            JsonNode sending = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION, List.of(
+                    new StalwartMethodCall("EmailSubmission/get", Map.of(ACCOUNT_ID, accountId,
+                            "ids", List.of(submissionId), "properties", List.of("id", UNDO_STATUS)), NEW_SENDING)))
+                    .find(NEW_SENDING);
+            isCanceled = CANCELED.equals(sending.path("list").path(0).path(UNDO_STATUS).asString(""));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_CANCELED, submissionId, isCanceled);
+        return isCanceled;
     }
 
     private List<StalwartIdentity> selectIdentities(JsonNode answer) {
@@ -244,18 +255,23 @@ public class StalwartSubmissionClient {
     }
 
     private Optional<StalwartSubmission> selectSubmission(JsonNode answer) {
+        Optional<StalwartSubmission> canceled = Optional.empty();
         for (JsonNode submission : answer.path("list")) {
-            if (!CANCELED.equals(submission.path(UNDO_STATUS).asString(""))) {
-                List<String> refused = new ArrayList<>();
-                for (Map.Entry<String, JsonNode> recipient : submission.path(DELIVERY_STATUS).properties()) {
-                    if (NOT_DELIVERED.equals(recipient.getValue().path("delivered").asString(""))) {
-                        refused.add(recipient.getKey());
-                    }
+            List<String> refused = new ArrayList<>();
+            for (Map.Entry<String, JsonNode> recipient : submission.path(DELIVERY_STATUS).properties()) {
+                if (NOT_DELIVERED.equals(recipient.getValue().path("delivered").asString(""))) {
+                    refused.add(recipient.getKey());
                 }
-                return Optional.of(new StalwartSubmission(submission.path("id").asString(""), refused));
             }
+            boolean isCanceled = CANCELED.equals(submission.path(UNDO_STATUS).asString(""));
+            Optional<StalwartSubmission> found = Optional.of(new StalwartSubmission(
+                    submission.path("id").asString(""), isCanceled, refused));
+            if (!isCanceled) {
+                return found;
+            }
+            canceled = found;
         }
-        return Optional.empty();
+        return canceled;
     }
 
     private StalwartMethodCall buildCreation(String accountId, StalwartNewEmail email) {
@@ -280,30 +296,25 @@ public class StalwartSubmissionClient {
         return patch;
     }
 
-    private String readCreatedEmailId(String accountId, JsonNode answer) {
-        String emailId = answer.path("created").path(NEW_MAIL).path("id").asString("");
-        if (emailId.isEmpty()) {
-            JsonNode refusal = answer.path("notCreated").path(NEW_MAIL);
-            ensureAttachmentsFit(accountId, refusal);
-            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
-                    refusal.path("type").asString(""));
-            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+    private void ensureCreated(String accountId, JsonNode answer) {
+        if (!answer.path(CREATED).path(NEW_MAIL).path("id").asString("").isEmpty()) {
+            return;
         }
-        return emailId;
-    }
-
-    // Only the server knows how large the files are together: the request names them by their ids
-    private void ensureAttachmentsFit(String accountId, JsonNode refusal) {
+        JsonNode refusal = answer.path("notCreated").path(NEW_MAIL);
+        // Only the server knows how large the files are together: the request names them by their ids
         for (JsonNode property : refusal.path("properties")) {
             if (ATTACHMENTS.equals(property.asString(""))) {
                 loggingService.info(LOG_PREFIX, LogLayer.CLIENT, ATTACHMENTS_TOO_LARGE, accountId);
                 throw new ValidationException(ExceptionDomainStalwartError.VAL_ATTACHMENTS_TOO_LARGE);
             }
         }
+        loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
+                refusal.path("type").asString(""));
+        throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
     }
 
     private String findSubmissionId(String accountId, JsonNode answer) {
-        String submissionId = answer.path("created").path(NEW_SENDING).path("id").asString("");
+        String submissionId = answer.path(CREATED).path(NEW_SENDING).path("id").asString("");
         if (submissionId.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
                     answer.path("notCreated").path(NEW_SENDING).path("type").asString(""));
