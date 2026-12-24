@@ -21,14 +21,20 @@ const accepted = {
   "a PostgreSQL database": postgresql,
   "a container in Azure": azure,
   "a bucket in S3": s3,
+  "a relay without a password": ["stalwart.outgoing=relay", "stalwart.relay.host=r.test"],
+  "a relay with a password": ["host=r.test", "username=u", "existingSecret=s"].map((value) => `stalwart.relay.${value}`).concat("stalwart.outgoing=relay"),
+  "no outgoing mail": ["stalwart.outgoing=none"],
 };
 
 const refused = [
   [["stalwart.oidc.audience="], "stalwart.oidc.audience is empty"],
   [["stalwart.oidc.usernameClaim="], "stalwart.oidc.usernameClaim is empty"],
-  [["stalwart.relay.username=u"], "stalwart.relay"],
-  [["stalwart.relay.host=r.test", "stalwart.relay.username=u"], "stalwart.relay.username needs stalwart.relay.existingSecret"],
-  [["stalwart.relay.host=r.test", "stalwart.relay.existingSecret=s"], "stalwart.relay.existingSecret needs stalwart.relay.username"],
+  [["stalwart.outgoing=smarthost"], "stalwart.outgoing is direct, relay or none"],
+  [["stalwart.relay.username=u"], "stalwart.relay is set, but stalwart.outgoing is not relay"],
+  [["stalwart.relay.host=r.test"], "stalwart.relay is set, but stalwart.outgoing is not relay"],
+  [["stalwart.outgoing=relay"], "stalwart.outgoing relay needs stalwart.relay.host"],
+  [["stalwart.outgoing=relay", "stalwart.relay.host=r.test", "stalwart.relay.username=u"], "stalwart.relay.username needs stalwart.relay.existingSecret"],
+  [["stalwart.outgoing=relay", "stalwart.relay.host=r.test", "stalwart.relay.existingSecret=s"], "stalwart.relay.existingSecret needs stalwart.relay.username"],
   [without(postgresql, "existingSecret"), "stalwart.postgresql.host needs stalwart.postgresql.existingSecret"],
   [without(postgresql, "host"), "stalwart.postgresql.host is empty"],
   [[...postgresql, "stalwart.postgresql.database="], "stalwart.postgresql.database is empty"],
