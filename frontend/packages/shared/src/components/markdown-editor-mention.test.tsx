@@ -596,6 +596,34 @@ describe("editing in place", () => {
     expect(opened).toEqual(inPlace ? [["https://x.test/a", "_blank", "noopener,noreferrer"]] : []);
   });
 
+  test("a click on a member's chip inside a link opens nothing, one beside the chip does", async () => {
+    const opened: unknown[] = [];
+    const original = window.open;
+    window.open = ((url: unknown) => opened.push(url)) as unknown as typeof window.open;
+    try {
+      const { container } = await mountEditor({
+        value: `[a ${USER}](https://x.test/a)`,
+        inPlace: true,
+        mentions: true,
+      });
+      const chip = container.querySelector(".node-entityMention .cursor-default");
+      const link = chip?.closest("a[href]");
+      if (!chip || !link) throw new Error("No chip inside a link");
+      Object.defineProperty(link, "isContentEditable", { value: true });
+      const click = (target: Element) =>
+        act(
+          () =>
+            void target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+        );
+      click(chip);
+      expect(opened).toEqual([]);
+      click(link);
+      expect(opened).toEqual(["https://x.test/a"]);
+    } finally {
+      window.open = original;
+    }
+  });
+
   test("a press on the toolbar leaves the focus in the text, one in the link popover does not", async () => {
     const { container, editor } = await mountEditor({ value: "text", inPlace: true });
     const press = (target: Element | null | undefined) => {
