@@ -82,6 +82,19 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.dojo.dto.SortResolver;
 
+/**
+ * Purpose:
+ * Pins the ticket reads: lists, details, access, the open tickets other domains ask about and the home dashboard.
+ *
+ * Bigger picture:
+ * Every repository and other domain is mocked, so each test proves what the read service asks for and how it
+ * shapes the answer, not the queries themselves.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
+ */
 @ExtendWith(MockitoExtension.class)
 class TicketQueryServiceImplUnitTest {
 
@@ -526,6 +539,29 @@ class TicketQueryServiceImplUnitTest {
 
             // Assert: a DONE ticket is history, so the read leaves it out and returns the open keys as they are.
             assertEquals(openKeys, result);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the open incidents by key")
+    class GetOpenIncidentTicketsByKeys {
+
+        @Test
+        @DisplayName("The incidents under the keys are read without the DONE ones")
+        void openIncidentTickets_areReadWithoutTheDoneTickets() {
+            // Arrange: the repository answers the tickets under the keys that are not DONE.
+            UUID organizationId = UUID.randomUUID();
+            Set<String> incidentKeys = Set.of("ulak-device:C02A:FILEVAULT", "ulak-device:C02A:FIREWALL");
+            List<Ticket> openTickets = List.of(Ticket.builder().key("OPS-7").build());
+            when(ticketRepository.findByOrganizationIdAndIncidentKeyInAndStatusNot(
+                    organizationId, incidentKeys, TicketStatus.DONE)).thenReturn(openTickets);
+
+            // Act
+            List<Ticket> openIncidentTickets =
+                    ticketQueryServiceImpl.getOpenIncidentTicketsByKeys(organizationId, incidentKeys);
+
+            // Assert: a DONE ticket is a solved incident, so the read leaves it out and returns the rest as it is.
+            assertEquals(openTickets, openIncidentTickets);
         }
     }
 

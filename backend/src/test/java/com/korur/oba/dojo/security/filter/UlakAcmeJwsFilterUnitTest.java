@@ -60,7 +60,7 @@ class UlakAcmeJwsFilterUnitTest {
             new AppleAcmeJwsVerification(null, AppleAcmeProblemType.BAD_NONCE);
 
     private final AppleDeviceConnection connection =
-            new AppleDeviceConnection(UUID.randomUUID(), UUID.randomUUID(), true);
+            new AppleDeviceConnection(UUID.randomUUID(), UUID.randomUUID(), true, null, null);
 
     @Mock
     private AppleAcmeRequestValidator appleAcmeRequestValidator;
@@ -226,7 +226,8 @@ class UlakAcmeJwsFilterUnitTest {
         void encodedNewOrder_onClosedConnection_isRefused() throws Exception {
             // Arrange
             String origin = "https://api.example.test";
-            AppleDeviceConnection closed = new AppleDeviceConnection(UUID.randomUUID(), UUID.randomUUID(), false);
+            AppleDeviceConnection closed =
+                    new AppleDeviceConnection(UUID.randomUUID(), UUID.randomUUID(), false, null, null);
             String decodedPath = "/ulak/acme/" + closed.id() + "/new-order";
             UUID accountId = UUID.randomUUID();
             ECKey key = AppleAcmeJwsTestData.anEcKey();

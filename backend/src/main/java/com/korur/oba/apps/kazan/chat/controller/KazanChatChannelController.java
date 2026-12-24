@@ -38,13 +38,21 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the chat channel list of the Kazan web and mobile clients on /kazan/chat/channels.
+ * Purpose:
+ * Serves the chat channel lists of the Kazan web and mobile clients on /kazan/chat/channels.
+ *
+ * Bigger picture:
  * Its package makes the access check ask for Kazan;
  * {@link com.korur.oba.apps.chat.controller.rest.ChatChannelController} serves the same lists on
  * /chat/channels for Chat. Each list still keeps only the channels of apps the caller holds (Updates and
  * Pull Requests need Kazan, every other channel or direct message Chat). The X-Organization-ID header is
  * required and listing needs any ACTIVE role. Creating, changing and deleting a channel stay on
  * ChatChannelController.
+     *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @RestController
 @RequiredArgsConstructor
@@ -59,7 +67,16 @@ public class KazanChatChannelController {
     private final LoggingService loggingService;
 
     /**
+     * Purpose:
      * Lists the channels the caller may see, in creation order.
+     *
+     * Bigger picture:
+     * The channel list of the Kazan clients; the service leaves out the channels of apps the caller cannot open.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -85,8 +102,16 @@ public class KazanChatChannelController {
     }
 
     /**
-     * Lists the newest message of every channel the caller can read, for the preview lines of a
-     * channel list, in one request instead of a one-message page per channel.
+     * Purpose:
+     * Lists the newest message of every channel the caller can read.
+     *
+     * Bigger picture:
+     * Fills the preview lines of a channel list in one request instead of a one-message page per channel.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @GetMapping("/latest-messages")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)

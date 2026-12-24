@@ -2,7 +2,7 @@ package com.korur.oba.apps.kazan.compliance.constant.service;
 
 /**
  * Purpose:
- * Holds the log messages of the device findings: the tickets opened for the rules a Mac fails.
+ * Holds the log messages of the device findings: the tickets opened for the rules a Mac fails, and read back.
  *
  * Bigger picture:
  * A Mac is named by its device ID, never by its serial number, so no message carries the incident key, which holds
@@ -11,7 +11,7 @@ package com.korur.oba.apps.kazan.compliance.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public final class ComplianceDeviceFindingServiceLogConstant {
 
@@ -38,9 +38,43 @@ public final class ComplianceDeviceFindingServiceLogConstant {
     public static final String FINDINGS_REPORTED =
             "Device findings reported: organizationId={}, failedReports={}";
 
+    // Logged when the passed rules of an organization's Macs start to close their open findings.
+    public static final String FINDINGS_CLOSING = "Closing passed device findings: organizationId={}, devices={}";
+
+    // Logged for each open finding whose rule passes again, with whether its ticket was closed.
+    public static final String FINDING_CLOSED =
+            "Passed device finding handled: organizationId={}, deviceId={}, ticketKey={}, closed={}";
+
+    // Logged when closing the finding of a passed rule fails; the cause is logged with it.
+    public static final String FINDING_CLOSE_FAILED =
+            "Closing a passed device finding failed: organizationId={}, deviceId={}, ticketKey={}";
+
+    // Logged after every open finding whose rule passes again was handed to Kazan.
+    public static final String FINDINGS_CLOSED =
+            "Passed device findings handled: organizationId={}, openFindings={}, failedCloses={}";
+
     // Logged when the ticket of one failed rule starts to be put together.
     public static final String INCIDENT_REPORT_BUILDING = "Building a device finding ticket: ruleKey={}";
 
     // Logged when the ticket of one failed rule is put together.
     public static final String INCIDENT_REPORT_BUILT = "Built a device finding ticket: ruleKey={}";
+
+    // Logged when an open finding ticket starts to be read back as a finding; a ticket key names no Mac.
+    public static final String FINDING_READING = "Reading a device finding ticket: ticketKey={}";
+
+    // Logged when an open finding ticket is read back as a finding.
+    public static final String FINDING_READ = "Read a device finding ticket: ticketKey={}, ruleKey={}";
+
+    // Logged when the open findings of a set of Macs are asked for.
+    public static final String OPEN_FINDINGS_FINDING = "Finding open device findings: organizationId={}, devices={}";
+
+    // Logged when the open findings of a set of Macs are found.
+    public static final String OPEN_FINDINGS_FOUND =
+            "Open device findings found: organizationId={}, devices={}, findings={}";
+
+    // Logged when a step of reading open findings starts.
+    public static final String STEP_STARTING = "Starting a device finding step: step={}";
+
+    // Logged when a step of reading open findings finishes.
+    public static final String STEP_FINISHED = "Finished a device finding step: step={}";
 }

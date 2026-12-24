@@ -32,14 +32,14 @@ mail-sender list' lists the senders). Its mail comes from exactly one of:
                                a blank line, then the body as plain text. --lang (nl, tr, en or
                                us) sets its language; it is NL without it.
 --attach copies the PDF of a document template onto the new mail as an attachment; repeat it
-or give a comma list. 'oba document template list' lists the ids. Add other files after create
+or give a comma list. 'oba drive template list' lists the ids. Add other files after create
 with 'oba otak attachment add --outreach <outreachId> --file <path>'.
 
 --signature puts a mail signature under the body when the mail is sent. It must be a SIGNATURE
 document template with its HTML uploaded (OTK_VAL_018 otherwise) in the mail's language: the
 --lang of --mail-file (NL without it), or the language of the --template mail template (OTK_VAL_019
-otherwise). List them with 'oba document template list --type signature --language <lang>';
-make one with 'oba document template create --type signature'. The signature is read at send
+otherwise). List them with 'oba drive template list --type signature --language <lang>';
+make one with 'oba drive template create --type signature'. The signature is read at send
 time, so a corrected template reaches every later send.
 
 --campaign links the outreach to a campaign ('oba otak campaign list'), on any channel.
