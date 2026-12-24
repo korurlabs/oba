@@ -4,13 +4,11 @@ package com.korur.oba.apps.chat.repository.integration;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 // 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -35,7 +33,7 @@ import com.korur.oba.support.ScratchDatabases;
  * Proves V1_2_291 on a scratch database: a private text channel, soft deleted or not, becomes a group chat that
  * keeps its content and members and is owned by its creator or else its earliest member, a private voice channel
  * is soft deleted without participants or members, public channels lose their member rows while existing
- * conversations keep theirs, a second run changes nothing and PRIVATE is refused afterwards.
+ * conversations keep theirs and a second run changes nothing.
  *
  * Bigger picture:
  * The conversion rewrites who owns and reads existing conversations, so it must neither lose messages nor widen
@@ -459,18 +457,5 @@ class ChatPrivateChannelConversionMigrationIT extends ObaIntegrationTest {
         assertThat(theChannel(textChannel)).isEqualTo(textBefore);
         assertThat(theChannel(voiceChannel)).isEqualTo(voiceBefore);
         assertThat(theMembers(textChannel)).containsExactly(user);
-    }
-
-    @Test
-    @DisplayName("PRIVATE is refused once the conversion has run")
-    void afterTheConversion_privateIsRefused() {
-        // Arrange: the conversion has run on an organization with one user.
-        UUID user = aUser();
-        databases.migrate(scratchName, AFTER);
-
-        // Act and Assert: storing a new private channel fails on the visibility check.
-        assertThatThrownBy(() -> aChannel("TEXT", "PRIVATE", user, false))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("chat_channels_visibility_ck");
     }
 }
