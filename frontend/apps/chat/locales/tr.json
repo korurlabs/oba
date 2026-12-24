@@ -521,7 +521,8 @@
         "notFound": "Bu kanal artık yok veya artık erişiminiz yok.",
         "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
         "noChatAccess": "Eklediğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Ulak'tan verebilir."
-      }
+      },
+      "notMemberOfSpace": "Bu alanın üyesi değilsin, bu yüzden kanalları henüz açılmıyor."
     },
     "forward": {
       "title": "Mesajı ilet",
@@ -657,6 +658,18 @@
       "notReadYet": "Henüz okumayanlar"
     },
     "spaces": {
+      "railLabel": "Alanlar",
+      "private": "Doğrudan mesajlar",
+      "notMember": "üye değil",
+      "members": "{count, plural, one {# üye} other {# üye}}",
+      "menu": "{name} menüsü",
+      "settings": "Alan ayarları",
+      "createChannel": "Kanal oluştur",
+      "createGroup": "Grup oluştur",
+      "channelsLabel": "{name} kanalları",
+      "empty": "Bu alanda henüz kanal yok.",
+      "loadError": "Alanlar yüklenemedi.",
+      "retry": "Tekrar dene",
       "collapseSaveError": "Kapattığın gruplar kaydedilemedi."
     }
   },

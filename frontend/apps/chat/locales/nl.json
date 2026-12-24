@@ -521,7 +521,8 @@
         "notFound": "Dit kanaal bestaat niet meer, of je hebt er geen toegang meer toe.",
         "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen.",
         "noChatAccess": "Iedereen die je toevoegt moet toegang tot Chat hebben. Een eigenaar of beheerder kan Chat toekennen in Ulak."
-      }
+      },
+      "notMemberOfSpace": "Je bent geen lid van deze ruimte, dus de kanalen openen nog niet."
     },
     "forward": {
       "title": "Bericht doorsturen",
@@ -657,6 +658,18 @@
       "notReadYet": "Nog niet gelezen"
     },
     "spaces": {
+      "railLabel": "Ruimtes",
+      "private": "Directe berichten",
+      "notMember": "geen lid",
+      "members": "{count, plural, one {# lid} other {# leden}}",
+      "menu": "Menu van {name}",
+      "settings": "Ruimte-instellingen",
+      "createChannel": "Kanaal maken",
+      "createGroup": "Groep maken",
+      "channelsLabel": "Kanalen van {name}",
+      "empty": "Nog geen kanalen in deze ruimte.",
+      "loadError": "Ruimtes konden niet worden geladen.",
+      "retry": "Opnieuw proberen",
       "collapseSaveError": "Je dichtgeklapte groepen konden niet worden opgeslagen."
     }
   },
