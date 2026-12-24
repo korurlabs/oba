@@ -178,12 +178,12 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
         assignEveryone();
         UUID agentId = UUID.fromString(createAgent(tenant, "Scout", AgentFlow.API, AgentProvider.OPENAI, "CHAT"));
 
-        // Act
+        // Act: ask whether the human member and the agent may read the channel.
         boolean humanReads = chatChannelQueryService.canRead(organizationId, tenant.member().getUser().getId(),
                 UUID.fromString(channelId));
         boolean agentReads = chatChannelQueryService.canRead(organizationId, agentId, UUID.fromString(channelId));
 
-        // Assert
+        // Assert: the human reads it, the agent does not.
         assertTrue(humanReads);
         assertFalse(agentReads);
     }
@@ -214,10 +214,10 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
         User member = tenant.member().getUser();
         nameOnSpace(member, Instant.now());
 
-        // Act
+        // Act: ask whether the member may read the space's channel.
         boolean reads = chatChannelQueryService.canRead(organizationId, member.getId(), UUID.fromString(channelId));
 
-        // Assert
+        // Assert: the member reads it.
         assertTrue(reads);
     }
 
@@ -229,10 +229,10 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
         nameOnSpace(member, Instant.now());
         jdbcTemplate.update("UPDATE kazan.chat_spaces SET deleted = TRUE WHERE id = ?", spaceId);
 
-        // Act
+        // Act: ask whether the member may still read the channel.
         boolean reads = chatChannelQueryService.canRead(organizationId, member.getId(), UUID.fromString(channelId));
 
-        // Assert
+        // Assert: the member no longer reads it.
         assertFalse(reads);
     }
 
@@ -262,7 +262,7 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
                 UUID.fromString(channelId)));
         nameOnSpace(member, Instant.now());
 
-        // Act
+        // Act: read the channel's receipts again after the member is named.
         List<UUID> after = userIdsOf(chatReadStateRepository.findChannelReadReceipts(organizationId,
                 UUID.fromString(channelId)));
 
@@ -288,10 +288,10 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
                 + "VALUES (gen_random_uuid(), ?, ?), (gen_random_uuid(), ?, ?)",
                 threadId, adminId, threadId, memberId);
 
-        // Act
+        // Act: read the thread's receipts.
         List<UUID> readers = userIdsOf(chatReadStateRepository.findThreadReadReceipts(organizationId, threadId));
 
-        // Assert
+        // Assert: the admin is listed, the member outside the space is not.
         assertTrue(readers.contains(adminId));
         assertFalse(readers.contains(memberId));
     }

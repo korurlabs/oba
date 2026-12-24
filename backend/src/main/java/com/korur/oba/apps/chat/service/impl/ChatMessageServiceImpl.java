@@ -775,6 +775,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * @updated 2026-12-24
      */
     private Collection<UUID> onlineReaderIds(UUID organizationId, ChatChannel channel, boolean needed) {
+        // Without a here mention nobody online is reached.
         if (!needed) {
             return Set.of();
         }
@@ -884,7 +885,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * - HERE: a reader reached by the here mention, online at send time.
      * In a thread, everyone and here reach only the thread's members, as in
      * the unread counts. The author never gets a push, and only readers of
-     * the channel do, so a user removed from a private channel since the
+     * the channel do, so a user who left the channel's space since the
      * quoted message hears nothing of it. A message that calls on nobody
      * publishes nothing.
      *
