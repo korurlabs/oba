@@ -19,11 +19,17 @@ import java.util.UUID;
 import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
- * Entity representing a user named on the member list of a {@link ChatSpace}.
+ * Purpose:
+ * A user named on the member list of a {@link ChatSpace}, who therefore reads the space.
  *
- * The space is a plain ID column rather than a relation: a to-one relation to
- * the soft-deleted space would have to load eagerly, and member lookups only
- * need the ID. createdAt is the join time. One row per space and user.
+ * Bigger picture:
+ * One of the two ways to read a space, beside {@link ChatSpaceOrganizationGroup}. The space is an ID column because a
+ * relation to the soft-deleted space would load eagerly. createdAt is the join time; one row per space and user.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Entity
 @Table(name = "chat_space_members", schema = "kazan")

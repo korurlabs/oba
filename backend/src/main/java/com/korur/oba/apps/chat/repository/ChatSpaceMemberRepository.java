@@ -18,18 +18,24 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.entity.ChatSpaceMember;
 
 /**
- * Repository interface for {@link ChatSpaceMember} entity database operations,
- * and for the readers of a space.
+ * Purpose:
+ * Database access for {@link ChatSpaceMember}, and the readers of a space.
  *
- * A reader of a live space is a membership of the space's organization that
- * is not deleted and ACTIVE, held by a user who is either named on the space
- * or reached by an organization group assigned to it. Groups resolve exactly
- * as app grants do (see
+ * Bigger picture:
+ * A member row is a link without soft delete, so removing a member deletes it.
+ * A reader of a live space is a live, ACTIVE membership of the space's
+ * organization whose user is named on the space or reached by an assigned
+ * organization group. Groups resolve as app grants do (see
  * {@link com.korur.oba.shrine.access.repository.AppGrantRepository}): the
  * group must be live and of the space's organization, an EVERYONE group
  * reaches every user whose kind is not AGENT, and a CUSTOM group reaches the
  * users of its live member rows. Each query repeats that rule inline, because
  * a native query cannot share a fragment.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Repository
 public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember, UUID> {
@@ -38,6 +44,10 @@ public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember
      * Checks whether a user reads a live space, by name or through an
      * assigned organization group.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId ID of the space
      * @param userId  ID of the user
      * @return true when the user is a reader of the space
@@ -83,6 +93,10 @@ public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember
      * Finds the readers of a live space, by name and through assigned
      * organization groups, each user once.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId ID of the space
      * @return the user IDs, ordered by ID; empty for a deleted or unknown space
      */
@@ -125,6 +139,10 @@ public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember
      * Finds the live spaces of an organization that a user reads, by name or
      * through an assigned organization group.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param userId         ID of the user
      * @return the space IDs in the organization's order, the ID breaking ties

@@ -27,7 +27,7 @@ public record ChatGroupCreateRequest(
         @Size(max = ChatConstant.MAX_GROUP_NAME_LENGTH, message = "A group name allows at most 80 characters")
         String name,
 
-        @Schema(description = "The other people, 2 to 31 of them: ACTIVE members of the organization with Kazan, "
+        @Schema(description = "The other people, 2 to 31 of them: ACTIVE members of the organization with Chat, "
                 + "not agents; the caller is left out if named", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotEmpty(message = "At least two people are required")
         @Size(max = ChatConstant.MAX_GROUP_MEMBERS, message = "A group has at most 32 people")

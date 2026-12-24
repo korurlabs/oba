@@ -52,8 +52,11 @@ import com.korur.oba.shrine.organization.event.OrganizationCreatedEvent;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
- * Implementation of chat channel write operations.
+ * Purpose:
+ * Implements the chat channel writes. The contract is on {@link ChatChannelService}; this class
+ * documents how each write is carried out.
  *
+ * Bigger picture:
  * Owners and admins find a channel by its organization alone. Every channel
  * this service creates or changes is public; direct messages and group chats
  * have their own service.
@@ -79,6 +82,11 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * update never changes a channel between GENERAL and another purpose. Inside
  * its space a channel sits at the top or in one of the space's groups; a
  * channel that arrives somewhere, a new one included, goes last there.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -100,6 +108,8 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     @Override
     @Transactional
     public ChatChannelResponse createChannel(User user, UUID organizationId, ChatChannelCreateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_CREATING,
+                organizationId, request.type(), request.purpose());
         chatValidator.ensureNotDirect(request.visibility(), null);
         ChatChannelType type = selectChannelType(request.type());
         chatValidator.ensureVoiceChannelGeneral(null, type, request.purpose());
@@ -112,6 +122,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
 
         ChatChannel newChannel = chatChannelMapper.toEntity(request);
         newChannel.setType(type);
+        // Every channel is public; direct messages and group chats are made by their own service.
         newChannel.setVisibility(ChatChannelVisibility.PUBLIC);
         newChannel.setOrganizationId(organizationId);
         // The new channel goes last in its group, or last among the space's ungrouped channels.
@@ -131,6 +142,8 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     @Transactional
     public ChatChannelResponse updateChannel(User user, UUID organizationId, UUID channelId,
                                              ChatChannelUpdateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_UPDATING,
+                channelId, request.purpose());
         ChatChannel channel = requireChannel(organizationId, user.getId(), channelId);
         chatValidator.ensureNotDirect(request.visibility(), channelId);
         chatValidator.ensureVoiceChannelGeneral(channelId, channel.getType(), request.purpose());
@@ -458,10 +471,10 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     }
 
     /**
-     * Maps a channel for the admin who changed it: a channel without a space
-     * counts the organization's active members and has the admin as a
-     * member; a space channel counts the space's readers and has the admin
-     * as a member when the admin reads the space by name or through a group.
+     * Maps a channel for the admin who changed it. Every channel this service writes is public: a
+     * channel without a space counts everyone active in the organization and has the admin as a
+     * member; a space channel counts the space's readers and has the admin as a member when the
+     * admin reads the space by name or through a group.
      */
     private ChatChannelResponse toResponse(ChatChannel channel, UUID userId, UUID organizationId) {
         if (channel.getSpaceId() == null) {

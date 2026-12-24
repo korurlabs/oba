@@ -11,10 +11,11 @@
 --      reach agents, so every agent that is a member is named on the space,
 --      dated at its membership. An organization that already has a space is
 --      left as it is, so an unassigned group or a removed agent stays removed.
---   2. Every channel that is neither a direct conversation nor a purpose
---      channel, soft-deleted ones included, goes to the top of that space in
---      creation order. Purpose channels are read by every member and keep no
---      space.
+--   2. Every channel without a space that is neither a direct conversation nor
+--      a purpose channel, soft-deleted ones included, goes into the first live
+--      space of its organization, in no space group, in creation order after
+--      the ungrouped channels that space already holds. Purpose channels are
+--      read by every member and keep no space.
 
 -- =====================================================
 -- 1. Default spaces and their readers
@@ -62,7 +63,8 @@ WITH default_spaces AS (
 )
 UPDATE kazan.chat_channels c
 SET space_id = d.id,
-    position = u.position,
+    position = u.position + COALESCE((SELECT max(p.position) FROM kazan.chat_channels p
+                                      WHERE p.space_id = d.id AND p.space_group_id IS NULL), 0),
     updated_at = CURRENT_TIMESTAMP
 FROM unplaced u
 JOIN default_spaces d ON d.organization_id = u.organization_id

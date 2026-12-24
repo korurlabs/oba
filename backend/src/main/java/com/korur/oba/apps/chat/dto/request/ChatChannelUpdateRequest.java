@@ -19,11 +19,13 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
  * Purpose:
- * Full update of a channel: name, purpose and topic, and optionally its space
- * and group; the type and the visibility never change. Visibility is still
- * accepted, as null or PUBLIC, for clients that send it.
+ * Full update of a channel: name, purpose and topic, and optionally its
+ * space and group.
  *
  * Bigger picture:
+ * The type and the visibility never change. Visibility is still accepted, as
+ * null or PUBLIC, for clients that send it.
+ *
  * A null space or group keeps the channel where it is, so a client that only
  * renames never moves it. Taking a channel out of its group therefore needs
  * its own signal, clearSpaceGroup, the explicit flag other updates use to
@@ -31,7 +33,7 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
  *
  * @docType STANDARD
  * @author Merthan Tukus
- * @since 2026-12-24
+ * @since 2026-11-18
  * @updated 2026-12-24
  */
 @Schema(description = "Chat channel update request")

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -23,6 +24,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -31,9 +33,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
+ * Purpose:
  * Which channels a member may read follows the app the channel belongs to: the daily updates and pull
  * requests channels belong to Kazan, every other channel to Chat.
  *
+ * Bigger picture:
  * A member who may open Chat but not Kazan reads a general channel on /chat and subscribes to its
  * realtime topic, gets 404 for the purpose channels on /chat, cannot subscribe to their topics, and has
  * no unread count for the Updates channel. Every message, channel list and thread
@@ -45,12 +49,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * member with 403, the Updates channel included.
  *
  * A member who may open both apps reads a general channel on both /kazan/chat and /chat.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 class ChatChannelAppAccessIT extends AbstractTenantIT {
 
     private static final String APP_ACCESS_DENIED = "APP_SEC_001";
-    private static final String[] READ_PATHS = {"/messages", "/pins", "/search", "/members", "/unread",
-            "/channels", "/channels/latest-messages", "/threads"};
 
     @Autowired
     private ChatRealtimeDestinationAuthorizer chatAuthorizer;
@@ -102,20 +109,54 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
                 ChatConstant.CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX + channelId);
     }
 
+    /**
+     * Purpose:
+     * Calls each of the 16 message handlers and the 10 channel list and thread handlers under the prefix as
+     * the member and expects the app refusal.
+     *
+     * Bigger picture:
+     * The app check runs before the arguments are bound, so a random message or thread id and no body reach it, and
+     * a handler moved to the wrong app fails here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param prefix the path the handlers are served on, /kazan/chat or /chat
+     */
     private void expectAppAccessDenied(String prefix) throws Exception {
-        for (String path : READ_PATHS) {
-            mockMvc.perform(in(tenant, get(prefix + path), jwtOf(tenant.member().getUser()), null))
-                    .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
-        }
-        mockMvc.perform(in(tenant, put(prefix + "/read-state"), jwtOf(tenant.member().getUser()), "{}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
-        mockMvc.perform(in(tenant, post(prefix + "/threads"), jwtOf(tenant.member().getUser()), "{}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
-        mockMvc.perform(in(tenant, get(prefix + "/threads/" + UUID.randomUUID() + "/messages"),
-                        jwtOf(tenant.member().getUser()), null))
+        String message = prefix + "/messages/" + UUID.randomUUID();
+        expectRefused(get(prefix + "/messages"));
+        expectRefused(get(message));
+        expectRefused(multipart(prefix + "/messages"));
+        expectRefused(post(message + "/forward"));
+        expectRefused(put(message));
+        expectRefused(delete(message));
+        expectRefused(post(message + "/reactions"));
+        expectRefused(delete(message + "/reactions"));
+        expectRefused(put(message + "/pin"));
+        expectRefused(delete(message + "/pin"));
+        expectRefused(get(prefix + "/pins"));
+        expectRefused(get(prefix + "/search"));
+        expectRefused(get(prefix + "/members"));
+        expectRefused(get(prefix + "/unread"));
+        expectRefused(get(prefix + "/read-receipts"));
+        expectRefused(put(prefix + "/read-state"));
+        expectRefused(get(prefix + "/channels"));
+        expectRefused(get(prefix + "/channels/latest-messages"));
+        expectRefused(get(prefix + "/threads"));
+        expectRefused(post(prefix + "/threads"));
+        String thread = prefix + "/threads/" + UUID.randomUUID();
+        expectRefused(get(thread));
+        expectRefused(put(thread));
+        expectRefused(put(thread + "/status"));
+        expectRefused(get(thread + "/messages"));
+        expectRefused(put(thread + "/membership"));
+        expectRefused(delete(thread + "/membership"));
+    }
+
+    private <B extends AbstractMockHttpServletRequestBuilder<B>> void expectRefused(B request) throws Exception {
+        mockMvc.perform(in(tenant, request, jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
     }

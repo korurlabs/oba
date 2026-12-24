@@ -1,6 +1,5 @@
 import { chatCanModerate } from "@/components/chat/chatMessageActions";
 import type { TranslationKey } from "@/i18n";
-import { MEMBER_WITHOUT_KAZAN_ACCESS_CODE, hasKazanAccess } from "@/lib/kazanAccess";
 import {
   CHAT_CHANNEL_MAX_MEMBER_IDS,
   CHAT_CHANNEL_NAME_MAX,
@@ -172,15 +171,15 @@ export function chatChannelMakesPublic(
  * The members preselected when a public channel is made private: everyone
  * who wrote in it, except the reader, whom the server adds anyway. Nobody
  * then loses a conversation they took part in without the admin seeing it.
- * An author without Kazan is left out: the server refuses them as a member,
- * and the member list shows why they cannot be picked.
+ * An author without Chat access is left out: the server refuses them as a
+ * member, and the member list shows why they cannot be picked.
  */
 export function chatChannelAuthorIds(
-  authors: readonly Pick<ChatMemberResponse, "userId" | "kazanAccess">[],
+  authors: readonly Pick<ChatMemberResponse, "userId" | "chatAccess">[],
   meId: string | undefined
 ): string[] {
   return authors
-    .filter((author) => author.userId !== meId && hasKazanAccess(author))
+    .filter((author) => author.userId !== meId && author.chatAccess === true)
     .map((author) => author.userId);
 }
 
@@ -274,7 +273,7 @@ const CHANNEL_ERROR_KEYS: Readonly<Record<string, TranslationKey>> = {
   [CHAT_ERROR_CODES.channelNotFound]: "chatChannelErrorNotFound",
   [CHAT_ERROR_CODES.channelMemberRemoveRefused]: "chatChannelErrorNotAllowed",
   [CHAT_ERROR_CODES.organizationRoleRefused]: "chatChannelErrorNotAllowed",
-  [MEMBER_WITHOUT_KAZAN_ACCESS_CODE]: "chatChannelErrorNoKazanAccess",
+  [CHAT_ERROR_CODES.memberWithoutChatAccess]: "chatChannelErrorNoChatAccess",
 };
 
 /** The text key of a refused channel write, or null for a code shown with the server's message. */
