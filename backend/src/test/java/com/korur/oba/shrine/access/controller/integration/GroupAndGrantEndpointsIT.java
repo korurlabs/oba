@@ -25,7 +25,6 @@ import java.util.stream.Collectors;
 import com.jayway.jsonpath.JsonPath;
 
 // 4. Internal
-import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.connect.realtime.service.RealtimeTicketStore;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.event.AppAccessRevokedEvent;
@@ -33,6 +32,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
+import com.korur.oba.support.AbstractTenantIT;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -537,15 +537,15 @@ class GroupAndGrantEndpointsIT extends AbstractTenantIT {
     }
 
     @Test
-    void changeRole_memberToGuest_publishesOnlyKayaOtakAruAndMailAndKeepsTheRealtimeTicket() throws Exception {
+    void changeRole_memberToGuest_publishesOnlyKayaOtakDriveAndMailAndKeepsTheRealtimeTicket() throws Exception {
         issueRealtimeTicket(tenant, member);
         applicationEvents.clear();
 
         changeRole(tenant, admin, member, OrganizationMemberRole.GUEST).andExpect(status().isOk());
 
         assertEquals(Map.of(App.KAYA, Set.of(member.getId()), App.OTAK, Set.of(member.getId()),
-                        App.ARU, Set.of(member.getId()), App.MAIL, Set.of(member.getId())),
-                revokedUsersByApp(), "a GUEST loses Kaya, Otak, Aru and Mail and keeps Kazan and Kalkan through the Everyone grants");
+                        App.DRIVE, Set.of(member.getId()), App.MAIL, Set.of(member.getId())),
+                revokedUsersByApp(), "a GUEST loses Kaya, Otak, Drive and Mail and keeps Kazan and Kalkan through the Everyone grants");
         assertEquals(1, realtimeTicketStore.countLive(member.getId(), Instant.now()),
                 "the member keeps Kazan, so the ticket stays");
     }

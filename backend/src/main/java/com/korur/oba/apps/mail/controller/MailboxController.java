@@ -62,7 +62,7 @@ public class MailboxController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "401", description = "The mail server did not accept the sign-in (STW_AUT_001)"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller has no mailbox (STW_NOT_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
