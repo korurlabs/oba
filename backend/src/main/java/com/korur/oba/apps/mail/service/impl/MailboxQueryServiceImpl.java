@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.io.InputStream;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -101,7 +102,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     }
 
     @Override
-    public MailboxMessageResponse getMail(String mailId, boolean showRemoteImages) {
+    public MailboxMessageResponse getMail(String mailId, boolean showRemoteImages, ZoneId timeZone) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAIL_READING, mailId);
         // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
@@ -110,7 +111,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         // Its text, and its HTML without anything that could harm the reader
         MailContent content = readContent(mailboxes, mail, showRemoteImages);
         MailboxMessageResponse response = mailboxMessageMapper.toMessageResponse(mail, mailboxes, content,
-                readInvitation(mailboxes, mail));
+                readInvitation(mailboxes, mail, timeZone));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAIL_READ, mailId,
                 response.attachments().size());
         return response;
@@ -151,14 +152,15 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         return counts;
     }
 
-    private MailboxInvitationResponse readInvitation(OpenMailboxes mailboxes, FoundMail mail) {
+    private MailboxInvitationResponse readInvitation(OpenMailboxes mailboxes, FoundMail mail, ZoneId timeZone) {
         try {
             Optional<MailInvitation> invitation = mailInvitationHelper.find(mailboxes, mail);
             if (invitation.isEmpty()) {
                 return null;
             }
             StalwartCalendarEvent event = invitation.get().event();
-            return mailboxMessageMapper.toInvitationResponse(event, mailInvitationHelper.isFree(mailboxes, event));
+            return mailboxMessageMapper.toInvitationResponse(event,
+                    mailInvitationHelper.isFree(mailboxes, event, timeZone));
         } catch (ApplicationException exception) {
             // rule-10-no-op -- reason: a broken invitation must not keep the user from reading the mail it came in
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE, mail);
