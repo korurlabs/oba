@@ -11,7 +11,8 @@ import type { DeviceDetail } from "../schemas";
 /**
  * What the Mac is and where it stands: its identity and inventory, its owner
  * or the owner it reports, its status, last check-in and the identity it
- * answers under now with the end of that certificate. A value the Mac has not
+ * answers under now with the end of that certificate. A macOS version below
+ * the organization's minimum is flagged next to the version. A value the Mac has not
  * reported yet reads as missing rather than empty.
  */
 export function DeviceDetails({
@@ -41,12 +42,17 @@ export function DeviceDetails({
         <dt className="text-muted-foreground">{t("columns.model")}</dt>
         <dd>{reported(device.model)}</dd>
         <dt className="text-muted-foreground">{t("columns.osVersion")}</dt>
-        <dd className="tabular-nums">
-          {device.osVersion
-            ? device.osBuild
-              ? t("detail.osVersionBuild", { version: device.osVersion, build: device.osBuild })
-              : device.osVersion
-            : reported(null)}
+        <dd className="flex flex-wrap items-center gap-2 tabular-nums">
+          <span>
+            {device.osVersion
+              ? device.osBuild
+                ? t("detail.osVersionBuild", { version: device.osVersion, build: device.osBuild })
+                : device.osVersion
+              : reported(null)}
+          </span>
+          {device.belowMinimumMacos === true && (
+            <Badge variant="warning">{t("detail.belowMinimumMacos")}</Badge>
+          )}
         </dd>
         <dt className="text-muted-foreground">{t("columns.owner")}</dt>
         <dd className="flex flex-wrap items-center gap-2">

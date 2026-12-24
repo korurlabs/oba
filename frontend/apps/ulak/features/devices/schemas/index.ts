@@ -156,8 +156,22 @@ export const DeviceEnrollmentSchema = z.object({
 export type DeviceEnrollment = z.infer<typeof DeviceEnrollmentSchema>;
 
 /**
+ * The security state the Mac last reported. Each flag is null when its answer
+ * did not carry it, so an unknown state never reads as off.
+ */
+export const DeviceSecuritySchema = z.object({
+  fileVaultEnabled: z.boolean().nullable(),
+  firewallEnabled: z.boolean().nullable(),
+  systemIntegrityProtectionEnabled: z.boolean().nullable(),
+  collectedAt: instantSchema,
+});
+export type DeviceSecurity = z.infer<typeof DeviceSecuritySchema>;
+
+/**
  * One Mac as its page shows it; the inventory fields are null until its first
- * report. `fileVaultKeyMissing` reads like the list's.
+ * report. `fileVaultKeyMissing` reads like the list's. `security` is null
+ * before the Mac's first security answer; `belowMinimumMacos` is null when its
+ * version is unknown or cannot be compared with the baseline's minimum.
  */
 export const DeviceDetailSchema = z.object({
   id: z.string(),
@@ -173,13 +187,24 @@ export const DeviceDetailSchema = z.object({
   lastCheckInAt: instantSchema.nullable(),
   createdAt: instantSchema,
   activeEnrollment: DeviceEnrollmentSchema.nullable(),
+  security: DeviceSecuritySchema.nullable(),
+  belowMinimumMacos: z.boolean().nullable(),
   fileVaultKeyMissing: z.boolean().nullable(),
 });
 export type DeviceDetail = z.infer<typeof DeviceDetailSchema>;
 
+/** One error a Mac reported for a command, by Apple's error domain and code. */
+export const DeviceCommandErrorSchema = z.object({
+  errorDomain: z.string(),
+  errorCode: z.number().int(),
+});
+export type DeviceCommandError = z.infer<typeof DeviceCommandErrorSchema>;
+
 /**
  * One MDM command of a Mac, without its payload or result. The requester is
- * null for a command Ulak queued on its own.
+ * null for a command Ulak queued on its own. `errorCodes` lists the errors the
+ * Mac reported in its order, and is empty when there were none or the stored
+ * errors could not be read.
  */
 export const DeviceCommandSchema = z.object({
   id: z.string(),
@@ -190,6 +215,7 @@ export const DeviceCommandSchema = z.object({
   sentAt: instantSchema.nullable(),
   completedAt: instantSchema.nullable(),
   errorReported: z.boolean(),
+  errorCodes: z.array(DeviceCommandErrorSchema),
 });
 export type DeviceCommand = z.infer<typeof DeviceCommandSchema>;
 
