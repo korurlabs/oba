@@ -6,8 +6,8 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
 
 /**
  * Purpose:
- * Domain-specific error codes for the Keycloak connect domain (KCK), all upstream: this server may not ask
- * the login server for the registration tokens of Macs.
+ * Domain-specific error codes for the Keycloak connect domain (KCK), all upstream: the login server that
+ * registers Macs failed, answered something unusable, or this server may not ask it.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -19,7 +19,11 @@ public enum ExceptionDomainKeycloakError implements ExceptionDomainError {
     UPS_KEYCLOAK_REGISTRAR_NOT_CONFIGURED("KCK_UPS_001",
             "The Korur login is not configured on this server.", ExceptionCategory.UPS),
     UPS_KEYCLOAK_REALM_NOT_SERVED("KCK_UPS_002",
-            "This server may not register the organization's Macs at the login server.", ExceptionCategory.UPS);
+            "This server may not register the organization's Macs at the login server.", ExceptionCategory.UPS),
+    UPS_KEYCLOAK_UNAVAILABLE("KCK_UPS_003",
+            "The login server could not be reached. Try again later.", ExceptionCategory.UPS),
+    UPS_KEYCLOAK_ANSWER_UNREADABLE("KCK_UPS_004",
+            "The login server sent an answer that could not be read.", ExceptionCategory.UPS);
 
     private final String code;
     private final String message;

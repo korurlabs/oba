@@ -2,18 +2,23 @@ package com.korur.oba.connect.keycloak.validator;
 
 // 1. Framework-level
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.keycloak.constant.KeycloakConstant;
+import com.korur.oba.connect.keycloak.dto.api.KeycloakApiRegistrationTokenResponse;
+import com.korur.oba.connect.keycloak.dto.api.KeycloakApiTokenResponse;
 import com.korur.oba.connect.keycloak.exception.ExceptionDomainKeycloakError;
 import com.korur.oba.connect.keycloak.properties.KeycloakRegistrarProperties;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -23,10 +28,11 @@ import static com.korur.oba.connect.keycloak.constant.validator.KeycloakRegistra
 
 /**
  * Purpose:
- * Checks the settings of the service account before a registration token is requested.
+ * Checks the settings of the service account before a registration token is requested, and each answer of the
+ * login server before it is used.
  *
  * Bigger picture:
- * Logs name settings only, never a value, the client secret, an organization or a Mac.
+ * Logs name settings and paths only, never a token, the client secret, an organization or a Mac.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -40,6 +46,7 @@ public class KeycloakRegistrarValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(KeycloakRegistrarValidator.class);
 
     private final KeycloakRegistrarProperties properties;
+    private final Clock clock;
     private final LoggingService loggingService;
 
     /**
@@ -85,5 +92,49 @@ public class KeycloakRegistrarValidator {
             throw new ServiceUnavailableException(ExceptionDomainKeycloakError.UPS_KEYCLOAK_REALM_NOT_SERVED);
         }
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, SERVED_CHECKED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the sign-in answer of the service account carries an access token.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param response the token answer, null when the body was JSON null
+     * @throws BadGatewayException KCK_UPS_004 when the access token is missing
+     */
+    public void ensureAccessToken(KeycloakApiTokenResponse response) {
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CHECKING_ANSWER, KeycloakConstant.TOKEN_PATH);
+        // Without an access token the registration token cannot be asked for.
+        if (response == null || !StringUtils.hasText(response.accessToken())) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ANSWER_INCOMPLETE, KeycloakConstant.TOKEN_PATH);
+            throw new BadGatewayException(ExceptionDomainKeycloakError.UPS_KEYCLOAK_ANSWER_UNREADABLE);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, ANSWER_CHECKED, KeycloakConstant.TOKEN_PATH);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the registration token answer carries a token that has not expired yet.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param response the registration token answer, null when the body was JSON null
+     * @throws BadGatewayException KCK_UPS_004 when the token or a future expiry is missing
+     */
+    public void ensureRegistrationToken(KeycloakApiRegistrationTokenResponse response) {
+        String path = KeycloakConstant.REGISTRATION_TOKENS_PATH;
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CHECKING_ANSWER, path);
+        // A token without a future expiry would reach the Mac dead.
+        if (response == null || !StringUtils.hasText(response.token()) || response.expiresAt() == null
+                || !response.expiresAt().isAfter(clock.instant())) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ANSWER_INCOMPLETE, path);
+            throw new BadGatewayException(ExceptionDomainKeycloakError.UPS_KEYCLOAK_ANSWER_UNREADABLE);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, ANSWER_CHECKED, path);
     }
 }
