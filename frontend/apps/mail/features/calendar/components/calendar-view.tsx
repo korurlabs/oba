@@ -52,8 +52,8 @@ export function CalendarView({ today }: { today: string }) {
         className="bg-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[20px] max-lg:flex-none"
       >
         <div className="flex min-h-16 shrink-0 flex-wrap items-center gap-1 px-5 py-2">
-          {/* May not get narrower than its longest word, so the rest moves to the next line instead. */}
-          <h1 id="calendar-title" className="flex-1 text-xl">
+          {/* On a phone the days take a line of their own, as a long month has no room beside the rest. */}
+          <h1 id="calendar-title" className="flex-1 text-xl max-sm:basis-full">
             {formatDateOnlyRange(monday, days[days.length - 1] ?? monday, locale)}
           </h1>
           <span className="text-muted-foreground mr-2 text-[13.5px]">
