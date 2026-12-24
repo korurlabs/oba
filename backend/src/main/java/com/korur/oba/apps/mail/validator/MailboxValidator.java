@@ -8,8 +8,12 @@ import org.springframework.stereotype.Component;
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
+// 3. Java SDK
+import java.util.Optional;
+
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -17,6 +21,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableEx
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
 
 /**
  * The checks of the Mail app.
@@ -58,6 +63,27 @@ public class MailboxValidator {
         if (!(authentication instanceof JwtAuthenticationToken)) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SIGN_IN_REQUIRED);
             throw new ForbiddenException(ExceptionDomainMailError.SEC_SIGN_IN_REQUIRED);
+        }
+    }
+
+    /**
+     * Ensures a sign-in names the mailbox of the member it belongs to, letter by letter. The mail server believes
+     * whatever address it finds in the token and even creates a mailbox for it, so this comes before the first call.
+     *
+     * @param mailbox the mailbox in the token, or null
+     * @param member  the user in the active organization
+     * @param domain  the mail domains of that organization, or empty when it has none
+     * @throws ForbiddenException SEC_NO_MAILBOX for a missing mailbox, or that of somebody else
+     */
+    public void ensureOwnMailbox(String mailbox, OrganizationMember member, Optional<MailAccountDomain> domain) {
+        Optional<String> expected = Optional.empty();
+        if (domain.isPresent()) {
+            expected = domain.get().findMailbox(member.getUser().getEmail());
+        }
+        if (expected.isEmpty() || !expected.get().equals(mailbox)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAILBOX_NOT_OWN,
+                    member.getUser().getId(), member.getOrganization().getId(), domain.isPresent(), mailbox != null);
+            throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
         }
     }
 }
