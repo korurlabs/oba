@@ -7,7 +7,7 @@ import { cn } from "@oba/ui/lib/utils";
  */
 export type AppMarkProps = Omit<SVGProps<SVGSVGElement>, "viewBox">;
 
-/** An app's mark: the icon beside its name in the header, the app menu and the login page. */
+/** An app's mark, shown in the header logo, app menu, Mail wordmark and app settings cards. */
 export type AppMark = ComponentType<AppMarkProps>;
 
 /** Attributes of a mark's main shape: a faint fill of the line colour, so it reads as a solid. */
@@ -15,9 +15,8 @@ export const MARK_BODY = { fill: "currentColor", fillOpacity: 0.14 } as const;
 
 /**
  * The frame every mark is drawn in: a 24-unit square with round lines of one
- * weight. The lines take the text colour, by default a Korur blue that keeps
- * at least 3:1 against the light and the dark surfaces; a `text-*` class of
- * the caller replaces it.
+ * weight. The lines take the text colour, by default the theme's `app-mark`
+ * blue; a `text-*` class of the caller replaces it in light and dark mode.
  */
 export function AppMarkSvg({ className, children, ...props }: AppMarkProps) {
   return (
@@ -33,7 +32,7 @@ export function AppMarkSvg({ className, children, ...props }: AppMarkProps) {
       strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
-      className={cn("text-[#1f7fd9] dark:text-[#4aa3ff]", className)}
+      className={cn("text-app-mark", className)}
       {...props}
     >
       {children}

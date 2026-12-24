@@ -19,14 +19,14 @@ describe.each(MARKS)("%s mark", (_id, Mark) => {
 
     expect(html).toContain('stroke="currentColor"');
     expect(html).toContain('fill="currentColor" fill-opacity="0.14"');
-    expect(html).toContain("text-[#1f7fd9] dark:text-[#4aa3ff]");
+    expect(html).toContain('class="text-app-mark"');
   });
 
   test("takes a class, so a caller can size and colour it", () => {
     const html = renderToStaticMarkup(<Mark className="size-6 text-white" />);
 
-    expect(html).toContain("size-6 text-white");
-    expect(html).not.toContain("text-[#1f7fd9]");
+    // The whole attribute: a default colour left for either theme would show here.
+    expect(html).toContain('class="size-6 text-white"');
   });
 });
 

@@ -205,7 +205,7 @@
       },
       "cloudflare": {
         "name": "Cloudflare Zero Trust",
-        "description": "Cloudflare Access toetst je apparaten aan de posture in Ulak voordat het ze toelaat.",
+        "description": "Cloudflare Access toetst je apparaten aan de posture in de Admin-app voordat het ze toelaat.",
         "connected": "Gekoppeld",
         "notSetUp": "Niet ingesteld",
         "open": "Beheren"
@@ -424,11 +424,11 @@
     },
     "cloudflare": {
       "title": "Cloudflare-koppeling",
-      "description": "De koppeling noemt de Cloudflare Access-applicatie vóór de device posture-API van Ulak, zodat Ulak alleen posture-controles beantwoordt die Cloudflare voor deze organisatie heeft ondertekend. Elke organisatie heeft er één.",
+      "description": "De koppeling noemt de Cloudflare Access-applicatie vóór de device posture-API van de Admin-app, zodat de Admin-app alleen posture-controles beantwoordt die Cloudflare voor deze organisatie heeft ondertekend. Elke organisatie heeft er één.",
       "loading": "Cloudflare-koppeling laden",
       "loadError": "De Cloudflare-koppeling kon niet worden geladen",
       "setup": {
-        "application": "Voeg onder Access > Applications een self-hosted applicatie toe voor het pad van de device posture-API van Ulak.",
+        "application": "Voeg onder Access > Applications een self-hosted applicatie toe voor het pad van de device posture-API van de Admin-app.",
         "policy": "Geef haar een Service Auth-beleid dat een service token toestaat, en gebruik dat token in de custom device posture-integratie.",
         "values": "Kopieer je teamdomein en de AUD-tag van de applicatie uit het tabblad Overview en plak ze hieronder."
       },

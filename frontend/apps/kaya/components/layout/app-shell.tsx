@@ -60,6 +60,7 @@ function KayaOrganizationSelector() {
  */
 export function AppShell({ children }: AppShellProps) {
   const t = useTranslations("shell");
+  const tApps = useTranslations("apps");
   const tVersions = useTranslations("versions");
   const { organization } = useIdentity();
   const darkMode = useDarkMode();
@@ -72,7 +73,7 @@ export function AppShell({ children }: AppShellProps) {
     <OpenChangeProvider>
       <SkyAppShell
         logo={<AppLogo appId="kaya" />}
-        homeLabel={t("homeLabel")}
+        homeLabel={tApps("kaya.name")}
         menuWidthKey="kaya-sidebar-width"
         actions={
           <>

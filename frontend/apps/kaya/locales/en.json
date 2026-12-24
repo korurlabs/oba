@@ -283,7 +283,6 @@
     "back": "Back to the sessions"
   },
   "shell": {
-    "homeLabel": "Kaya home",
     "sections": {
       "activity": "Activity",
       "configuration": "Configuration",
