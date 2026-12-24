@@ -38,7 +38,7 @@ Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`
 | `nodeSelector`, `tolerations`, `affinity` | empty | Scheduling. |
 | `serviceAccount.create`, `serviceAccount.annotations` | `true`, `{}` | ServiceAccount. Its token for the Kubernetes API is never mounted; the workload identity webhook can still mount its Azure token. |
 | `service.type`, `service.port`, `service.annotations` | `ClusterIP`, `80`, `{}` | Service. The container listens on 8080. |
-| `ingress.enabled`, `className`, `annotations`, `hosts`, `tls` | off | A standard Ingress. `hosts` is a list of `{host, paths: [{path, pathType}]}`; `paths` defaults to `/` with `Prefix`. The Ingress of `api` also carries `/rtc` for LiveKit, and that of `otak` `/office` for Euro Office. |
+| `ingress.enabled`, `className`, `annotations`, `hosts`, `tls` | off | A standard Ingress. `hosts` is a list of `{host, paths: [{path, pathType}]}`; `paths` defaults to `/` with `Prefix`. The Ingress of `api` also carries `/rtc` for LiveKit, and that of `aru` `/office` for Euro Office. |
 | `pdb.enabled`, `pdb.maxUnavailable` | `false`, `1` | PodDisruptionBudget. |
 
 Top level: `nameOverride`, `fullnameOverride`, `imagePullSecrets` and `commonLabels`.
@@ -78,22 +78,22 @@ To use a LiveKit server of your own, set `livekit.enabled: false` and give `api`
 
 The chart runs one [Euro Office](https://github.com/Euro-Office/DocumentServer) document server (AGPL-3.0, `ghcr.io/euro-office/documentserver`), in which Oba opens Word and Excel documents, and points the API at it: internal addresses and JWT secret need nothing from you. It is on by default and renders only while `api` does.
 
-Browsers load the editor under `/office` on the Otak host. With `otak.ingress` on, that is already done: the Ingress of Otak also sends `/office` to the editor. Otherwise set `euroOffice.publicUrl` and route its host yourself, with WebSocket support, to the Service `<fullname>-euro-office-service`:
+Browsers load the editor under `/office` on the Aru host. With `aru.ingress` on, that is already done: the Ingress of Aru also sends `/office` to the editor. Otherwise set `euroOffice.publicUrl` and route its host yourself, with WebSocket support, to the Service `<fullname>-euro-office-service`:
 
 - `https://<host>/office`: port 8080, with the path unchanged. No prefix has to be removed.
 - `https://<host>` without a path: port 80.
 
-The editor serves only from its root, and an Ingress has no standard way to remove a path prefix, so a small nginx in the editor's pod does it. The Ingress therefore needs no rewrite annotation and no controller of a certain kind. What still depends on the controller, through `otak.ingress.annotations`:
+The editor serves only from its root, and an Ingress has no standard way to remove a path prefix, so a small nginx in the editor's pod does it. The Ingress therefore needs no rewrite annotation and no controller of a certain kind. What still depends on the controller, through `aru.ingress.annotations`:
 
 - **ingress-nginx** refuses a request body above 1 MB, such as a pasted picture, unless you set `nginx.ingress.kubernetes.io/proxy-body-size: 100m`.
 - **AWS Load Balancer Controller** reaches the `ClusterIP` Services of this chart only with `alb.ingress.kubernetes.io/target-type: ip`.
 - **GKE Ingress** needs container-native load balancing for them, and closes a WebSocket after 30 seconds unless a BackendConfig raises `timeoutSec` on the editor's Service, for which the chart has no value. Use another controller there, or route the editor yourself.
-- A rewrite or login annotation on Otak's Ingress also applies to `/office`; a rewrite breaks the editor.
+- A rewrite or login annotation on Aru's Ingress also applies to `/office`; a rewrite breaks the editor.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `euroOffice.enabled` | `true` | Render the editor and connect the API to it. |
-| `euroOffice.publicUrl` | `https://<first Otak host>/office` | Address browsers load the editor from. |
+| `euroOffice.publicUrl` | `https://<first Aru host>/office` | Address browsers load the editor from. |
 | `euroOffice.existingSecret` | empty: generated | Secret with `JWT_SECRET` (at least 32 bytes). |
 | `euroOffice.persistence.size`, `euroOffice.persistence.storageClass` | `10Gi`, the cluster's default | Volume of the editor's database and working files. |
 | `euroOffice.persistence.existingClaim` | empty | A claim you manage. The chart uses its folders `postgresql`, `data` and `lib`. |
@@ -199,6 +199,8 @@ The first release with LiveKit and Euro Office starts both in existing installs 
 
 - LiveKit: one pod (256 MiB of memory requested, 2 GiB at most) and a `LoadBalancer` Service, which many clouds bill.
 - Euro Office: one pod that uses about 1 GB of memory (1 GiB requested, 3 GiB at most) and a 10 GiB volume.
+
+From a release without these two servers, upgrade with `--reset-then-reuse-values` or with your values file: `helm upgrade --reuse-values` fails, because the old values have no `livekit` and `euroOffice`.
 
 Set `livekit.enabled: false` and `euroOffice.enabled: false` before the upgrade to keep an install as it was. Do so too if `api` already reads the `LIVEKIT_*` or `EURO_OFFICE_*` keys of another server through `envFrom`: the chart's values win over those. A key set in `api.env` wins over the chart's.
 
