@@ -245,4 +245,18 @@ describe("DeviceBaselineForm while it stays open", () => {
       1, 2, 5,
     ]);
   });
+
+  test("switching the organization shows the new organization's settings and saves with its version", async () => {
+    baselineResult = loaded({ ...DEFAULTS, version: 1 });
+    const screen = await renderLive(<DeviceBaselineForm organizationId="org-1" isOwner />);
+    await screen.byAttribute("name", "minimumMacosVersion")[0]?.change("15.0");
+    expect(screen.byAttribute("name", "minimumMacosVersion")[0]?.value).toBe("15.0");
+
+    baselineResult = loaded({ ...DEFAULTS, minimumMacosVersion: "13.0", version: 4 });
+    await screen.rerender(<DeviceBaselineForm organizationId="org-2" isOwner />);
+
+    expect(screen.byAttribute("name", "minimumMacosVersion")[0]?.value).toBe("13.0");
+    await screen.act(() => submitHandler?.({ ...SETTINGS, minimumMacosVersion: "13.0" }));
+    expect(mutated).toEqual([{ ...SETTINGS, minimumMacosVersion: "13.0", version: 4 }]);
+  });
 });

@@ -62,7 +62,9 @@ export function DeviceBaselineForm({
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
       <BaselineSettingsCard
-        key={loadCount}
+        // An organization switch remounts the card on the new organization's
+        // settings and version, or a save would send the previous one's to it.
+        key={`${organizationId}:${loadCount}`}
         organizationId={organizationId}
         baseline={baseline}
         isOwner={isOwner}
