@@ -11,18 +11,21 @@ import { useMail } from "../hooks/use-mails";
 import { contactLabel } from "../lib/contact";
 import type { Mail } from "../schemas";
 import { MailAvatar } from "./mail-avatar";
+import { MailResponse } from "./mail-response";
 import { MailSummary } from "./mail-summary";
 import { MailToolbar } from "./mail-toolbar";
 
 export type MailReaderProps = {
   /** The open mail, or null when the list has none. */
   mailId: string | null;
+  /** Keeps a mail open that an answer moved to another place in the list. */
+  onPick: (mailId: string) => void;
   onClose: () => void;
   className?: string;
 };
 
 /** The pane beside the list: the open mail, or why there is none. */
-export function MailReader({ mailId, onClose, className }: MailReaderProps) {
+export function MailReader({ mailId, onPick, onClose, className }: MailReaderProps) {
   const t = useTranslations("mail");
   const { data, isError, refetch } = useMail(mailId);
   const mail = data?.data;
@@ -38,6 +41,11 @@ export function MailReader({ mailId, onClose, className }: MailReaderProps) {
         <>
           <MailToolbar mail={mail} onClose={onClose} />
           <MailContent key={mail.id} mail={mail} />
+          <MailResponse
+            key={`response-${mail.id}`}
+            mail={mail}
+            onAnswered={() => onPick(mail.id)}
+          />
         </>
       ) : isError ? (
         <div className="p-7">

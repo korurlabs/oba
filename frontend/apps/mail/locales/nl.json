@@ -97,7 +97,35 @@
         "archive": "Mail gearchiveerd"
       },
       "ticketCreated": "Ticket gemaakt in Kazan",
-      "attachmentSaved": "Bewaard in Aru"
+      "attachmentSaved": "Bewaard in Aru",
+      "replySent": "Antwoord verzonden",
+      "invitation": {
+        "accepted": "Uitnodiging geaccepteerd",
+        "declined": "Uitnodiging afgewezen"
+      }
+    },
+    "response": {
+      "title": "Je antwoord",
+      "replyTo": "Je antwoord aan {name}",
+      "prepared": "opgesteld door AI",
+      "placeholder": "Schrijf je antwoord",
+      "versions": {
+        "label": "Versie van het concept",
+        "normal": "Normaal",
+        "shorter": "Korter",
+        "turkish": "Turks"
+      },
+      "clear": "Wissen",
+      "removeAttachment": "{name} verwijderen",
+      "send": "Versturen"
+    },
+    "invitation": {
+      "label": "Uitnodiging",
+      "when": "{day}, {start} tot {end}",
+      "free": "Je agenda is vrij op dit moment.",
+      "busy": "Je hebt al iets op dit moment.",
+      "accept": "Accepteren",
+      "decline": "Afwijzen"
     }
   }
 }

@@ -2,12 +2,13 @@ import { mock } from "bun:test";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import shared from "@oba/shared/locales/en.json";
 import { RuntimeConfigProvider } from "@oba/shared/providers";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { cleanup, renderLive, type Handle, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
+import type { MailView as View } from "../schemas";
 import { resetMails } from "../sample/mail-store";
 
 const actualOrganization = {
@@ -41,6 +42,21 @@ mock.module("sonner", () => ({
   toast: { success: record, error: record },
 }));
 
+const { UnsentProvider } = await import("../hooks/use-unsent");
+const { MailView } = await import("../components/mail-view");
+
+/** Two pages of the app, of which one is open; "Go to" opens the other as a new page. */
+export function TwoPages({ views }: { views: readonly [View, View] }) {
+  const [index, setIndex] = useState(0);
+  const [view, other] = index === 0 ? views : [views[1], views[0]];
+  return (
+    <>
+      <button type="button" onClick={() => setIndex(1 - index)}>{`Go to ${other}`}</button>
+      <MailView key={view} view={view} />
+    </>
+  );
+}
+
 /** Takes back what a test left behind; every test file runs it after each test. */
 export async function restore(): Promise<void> {
   await cleanup();
@@ -66,7 +82,9 @@ export async function renderMail(
         timeZone="Europe/Istanbul"
       >
         <NuqsTestingAdapter searchParams={searchParams} hasMemory>
-          <QueryClientProvider client={client}>{element}</QueryClientProvider>
+          <QueryClientProvider client={client}>
+            <UnsentProvider>{element}</UnsentProvider>
+          </QueryClientProvider>
         </NuqsTestingAdapter>
       </NextIntlClientProvider>
     </RuntimeConfigProvider>

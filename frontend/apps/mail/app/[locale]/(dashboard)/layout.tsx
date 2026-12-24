@@ -27,6 +27,7 @@ import { AuthError } from "@oba/shared/libs/auth/types";
 import { accountOnboardingUrl, appUrl } from "@oba/shared/constants/apps";
 import { redirectToAuthApp } from "@oba/shared/libs/i18n/navigation";
 import { Locale } from "@oba/shared/types";
+import { UnsentProvider } from "@/features/mail/hooks/use-unsent";
 import { prefetchMailCounts } from "@/features/mail/lib/prefetch";
 import { MailAppShell } from "@/components/layout/app-shell";
 
@@ -61,7 +62,9 @@ export default async function DashboardLayout({
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <MailAppShell organizationId={organizationId}>{children}</MailAppShell>
+      <UnsentProvider>
+        <MailAppShell organizationId={organizationId}>{children}</MailAppShell>
+      </UnsentProvider>
     </HydrationBoundary>
   );
 }

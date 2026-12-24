@@ -14,6 +14,7 @@ type Before = { id: string; mail: Mail | undefined };
 /** The changes of this tab that can still be undone, by the token their answer carried. */
 const undoable = new Map<string, Before[]>();
 let changeCount = 0;
+let newMailCount = 0;
 
 function isInView(mail: Mail, view: MailView): boolean {
   const shared = SharedMailboxSchema.safeParse(view);
@@ -52,6 +53,12 @@ export function changeMails(changed: readonly Mail[], removedIds: readonly strin
   );
   mails = [...changed, ...mails.filter((mail) => !ids.includes(mail.id))];
   return token;
+}
+
+/** An id no other mail of this tab has. */
+export function newMailId(): string {
+  newMailCount += 1;
+  return `new-mail-${newMailCount}`;
 }
 
 /** Puts back only the mail one change touched, so later changes to other mail stay. */

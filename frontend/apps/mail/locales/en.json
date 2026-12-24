@@ -97,7 +97,35 @@
         "archive": "Mail archived"
       },
       "ticketCreated": "Ticket created in Kazan",
-      "attachmentSaved": "Saved in Aru"
+      "attachmentSaved": "Saved in Aru",
+      "replySent": "Reply sent",
+      "invitation": {
+        "accepted": "Invitation accepted",
+        "declined": "Invitation declined"
+      }
+    },
+    "response": {
+      "title": "Your reply",
+      "replyTo": "Your reply to {name}",
+      "prepared": "drafted by AI",
+      "placeholder": "Write your reply",
+      "versions": {
+        "label": "Version of the draft",
+        "normal": "Normal",
+        "shorter": "Shorter",
+        "turkish": "Turkish"
+      },
+      "clear": "Clear",
+      "removeAttachment": "Remove {name}",
+      "send": "Send"
+    },
+    "invitation": {
+      "label": "Invitation",
+      "when": "{day}, {start} to {end}",
+      "free": "Your calendar is free at this time.",
+      "busy": "You already have something at this time.",
+      "accept": "Accept",
+      "decline": "Decline"
     }
   }
 }

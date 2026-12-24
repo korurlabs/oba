@@ -97,7 +97,35 @@
         "archive": "Posta arşivlendi"
       },
       "ticketCreated": "Kazan'da bilet oluşturuldu",
-      "attachmentSaved": "Aru'ya kaydedildi"
+      "attachmentSaved": "Aru'ya kaydedildi",
+      "replySent": "Yanıt gönderildi",
+      "invitation": {
+        "accepted": "Davet kabul edildi",
+        "declined": "Davet reddedildi"
+      }
+    },
+    "response": {
+      "title": "Yanıtınız",
+      "replyTo": "Yanıtınız: {name}",
+      "prepared": "yapay zekâ taslağı",
+      "placeholder": "Yanıtınızı yazın",
+      "versions": {
+        "label": "Taslağın sürümü",
+        "normal": "Normal",
+        "shorter": "Daha kısa",
+        "turkish": "Türkçe"
+      },
+      "clear": "Temizle",
+      "removeAttachment": "{name} dosyasını kaldır",
+      "send": "Gönder"
+    },
+    "invitation": {
+      "label": "Davet",
+      "when": "{day}, {start} - {end}",
+      "free": "Takviminiz bu saatte boş.",
+      "busy": "Bu saatte başka bir işiniz var.",
+      "accept": "Kabul et",
+      "decline": "Reddet"
     }
   }
 }
