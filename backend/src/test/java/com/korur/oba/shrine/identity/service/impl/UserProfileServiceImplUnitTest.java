@@ -262,7 +262,7 @@ class UserProfileServiceImplUnitTest {
             // Arrange
             UUID userId = UUID.randomUUID();
             User user = activeUser(userId);
-            UserSelfUpdateRequest request = new UserSelfUpdateRequest(null, null, null, null);
+            UserSelfUpdateRequest request = new UserSelfUpdateRequest(null, null, null);
             when(userRepository.findById(userId)).thenReturn(Optional.of(user));
             when(userRepository.save(user)).thenReturn(user);
 
@@ -282,7 +282,7 @@ class UserProfileServiceImplUnitTest {
 
             // Act & Assert
             assertThrows(NotFoundException.class, () -> userProfileServiceImpl.updateProfile(userId,
-                    new UserSelfUpdateRequest(null, null, null, null)));
+                    new UserSelfUpdateRequest(null, null, null)));
             verify(userRepository, never()).save(any());
         }
     }
