@@ -22,8 +22,10 @@ public final class DeviceWarpProfileServiceLogConstant {
             + "commands={}";
     public static final String WARP_PROFILE_CURRENT = "The Mac runs the current WARP profile: enrollmentId={}, "
             + "version={}";
-    public static final String WARP_WAITING_INSTALLS_CANCELED = "Canceled the waiting WARP profile installs of a Mac: "
-            + "enrollmentId={}, canceled={}";
+    public static final String WARP_WAITING_COMMANDS_CANCELED = "Canceled the waiting WARP profile commands of a "
+            + "Mac: enrollmentId={}, requestType={}, canceled={}";
+    public static final String WARP_INSTALL_RESTORED = "Set the WARP install record back to installed after its "
+            + "removal was canceled: enrollmentId={}, installedVersion={}";
     public static final String WARP_COMMAND_STILL_OPEN = "A WARP profile command is still open for the Mac: "
             + "enrollmentId={}, requestType={}";
     public static final String STEP_STARTING = "Starting a WARP profile step: step={}";

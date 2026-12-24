@@ -230,8 +230,7 @@ public class DeviceBaselineProfileHelper {
                 DeviceWarpProfileConstant.WARP_PROFILE_DISPLAY_NAME,
                 DeviceWarpProfileConstant.WARP_PROFILE_DESCRIPTION, new NSArray(warpPayload));
         // Record that the profile is built.
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
-                DeviceBaselineProfileHelperLogConstant.WARP_PROFILE_BUILT);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.WARP_PROFILE_BUILT);
         return profile;
     }
 
@@ -408,18 +407,7 @@ public class DeviceBaselineProfileHelper {
         return profilePlist;
     }
 
-    /**
-     * Purpose:
-     * Builds the WARP payload with the team name and the client's managed parameters.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-24
-     * @updated 2026-12-24
-     * @param organizationId the organization whose Macs receive the payload
-     * @param teamName       the Zero Trust team name, such as korur
-     * @return the payload
-     */
+    // The WARP payload with the team name and the client's managed parameters.
     private NSDictionary buildWarpPayload(UUID organizationId, String teamName) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_STARTING,
                 "buildWarpPayload");

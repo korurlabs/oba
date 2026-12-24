@@ -623,7 +623,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
      * ProfileList command as the device's inventory; any other report has no inventory to store. A profile list
      * that lacks a baseline profile queues its install, so a Mac enrolled before the profiles were delivered on
      * enrollment, or one that lost a profile, gets it back. The same answer queues the Cloudflare WARP profile
-     * when the Mac lacks it or runs an older version.
+     * when the Mac lacks it or runs an older version, and its removal once the organization has no connection.
      */
     private void recordInventoryAnswer(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message,
             Device device, DeviceEnrollment enrollment) {

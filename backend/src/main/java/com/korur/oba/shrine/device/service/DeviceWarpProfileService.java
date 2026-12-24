@@ -24,10 +24,10 @@ public interface DeviceWarpProfileService {
 
     /**
      * Purpose:
-     * Saves the WARP profile from the organization's Cloudflare team and queues InstallProfile on the Mac when it
-     * does not list the profile or never confirmed its current version, unless a sent install of it is still
-     * open; a waiting install is replaced. Without a connection it queues RemoveProfile when the Mac still lists
-     * the profile, unless a removal of it is still open.
+     * With a Cloudflare connection, saves the WARP profile from the team, cancels a waiting removal of it, and
+     * queues InstallProfile when the Mac does not list it or never confirmed its current version, unless a sent
+     * install of it is still open; a waiting install is replaced. Without one, cancels every waiting install of it
+     * and queues RemoveProfile when the Mac still lists it, unless a removal of it is still open.
      *
      * Bigger picture:
      * Runs in the check-in transaction, after its device-row lock; the save then takes the organization's WARP
