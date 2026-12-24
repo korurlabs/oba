@@ -65,7 +65,7 @@ const CONFIG = {
     kaya: "https://kaya.example.test",
     kalkan: "https://kalkan.example.test",
     otak: "https://otak.example.test",
-    aru: "https://aru.example.test",
+    drive: "https://drive.example.test",
     mail: "https://mail.example.test",
     ulak: "https://ulak.example.test",
     account: "https://account.example.test",
@@ -95,7 +95,7 @@ const organization = (role: string, apps: string[]) => ({
 });
 
 beforeEach(() => {
-  organizations = [organization("OWNER", ["KAZAN", "KAYA", "KALKAN", "OTAK", "ARU", "CHAT"])];
+  organizations = [organization("OWNER", ["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"])];
 });
 
 describe("HomeLinksMenu", () => {
@@ -107,14 +107,14 @@ describe("HomeLinksMenu", () => {
       ["https://otak.example.test", "Relations"],
       ["/chats", "Chat"],
       ["https://mail.example.test", "Mail"],
-      ["https://aru.example.test", "Drive"],
+      ["https://drive.example.test", "Drive"],
       ["https://vault.example.test", "Vault"],
       ["https://betiks.korur.com", "apps.betiks.name"],
     ]);
   });
 
   test("leaves out the apps the user cannot open", () => {
-    organizations = [organization("MEMBER", ["KAZAN"])];
+    organizations = [organization("MEMBER", ["KAZAN", "MAIL"])];
 
     expect(links().map(([, name]) => name)).toEqual([
       "links.openIncidents",
