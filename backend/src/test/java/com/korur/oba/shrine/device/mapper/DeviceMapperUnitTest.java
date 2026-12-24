@@ -38,12 +38,15 @@ import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
+import com.korur.oba.shrine.device.dto.DevicePostureVerdict;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceComplianceResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
+import com.korur.oba.shrine.device.dto.response.DevicePostureCheckResponse;
+import com.korur.oba.shrine.device.dto.response.DevicePostureCheckResponse.DevicePostureScoreResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceFindingEmbeddedResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
@@ -69,7 +72,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 /**
  * Purpose:
  * Unit tests of {@link DeviceMapper}: the list rows, the owner response, the audit values of an owner
- * change and the compliance of a Mac with its open Kazan findings.
+ * change, the compliance of a Mac with its open Kazan findings and the answer to Cloudflare's posture check.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -1101,6 +1104,46 @@ class DeviceMapperUnitTest {
             // Assert
             assertThat(rows).isEmpty();
             verifyNoInteractions(complianceDeviceFindingQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Mapping the verdicts of Cloudflare's posture check to Cloudflare's answer")
+    class ToPostureCheckResponse {
+
+        @Test
+        @DisplayName("Each verdict becomes its score in verdict order: 100 for a passing Mac, 0 for a failing Mac, "
+                + "and 0 with an empty Ulak device ID for an unknown device")
+        void verdicts_becomeScoresInOrder() {
+            // Arrange: a passing Mac, a failing Mac and a device no Mac matched.
+            UUID passingMacId = UUID.randomUUID();
+            UUID failingMacId = UUID.randomUUID();
+            List<DevicePostureVerdict> verdicts = List.of(
+                    new DevicePostureVerdict("cf-pass", passingMacId, true),
+                    new DevicePostureVerdict("cf-fail", failingMacId, false),
+                    new DevicePostureVerdict("cf-unknown", null, false));
+
+            // Act
+            DevicePostureCheckResponse response = mapper.toPostureCheckResponse(verdicts);
+
+            // Assert: one score per device in verdict order, every field carried.
+            assertThat(response.scores()).containsExactly(
+                    Map.entry("cf-pass", DevicePostureScoreResponse.builder()
+                            .ulakDeviceId(passingMacId.toString()).score(100).build()),
+                    Map.entry("cf-fail", DevicePostureScoreResponse.builder()
+                            .ulakDeviceId(failingMacId.toString()).score(0).build()),
+                    Map.entry("cf-unknown", DevicePostureScoreResponse.builder()
+                            .ulakDeviceId("").score(0).build()));
+        }
+
+        @Test
+        @DisplayName("No verdict gives an empty answer")
+        void noVerdicts_giveEmptyAnswer() {
+            // Act
+            DevicePostureCheckResponse response = mapper.toPostureCheckResponse(List.of());
+
+            // Assert
+            assertThat(response.scores()).isEmpty();
         }
     }
 }

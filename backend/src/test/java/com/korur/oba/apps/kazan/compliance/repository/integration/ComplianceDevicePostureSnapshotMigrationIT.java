@@ -40,7 +40,8 @@ import com.korur.oba.support.ObaIntegrationTest;
  * Purpose:
  * Saves device posture snapshots and the evidence citing them against the Flyway-migrated PostgreSQL schema: the
  * results and the baseline round-trip as JSON, DEVICE_POSTURE evidence needs its snapshot and no other source, every
- * other type refuses one, a snapshot of another organization is refused, and a cited snapshot cannot be deleted.
+ * other type refuses one, a snapshot of another organization is refused, a cited snapshot cannot be deleted, and the
+ * latest check of each device is found within its organization only.
  *
  * Bigger picture:
  * Device posture evidence is what an organization shows its auditor for its laptops, so it must cite a real check of
@@ -49,7 +50,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 class ComplianceDevicePostureSnapshotMigrationIT extends ObaIntegrationTest {
 
@@ -123,11 +124,23 @@ class ComplianceDevicePostureSnapshotMigrationIT extends ObaIntegrationTest {
      * @updated 2026-12-22
      */
     private ComplianceDevicePostureSnapshot aSavedSnapshotOf(UUID owner) {
+        return aSavedSnapshotOf(owner, UUID.randomUUID(), Instant.parse("2026-12-21T09:00:00Z"));
+    }
+
+    /**
+     * Saves a snapshot of the given organization's device at the given check time, shaped as the one above.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private ComplianceDevicePostureSnapshot aSavedSnapshotOf(UUID owner, UUID deviceId, Instant checkedAt) {
         return inTransaction(() -> snapshotRepository.saveAndFlush(ComplianceDevicePostureSnapshot.builder()
                 .organizationId(owner)
-                .deviceId(UUID.randomUUID())
+                .deviceId(deviceId)
                 .serialNumber("C02TEST0001")
-                .checkedAt(Instant.parse("2026-12-21T09:00:00Z"))
+                .checkedAt(checkedAt)
                 .results(List.of(ComplianceDevicePostureRuleEntry.builder()
                         .ruleKey(ComplianceDeviceRuleKey.FILEVAULT)
                         .outcome(ComplianceDeviceRuleOutcome.FAIL)
@@ -246,6 +259,59 @@ class ComplianceDevicePostureSnapshotMigrationIT extends ObaIntegrationTest {
                         checked_at, results, baseline)
                     VALUES (?, ?, ' ', now(), '[]'::jsonb, '{}'::jsonb)
                     """, organizationId, UUID.randomUUID()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the latest check of each device")
+    class FindLatestByDeviceIds {
+
+        @Test
+        @DisplayName("Only the latest snapshot of each of the organization's devices is found, never one of another "
+                + "organization")
+        void ownAndOtherOrganizationSnapshots_findOwnLatestOnly() {
+            // Arrange: two checks of the organization's device, and a later one of another organization under the
+            // same device id.
+            UUID deviceId = UUID.randomUUID();
+            aSavedSnapshotOf(organizationId, deviceId, Instant.parse("2026-12-20T09:00:00Z"));
+            ComplianceDevicePostureSnapshot latest = aSavedSnapshotOf(organizationId, deviceId,
+                    Instant.parse("2026-12-21T09:00:00Z"));
+            aSavedSnapshotOf(otherOrganizationId, deviceId, Instant.parse("2026-12-22T09:00:00Z"));
+
+            // Act: find the latest checks of that device and of one never checked.
+            List<ComplianceDevicePostureSnapshot> found = snapshotRepository.findLatestByDeviceIds(organizationId,
+                    List.of(deviceId, UUID.randomUUID()));
+
+            // Assert: only the organization's latest check of its device.
+            assertThat(found).extracting(ComplianceDevicePostureSnapshot::getId).containsExactly(latest.getId());
+        }
+
+        @Test
+        @DisplayName("Another organization's snapshot of a device is never found for the organization")
+        void otherOrganizationSnapshotOnly_findsNothing() {
+            // Arrange: only another organization has checked the device.
+            ComplianceDevicePostureSnapshot foreign = aSavedSnapshotOf(otherOrganizationId);
+
+            // Act: the organization asks for that device.
+            List<ComplianceDevicePostureSnapshot> found = snapshotRepository.findLatestByDeviceIds(organizationId,
+                    List.of(foreign.getDeviceId()));
+
+            // Assert: nothing.
+            assertThat(found).isEmpty();
+        }
+
+        @Test
+        @DisplayName("No device id finds no snapshot")
+        void noDeviceIds_findNothing() {
+            // Arrange: a snapshot of the organization.
+            aSavedSnapshotOf(organizationId);
+
+            // Act: find the latest checks of no device.
+            List<ComplianceDevicePostureSnapshot> found = snapshotRepository.findLatestByDeviceIds(organizationId,
+                    List.of());
+
+            // Assert: none.
+            assertThat(found).isEmpty();
         }
     }
 }
