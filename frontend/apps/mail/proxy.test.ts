@@ -21,10 +21,26 @@ describe("mail proxy matcher", () => {
     expect(runsOn("/tr/calendar")).toBe(true);
   });
 
+  test("runs on an address with a dot, which can still show a page", () => {
+    for (const path of [
+      "/en/inbox.x",
+      "/en/calendar.x",
+      "/inbox.x",
+      "/x.y",
+      "/a/icon.svg",
+      "/icon.svg.x",
+    ]) {
+      expect(runsOn(path)).toBe(true);
+    }
+  });
+
   test("skips the API, Next assets and files", () => {
     expect(runsOn("/api/auth/login")).toBe(false);
     expect(runsOn("/_next/static/chunks/main.js")).toBe(false);
+    expect(runsOn("/api/oba/mail/messages/a.b")).toBe(false);
+    expect(runsOn("/_next/static/media/font.woff2")).toBe(false);
     expect(runsOn("/icon.svg")).toBe(false);
+    expect(runsOn("/favicon.ico")).toBe(false);
   });
 });
 

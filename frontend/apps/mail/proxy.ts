@@ -33,5 +33,8 @@ export default async function proxy(request: NextRequest, event: NextFetchEvent)
 }
 
 export const config = {
-  matcher: "/((?!api|_next|_vercel|.*\\..*).*)",
+  // Files are named one by one. Skipping every address with a dot would also
+  // skip pages, such as /en/inbox.x, which would then open without the policy
+  // and keep going without it while the user moves on inside the app.
+  matcher: "/((?!(?:api|_next|_vercel)(?:/|$)|(?:icon\\.svg|favicon\\.ico)$).*)",
 };

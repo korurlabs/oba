@@ -10,9 +10,10 @@ export function createNonce(): string {
  * What a page of Mail may load and where it may send data.
  *
  * Mail shows text that strangers send, so the policy is the second line behind
- * escaping it: an injected script does not run, and one that did could reach no
- * other server. Images are Mail's own too, because a remote image tells its
- * sender that, when and where the mail was opened.
+ * escaping it: an injected script does not run, and one that did could not call
+ * another server, though it could still open another page. Images are Mail's
+ * own too, because a remote image tells its sender that, when and where the
+ * mail was opened.
  *
  * - `style-src` allows inline styles: the toasts and the positioned menus write
  *   them at run time, without a nonce.
