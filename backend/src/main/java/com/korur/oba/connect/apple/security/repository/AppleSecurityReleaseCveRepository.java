@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,4 +21,13 @@ public interface AppleSecurityReleaseCveRepository
         extends JpaRepository<AppleSecurityReleaseCve, UUID>, JpaSpecificationExecutor<AppleSecurityReleaseCve> {
 
     List<AppleSecurityReleaseCve> findAllByReleaseId(UUID releaseId);
+
+    /**
+     * Finds the CVEs of several releases in one query, so the device rules read the fixes of every release of the
+     * Macs' major versions at once.
+     *
+     * @param releaseIds the releases
+     * @return their CVEs, in no particular order
+     */
+    List<AppleSecurityReleaseCve> findAllByReleaseIdIn(Collection<UUID> releaseIds);
 }

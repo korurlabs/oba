@@ -11,28 +11,36 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.security.dto.AppleSecurityReleaseEntry;
+import com.korur.oba.connect.apple.security.dto.AppleSecurityReleaseFixedCvesEntry;
 import com.korur.oba.connect.apple.security.entity.AppleSecurityRelease;
+import com.korur.oba.connect.apple.security.entity.AppleSecurityReleaseCve;
 import com.korur.oba.connect.apple.security.mapper.AppleSecurityReleaseMapper;
+import com.korur.oba.connect.apple.security.repository.AppleSecurityReleaseCveRepository;
 import com.korur.oba.connect.apple.security.repository.AppleSecurityReleaseRepository;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Pins the read of Apple's security releases: every stored release of the asked major versions is answered, mapped
- * field by field, and an empty ask reads nothing.
+ * field by field, and an empty ask reads nothing; the CVEs of each release are answered sorted, with whether they
+ * are known.
  */
 @DisplayName("Reading Apple's security releases")
 class AppleSecurityReleaseQueryServiceImplUnitTest {
 
     private final AppleSecurityReleaseRepository releaseRepository = mock(AppleSecurityReleaseRepository.class);
 
+    private final AppleSecurityReleaseCveRepository cveRepository = mock(AppleSecurityReleaseCveRepository.class);
+
     private final AppleSecurityReleaseQueryServiceImpl service = new AppleSecurityReleaseQueryServiceImpl(
-            releaseRepository, new AppleSecurityReleaseMapper(mock(LoggingService.class)),
+            releaseRepository, cveRepository, new AppleSecurityReleaseMapper(mock(LoggingService.class)),
             mock(LoggingService.class));
 
     @Nested
@@ -67,6 +75,53 @@ class AppleSecurityReleaseQueryServiceImplUnitTest {
             // Assert
             assertThat(entries).isEmpty();
             verifyNoInteractions(releaseRepository);
+        }
+    }
+
+    @Nested
+    @DisplayName("listFixedCvesOfMajorVersions")
+    class ListFixedCvesOfMajorVersions {
+
+        @Test
+        @DisplayName("Each release answers its CVEs sorted, and a release without notes fixes no CVE it knows of")
+        void readReleases_answerTheirSortedCves() {
+            // Arrange: 15.1 has read notes with two CVEs; 15.2 has no notes at all.
+            AppleSecurityRelease read = AppleSecurityRelease.builder().productVersion("15.1").majorVersion(15)
+                    .advisoryUrl("https://support.apple.com/a").cvesImportedAt(Instant.parse("2026-12-01T00:00:00Z"))
+                    .build();
+            read.setId(UUID.randomUUID());
+            AppleSecurityRelease withoutNotes = AppleSecurityRelease.builder().productVersion("15.2").majorVersion(15)
+                    .build();
+            withoutNotes.setId(UUID.randomUUID());
+            when(releaseRepository.findAllByMajorVersionIn(Set.of(15))).thenReturn(List.of(read, withoutNotes));
+            when(cveRepository.findAllByReleaseIdIn(List.of(read.getId(), withoutNotes.getId()))).thenReturn(List.of(
+                    AppleSecurityReleaseCve.builder().releaseId(read.getId()).cveId("CVE-2026-2002").build(),
+                    AppleSecurityReleaseCve.builder().releaseId(read.getId()).cveId("CVE-2026-2001").build()));
+
+            // Act
+            List<AppleSecurityReleaseFixedCvesEntry> entries = service.listFixedCvesOfMajorVersions(Set.of(15));
+
+            // Assert: both releases, in the order read, each with known CVEs.
+            assertThat(entries).containsExactly(
+                    new AppleSecurityReleaseFixedCvesEntry("15.1", true, List.of("CVE-2026-2001", "CVE-2026-2002")),
+                    new AppleSecurityReleaseFixedCvesEntry("15.2", true, List.of()));
+        }
+
+        @Test
+        @DisplayName("A release whose notes are still to be read answers its CVEs as unknown")
+        void unreadNotes_answerUnknownCves() {
+            // Arrange: 15.3 has notes that were never read.
+            AppleSecurityRelease unread = AppleSecurityRelease.builder().productVersion("15.3").majorVersion(15)
+                    .advisoryUrl("https://support.apple.com/b").build();
+            unread.setId(UUID.randomUUID());
+            when(releaseRepository.findAllByMajorVersionIn(Set.of(15))).thenReturn(List.of(unread));
+            when(cveRepository.findAllByReleaseIdIn(List.of(unread.getId()))).thenReturn(List.of());
+
+            // Act
+            List<AppleSecurityReleaseFixedCvesEntry> entries = service.listFixedCvesOfMajorVersions(Set.of(15));
+
+            // Assert: the empty list does not claim the release fixes nothing.
+            assertThat(entries).containsExactly(new AppleSecurityReleaseFixedCvesEntry("15.3", false, List.of()));
         }
     }
 }
