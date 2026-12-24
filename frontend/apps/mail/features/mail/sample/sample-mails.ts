@@ -46,7 +46,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     summary: {
       text: "Selin wants the signed SLA appendix by Wednesday, and asks if the go-live on 4 January still stands.",
       links: [
-        { label: "Atlas Lojistik in Otak", app: "otak" },
+        { label: "Atlas Lojistik in Relations", app: "otak" },
         { label: "KAZ-212 Atlas go-live", app: "kazan" },
       ],
     },
@@ -96,7 +96,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     text: "Hello,\n\nSince Friday our remote colleagues lose the VPN connection every afternoon around 15:00. It comes back after ten minutes.\n\nCan someone look at this today?\n\nBurak",
     summary: {
       text: "Since Friday, remote staff at Marmara Tekstil lose their VPN connection around 15:00. There is no ticket for this yet.",
-      links: [{ label: "Marmara Tekstil in Otak", app: "otak" }],
+      links: [{ label: "Marmara Tekstil in Relations", app: "otak" }],
     },
     preparedReply: {
       texts: {
@@ -120,7 +120,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     text: "Hi Ayla,\n\nI changed two lines in the release notes since yesterday: the upgrade step and the contact address.\n\nIf you agree, I publish them this afternoon.\n\nElif",
     summary: {
       text: "Elif changed two lines in the release notes and wants to publish them this afternoon.",
-      links: [{ label: "Release notes in Aru", app: "aru" }],
+      links: [{ label: "Release notes in Drive", app: "aru" }],
     },
     preparedReply: {
       texts: {
@@ -146,7 +146,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     ...PLAIN_MAIL,
     id: "contracts-ending",
     mailbox: SharedMailbox.sales,
-    contact: { name: "Otak", organization: null, address: "noreply@korur.example" },
+    contact: { name: "Relations", organization: null, address: "noreply@korur.example" },
     date: "2026-12-22T08:00:00+03:00",
     subject: "Two contracts end in January",
     preview: "Marmara Tekstil and Ege Medikal",
@@ -166,7 +166,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
   {
     ...PLAIN_MAIL,
     id: "mac-update",
-    contact: { name: "Ulak", organization: null, address: "noreply@korur.example" },
+    contact: { name: "Admin", organization: null, address: "noreply@korur.example" },
     date: "2026-12-21T09:00:00+03:00",
     subject: "Your Mac needs an update",
     preview: "Install it before Friday",
@@ -209,7 +209,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
       received: { label: "Address in this mail", start: "atlaslojist", different: "l", end: "k" },
       reasons: [
         "The address was created two days ago. Atlas has used the same one since 2024.",
-        "The bank account does not match the one in Otak.",
+        "The bank account does not match the one in Relations.",
         "The same mail went to you, info and sales within one minute.",
       ],
     },
