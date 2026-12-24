@@ -3,6 +3,9 @@ import {
   addMonthsToDateOnly,
   endOfLocalDayIso,
   formatDateOnlyRange,
+  formatDateOnlyWeekday,
+  isoWeekOfDateOnly,
+  mondayOfDateOnly,
   toDateOnly,
 } from "./date-only";
 
@@ -92,5 +95,45 @@ describe("formatDateOnlyRange", () => {
     expect(formatDateOnlyRange("soon", "2026-12-25", "en")).toBe("soon - 2026-12-25");
     expect(warning).toHaveBeenCalledTimes(1);
     warning.mockRestore();
+  });
+});
+
+describe("mondayOfDateOnly", () => {
+  test("is the Monday of the same week, also for a Sunday and across the year", () => {
+    expect(mondayOfDateOnly("2026-12-21")).toBe("2026-12-21");
+    expect(mondayOfDateOnly("2026-12-27")).toBe("2026-12-21");
+    expect(mondayOfDateOnly("2027-01-01")).toBe("2026-12-28");
+  });
+
+  test("a value that is not a day gives an empty string", () => {
+    expect(mondayOfDateOnly("2026-02-30")).toBe("");
+  });
+});
+
+describe("isoWeekOfDateOnly", () => {
+  test("is the ISO number, which can belong to the other year", () => {
+    expect(isoWeekOfDateOnly("2026-12-21")).toBe(52);
+    expect(isoWeekOfDateOnly("2026-12-28")).toBe(53);
+    expect(isoWeekOfDateOnly("2027-01-03")).toBe(53);
+    expect(isoWeekOfDateOnly("2027-01-04")).toBe(1);
+    expect(isoWeekOfDateOnly("2024-12-30")).toBe(1);
+  });
+
+  test("a value that is not a day has no week", () => {
+    expect(isoWeekOfDateOnly("2026-13-01")).toBeNull();
+  });
+});
+
+describe("formatDateOnlyWeekday", () => {
+  test("shows the weekday and the day in the locale", () => {
+    expect(formatDateOnlyWeekday("2026-12-21", "en")).toBe("21 Mon");
+    expect(formatDateOnlyWeekday("2026-12-21", "nl")).toBe("ma 21");
+  });
+
+  test("returns a value that is not a day unchanged, with a warning", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    expect(formatDateOnlyWeekday("soon", "en")).toBe("soon");
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });

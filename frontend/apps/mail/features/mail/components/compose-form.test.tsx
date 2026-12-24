@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Handle, Screen } from "@oba/shared/testing/live-render";
 import {
+  DraftsWithNewMail,
   mailRows,
   press,
   renderMail,
@@ -62,6 +63,28 @@ describe("writing a mail", () => {
     expect(field(screen, "text").value).toMatch(/^Hi Mert,[^]*My words$/);
   });
 
+  test("a recipient AI fills in clears the error of a refused send", async () => {
+    const screen = await renderMail(<MailView view="inbox" />, "?compose=new");
+    await submit(screen, "mail");
+    expect(screen.text()).toContain("Add who the mail is for.");
+    await screen.byAttribute("placeholder", "Tell AI what to write")[0]?.change("Ask Mert");
+    await submit(screen, "ai");
+    expect(field(screen, "to").value).toBe("mert@korur.example");
+    expect(screen.text()).not.toContain("Add who the mail is for.");
+  });
+
+  test("a forwarded mail that is forwarded again keeps one Fwd", async () => {
+    const screen = await renderMail(<TwoPages views={["inbox", "sent"]} />);
+    await press(screen, "Forward");
+    await field(screen, "to").change("mert@korur.example");
+    await field(screen, "text").change("For your file");
+    await submit(screen, "mail");
+    await press(screen, "Go to sent");
+    await press(screen, "Fwd: SLA appendix before go-live");
+    await press(screen, "Forward");
+    expect(field(screen, "subject").value).toBe("Fwd: SLA appendix before go-live");
+  });
+
   test("a draft is saved without a recipient, continued and deleted", async () => {
     const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
     await field(screen, "text").change("Half a thought");
@@ -119,6 +142,32 @@ describe("writing a mail", () => {
     await undo(screen);
     expect(mailRows(screen)[0]).toContain("First");
     expect(field(screen, "text").value).toBe("Second");
+  });
+
+  test("Undo fills a new mail that was opened in the meantime", async () => {
+    const screen = await renderMail(<DraftsWithNewMail />, "?compose=new");
+    await field(screen, "text").change("Mail A");
+    await press(screen, "Close");
+    await press(screen, "New mail");
+    expect(field(screen, "text").value).toBe("");
+    await undo(screen);
+    expect(field(screen, "text").value).toBe("Mail A");
+    await press(screen, "Close");
+    expect(mailRows(screen)[0]).toContain("Mail A");
+  });
+
+  test("Undo keeps the draft when another mail is being written", async () => {
+    const screen = await renderMail(<DraftsWithNewMail />, "?compose=new");
+    await field(screen, "text").change("Mail A");
+    await press(screen, "Close");
+    await press(screen, "New mail");
+    await field(screen, "text").change("Mail B");
+    await undo(screen);
+    expect(toasts.at(-1)?.text).toContain("The draft stays in Drafts");
+    expect(field(screen, "text").value).toBe("Mail B");
+    expect(mailRows(screen)[0]).toContain("Mail A");
+    await press(screen, "Close");
+    expect(mailRows(screen)).toHaveLength(2);
   });
 
   test("Close saves nothing when nothing was written", async () => {
