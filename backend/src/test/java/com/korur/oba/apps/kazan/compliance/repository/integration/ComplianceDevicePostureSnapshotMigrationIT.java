@@ -41,7 +41,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * Saves device posture snapshots and the evidence citing them against the Flyway-migrated PostgreSQL schema: the
  * results and the baseline round-trip as JSON, DEVICE_POSTURE evidence needs its snapshot and no other source, every
  * other type refuses one, a snapshot of another organization is refused, a cited snapshot cannot be deleted, and the
- * latest check of each device is found within its organization only.
+ * latest check of each device is found within its organization only, through the index built for that lookup.
  *
  * Bigger picture:
  * Device posture evidence is what an organization shows its auditor for its laptops, so it must cite a real check of
@@ -312,6 +312,19 @@ class ComplianceDevicePostureSnapshotMigrationIT extends ObaIntegrationTest {
 
             // Assert: none.
             assertThat(found).isEmpty();
+        }
+
+        @Test
+        @DisplayName("The latest check is read through the organization, device and check time index, and the "
+                + "organization-only index is gone")
+        void snapshotIndexes_serveTheLatestCheckLookup() {
+            // Act: read the indexes of the snapshot table.
+            List<String> indexes = jdbc.queryForList("SELECT indexname FROM pg_indexes WHERE schemaname = 'kazan' "
+                    + "AND tablename = 'compliance_device_posture_snapshots'", String.class);
+
+            // Assert: the composite index exists and the index it replaces does not.
+            assertThat(indexes).contains("compliance_device_posture_snapshots_org_device_checked_idx")
+                    .doesNotContain("compliance_device_posture_snapshots_organization_id_idx");
         }
     }
 }
