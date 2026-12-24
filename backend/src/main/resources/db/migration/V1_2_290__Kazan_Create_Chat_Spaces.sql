@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Create Chat Spaces
--- V1_2_276__Kazan_Create_Chat_Spaces.sql
+-- V1_2_290__Kazan_Create_Chat_Spaces.sql
 --
 -- A chat space collects the channels of an organization for the people named on
 -- it and the organization groups assigned to it. Space groups order the channels
