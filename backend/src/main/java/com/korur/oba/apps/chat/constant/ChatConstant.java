@@ -42,11 +42,6 @@ public final class ChatConstant {
     public static final String FIELD_CHANNEL_ID = "channelId";
 
     /**
-     * Field name constant for the members of a private channel.
-     */
-    public static final String FIELD_MEMBER_IDS = "memberIds";
-
-    /**
      * Field name constant for the visibility of a channel.
      */
     public static final String FIELD_VISIBILITY = "visibility";
