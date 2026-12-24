@@ -15,7 +15,8 @@ describe("mail document", () => {
     expect(page.indexOf("Content-Security-Policy")).toBeLessThan(page.indexOf("<style"));
   });
 
-  test("tells a linked site nothing about where it was opened from", () => {
+  test("opens a link in a new tab and tells the site nothing about where it was opened from", () => {
+    expect(page).toContain('<base target="_blank">');
     expect(page).toContain('<meta name="referrer" content="no-referrer">');
   });
 
