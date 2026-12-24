@@ -2,6 +2,7 @@ package chat
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -63,6 +64,10 @@ func runSpaceList(cmd *cobra.Command, _ []string) error {
 // runChannelList reads the spaces for their names and the space filter, then the channels. Both
 // reads stay out of --json, which gets the channels kept, as the API sent them.
 func runChannelList(cmd *cobra.Command, spaceRef string) error {
+	bySpace := cmd.Flags().Changed("space")
+	if bySpace && strings.TrimSpace(spaceRef) == "" {
+		return errors.New("--space needs a space name or id")
+	}
 	c, err := session.OrganizationClient()
 	if err != nil {
 		return err
@@ -73,7 +78,7 @@ func runChannelList(cmd *cobra.Command, spaceRef string) error {
 		return err
 	}
 	spaceID := ""
-	if strings.TrimSpace(spaceRef) != "" {
+	if bySpace {
 		space, err := chat.FindSpace(spaces, spaceRef)
 		if err != nil {
 			return err
@@ -91,7 +96,7 @@ func runChannelList(cmd *cobra.Command, spaceRef string) error {
 	kept := make([]chat.Channel, 0, len(channels))
 	keptRaw := make([]json.RawMessage, 0, len(raw))
 	for i, ch := range channels {
-		if spaceID == "" || strings.EqualFold(ch.SpaceID, spaceID) {
+		if !bySpace || strings.EqualFold(ch.SpaceID, spaceID) {
 			kept = append(kept, ch)
 			keptRaw = append(keptRaw, raw[i])
 		}

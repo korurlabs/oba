@@ -30,6 +30,7 @@ func TestUnknownSubcommandFailsInEveryGroup(t *testing.T) {
 		{[]string{"document", "list"}, `unknown command "document" for "oba"`},
 		{[]string{"drive", "bogus"}, `unknown command "bogus" for "oba drive"`},
 		{[]string{"drive", "template", "bogus"}, `unknown command "bogus" for "oba drive template"`},
+		{[]string{"chat", "bogus"}, `unknown command "bogus" for "oba chat"`},
 	}
 	for _, tc := range cases {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {

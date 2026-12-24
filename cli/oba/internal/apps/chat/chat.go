@@ -1,5 +1,5 @@
-// Package chat reads and sends the messages of Korur Chat: the spaces and channels a member reads,
-// the messages of a channel or a thread, and direct messages to another member.
+// Package chat reads Korur Chat: the spaces and channels a member sees and the messages of a channel
+// or a thread.
 package chat
 
 import (
@@ -35,10 +35,8 @@ type Channel struct {
 	Name    string `json:"name"`
 	Slug    string `json:"slug"`
 	Type    string `json:"type"`
-	Purpose string `json:"purpose"`
 	SpaceID string `json:"spaceId"`
 	Topic   string `json:"topic"`
-	Member  bool   `json:"member"`
 }
 
 // Member is one ChatMemberResponse: an active member of the organization.

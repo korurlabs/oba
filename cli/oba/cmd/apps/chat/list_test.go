@@ -78,3 +78,25 @@ func TestChannelListUnknownSpaceIsNotFoundWithCandidates(t *testing.T) {
 	}
 	wantCalls(t, api, "GET /chat/spaces")
 }
+
+func TestChannelListEmptySpaceIsRefusedBeforeAnyCall(t *testing.T) {
+	api := newChatAPI(t)
+	_, _, err := runCLI(t, "", "chat", "channel", "list", "--space", " ")
+	if err == nil || !strings.Contains(err.Error(), "--space needs a space name or id") {
+		t.Fatalf("err = %v", err)
+	}
+	wantCalls(t, api)
+}
+
+func TestChannelListShowsTheIDOfASpaceTheCallerDoesNotSee(t *testing.T) {
+	api := newChatAPI(t)
+	api.Respond("GET /chat/spaces", http.StatusOK, `{"data":[]}`)
+	api.Respond("GET /chat/channels", http.StatusOK, channelsJSON)
+	out, _, err := runCLI(t, "", "chat", "channel", "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "#releases    "+spaceEng) {
+		t.Errorf("out = %s", out)
+	}
+}
