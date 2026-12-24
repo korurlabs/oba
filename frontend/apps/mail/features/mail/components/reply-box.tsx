@@ -8,7 +8,7 @@ import { useReplyToMail } from "../hooks/use-mail-changes";
 import { useUnsentReply } from "../hooks/use-unsent";
 import { useUploads } from "../hooks/use-uploads";
 import { LONGEST, ReplyVersionSchema, type Mail } from "../schemas";
-import { AttachButton, AttachedFiles } from "./attached-files";
+import { AttachButton, AttachedFiles, LostFiles } from "./attached-files";
 
 export type ReplyBoxProps = {
   mail: Mail;
@@ -23,8 +23,8 @@ export type ReplyBoxProps = {
  */
 export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
   const t = useTranslations("mail.response");
-  const [{ version, text, attachments }, change] = useUnsentReply(mail.id);
-  const { mutate, isPending } = useReplyToMail();
+  const [{ version, text, attachments, lostFiles }, change] = useUnsentReply(mail.id);
+  const { mutate, isPending } = useReplyToMail(mail.id);
   const prepared = mail.preparedReply;
   const isPrepared = prepared !== null && text === undefined;
   const reply = text ?? prepared?.texts[version] ?? "";
@@ -38,74 +38,77 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
       aria-label={t("title")}
       onSubmit={(event) => {
         event.preventDefault();
-        if (canSend) mutate({ mailId: mail.id, text: reply, attachments }, { onSuccess: onSent });
+        if (canSend) mutate({ text: reply, attachments }, { onSuccess: onSent });
       }}
       className="focus-within:border-ring mx-4 mb-4 shrink-0 overflow-hidden rounded-[18px] border"
     >
-      <div className="bg-secondary flex min-h-11 flex-wrap items-center gap-1 border-b py-1 pr-2 pl-4">
-        <p className="min-w-40 flex-1 text-[13.5px]">
-          <span className="font-medium">{t("replyTo", { name: mail.contact.name })}</span>
-          {isPrepared && <span className="text-muted-foreground">, {t("prepared")}</span>}
-        </p>
-        {prepared && (
-          <ToggleGroup
-            type="single"
-            spacing={1}
-            aria-label={t("versions.label")}
-            value={isPrepared ? version : ""}
-            // Pressing the chosen version again reports "", which keeps it.
-            onValueChange={(next) => {
-              const chosen = ReplyVersionSchema.safeParse(next);
-              if (!chosen.success) return;
-              change({ version: chosen.data, text: undefined });
-            }}
-          >
-            {ReplyVersionSchema.options.map((option) => (
-              <ToggleGroupItem
-                key={option}
-                value={option}
-                size="sm"
-                className="text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground rounded-[10px] text-[13px]"
-              >
-                {t(`versions.${option}`)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        )}
-      </div>
-      <Textarea
-        value={reply}
-        onChange={(event) => change({ text: event.target.value })}
-        aria-label={t("title")}
-        placeholder={t("placeholder")}
-        maxLength={LONGEST.text}
-        rows={prepared ? 4 : 2}
-        className="placeholder:text-muted-foreground block min-h-0 resize-none rounded-none border-0 bg-transparent px-4 pt-3 pb-0 text-[15.5px] leading-[1.55] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
-      />
-      <AttachedFiles
-        files={attachments}
-        uploads={uploads}
-        onRemove={(fileId) =>
-          change((now) => ({ attachments: now.attachments.filter(({ id }) => id !== fileId) }))
-        }
-        className="px-4"
-      />
-      <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5 pr-2.5 pb-2.5 pl-1.5">
-        <div className="mr-auto">
-          <AttachButton onPick={pick} disabled={isPending} />
+      <fieldset disabled={isPending} className="contents">
+        <div className="bg-secondary flex min-h-11 flex-wrap items-center gap-1 border-b py-1 pr-2 pl-4">
+          <p className="min-w-40 flex-1 text-[13.5px]">
+            <span className="font-medium">{t("replyTo", { name: mail.contact.name })}</span>
+            {isPrepared && <span className="text-muted-foreground">, {t("prepared")}</span>}
+          </p>
+          {prepared && (
+            <ToggleGroup
+              type="single"
+              spacing={1}
+              aria-label={t("versions.label")}
+              value={isPrepared ? version : ""}
+              // Pressing the chosen version again reports "", which keeps it.
+              onValueChange={(next) => {
+                const chosen = ReplyVersionSchema.safeParse(next);
+                if (!chosen.success) return;
+                change({ version: chosen.data, text: undefined });
+              }}
+            >
+              {ReplyVersionSchema.options.map((option) => (
+                <ToggleGroupItem
+                  key={option}
+                  value={option}
+                  size="sm"
+                  className="text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground rounded-[10px] text-[13px]"
+                >
+                  {t(`versions.${option}`)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          )}
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="lg"
-          onClick={() => change({ text: "", attachments: [] })}
-        >
-          {t("clear")}
-        </Button>
-        <Button type="submit" size="lg" disabled={!canSend} className="font-semibold">
-          {t("send")}
-        </Button>
-      </div>
+        <Textarea
+          value={reply}
+          onChange={(event) => change({ text: event.target.value })}
+          aria-label={t("title")}
+          placeholder={t("placeholder")}
+          maxLength={LONGEST.text}
+          rows={prepared ? 4 : 2}
+          className="placeholder:text-muted-foreground block min-h-0 resize-none rounded-none border-0 bg-transparent px-4 pt-3 pb-0 text-[15.5px] leading-[1.55] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+        />
+        <AttachedFiles
+          files={attachments}
+          uploads={uploads}
+          onRemove={(fileId) =>
+            change((now) => ({ attachments: now.attachments.filter(({ id }) => id !== fileId) }))
+          }
+          className="px-4"
+        />
+        <LostFiles files={lostFiles} attached={attachments} className="px-4" />
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5 pr-2.5 pb-2.5 pl-1.5">
+          <div className="mr-auto">
+            <AttachButton onPick={pick} disabled={isPending} />
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            onClick={() => change({ text: "", attachments: [], lostFiles: [] })}
+          >
+            {t("clear")}
+          </Button>
+          <Button type="submit" size="lg" disabled={!canSend} className="font-semibold">
+            {t("send")}
+          </Button>
+        </div>
+      </fieldset>
     </form>
   );
 }

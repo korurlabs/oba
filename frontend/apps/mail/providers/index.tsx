@@ -34,7 +34,8 @@ export function Providers({
               <QueryClientProvider>
                 <OrganizationSyncProvider>
                   {children}
-                  <Toaster closeButton />
+                  {/* At the bottom, where the others are, it would lie over Send and Save. */}
+                  <Toaster closeButton position="top-center" />
                 </OrganizationSyncProvider>
               </QueryClientProvider>
             </SessionProvider>

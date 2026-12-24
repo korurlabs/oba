@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useMailParams } from "../hooks/use-mail-params";
 import { useMarkMailRead } from "../hooks/use-mail-changes";
 import { useMail, useMails } from "../hooks/use-mails";
@@ -11,7 +11,8 @@ import { MailReader } from "./mail-reader";
 
 /**
  * One folder or shared mailbox: its list, with the open mail beside it. The
- * first mail is open until the user picks one. On a narrow window only one of
+ * first mail is open until the user picks one, also when newer mail takes its
+ * place in the list: the user may be answering it by then. On a narrow window only one of
  * the two fits, so the list gives way once a mail is picked.
  */
 export function MailView({ view }: { view: View }) {
@@ -22,7 +23,16 @@ export function MailView({ view }: { view: View }) {
     (mail) => filter !== "unread" || mail.isUnread || mail.id === pickedId
   );
   // An empty new mail stands beside the list without a mail being open.
-  const selectedId = compose === "new" ? null : (pickedId ?? mails?.[0]?.id ?? null);
+  const [standing, setStanding] = useState<{ search: string | null; id: string | null }>();
+  const stands =
+    standing?.search === search && mails?.some((mail) => mail.id === standing.id)
+      ? standing.id
+      : (mails?.[0]?.id ?? null);
+  const openedId = pickedId || list.isPreviousSearch ? null : stands;
+  if (standing?.search !== search || standing.id !== openedId) {
+    setStanding({ search, id: openedId });
+  }
+  const selectedId = compose === "new" ? null : (pickedId ?? stands);
   const isPaneAsked = pickedId !== null || compose !== null;
 
   const { mutate: markRead } = useMarkMailRead();
