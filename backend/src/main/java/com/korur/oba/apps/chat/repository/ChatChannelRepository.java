@@ -298,6 +298,25 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
                                           @Param("purpose") String purpose);
 
     /**
+     * Finds the highest position among the live channels of a space that are
+     * in no group of it, the end of the list a new channel joins.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
+     * @param spaceId ID of the space
+     * @return the highest position, 0 when the space has no such channel
+     */
+    @Query(value = """
+            SELECT COALESCE(MAX(c.position), 0) FROM kazan.chat_channels c
+            WHERE c.space_id = :spaceId
+              AND c.space_group_id IS NULL
+              AND c.deleted = false
+            """, nativeQuery = true)
+    int findLastUngroupedPosition(@Param("spaceId") UUID spaceId);
+
+    /**
      * Creates the channels every organization starts with: "General", then
      * "Updates" for the daily updates, then "Pull Requests" for the pull request talk,
      * all public, one millisecond apart so the creation order is stable. "General"

@@ -144,13 +144,15 @@ public class ChatChannelController {
     @Operation(summary = "Create chat channel",
             description = "OWNER or ADMIN only; every channel is public. A purpose other than GENERAL "
                     + "(DAILY_UPDATES, PULL_REQUESTS) is refused while another live channel holds it. The server "
-                    + "derives the channel's URL slug from its name")
+                    + "derives the channel's URL slug from its name. A GENERAL channel goes into the named space, "
+                    + "or the organization's first space, after its ungrouped channels; a purpose channel takes no space")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "422", description = "Visibility DIRECT (KAZ_VAL_065), or a voice channel with a purpose "
-                    + "other than GENERAL (KAZ_VAL_112)"),
+            @ApiResponse(responseCode = "422", description = "Visibility DIRECT (KAZ_VAL_065), a voice channel with a purpose "
+                    + "other than GENERAL (KAZ_VAL_112), or a named space that is not a live space of the organization "
+                    + "or is named for a purpose channel (KAZ_VAL_120)"),
             @ApiResponse(responseCode = "409", description = "Another live channel holds the requested purpose (KAZ_STA_016), "
                     + "or a concurrent write took the channel's slug; retrying succeeds (KAZ_STA_017)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -176,14 +178,16 @@ public class ChatChannelController {
     @Operation(summary = "Update chat channel",
             description = "OWNER or ADMIN only; the type and the visibility never change. Taking a purpose other than GENERAL (DAILY_UPDATES, PULL_REQUESTS) is "
                     + "refused while another live channel holds it; the channel holding it keeps it. A rename moves "
-                    + "the channel's slug unless the slug already has the new name's base")
+                    + "the channel's slug unless the slug already has the new name's base. A channel never changes "
+                    + "between GENERAL and another purpose, because a GENERAL channel lives in a space and a purpose "
+                    + "channel in none")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Channel not found (KAZ_NOT_015)"),
-            @ApiResponse(responseCode = "422", description = "Visibility DIRECT (KAZ_VAL_065), or a voice channel with a purpose "
-                    + "other than GENERAL (KAZ_VAL_112)"),
+            @ApiResponse(responseCode = "422", description = "Visibility DIRECT (KAZ_VAL_065), a voice channel with a purpose "
+                    + "other than GENERAL (KAZ_VAL_112), or a change between GENERAL and another purpose (KAZ_VAL_120)"),
             @ApiResponse(responseCode = "409", description = "Another live channel holds the requested purpose (KAZ_STA_016), "
                     + "or a concurrent write took the channel's new slug; retrying succeeds (KAZ_STA_017)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
