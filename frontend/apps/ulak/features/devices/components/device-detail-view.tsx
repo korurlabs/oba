@@ -16,11 +16,12 @@ import { DeviceOwnerDialog } from "./device-owner-dialog";
 import { DeviceProfiles } from "./device-profiles";
 import { DeviceSecurity } from "./device-security";
 import { DeviceSyncButton } from "./device-sync-button";
+import { DeviceUpdate } from "./device-update";
 
 /**
  * One Mac of the organization: a warning when Ulak holds no FileVault key
  * for it, placed below the reveal action an owner sees, its details with the
- * owner assignment, the security state it last reported, the state of its
+ * owner assignment, the security and update state it last reported, the state of its
  * profiles, then its command history with the request for fresh inventory. A
  * Mac that is missing, deleted or of another organization reads as not found;
  * any other failure offers a retry.
@@ -63,6 +64,7 @@ export function DeviceDetailView({
         }
       />
       <DeviceSecurity security={device.security} />
+      <DeviceUpdate update={device.update} osVersion={device.osVersion} status={device.status} />
       <DeviceProfiles organizationId={organizationId} deviceId={deviceId} />
       <DeviceCommands
         organizationId={organizationId}

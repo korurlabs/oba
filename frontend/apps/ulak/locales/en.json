@@ -917,7 +917,8 @@
       "model": "Model",
       "osVersion": "macOS",
       "status": "Status",
-      "lastCheckIn": "Last check-in"
+      "lastCheckIn": "Last check-in",
+      "update": "Update"
     },
     "statuses": {
       "PENDING": "Pending",
@@ -988,6 +989,40 @@
         "on": "On",
         "off": "Off",
         "unknown": "Not reported"
+      }
+    },
+    "update": {
+      "title": "Software update",
+      "notReported": "The Mac has not reported an update state yet, and no update is enforced.",
+      "state": "State",
+      "installState": "Install state",
+      "pendingVersion": "Pending version",
+      "targetVersion": "Required version",
+      "deadline": "Install by",
+      "collectedAt": "Read",
+      "none": "None",
+      "notEnforced": "No update enforced",
+      "notReportedValue": "Not reported",
+      "installStates": {
+        "none": "Idle",
+        "downloading": "Downloading",
+        "prepared": "Ready to install",
+        "installing": "Installing",
+        "failed": "Failed"
+      },
+      "summary": {
+        "unknown": "Unknown",
+        "enrollmentPending": "Enrollment pending",
+        "unenrolled": "Not managed",
+        "failed": "Update failed",
+        "downloading": "Downloading {version}",
+        "downloadingNoVersion": "Downloading",
+        "installing": "Installing {version}",
+        "installingNoVersion": "Installing",
+        "overdue": "Overdue",
+        "due": "Due by {date}",
+        "available": "{version} available",
+        "upToDate": "Up to date"
       }
     },
     "profiles": {

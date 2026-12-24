@@ -101,6 +101,7 @@ const device: DeviceDetail = {
   security: null,
   belowMinimumMacos: null,
   fileVaultKeyMissing: false,
+  update: null,
 };
 
 const render = () =>
