@@ -24,11 +24,11 @@ const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
 
 /**
  * The text of an APP_SEC_001 for the app the server names in
- * `errorValues.App`: every document needs Aru, and a document of a relation
- * also needs Otak, so a member with Aru can still be refused for Otak.
+ * `errorValues.App`: every document needs Drive, and a document of a relation
+ * also needs Otak, so a member with Drive can still be refused for Otak.
  */
 const APP_ACCESS_TEXT_KEYS: Partial<Record<string, string>> = {
-  ARU: "errors.noAruAccess",
+  DRIVE: "errors.noDriveAccess",
   OTAK: "errors.noOtakAccess",
 };
 
@@ -56,8 +56,8 @@ export function documentErrorText(
   if (isApiError(error, "APP_SEC_001")) {
     const app = error.errorValues.App;
     const textKey = typeof app === "string" ? APP_ACCESS_TEXT_KEYS[app] : undefined;
-    // Aru is checked first on every document endpoint, so a refusal that names no app is for Aru.
-    return t(textKey ?? "errors.noAruAccess");
+    // Drive is checked first on every document endpoint, so a refusal that names no app is for Drive.
+    return t(textKey ?? "errors.noDriveAccess");
   }
   return apiErrorText(error, t, fallbackKey, ERROR_TEXT_KEYS);
 }

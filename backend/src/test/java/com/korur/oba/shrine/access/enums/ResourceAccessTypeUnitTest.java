@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ResourceAccessTypeUnitTest {
@@ -27,7 +28,11 @@ class ResourceAccessTypeUnitTest {
     @Test
     void minimumRole_read_isTheMinimumRoleOfTheAppButForEvidence() {
         for (ResourceAccessType type : ResourceAccessType.values()) {
-            if (type != ResourceAccessType.EVIDENCE) {
+            if (type == ResourceAccessType.CHAT_MESSAGE) {
+                // A chat message names no app; both of its apps, Kazan and Chat, start at GUEST.
+                assertEquals(App.KAZAN.getMinimumRole(), type.minimumRole(ResourceAccessAction.READ));
+                assertEquals(App.CHAT.getMinimumRole(), type.minimumRole(ResourceAccessAction.READ));
+            } else if (type != ResourceAccessType.EVIDENCE) {
                 assertEquals(type.getApp().getMinimumRole(), type.minimumRole(ResourceAccessAction.READ),
                         "READ of " + type);
             }
@@ -81,8 +86,12 @@ class ResourceAccessTypeUnitTest {
         // The enum constructor refuses a lower write role at class load, so a constant that loaded satisfies it.
         for (ResourceAccessType type : ResourceAccessType.values()) {
             for (ResourceAccessAction action : ResourceAccessAction.values()) {
-                assertTrue(type.minimumRole(action).isAtLeast(type.getApp().getMinimumRole()),
-                        action + " of " + type);
+                if (type.getApp() == null) {
+                    assertTrue(type.minimumRole(action).isAtLeast(OrganizationMemberRole.GUEST), action + " of " + type);
+                } else {
+                    assertTrue(type.minimumRole(action).isAtLeast(type.getApp().getMinimumRole()),
+                            action + " of " + type);
+                }
             }
         }
     }
@@ -90,7 +99,8 @@ class ResourceAccessTypeUnitTest {
     @Test
     void getApp_mapsEachTypeToItsApp() {
         assertEquals(App.KAZAN, ResourceAccessType.TICKET.getApp());
-        assertEquals(App.KAZAN, ResourceAccessType.CHAT_MESSAGE.getApp());
+        // A chat message belongs to Kazan or Chat by its channel, so the type names no app.
+        assertNull(ResourceAccessType.CHAT_MESSAGE.getApp());
         assertEquals(App.KALKAN, ResourceAccessType.KALKAN_PAGE.getApp());
         assertEquals(App.OTAK, ResourceAccessType.MAIL.getApp());
         assertEquals(App.OTAK, ResourceAccessType.RELATION.getApp());

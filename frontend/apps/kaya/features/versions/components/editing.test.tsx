@@ -189,7 +189,7 @@ describe("FileEditor", () => {
         initialContent="x"
       />
     );
-    expect(html).toContain("Kaya delivers only AGENTS.md");
+    expect(html).toContain("The Agents app delivers only AGENTS.md");
     expect(html).toMatch(disabledButton("Save to change"));
   });
 
