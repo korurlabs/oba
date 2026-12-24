@@ -1,17 +1,6 @@
 package com.korur.oba.apps.chat.service.impl;
 
 // 1. Framework-level
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockMultipartFile;
@@ -20,6 +9,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+// 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -36,8 +26,17 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
-// 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
@@ -46,6 +45,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -107,6 +107,7 @@ import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.mention.helper.MentionParser;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -182,13 +183,16 @@ class ChatMessageServiceImplUnitTest {
         service = new ChatMessageServiceImpl(chatMessageRepository, chatThreadRepository, chatThreadMemberRepository,
                 chatChannelMemberRepository, validator, mapper, mapperHelper, mentionParser, textHelper,
                 new ChatThreadStatusResolver(), rateLimiter,
-                chatChannelQueryService, appAccessQueryService, organizationMemberQueryService, ticketQueryService,
+                chatChannelQueryService, organizationMemberQueryService, ticketQueryService,
                 attachmentService,
                 attachmentQueryService, resourceAccessQueryService, realtimeSessionRegistry, realtimeSignalBus, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), loggingService);
         // Every reader may open the channel's app unless a test says otherwise.
         lenient().when(appAccessQueryService.findUserIdsWithAppAccess(any(), any(), anyCollection()))
                 .thenAnswer(invocation -> new HashSet<UUID>(invocation.getArgument(2)));
+        // The channel's readers follow the members, the member list and the app rule set up here.
+        lenient().when(chatChannelQueryService.findReaderIds(any()))
+                .thenAnswer(invocation -> readersOf(invocation.getArgument(0)));
 
         lenient().when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any()))
                 .thenReturn(List.of(ChatMocks.member(author), ChatMocks.member(colleague)));
@@ -211,6 +215,32 @@ class ChatMessageServiceImplUnitTest {
                         ChatChannelPurpose.GENERAL));
         lenient().when(chatThreadMemberRepository.insertIfAbsent(any(), any())).thenReturn(1);
         lenient().when(chatThreadRepository.incrementMessageCount(any(), any(), any())).thenReturn(1);
+    }
+
+    /**
+     * The readers the channel query service would find: the organization's
+     * active members, kept to the member list of a direct conversation and
+     * to those who may open the channel's app, from the same mocks.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private Set<UUID> readersOf(ChatChannel readChannel) {
+        Set<UUID> readers = new LinkedHashSet<>();
+        // Every active member of the organization.
+        for (OrganizationMemberSummaryProjection member
+                : organizationMemberQueryService.listActiveMemberSummaries(organizationId, Instant.now())) {
+            readers.add(member.getUserId());
+        }
+        // A direct conversation keeps those on its member list.
+        if (readChannel.getVisibility() == ChatChannelVisibility.DIRECT) {
+            readers.retainAll(new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(readChannel.getId())));
+        }
+        readers.retainAll(appAccessQueryService.findUserIdsWithAppAccess(organizationId,
+                chatChannelQueryService.findReaderApp(readChannel), readers));
+        return readers;
     }
 
     private ChatChannel channel(UUID id, ChatChannelVisibility visibility, ChatChannelPurpose purpose) {
@@ -593,14 +623,17 @@ class ChatMessageServiceImplUnitTest {
         }
 
         @Test
-        void privateChannel_mentionOfAMemberOffTheList_isRefused() {
+        @DisplayName("Mentioning a user off a group chat's member list is refused, and nothing is saved")
+        void groupChat_mentionOfAMemberOffTheList_isRefused() {
             // Arrange
-            givenChannel(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
+            // A group chat whose only member is the author.
+            givenChannel(ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
             when(chatChannelMemberRepository.findUserIdsByChannelId(channelId)).thenReturn(List.of(author.getId()));
+            // The message mentions a colleague who is not on it.
             ChatMessageCreateRequest request = new ChatMessageCreateRequest(
                     "hi " + ChatMocks.userToken(colleague.getId()), channelId, null, null, null, null, "n");
 
-            // Act and Assert
+            // Act and Assert: the post is refused with KAZ_VAL_044 and nothing is stored.
             assertThatThrownBy(() -> service.postMessage(author, organizationId, request, null))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")

@@ -141,7 +141,7 @@ class AgentRunFireClaimIT extends AbstractAgentRunIT {
         assertEquals("WORKFLOW_NOT_PUBLISHED", stored.get("failure_reason"));
         assertNull(stored.get("fired_at"));
         assertEquals(1L, agentCommentsContaining(ticketId, agentId,
-                "the current release of its repository in Kaya does not deliver .agents/workflows/agent-run-plan.md"));
+                "the current release of its repository in the Agents app does not deliver .agents/workflows/agent-run-plan.md"));
     }
 
     /**

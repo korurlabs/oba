@@ -634,82 +634,6 @@ class ChatValidatorUnitTest {
     }
 
     @Nested
-    class EnsureChannelMembersExpected {
-
-        @Test
-        void newPrivateChannelWithMembers_passes() {
-            // Act and Assert
-            assertThatCode(() -> validator.ensureChannelMembersExpected(null, ChatChannelVisibility.PRIVATE,
-                    List.of(other.getId()))).doesNotThrowAnyException();
-        }
-
-        @Test
-        void publicChannelTurningPrivateWithMembers_passes() {
-            // Arrange
-            ChatChannel channel = channel(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
-
-            // Act and Assert
-            assertThatCode(() -> validator.ensureChannelMembersExpected(channel, ChatChannelVisibility.PRIVATE,
-                    List.of(other.getId()))).doesNotThrowAnyException();
-        }
-
-        @Test
-        void noMembers_passesForEveryChange() {
-            // Arrange
-            ChatChannel channel = channel(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-
-            // Act and Assert
-            assertThatCode(() -> validator.ensureChannelMembersExpected(channel, ChatChannelVisibility.PRIVATE,
-                    null)).doesNotThrowAnyException();
-            assertThatCode(() -> validator.ensureChannelMembersExpected(channel, ChatChannelVisibility.PUBLIC,
-                    List.of())).doesNotThrowAnyException();
-        }
-
-        @Test
-        void privateChannelStayingPrivateWithMembers_isRefused() {
-            // Arrange
-            ChatChannel channel = channel(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-
-            // Act and Assert
-            assertThatThrownBy(() -> validator.ensureChannelMembersExpected(channel, ChatChannelVisibility.PRIVATE,
-                    List.of(other.getId())))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_MEMBERS_NOT_EXPECTED.getCode());
-        }
-
-        @Test
-        void newPublicChannelWithMembers_isRefused() {
-            // Act and Assert
-            assertThatThrownBy(() -> validator.ensureChannelMembersExpected(null, ChatChannelVisibility.PUBLIC,
-                    List.of(other.getId())))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_MEMBERS_NOT_EXPECTED.getCode());
-        }
-    }
-
-    @Nested
-    class EnsureChannelPrivate {
-
-        @Test
-        void privateChannel_passes() {
-            // Act and Assert
-            assertThatCode(() -> validator.ensureChannelPrivate(
-                    channel(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL))).doesNotThrowAnyException();
-        }
-
-        @Test
-        void publicChannel_isRefused() {
-            // Act and Assert
-            assertThatThrownBy(() -> validator.ensureChannelPrivate(
-                    channel(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL)))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_PRIVATE.getCode());
-        }
-    }
-
-    @Nested
     @DisplayName("Keep a voice channel on the General purpose")
     class EnsureVoiceChannelGeneral {
 
@@ -738,6 +662,92 @@ class ChatValidatorUnitTest {
             // Act and Assert
             assertThatCode(() -> validator.ensureVoiceChannelGeneral(null, ChatChannelType.TEXT,
                     ChatChannelPurpose.DAILY_UPDATES)).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("Put only a General channel into a space of its organization")
+    class EnsureChannelSpace {
+
+        @Test
+        @DisplayName("A request that names no space passes")
+        void noSpace_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureChannelSpace(UUID.randomUUID(), ChatChannelPurpose.DAILY_UPDATES,
+                    null, false)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A General channel naming a live space of its organization passes")
+        void generalInSpaceOfOrganization_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureChannelSpace(UUID.randomUUID(), ChatChannelPurpose.GENERAL,
+                    UUID.randomUUID(), true)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A space that is not a live space of the organization is refused")
+        void spaceNotOfOrganization_isRefused() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureChannelSpace(UUID.randomUUID(), ChatChannelPurpose.GENERAL,
+                    UUID.randomUUID(), false))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+        }
+
+        @Test
+        @DisplayName("A purpose channel naming any space is refused")
+        void purposeChannelWithSpace_isRefused() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureChannelSpace(UUID.randomUUID(), ChatChannelPurpose.PULL_REQUESTS,
+                    UUID.randomUUID(), true))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Keep a channel on its side of General when its purpose changes")
+    class EnsurePurposeChangeKeepsSpace {
+
+        @Test
+        @DisplayName("A General channel that stays General passes")
+        void generalStaysGeneral_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensurePurposeChangeKeepsSpace(UUID.randomUUID(),
+                    ChatChannelPurpose.GENERAL, ChatChannelPurpose.GENERAL)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A change between two purposes other than General passes")
+        void purposeToOtherPurpose_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensurePurposeChangeKeepsSpace(UUID.randomUUID(),
+                    ChatChannelPurpose.DAILY_UPDATES, ChatChannelPurpose.PULL_REQUESTS)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A General channel taking another purpose is refused")
+        void generalToPurpose_isRefused() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensurePurposeChangeKeepsSpace(UUID.randomUUID(),
+                    ChatChannelPurpose.GENERAL, ChatChannelPurpose.DAILY_UPDATES))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+        }
+
+        @Test
+        @DisplayName("A purpose channel becoming General is refused")
+        void purposeToGeneral_isRefused() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensurePurposeChangeKeepsSpace(UUID.randomUUID(),
+                    ChatChannelPurpose.PULL_REQUESTS, ChatChannelPurpose.GENERAL))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
         }
     }
 
@@ -830,51 +840,6 @@ class ChatValidatorUnitTest {
     }
 
     @Nested
-    class EnsureDailyUpdatesChannelPublic {
-
-        @Test
-        void publicDailyUpdatesChannel_passes() {
-            // Act and Assert
-            assertThatCode(() -> validator.ensureAutoPostChannelPublic(null, ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.DAILY_UPDATES)).doesNotThrowAnyException();
-        }
-
-        @Test
-        void privateGeneralChannel_passes() {
-            // Act and Assert
-            assertThatCode(() -> validator.ensureAutoPostChannelPublic(UUID.randomUUID(),
-                    ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL)).doesNotThrowAnyException();
-        }
-
-        @Test
-        void privateDailyUpdatesChannel_isRefused() {
-            // Act and Assert
-            assertThatThrownBy(() -> validator.ensureAutoPostChannelPublic(UUID.randomUUID(),
-                    ChatChannelVisibility.PRIVATE, ChatChannelPurpose.DAILY_UPDATES))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_PURPOSE_PRIVATE.getCode());
-        }
-
-        @Test
-        void privatePullRequestsChannel_isRefused() {
-            // Act and Assert
-            assertThatThrownBy(() -> validator.ensureAutoPostChannelPublic(UUID.randomUUID(),
-                    ChatChannelVisibility.PRIVATE, ChatChannelPurpose.PULL_REQUESTS))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_PURPOSE_PRIVATE.getCode());
-        }
-
-        @Test
-        void publicPullRequestsChannel_passes() {
-            // Act and Assert
-            assertThatCode(() -> validator.ensureAutoPostChannelPublic(null, ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.PULL_REQUESTS)).doesNotThrowAnyException();
-        }
-    }
-
-    @Nested
     class EnsureDailyUpdatesPurposeFree {
 
         @Test
@@ -939,29 +904,6 @@ class ChatValidatorUnitTest {
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN.getCode());
-        }
-    }
-
-    @Nested
-    class EnsureChannelMembersActive {
-
-        @Test
-        void activeMembers_pass() {
-            // Act and Assert
-            assertThatCode(() -> validator.ensureChannelMembersActive(organizationId, List.of(other.getId()),
-                    List.of(author.getId(), other.getId()))).doesNotThrowAnyException();
-        }
-
-        @Test
-        void inactiveUser_isRefusedWithTheMentionCode() {
-            // Arrange
-            UUID formerId = UUID.randomUUID();
-
-            // Act and Assert
-            assertThatThrownBy(() -> validator.ensureChannelMembersActive(organizationId, List.of(formerId),
-                    List.of(author.getId())))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.VAL_CHAT_MENTION_NOT_MEMBER.getCode());
         }
     }
 

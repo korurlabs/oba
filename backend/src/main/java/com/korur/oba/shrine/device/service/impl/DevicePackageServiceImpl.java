@@ -15,6 +15,7 @@ import org.xml.sax.SAXException;
 // 3. Java SDK
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,7 +31,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DevicePackageConstant;
 import com.korur.oba.shrine.device.constant.service.DevicePackageServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DevicePackageDefinition;
-import com.korur.oba.shrine.device.dto.request.CompanyPortalPackageUpdateRequest;
+import com.korur.oba.shrine.device.dto.projection.DevicePackageTargetProjection;
+import com.korur.oba.shrine.device.dto.request.DevicePackageUpdateRequest;
 import com.korur.oba.shrine.device.dto.response.DevicePackageResponse;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DevicePackage;
@@ -44,6 +46,7 @@ import com.korur.oba.shrine.device.repository.DevicePackageRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DevicePackageService;
 import com.korur.oba.shrine.device.validator.DevicePackageValidator;
+import com.korur.oba.shrine.device.validator.DeviceValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -53,12 +56,13 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * Every command goes through {@link DeviceCommandService}, which takes the device-row lock first, so the
- * device's row for a package is written under that lock.
+ * device's row for a package is written under that lock. The rollout takes the same lock before it checks the
+ * Mac again, so two runs never queue one file twice for one Mac.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -70,6 +74,7 @@ public class DevicePackageServiceImpl implements DevicePackageService {
     private final DevicePackageInstallRepository devicePackageInstallRepository;
     private final DeviceCommandService deviceCommandService;
     private final DevicePackageValidator devicePackageValidator;
+    private final DeviceValidator deviceValidator;
     private final DevicePackageHelper devicePackageHelper;
     private final DevicePackageMapper devicePackageMapper;
     private final AuditService auditService;
@@ -124,30 +129,74 @@ public class DevicePackageServiceImpl implements DevicePackageService {
 
     @Override
     @Transactional
-    public DevicePackageResponse saveCompanyPortal(User actor, UUID organizationId,
-            CompanyPortalPackageUpdateRequest request) {
-        // Record which version is registered; the caller is on every line of the request already.
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.COMPANY_PORTAL_SAVING,
-                request.bundleVersion());
-        // Serialise the registrations of Company Portal, so parallel requests cannot both insert the first row
-        // or both audit the same old file as replaced.
+    public boolean installMissingRequiredApp(UUID organizationId, UUID deviceId, UUID packageId,
+            Instant retryBefore) {
+        // Record which app the rollout asks for on which Mac.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.MISSING_INSTALLING,
+                deviceId, packageId);
+        // Lock the device first, so two runs that listed the same Mac never both queue its file.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        // Under the lock, a file another run queued since, a Mac no longer enrolled or an app no longer required
+        // is visible.
+        Optional<DevicePackageTargetProjection> missingInstall = devicePackageInstallRepository
+                .findMissingRequiredApp(organizationId, deviceId, packageId, retryBefore,
+                        DevicePackageConstant.INSTALL_LANDING_GRACE.toSeconds());
+        // Only a Mac that still misses the app is sent it, within this transaction and its lock.
+        boolean queued = queueInstallIfStillMissing(missingInstall, organizationId, deviceId, packageId);
+        // Record whether the install was queued or skipped.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.MISSING_INSTALLED,
+                deviceId, packageId, queued);
+        return queued;
+    }
+
+    @Override
+    @Transactional
+    public DevicePackageResponse registerRequiredApp(User actor, UUID organizationId,
+            DevicePackageUpdateRequest request) {
+        // Record which app and version are registered; the caller is on every line of the request already.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.APP_REGISTERING,
+                request.identifier(), request.bundleVersion());
+        // Serialise the registrations of the app, so parallel requests cannot both insert the first row or
+        // both audit the same old file as replaced.
         devicePackageRepository.lockPackage(String.format(DevicePackageConstant.PACKAGE_LOCK_KEY, organizationId,
-                DevicePackageConstant.COMPANY_PORTAL_IDENTIFIER));
+                request.identifier()));
         // The file registered before, if any, is what the audit row shows as replaced.
         Optional<DevicePackage> storedPackage = devicePackageRepository.findByOrganizationIdAndIdentifier(
-                organizationId, DevicePackageConstant.COMPANY_PORTAL_IDENTIFIER);
+                organizationId, request.identifier());
         Map<String, Object> valuesBefore = buildValuesBefore(storedPackage);
-        // Company Portal is stored under its fixed bundle identifier and name, with the manifest the Macs receive.
-        DevicePackageDefinition definition = devicePackageMapper.toCompanyPortalDefinition(request);
+        // Store the package with the manifest the Macs receive.
+        DevicePackageDefinition definition = devicePackageMapper.toDefinition(request);
         DevicePackage savedPackage = savePackage(organizationId, definition);
         // One audit row for the change, committed with it, because the file reaches every Mac of the organization.
         auditService.logInCurrentTransaction(auditLogMapper.toRequest(organizationId, actor.getId(),
                 DevicePackageConstant.AUDIT_ACTION_PACKAGE_SAVED, DevicePackageConstant.AUDIT_ENTITY_TYPE,
                 savedPackage.getId(), valuesBefore, devicePackageMapper.toAuditValues(savedPackage)));
         // Record the registered version.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.COMPANY_PORTAL_SAVED,
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.APP_REGISTERED,
                 savedPackage.getId(), savedPackage.getBundleVersion());
         return devicePackageMapper.toResponse(savedPackage);
+    }
+
+    @Override
+    @Transactional
+    public void stopRequiringApp(User actor, UUID organizationId, UUID packageId) {
+        // Record which app is no longer required; the caller is on every line of the request already.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.APP_NOT_REQUIRING,
+                packageId);
+        // Only an app the organization requires now can be dropped; its row stays locked until the end.
+        DevicePackage devicePackage = devicePackageValidator.ensureRequiredPackageExistsForUpdate(organizationId,
+                packageId);
+        Map<String, Object> valuesBefore = devicePackageMapper.toAuditValues(devicePackage);
+        // The row stays, so the Macs' install rows and the audit trail keep pointing at it.
+        devicePackage.setRequired(false);
+        devicePackageRepository.save(devicePackage);
+        // One audit row for the change, committed with it.
+        auditService.logInCurrentTransaction(auditLogMapper.toRequest(organizationId, actor.getId(),
+                DevicePackageConstant.AUDIT_ACTION_PACKAGE_NOT_REQUIRED, DevicePackageConstant.AUDIT_ENTITY_TYPE,
+                devicePackage.getId(), valuesBefore, devicePackageMapper.toAuditValues(devicePackage)));
+        // Record the app no Mac is sent any more.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.APP_NOT_REQUIRED,
+                devicePackage.getId(), devicePackage.getIdentifier());
     }
 
     /** The audit values of the file registered before; none for a first registration. */
@@ -186,6 +235,8 @@ public class DevicePackageServiceImpl implements DevicePackageService {
         devicePackage.setPackageUrl(definition.packageUrl());
         devicePackage.setPackageSha256(definition.packageSha256());
         devicePackage.setPackageSizeBytes(definition.packageSizeBytes());
+        // Registering an app is what makes it required, also after an OWNER stopped requiring it.
+        devicePackage.setRequired(true);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_FINISHED,
                 "buildPackageToStore");
         return devicePackage;
@@ -262,5 +313,33 @@ public class DevicePackageServiceImpl implements DevicePackageService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_FINISHED,
                 "recordInstall");
         return install;
+    }
+
+    /**
+     * Purpose:
+     * Queues InstallEnterpriseApplication when the check under the device lock still finds the app missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param missingInstall the Mac with the package, read under the lock; empty when the Mac needs nothing
+     * @param organizationId the organization that manages the Mac
+     * @param deviceId       the device ID
+     * @param packageId      the device package ID
+     * @return true when the install was queued
+     */
+    private boolean queueInstallIfStillMissing(Optional<DevicePackageTargetProjection> missingInstall,
+            UUID organizationId, UUID deviceId, UUID packageId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_STARTING,
+                "queueInstallIfStillMissing");
+        boolean stillMissing = missingInstall.isPresent();
+        // A Mac that no longer misses the app is skipped, so one file is never queued twice.
+        if (stillMissing) {
+            installPackage(organizationId, deviceId, packageId);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_FINISHED,
+                "queueInstallIfStillMissing");
+        return stillMissing;
     }
 }

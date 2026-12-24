@@ -5,8 +5,7 @@ import { APP_MARKS, type ObaAppId } from "../../constants/apps";
 
 /**
  * The logo at the start of an app's top bar: the app's mark beside its name,
- * the same pair the app menu shows. The name is text, so it takes the app's
- * font and theme. The header links it to the app's start page.
+ * as in the app menu. The name is text, so it takes the app's font and theme.
  */
 export function AppLogo({ appId }: { appId: ObaAppId }) {
   const t = useTranslations("apps");

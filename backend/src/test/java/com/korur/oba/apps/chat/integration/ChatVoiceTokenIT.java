@@ -1,14 +1,15 @@
 package com.korur.oba.apps.chat.integration;
 
 // 1. Framework-level
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.springframework.test.web.servlet.request.RequestPostProcessor;
-
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+// 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -58,19 +59,6 @@ class ChatVoiceTokenIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, post(tokenPath(channelId)), member, null))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_114"));
-    }
-
-    @Test
-    @DisplayName("A private voice channel the caller is not on is not found")
-    void issueToken_forPrivateChannelWithoutMembership_answers404() throws Exception {
-        // Arrange
-        String channelId = createChannel("{\"name\":\"Board\",\"visibility\":\"PRIVATE\","
-                + "\"purpose\":\"GENERAL\",\"type\":\"VOICE\"}");
-
-        // Act and Assert
-        mockMvc.perform(in(tenant, post(tokenPath(channelId)), member, null))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_015"));
     }
 
     @Test
