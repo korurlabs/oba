@@ -25,6 +25,7 @@ import {
   TICKET_NO_PLAYBOOK_VALUE,
   TICKET_NO_MILESTONE_VALUE,
   TICKET_NO_VULNERABILITY_VALUE,
+  TICKET_ERROR_CODES,
 } from "../schemas";
 import {
   EMPTY_TICKET_DRILL_FORM_VALUES,
@@ -2009,6 +2010,9 @@ export function useTicketForm({
       }
       if (isExpirationAssetRejected(error)) {
         form.setError("expirationAssetId", { message: "ticket.expiration.assetNotFound" });
+      }
+      if (isApiError(error, TICKET_ERROR_CODES.drillOutcomeRequired)) {
+        form.setError("drillOutcome", { message: "ticket.drill.outcomeRequired" });
       }
       if (isPlaybookRejected(error)) {
         form.setError(form.getValues("type") === TicketType.DRILL ? "drillPlaybookId" : "playbookId", {

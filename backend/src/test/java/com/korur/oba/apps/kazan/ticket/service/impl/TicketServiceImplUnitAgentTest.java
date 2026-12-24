@@ -5,6 +5,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -55,12 +57,14 @@ import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
 import com.korur.oba.apps.kazan.sprint.service.SprintService;
 import com.korur.oba.apps.kazan.sprint.validator.SprintValidator;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.support.TicketUpdateRequestBuilder;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.enums.SubTicketMoveMode;
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
@@ -113,6 +117,9 @@ class TicketServiceImplUnitAgentTest {
     private BacklogValidator backlogValidator;
     @Mock
     private TicketValidator ticketValidator;
+
+    @Mock
+    private TicketDrillValidator ticketDrillValidator;
     @Mock
     private TicketMapper ticketMapper;
     @Mock
@@ -164,7 +171,7 @@ class TicketServiceImplUnitAgentTest {
                 mock(TicketLinkValidator.class),
                 ticketMapper,
                 mock(TicketQueryService.class),
-                mock(TicketDrillValidator.class),
+                ticketDrillValidator,
                 mock(TicketExpirationValidator.class),
                 ticketHelper,
                 mock(TicketCreationHelper.class),
@@ -361,6 +368,41 @@ class TicketServiceImplUnitAgentTest {
         assertThat(exception.getErrorValues()).containsEntry("action", "TICKET_TEXT_EDIT");
         verifyNoInteractions(ticketMapper);
         verify(ticketRepository, never()).save(any(Ticket.class));
+    }
+
+    /**
+     * A drill's scenario and success criteria are text the plan was approved against, so an agent changes neither.
+     */
+    @ParameterizedTest
+    @CsvSource({"Another scenario, All rows are back", "Server deleted, One row is back"})
+    void updateTicket_agentChangesTheDrillText_throwsForbiddenAndAppliesNothing(String scenario, String criteria) {
+        // Arrange
+        Ticket ticket = storedDrillWithText();
+
+        // Act
+        ForbiddenException exception = assertThrows(ForbiddenException.class, () -> ticketService.updateTicket(
+                agent, organizationId, boardId, ticket.getId(), drillRequest(ticket, scenario, criteria, null)));
+
+        // Assert
+        assertThat(exception.getErrorValues()).containsEntry("action", "TICKET_TEXT_EDIT");
+        verifyNoInteractions(ticketMapper);
+        verify(ticketRepository, never()).save(any(Ticket.class));
+    }
+
+    /**
+     * Sending the drill text back unchanged passes, so an agent can report the outcome of the drill it ran.
+     */
+    @Test
+    void updateTicket_agentReportsTheOutcome_saves() {
+        // Arrange
+        Ticket ticket = storedDrillWithText();
+
+        // Act
+        ticketService.updateTicket(agent, organizationId, boardId, ticket.getId(),
+                drillRequest(ticket, "Server deleted", "All rows are back", TicketDrillOutcome.FAILED));
+
+        // Assert
+        verify(ticketRepository).save(ticket);
     }
 
     @Test
@@ -617,6 +659,7 @@ class TicketServiceImplUnitAgentTest {
     void moveForAgentRun_drillTicketToDone_publishesMovedToDoneWithTheAgent() {
         // Arrange
         Ticket ticket = drillTicket(TicketStatus.IN_PROGRESS);
+        when(ticketDrillValidator.isDrillOutcomeRecorded(ticket)).thenReturn(true);
 
         // Act
         boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(),
@@ -866,6 +909,44 @@ class TicketServiceImplUnitAgentTest {
         }
 
         @Test
+        @DisplayName("A drill without its outcome stays in review for a person to judge, without a throw")
+        void drillWithoutItsOutcome_staysOpen() {
+            // Arrange
+            // A sprint drill in IN_REVIEW whose outcome is not recorded.
+            Ticket ticket = sprintTicket(TicketStatus.IN_REVIEW);
+            ticket.setType(TicketType.DRILL);
+            when(ticketDrillValidator.isDrillOutcomeRecorded(ticket)).thenReturn(false);
+
+            // Act: the agent's pull request merged, so its run moves the drill to DONE.
+            boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), openStages,
+                    AgentTicketStage.DONE);
+
+            // Assert: the call answers false, so the merge commits, and the drill keeps its status.
+            assertThat(moved).isFalse();
+            assertThat(ticket.getStatus()).isEqualTo(TicketStatus.IN_REVIEW);
+            verify(ticketRepository, never()).save(any(Ticket.class));
+        }
+
+        @Test
+        @DisplayName("A drill with its outcome is done like any other ticket")
+        void drillWithItsOutcome_isDone() {
+            // Arrange
+            // A sprint drill in IN_REVIEW whose outcome is recorded.
+            Ticket ticket = sprintTicket(TicketStatus.IN_REVIEW);
+            ticket.setType(TicketType.DRILL);
+            when(ticketDrillValidator.isDrillOutcomeRecorded(ticket)).thenReturn(true);
+
+            // Act: the agent's pull request merged, so its run moves the drill to DONE.
+            boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), openStages,
+                    AgentTicketStage.DONE);
+
+            // Assert: the drill is DONE and saved.
+            assertThat(moved).isTrue();
+            assertThat(ticket.getStatus()).isEqualTo(TicketStatus.DONE);
+            verify(ticketRepository).save(ticket);
+        }
+
+        @Test
         @DisplayName("A move of an incident to another status than DONE does not ask for its review")
         void incidentMovedToInProgress_movesWithoutAskingForItsReview() {
             // Arrange
@@ -940,6 +1021,22 @@ class TicketServiceImplUnitAgentTest {
             builder.reviewerIds(reviewerIds);
         }
         return builder.build();
+    }
+
+    private Ticket storedDrillWithText() {
+        Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
+        ticket.setType(TicketType.DRILL);
+        ticket.setDrill(TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(UUID.randomUUID())
+                .scenario("Server deleted").successCriteria("All rows are back").build());
+        return ticket;
+    }
+
+    private static TicketUpdateRequest drillRequest(Ticket ticket, String scenario, String successCriteria,
+                                                    TicketDrillOutcome outcome) {
+        return TicketUpdateRequestBuilder.resending(ticket)
+                .drill(new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, ticket.getDrill().getRunbookId(), null,
+                        null, null, null, null, null, null, scenario, successCriteria, outcome))
+                .build();
     }
 
     private static TicketUpdateRequest textRequest(Ticket ticket, String title, String description) {

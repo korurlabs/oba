@@ -274,6 +274,11 @@ public final class ChatConstant {
     public static final int MAX_CHANNEL_NAME_LENGTH = 80;
 
     /**
+     * Longest space name, the length of chat_spaces.name.
+     */
+    public static final int MAX_SPACE_NAME_LENGTH = 80;
+
+    /**
      * Most users one request may put on a private channel's member list.
      */
     public static final int MAX_CHANNEL_MEMBERS_PER_REQUEST = 200;
