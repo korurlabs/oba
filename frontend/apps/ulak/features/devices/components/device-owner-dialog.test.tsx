@@ -124,6 +124,7 @@ const device: DeviceDetail = {
   security: null,
   belowMinimumMacos: null,
   fileVaultKeyMissing: false,
+  update: null,
 };
 
 function render(shown: DeviceDetail): string {

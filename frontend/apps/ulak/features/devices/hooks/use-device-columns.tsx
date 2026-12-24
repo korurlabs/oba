@@ -7,6 +7,7 @@ import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Badge } from "@oba/ui/sky/badge";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { DeviceSortHeader } from "../components/device-sort-header";
+import { DeviceUpdateBadge } from "../components/device-update";
 import { ownerName } from "../lib/device-owner";
 import { DEVICE_STATUS_VARIANTS } from "../lib/device-status";
 import type { DeviceListItem, DeviceSortBy, SortDirection } from "../schemas";
@@ -23,7 +24,8 @@ interface DeviceColumnsOptions {
  * admin sees whom to assign, and a value the Mac has not reported yet reads
  * as missing rather than empty. A Mac encrypted without a recovery key in
  * Ulak is marked beside its status, because its key can be neither revealed
- * nor rotated.
+ * nor rotated. The update column gives one verdict on the Mac's software
+ * update; the API cannot sort by it.
  */
 export function useDeviceColumns({ sortBy, sortDirection, onSort }: DeviceColumnsOptions) {
   const t = useTranslations("devices");
@@ -125,6 +127,13 @@ export function useDeviceColumns({ sortBy, sortDirection, onSort }: DeviceColumn
               <Badge variant="warning">{t("fileVaultKeyMissing.badge")}</Badge>
             )}
           </div>
+        ),
+      },
+      {
+        id: "update",
+        header: t("columns.update"),
+        cell: ({ row }) => (
+          <DeviceUpdateBadge update={row.original.update} osVersion={row.original.osVersion} />
         ),
       },
       {

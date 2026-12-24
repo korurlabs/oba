@@ -917,7 +917,8 @@
       "model": "Model",
       "osVersion": "macOS",
       "status": "Durum",
-      "lastCheckIn": "Son bağlantı"
+      "lastCheckIn": "Son bağlantı",
+      "update": "Güncelleme"
     },
     "statuses": {
       "PENDING": "Beklemede",
@@ -988,6 +989,36 @@
         "on": "Açık",
         "off": "Kapalı",
         "unknown": "Bildirilmedi"
+      }
+    },
+    "update": {
+      "title": "Yazılım güncellemesi",
+      "notReported": "Mac henüz bir güncelleme durumu bildirmedi ve zorunlu bir güncelleme yok.",
+      "state": "Durum",
+      "installState": "Kurulum durumu",
+      "pendingVersion": "Bekleyen sürüm",
+      "targetVersion": "Zorunlu sürüm",
+      "deadline": "Son kurulum günü",
+      "collectedAt": "Okunma",
+      "none": "Yok",
+      "notEnforced": "Zorunlu güncelleme yok",
+      "notReportedValue": "Bildirilmedi",
+      "installStates": {
+        "none": "Boşta",
+        "downloading": "İndiriliyor",
+        "prepared": "Kuruluma hazır",
+        "installing": "Kuruluyor",
+        "failed": "Başarısız"
+      },
+      "summary": {
+        "unknown": "Bilinmiyor",
+        "failed": "Güncelleme başarısız",
+        "installing": "{version} kuruluyor",
+        "installingNoVersion": "Kuruluyor",
+        "overdue": "Süresi geçti",
+        "due": "Son gün {date}",
+        "available": "{version} mevcut",
+        "upToDate": "Güncel"
       }
     },
     "profiles": {

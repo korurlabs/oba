@@ -917,7 +917,8 @@
       "model": "Model",
       "osVersion": "macOS",
       "status": "Status",
-      "lastCheckIn": "Laatste check-in"
+      "lastCheckIn": "Laatste check-in",
+      "update": "Update"
     },
     "statuses": {
       "PENDING": "In afwachting",
@@ -988,6 +989,36 @@
         "on": "Aan",
         "off": "Uit",
         "unknown": "Niet gemeld"
+      }
+    },
+    "update": {
+      "title": "Software-update",
+      "notReported": "De Mac heeft nog geen updatestatus gemeld en er wordt geen update afgedwongen.",
+      "state": "Status",
+      "installState": "Installatiestatus",
+      "pendingVersion": "Wachtende versie",
+      "targetVersion": "Vereiste versie",
+      "deadline": "Installeren vóór",
+      "collectedAt": "Gelezen",
+      "none": "Geen",
+      "notEnforced": "Geen update afgedwongen",
+      "notReportedValue": "Niet gemeld",
+      "installStates": {
+        "none": "Inactief",
+        "downloading": "Bezig met downloaden",
+        "prepared": "Klaar om te installeren",
+        "installing": "Bezig met installeren",
+        "failed": "Mislukt"
+      },
+      "summary": {
+        "unknown": "Onbekend",
+        "failed": "Update mislukt",
+        "installing": "{version} wordt geïnstalleerd",
+        "installingNoVersion": "Wordt geïnstalleerd",
+        "overdue": "Te laat",
+        "due": "Uiterlijk {date}",
+        "available": "{version} beschikbaar",
+        "upToDate": "Up-to-date"
       }
     },
     "profiles": {

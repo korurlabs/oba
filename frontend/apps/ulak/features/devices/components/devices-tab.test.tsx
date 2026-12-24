@@ -113,6 +113,7 @@ const device: DeviceListItem = {
   status: "PENDING",
   lastCheckInAt: null,
   fileVaultKeyMissing: false,
+  update: null,
 };
 
 const twoPages: Pagination = {

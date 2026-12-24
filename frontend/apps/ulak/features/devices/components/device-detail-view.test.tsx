@@ -21,6 +21,7 @@ const actualLoadError = {
 
 mock.module("next-intl", () => ({
   ...actualIntl,
+  useLocale: () => "en",
   useTranslations: () => (key: string, values?: Record<string, string>) =>
     values ? `${key}:${JSON.stringify(values)}` : key,
 }));
@@ -91,6 +92,7 @@ const device: DeviceDetail = {
   },
   belowMinimumMacos: false,
   fileVaultKeyMissing: false,
+  update: null,
 };
 
 const render = () =>
@@ -120,6 +122,10 @@ describe("DeviceDetailView", () => {
     const html = render();
     expect(html).toContain("items.fileVault");
     expect(html).toContain("at(2026-12-20T09:01:05Z)");
+  });
+
+  test("shows the update state beside the security state", () => {
+    expect(render()).toContain("device-update-title");
   });
 
   test("flags a macOS version below the minimum, and only then", () => {
