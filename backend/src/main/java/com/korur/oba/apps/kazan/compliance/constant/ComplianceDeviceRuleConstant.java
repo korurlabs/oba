@@ -18,7 +18,8 @@ import java.util.regex.Pattern;
  * A macOS version is one to three numbers joined by dots, such as 15, 15.2 or 15.2.1. A value in any other shape
  * cannot be compared, so the version rules answer UNKNOWN for it instead of guessing. A Mac that has not checked in
  * for longer than the check-in age may have changed since, so its report no longer counts as current. An app
- * version is read the same way with more numbers, and a note after a space is left out.
+ * version is read the same way with more numbers; only a build in brackets may follow, because any other text,
+ * such as beta 2, may mark a release older than the numbers say.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -52,8 +53,10 @@ public final class ComplianceDeviceRuleConstant {
     public static final int MACOS_VERSION_PARTS = 3;
 
     // An app version: one to ten numbers of at most nine digits joined by dots, such as 120.0.6099.71, optionally
-    // followed by a space and a note the app adds, such as the build in "6.2.11 (43613)".
-    public static final Pattern APP_VERSION = Pattern.compile("^([0-9]{1,9}(\\.[0-9]{1,9}){0,9})( .*)?$");
+    // followed by a space and a build in brackets that starts with a digit, such as "6.2.11 (43613)". Any other
+    // text, such as "5.0 beta 2", does not match: read as 5.0, a pre-release older than a fix would count as fixed.
+    public static final Pattern APP_VERSION =
+            Pattern.compile("^([0-9]{1,9}(\\.[0-9]{1,9}){0,9})( \\([0-9][0-9A-Za-z.]*\\))?$");
 
     // The group of APP_VERSION that holds the numbers.
     public static final int APP_VERSION_NUMBERS_GROUP = 1;

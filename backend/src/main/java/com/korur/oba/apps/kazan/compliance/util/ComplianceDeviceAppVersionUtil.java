@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kazan.compliance.util;
 
 // 3. Java SDK
+import java.util.Arrays;
+import java.util.List;
 import java.util.regex.Matcher;
 
 // 4. Internal
@@ -13,12 +15,13 @@ import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceAppCveIn
  *
  * Bigger picture:
  * Numbers compare as numbers, one by one, a missing number counting as zero, so 120.0.6099.71 is above
- * 120.0.6099.9 and 1.2 equals 1.2.0. A note after a space, such as a build in brackets, is left out. A value in any
- * other shape, such as 1.0-beta, cannot be compared and gives null: an installed version that cannot be read
- * leaves the app unjudged. A CVE bound that cannot be read never counts as affecting the app, so it invents no
- * finding, but {@link #hasUnreadableBound(ComplianceDeviceAppCveInternal)} reports it, so the rule leaves the app
- * unjudged instead of calling it safe. A number is read only after the shape check, which allows at most nine
- * digits per number, so reading it can neither fail nor overflow.
+ * 120.0.6099.9 and 1.2 equals 1.2.0. Only a build in brackets after a space, such as the one in 6.2.11 (43613), is
+ * left out. A value in any other shape, such as 1.0-beta or 5.0 beta 2, cannot be compared and gives null: read as
+ * 5.0, a pre-release older than the fix would count as fixed. An installed version that cannot be read leaves the
+ * app unjudged. A CVE bound that cannot be read never counts as affecting the app, so it invents no finding, but
+ * {@link #hasUnreadableBound(ComplianceDeviceAppCveInternal)} reports it, so the rule leaves the app unjudged
+ * instead of calling it safe. A number is read only after the shape check, which allows at most ten numbers of at
+ * most nine digits, so reading it can neither fail nor overflow.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -35,20 +38,29 @@ public final class ComplianceDeviceAppVersionUtil {
      * Purpose:
      * Tells whether an app version has a shape that can be compared.
      *
+     * Bigger picture:
+     * The app vulnerability rule leaves an app whose installed version cannot be read unjudged, so a version that
+     * carries a pre-release note such as 5.0 beta 2 is never taken for 5.0 and called safe.
+     *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
      * @param version the version, or null
-     * @return true when the version starts with numbers joined by dots, alone or followed by a space and a note
+     * @return true when the version is numbers joined by dots, alone or followed by a space and a build in brackets
      */
     public static boolean isReadable(String version) {
-        return version != null && ComplianceDeviceRuleConstant.APP_VERSION.matcher(version).matches();
+        // The version reads only when the whole value has the app version shape.
+        return isInAppVersionShape(version);
     }
 
     /**
      * Purpose:
      * Compares two app versions number by number.
+     *
+     * Bigger picture:
+     * The CVE checks compare an installed version with each version a CVE names. A version that cannot be read
+     * gives no comparison, so no check treats it as below or above anything.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -84,21 +96,18 @@ public final class ComplianceDeviceAppVersionUtil {
      * @return true when the CVE affects the version
      */
     public static boolean isAffected(String version, ComplianceDeviceAppCveInternal cve) {
-        boolean exactGiven = cve.exactVersion() != null;
-        // The version compared with each version the CVE names; null where one is missing or cannot be read.
-        Integer toExact = compareVersions(version, cve.exactVersion());
-        Integer toStartIncluding = compareVersions(version, cve.versionStartIncluding());
-        Integer toStartExcluding = compareVersions(version, cve.versionStartExcluding());
-        Integer toEndIncluding = compareVersions(version, cve.versionEndIncluding());
-        Integer toEndExcluding = compareVersions(version, cve.versionEndExcluding());
-        // A range holds a version at or above an including start, above an excluding start, at or below an
-        // including end and below an excluding end; a missing bound always holds.
-        boolean withinRange = isWithinBound(cve.versionStartIncluding(), toStartIncluding, 0, 1)
-                && isWithinBound(cve.versionStartExcluding(), toStartExcluding, 1, 1)
-                && isWithinBound(cve.versionEndIncluding(), toEndIncluding, -1, 0)
-                && isWithinBound(cve.versionEndExcluding(), toEndExcluding, -1, -1);
-        // An exact version affects only an equal version; without one the range decides.
-        return (exactGiven && Integer.valueOf(0).equals(toExact)) || (!exactGiven && withinRange);
+        // The installed version compared with each version the CVE names; null where that one is missing or the
+        // installed version or that one cannot be read.
+        Integer comparedWithTheExactVersion = compareVersions(version, cve.exactVersion());
+        Integer comparedWithTheIncludingStart = compareVersions(version, cve.versionStartIncluding());
+        Integer comparedWithTheExcludingStart = compareVersions(version, cve.versionStartExcluding());
+        Integer comparedWithTheIncludingEnd = compareVersions(version, cve.versionEndIncluding());
+        Integer comparedWithTheExcludingEnd = compareVersions(version, cve.versionEndExcluding());
+        // The range holds the installed version when it meets every bound the CVE gives.
+        boolean withinTheRange = isWithinTheRange(cve, comparedWithTheIncludingStart, comparedWithTheExcludingStart,
+                comparedWithTheIncludingEnd, comparedWithTheExcludingEnd);
+        // An exact version decides alone; without one the range decides.
+        return isAffectedByTheExactVersionOrTheRange(cve.exactVersion(), comparedWithTheExactVersion, withinTheRange);
     }
 
     /**
@@ -117,26 +126,67 @@ public final class ComplianceDeviceAppVersionUtil {
      * @return true when the exact version or a bound of the range is given but cannot be read
      */
     public static boolean hasUnreadableBound(ComplianceDeviceAppCveInternal cve) {
-        // Any given version, exact or a bound of the range, that cannot be read makes the CVE unreadable.
-        return isUnreadableBound(cve.exactVersion())
-                || isUnreadableBound(cve.versionStartIncluding())
-                || isUnreadableBound(cve.versionStartExcluding())
-                || isUnreadableBound(cve.versionEndIncluding())
-                || isUnreadableBound(cve.versionEndExcluding());
+        // Every version the CVE names: the exact version and the four bounds of the range, a missing one as null.
+        List<String> versionsTheCveNames = Arrays.asList(cve.exactVersion(), cve.versionStartIncluding(),
+                cve.versionStartExcluding(), cve.versionEndIncluding(), cve.versionEndExcluding());
+        // One given version that cannot be read is enough to leave the app unjudged.
+        return isAnyGivenVersionUnreadable(versionsTheCveNames);
     }
 
-    private static boolean isUnreadableBound(String bound) {
-        // A missing bound limits nothing, so only a given bound can be unreadable.
-        return bound != null && !ComplianceDeviceRuleConstant.APP_VERSION.matcher(bound).matches();
-    }
-
-    private static boolean isWithinBound(String bound, Integer comparison, int lowest, int highest) {
-        // A range without this bound does not limit the version.
-        if (bound == null) {
-            return true;
+    private static boolean isInAppVersionShape(String version) {
+        // A missing version has no shape to read.
+        if (version == null) {
+            return false;
         }
-        // A bound that cannot be read holds nothing; otherwise the comparison must fall between the limits.
-        return comparison != null && comparison >= lowest && comparison <= highest;
+        return ComplianceDeviceRuleConstant.APP_VERSION.matcher(version).matches();
+    }
+
+    private static boolean isWithinTheRange(ComplianceDeviceAppCveInternal cve, Integer comparedWithTheIncludingStart,
+                                            Integer comparedWithTheExcludingStart,
+                                            Integer comparedWithTheIncludingEnd,
+                                            Integer comparedWithTheExcludingEnd) {
+        // A version below an including start is outside; a start that cannot be read holds nothing.
+        if (cve.versionStartIncluding() != null
+                && (comparedWithTheIncludingStart == null || comparedWithTheIncludingStart < 0)) {
+            return false;
+        }
+        // A version at or below an excluding start is outside; a start that cannot be read holds nothing.
+        if (cve.versionStartExcluding() != null
+                && (comparedWithTheExcludingStart == null || comparedWithTheExcludingStart <= 0)) {
+            return false;
+        }
+        // A version above an including end is outside; an end that cannot be read holds nothing.
+        if (cve.versionEndIncluding() != null
+                && (comparedWithTheIncludingEnd == null || comparedWithTheIncludingEnd > 0)) {
+            return false;
+        }
+        // A version at or above an excluding end is outside; an end that cannot be read holds nothing.
+        if (cve.versionEndExcluding() != null
+                && (comparedWithTheExcludingEnd == null || comparedWithTheExcludingEnd >= 0)) {
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean isAffectedByTheExactVersionOrTheRange(String exactVersion,
+                                                                 Integer comparedWithTheExactVersion,
+                                                                 boolean withinTheRange) {
+        // An exact version affects only an equal version, whatever the range says.
+        if (exactVersion != null) {
+            return Integer.valueOf(0).equals(comparedWithTheExactVersion);
+        }
+        return withinTheRange;
+    }
+
+    private static boolean isAnyGivenVersionUnreadable(List<String> versionsTheCveNames) {
+        // Look at every version the CVE names.
+        for (String namedVersion : versionsTheCveNames) {
+            // A missing version limits nothing; a given one outside the app version shape cannot be read.
+            if (namedVersion != null && !ComplianceDeviceRuleConstant.APP_VERSION.matcher(namedVersion).matches()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int[] readNumbers(String version) {
@@ -152,7 +202,7 @@ public final class ComplianceDeviceAppVersionUtil {
         String[] parts = matcher.group(ComplianceDeviceRuleConstant.APP_VERSION_NUMBERS_GROUP)
                 .split(ComplianceDeviceRuleConstant.MACOS_VERSION_SEPARATOR);
         int[] numbers = new int[parts.length];
-        // The shape allows at most nine digits per number, so each one fits and parses.
+        // Read every number; the shape allows at most nine digits per number, so each one fits and parses.
         for (int position = 0; position < parts.length; position++) {
             numbers[position] = Integer.parseInt(parts[position]);
         }
@@ -169,10 +219,11 @@ public final class ComplianceDeviceAppVersionUtil {
         for (int position = 0; position < positions; position++) {
             int number = 0;
             int otherNumber = 0;
-            // A version with fewer numbers counts the missing ones as zero.
+            // The version with fewer numbers counts its missing ones as zero.
             if (position < numbers.length) {
                 number = numbers[position];
             }
+            // The other version with fewer numbers counts its missing ones as zero too.
             if (position < otherNumbers.length) {
                 otherNumber = otherNumbers[position];
             }

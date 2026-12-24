@@ -19,7 +19,24 @@ package com.korur.oba.apps.kazan.compliance.dto.internal;
  * @param versionEndIncluding   the last affected version, or null
  * @param versionEndExcluding   the first version no longer affected, or null
  */
-public record ComplianceDeviceAppCveInternal(String cveId, String exactVersion, String versionStartIncluding,
-                                             String versionStartExcluding, String versionEndIncluding,
-                                             String versionEndExcluding) {
+public record ComplianceDeviceAppCveInternal(
+
+        // The CVE id, such as CVE-2026-17720.
+        String cveId,
+
+        // The one affected version; null when the CVE gives a range or no version at all.
+        String exactVersion,
+
+        // The first affected version; null when the range has no including start.
+        String versionStartIncluding,
+
+        // The last version before the affected ones; null when the range has no excluding start.
+        String versionStartExcluding,
+
+        // The last affected version; null when the range has no including end.
+        String versionEndIncluding,
+
+        // The first version no longer affected, usually the fix; null when the range has no excluding end.
+        String versionEndExcluding
+) {
 }
