@@ -1,0 +1,157 @@
+package com.korur.oba.apps.mail.integration;
+
+// 1. Framework-level
+import org.springframework.http.client.ClientHttpResponse;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.util.StreamUtils;
+import org.springframework.web.client.RestClient;
+
+// 2. Third-party
+import tools.jackson.databind.json.JsonMapper;
+
+// 3. Java SDK
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Instant;
+import java.util.function.BooleanSupplier;
+
+// 4. Internal
+import com.korur.oba.apps.mail.helper.MailChangeHelper;
+import com.korur.oba.apps.mail.helper.MailComposeHelper;
+import com.korur.oba.apps.mail.helper.MailContentReader;
+import com.korur.oba.apps.mail.helper.MailHtmlFilter;
+import com.korur.oba.apps.mail.helper.MailInvitationHelper;
+import com.korur.oba.apps.mail.helper.MailLocator;
+import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
+import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
+import com.korur.oba.apps.mail.mapper.MailboxEventMapper;
+import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
+import com.korur.oba.apps.mail.service.impl.MailboxCalendarQueryServiceImpl;
+import com.korur.oba.apps.mail.service.impl.MailboxChangeServiceImpl;
+import com.korur.oba.apps.mail.service.impl.MailboxQueryServiceImpl;
+import com.korur.oba.apps.mail.service.impl.MailboxWriteServiceImpl;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
+import com.korur.oba.connect.stalwart.client.StalwartCalendarClient;
+import com.korur.oba.connect.stalwart.client.StalwartFileClient;
+import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
+import com.korur.oba.connect.stalwart.client.StalwartMailClient;
+import com.korur.oba.connect.stalwart.client.StalwartManagementClient;
+import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
+import com.korur.oba.connect.stalwart.config.StalwartConfig;
+import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+/**
+ * The Mail app's own classes against a real mail server. Everything the clients send and get is written to
+ * traffic.log beside the server's data, so a difference can be read word for word.
+ */
+final class RealStalwartBench {
+
+    final LoggingService loggingService = new LoggingService();
+    final StalwartProperties properties = new StalwartProperties();
+    final StalwartJmapClient jmapClient;
+    final StalwartMailClient mailClient;
+    final StalwartFileClient fileClient;
+    final StalwartSubmissionClient submissionClient;
+    final StalwartCalendarClient calendarClient;
+    final StalwartManagementClient managementClient;
+    final MailboxAccessHelper accessHelper;
+    final MailboxQueryServiceImpl queryService;
+    final MailboxChangeServiceImpl changeService;
+    final MailboxWriteServiceImpl writeService;
+    final MailboxCalendarQueryServiceImpl calendarService;
+    private final Path traffic;
+
+    RealStalwartBench(RealStalwartServer server) {
+        traffic = server.directory.resolve("traffic.log");
+        properties.setInternalUrl(server.url());
+        properties.setManagementApiKey(server.managementKey());
+        StalwartConfig config = new StalwartConfig(loggingService);
+        MailboxValidator validator = new MailboxValidator(loggingService);
+        jmapClient = config.stalwartJmapClient(recording(), properties);
+        mailClient = config.stalwartMailClient(jmapClient, JsonMapper.builder().build());
+        fileClient = config.stalwartFileClient(recording(), properties);
+        submissionClient = config.stalwartSubmissionClient(jmapClient, JsonMapper.builder().build());
+        calendarClient = config.stalwartCalendarClient(jmapClient, JsonMapper.builder().build());
+        managementClient = config.stalwartManagementClient(jmapClient, properties);
+        accessHelper = new MailboxAccessHelper(properties, jmapClient, validator, loggingService);
+        MailLocator locator = new MailLocator(mailClient, loggingService);
+        MailInvitationHelper invitationHelper = new MailInvitationHelper(calendarClient, loggingService);
+        MailUndoTokenHelper undoTokenHelper = new MailUndoTokenHelper(JsonMapper.builder().build(), loggingService);
+        MailChangeHelper changeHelper = new MailChangeHelper(mailClient, config.stalwartMailWriteClient(jmapClient),
+                locator, loggingService);
+        queryService = new MailboxQueryServiceImpl(accessHelper, locator,
+                new MailContentReader(new MailHtmlFilter()), invitationHelper, validator, new MailboxMessageMapper(),
+                mailClient, fileClient, loggingService);
+        changeService = new MailboxChangeServiceImpl(accessHelper, locator, changeHelper, undoTokenHelper,
+                submissionClient, invitationHelper, validator, loggingService);
+        writeService = new MailboxWriteServiceImpl(accessHelper, locator, changeHelper,
+                new MailComposeHelper(submissionClient, loggingService), undoTokenHelper, validator, mailClient,
+                submissionClient, fileClient, loggingService);
+        calendarService = new MailboxCalendarQueryServiceImpl(accessHelper, invitationHelper,
+                new MailboxEventMapper(), calendarClient, loggingService);
+    }
+
+    /** Signs a person in to the app with this access token. */
+    static void signIn(String token) {
+        Jwt jwt = Jwt.withTokenValue(token).header("alg", "RS256").subject("subject").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+    }
+
+    /** Asks again until the server has done what it does in its own time, such as delivering a mail. */
+    static void waitFor(String what, BooleanSupplier isDone) {
+        Instant deadline = Instant.now().plusSeconds(30);
+        while (!isDone.getAsBoolean()) {
+            if (Instant.now().isAfter(deadline)) {
+                throw new AssertionError("Still not after 30 seconds: " + what);
+            }
+            pause(200);
+        }
+    }
+
+    static void pause(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("The test was interrupted", exception);
+        }
+    }
+
+    private RestClient.Builder recording() {
+        // The client sets its own request factory, so the record is taken by an interceptor
+        return RestClient.builder().requestInterceptor((request, body, execution) -> {
+                String sent = shorten(body);
+                if (request.getURI().getPath().startsWith("/jmap/upload/")) {
+                    sent = body.length + " bytes";
+                }
+                record("> " + request.getMethod() + " " + request.getURI().getPath() + " " + sent);
+                ClientHttpResponse response = execution.execute(request, body);
+                if (request.getURI().getPath().startsWith("/jmap/download/")) {
+                    record("< " + response.getStatusCode().value());
+                    return response;
+                }
+                ClientHttpResponse kept = new KeptResponse(response);
+                record("< " + kept.getStatusCode().value() + " " + shorten(StreamUtils.copyToByteArray(
+                        kept.getBody())));
+                return kept;
+            });
+    }
+
+    private String shorten(byte[] body) {
+        String text = new String(body, StandardCharsets.UTF_8);
+        if (text.length() > 4000) {
+            return text.substring(0, 4000) + "...";
+        }
+        return text;
+    }
+
+    private void record(String line) throws IOException {
+        Files.writeString(traffic, line + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+    }
+}
