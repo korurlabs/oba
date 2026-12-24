@@ -53,7 +53,7 @@ export const chatKeys = {
   /** Every member list of one channel: its members and its authors. */
   channelMemberLists: (orgId: string, channelId: string) =>
     [...chatKeys.membersAll(orgId), channelId] as const,
-  /** The members of one private channel; with `includeAgents` its `@` list. */
+  /** The members who can be mentioned in one channel; with `includeAgents` its `@` list. */
   channelMembers: (orgId: string, channelId: string, includeAgents: boolean = false) =>
     [...chatKeys.channelMemberLists(orgId, channelId), false, includeAgents] as const,
   /** The distinct authors of one channel's live messages. */

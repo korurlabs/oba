@@ -23,7 +23,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * adds, removes, renames and deletes. Any member may leave; an owner who
  * leaves hands the group to the longest-standing member, and the last member
  * to leave deletes it. Everyone in either must be an active person of the
- * organization (no agent, no guest) who may open Kazan. Each change of a group
+ * organization (no agent, no guest) who may open Chat. Each change of a group
  * is recorded as a system message in it.
  */
 public interface ChatDirectService {

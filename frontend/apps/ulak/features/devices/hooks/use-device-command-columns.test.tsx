@@ -9,7 +9,8 @@ const actualDateFormat = { ...(await import("@oba/shared/i18n/use-date-format"))
 
 mock.module("next-intl", () => ({
   ...actualIntl,
-  useTranslations: () => (key: string) => key,
+  useTranslations: () => (key: string, values?: Record<string, string | number>) =>
+    values ? `${key}:${JSON.stringify(values)}` : key,
 }));
 mock.module("@oba/shared/i18n/use-date-format", () => ({
   ...actualDateFormat,
@@ -32,6 +33,10 @@ const command: DeviceCommand = {
   sentAt: "2026-12-20T09:01:00Z",
   completedAt: null,
   errorReported: true,
+  errorCodes: [
+    { errorDomain: "MCMDMErrorDomain", errorCode: 12021 },
+    { errorDomain: "MCProfileErrorDomain", errorCode: 1009 },
+  ],
 };
 
 type Columns = ColumnDef<DeviceCommand, unknown>[];
@@ -60,6 +65,25 @@ describe("useDeviceCommandColumns", () => {
     expect(cell("status", { ...command, errorReported: false })).not.toContain(
       "commands.errorReported"
     );
+  });
+
+  test("shows the first error code and how many follow, with the full list as its name", () => {
+    const html = cell("errorCodes", command);
+    expect(html).toContain(">MCMDMErrorDomain 12021<");
+    expect(html).toContain("moreErrors:{&quot;count&quot;:1}");
+    expect(html).toContain(
+      'aria-label="errorList:{&quot;errors&quot;:&quot;MCMDMErrorDomain 12021, MCProfileErrorDomain 1009&quot;}"'
+    );
+  });
+
+  test("shows a single error without a count, and a dash for none", () => {
+    const single = cell("errorCodes", { ...command, errorCodes: command.errorCodes.slice(0, 1) });
+    expect(single).toContain("MCMDMErrorDomain 12021");
+    expect(single).not.toContain("moreErrors");
+
+    const none = cell("errorCodes", { ...command, errorReported: false, errorCodes: [] });
+    expect(none).toContain("-");
+    expect(none).not.toContain("<button");
   });
 
   test("names the requester, or Ulak for a command it queued on its own", () => {

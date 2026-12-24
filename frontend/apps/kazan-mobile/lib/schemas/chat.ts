@@ -57,6 +57,13 @@ export const CHAT_ERROR_CODES = {
    * channel is not an active member of the organization (422).
    */
   mentionNotMember: "KAZ_VAL_044",
+  /**
+   * A private channel member, or a person a direct message or group chat is
+   * opened with or extended by, who cannot open Chat in the organization
+   * (422). Purpose channels carry no member list, so Kazan is never the app
+   * refused here.
+   */
+  memberWithoutChatAccess: "APP_VAL_002",
   /** Channel absent, deleted, or private without the reader on its list (404). */
   channelNotFound: "KAZ_NOT_015",
   /** Message absent or deleted, or not in the conversation a cursor names (404). */
@@ -567,8 +574,10 @@ export const chatReadReceiptsResponseSchema = z.object({
 /**
  * An active member; the server lists online members first, then by name.
  * `kazanAccess` is false for a member who may not open Kazan in the
- * organization, whom the server refuses to mention or add to a channel; only
- * `true` counts as access.
+ * organization (or, with a channel, in the channel's app), whom the server
+ * refuses to mention or pick as a pull request reviewer. `chatAccess` is false
+ * for a member without the Chat app, whom the server refuses as a channel or
+ * direct conversation participant. Only `true` counts as access.
  */
 export const chatMemberResponseSchema = z.object({
   userId: z.string(),
@@ -578,6 +587,7 @@ export const chatMemberResponseSchema = z.object({
   role: organizationRoleSchema,
   online: z.boolean(),
   kazanAccess: z.boolean().optional(),
+  chatAccess: z.boolean().optional(),
 });
 
 // ── Realtime Signal Schemas ─────────────────────────────────────────

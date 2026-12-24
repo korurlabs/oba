@@ -11,6 +11,7 @@ import {
   chatChannelMakesPublic,
   chatChannelMembersOverLimit,
   chatChannelMenuActions,
+  chatChannelPurposeChoices,
   chatChannelUpdateChanged,
   chatChannelUpdateDraft,
   chatChannelUpdateRequest,
@@ -290,22 +291,22 @@ describe("visibility changes", () => {
     expect(
       chatChannelAuthorIds(
         [
-          { userId: ME, kazanAccess: true },
-          { userId: ALICE, kazanAccess: true },
+          { userId: ME, chatAccess: true },
+          { userId: ALICE, chatAccess: true },
         ],
         ME
       )
     ).toEqual([ALICE]);
   });
 
-  it("skips an author without Kazan, whom the server refuses as a member", () => {
+  it("skips an author without Chat access, whom the server refuses as a member", () => {
     const bob = "44444444-4444-4444-8444-444444444444";
     const carol = "55555555-5555-4555-8555-555555555555";
     expect(
       chatChannelAuthorIds(
         [
-          { userId: ALICE, kazanAccess: true },
-          { userId: bob, kazanAccess: false },
+          { userId: ALICE, chatAccess: true },
+          { userId: bob, chatAccess: false },
           { userId: carol },
         ],
         ME
@@ -367,6 +368,26 @@ describe("chatChannelUpdateValid", () => {
   });
 });
 
+describe("chatChannelPurposeChoices", () => {
+  it("offers every purpose for a new channel", () => {
+    expect(chatChannelPurposeChoices()).toEqual([
+      ChatChannelPurpose.GENERAL,
+      ChatChannelPurpose.DAILY_UPDATES,
+      ChatChannelPurpose.PULL_REQUESTS,
+    ]);
+  });
+
+  it("keeps a General channel General", () => {
+    expect(chatChannelPurposeChoices(chatChannel())).toEqual([ChatChannelPurpose.GENERAL]);
+  });
+
+  it("lets a purpose channel swap only to the other purpose", () => {
+    expect(
+      chatChannelPurposeChoices(chatChannel({ purpose: ChatChannelPurpose.PULL_REQUESTS }))
+    ).toEqual([ChatChannelPurpose.DAILY_UPDATES, ChatChannelPurpose.PULL_REQUESTS]);
+  });
+});
+
 describe("chatChannelMembersOverLimit", () => {
   it("is true above the members one request carries", () => {
     const ids: string[] = Array.from({ length: CHAT_CHANNEL_MAX_MEMBER_IDS }, (_, i) => `u${i}`);
@@ -421,7 +442,7 @@ describe("chatChannelErrorKey", () => {
     expect(chatChannelErrorKey("KAZ_NOT_015")).toBe("chatChannelErrorNotFound");
     expect(chatChannelErrorKey("KAZ_SEC_011")).toBe("chatChannelErrorNotAllowed");
     expect(chatChannelErrorKey("ORG_SEC_003")).toBe("chatChannelErrorNotAllowed");
-    expect(chatChannelErrorKey("APP_VAL_002")).toBe("chatChannelErrorNoKazanAccess");
+    expect(chatChannelErrorKey("APP_VAL_002")).toBe("chatChannelErrorNoChatAccess");
   });
 
   it("leaves any other code to the server's message", () => {

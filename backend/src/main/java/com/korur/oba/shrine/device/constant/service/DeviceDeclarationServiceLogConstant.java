@@ -7,7 +7,7 @@ package com.korur.oba.shrine.device.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public final class DeviceDeclarationServiceLogConstant {
 
@@ -17,6 +17,11 @@ public final class DeviceDeclarationServiceLogConstant {
 
     public static final String DECLARATION_SAVING = "Saving device declaration: identifier={}";
     public static final String DECLARATION_SAVED = "Saved device declaration: identifier={}, changed={}";
+    public static final String UPDATE_ENFORCEMENT_FINDING = "Finding the applied update enforcement";
+    public static final String UPDATE_ENFORCEMENT_FOUND =
+            "Found the applied update enforcement: stored={}, applied={}";
+    public static final String STEP_STARTING = "Starting a device declaration step: step={}";
+    public static final String STEP_FINISHED = "Finished a device declaration step: step={}";
     public static final String SYNC_TOKENS_READING = "Reading the declaration sync tokens";
     public static final String SYNC_TOKENS_READ = "Read the declaration sync tokens: declarations={}";
     public static final String SYNC_TOKENS_FAILED = "Could not derive the declaration sync tokens";

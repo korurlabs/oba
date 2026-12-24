@@ -516,11 +516,11 @@
         "membersNotExpected": "Üyeler yalnızca bir kanal özel yapılırken seçilebilir.",
         "notPrivate": "Üyeler yalnızca özel bir kanalda yönetilir.",
         "purposePrivate": "Bu kanalı özel yapmadan önce Genel olarak ayarlayın.",
-        "purposeTaken": "Bu amaç zaten başka bir kanala ait. Önce o kanalı Genel olarak ayarlayın.",
+        "purposeTaken": "Bu amaç zaten başka bir kanala ait. Önce o kanalı silin.",
         "memberNotActive": "Eklediğiniz herkes kuruluşun aktif bir üyesi olmalıdır.",
         "notFound": "Bu kanal artık yok veya artık erişiminiz yok.",
         "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
-        "noChatAccess": "Eklediğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Ulak'tan verebilir."
+        "noChatAccess": "Eklediğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Admin uygulamasından verebilir."
       }
     },
     "forward": {
@@ -619,7 +619,7 @@
       "left": "Gruptan ayrıldın",
       "deleted": "Grup silindi",
       "start": "Sohbetin başlangıcı",
-      "noChatAccess": "Mesaj gönderdiğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Ulak'tan verebilir.",
+      "noChatAccess": "Mesaj gönderdiğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Admin uygulamasından verebilir.",
       "composerPlaceholderGroup": "{name} grubuna yaz",
       "pin": "Üst çubuğa sabitle",
       "unpin": "Üst çubuktan kaldır",
@@ -719,6 +719,6 @@
   },
   "memberAccess": {
     "noChatAccess": "Chat erişimi yok",
-    "noChatAccessHint": "Chat erişimi yok. Kuruluşun sahibi veya yöneticisi Chat erişimini Ulak'tan verebilir."
+    "noChatAccessHint": "Chat erişimi yok. Kuruluşun sahibi veya yöneticisi Chat erişimini Admin uygulamasından verebilir."
   }
 }

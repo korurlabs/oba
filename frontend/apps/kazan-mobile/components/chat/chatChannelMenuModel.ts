@@ -1,6 +1,5 @@
 import { chatCanModerate } from "@/components/chat/chatMessageActions";
 import type { TranslationKey } from "@/i18n";
-import { MEMBER_WITHOUT_KAZAN_ACCESS_CODE, hasKazanAccess } from "@/lib/kazanAccess";
 import {
   CHAT_CHANNEL_MAX_MEMBER_IDS,
   CHAT_CHANNEL_NAME_MAX,
@@ -172,15 +171,15 @@ export function chatChannelMakesPublic(
  * The members preselected when a public channel is made private: everyone
  * who wrote in it, except the reader, whom the server adds anyway. Nobody
  * then loses a conversation they took part in without the admin seeing it.
- * An author without Kazan is left out: the server refuses them as a member,
- * and the member list shows why they cannot be picked.
+ * An author without Chat access is left out: the server refuses them as a
+ * member, and the member list shows why they cannot be picked.
  */
 export function chatChannelAuthorIds(
-  authors: readonly Pick<ChatMemberResponse, "userId" | "kazanAccess">[],
+  authors: readonly Pick<ChatMemberResponse, "userId" | "chatAccess">[],
   meId: string | undefined
 ): string[] {
   return authors
-    .filter((author) => author.userId !== meId && hasKazanAccess(author))
+    .filter((author) => author.userId !== meId && author.chatAccess === true)
     .map((author) => author.userId);
 }
 
@@ -195,6 +194,25 @@ export function chatChannelPrivateWithPurpose(
     draft.visibility === ChatChannelVisibility.PRIVATE &&
     draft.purpose !== ChatChannelPurpose.GENERAL
   );
+}
+
+/**
+ * The purposes the sheet offers. A new channel may take any of them. A change
+ * keeps a channel on its side of the line the server draws: a General
+ * channel stays General, and a purpose channel may only swap to the other
+ * purpose, because a General channel lives in a space and a purpose channel
+ * does not.
+ */
+export function chatChannelPurposeChoices(channel?: ChatChannelResponse): ChatChannelPurpose[] {
+  if (!channel) {
+    return [
+      ChatChannelPurpose.GENERAL,
+      ChatChannelPurpose.DAILY_UPDATES,
+      ChatChannelPurpose.PULL_REQUESTS,
+    ];
+  }
+  if (channel.purpose === ChatChannelPurpose.GENERAL) return [ChatChannelPurpose.GENERAL];
+  return [ChatChannelPurpose.DAILY_UPDATES, ChatChannelPurpose.PULL_REQUESTS];
 }
 
 /** True when more members are picked than one request takes. */
@@ -274,7 +292,7 @@ const CHANNEL_ERROR_KEYS: Readonly<Record<string, TranslationKey>> = {
   [CHAT_ERROR_CODES.channelNotFound]: "chatChannelErrorNotFound",
   [CHAT_ERROR_CODES.channelMemberRemoveRefused]: "chatChannelErrorNotAllowed",
   [CHAT_ERROR_CODES.organizationRoleRefused]: "chatChannelErrorNotAllowed",
-  [MEMBER_WITHOUT_KAZAN_ACCESS_CODE]: "chatChannelErrorNoKazanAccess",
+  [CHAT_ERROR_CODES.memberWithoutChatAccess]: "chatChannelErrorNoChatAccess",
 };
 
 /** The text key of a refused channel write, or null for a code shown with the server's message. */
