@@ -36,7 +36,7 @@ public interface ChatChannelService {
      * {@link com.korur.oba.apps.chat.enums.ChatChannelPurpose#GENERAL} that another channel
      * already holds is refused with 409
      * {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_CHAT_PURPOSE_TAKEN};
-     * that channel must be set to GENERAL first. The channel gets a URL slug
+     * that channel must be deleted first. The channel gets a URL slug
      * derived from its name and free among the organization's live channels;
      * when a concurrent write takes that slug first, the create is refused with
      * 409 {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_SLUG_TAKEN}
@@ -55,7 +55,7 @@ public interface ChatChannelService {
      * {@link com.korur.oba.apps.chat.enums.ChatChannelPurpose#GENERAL} that another channel
      * already holds is refused with 409
      * {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_CHAT_PURPOSE_TAKEN};
-     * that channel must be set to GENERAL first. A rename moves the channel to a slug derived
+     * that channel must be deleted first. A rename moves the channel to a slug derived
      * from the new name unless the current slug already has the new name's
      * base; when a concurrent write takes the new slug first, the update is
      * refused with 409

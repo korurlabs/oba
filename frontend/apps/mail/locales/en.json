@@ -76,8 +76,8 @@
     },
     "todayAt": "Today, {time}",
     "summary": "Summary by AI",
-    "saveToAru": "Save to Drive",
-    "savedToAru": "Saved in Drive",
+    "saveToDrive": "Save to Drive",
+    "savedToDrive": "Saved in Drive",
     "openError": "This mail could not be opened",
     "openErrorHint": "It may have been deleted. Try again, or pick another mail.",
     "actions": {

@@ -48,6 +48,8 @@ import com.korur.oba.apps.chat.event.ChatChannelChangedEvent;
 import com.korur.oba.apps.chat.mapper.ChatChannelMapperImpl;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
+import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
+import com.korur.oba.apps.chat.service.ChatSpaceService;
 import com.korur.oba.apps.chat.service.ChatVoiceService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -70,18 +72,24 @@ class ChatChannelServiceImplUnitTest {
     private ApplicationEventPublisher applicationEventPublisher;
     @Mock
     private ChatVoiceService chatVoiceService;
+    @Mock
+    private ChatSpaceRepository chatSpaceRepository;
+    @Mock
+    private ChatSpaceService chatSpaceService;
 
     private ChatChannelServiceImpl service;
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID channelId = UUID.randomUUID();
+    private final UUID defaultSpaceId = UUID.randomUUID();
     private final User admin = ChatMocks.user("Ada", "Lovelace");
 
     @BeforeEach
     void setUp() {
         LoggingService loggingService = new LoggingService();
         ChatValidator validator = new ChatValidator(null, null, null, null, loggingService);
-        service = new ChatChannelServiceImpl(chatChannelRepository, chatVoiceService, new ChatChannelMapperImpl(), validator, organizationMemberQueryService,
+        service = new ChatChannelServiceImpl(chatChannelRepository, chatSpaceRepository, chatSpaceService,
+                chatVoiceService, new ChatChannelMapperImpl(), validator, organizationMemberQueryService,
                 applicationEventPublisher, loggingService);
 
         // A save gives a new channel its ID, as the database does.
@@ -94,6 +102,8 @@ class ChatChannelServiceImplUnitTest {
         });
         // Five people are active in the organization.
         lenient().when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(5L);
+        // The organization's first live space, which a GENERAL channel without a named space goes into.
+        lenient().when(chatSpaceService.findOrCreateDefaultSpace(organizationId)).thenReturn(defaultSpaceId);
     }
 
     // A live public channel named "release" of the organization, found by its ID.
@@ -144,7 +154,20 @@ class ChatChannelServiceImplUnitTest {
     // A create request for a text channel named "  release  " with the given visibility and purpose.
     private static ChatChannelCreateRequest aCreateRequest(ChatChannelVisibility visibility,
                                                            ChatChannelPurpose purpose) {
-        return new ChatChannelCreateRequest("  release  ", visibility, purpose, null);
+        return new ChatChannelCreateRequest("  release  ", visibility, purpose, null, null);
+    }
+
+    // A create request for a text channel named "release" with the given purpose, naming the given space or none.
+    private static ChatChannelCreateRequest aCreateRequestInSpace(ChatChannelPurpose purpose, UUID spaceId) {
+        return new ChatChannelCreateRequest("release", null, purpose, null, spaceId);
+    }
+
+    // The other purpose a channel can hold, so a purpose change never crosses between GENERAL and a purpose.
+    private static ChatChannelPurpose theOtherPurpose(ChatChannelPurpose purpose) {
+        if (purpose == ChatChannelPurpose.DAILY_UPDATES) {
+            return ChatChannelPurpose.PULL_REQUESTS;
+        }
+        return ChatChannelPurpose.DAILY_UPDATES;
     }
 
     // An update request that renames the channel to "renamed" with the given visibility and purpose.
@@ -262,7 +285,7 @@ class ChatChannelServiceImplUnitTest {
         void voiceGeneral_savesVoiceChannel() {
             // Arrange: the admin asks for a general voice channel.
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("lounge", ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.GENERAL, ChatChannelType.VOICE);
+                    ChatChannelPurpose.GENERAL, ChatChannelType.VOICE, null);
 
             // Act: the admin creates the channel.
             ChatChannelResponse createdChannel = service.createChannel(admin, organizationId, request);
@@ -277,7 +300,7 @@ class ChatChannelServiceImplUnitTest {
         void voiceDailyUpdates_isRefusedWithVal112() {
             // Arrange: the admin asks for a voice channel that receives the daily updates.
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("lounge", ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.DAILY_UPDATES, ChatChannelType.VOICE);
+                    ChatChannelPurpose.DAILY_UPDATES, ChatChannelType.VOICE, null);
 
             // Act and Assert: the create is refused with KAZ_VAL_112 and nothing is stored.
             assertThatThrownBy(() -> service.createChannel(admin, organizationId, request))
@@ -400,7 +423,7 @@ class ChatChannelServiceImplUnitTest {
         void turkishName_isTransliterated() {
             // Arrange: the admin names the channel "Çalışma Odası".
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("Çalışma Odası",
-                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null);
+                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null, null);
 
             // Act: the admin creates the channel.
             service.createChannel(admin, organizationId, request);
@@ -414,7 +437,7 @@ class ChatChannelServiceImplUnitTest {
         void nameWithoutLettersOrDigits_usesTheFallbackSlug() {
             // Arrange: the admin names the channel with an emoji alone.
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("🚀",
-                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null);
+                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null, null);
 
             // Act: the admin creates the channel.
             service.createChannel(admin, organizationId, request);
@@ -440,11 +463,164 @@ class ChatChannelServiceImplUnitTest {
                     });
             verifyNoInteractions(applicationEventPublisher);
         }
+
+        @Test
+        @DisplayName("A General channel without a named space goes into the organization's first space")
+        void generalWithoutSpace_goesIntoTheDefaultSpace() {
+            // Arrange: the request names no space.
+            ChatChannelCreateRequest request = aCreateRequestInSpace(ChatChannelPurpose.GENERAL, null);
+
+            // Act: the admin creates the channel.
+            service.createChannel(admin, organizationId, request);
+
+            // Assert: the channel is stored in the organization's first space.
+            assertThat(savedChannel().getSpaceId()).isEqualTo(defaultSpaceId);
+        }
+
+        @Test
+        @DisplayName("A General channel goes into the live space of the organization it names")
+        void generalWithSpaceOfOrganization_goesIntoThatSpace() {
+            // Arrange: the request names a live space of the organization.
+            UUID spaceId = UUID.randomUUID();
+            when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(true);
+
+            // Act: the admin creates the channel.
+            service.createChannel(admin, organizationId, aCreateRequestInSpace(ChatChannelPurpose.GENERAL, spaceId));
+
+            // Assert: the channel is stored in that space and the first space is not looked up.
+            assertThat(savedChannel().getSpaceId()).isEqualTo(spaceId);
+            verify(chatSpaceService, never()).findOrCreateDefaultSpace(any());
+        }
+
+        @Test
+        @DisplayName("A space that is deleted, unknown or of another organization is refused and nothing is saved")
+        void spaceNotOfOrganization_isRefusedWithSpaceMismatch() {
+            // Arrange: the named space is not a live space of the organization.
+            UUID spaceId = UUID.randomUUID();
+            when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(false);
+
+            // Act and Assert: the create is refused with VAL_CHAT_CHANNEL_SPACE_MISMATCH and nothing is stored.
+            assertThatThrownBy(() -> service.createChannel(admin, organizationId,
+                    aCreateRequestInSpace(ChatChannelPurpose.GENERAL, spaceId)))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+            verify(chatChannelRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("A purpose channel that names a space is refused and nothing is saved")
+        void purposeChannelWithSpace_isRefusedWithSpaceMismatch() {
+            // Arrange: a daily updates channel names a live space of the organization.
+            UUID spaceId = UUID.randomUUID();
+            when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(true);
+
+            // Act and Assert: the create is refused with VAL_CHAT_CHANNEL_SPACE_MISMATCH and nothing is stored.
+            assertThatThrownBy(() -> service.createChannel(admin, organizationId,
+                    aCreateRequestInSpace(ChatChannelPurpose.DAILY_UPDATES, spaceId)))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+            verify(chatChannelRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("A purpose channel without a named space takes no space")
+        void purposeChannelWithoutSpace_takesNoSpace() {
+            // Arrange: a daily updates channel names no space.
+            ChatChannelCreateRequest request = aCreateRequestInSpace(ChatChannelPurpose.DAILY_UPDATES, null);
+
+            // Act: the admin creates the channel.
+            service.createChannel(admin, organizationId, request);
+
+            // Assert: the channel is stored without a space and no space is looked up.
+            assertThat(savedChannel().getSpaceId()).isNull();
+            verifyNoInteractions(chatSpaceService);
+        }
+
+        @Test
+        @DisplayName("A General channel is placed after the last ungrouped channel of its space")
+        void generalChannel_isPlacedAfterTheLastUngroupedChannel() {
+            // Arrange: the last ungrouped channel of the organization's first space is at position 4.
+            when(chatChannelRepository.findLastUngroupedPosition(defaultSpaceId)).thenReturn(4);
+
+            // Act: the admin creates a General channel without naming a space.
+            service.createChannel(admin, organizationId, aCreateRequestInSpace(ChatChannelPurpose.GENERAL, null));
+
+            // Assert: the channel is stored at position 5.
+            assertThat(savedChannel().getPosition()).isEqualTo(5);
+        }
+
+        @Test
+        @DisplayName("A purpose channel keeps position 0 and no space order is looked up")
+        void purposeChannel_keepsPositionZero() {
+            // Arrange: a daily updates channel names no space.
+            ChatChannelCreateRequest request = aCreateRequestInSpace(ChatChannelPurpose.DAILY_UPDATES, null);
+
+            // Act: the admin creates the channel.
+            service.createChannel(admin, organizationId, request);
+
+            // Assert: the channel is stored at position 0 without a position lookup.
+            assertThat(savedChannel().getPosition()).isZero();
+            verify(chatChannelRepository, never()).findLastUngroupedPosition(any());
+        }
     }
 
     @Nested
     @DisplayName("Changing a channel")
     class UpdateChannel {
+
+        @Test
+        @DisplayName("A purpose channel cannot become General: it would gain a space and fewer readers")
+        void purposeToGeneral_isRefusedWithSpaceMismatch() {
+            // Arrange: the channel holds the daily updates purpose.
+            aStoredPublicChannel(ChatChannelPurpose.DAILY_UPDATES);
+
+            // Act and Assert: the update is refused with VAL_CHAT_CHANNEL_SPACE_MISMATCH and nothing is stored.
+            assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
+                    anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL)))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+            verify(chatChannelRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("A General channel cannot take another purpose: it would leave its space")
+        void generalToPurpose_isRefusedWithSpaceMismatch() {
+            // Arrange: a general channel in a space.
+            ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
+            channel.setSpaceId(UUID.randomUUID());
+
+            // Act and Assert: the update is refused with VAL_CHAT_CHANNEL_SPACE_MISMATCH and nothing is stored.
+            assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
+                    anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS)))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+            verify(chatChannelRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("A General channel that stays General keeps its space and space group")
+        void generalStaysGeneral_keepsItsPlace() {
+            // Arrange: a general channel in a space and a space group.
+            UUID spaceId = UUID.randomUUID();
+            UUID spaceGroupId = UUID.randomUUID();
+            ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
+            channel.setSpaceId(spaceId);
+            channel.setSpaceGroupId(spaceGroupId);
+
+            // Act: the admin renames it and keeps it General.
+            service.updateChannel(admin, organizationId, channelId,
+                    anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL));
+
+            // Assert: the stored channel keeps its space and space group, and no space is looked up.
+            ChatChannel saved = savedChannel();
+            assertThat(saved.getSpaceId()).isEqualTo(spaceId);
+            assertThat(saved.getSpaceGroupId()).isEqualTo(spaceGroupId);
+            verifyNoInteractions(chatSpaceService);
+        }
 
         @Test
         @DisplayName("A channel that is not a live channel of the organization is not found")
@@ -540,18 +716,18 @@ class ChatChannelServiceImplUnitTest {
         @EnumSource(value = ChatChannelPurpose.class, names = {"DAILY_UPDATES", "PULL_REQUESTS"})
         @DisplayName("Taking a purpose another live channel holds is refused, and the channel stays as it was")
         void purposeHeldByAnotherChannel_isRefusedWithSta016(ChatChannelPurpose purpose) {
-            // Arrange: a general channel; another live channel holds the purpose.
-            ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
+            // Arrange: a channel with the other purpose; another live channel holds the purpose.
+            ChatChannel channel = aStoredPublicChannel(theOtherPurpose(purpose));
             when(chatChannelRepository.findChannelIdByPurpose(organizationId, purpose.name()))
                     .thenReturn(Optional.of(UUID.randomUUID()));
 
-            // Act and Assert: the update is refused with KAZ_STA_016; the channel keeps GENERAL, nothing is stored or published.
+            // Act and Assert: the update is refused with KAZ_STA_016; the channel keeps its purpose, nothing is stored or published.
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
                     anUpdateRequest(ChatChannelVisibility.PUBLIC, purpose)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN.getCode());
-            assertThat(channel.getPurpose()).isEqualTo(ChatChannelPurpose.GENERAL);
+            assertThat(channel.getPurpose()).isEqualTo(theOtherPurpose(purpose));
             verify(chatChannelRepository, never()).saveAndFlush(any());
             verifyNoInteractions(applicationEventPublisher);
         }
@@ -575,8 +751,8 @@ class ChatChannelServiceImplUnitTest {
         @EnumSource(value = ChatChannelPurpose.class, names = {"DAILY_UPDATES", "PULL_REQUESTS"})
         @DisplayName("A purpose no live channel holds is taken; a deleted holder does not count")
         void purposeWithNoLiveHolder_isTaken(ChatChannelPurpose purpose) {
-            // Arrange: a general channel; the live-channel lookup finds no holder, which leaves a deleted one out.
-            ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
+            // Arrange: a channel with the other purpose; the live-channel lookup finds no holder, which leaves a deleted one out.
+            ChatChannel channel = aStoredPublicChannel(theOtherPurpose(purpose));
             when(chatChannelRepository.findChannelIdByPurpose(organizationId, purpose.name()))
                     .thenReturn(Optional.empty());
 
@@ -592,8 +768,8 @@ class ChatChannelServiceImplUnitTest {
         @EnumSource(value = ChatChannelPurpose.class, names = {"DAILY_UPDATES", "PULL_REQUESTS"})
         @DisplayName("A purpose a concurrent change took after the check is refused by the unique index, and nothing is published")
         void purposeTakenConcurrently_isRefusedWithSta016(ChatChannelPurpose purpose) {
-            // Arrange: a general channel; the check finds no holder, but the unique purpose index refuses the write.
-            aStoredPublicChannel(ChatChannelPurpose.GENERAL);
+            // Arrange: a channel with the other purpose; the check finds no holder, but the unique purpose index refuses the write.
+            aStoredPublicChannel(theOtherPurpose(purpose));
             when(chatChannelRepository.findChannelIdByPurpose(organizationId, purpose.name()))
                     .thenReturn(Optional.empty());
             when(chatChannelRepository.saveAndFlush(any(ChatChannel.class)))
@@ -606,36 +782,6 @@ class ChatChannelServiceImplUnitTest {
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN.getCode());
             verifyNoInteractions(applicationEventPublisher);
-        }
-
-        @Test
-        @DisplayName("Once the holder is set to General, another channel can take the daily updates purpose")
-        void holderSetToGeneralThenAnotherChannelToDailyUpdates_succeeds() {
-            // Arrange
-            // One channel holds the daily updates purpose; another is general.
-            ChatChannel holder = aStoredPublicChannel(ChatChannelPurpose.DAILY_UPDATES);
-            UUID otherId = UUID.randomUUID();
-            ChatChannel other = aStoredPublicChannel(otherId, ChatChannelPurpose.GENERAL);
-            // The lookup reports the holder only while it keeps the purpose.
-            when(chatChannelRepository.findChannelIdByPurpose(organizationId, ChatChannelPurpose.DAILY_UPDATES.name()))
-                    .thenAnswer(invocation -> {
-                        if (holder.getPurpose() == ChatChannelPurpose.DAILY_UPDATES) {
-                            return Optional.of(channelId);
-                        }
-                        return Optional.empty();
-                    });
-
-            // Act
-            // The admin sets the holder to General.
-            service.updateChannel(admin, organizationId, channelId,
-                    anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL));
-            // The admin then gives the other channel the daily updates purpose.
-            service.updateChannel(admin, organizationId, otherId,
-                    anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES));
-
-            // Assert: the purpose has moved from the holder to the other channel.
-            assertThat(holder.getPurpose()).isEqualTo(ChatChannelPurpose.GENERAL);
-            assertThat(other.getPurpose()).isEqualTo(ChatChannelPurpose.DAILY_UPDATES);
         }
 
         @Test
@@ -773,23 +919,24 @@ class ChatChannelServiceImplUnitTest {
     class OnOrganizationCreated {
 
         @Test
-        @DisplayName("A new organization gets its initial channels")
-        void newOrganization_createsTheInitialChannels() {
-            // Arrange: the insert creates the initial channels.
-            when(chatChannelRepository.insertInitialChannelsIfAbsent(organizationId)).thenReturn(3);
+        @DisplayName("A new organization gets its default space first and General goes into it")
+        void newOrganization_createsTheSpaceThenTheInitialChannelsInIt() {
+            // Arrange: the insert creates the initial channels in the default space.
+            when(chatChannelRepository.insertInitialChannelsIfAbsent(organizationId, defaultSpaceId)).thenReturn(3);
 
             // Act: the organization is created.
             service.onOrganizationCreated(new OrganizationCreatedEvent(organizationId));
 
-            // Assert: the initial channels are inserted for it.
-            verify(chatChannelRepository).insertInitialChannelsIfAbsent(organizationId);
+            // Assert: the default space is found or created, and the initial channels are inserted into it.
+            verify(chatSpaceService).findOrCreateDefaultSpace(organizationId);
+            verify(chatChannelRepository).insertInitialChannelsIfAbsent(organizationId, defaultSpaceId);
         }
 
         @Test
         @DisplayName("Handling the event twice creates nothing the second time and publishes nothing")
         void eventHandledTwice_isIdempotent() {
             // Arrange: the first insert creates the channels, the second finds them there.
-            when(chatChannelRepository.insertInitialChannelsIfAbsent(organizationId)).thenReturn(3, 0);
+            when(chatChannelRepository.insertInitialChannelsIfAbsent(organizationId, defaultSpaceId)).thenReturn(3, 0);
             OrganizationCreatedEvent event = new OrganizationCreatedEvent(organizationId);
 
             // Act and Assert: both runs succeed, each inserts only what is absent, and nobody is told.
@@ -797,7 +944,7 @@ class ChatChannelServiceImplUnitTest {
                 service.onOrganizationCreated(event);
                 service.onOrganizationCreated(event);
             }).doesNotThrowAnyException();
-            verify(chatChannelRepository, times(2)).insertInitialChannelsIfAbsent(organizationId);
+            verify(chatChannelRepository, times(2)).insertInitialChannelsIfAbsent(organizationId, defaultSpaceId);
             verifyNoInteractions(applicationEventPublisher);
         }
     }

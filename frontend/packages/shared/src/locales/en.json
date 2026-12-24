@@ -112,7 +112,7 @@
       "name": "Relations",
       "description": "Contracts, SLAs and relations"
     },
-    "aru": {
+    "drive": {
       "name": "Drive",
       "description": "Files, folders and document templates"
     },
