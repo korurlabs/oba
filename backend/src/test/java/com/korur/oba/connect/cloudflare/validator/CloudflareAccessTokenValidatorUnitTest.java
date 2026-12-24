@@ -58,7 +58,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * issuer, the audience and the token's lifetime, with keys read from a stubbed key set. Lifetimes are judged
  * against a fixed clock far from the real time, so a test passes only when the validator reads the injected clock.
  *
- * @docType STANDARD
+ * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-24

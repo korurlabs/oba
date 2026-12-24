@@ -100,6 +100,7 @@ export const DeviceRuleKeySchema = z.enum([
   "CHECK_IN",
   "BASELINE_PROFILES",
   "MACOS_VULNERABILITIES",
+  "APP_VULNERABILITIES",
 ]);
 export type DeviceRuleKey = z.infer<typeof DeviceRuleKeySchema>;
 export const DeviceRuleKey = DeviceRuleKeySchema.enum;

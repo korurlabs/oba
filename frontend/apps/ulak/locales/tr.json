@@ -205,7 +205,7 @@
       },
       "cloudflare": {
         "name": "Cloudflare Zero Trust",
-        "description": "Cloudflare Access, cihazlarınızı içeri almadan önce Ulak'taki duruş bilgisine göre denetler.",
+        "description": "Cloudflare Access, cihazlarınızı içeri almadan önce Admin uygulamasındaki duruş bilgisine göre denetler.",
         "connected": "Bağlı",
         "notSetUp": "Kurulmadı",
         "open": "Yönet"
@@ -424,11 +424,11 @@
     },
     "cloudflare": {
       "title": "Cloudflare bağlantısı",
-      "description": "Bağlantı, Ulak'ın cihaz duruşu API'sinin önündeki Cloudflare Access uygulamasını belirtir; böylece Ulak yalnızca Cloudflare'in bu kuruluş için imzaladığı duruş denetimlerini yanıtlar. Her kuruluşun bir bağlantısı vardır.",
+      "description": "Bağlantı, Admin uygulamasının cihaz duruşu API'sinin önündeki Cloudflare Access uygulamasını belirtir; böylece Admin uygulaması yalnızca Cloudflare'in bu kuruluş için imzaladığı duruş denetimlerini yanıtlar. Her kuruluşun bir bağlantısı vardır.",
       "loading": "Cloudflare bağlantısı yükleniyor",
       "loadError": "Cloudflare bağlantısı yüklenemedi",
       "setup": {
-        "application": "Access > Applications altında Ulak'ın cihaz duruşu API yolu için self-hosted bir uygulama ekleyin.",
+        "application": "Access > Applications altında Admin uygulamasının cihaz duruşu API yolu için self-hosted bir uygulama ekleyin.",
         "policy": "Uygulamaya bir service token'a izin veren bir Service Auth ilkesi verin ve bu token'ı özel cihaz duruşu entegrasyonunda kullanın.",
         "values": "Ekip alan adınızı ve uygulamanın AUD etiketini Overview sekmesinden kopyalayıp aşağıya yapıştırın."
       },
@@ -1096,7 +1096,8 @@
         "GATEKEEPER": "Gatekeeper açık",
         "CHECK_IN": "Yakın zamanda bağlantı",
         "BASELINE_PROFILES": "Temel profiller kurulu",
-        "MACOS_VULNERABILITIES": "macOS güvenlik güncellemeleri yüklü"
+        "MACOS_VULNERABILITIES": "macOS güvenlik güncellemeleri yüklü",
+        "APP_VULNERABILITIES": "Yüklü uygulamalarda bilinen CVE yok"
       }
     },
     "profiles": {

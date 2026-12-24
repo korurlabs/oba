@@ -85,7 +85,7 @@ Build and test the CLI with `make build` and `make test` in `cli/oba`.
 
 ## Checks
 
-Every pull request and every push to `main` runs the workflows in `.github/workflows/` for the parts it changes: `backend-build-test.yml` (`mvn clean verify` with the integration tests against PostgreSQL and Azurite), `frontend-build-typecheck-test-lint.yml` (build, type check and tests of every workspace) and `cli-oba-build-vet-test-lint.yml` (`make build`, `go vet`, `make test` and golangci-lint).
+Every pull request and every push to `main` runs the workflows in `.github/workflows/` for the parts it changes: `backend-build-test.yml` (`mvn clean verify`, split into the unit tests and two parts of the integration tests against PostgreSQL and Azurite), `frontend-build-typecheck-test-lint.yml` (build, type check and tests of every workspace) and `cli-oba-build-vet-test-lint.yml` (`make build`, `go vet`, `make test` and golangci-lint).
 
 ## Contributing
 
