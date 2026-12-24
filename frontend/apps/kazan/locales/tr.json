@@ -221,7 +221,8 @@
     },
     "comments": {
       "empty": "Henüz yorum yok.",
-      "loadError": "Yorumlar yüklenemedi."
+      "loadError": "Yorumlar yüklenemedi.",
+      "jump": "{count, plural, other {# yoruma git}}"
     },
     "status": {
       "TODO": "Yapılacak",
