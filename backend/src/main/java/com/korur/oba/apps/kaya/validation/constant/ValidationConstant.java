@@ -89,7 +89,7 @@ public final class ValidationConstant {
             "A hook must be a regular file, so that every change to the code it runs needs an owner's approval";
     public static final String PATH_CASE_CONFLICT_MESSAGE =
             "The path differs from %s only in letter case; a case-insensitive file system writes both to one place";
-    public static final String PATH_NOT_ALLOWED_MESSAGE = "The path is outside the paths Kaya delivers";
+    public static final String PATH_NOT_ALLOWED_MESSAGE = "The path is outside the paths the Agents app delivers";
     public static final String PATH_THROUGH_SYMLINK_MESSAGE =
             "The path lies below %s, a delivered symlink, so it would be written wherever that link points";
     public static final String MOUNT_PATH_OUTSIDE_NAMESPACE_MESSAGE =
@@ -100,11 +100,11 @@ public final class ValidationConstant {
     public static final String SKILL_SYMLINK_MESSAGE = "A SKILL.md must be a regular file; Claude Code does not follow a symlinked skill";
     public static final String SKILL_TOO_LONG_MESSAGE = "The skill has %d lines; it must stay under %d";
     public static final String SYMLINK_CONTENT_REQUIRED_MESSAGE =
-            "This path must be a regular file: Kaya checks its content";
+            "This path must be a regular file: the Agents app checks its content";
     public static final String SYMLINK_DANGLING_MESSAGE = "The symlink points at %s, which the repository does not deliver";
     public static final String SYMLINK_OUTSIDE_REPOSITORY_MESSAGE = "The symlink target leaves the repository";
     public static final String SYMLINK_TARGET_INVALID_MESSAGE = "A symlink target must be a relative path without a backslash";
     public static final String SYMLINK_TARGET_NOT_ALLOWED_MESSAGE =
-            "The symlink resolves to %s, which is outside the paths Kaya delivers";
+            "The symlink resolves to %s, which is outside the paths the Agents app delivers";
     public static final String SYMLINK_WITH_CONTENT_MESSAGE = "A symlink carries a target, not content";
 }

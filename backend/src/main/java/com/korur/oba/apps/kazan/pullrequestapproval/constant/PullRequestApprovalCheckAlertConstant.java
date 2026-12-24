@@ -77,16 +77,16 @@ public final class PullRequestApprovalCheckAlertConstant {
     public static final String TITLE_PREFIX = "Kazan human approval check without an approval on ";
     public static final String TITLE_NUMBER_SEPARATOR = " #";
     public static final String DESCRIPTION_INTRO = "GitHub shows a passing \"Kazan human approval\" check from the "
-            + "approvals App that no approval stored in Kazan explains. A ruleset that requires this check accepts "
+            + "approvals App that no approval stored in Operate explains. A ruleset that requires this check accepts "
             + "it, so the pull request can merge without a person's approval. Whoever posted it holds the approvals "
             + "App's private key.";
     public static final String DESCRIPTION_ACTION = "Rotate the approvals App's private key, find out who could reach "
             + "it, and check whether the pull request merged on this check.";
     public static final String LIMIT_TITLE_PREFIX = "Too many Kazan human approval checks to read on ";
     public static final String LIMIT_DESCRIPTION_INTRO = "The commit carries more \"Kazan human approval\" check "
-            + "runs from the approvals App than oba reads, so a passing one that no approval stored in Kazan "
+            + "runs from the approvals App than oba reads, so a passing one that no approval stored in Operate "
             + "explains may be among those not read. One approval posts one check run, so this many were posted "
-            + "with the approvals App's private key outside Kazan.";
+            + "with the approvals App's private key outside Operate.";
     public static final String LIMIT_DESCRIPTION_ACTION = "Rotate the approvals App's private key, find out who could "
             + "reach it, list the commit's check runs on GitHub, and check whether the pull request merged.";
     public static final String LABEL_REPOSITORY = "Repository: ";
