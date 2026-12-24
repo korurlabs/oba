@@ -27,6 +27,7 @@ import { AuthError } from "@oba/shared/libs/auth/types";
 import { accountOnboardingUrl, appUrl } from "@oba/shared/constants/apps";
 import { redirectToAuthApp } from "@oba/shared/libs/i18n/navigation";
 import { Locale } from "@oba/shared/types";
+import { prefetchMailCounts } from "@/features/mail/lib/prefetch";
 import { MailAppShell } from "@/components/layout/app-shell";
 
 export const dynamic = "force-dynamic";
@@ -51,14 +52,16 @@ export default async function DashboardLayout({
   }
 
   const queryClient = makeQueryClient();
-  // Best-effort: on a failed prefetch the client fetches through useGetMe.
-  await prefetchMe(queryClient, session.accessToken, "dashboard-layout");
+  // Best-effort: on a failed prefetch the client fetches through the hooks.
+  const organizationId = session.user.defaultOrganizationId ?? null;
+  await Promise.all([
+    prefetchMe(queryClient, session.accessToken, "dashboard-layout"),
+    organizationId ? prefetchMailCounts(queryClient, organizationId) : undefined,
+  ]);
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <MailAppShell organizationId={session.user.defaultOrganizationId ?? null}>
-        {children}
-      </MailAppShell>
+      <MailAppShell organizationId={organizationId}>{children}</MailAppShell>
     </HydrationBoundary>
   );
 }

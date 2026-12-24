@@ -14,6 +14,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionCreateRequest;
+import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionUpdateRequest;
 import com.korur.oba.connect.cloudflare.dto.response.CloudflareConnectionResponse;
 import com.korur.oba.connect.cloudflare.entity.CloudflareConnection;
 import com.korur.oba.connect.cloudflare.fixture.CloudflareConnectionTestData;
@@ -88,6 +89,30 @@ class CloudflareConnectionMapperUnitTest {
             assertThat(connection.getOrganizationId()).isEqualTo(organizationId);
             assertThat(connection.getId()).isNull();
             assertThat(connection.getCreatedById()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("updateEntity")
+    class UpdateEntity {
+
+        @Test
+        @DisplayName("A full update replaces both values and keeps the owner")
+        void updateRequest_replacesBothValues() {
+            // Arrange: a stored connection and new values.
+            CloudflareConnection connection = CloudflareConnectionTestData.aStoredConnection(connectionId,
+                    organizationId);
+            CloudflareConnectionUpdateRequest request = new CloudflareConnectionUpdateRequest(
+                    CloudflareConnectionTestData.OTHER_TEAM_DOMAIN, CloudflareConnectionTestData.OTHER_AUD_TAG, 3L);
+
+            // Act: apply the update.
+            mapper.updateEntity(connection, request);
+
+            // Assert: both values changed, the owner and the id did not.
+            assertThat(connection.getTeamDomain()).isEqualTo(CloudflareConnectionTestData.OTHER_TEAM_DOMAIN);
+            assertThat(connection.getAudTag()).isEqualTo(CloudflareConnectionTestData.OTHER_AUD_TAG);
+            assertThat(connection.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(connection.getId()).isEqualTo(connectionId);
         }
     }
 

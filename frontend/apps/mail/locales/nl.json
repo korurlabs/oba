@@ -32,11 +32,47 @@
     "shared": "Gedeelde postbussen",
     "planning": "Planning",
     "calendar": "Agenda",
-    "language": "Taal"
+    "language": "Taal",
+    "preview": "Dit is een preview met voorbeeldmail. Er wordt niets verstuurd of in een andere app bewaard."
   },
   "organizationGate": {
     "title": "Nog geen organisatie",
     "description": "Mail toont de postbussen van een organisatie. Maak er eerst een aan of word lid van een organisatie in je account.",
     "action": "Open je account"
+  },
+  "mail": {
+    "search": "Zoek in mail",
+    "clearSearch": "Zoekopdracht wissen",
+    "filter": {
+      "label": "Filter",
+      "all": "Alles",
+      "unread": "Ongelezen"
+    },
+    "needsAnswer": "Wacht op antwoord",
+    "otherMail": "Overige mail",
+    "unread": "Ongelezen",
+    "yesterday": "Gisteren",
+    "to": "Aan {name}",
+    "reader": "Geopende mail",
+    "chooseMail": "Kies een mail om die hier te lezen.",
+    "loading": "Mail laden",
+    "loadError": "De mail kon niet worden geladen",
+    "loadErrorHint": "Controleer je verbinding en probeer het opnieuw.",
+    "retry": "Opnieuw proberen",
+    "answers": {
+      "replied": "Je hebt geantwoord",
+      "accepted": "Je hebt deze uitnodiging geaccepteerd",
+      "declined": "Je hebt deze uitnodiging afgewezen"
+    },
+    "empty": {
+      "inbox": "Je Postvak IN is leeg.",
+      "later": "Mail die je met Later opzijzet, staat morgenochtend weer in je Postvak IN.",
+      "drafts": "Mail die je als concept bewaart, verschijnt hier.",
+      "sent": "Mail die je verstuurt, verschijnt hier.",
+      "archive": "Mail die je archiveert, verschijnt hier.",
+      "blocked": "Er is geen gevaarlijke mail geblokkeerd.",
+      "unread": "Je hebt geen ongelezen mail.",
+      "search": "Geen mail gevonden voor deze zoekopdracht."
+    }
   }
 }

@@ -15,4 +15,6 @@ public final class CloudflareConnectionValidatorLogConstant {
             "Cloudflare connection not created, the organization already has one: connectionId={}";
     public static final String ACCESS_APPLICATION_TAKEN =
             "Cloudflare connection refused, its Access application belongs to connection {}";
+    public static final String VERSION_OUTDATED =
+            "Cloudflare connection update refused, outdated version: connectionId={}, sent={}, stored={}";
 }
