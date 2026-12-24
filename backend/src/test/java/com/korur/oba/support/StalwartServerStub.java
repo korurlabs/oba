@@ -77,7 +77,12 @@ public final class StalwartServerStub implements AutoCloseable {
         accountsByToken.put(token, ids);
     }
 
-    /** Answers a method with these arguments, one after another; the last one stays. */
+    /** Lets a token open a session with this content. */
+    public void answerSession(String token, String session) {
+        sessionsByToken.put(token, session);
+    }
+
+    /** Answers a method with these arguments, one after another; the last one stays. Without any it is left out. */
     public void answerMethod(String method, String... answers) {
         answersByMethod.put(method, new ArrayList<>(List.of(answers)));
     }
@@ -92,7 +97,7 @@ public final class StalwartServerStub implements AutoCloseable {
         blobs.put(accountId + "/" + blobId, blob);
     }
 
-    /** Answers everything with this status from now on. */
+    /** Answers everything with this status from now on; one that redirects names another address of this server. */
     public void failWith(int status) {
         failureStatus = status;
     }
@@ -129,6 +134,7 @@ public final class StalwartServerStub implements AutoCloseable {
             token = authorization.substring("Bearer ".length());
         }
         if (failureStatus != 0) {
+            exchange.getResponseHeaders().set("Location", url() + "/elsewhere");
             write(exchange, failureStatus, "application/json", "{\"detail\":\"secret subject\"}");
             return;
         }
@@ -166,7 +172,7 @@ public final class StalwartServerStub implements AutoCloseable {
                 responses.add(List.of("error", Map.of("type", refusalsByMethod.get(method)), callId));
             } else if (answers == null) {
                 responses.add(List.of("error", Map.of("type", "unknownMethod"), callId));
-            } else {
+            } else if (!answers.isEmpty()) {
                 String next = answers.getFirst();
                 if (answers.size() > 1) {
                     answers.removeFirst();
