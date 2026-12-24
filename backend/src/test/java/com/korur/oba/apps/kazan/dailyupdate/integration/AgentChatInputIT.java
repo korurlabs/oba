@@ -422,9 +422,13 @@ class AgentChatInputIT extends AbstractAgentRunIT {
             // Arrange: the member is on the board; another channel holds a message of the agent.
             joinTheBoard(member.getId().toString());
             UUID otherChannelId = UUID.randomUUID();
+            UUID spaceId = ChatSpaceSeeds.defaultSpace(jdbcTemplate, organizationId);
             jdbcTemplate.update("INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, "
                     + "organization_id, space_id) VALUES (?, 'General', 'general', 'TEXT', 'GENERAL', 'PUBLIC', ?, ?)",
-                    otherChannelId, organizationId, ChatSpaceSeeds.defaultSpace(jdbcTemplate, organizationId));
+                    otherChannelId, organizationId, spaceId);
+            // The Everyone group leaves agents out, so the agent reads the space only once it is named on it.
+            jdbcTemplate.update("INSERT INTO kazan.chat_space_members (space_id, user_id) VALUES (?, ?::uuid)",
+                    spaceId, agentId);
             // The General channel belongs to Chat, so the agent may be mentioned there only once it may open Chat.
             jdbcTemplate.update("INSERT INTO shrine.organization_app_grants (organization_id, app, user_id) "
                     + "VALUES (?, 'CHAT'::shrine_app_grant_app_enum, ?::uuid)", organizationId, agentId);
