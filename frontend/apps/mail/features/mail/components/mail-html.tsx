@@ -1,0 +1,41 @@
+"use client";
+
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { useTranslations } from "next-intl";
+import { useTheme } from "next-themes";
+import { mailDocument } from "../lib/mail-document";
+
+const subscribeToNothing = () => () => undefined;
+
+/**
+ * A mail as its sender laid it out, in a frame that is a stranger to the page:
+ * without `allow-scripts` nothing in it runs, and without `allow-same-origin`
+ * it has no session, storage or page to reach. Because no script can measure
+ * it from inside, it fills the pane and scrolls by itself.
+ */
+export function MailHtml({ html }: { html: string }) {
+  const t = useTranslations("mail.html");
+  const { resolvedTheme } = useTheme();
+  // The server does not know the theme, and React does not mend a document it got wrong.
+  const isClient = useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false
+  );
+  const [nonce] = useState(() => crypto.randomUUID());
+  const srcDoc = useMemo(
+    () => mailDocument(html, resolvedTheme === "dark", nonce),
+    [html, resolvedTheme, nonce]
+  );
+  return (
+    <iframe
+      title={t("title")}
+      sandbox="allow-popups allow-popups-to-escape-sandbox"
+      referrerPolicy="no-referrer"
+      srcDoc={isClient ? srcDoc : undefined}
+      // A frame that scrolls has to be reachable without a mouse.
+      tabIndex={0}
+      className="focus-visible:ring-ring mt-[18px] min-h-80 w-full flex-1 rounded-sm outline-none focus-visible:ring-2"
+    />
+  );
+}

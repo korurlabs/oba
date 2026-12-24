@@ -180,6 +180,10 @@
       "download": "Download {name}",
       "gone": "{name} is no longer there.",
       "tooLargeToOpen": "{name} is too large to download here."
+    },
+    "html": {
+      "title": "Text of the mail",
+      "picturesHidden": "Pictures in this mail are hidden, because loading them tells the sender that you opened it."
     }
   },
   "calendar": {

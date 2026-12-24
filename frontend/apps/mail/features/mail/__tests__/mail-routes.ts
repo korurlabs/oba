@@ -78,6 +78,8 @@ function toDraft({ from, to, subject, text, attachments }: WrittenMail): Mail {
     answer: null,
     text,
     isCut: false,
+    html: null,
+    hasBlockedImages: false,
     isAutomatic: false,
     summary: null,
     attachments: toAttachments(attachments),

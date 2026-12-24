@@ -180,6 +180,10 @@
       "download": "{name} downloaden",
       "gone": "{name} is er niet meer.",
       "tooLargeToOpen": "{name} is te groot om hier te downloaden."
+    },
+    "html": {
+      "title": "Tekst van de mail",
+      "picturesHidden": "Afbeeldingen in deze mail zijn verborgen, omdat het laden ervan de afzender vertelt dat je de mail hebt geopend."
     }
   },
   "calendar": {

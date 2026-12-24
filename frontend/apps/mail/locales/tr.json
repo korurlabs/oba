@@ -180,6 +180,10 @@
       "download": "{name} dosyasını indir",
       "gone": "{name} artık yok.",
       "tooLargeToOpen": "{name} buradan indirilemeyecek kadar büyük."
+    },
+    "html": {
+      "title": "Postanın metni",
+      "picturesHidden": "Bu postadaki resimler gizlendi, çünkü yüklenmeleri göndericiye postayı açtığınızı bildirir."
     }
   },
   "calendar": {
