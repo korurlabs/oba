@@ -58,8 +58,8 @@ function refusal(code: string, message: string = "Refused by the server"): Error
 }
 
 describe("chatSendErrorMessage", () => {
-  it("explains a mention of a member without Kazan in the app's words", () => {
-    expect(chatSendErrorMessage(refusal("APP_VAL_002"))).toBe("chatMentionWithoutKazanAccess");
+  it("explains a mention of someone who cannot read the conversation in the app's words", () => {
+    expect(chatSendErrorMessage(refusal("KAZ_VAL_044"))).toBe("chatMentionNotMember");
   });
 
   it("explains a closed thread in the app's words", () => {

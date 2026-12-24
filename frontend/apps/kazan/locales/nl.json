@@ -1162,6 +1162,7 @@
       "noAccess": "Geen toegang tot Kazan",
       "noChatAccess": "Geen toegang tot Chat",
       "noAccessHint": "Geen toegang tot Kazan. Een eigenaar of beheerder kan Kazan toekennen in Ulak.",
+      "noChatAccessHint": "Geen toegang tot Chat. Een eigenaar of beheerder kan Chat toekennen in Ulak.",
       "refused": "Dit lid heeft geen toegang tot Kazan. Een eigenaar of beheerder kan Kazan toekennen in Ulak."
     },
     "presence": {
@@ -3183,7 +3184,7 @@
       "send": "Versturen",
       "save": "Opslaan",
       "counter": "{count}/{max}",
-      "mentionWithoutKazanAccess": "Je noemt een lid zonder toegang tot Kazan. Verwijder de vermelding, of vraag een eigenaar of beheerder om Kazan toe te kennen in Ulak."
+      "mentionNotMember": "Je noemt iemand die dit gesprek niet kan lezen. Verwijder de vermelding om het bericht te versturen."
     },
     "mentions": {
       "title": "Leden",

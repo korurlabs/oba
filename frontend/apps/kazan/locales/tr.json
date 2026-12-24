@@ -1162,6 +1162,7 @@
       "noAccess": "Kazan erişimi yok",
       "noChatAccess": "Chat erişimi yok",
       "noAccessHint": "Kazan erişimi yok. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir.",
+      "noChatAccessHint": "Chat erişimi yok. Kuruluşun sahibi veya yöneticisi Chat erişimini Ulak'tan verebilir.",
       "refused": "Bu üyenin Kazan erişimi yok. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir."
     },
     "presence": {
@@ -3183,7 +3184,7 @@
       "send": "Gönder",
       "save": "Kaydet",
       "counter": "{count}/{max}",
-      "mentionWithoutKazanAccess": "Kazan erişimi olmayan bir üyeden bahsettiniz. Bahsetmeyi kaldırın veya kuruluşun sahibi ya da yöneticisinden Kazan erişimi isteyin."
+      "mentionNotMember": "Bu konuşmayı okuyamayan birinden bahsettiniz. Mesajı göndermek için bahsetmeyi kaldırın."
     },
     "mentions": {
       "title": "Üyeler",

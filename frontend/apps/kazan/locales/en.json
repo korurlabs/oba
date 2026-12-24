@@ -1162,6 +1162,7 @@
       "noAccess": "No Kazan access",
       "noChatAccess": "No Chat access",
       "noAccessHint": "No Kazan access. An owner or admin can grant Kazan in Ulak.",
+      "noChatAccessHint": "No Chat access. An owner or admin can grant Chat in Ulak.",
       "refused": "This member has no Kazan access. An owner or admin can grant Kazan in Ulak."
     },
     "presence": {
@@ -3183,7 +3184,7 @@
       "send": "Send",
       "save": "Save",
       "counter": "{count}/{max}",
-      "mentionWithoutKazanAccess": "You mentioned a member without Kazan access. Remove the mention, or ask an owner or admin to grant Kazan in Ulak."
+      "mentionNotMember": "You mentioned someone who cannot read this conversation. Remove the mention to send the message."
     },
     "mentions": {
       "title": "Members",

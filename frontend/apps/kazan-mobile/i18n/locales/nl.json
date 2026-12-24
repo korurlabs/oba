@@ -228,7 +228,7 @@
   "offlineWriteBlocked": "Je bent offline. Probeer het opnieuw zodra je weer online bent.",
   "offlineShowingCached": "Je bent offline. De laatst geladen gegevens worden getoond.",
   "chatSendFailed": "Het bericht is niet verzonden.",
-  "chatMentionWithoutKazanAccess": "Je noemt een lid zonder toegang tot Kazan. Verwijder de vermelding, of vraag een eigenaar of beheerder om Kazan toe te kennen in Ulak.",
+  "chatMentionNotMember": "Je noemt iemand die dit gesprek niet kan lezen. Verwijder de vermelding om het bericht te versturen.",
   "chatThreadClosedError": "Deze draad is gesloten en neemt geen nieuwe reacties aan.",
   "chatDeleteRefused": "Je kunt dit bericht niet meer verwijderen.",
   "chatOrderSaveError": "De kanaalvolgorde kon niet worden opgeslagen.",

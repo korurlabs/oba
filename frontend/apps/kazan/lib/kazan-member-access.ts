@@ -2,9 +2,8 @@ import { isApiError } from "@oba/shared/api/axios";
 
 /**
  * The 422 refusal of a write that attaches a member who cannot open Kazan in
- * the organization: a board member, a ticket assignee or reviewer, a chat
- * mention or a pull request reviewer. Chat writes refuse the same code for
- * Chat access.
+ * the organization: a board member, a ticket assignee or reviewer, or a pull
+ * request reviewer. Chat writes refuse the same code for Chat access.
  */
 export const MEMBER_WITHOUT_KAZAN_ACCESS_CODE = "APP_VAL_002";
 

@@ -228,7 +228,7 @@
   "offlineWriteBlocked": "You are offline. Try again when you are back online.",
   "offlineShowingCached": "You are offline. Showing the last loaded data.",
   "chatSendFailed": "The message was not sent.",
-  "chatMentionWithoutKazanAccess": "You mentioned a member without Kazan access. Remove the mention, or ask an owner or admin to grant Kazan in Ulak.",
+  "chatMentionNotMember": "You mentioned someone who cannot read this conversation. Remove the mention to send the message.",
   "chatThreadClosedError": "This thread is closed and takes no new replies.",
   "chatDeleteRefused": "You can no longer delete this message.",
   "chatOrderSaveError": "The channel order could not be saved.",

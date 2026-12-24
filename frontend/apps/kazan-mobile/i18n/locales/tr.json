@@ -228,7 +228,7 @@
   "offlineWriteBlocked": "Çevrimdışısınız. Tekrar çevrimiçi olduğunuzda yeniden deneyin.",
   "offlineShowingCached": "Çevrimdışısınız. En son yüklenen veriler gösteriliyor.",
   "chatSendFailed": "Mesaj gönderilemedi.",
-  "chatMentionWithoutKazanAccess": "Kazan erişimi olmayan bir üyeden bahsettiniz. Bahsetmeyi kaldırın veya kuruluşun sahibi ya da yöneticisinden Kazan erişimi isteyin.",
+  "chatMentionNotMember": "Bu konuşmayı okuyamayan birinden bahsettiniz. Mesajı göndermek için bahsetmeyi kaldırın.",
   "chatThreadClosedError": "Bu konu kapalı ve yeni yanıt kabul etmiyor.",
   "chatDeleteRefused": "Bu mesajı artık silemezsiniz.",
   "chatOrderSaveError": "Kanal sırası kaydedilemedi.",
