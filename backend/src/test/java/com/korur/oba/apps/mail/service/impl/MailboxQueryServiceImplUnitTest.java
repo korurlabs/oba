@@ -169,6 +169,53 @@ class MailboxQueryServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A blocked mail comes as text only, in Blocked and in the bin, and when its marks are not known")
+        void blockedMail_isTextOnly() {
+            for (String place : List.of("\"mailboxIds\":{\"f-junk\":true},\"keywords\":{}",
+                    "\"mailboxIds\":{\"f-trash\":true},\"keywords\":{\"oba-blocked\":true}",
+                    "\"mailboxIds\":{\"f-trash\":true}")) {
+                // Arrange: with HTML, a picture on another server, a file and an invitation.
+                answerMail(place + """
+                        ,"textBody":[{"partId":"1","size":40,"type":"text/plain"}],
+                        "htmlBody":[{"partId":"2","size":40,"type":"text/html"}],
+                        "bodyValues":{"1":{"value":"Pay"},"2":{"value":"<p>Pay<img src='https://t.test/a'></p>"}},
+                        "attachments":[{"blobId":"b1","name":"a.pdf","size":12,"type":"application/pdf"},
+                          {"blobId":"b2","name":"a.ics","size":12,"type":"text/calendar"}]""");
+
+                // Act
+                MailboxMessageResponse mail = service.getMail("own.m1", true, ZoneOffset.UTC);
+
+                // Assert
+                assertThat(mail.row().blocked()).isTrue();
+                assertThat(mail.text()).isEqualTo("Pay");
+                assertThat(mail.html()).isNull();
+                assertThat(mail.hasBlockedImages()).isFalse();
+                assertThat(mail.attachments()).isEmpty();
+                assertThat(mail.invitation()).isNull();
+                assertThatThrownBy(() -> service.openAttachment("own.m1", "b1"))
+                        .isInstanceOf(ValidationException.class);
+                assertThatThrownBy(() -> service.describeAttachment("own.m1", "b1"))
+                        .isInstanceOf(ValidationException.class);
+            }
+            assertThat(bench.stalwart.requests()).noneMatch(request -> request.path().contains("/download/"));
+        }
+
+        @Test
+        @DisplayName("Another deleted mail opens in the bin as before, also one the server once took for spam")
+        void deletedMail_keepsItsFiles() {
+            // Arrange: the server's own mark says nothing about where the mail was.
+            answerMail("\"mailboxIds\":{\"f-trash\":true},\"keywords\":{\"$junk\":true},"
+                    + "\"attachments\":[{\"blobId\":\"b1\",\"name\":\"a.pdf\",\"size\":12}]");
+
+            // Act
+            MailboxMessageResponse mail = service.getMail("own.m1", false, ZoneOffset.UTC);
+
+            // Assert
+            assertThat(mail.row().blocked()).isFalse();
+            assertThat(mail.attachments()).hasSize(1);
+        }
+
+        @Test
         @DisplayName("A deleted mail can be read in the bin")
         void deletedMail_isInTheBin() {
             // Arrange: the mail is in the trash.
@@ -245,7 +292,7 @@ class MailboxQueryServiceImplUnitTest {
             // Assert: the whole row.
             assertThat(mails).containsExactly(new MailboxMessageSummaryResponse("own.m1", MailboxFolder.INBOX, null,
                     new MailboxContactResponse("Selin Kaya", "selin@out.test"), false,
-                    Instant.parse("2026-12-24T09:00:00Z"), "Offer", "Hello", true, null));
+                    Instant.parse("2026-12-24T09:00:00Z"), "Offer", "Hello", true, false, null));
         }
 
         @Test
@@ -283,6 +330,22 @@ class MailboxQueryServiceImplUnitTest {
             // Assert: each answer.
             assertThat(mails).extracting(MailboxMessageSummaryResponse::answer)
                     .containsExactly(MailboxAnswer.REPLIED, MailboxAnswer.ACCEPTED, MailboxAnswer.DECLINED);
+        }
+
+        @Test
+        @DisplayName("The bin says which of its mails were blocked")
+        void bin_tellsBlockedMails() {
+            // Arrange: one that was blocked, one that was not.
+            bench.stalwart.answerMethod("Email/query", "{\"ids\":[\"m1\",\"m2\"]}");
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"keywords\":{\"oba-blocked\":true}},"
+                    + "{\"id\":\"m2\",\"keywords\":{}}]}");
+
+            // Act
+            List<MailboxMessageSummaryResponse> mails = service.listMail(MailboxView.TRASH, null,
+                    false, null, 50).items();
+
+            // Assert
+            assertThat(mails).extracting(MailboxMessageSummaryResponse::blocked).containsExactly(true, false);
         }
 
         @Test

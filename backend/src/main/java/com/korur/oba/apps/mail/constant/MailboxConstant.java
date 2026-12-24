@@ -105,4 +105,7 @@ public final class MailboxConstant {
     // Oba's own marks: how the user answered an invitation. They live on the mail, so Oba stores nothing.
     public static final String KEYWORD_ACCEPTED = "oba-accepted";
     public static final String KEYWORD_DECLINED = "oba-declined";
+    // A deleted mail that lay in Blocked. Not $junk: the server puts that on suspicious mail itself, leaves it there when
+    // the user lets the mail through, and teaches its spam filter whenever somebody changes it.
+    public static final String KEYWORD_BLOCKED = "oba-blocked";
 }

@@ -65,7 +65,8 @@ public class MailboxDriveController {
             @ApiResponse(responseCode = "201", description = "Saved"),
             @ApiResponse(responseCode = "403", description = "No access to Mail or to Drive (APP_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "No such mail, file or folder"),
-            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001), or "
+                    + "the mail is blocked (MAIL_VAL_011)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)")
     })
     public ResponseEntity<CustomResponse<MailboxDriveResponse>> saveAttachment(

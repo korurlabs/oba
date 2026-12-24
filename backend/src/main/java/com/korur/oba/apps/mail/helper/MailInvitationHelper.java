@@ -65,12 +65,13 @@ public class MailInvitationHelper {
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param mail      the mail
      * @return the invitation; empty when there is none, it was called off, or it does not invite this user. A mail of
-     *         a shared mailbox has none, because the calendar to answer from is a person's
+     *         a shared mailbox has none, because the calendar to answer from is a person's, and neither has a blocked
+     *         mail, whose sender must get no answer
      */
     public Optional<MailInvitation> find(OpenMailboxes mailboxes, FoundMail mail) {
-        // Its calendar file, if it is one of the user's own mails
+        // Its calendar file, if it is one of the user's own mails and not a dangerous one
         Optional<StalwartEmailPart> file = Optional.empty();
-        if (mail.location().mailbox() == MailboxKey.OWN) {
+        if (mail.location().mailbox() == MailboxKey.OWN && !mail.isBlocked()) {
             file = findCalendarFile(mail.email());
         }
         if (file.isEmpty()) {

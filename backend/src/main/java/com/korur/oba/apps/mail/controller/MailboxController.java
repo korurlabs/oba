@@ -141,7 +141,8 @@ public class MailboxController {
             @ApiResponse(responseCode = "200", description = "The file"),
             @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "No such mail (MAIL_NOT_001) or file (MAIL_NOT_003)"),
-            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001), or "
+                    + "the mail is blocked (MAIL_VAL_011)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)")
     })
     public ResponseEntity<InputStreamResource> downloadAttachment(

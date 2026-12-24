@@ -79,7 +79,7 @@ class MailboxControllerContractTest {
                             {"success":true,"data":{"items":[{"id":"own.m1","folder":"inbox","mailbox":null,
                               "contact":{"name":"Selin","address":"selin@out.test"},"isOutgoing":false,
                               "date":"2026-12-24T09:00:00Z","subject":"Offer","preview":"Hello",
-                              "isUnread":false,"answer":"replied"}],"hasOlder":false}}"""));
+                              "isUnread":false,"blocked":false,"answer":"replied"}],"hasOlder":false}}"""));
         }
 
         @Test

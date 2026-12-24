@@ -55,7 +55,8 @@ public class MailChangeHelper {
     private final LoggingService loggingService;
 
     /**
-     * Moves a mail to the folder with a role, which is created when the mailbox has none yet.
+     * Moves a mail to the folder with a role, which is created when the mailbox has none yet. A blocked mail is marked
+     * on its way to the trash, in the same change, and loses the mark when it leaves.
      *
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param mail      the mail
@@ -66,10 +67,20 @@ public class MailChangeHelper {
     public MailRestore move(OpenMailboxes mailboxes, FoundMail mail, String role) {
         // The folder to put it in
         String folderId = findOrCreateFolder(mailboxes, mail.location().accountId(), mail.folders(), role);
+        // Whether it was blocked has to be known in the trash only
+        boolean isMarked = mail.email().hasKeyword(MailboxConstant.KEYWORD_BLOCKED)
+                || (mail.folder() == MailboxFolder.TRASH && mail.isBlocked());
+        boolean isToBeMarked = MailboxFolder.TRASH.getRole().equals(role) && mail.isBlocked();
+        Map<String, Boolean> marks = new HashMap<>();
+        Map<String, Boolean> earlierMarks = new HashMap<>();
+        if (isMarked || isToBeMarked) {
+            marks.put(MailboxConstant.KEYWORD_BLOCKED, isToBeMarked);
+            earlierMarks.put(MailboxConstant.KEYWORD_BLOCKED, isMarked);
+        }
         // It leaves every folder it was in
-        update(mailboxes, mail.location(), Map.of(PATCH_FOLDERS, Map.of(folderId, true)));
+        update(mailboxes, mail.location(), toPatch(List.of(folderId), marks));
         return new MailRestore(mail.location().toMailId(), List.copyOf(mail.email().mailboxIds().keySet()), folderId,
-                Map.of());
+                earlierMarks);
     }
 
     /**
@@ -85,7 +96,7 @@ public class MailChangeHelper {
         // What each mark was
         Map<String, Boolean> earlier = new HashMap<>();
         for (String keyword : keywords.keySet()) {
-            earlier.put(keyword, mail.email().keywords().containsKey(keyword));
+            earlier.put(keyword, mail.email().hasKeyword(keyword));
         }
         update(mailboxes, mail.location(), toPatch(List.of(), keywords));
         return new MailRestore(mail.location().toMailId(), List.of(), null, earlier);

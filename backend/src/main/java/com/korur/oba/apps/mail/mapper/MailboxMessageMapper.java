@@ -24,6 +24,7 @@ import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.helper.MailBlockHelper;
 import com.korur.oba.apps.mail.helper.MailFileListHelper;
 import com.korur.oba.apps.mail.helper.MailFileNameHelper;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
@@ -64,7 +65,8 @@ public class MailboxMessageMapper {
                 .date(email.receivedAt())
                 .subject(Objects.requireNonNullElse(email.subject(), ""))
                 .preview(Objects.requireNonNullElse(email.preview(), ""))
-                .isUnread(!isOutgoing && !email.keywords().containsKey(MailboxConstant.KEYWORD_SEEN))
+                .isUnread(!isOutgoing && !email.hasKeyword(MailboxConstant.KEYWORD_SEEN))
+                .blocked(MailBlockHelper.isBlocked(folder, email))
                 .answer(selectAnswer(email))
                 .build();
     }
@@ -89,7 +91,7 @@ public class MailboxMessageMapper {
                 .hasBlockedImages(content.hasBlockedImages())
                 .isCut(content.isCut())
                 .isAutomatic(isAutomatic(mail.email()))
-                .attachments(toAttachmentResponses(mail.email()))
+                .attachments(toAttachmentResponses(mail))
                 .invitation(invitation)
                 .build();
     }
@@ -127,9 +129,12 @@ public class MailboxMessageMapper {
         return false;
     }
 
-    private List<MailboxAttachmentResponse> toAttachmentResponses(StalwartEmail email) {
+    private List<MailboxAttachmentResponse> toAttachmentResponses(FoundMail mail) {
         List<MailboxAttachmentResponse> attachments = new ArrayList<>();
-        for (StalwartEmailPart file : MailFileListHelper.list(email)) {
+        if (mail.isBlocked()) {
+            return attachments;
+        }
+        for (StalwartEmailPart file : MailFileListHelper.list(mail.email())) {
             String contentType = MailboxConstant.TYPE_UNKNOWN;
             if (file.type() != null && MailboxConstant.CONTENT_TYPE.matcher(file.type()).matches()) {
                 contentType = file.type();
@@ -183,13 +188,13 @@ public class MailboxMessageMapper {
     }
 
     private MailboxAnswer selectAnswer(StalwartEmail email) {
-        if (email.keywords().containsKey(MailboxConstant.KEYWORD_ACCEPTED)) {
+        if (email.hasKeyword(MailboxConstant.KEYWORD_ACCEPTED)) {
             return MailboxAnswer.ACCEPTED;
         }
-        if (email.keywords().containsKey(MailboxConstant.KEYWORD_DECLINED)) {
+        if (email.hasKeyword(MailboxConstant.KEYWORD_DECLINED)) {
             return MailboxAnswer.DECLINED;
         }
-        if (email.keywords().containsKey(MailboxConstant.KEYWORD_ANSWERED)) {
+        if (email.hasKeyword(MailboxConstant.KEYWORD_ANSWERED)) {
             return MailboxAnswer.REPLIED;
         }
         return null;

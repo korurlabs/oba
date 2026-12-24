@@ -129,6 +129,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         // The mail the file belongs to, among the user's own
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         FoundMail mail = mailLocator.find(mailboxes, mailId);
+        mailboxValidator.ensureFilesOpen(mail);
         // Only a file of that mail is opened, so the id cannot reach another one
         StalwartEmailPart file = findAttachment(mail, attachmentId);
         // A file over the limit is refused before a byte of it is fetched
@@ -143,6 +144,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     public MailDriveUpload describeAttachment(String mailId, String attachmentId) {
         // The file, among those of a mail of the user's own
         FoundMail mail = mailLocator.find(mailboxAccessHelper.open(), mailId);
+        mailboxValidator.ensureFilesOpen(mail);
         StalwartEmailPart file = findAttachment(mail, attachmentId);
         mailboxValidator.ensureFileSize(file.size());
         return new MailDriveUpload(this, mailId, attachmentId, MailFileNameHelper.clean(file.name()), file.size());
@@ -189,7 +191,11 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
             texts = stalwartMailClient.readTexts(mailboxes.accessToken(), mail.location().accountId(),
                     mail.location().emailId(), MailboxConstant.TEXT_MAX_BYTES);
         }
-        return mailContentReader.read(mail.email(), texts, showRemoteImages);
+        MailContent content = mailContentReader.read(mail.email(), texts, showRemoteImages);
+        if (mail.isBlocked()) {
+            return content.toTextOnly();
+        }
+        return content;
     }
 
     private StalwartEmailPart findAttachment(FoundMail mail, String attachmentId) {

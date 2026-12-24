@@ -2,6 +2,7 @@ package com.korur.oba.apps.mail.dto.internal;
 
 // 4. Internal
 import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.helper.MailBlockHelper;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 
 /**
@@ -17,6 +18,15 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmail;
  * @param email    the mail with its text, unfiltered
  */
 public record FoundMail(MailLocation location, MailboxFolder folder, MailFolders folders, StalwartEmail email) {
+
+    /**
+     * Tells whether the mail is in Blocked, or was when it was deleted.
+     *
+     * @return whether its HTML and its files are kept from the user
+     */
+    public boolean isBlocked() {
+        return MailBlockHelper.isBlocked(folder, email);
+    }
 
     /**
      * Names the mail by its id, so its text cannot reach a log.

@@ -106,6 +106,19 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures the files of a mail may be opened. Those of a blocked mail are what could do the harm.
+     *
+     * @param mail the mail
+     * @throws ValidationException VAL_FILES_BLOCKED for a mail in Blocked, or one that was deleted there
+     */
+    public void ensureFilesOpen(FoundMail mail) {
+        if (mail.isBlocked()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FILES_BLOCKED, mail);
+            throw new ValidationException(ExceptionDomainMailError.VAL_FILES_BLOCKED);
+        }
+    }
+
+    /**
      * Ensures a mail is not in the bin already. Deleting it once more would have to destroy it, which nothing brings
      * back; the mail server does that by itself after its own period.
      *
