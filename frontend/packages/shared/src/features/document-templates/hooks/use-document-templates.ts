@@ -119,6 +119,10 @@ export function useReplaceDocumentTemplateFiles() {
   });
 }
 
+/**
+ * A refusal is shown by the confirmation dialog that started the delete, so it
+ * is not shown a second time as a toast.
+ */
 export function useDeleteDocumentTemplate() {
   const queryClient = useQueryClient();
   const organizationId = useOrganizationId();
@@ -137,8 +141,6 @@ export function useDeleteDocumentTemplate() {
         });
       }
     },
-    onError: (error: unknown) => {
-      toast.error(documentTemplateErrorText(error, t, "toast.deleteError"));
-    },
+    onError: (error: unknown) => console.warn("[document-templates] Delete refused", error),
   });
 }

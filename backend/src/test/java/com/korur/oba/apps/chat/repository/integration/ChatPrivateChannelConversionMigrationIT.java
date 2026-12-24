@@ -31,13 +31,13 @@ import com.korur.oba.support.ScratchDatabases;
 
 /**
  * Purpose:
- * Proves V1_2_280 on a scratch database: a private text channel becomes a group chat that keeps its content and
+ * Proves V1_2_291 on a scratch database: a private text channel becomes a group chat that keeps its content and
  * members, a private voice channel is soft deleted without participants or members, public channels lose their
  * member rows, PRIVATE is refused afterwards and a second run changes nothing.
  *
  * Bigger picture:
  * The conversion rewrites who owns and reads existing conversations, so it must neither lose messages nor widen
- * the readers of a channel. The schema at 1.2.276 is built once for the class and every test seeds and migrates its
+ * the readers of a channel. The schema at 1.2.290 is built once for the class and every test seeds and migrates its
  * own copy (see ScratchDatabases), so the database the application runs on is never touched.
  *
  * @docType STANDARD
@@ -45,16 +45,16 @@ import com.korur.oba.support.ScratchDatabases;
  * @since 2026-12-22
  * @updated 2026-12-22
  */
-@DisplayName("V1_2_280 private channel conversion")
+@DisplayName("V1_2_291 private channel conversion")
 class ChatPrivateChannelConversionMigrationIT extends ObaIntegrationTest {
 
     // The schema before the conversion.
-    private static final String BEFORE = "1.2.276";
+    private static final String BEFORE = "1.2.290";
 
     // The migration under test.
-    private static final String AFTER = "1.2.280";
+    private static final String AFTER = "1.2.291";
 
-    private static final String MIGRATION = "db/migration/V1_2_280__Kazan_Convert_Private_Chat_Channels.sql";
+    private static final String MIGRATION = "db/migration/V1_2_291__Kazan_Convert_Private_Chat_Channels.sql";
 
     // The template database at BEFORE, copied for every test.
     private static ScratchDatabases databases;

@@ -20,11 +20,6 @@ export const API_ROUTES = {
     list: "/otak/mail-templates",
     detail: (mailTemplateId: string) => `/otak/mail-templates/${mailTemplateId}`,
   },
-  documentFolders: {
-    list: "/document-folders",
-    detail: (folderId: string) => `/document-folders/${folderId}`,
-    parent: (folderId: string) => `/document-folders/${folderId}/parent`,
-  },
   outreaches: {
     list: "/otak/outreaches",
     detail: (outreachId: string) => `/otak/outreaches/${outreachId}`,

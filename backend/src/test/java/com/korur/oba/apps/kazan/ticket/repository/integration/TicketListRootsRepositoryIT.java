@@ -77,6 +77,7 @@ import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.service.MentionService;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
@@ -709,7 +710,8 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
                     mock(BlobUrlRewriter.class),
                     loggingService,
                     entityManager,
-                    mock(ApplicationEventPublisher.class));
+                    mock(ApplicationEventPublisher.class),
+                    mock(MentionService.class));
         }
     }
 }

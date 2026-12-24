@@ -4,6 +4,7 @@ package com.korur.oba.connect.apple.mdm.helper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
+import com.dd.plist.NSData;
 import com.dd.plist.NSDictionary;
 import lombok.RequiredArgsConstructor;
 
@@ -28,6 +29,7 @@ import com.korur.oba.shrine.device.constant.DeviceProfileConstant;
  * encrypted column and joined to the Command dictionary only when the Mac fetches it, so the stored
  * payload never holds it. The message an OWNER types is free text, so the dictionary is written by the
  * plist library, which escapes it, and never by string formatting. Neither the PIN nor the message is logged.
+ * A RotateFileVaultKey carries the Mac's current recovery key, so it is never logged either.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -48,6 +50,13 @@ public class DeviceActionCommandBuilder {
     private static final String KEY_MESSAGE = "Message";
     private static final String REQUEST_TYPE_DEVICE_LOCK = "DeviceLock";
     private static final String REQUEST_TYPE_ERASE_DEVICE = "EraseDevice";
+    private static final String REQUEST_TYPE_ROTATE_FILEVAULT_KEY = "RotateFileVaultKey";
+    private static final String KEY_KEY_TYPE = "KeyType";
+    private static final String KEY_FILEVAULT_UNLOCK = "FileVaultUnlock";
+    private static final String KEY_PASSWORD = "Password";
+    private static final String KEY_REPLY_ENCRYPTION_CERTIFICATE = "ReplyEncryptionCertificate";
+    // Only the personal recovery key is escrowed; Ulak issues no institutional key.
+    private static final String KEY_TYPE_PERSONAL = "personal";
 
     private final SecureRandom secureRandom = new SecureRandom();
     private final LoggingService loggingService;
@@ -116,6 +125,40 @@ public class DeviceActionCommandBuilder {
         command.put(DeviceProfileConstant.KEY_IDENTIFIER, profileIdentifier);
         String commandPlist = command.toXMLPropertyList();
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceActionCommandBuilderLogConstant.REMOVE_PROFILE_BUILT);
+        return commandPlist;
+    }
+
+    /**
+     * Builds the Command dictionary of a RotateFileVaultKey that replaces the Mac's personal recovery key.
+     *
+     * Bigger picture:
+     * The Mac proves it may change the key with the current one, and encrypts the new key to the
+     * escrow certificate, so the new key comes back as CMS and never in plaintext. The dictionary holds
+     * the current key, so the caller stores it only encrypted and it is never logged.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param currentRecoveryKey the Mac's current personal recovery key, in clear
+     * @param escrowCertificate  the DER of the organization's FileVault escrow certificate
+     * @return the Command dictionary as an XML property list
+     */
+    public String buildRotateFileVaultKey(String currentRecoveryKey, byte[] escrowCertificate) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                DeviceActionCommandBuilderLogConstant.BUILDING_ROTATE_FILEVAULT_KEY);
+        // On an APFS volume the Mac accepts the current personal recovery key as the unlock password.
+        NSDictionary fileVaultUnlock = new NSDictionary();
+        fileVaultUnlock.put(KEY_PASSWORD, currentRecoveryKey);
+        NSDictionary command = new NSDictionary();
+        command.put(KEY_REQUEST_TYPE, REQUEST_TYPE_ROTATE_FILEVAULT_KEY);
+        command.put(KEY_KEY_TYPE, KEY_TYPE_PERSONAL);
+        command.put(KEY_FILEVAULT_UNLOCK, fileVaultUnlock);
+        // The new key returns encrypted to the escrow certificate, so only the escrow pair can open it.
+        command.put(KEY_REPLY_ENCRYPTION_CERTIFICATE, new NSData(escrowCertificate));
+        String commandPlist = command.toXMLPropertyList();
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                DeviceActionCommandBuilderLogConstant.ROTATE_FILEVAULT_KEY_BUILT);
         return commandPlist;
     }
 

@@ -321,8 +321,10 @@ public class RealtimeSessionRegistry implements WebSocketHandlerDecoratorFactory
     }
 
     /**
-     * Checks every open subscription of the given users again and ends the ones the destination
-     * authorizers no longer allow. The sessions stay open and keep their other subscriptions.
+     * Checks the open subscriptions of the given users to destinations under the given prefix again
+     * and ends the ones the destination authorizers no longer allow. Only that prefix is checked,
+     * because a change of one resource ends no right to any other destination, and each check may
+     * query the database. The sessions stay open and keep their other subscriptions.
      *
      * The subscription is removed on the broker itself, with an UNSUBSCRIBE sent to the broker
      * channel, because the client cannot be trusted to drop it. The client is not told; it learns
@@ -331,9 +333,10 @@ public class RealtimeSessionRegistry implements WebSocketHandlerDecoratorFactory
      * again on SUBSCRIBE.
      *
      * @param userIds the users whose access changed
+     * @param destinationPrefix the start of every destination the change can affect
      * @return the number of subscriptions ended
      */
-    public int revalidateSubscriptions(Collection<UUID> userIds) {
+    public int revalidateSubscriptions(Collection<UUID> userIds, String destinationPrefix) {
         Set<UUID> users = Set.copyOf(userIds);
         int revoked = 0;
         for (TrackedSession tracked : List.copyOf(sessions.values())) {
@@ -342,6 +345,9 @@ public class RealtimeSessionRegistry implements WebSocketHandlerDecoratorFactory
                 continue;
             }
             for (Map.Entry<String, String> subscription : List.copyOf(tracked.subscriptions().entrySet())) {
+                if (!subscription.getValue().startsWith(destinationPrefix)) {
+                    continue;
+                }
                 RealtimeFrameDecision decision =
                         realtimeDestinationAuthorizerRegistry.authorizeSubscribe(principal, subscription.getValue());
                 if (decision.passes()) {

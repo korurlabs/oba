@@ -17,6 +17,9 @@
  * to the client, so the no-access panel and the queries of every dashboard
  * page know on the first render whether Kazan is open in the selected
  * organization, without waiting for the session and `/users/me` requests.
+ * Hands the session's default organization to the shared components (the
+ * "Mentioned in" panel), so their first render reads the list the page
+ * prefetched for that organization.
  */
 
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
@@ -26,6 +29,7 @@ import { KazanAppShell } from "@/components/layout/kazan-app-shell";
 import { RealtimeProvider } from "@/features/realtime/realtime-provider";
 import { VoiceSessionProvider } from "@/features/voice/components/voice-session-provider";
 import { auth } from "@oba/shared/libs/auth";
+import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { USERS_KEYS } from "@oba/shared/features/users/hooks/use-get-me";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { redirectToAuthApp } from "@oba/shared/libs/i18n/navigation";
@@ -81,10 +85,12 @@ export default async function DashboardLayout({
       <KazanAccessProvider serverAccess={kazanAccess}>
         <RealtimeProvider>
           <VoiceSessionProvider>
-            <KazanAppShell>
-              {children}
-              {modal}
-            </KazanAppShell>
+            <OrganizationIdProvider organizationId={session.user.defaultOrganizationId ?? null}>
+              <KazanAppShell>
+                {children}
+                {modal}
+              </KazanAppShell>
+            </OrganizationIdProvider>
           </VoiceSessionProvider>
         </RealtimeProvider>
       </KazanAccessProvider>

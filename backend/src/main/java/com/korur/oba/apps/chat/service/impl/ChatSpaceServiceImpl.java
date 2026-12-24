@@ -54,7 +54,7 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
 /**
  * Implementation of chat space writes.
  *
- * The default space is built as the V1_2_281 backfill builds it for older
+ * The default space is built as the V1_2_292 backfill builds it for older
  * organizations, so an organization reads the same whether it was created
  * before or after spaces existed. No agent is named on it: a new
  * organization has none yet.

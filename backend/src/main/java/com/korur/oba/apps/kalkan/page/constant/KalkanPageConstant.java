@@ -120,6 +120,19 @@ public final class KalkanPageConstant {
     public static final Set<OrganizationMemberRole> MENTION_READER_ROLES_WITHOUT_GRANT =
             Set.of(OrganizationMemberRole.OWNER);
 
+    /**
+     * Stands between the bodies of a page's languages when they are read for mentions as one text,
+     * so the end of one body and the start of the next never form a mention or a code fence together.
+     */
+    public static final String MENTION_BODY_SEPARATOR = "\n";
+
+    /**
+     * Opens and closes a fenced code block. A block left open hides every mention up to the end of
+     * the text, so a body with an odd number of fences is closed with one more before the next
+     * language's body follows.
+     */
+    public static final String MENTION_CODE_FENCE = "```";
+
     // --- Display ---
     public static final String NAME_SEPARATOR = " ";
 }

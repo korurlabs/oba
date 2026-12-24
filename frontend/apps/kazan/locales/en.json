@@ -3119,6 +3119,7 @@
     "message": {
       "unknownMember": "unknown member",
       "unknownTicket": "unknown ticket",
+      "linkedItem": "Linked item",
       "edited": "(edited)",
       "editedAt": "Edited {time}",
       "pinned": "Pinned",
@@ -3163,7 +3164,7 @@
       "empty": "Write a message or attach a file.",
       "tooLong": "A message can have at most {max} characters.",
       "tooManyMentions": "A message can mention at most {max} members.",
-      "tooManyTicketRefs": "A message can reference at most {max} tickets.",
+      "tooManyTicketRefs": "A message can reference at most {max} items.",
       "tooManyFiles": "You can attach at most {max} files.",
       "filesTooLarge": "The files together can be at most {max}.",
       "tooFast": "You are sending messages too quickly. Wait a moment, then retry.",

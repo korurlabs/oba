@@ -8,6 +8,7 @@ import { DEVICE_KEYS } from "./query-keys";
 // which caches an action refreshes and which toast the user sees.
 type Key = readonly unknown[];
 type MutationOptions = {
+  gcTime?: number;
   onSuccess: (data: unknown, variables: never) => unknown;
   onError: (error: Error, variables: never) => unknown;
 };
@@ -123,5 +124,67 @@ describe("useDeviceAction", () => {
     expect(toasts).toEqual([{ kind: "error", message: "detail.notFound" }]);
     expect(removed).toEqual([DEVICE_KEYS.detail(ORG, ID)]);
     expect(invalidated).toEqual([DEVICE_KEYS.lists(ORG)]);
+  });
+});
+
+describe("useRevealFileVaultKey", () => {
+  test("keeps no revealed key after the dialog unmounts", () => {
+    const reveal = build(() => hooks.useRevealFileVaultKey(ORG, ID));
+
+    expect(reveal.gcTime).toBe(0);
+  });
+
+  test("refreshes the history, which shows the rotation the reveal asked for", async () => {
+    await build(() => hooks.useRevealFileVaultKey(ORG, ID)).onSuccess(
+      { data: { recoveryKey: "ABCD-EFGH" } },
+      undefined as never
+    );
+
+    expect(invalidated).toEqual([DEVICE_KEYS.deviceCommands(ORG, ID)]);
+    expect(toasts).toEqual([]);
+  });
+
+  test("explains a Mac without a key and a missing Apple connection", async () => {
+    const reveal = build(() => hooks.useRevealFileVaultKey(ORG, ID));
+    await reveal.onError(
+      new ApiError("Not found", { status: 404, code: "DEV_NOT_003" }),
+      undefined as never
+    );
+    await reveal.onError(
+      new ApiError("Not found", { status: 404, code: "APL_NOT_001" }),
+      undefined as never
+    );
+
+    expect(toasts.map((toast) => toast.message)).toEqual([
+      "actions.noRecoveryKey",
+      "actions.noAppleConnection",
+    ]);
+  });
+});
+
+describe("useSyncDevice", () => {
+  test("confirms the queued inventory and refreshes the history", async () => {
+    const sync = build(() => hooks.useSyncDevice(ORG, ID));
+
+    await sync.onSuccess({ data: [{ id: "cmd-1" }] }, undefined as never);
+
+    expect(toasts).toEqual([{ kind: "success", message: "success" }]);
+    expect(invalidated).toEqual([DEVICE_KEYS.deviceCommands(ORG, ID)]);
+  });
+
+  test("says when every inventory command was still waiting", async () => {
+    await build(() => hooks.useSyncDevice(ORG, ID)).onSuccess({ data: [] }, undefined as never);
+
+    expect(toasts).toEqual([{ kind: "success", message: "alreadyWaiting" }]);
+  });
+
+  test("explains a Mac without an active enrollment", async () => {
+    await build(() => hooks.useSyncDevice(ORG, ID)).onError(
+      new ApiError("Conflict", { status: 409, code: "DEV_STA_001" }),
+      undefined as never
+    );
+
+    expect(toasts).toEqual([{ kind: "error", message: "actions.noEnrollment" }]);
+    expect(invalidated).toEqual([]);
   });
 });
