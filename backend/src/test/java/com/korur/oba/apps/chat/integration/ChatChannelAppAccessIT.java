@@ -111,7 +111,7 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
 
     /**
      * Purpose:
-     * Calls each of the 16 message handlers and the 5 channel list and thread handlers under the prefix as
+     * Calls each of the 16 message handlers and the 10 channel list and thread handlers under the prefix as
      * the member and expects the app refusal.
      *
      * Bigger picture:
@@ -146,7 +146,13 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
         expectRefused(get(prefix + "/channels/latest-messages"));
         expectRefused(get(prefix + "/threads"));
         expectRefused(post(prefix + "/threads"));
-        expectRefused(get(prefix + "/threads/" + UUID.randomUUID() + "/messages"));
+        String thread = prefix + "/threads/" + UUID.randomUUID();
+        expectRefused(get(thread));
+        expectRefused(put(thread));
+        expectRefused(put(thread + "/status"));
+        expectRefused(get(thread + "/messages"));
+        expectRefused(put(thread + "/membership"));
+        expectRefused(delete(thread + "/membership"));
     }
 
     private <B extends AbstractMockHttpServletRequestBuilder<B>> void expectRefused(B request) throws Exception {
