@@ -15,9 +15,10 @@ import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceAppCveIn
  * Numbers compare as numbers, one by one, a missing number counting as zero, so 120.0.6099.71 is above
  * 120.0.6099.9 and 1.2 equals 1.2.0. A note after a space, such as a build in brackets, is left out. A value in any
  * other shape, such as 1.0-beta, cannot be compared and gives null: an installed version that cannot be read
- * leaves the app unjudged, and a CVE bound that cannot be read is not counted as affecting the app, the way an
- * unreadable macOS release is not counted as missed. The shape check runs first and allows at most nine digits per
- * number, so reading a number can neither fail nor overflow.
+ * leaves the app unjudged. A CVE bound that cannot be read never counts as affecting the app, so it invents no
+ * finding, but {@link #hasUnreadableBound(ComplianceDeviceAppCveInternal)} reports it, so the rule leaves the app
+ * unjudged instead of calling it safe. The shape check runs first and allows at most nine digits per number, so
+ * reading a number can neither fail nor overflow.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -105,6 +106,35 @@ public final class ComplianceDeviceAppVersionUtil {
                 && isWithinBound(version, cve.versionStartExcluding(), 1, 1)
                 && isWithinBound(version, cve.versionEndIncluding(), -1, 0)
                 && isWithinBound(version, cve.versionEndExcluding(), -1, -1);
+    }
+
+    /**
+     * Purpose:
+     * Tells whether a CVE names a version of the app that cannot be read.
+     *
+     * Bigger picture:
+     * Such a CVE may affect the installed version without {@link #isAffected(String, ComplianceDeviceAppCveInternal)}
+     * being able to tell, so an app that carries one cannot be called safe. A CVE without any version names none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param cve the CVE with the versions it affects
+     * @return true when the exact version or a bound of the range is given but cannot be read
+     */
+    public static boolean hasUnreadableBound(ComplianceDeviceAppCveInternal cve) {
+        // Any given version, exact or a bound of the range, that cannot be read makes the CVE unreadable.
+        return isUnreadableBound(cve.exactVersion())
+                || isUnreadableBound(cve.versionStartIncluding())
+                || isUnreadableBound(cve.versionStartExcluding())
+                || isUnreadableBound(cve.versionEndIncluding())
+                || isUnreadableBound(cve.versionEndExcluding());
+    }
+
+    private static boolean isUnreadableBound(String bound) {
+        // A missing bound limits nothing, so only a given bound can be unreadable.
+        return bound != null && !isReadable(bound);
     }
 
     private static boolean isWithinBound(String version, String bound, int lowest, int highest) {

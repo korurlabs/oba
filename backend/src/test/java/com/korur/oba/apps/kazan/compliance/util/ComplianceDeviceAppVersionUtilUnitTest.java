@@ -12,7 +12,8 @@ import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceAppCveIn
 
 /**
  * Purpose:
- * Pins how app versions are read and compared, and when a CVE affects an installed version.
+ * Pins how app versions are read and compared, when a CVE affects an installed version, and when a CVE names a
+ * version that cannot be read.
  *
  * Bigger picture:
  * A wrong comparison either invents a finding or closes a real one, so every bound and shape is pinned.
@@ -143,6 +144,28 @@ class ComplianceDeviceAppVersionUtilUnitTest {
 
             // Act and Assert
             assertThat(ComplianceDeviceAppVersionUtil.isAffected("4.0", cve)).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling whether a CVE names a version that cannot be read")
+    class HasUnreadableBound {
+
+        @Test
+        @DisplayName("A CVE with a bound that cannot be read is reported, one with readable or no bounds is not")
+        void unreadableBound_isReported() {
+            // Arrange: NVD's fix version carries a pre-release suffix; the others are readable or absent.
+            ComplianceDeviceAppCveInternal unreadableCve = new ComplianceDeviceAppCveInternal("CVE-2026-0006", null,
+                    "4.0", null, null, "5.0-rc1");
+            ComplianceDeviceAppCveInternal readableCve = new ComplianceDeviceAppCveInternal("CVE-2026-0007", null,
+                    "4.0", null, null, "5.0");
+            ComplianceDeviceAppCveInternal versionlessCve = new ComplianceDeviceAppCveInternal("CVE-2026-0008", null,
+                    null, null, null, null);
+
+            // Act and Assert
+            assertThat(ComplianceDeviceAppVersionUtil.hasUnreadableBound(unreadableCve)).isTrue();
+            assertThat(ComplianceDeviceAppVersionUtil.hasUnreadableBound(readableCve)).isFalse();
+            assertThat(ComplianceDeviceAppVersionUtil.hasUnreadableBound(versionlessCve)).isFalse();
         }
     }
 }
