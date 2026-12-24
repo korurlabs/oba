@@ -148,6 +148,10 @@ export function useReplaceDocumentFiles() {
   });
 }
 
+/**
+ * A refusal is shown by the confirmation dialog that started the delete, so it
+ * is not shown a second time as a toast.
+ */
 export function useDeleteDocument() {
   const queryClient = useQueryClient();
   const organizationId = useOrganizationId();
@@ -162,8 +166,6 @@ export function useDeleteDocument() {
         void queryClient.invalidateQueries({ queryKey: DOCUMENT_KEYS.all(organizationId) });
       }
     },
-    onError: (error: unknown) => {
-      toast.error(documentErrorText(error, t, "toast.deleteError"));
-    },
+    onError: (error: unknown) => console.warn("[documents] Delete refused", error),
   });
 }

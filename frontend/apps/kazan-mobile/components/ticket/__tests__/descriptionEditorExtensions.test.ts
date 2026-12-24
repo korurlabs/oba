@@ -152,6 +152,43 @@ describe("createDescriptionExtensions: the web editor's stored Markdown", () => 
   });
 });
 
+describe("mentions", () => {
+  const ID = "6f1c2b9e-1111-4222-8333-944455556666";
+  const STORED = `Ask <@${ID}> about <#ticket:${ID}> and <#kalkan_page:${ID}>`;
+
+  it("tokens stay as stored when the text around them is edited", () => {
+    const editor = newEditor(`${STORED}\n\n- **see** <#document:${ID}>`);
+    editor.chain().focus("start").insertContent("Please: ").run();
+    expect(editorMarkdown(editor)).toBe(`Please: ${STORED}\n\n- **see** <#document:${ID}>`);
+    editor.destroy();
+  });
+
+  it("a ticket token of the older form gets its type, as on the web", () => {
+    expect(roundTrip(`See <#${ID}>`)).toBe(`See <#ticket:${ID}>`);
+  });
+
+  it("a token in code stays text", () => {
+    expect(roundTrip(`Use \`<@${ID}>\``)).toBe(`Use \`<@${ID}>\``);
+  });
+
+  it("a table that pipes cannot hold keeps its token", () => {
+    const chip = `<span data-type="entityMention" data-id="${ID}" data-entity-type="user"><@${ID}></span>`;
+    const written = roundTrip(
+      `<table><tbody><tr><td><p>Ask ${chip}</p><p>today</p></td></tr></tbody></table>`
+    );
+    expect(written).toContain(`<@${ID}>`);
+    expect(roundTrip(written)).toBe(written);
+  });
+
+  it("one backspace removes the whole mention", () => {
+    const editor = newEditor(`Ask <@${ID}>`);
+    editor.commands.focus("end");
+    editor.commands.keyboardShortcut("Backspace");
+    expect(editorMarkdown(editor)).not.toContain(ID);
+    editor.destroy();
+  });
+});
+
 describe("/link", () => {
   function typeAndEnter(text: string, onOpenLinkRow: () => void = () => undefined): Editor {
     const editor = newEditor("", onOpenLinkRow);

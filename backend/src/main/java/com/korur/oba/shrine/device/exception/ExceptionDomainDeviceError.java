@@ -66,6 +66,10 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     // A second retirement would queue a second removal and spend the budget for a Mac already leaving.
     STA_DEVICE_RETIREMENT_IN_PROGRESS("DEV_STA_004", "The device is already being retired.",
             ExceptionCategory.STA),
+    // A full baseline change from an older copy would silently undo another owner's newer change.
+    STA_DEVICE_BASELINE_VERSION_OUTDATED("DEV_STA_005",
+            "The device baseline was changed meanwhile; reload it and apply your change again.",
+            ExceptionCategory.STA),
 
     // ── Internal (DEV_INT) ──────────────────────────────────────────────────
     // Ulak wrote the manifest when the package was saved, so only a damaged row ends here; the Mac is

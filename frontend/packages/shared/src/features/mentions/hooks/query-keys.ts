@@ -11,6 +11,11 @@ export const MENTION_KEYS = {
     [...MENTION_KEYS.all, "mentioned-in", organizationId, type, id] as const,
   targets: (organizationId: string, params: MentionTargetParams) =>
     [...MENTION_KEYS.all, "targets", organizationId, params] as const,
+  /** Prefix of every resolve query of one organization. */
+  resolveAll: (organizationId: string) => [...MENTION_KEYS.all, "resolve", organizationId] as const,
   resolve: (organizationId: string, items: readonly MentionKey[]) =>
-    [...MENTION_KEYS.all, "resolve", organizationId, items] as const,
+    [...MENTION_KEYS.resolveAll(organizationId), items] as const,
+  /** How often the server refused to resolve; outside `resolve`, so it is no answer itself. */
+  resolveRefusals: (organizationId: string) =>
+    [...MENTION_KEYS.all, "resolve-refusals", organizationId] as const,
 };

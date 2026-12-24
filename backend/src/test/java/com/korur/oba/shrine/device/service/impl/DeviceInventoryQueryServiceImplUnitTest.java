@@ -10,9 +10,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,7 +32,7 @@ import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading a Mac's inventory")
@@ -85,6 +88,42 @@ class DeviceInventoryQueryServiceImplUnitTest {
 
             // Assert
             assertThat(found).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("findInventories")
+    class FindInventories {
+
+        @Test
+        @DisplayName("Files each stored row of the kind under its device, read in one query")
+        void storedRows_areFiledByDevice() {
+            // Arrange: of two Macs, only the first has answered SecurityInfo.
+            UUID silentDeviceId = UUID.randomUUID();
+            DeviceInventory inventory = DeviceInventory.builder().organizationId(organizationId).deviceId(deviceId)
+                    .kind(DeviceInventoryKind.SECURITY_INFO).build();
+            when(deviceInventoryRepository.findByOrganizationIdAndKindAndDeviceIdIn(organizationId,
+                    DeviceInventoryKind.SECURITY_INFO, List.of(deviceId, silentDeviceId)))
+                    .thenReturn(List.of(inventory));
+
+            // Act
+            Map<UUID, DeviceInventory> found = service.findInventories(organizationId,
+                    List.of(deviceId, silentDeviceId), DeviceInventoryKind.SECURITY_INFO);
+
+            // Assert: only the Mac that answered has an entry.
+            assertThat(found).containsExactly(Map.entry(deviceId, inventory));
+        }
+
+        @Test
+        @DisplayName("No devices read nothing")
+        void noDevices_readNothing() {
+            // Act
+            Map<UUID, DeviceInventory> found = service.findInventories(organizationId, List.of(),
+                    DeviceInventoryKind.SECURITY_INFO);
+
+            // Assert: empty, and the database is not asked.
+            assertThat(found).isEmpty();
+            verifyNoInteractions(deviceInventoryRepository);
         }
     }
 }

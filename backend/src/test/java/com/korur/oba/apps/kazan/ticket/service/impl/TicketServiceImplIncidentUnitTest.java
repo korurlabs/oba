@@ -77,6 +77,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.service.MentionService;
 
 @ExtendWith(MockitoExtension.class)
 class TicketServiceImplIncidentUnitTest {
@@ -172,7 +173,8 @@ class TicketServiceImplIncidentUnitTest {
                 mock(BlobUrlRewriter.class),
                 loggingService,
                 mock(EntityManager.class),
-                applicationEventPublisher);
+                applicationEventPublisher,
+                mock(MentionService.class));
         boardId = UUID.randomUUID();
         board = Board.builder().prefix("OPS").build();
         board.setId(boardId);

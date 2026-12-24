@@ -53,6 +53,11 @@ public record DeviceListResponse(
 
         @Schema(description = "Last check-in, ISO-8601 in UTC; null before the first", nullable = true,
                 example = "2026-12-20T09:15:00Z")
-        Instant lastCheckInAt
+        Instant lastCheckInAt,
+
+        @Schema(description = "Whether FileVault is on while Ulak holds no recovery key for it, as on a Mac encrypted "
+                + "before enrollment; false when FileVault is off or its key is escrowed; null when the Mac has not "
+                + "reported FileVault", nullable = true, example = "false")
+        Boolean fileVaultKeyMissing
 ) {
 }
