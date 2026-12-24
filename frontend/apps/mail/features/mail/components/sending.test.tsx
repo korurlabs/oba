@@ -51,7 +51,7 @@ test("a mail that did not reach everybody says whom, and is not there to be sent
   expect(screen.byTag("form")).toEqual([]);
 });
 
-test("a new try takes the message of the failed one away", async () => {
+test("a try that succeeds takes the message of the failed one away", async () => {
   const screen = await written("someone@outside.example");
   await submit(screen);
   expect(toasts).toHaveLength(1);
