@@ -19,7 +19,7 @@ import com.korur.oba.shrine.device.constant.DevicePackageConstant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Builder
 @Schema(description = "Required app registration request")
@@ -40,7 +40,10 @@ public record DevicePackageUpdateRequest(
         @Size(max = DevicePackageConstant.DISPLAY_NAME_MAX, message = DevicePackageConstant.DISPLAY_NAME_SIZE_MESSAGE)
         String displayName,
 
-        @Schema(description = "Version of the app the package installs", requiredMode = Schema.RequiredMode.REQUIRED,
+        @Schema(description = "Version as the Mac reports it: the short version (CFBundleShortVersionString), or"
+                + " the build version when the app has none. A higher value, such as a build number, sends the"
+                + " package again after every retry interval; a lower one counts any listed version as installed",
+                requiredMode = Schema.RequiredMode.REQUIRED,
                 maxLength = DevicePackageConstant.BUNDLE_VERSION_MAX, example = "5.2409.1")
         @NotBlank(message = DevicePackageConstant.BUNDLE_VERSION_REQUIRED_MESSAGE)
         @Size(max = DevicePackageConstant.BUNDLE_VERSION_MAX, message = DevicePackageConstant.BUNDLE_VERSION_SIZE_MESSAGE)
