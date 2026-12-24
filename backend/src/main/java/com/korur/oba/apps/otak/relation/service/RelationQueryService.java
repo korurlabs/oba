@@ -81,7 +81,7 @@ public interface RelationQueryService {
      * relation column of a page of documents. A relation of another organization or a deleted
      * one is absent from the result.
      *
-     * Called by {@link com.korur.oba.apps.aru.document.mapper.DocumentMapperHelper#relationNames}.
+     * Called by {@link com.korur.oba.apps.drive.document.mapper.DocumentMapperHelper#relationNames}.
      *
      * @param organizationId the organization
      * @param relationIds    the relations
@@ -120,7 +120,7 @@ public interface RelationQueryService {
      * query. No access check runs here; the caller has checked READ on the relation.
      *
      * Called by {@link com.korur.oba.apps.otak.relation.service.impl.RelationAttachmentQueryServiceImpl}
-     * and {@link com.korur.oba.apps.aru.document.mapper.DocumentMapperHelper#outreachTitles}.
+     * and {@link com.korur.oba.apps.drive.document.mapper.DocumentMapperHelper#outreachTitles}.
      *
      * @param organizationId the organization
      * @param relationId     the relation
