@@ -52,6 +52,8 @@ export const API_ROUTES = {
     detail: (deviceId: string) => `/devices/${deviceId}`,
     commands: (deviceId: string) => `/devices/${deviceId}/commands`,
     profiles: (deviceId: string) => `/devices/${deviceId}/profiles`,
+    findings: "/devices/findings",
+    deviceFindings: (deviceId: string) => `/devices/${deviceId}/findings`,
     commandsRefresh: (deviceId: string) => `/devices/${deviceId}/commands/refresh`,
     owner: (deviceId: string) => `/devices/${deviceId}/owner`,
     lock: (deviceId: string) => `/devices/${deviceId}/lock`,

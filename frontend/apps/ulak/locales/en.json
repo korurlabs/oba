@@ -918,7 +918,8 @@
       "osVersion": "macOS",
       "status": "Status",
       "lastCheckIn": "Last check-in",
-      "update": "Update"
+      "update": "Update",
+      "compliance": "Compliance"
     },
     "statuses": {
       "PENDING": "Pending",
@@ -1023,6 +1024,36 @@
         "due": "Due by {date}",
         "available": "{version} available",
         "upToDate": "Up to date"
+      }
+    },
+    "compliance": {
+      "compliant": "Compliant",
+      "openFindings": "{count, plural, one {# open finding} other {# open findings}}",
+      "unenrolled": "Not managed",
+      "enrollmentPending": "Enrollment pending",
+      "loading": "Checking",
+      "loadError": "Could not load",
+      "unknown": "Unknown"
+    },
+    "findings": {
+      "title": "Open findings",
+      "loading": "Loading findings",
+      "empty": "No open findings. The Mac passes every device rule Kazan last checked.",
+      "notChecked": "No open findings. Kazan checks enrolled Macs only, so this Mac may not have been checked.",
+      "openInKazan": "Open {ticket} in Kazan: {title}",
+      "rule": "Rule: {rule}",
+      "priority": "Priority {priority}",
+      "openedAt": "Opened {date}",
+      "rules": {
+        "FILEVAULT": "FileVault on",
+        "FILEVAULT_KEY_ESCROW": "Recovery key held by Ulak",
+        "FIREWALL": "Firewall on",
+        "OS_UPDATE": "Required update installed",
+        "OS_MINIMUM": "Minimum macOS version",
+        "SIP": "System Integrity Protection on",
+        "GATEKEEPER": "Gatekeeper on",
+        "CHECK_IN": "Recent check-in",
+        "BASELINE_PROFILES": "Baseline profiles installed"
       }
     },
     "profiles": {

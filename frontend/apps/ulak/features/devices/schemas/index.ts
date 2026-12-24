@@ -88,6 +88,35 @@ export const DeviceCommandSortBySchema = z.enum([
 ]);
 export type DeviceCommandSortBy = z.infer<typeof DeviceCommandSortBySchema>;
 
+/** A device rule of the organization's Kazan compliance checks that a Mac can fail. */
+export const DeviceRuleKeySchema = z.enum([
+  "FILEVAULT",
+  "FILEVAULT_KEY_ESCROW",
+  "FIREWALL",
+  "OS_UPDATE",
+  "OS_MINIMUM",
+  "SIP",
+  "GATEKEEPER",
+  "CHECK_IN",
+  "BASELINE_PROFILES",
+]);
+export type DeviceRuleKey = z.infer<typeof DeviceRuleKeySchema>;
+export const DeviceRuleKey = DeviceRuleKeySchema.enum;
+
+/** The priority of a Kazan ticket; findings are opened as P1. */
+export const TicketPrioritySchema = z.enum([
+  "LOWEST",
+  "LOW",
+  "MEDIUM",
+  "P3",
+  "HIGH",
+  "HIGHEST",
+  "P2",
+  "P1",
+]);
+export type TicketPriority = z.infer<typeof TicketPrioritySchema>;
+export const TicketPriority = TicketPrioritySchema.enum;
+
 export const SortDirectionSchema = z.enum(["asc", "desc"]);
 export type SortDirection = z.infer<typeof SortDirectionSchema>;
 
@@ -255,6 +284,31 @@ export const DeviceProfileStatusSchema = z.object({
   reportedAt: instantSchema.nullable(),
 });
 export type DeviceProfileStatus = z.infer<typeof DeviceProfileStatusSchema>;
+
+/**
+ * One open finding of a Mac: the Kazan ticket opened for a device rule it
+ * fails. The ticket key addresses the ticket's page in Kazan.
+ */
+export const DeviceFindingSchema = z.object({
+  ticketKey: z.string(),
+  title: z.string(),
+  ruleKey: DeviceRuleKeySchema,
+  priority: TicketPrioritySchema,
+  openedAt: instantSchema,
+});
+export type DeviceFinding = z.infer<typeof DeviceFindingSchema>;
+
+/**
+ * A Mac's compliance as Kazan sees it: its open findings, oldest first, and
+ * their count. A Mac without open findings passes every rule Kazan last
+ * checked it against. A finding is open while its ticket is not done.
+ */
+export const DeviceComplianceSchema = z.object({
+  deviceId: z.string(),
+  openFindingCount: z.number().int().min(0),
+  openFindings: z.array(DeviceFindingSchema),
+});
+export type DeviceCompliance = z.infer<typeof DeviceComplianceSchema>;
 
 /** The answer of an owner assignment. */
 export const DeviceOwnerResultSchema = z.object({
