@@ -69,10 +69,10 @@ const stored: CloudflareConnection = {
   updatedAt: "2026-12-24T09:30:00Z",
 };
 
-function page() {
+function page(organizationId = "org-1") {
   return (
     <NextIntlClientProvider locale="en" messages={{ ...sharedEn, ...en }} timeZone="UTC">
-      <CloudflareConnectionTab organizationId="org-1" />
+      <CloudflareConnectionTab organizationId={organizationId} />
     </NextIntlClientProvider>
   );
 }
@@ -137,6 +137,17 @@ describe("CloudflareConnectionTab: connect", () => {
     expect(screen.byTag("form")).toHaveLength(0);
     expect(screen.text()).toContain(stored.teamDomain);
   });
+
+  test("an organization switch empties the typed values", async () => {
+    const screen = await renderLive(page("org-1"));
+    const [domainInput, audInput] = screen.byTag("input");
+    await domainInput!.change("korur.cloudflareaccess.com");
+    await audInput!.change(AUD);
+
+    await screen.rerender(page("org-2"));
+
+    expect(screen.byTag("input").map((input) => input.value)).toEqual(["", ""]);
+  });
 });
 
 describe("CloudflareConnectionTab: edit", () => {
@@ -168,6 +179,16 @@ describe("CloudflareConnectionTab: edit", () => {
         data: { teamDomain: "office.cloudflareaccess.com", audTag: OTHER_AUD, version: 1 },
       },
     ]);
+  });
+
+  test("an organization switch closes the edit, even when the other connection has the same version", async () => {
+    const screen = await renderLive(page("org-1"));
+    await screen.byText(texts.edit)!.click();
+
+    connections = [{ ...stored, id: "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d" }];
+    await screen.rerender(page("org-2"));
+
+    expect(isEditing(screen)).toBe(false);
   });
 
   test("a success closes the form", async () => {

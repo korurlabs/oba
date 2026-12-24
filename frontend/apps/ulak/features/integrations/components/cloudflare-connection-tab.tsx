@@ -49,7 +49,13 @@ export function CloudflareConnectionTab({ organizationId }: { organizationId: st
       ) : isError && !response ? (
         <OrganizationLoadError onRetry={() => void refetch()} />
       ) : connection ? (
-        <ConnectionDetails organizationId={organizationId} connection={connection} />
+        // Keyed by the connection: an organization switch closes an open edit, so
+        // it never saves one organization's values onto another's connection.
+        <ConnectionDetails
+          key={connection.id}
+          organizationId={organizationId}
+          connection={connection}
+        />
       ) : (
         <div className="flex flex-col gap-4">
           <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm">
@@ -58,7 +64,9 @@ export function CloudflareConnectionTab({ organizationId }: { organizationId: st
             ))}
           </ol>
           <div className="border-t border-dashed pt-4">
+            {/* Keyed by the organization: values typed for one are never connected for another. */}
             <ConnectionForm
+              key={organizationId}
               connection={null}
               isPending={create.isPending}
               onSubmit={(values) => create.mutate(values)}
