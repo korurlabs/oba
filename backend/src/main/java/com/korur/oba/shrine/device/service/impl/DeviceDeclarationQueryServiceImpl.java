@@ -26,6 +26,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
+import com.korur.oba.shrine.device.constant.DeviceUpdateDeclarationConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceDeclarationServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceDeclarationSet;
 import com.korur.oba.shrine.device.dto.DeviceSyncTokens;
@@ -74,17 +75,23 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
     }
 
     @Override
-    public Optional<DeviceDeclaration> findDeclaration(UUID organizationId, String identifier) {
-        // Record which declaration is looked for.
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.DECLARATION_FINDING,
-                identifier);
-        // Read the organization's declaration with that identifier, in the organization only.
-        Optional<DeviceDeclaration> declaration =
-                deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId, identifier);
-        // Record whether the organization has it.
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.DECLARATION_FOUND,
-                identifier, declaration.isPresent());
-        return declaration;
+    public Optional<DeviceDeclaration> findAppliedUpdateEnforcement(UUID organizationId) {
+        // Record that the organization's update enforcement is looked for.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.UPDATE_ENFORCEMENT_FINDING);
+        // Read the stored enforcement, in the organization only.
+        Optional<DeviceDeclaration> storedEnforcement = deviceDeclarationRepository.findByOrganizationIdAndIdentifier(
+                organizationId, DeviceUpdateDeclarationConstant.ENFORCEMENT_IDENTIFIER);
+        // Read the stored activation, which decides whether the Macs apply the enforcement.
+        Optional<DeviceDeclaration> activation = deviceDeclarationRepository.findByOrganizationIdAndIdentifier(
+                organizationId, DeviceUpdateDeclarationConstant.ACTIVATION_IDENTIFIER);
+        // Keep the enforcement only while the activation names it, as a Mac applies nothing else.
+        Optional<DeviceDeclaration> appliedEnforcement = selectAppliedEnforcement(storedEnforcement, activation);
+        // Record whether the organization has an enforcement and whether its Macs apply it.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.UPDATE_ENFORCEMENT_FOUND, storedEnforcement.isPresent(),
+                appliedEnforcement.isPresent());
+        return appliedEnforcement;
     }
 
     @Override
@@ -129,6 +136,24 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceDeclarationServiceLogConstant.DECLARATION_ANSWER_BUILT, endpoint, declaration.getType());
         return body;
+    }
+
+    // A Mac applies a configuration only while an activation names it under its standard configurations, so a
+    // stored enforcement the activation leaves out, or one without an activation, applies to no Mac.
+    private Optional<DeviceDeclaration> selectAppliedEnforcement(Optional<DeviceDeclaration> storedEnforcement,
+            Optional<DeviceDeclaration> activation) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.STEP_STARTING,
+                "selectAppliedEnforcement");
+        Optional<DeviceDeclaration> appliedEnforcement = Optional.empty();
+        if (storedEnforcement.isPresent() && activation.isPresent()
+                && activation.get().getPayload().get(DeviceUpdateDeclarationConstant.KEY_STANDARD_CONFIGURATIONS)
+                        instanceof List<?> configurations
+                && configurations.contains(DeviceUpdateDeclarationConstant.ENFORCEMENT_IDENTIFIER)) {
+            appliedEnforcement = storedEnforcement;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.STEP_FINISHED,
+                "selectAppliedEnforcement");
+        return appliedEnforcement;
     }
 
     // The check-in service sends only tokens and declaration-items here, so anything but tokens is

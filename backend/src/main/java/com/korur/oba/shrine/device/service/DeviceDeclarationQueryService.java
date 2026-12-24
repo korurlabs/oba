@@ -80,20 +80,21 @@ public interface DeviceDeclarationQueryService {
 
     /**
      * Purpose:
-     * Finds the organization's declaration with the given identifier.
+     * Finds the organization's update enforcement that its Macs apply: the stored enforcement, only while the
+     * stored activation names it.
      *
      * Bigger picture:
-     * The device page reads the update enforcement through it, to show the version a Mac must install and the
-     * day it must by. The read is scoped by the organization, so another organization's declaration reads as
-     * missing.
+     * A Mac applies only the configurations an activation names, and a baseline save that finds no Apple release
+     * for the required version leaves the old enforcement row stored but out of the activation. The device list
+     * and detail both read the enforcement here, so neither shows a version or deadline a Mac no longer applies.
+     * The reads are scoped by the organization, so another organization's declarations read as missing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
      * @param organizationId the organization
-     * @param identifier     the declaration's fixed identifier
-     * @return the declaration, empty when the organization has none with that identifier
+     * @return the enforcement, empty when the organization has none or its activation does not name it
      */
-    Optional<DeviceDeclaration> findDeclaration(UUID organizationId, String identifier);
+    Optional<DeviceDeclaration> findAppliedUpdateEnforcement(UUID organizationId);
 }

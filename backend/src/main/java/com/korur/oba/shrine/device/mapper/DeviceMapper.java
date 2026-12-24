@@ -269,11 +269,11 @@ public class DeviceMapper {
         Boolean fileVaultKeyMissing = deviceHelper.isFileVaultKeyMissing(securityInventory.orElse(null),
                 recoveryKeyEscrowed);
 
-        // The Mac's last update report and the update the organization requires of it
+        // The Mac's last update report and the update the organization requires of it, while its Macs apply it
         Map<UUID, DeviceInventory> updateReportForThisMac = deviceInventoryQueryService.findInventories(
                 device.getOrganizationId(), List.of(device.getId()), DeviceInventoryKind.SOFTWARE_UPDATE);
-        Optional<DeviceDeclaration> updateEnforcement = deviceDeclarationQueryService.findDeclaration(
-                device.getOrganizationId(), DeviceUpdateDeclarationConstant.ENFORCEMENT_IDENTIFIER);
+        Optional<DeviceDeclaration> updateEnforcement = deviceDeclarationQueryService.findAppliedUpdateEnforcement(
+                device.getOrganizationId());
         DeviceUpdateEmbeddedResponse update = buildUpdateStateForEachMac(List.of(device), updateReportForThisMac,
                 updateEnforcement).get(device.getId());
 
@@ -360,6 +360,11 @@ public class DeviceMapper {
     /**
      * Reads the answer of the given kind of each device that has one, by device ID, in one lookup. The devices
      * of one call all belong to the organization that asked, so the first one names it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     private Map<UUID, DeviceInventory> findInventoryForEachMac(List<Device> devices, List<UUID> deviceIds,
             DeviceInventoryKind kind) {
@@ -377,8 +382,14 @@ public class DeviceMapper {
     }
 
     /**
-     * Reads the organization's update enforcement, in one lookup; empty for no devices or when the organization
-     * has none. The devices of one call all belong to the organization that asked, so the first one names it.
+     * Reads the organization's update enforcement its Macs apply, once per call; empty for no devices, when the
+     * organization has none or when its activation no longer names it. The devices of one call all belong to the
+     * organization that asked, so the first one names it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      */
     private Optional<DeviceDeclaration> findUpdateEnforcement(List<Device> devices) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_STARTING,
@@ -386,8 +397,8 @@ public class DeviceMapper {
         Optional<DeviceDeclaration> updateEnforcement = Optional.empty();
         // No Macs need no enforcement read.
         if (!devices.isEmpty()) {
-            updateEnforcement = deviceDeclarationQueryService.findDeclaration(devices.get(0).getOrganizationId(),
-                    DeviceUpdateDeclarationConstant.ENFORCEMENT_IDENTIFIER);
+            updateEnforcement = deviceDeclarationQueryService.findAppliedUpdateEnforcement(
+                    devices.get(0).getOrganizationId());
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_FINISHED,
                 "findUpdateEnforcement");
@@ -399,6 +410,11 @@ public class DeviceMapper {
      * and day the organization's enforcement requires. A device with no report while the organization has no
      * enforcement has nothing to show and gets no entry. A reported value counts only as text, so a malformed
      * one reads as not reported.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      */
     private Map<UUID, DeviceUpdateEmbeddedResponse> buildUpdateStateForEachMac(List<Device> devices,
             Map<UUID, DeviceInventory> updateReportForEachMac, Optional<DeviceDeclaration> updateEnforcement) {

@@ -84,37 +84,90 @@ class DeviceDeclarationQueryServiceImplUnitTest {
                         updateToken, LATER));
     }
 
+    private DeviceDeclaration updateActivation(List<String> standardConfigurations) {
+        DeviceDeclaration activation = DeviceDeclaration.builder()
+                .organizationId(organizationId)
+                .identifier("com.korur.ulak.update.activation")
+                .type("com.apple.activation.simple")
+                .payload(Map.of("StandardConfigurations", standardConfigurations))
+                .serverToken("token-b")
+                .updatedAt(LATER)
+                .build();
+        return activation;
+    }
+
     @Nested
-    @DisplayName("findDeclaration")
-    class FindDeclaration {
+    @DisplayName("findAppliedUpdateEnforcement")
+    class FindAppliedUpdateEnforcement {
 
         @Test
-        @DisplayName("Finds the organization's declaration with the identifier")
-        void storedDeclaration_isFound() {
-            // Arrange: the organization holds the update enforcement.
+        @DisplayName("The stored enforcement counts while the activation names it")
+        void enforcementNamedByActivation_isFound() {
+            // Arrange: the organization holds the enforcement and an activation that names it.
             DeviceDeclaration enforcement = declaration("com.korur.ulak.update.enforcement",
                     "com.apple.configuration.softwareupdate.enforcement.specific", "token-a", EARLIER);
             when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
                     "com.korur.ulak.update.enforcement")).thenReturn(Optional.of(enforcement));
+            when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
+                    "com.korur.ulak.update.activation")).thenReturn(Optional.of(updateActivation(List.of(
+                            "com.korur.ulak.update.status-subscriptions", "com.korur.ulak.update.enforcement"))));
 
-            // Act: the enforcement is looked up.
-            Optional<DeviceDeclaration> found = service.findDeclaration(organizationId,
-                    "com.korur.ulak.update.enforcement");
+            // Act: the applied enforcement is looked up.
+            Optional<DeviceDeclaration> found = service.findAppliedUpdateEnforcement(organizationId);
 
             // Assert: it is the stored row.
             assertEquals(Optional.of(enforcement), found);
         }
 
         @Test
-        @DisplayName("An organization without the declaration finds none")
-        void missingDeclaration_isEmpty() {
-            // Arrange: the organization holds no update enforcement.
+        @DisplayName("A stored enforcement the activation no longer names applies to no Mac and is not found")
+        void enforcementLeftOutOfActivation_isEmpty() {
+            // Arrange: the old enforcement is still stored, but the activation names only the subscriptions.
+            DeviceDeclaration enforcement = declaration("com.korur.ulak.update.enforcement",
+                    "com.apple.configuration.softwareupdate.enforcement.specific", "token-a", EARLIER);
+            when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
+                    "com.korur.ulak.update.enforcement")).thenReturn(Optional.of(enforcement));
+            when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
+                    "com.korur.ulak.update.activation")).thenReturn(Optional.of(updateActivation(List.of(
+                            "com.korur.ulak.update.status-subscriptions"))));
+
+            // Act: the applied enforcement is looked up.
+            Optional<DeviceDeclaration> found = service.findAppliedUpdateEnforcement(organizationId);
+
+            // Assert: nothing is found.
+            assertEquals(Optional.empty(), found);
+        }
+
+        @Test
+        @DisplayName("A stored enforcement without an activation applies to no Mac and is not found")
+        void enforcementWithoutActivation_isEmpty() {
+            // Arrange: the enforcement is stored, but the organization has no activation.
+            DeviceDeclaration enforcement = declaration("com.korur.ulak.update.enforcement",
+                    "com.apple.configuration.softwareupdate.enforcement.specific", "token-a", EARLIER);
+            when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
+                    "com.korur.ulak.update.enforcement")).thenReturn(Optional.of(enforcement));
+            when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
+                    "com.korur.ulak.update.activation")).thenReturn(Optional.empty());
+
+            // Act: the applied enforcement is looked up.
+            Optional<DeviceDeclaration> found = service.findAppliedUpdateEnforcement(organizationId);
+
+            // Assert: nothing is found.
+            assertEquals(Optional.empty(), found);
+        }
+
+        @Test
+        @DisplayName("An organization without an enforcement finds none")
+        void missingEnforcement_isEmpty() {
+            // Arrange: the organization holds no enforcement, though its activation still names one.
             when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
                     "com.korur.ulak.update.enforcement")).thenReturn(Optional.empty());
+            when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
+                    "com.korur.ulak.update.activation")).thenReturn(Optional.of(updateActivation(List.of(
+                            "com.korur.ulak.update.enforcement"))));
 
-            // Act: the enforcement is looked up.
-            Optional<DeviceDeclaration> found = service.findDeclaration(organizationId,
-                    "com.korur.ulak.update.enforcement");
+            // Act: the applied enforcement is looked up.
+            Optional<DeviceDeclaration> found = service.findAppliedUpdateEnforcement(organizationId);
 
             // Assert: nothing is found.
             assertEquals(Optional.empty(), found);

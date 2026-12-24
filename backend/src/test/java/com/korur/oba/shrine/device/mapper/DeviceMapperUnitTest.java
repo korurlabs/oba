@@ -287,8 +287,7 @@ class DeviceMapperUnitTest {
                     DeviceInventoryKind.SECURITY_INFO)).thenReturn(Map.of());
             when(deviceInventoryQueryService.findInventories(organizationId, pageIds,
                     DeviceInventoryKind.SOFTWARE_UPDATE)).thenReturn(Map.of(reporting.getId(), anUpdateReport()));
-            when(deviceDeclarationQueryService.findDeclaration(organizationId,
-                    DeviceUpdateDeclarationConstant.ENFORCEMENT_IDENTIFIER))
+            when(deviceDeclarationQueryService.findAppliedUpdateEnforcement(organizationId))
                     .thenReturn(Optional.of(anUpdateEnforcement()));
 
             // Act: the page is mapped.
@@ -307,8 +306,43 @@ class DeviceMapperUnitTest {
             assertThat(rows.get(1).update().collectedAt()).isNull();
             verify(deviceInventoryQueryService).findInventories(organizationId, pageIds,
                     DeviceInventoryKind.SOFTWARE_UPDATE);
-            verify(deviceDeclarationQueryService).findDeclaration(organizationId,
-                    DeviceUpdateDeclarationConstant.ENFORCEMENT_IDENTIFIER);
+            verify(deviceDeclarationQueryService).findAppliedUpdateEnforcement(organizationId);
+        }
+
+        /**
+         * Purpose:
+         * A Mac that reported its update state while the organization requires no update shows its report
+         * without a required version or day.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-24
+         * @updated 2026-12-24
+         */
+        @Test
+        @DisplayName("Shows a reporting Mac's update state without a required version or day when none applies")
+        void reportWithoutEnforcement_showsReportOnly() {
+            // Arrange: one Mac that reported its update state; the organization's Macs apply no enforcement.
+            UUID organizationId = UUID.randomUUID();
+            Device reporting = Device.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .serialNumber("C02TEST0001").build();
+            List<UUID> pageIds = List.of(reporting.getId());
+            when(deviceInventoryQueryService.findInventories(organizationId, pageIds,
+                    DeviceInventoryKind.SECURITY_INFO)).thenReturn(Map.of());
+            when(deviceInventoryQueryService.findInventories(organizationId, pageIds,
+                    DeviceInventoryKind.SOFTWARE_UPDATE)).thenReturn(Map.of(reporting.getId(), anUpdateReport()));
+            when(deviceDeclarationQueryService.findAppliedUpdateEnforcement(organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act: the page is mapped.
+            List<DeviceListResponse> rows = mapper.toListResponses(List.of(reporting));
+
+            // Assert: the reported fields are filled and the required version and day are empty.
+            assertThat(rows.getFirst().update().installState()).isEqualTo("downloading");
+            assertThat(rows.getFirst().update().pendingVersion()).isEqualTo("15.2");
+            assertThat(rows.getFirst().update().targetVersion()).isNull();
+            assertThat(rows.getFirst().update().deadlineDay()).isNull();
+            assertThat(rows.getFirst().update().collectedAt()).isEqualTo(Instant.parse("2026-12-24T09:01:05Z"));
         }
 
         /**
@@ -599,8 +633,7 @@ class DeviceMapperUnitTest {
                     .thenReturn(aBaseline("15.3"));
             when(deviceInventoryQueryService.findInventories(device.getOrganizationId(), List.of(device.getId()),
                     DeviceInventoryKind.SOFTWARE_UPDATE)).thenReturn(Map.of(device.getId(), anUpdateReport()));
-            when(deviceDeclarationQueryService.findDeclaration(device.getOrganizationId(),
-                    DeviceUpdateDeclarationConstant.ENFORCEMENT_IDENTIFIER))
+            when(deviceDeclarationQueryService.findAppliedUpdateEnforcement(device.getOrganizationId()))
                     .thenReturn(Optional.of(anUpdateEnforcement()));
 
             // Act
