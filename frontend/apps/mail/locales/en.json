@@ -69,7 +69,8 @@
       "archive": "Mail you archive appears here.",
       "blocked": "No dangerous mail has been blocked.",
       "unread": "You have no unread mail.",
-      "search": "No mail matches your search."
+      "search": "No mail matches your search.",
+      "unreadSoFar": "None of the mail loaded so far is unread."
     },
     "todayAt": "Today, {time}",
     "summary": "Summary by AI",
@@ -152,7 +153,9 @@
       "send": "Send",
       "forwarded": "Forwarded mail from {name}:",
       "forwardedTo": "Forwarded mail to {name}:"
-    }
+    },
+    "showOlder": "Show older mail",
+    "olderError": "Older mail could not be loaded."
   },
   "calendar": {
     "week": "Week {number}",

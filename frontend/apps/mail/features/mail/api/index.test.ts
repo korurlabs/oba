@@ -6,7 +6,7 @@ import { MAIL_NOT_FOUND } from "../lib/mail-problem";
 import { getMail, getMailCounts, listMails, replyToMail, undoMailChange } from ".";
 
 const idsOf = async (...request: Parameters<typeof listMails>) =>
-  (await listMails(...request)).data?.map((mail) => mail.id);
+  (await listMails(...request)).data?.items.map((mail) => mail.id);
 
 describe("mail api on the sample mail", () => {
   test("every sample mail fits the contract", () => {
@@ -45,7 +45,7 @@ describe("mail api on the sample mail", () => {
     ["Thank you,", "Thank you,"],
   ])("the list shows what the reply %j says", async (text, preview) => {
     const { data } = await replyToMail({ mailId: "ege-call", text });
-    expect((await listMails({ view: "sent" })).data?.[0]?.preview).toBe(preview);
+    expect((await listMails({ view: "sent" })).data?.items[0]?.preview).toBe(preview);
     await undoMailChange(data?.undoToken ?? "");
   });
 });

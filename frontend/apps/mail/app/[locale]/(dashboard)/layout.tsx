@@ -27,7 +27,7 @@ import { AuthError } from "@oba/shared/libs/auth/types";
 import { redirectToAuthApp } from "@oba/shared/libs/i18n/navigation";
 import { Locale } from "@oba/shared/types";
 import { UnsentProvider } from "@/features/mail/hooks/use-unsent";
-import { prefetchMailCounts } from "@/features/mail/lib/prefetch";
+import { prefetchMailMenu } from "@/features/mail/lib/prefetch";
 import { MailAppShell } from "@/components/layout/app-shell";
 import { onboardingPath } from "@/lib/routes";
 
@@ -57,7 +57,7 @@ export default async function DashboardLayout({
   const organizationId = session.user.defaultOrganizationId ?? null;
   await Promise.all([
     prefetchMe(queryClient, session.accessToken, "dashboard-layout"),
-    organizationId ? prefetchMailCounts(queryClient, organizationId) : undefined,
+    organizationId ? prefetchMailMenu(queryClient, organizationId) : undefined,
   ]);
 
   return (

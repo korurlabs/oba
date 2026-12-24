@@ -18,7 +18,7 @@ export function MailView({ view }: { view: View }) {
   const [{ search, filter, mail: pickedId, compose }, setParams] = useMailParams();
   const list = useMails({ view, search: search ?? undefined });
   // An unread mail stays in the unread list while it is open, although opening it marks it read.
-  const mails = list.data?.data?.filter(
+  const mails = list.mails?.filter(
     (mail) => filter !== "unread" || mail.isUnread || mail.id === pickedId
   );
   // An empty new mail stands beside the list without a mail being open.
@@ -39,7 +39,8 @@ export function MailView({ view }: { view: View }) {
         view={view}
         mails={mails}
         error={list.error}
-        onRetry={() => void list.refetch()}
+        onRetry={list.refetch}
+        older={list.older}
         selectedId={selectedId}
         // A pushed entry lets the browser's Back button return to the previous mail.
         onSelect={(mailId) => void setParams({ mail: mailId, compose: null }, { history: "push" })}

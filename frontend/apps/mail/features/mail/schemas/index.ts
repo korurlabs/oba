@@ -49,6 +49,14 @@ export const mailSummarySchema = z.object({
 });
 export type MailSummary = z.infer<typeof mailSummarySchema>;
 
+/** A part of a mail list, newest first. */
+export const mailPageSchema = z.object({
+  items: mailSummarySchema.array(),
+  /** Whether more mail follows the last one. */
+  hasOlder: z.boolean(),
+});
+export type MailPage = z.infer<typeof mailPageSchema>;
+
 /** The Oba app a record named in a summary is kept in. */
 export const LinkedAppSchema = z.enum(["otak", "kazan", "aru"]);
 
@@ -129,11 +137,13 @@ export const mailChangeSchema = z.object({ undoToken: z.string() });
 export type MailChange = z.infer<typeof mailChangeSchema>;
 
 /** What a mail list is asked for. */
-export const mailListRequestSchema = z.object({
-  view: MailViewSchema,
-  search: z.string().optional(),
-});
-export type MailListRequest = z.infer<typeof mailListRequestSchema>;
+export type MailListRequest = {
+  view: MailView;
+  search?: string;
+  /** The mail after which the page starts; the newest mail when left out. */
+  before?: string;
+  limit?: number;
+};
 
 /** The numbers beside the menu's folders: unread mail in the inbox, all mail in the others. */
 export const mailCountsSchema = z.object({

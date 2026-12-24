@@ -18,7 +18,7 @@ import {
   type MailChange,
   type MailCounts,
   type MailListRequest,
-  type MailSummary,
+  type MailPage,
   type WrittenMail,
 } from "../schemas";
 
@@ -42,12 +42,16 @@ function requireMail(mailId: string): Mail {
   return mail;
 }
 
-/** The mail of a folder or shared mailbox, newest first, narrowed by a search in names and text. */
+/**
+ * The mail of a folder or shared mailbox, newest first, narrowed by a search
+ * in names and text. The sample fits one page.
+ */
 export async function listMails({
   view,
   search = "",
-}: MailListRequest): Promise<ApiResponse<MailSummary[]>> {
-  return answer(findMails(view, search).map((mail) => mailSummarySchema.parse(mail)));
+}: MailListRequest): Promise<ApiResponse<MailPage>> {
+  const items = findMails(view, search).map((mail) => mailSummarySchema.parse(mail));
+  return answer({ items, hasOlder: false });
 }
 
 /** One whole mail. */

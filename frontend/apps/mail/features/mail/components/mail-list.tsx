@@ -1,10 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { Button } from "@oba/ui/sky/button";
 import { TableLoading } from "@oba/ui/sky/page-states";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { ToggleGroup, ToggleGroupItem } from "@oba/ui/sky/toggle-group";
 import { cn } from "@/lib/utils";
+import type { OlderMail } from "../hooks/use-mails";
 import { useMailParams } from "../hooks/use-mail-params";
 import {
   MailFolder,
@@ -23,6 +25,8 @@ export type MailListProps = {
   /** Why the last request failed; null after one that did not. */
   error: Error | null;
   onRetry: () => void;
+  /** The mail after the last one shown, which loads when asked for. */
+  older: OlderMail;
   selectedId: string | null;
   onSelect: (mailId: string) => void;
   className?: string;
@@ -43,6 +47,7 @@ export function MailList({
   mails,
   error,
   onRetry,
+  older,
   selectedId,
   onSelect,
   className,
@@ -53,17 +58,20 @@ export function MailList({
   const folder = MailFolderSchema.safeParse(view).data;
   const incoming = isIncoming(view);
 
-  const sections = incoming
-    ? [
-        { label: t("needsAnswer"), rows: mails?.filter((mail) => mail.needsAnswer) ?? [] },
-        { label: t("otherMail"), rows: mails?.filter((mail) => !mail.needsAnswer) ?? [] },
-      ].filter((section) => section.rows.length > 0)
-    : [{ label: null, rows: mails ?? [] }];
+  const waiting = incoming ? (mails?.filter((mail) => mail.needsAnswer) ?? []) : [];
+  const sections =
+    waiting.length > 0
+      ? [
+          { label: t("needsAnswer"), rows: waiting },
+          { label: t("otherMail"), rows: mails?.filter((mail) => !mail.needsAnswer) ?? [] },
+        ].filter((section) => section.rows.length > 0)
+      : [{ label: null, rows: mails ?? [] }];
 
   const emptyText = search
     ? t("empty.search")
     : filter
-      ? t("empty.unread")
+      ? // Only the mail that is loaded was looked at.
+        t(older.exists ? "empty.unreadSoFar" : "empty.unread")
       : t(`empty.${folder ?? "inbox"}`);
 
   return (
@@ -138,6 +146,18 @@ export function MailList({
               </ul>
             </div>
           ))
+        )}
+        {mails && older.exists && (
+          <div className="px-3 py-2 text-center">
+            {older.hasFailed && (
+              <p role="alert" className="text-muted-foreground pb-1 text-[13px]">
+                {t("olderError")}
+              </p>
+            )}
+            <Button variant="ghost" onClick={older.load} disabled={older.isLoading}>
+              {t(older.isLoading ? "loading" : "showOlder")}
+            </Button>
+          </div>
         )}
       </div>
     </section>

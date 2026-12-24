@@ -69,7 +69,8 @@
       "archive": "Arşivlediğiniz postalar burada görünür.",
       "blocked": "Tehlikeli posta engellenmedi.",
       "unread": "Okunmamış postanız yok.",
-      "search": "Aramanızla eşleşen posta yok."
+      "search": "Aramanızla eşleşen posta yok.",
+      "unreadSoFar": "Şimdiye kadar yüklenen postalar arasında okunmamış yok."
     },
     "todayAt": "Bugün, {time}",
     "summary": "Yapay zekâ özeti",
@@ -152,7 +153,9 @@
       "send": "Gönder",
       "forwarded": "{name} tarafından gönderilen posta:",
       "forwardedTo": "{name} alıcısına gönderilen posta:"
-    }
+    },
+    "showOlder": "Eski postaları göster",
+    "olderError": "Eski postalar yüklenemedi."
   },
   "calendar": {
     "week": "{number}. hafta",

@@ -69,7 +69,8 @@
       "archive": "Mail die je archiveert, verschijnt hier.",
       "blocked": "Er is geen gevaarlijke mail geblokkeerd.",
       "unread": "Je hebt geen ongelezen mail.",
-      "search": "Geen mail gevonden voor deze zoekopdracht."
+      "search": "Geen mail gevonden voor deze zoekopdracht.",
+      "unreadSoFar": "Van de mail die tot nu toe is geladen, is niets ongelezen."
     },
     "todayAt": "Vandaag, {time}",
     "summary": "Samenvatting door AI",
@@ -152,7 +153,9 @@
       "send": "Versturen",
       "forwarded": "Doorgestuurde mail van {name}:",
       "forwardedTo": "Doorgestuurde mail aan {name}:"
-    }
+    },
+    "showOlder": "Oudere mail tonen",
+    "olderError": "Oudere mail kon niet worden geladen."
   },
   "calendar": {
     "week": "Week {number}",

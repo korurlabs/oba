@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
@@ -16,7 +16,7 @@ import {
   sendMail,
   undoMailChange,
 } from "../api";
-import type { MailChange, MailFolder, MailSummary, WrittenMail } from "../schemas";
+import type { MailChange, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
@@ -98,9 +98,16 @@ export function useDeleteMail() {
     // would show it with buttons that only fail. It leaves the lists at once and the reload is
     // not waited for, so the pane closes before anything asks for the mail again.
     refresh: (mailId) => {
-      queryClient.setQueriesData<ApiResponse<MailSummary[]>>(
+      queryClient.setQueriesData<InfiniteData<ApiResponse<MailPage>>>(
         { queryKey: MAIL_KEYS.lists(organizationId) },
-        (list) => list && { ...list, data: list.data?.filter((mail) => mail.id !== mailId) }
+        (list) =>
+          list && {
+            ...list,
+            pages: list.pages.map(({ data, ...page }) => ({
+              ...page,
+              data: data && { ...data, items: data.items.filter((mail) => mail.id !== mailId) },
+            })),
+          }
       );
       queryClient.removeQueries({ queryKey: MAIL_KEYS.detail(organizationId, mailId) });
       void reload();
