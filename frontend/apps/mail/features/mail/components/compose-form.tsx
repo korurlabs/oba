@@ -27,16 +27,25 @@ export type ComposeFormProps = {
   draftId: string | null;
   /** The file that goes with the mail. */
   attachment: string | null;
-  /** The mail was sent, saved, deleted or given up, so the form can go. */
+  /** The mail was sent, saved, deleted or left as it was, so the form can go. */
   onClose: () => void;
+  onReopen: () => void;
 };
 
 /**
  * Writes one mail. AI can write a first version from a few words; it fills
  * only what is still empty and keeps what the user already wrote. Sending
- * needs a recipient, saving a draft needs nothing.
+ * needs a recipient, saving a draft needs nothing. Closing a form with changes
+ * saves them as a draft, so no text is lost without the user asking for it.
  */
-export function ComposeForm({ unsentId, initial, draftId, attachment, onClose }: ComposeFormProps) {
+export function ComposeForm({
+  unsentId,
+  initial,
+  draftId,
+  attachment,
+  onClose,
+  onReopen,
+}: ComposeFormProps) {
   const t = useTranslations("mail.compose");
   const formId = useId();
   const [brief, setBrief] = useState("");
@@ -47,7 +56,10 @@ export function ComposeForm({ unsentId, initial, draftId, attachment, onClose }:
   });
   const forget = () => setUnsent(undefined);
   const send = useSendMail(forget);
-  const save = useSaveDraft(forget);
+  const save = useSaveDraft(forget, ({ from, to, subject, text }) => {
+    setUnsent({ from, to, subject, text });
+    onReopen();
+  });
   const remove = useDeleteMail();
   const write = useWriteDraft();
   const isBusy = send.isPending || save.isPending || remove.isPending;
@@ -61,6 +73,9 @@ export function ComposeForm({ unsentId, initial, draftId, attachment, onClose }:
   const saveAndClose = () =>
     save.mutate({ ...getValues(), draftId, attachment }, { onSuccess: onClose });
   const close = () => {
+    const values = getValues();
+    const names = ["from", "to", "subject", "text"] as const;
+    if (names.some((name) => values[name] !== initial[name])) return saveAndClose();
     forget();
     onClose();
   };
@@ -89,7 +104,7 @@ export function ComposeForm({ unsentId, initial, draftId, attachment, onClose }:
             {t("delete")}
           </Button>
         )}
-        <Button variant="ghost" onClick={close}>
+        <Button variant="ghost" disabled={isBusy} onClick={close}>
           {t("close")}
         </Button>
       </div>

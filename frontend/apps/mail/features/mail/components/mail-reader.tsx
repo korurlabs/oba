@@ -27,6 +27,8 @@ export type MailReaderProps = {
   compose: "new" | "forward" | null;
   onForward: (mailId: string) => void;
   onClose: () => void;
+  /** Shows the mail being written again, after its closing was undone. */
+  onReopen: () => void;
   className?: string;
 };
 
@@ -37,6 +39,7 @@ export function MailReader({
   onForward,
   onPick,
   onClose,
+  onReopen,
   className,
 }: MailReaderProps) {
   const t = useTranslations("mail");
@@ -59,6 +62,7 @@ export function MailReader({
         draftId={source?.folder === MailFolder.drafts ? source.id : null}
         attachment={source?.attachment?.name ?? null}
         onClose={onClose}
+        onReopen={onReopen}
       />
     );
   };

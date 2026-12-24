@@ -97,6 +97,37 @@ describe("writing a mail", () => {
     expect(field(screen, "text").value).not.toContain("Forwarded mail from");
   });
 
+  test("Close saves what was written, and Undo opens it again", async () => {
+    const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
+    await field(screen, "text").change("Half a thought");
+    await press(screen, "Close");
+    expect(toasts.map((toast) => toast.text)).toEqual(["Draft saved"]);
+    expect(mailRows(screen)).toHaveLength(1);
+
+    await undo(screen);
+    expect(mailRows(screen)).toEqual([]);
+    expect(field(screen, "text").value).toBe("Half a thought");
+  });
+
+  test("closing a changed draft keeps the change, and Undo keeps both", async () => {
+    const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
+    await field(screen, "text").change("First");
+    await press(screen, "Close");
+    await field(screen, "text").change("Second");
+    await press(screen, "Close");
+    expect(mailRows(screen)[0]).toContain("Second");
+    await undo(screen);
+    expect(mailRows(screen)[0]).toContain("First");
+    expect(field(screen, "text").value).toBe("Second");
+  });
+
+  test("Close saves nothing when nothing was written", async () => {
+    const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
+    await press(screen, "Close");
+    expect(toasts).toEqual([]);
+    expect(screen.text()).toContain("Mail you save as a draft appears here.");
+  });
+
   test("written text is still there after a look at another folder", async () => {
     const screen = await renderMail(<TwoPages views={["inbox", "sent"]} />, "?compose=new");
     await field(screen, "to").change("mert@korur.example");

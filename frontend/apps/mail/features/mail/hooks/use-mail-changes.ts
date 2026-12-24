@@ -18,7 +18,7 @@ import {
   undoMailChange,
   writeDraft,
 } from "../api";
-import type { MailChange, MailFolder, MailSummary } from "../schemas";
+import type { MailChange, MailFolder, MailSummary, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
@@ -44,12 +44,22 @@ export function useUndoableChange<Request>(
   change: (request: Request) => Promise<ApiResponse<MailChange>>,
   done: (request: Request) => string,
   /** Brings the screen up to date, when loading everything again is not enough. */
-  refresh?: (request: Request) => void | Promise<void>
+  refresh?: (request: Request) => void | Promise<void>,
+  /** Runs once the user took the change back. */
+  onUndone?: (request: Request) => void
 ) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
   const onError = useChangeError();
-  const undo = useMutation({ mutationFn: undoMailChange, onSuccess: reload, onError });
+  const undo = useMutation({
+    mutationFn: ({ undoToken }: { undoToken: string; request: Request }) =>
+      undoMailChange(undoToken),
+    onSuccess: (_response, { request }) => {
+      onUndone?.(request);
+      return reload();
+    },
+    onError,
+  });
   return useMutation({
     mutationFn: change,
     onSuccess: (response, request) => {
@@ -57,7 +67,7 @@ export function useUndoableChange<Request>(
       toast.success(
         done(request),
         undoToken
-          ? { action: { label: t("undo"), onClick: () => undo.mutate(undoToken) } }
+          ? { action: { label: t("undo"), onClick: () => undo.mutate({ undoToken, request }) } }
           : undefined
       );
       return refresh ? refresh(request) : reload();
@@ -133,20 +143,19 @@ export function useSendMail(onSent: () => void) {
   );
 }
 
-/** Saves without an Undo: taking the save back would throw the written text away. */
-export function useSaveDraft(onSaved: () => void) {
+/** Undo takes the draft away again, so `onUndone` gets the written text to give it back. */
+export function useSaveDraft(onSaved: () => void, onUndone: (written: WrittenMail) => void) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
-  const onError = useChangeError();
-  return useMutation({
-    mutationFn: saveDraft,
-    onSuccess: () => {
-      toast.success(t("draftSaved"));
+  return useUndoableChange(
+    saveDraft,
+    () => t("draftSaved"),
+    () => {
       onSaved();
       return reload();
     },
-    onError,
-  });
+    onUndone
+  );
 }
 
 /** Asks AI for a first version; it goes to the form and changes no mail. */
