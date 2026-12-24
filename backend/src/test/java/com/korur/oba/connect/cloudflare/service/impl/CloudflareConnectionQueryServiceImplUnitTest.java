@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.cloudflare.dto.CloudflarePosturePrincipal;
 import com.korur.oba.connect.cloudflare.dto.response.CloudflareConnectionResponse;
 import com.korur.oba.connect.cloudflare.fixture.CloudflareConnectionTestData;
 import com.korur.oba.connect.cloudflare.mapper.CloudflareConnectionMapper;
@@ -89,35 +90,37 @@ class CloudflareConnectionQueryServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("findOrganizationIdByAccessApplication")
-    class FindOrganizationIdByAccessApplication {
+    @DisplayName("findAccessApplication")
+    class FindAccessApplication {
 
         @Test
-        @DisplayName("The Access application of a connection resolves to its organization")
-        void connectedApplication_resolvesOrganization() {
+        @DisplayName("The Access application of a connection resolves to that connection's caller")
+        void connectedApplication_resolvesCaller() {
             // Arrange: a connection holds the tag and the team domain.
-            when(cloudflareConnectionRepository.findOrganizationIdByAudTagAndTeamDomain(
+            when(cloudflareConnectionRepository.findByAudTagAndTeamDomain(
                     CloudflareConnectionTestData.AUD_TAG, CloudflareConnectionTestData.TEAM_DOMAIN))
-                    .thenReturn(Optional.of(organizationId));
+                    .thenReturn(Optional.of(CloudflareConnectionTestData.aStoredConnection(connectionId,
+                            organizationId)));
 
             // Act: look the application up.
-            Optional<UUID> found = service.findOrganizationIdByAccessApplication(
+            Optional<CloudflarePosturePrincipal> found = service.findAccessApplication(
                     CloudflareConnectionTestData.TEAM_DOMAIN, CloudflareConnectionTestData.AUD_TAG);
 
-            // Assert: the organization.
-            assertThat(found).contains(organizationId);
+            // Assert: the connection's caller, with its organization.
+            assertThat(found).contains(new CloudflarePosturePrincipal(connectionId, organizationId,
+                    CloudflareConnectionTestData.TEAM_DOMAIN, CloudflareConnectionTestData.AUD_TAG));
         }
 
         @Test
         @DisplayName("An Access application no organization connected resolves to nothing")
         void unknownApplication_resolvesNothing() {
             // Arrange: no connection holds the pair.
-            when(cloudflareConnectionRepository.findOrganizationIdByAudTagAndTeamDomain(
+            when(cloudflareConnectionRepository.findByAudTagAndTeamDomain(
                     CloudflareConnectionTestData.AUD_TAG, CloudflareConnectionTestData.OTHER_TEAM_DOMAIN))
                     .thenReturn(Optional.empty());
 
             // Act: look the application up with another team's issuer.
-            Optional<UUID> found = service.findOrganizationIdByAccessApplication(
+            Optional<CloudflarePosturePrincipal> found = service.findAccessApplication(
                     CloudflareConnectionTestData.OTHER_TEAM_DOMAIN, CloudflareConnectionTestData.AUD_TAG);
 
             // Assert: nothing.

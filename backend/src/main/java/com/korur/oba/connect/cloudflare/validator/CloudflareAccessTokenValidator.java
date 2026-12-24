@@ -28,11 +28,11 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.text.ParseException;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 // 4. Internal
@@ -70,6 +70,8 @@ public class CloudflareAccessTokenValidator {
     private final CloudflareConnectionQueryService cloudflareConnectionQueryService;
     private final ResourceRetriever certsResourceRetriever;
     private final LoggingService loggingService;
+    // The UTC clock of the application, so token lifetimes are judged against the same "now" as every other check.
+    private final Clock clock;
     // One decoder per connected Access application, so each keeps its team's keys cached between requests.
     private final Map<String, JwtDecoder> decodersByApplication = new ConcurrentHashMap<>();
 
@@ -113,14 +115,22 @@ public class CloudflareAccessTokenValidator {
      * @since 2026-12-24
      * @updated 2026-12-24
      * @param token the token as sent
-     * @return the unverified claims, null when the token is not a signed JWT
+     * @return the unverified claims, null when the token is missing or not a signed JWT
      */
     private JWTClaimsSet parseClaims(String token) {
         // Record the step
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.TOKEN_PARSING);
+        // A missing or blank token is refused here, so no caller depends on the header being checked before
+        if (token == null || token.isBlank()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.TOKEN_MISSING);
+            return null;
+        }
         // An unsigned token (alg none) is no JWS and fails to parse like any other malformed one
         try {
-            return SignedJWT.parse(token).getJWTClaimsSet();
+            JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
+            // Record the outcome, without the claims
+            loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.TOKEN_PARSED);
+            return claims;
         } catch (ParseException e) {
             // A refused token is a refused access, answered 401 by the chain; the token stays out of the log
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.TOKEN_MALFORMED);
@@ -149,15 +159,18 @@ public class CloudflareAccessTokenValidator {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.APPLICATION_UNKNOWN);
             return null;
         }
+        // The team domain is the issuer without its scheme, and each audience is a candidate AUD tag
         String teamDomain = claims.getIssuer().substring(CloudflareConnectionConstant.ISSUER_PREFIX.length());
         List<String> audTags = claims.getAudience();
         // The first audience a connection of that team holds is the token's application
         for (String audTag : audTags) {
-            Optional<UUID> organizationId =
-                    cloudflareConnectionQueryService.findOrganizationIdByAccessApplication(teamDomain, audTag);
+            Optional<CloudflarePosturePrincipal> connectedCaller =
+                    cloudflareConnectionQueryService.findAccessApplication(teamDomain, audTag);
             // A match decides the organization whose Macs are scored
-            if (organizationId.isPresent()) {
-                return new CloudflarePosturePrincipal(organizationId.get(), teamDomain, audTag);
+            if (connectedCaller.isPresent()) {
+                loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
+                        CloudflareAccessTokenValidatorLogConstant.APPLICATION_FOUND, connectedCaller.get().connectionId());
+                return connectedCaller.get();
             }
         }
         // No connection holds this team and audience
@@ -176,7 +189,8 @@ public class CloudflareAccessTokenValidator {
      * made-up key ids cannot force a key read per request. Only RS256 signatures are accepted, so a token signed
      * with another algorithm, such as HS256 over the public key, is refused. Its validators pin the issuer and the
      * AUD tag of the connection, require an expiry, and refuse a token that is expired, not yet valid or issued
-     * in the future beyond {@link CloudflareConnectionConstant#TOKEN_CLOCK_SKEW}.
+     * in the future beyond {@link CloudflareConnectionConstant#TOKEN_CLOCK_SKEW}, all judged against the
+     * application's {@link Clock}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -188,12 +202,19 @@ public class CloudflareAccessTokenValidator {
     private JwtDecoder selectDecoder(CloudflarePosturePrincipal claimedCaller) {
         // A token no connection matches gets no decoder and no key fetch
         if (claimedCaller == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.DECODER_SKIPPED);
             return null;
         }
+        // Record the step
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.DECODER_SELECTING,
+                claimedCaller.connectionId());
         // An application seen before keeps its decoder and cached keys
         String applicationKey = claimedCaller.teamDomain() + "/" + claimedCaller.audTag();
         JwtDecoder knownDecoder = decodersByApplication.get(applicationKey);
+        // A known application is answered from the cache
         if (knownDecoder != null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.DECODER_SELECTED,
+                    claimedCaller.connectionId(), false);
             return knownDecoder;
         }
         // A new application reads its team's keys from the stored team domain; the stored value is a validated
@@ -203,7 +224,9 @@ public class CloudflareAccessTokenValidator {
             certsUrl = URI.create(String.format(CloudflareConnectionConstant.CERTS_URL_FORMAT,
                     claimedCaller.teamDomain())).toURL();
         } catch (MalformedURLException e) {
-            throw new IllegalStateException("Stored Cloudflare team domain does not form a key set address", e);
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.CERTS_URL_INVALID,
+                    e, claimedCaller.connectionId());
+            throw new IllegalStateException(CloudflareConnectionConstant.CERTS_URL_INVALID_MESSAGE, e);
         }
         // Its keys are cached, and re-read for an unknown key id at most twice per interval
         JWKSource<SecurityContext> teamKeys = JWKSourceBuilder.<SecurityContext>create(certsUrl, certsResourceRetriever)
@@ -218,15 +241,20 @@ public class CloudflareAccessTokenValidator {
         // The token must carry an expiry and be within its lifetime, allowing a small clock skew
         JwtTimestampValidator lifetimeValidator = new JwtTimestampValidator(CloudflareConnectionConstant.TOKEN_CLOCK_SKEW);
         lifetimeValidator.setAllowEmptyExpiryClaim(false);
+        lifetimeValidator.setClock(clock);
         // The token must have been issued, and not in the future beyond the same skew
         JwtClaimValidator<Instant> issueTimeValidator = new JwtClaimValidator<>(JwtClaimNames.IAT,
                 issuedAt -> issuedAt != null
-                        && !issuedAt.isAfter(Instant.now().plus(CloudflareConnectionConstant.TOKEN_CLOCK_SKEW)));
+                        && !issuedAt.isAfter(Instant.now(clock).plus(CloudflareConnectionConstant.TOKEN_CLOCK_SKEW)));
         // Issuer and audience are pinned to the connection the token matched
         newDecoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(lifetimeValidator, issueTimeValidator,
                 new JwtIssuerValidator(CloudflareConnectionConstant.ISSUER_PREFIX + claimedCaller.teamDomain()),
                 new JwtAudienceValidator(claimedCaller.audTag())));
+        // Kept for the next token of this application
         decodersByApplication.put(applicationKey, newDecoder);
+        // Record the outcome
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.DECODER_SELECTED,
+                claimedCaller.connectionId(), true);
         return newDecoder;
     }
 
@@ -237,8 +265,9 @@ public class CloudflareAccessTokenValidator {
      * Bigger picture:
      * A bad signature or algorithm, an unknown key, a wrong issuer or audience, or an expired, not yet valid or
      * future-issued token is a refused access. So is a token whose unknown key id would need a key read the rate
-     * limit refuses: such tokens come from callers making up key ids, not from a server failure. A failure to read the team's keys is a server failure, logged at error, and the request is
-     * still refused, which Cloudflare treats like a failing device.
+     * limit refuses: such tokens come from callers making up key ids, not from a server failure. A failure to read
+     * the team's keys is a server failure, logged at error, and the request is still refused, which Cloudflare
+     * treats like a failing device.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -253,30 +282,35 @@ public class CloudflareAccessTokenValidator {
                                                              JwtDecoder decoder) {
         // A token no connection matches was refused already
         if (claimedCaller == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
+                    CloudflareAccessTokenValidatorLogConstant.VERIFICATION_SKIPPED);
             return Optional.empty();
         }
-        // Record which team's token is verified
+        // Record which connection's token is verified
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.TOKEN_VERIFYING,
-                claimedCaller.teamDomain());
+                claimedCaller.connectionId());
         // Only a token the team signed for this application, still valid, is trusted
         try {
             decoder.decode(token);
+            // Record the outcome
+            loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.TOKEN_VERIFIED,
+                    claimedCaller.connectionId());
             return Optional.of(claimedCaller);
         } catch (BadJwtException e) {
             // A refused token is a refused access, answered 401 by the chain; only the kind of failure is logged
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.TOKEN_REFUSED,
-                    claimedCaller.teamDomain(), e.getClass().getSimpleName());
+                    claimedCaller.connectionId(), e.getClass().getSimpleName());
             return Optional.empty();
         } catch (JwtException e) {
             // A key read the rate limit refused is a refused access, logged without the error noise of a failure
             if (e.getCause() instanceof RateLimitReachedException) {
                 loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                        CloudflareAccessTokenValidatorLogConstant.TOKEN_KEYS_RATE_LIMITED, claimedCaller.teamDomain());
+                        CloudflareAccessTokenValidatorLogConstant.TOKEN_KEYS_RATE_LIMITED, claimedCaller.connectionId());
                 return Optional.empty();
             }
             // The team's keys could not be read: a server failure, logged with its cause, and the request refused
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.CERTS_FAILED,
-                    e, claimedCaller.teamDomain());
+                    e, claimedCaller.connectionId());
             return Optional.empty();
         }
     }

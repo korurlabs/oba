@@ -12,6 +12,7 @@ import com.nimbusds.jose.util.ResourceRetriever;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.time.Clock;
 
 // 4. Internal
 import com.korur.oba.connect.cloudflare.constant.CloudflareConnectionConstant;
@@ -46,16 +47,18 @@ public class CloudflareAccessConfig {
      * @updated 2026-12-24
      * @param cloudflareConnectionQueryService finds the connection a token was signed for
      * @param loggingService                   logs each authentication
+     * @param clock                            the application's UTC clock, against which token lifetimes are judged
      * @return the validator
      */
     @Bean
     public CloudflareAccessTokenValidator cloudflareAccessTokenValidator(
-            CloudflareConnectionQueryService cloudflareConnectionQueryService, LoggingService loggingService) {
+            CloudflareConnectionQueryService cloudflareConnectionQueryService, LoggingService loggingService,
+            Clock clock) {
         // A reader that gives up quickly, stops at the size cap and stays on the team's own host
         ResourceRetriever certsResourceRetriever = new NoRedirectResourceRetriever();
         // The validator matches tokens to connections and verifies them with those keys
         return new CloudflareAccessTokenValidator(cloudflareConnectionQueryService, certsResourceRetriever,
-                loggingService);
+                loggingService, clock);
     }
 
     /**

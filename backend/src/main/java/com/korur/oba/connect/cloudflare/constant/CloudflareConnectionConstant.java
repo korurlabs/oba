@@ -62,4 +62,6 @@ public final class CloudflareConnectionConstant {
     // At most two key reads per team and application in this interval, so tokens with made-up key ids cannot
     // make Oba read Cloudflare's keys once per request.
     public static final Duration CERTS_REFRESH_MIN_INTERVAL = Duration.ofSeconds(30);
+    // A stored team domain passed its pattern on save, so an address that does not form is a broken invariant.
+    public static final String CERTS_URL_INVALID_MESSAGE = "Stored Cloudflare team domain does not form a key set address";
 }

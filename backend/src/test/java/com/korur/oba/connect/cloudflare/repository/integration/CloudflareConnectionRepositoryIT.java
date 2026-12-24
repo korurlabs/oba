@@ -107,24 +107,25 @@ class CloudflareConnectionRepositoryIT extends ObaIntegrationTest {
     }
 
     @Nested
-    @DisplayName("findOrganizationIdByAudTagAndTeamDomain")
-    class FindOrganizationIdByAudTagAndTeamDomain {
+    @DisplayName("findByAudTagAndTeamDomain")
+    class FindByAudTagAndTeamDomain {
 
         @Test
-        @DisplayName("The tag and team domain of a connection resolve to its organization, another team's do not")
+        @DisplayName("The tag and team domain of a connection resolve to it, another team's do not")
         void matchingPair_resolvesOrganization() {
             // Arrange: the organization connected an application.
             String audTag = aRandomAudTag();
             cloudflareConnectionRepository.saveAndFlush(aConnection(organization, audTag));
 
             // Act: look it up with the right and with another team domain.
-            Optional<UUID> found = cloudflareConnectionRepository.findOrganizationIdByAudTagAndTeamDomain(audTag,
+            Optional<CloudflareConnection> found = cloudflareConnectionRepository.findByAudTagAndTeamDomain(audTag,
                     CloudflareConnectionTestData.TEAM_DOMAIN);
-            Optional<UUID> foreign = cloudflareConnectionRepository.findOrganizationIdByAudTagAndTeamDomain(audTag,
+            Optional<CloudflareConnection> foreign = cloudflareConnectionRepository.findByAudTagAndTeamDomain(audTag,
                     CloudflareConnectionTestData.OTHER_TEAM_DOMAIN);
 
-            // Assert: only the matching pair resolves.
-            assertEquals(Optional.of(organization.getId()), found);
+            // Assert: only the matching pair resolves, to the organization's connection.
+            assertTrue(found.isPresent());
+            assertEquals(organization.getId(), found.get().getOrganizationId());
             assertTrue(foreign.isEmpty());
         }
     }

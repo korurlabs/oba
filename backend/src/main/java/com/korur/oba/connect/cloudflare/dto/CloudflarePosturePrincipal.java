@@ -22,9 +22,10 @@ import java.util.UUID;
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-24
+ * @param connectionId   the matching Cloudflare connection, the only value of it that is logged
  * @param organizationId the organization of the matching Cloudflare connection
  * @param teamDomain     the Access team domain that issued the token, such as korur.cloudflareaccess.com
  * @param audTag         the AUD tag of the Access application the token was signed for
  */
-public record CloudflarePosturePrincipal(UUID organizationId, String teamDomain, String audTag) {
+public record CloudflarePosturePrincipal(UUID connectionId, UUID organizationId, String teamDomain, String audTag) {
 }

@@ -38,7 +38,9 @@ import com.nimbusds.jwt.SignedJWT;
 // 3. Java SDK
 import java.io.IOException;
 import java.net.URL;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -53,7 +55,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * The trust rules of the Access token Cloudflare forwards: a stored team and AUD tag, the team's signature, the
- * issuer, the audience and the token's lifetime, with keys read from a stubbed key set.
+ * issuer, the audience and the token's lifetime, with keys read from a stubbed key set. Lifetimes are judged
+ * against a fixed clock far from the real time, so a test passes only when the validator reads the injected clock.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -67,7 +70,9 @@ class CloudflareAccessTokenValidatorUnitTest {
     private static final String TEAM_DOMAIN = "korur.cloudflareaccess.com";
     private static final String AUD_TAG = "a".repeat(64);
     private static final String OTHER_AUD_TAG = "b".repeat(64);
+    private static final Instant NOW = Instant.parse("2030-01-01T00:00:00Z");
 
+    private final UUID connectionId = UUID.randomUUID();
     private final UUID organizationId = UUID.randomUUID();
 
     @Mock
@@ -85,12 +90,13 @@ class CloudflareAccessTokenValidatorUnitTest {
     @BeforeEach
     void setUp() throws JOSEException, IOException {
         validator = new CloudflareAccessTokenValidator(cloudflareConnectionQueryService, certsResourceRetriever,
-                loggingService);
+                loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
         teamKey = new RSAKeyGenerator(2048).keyID("team-key").generate();
-        lenient().when(cloudflareConnectionQueryService.findOrganizationIdByAccessApplication(anyString(), anyString()))
+        lenient().when(cloudflareConnectionQueryService.findAccessApplication(anyString(), anyString()))
                 .thenReturn(Optional.empty());
-        lenient().when(cloudflareConnectionQueryService.findOrganizationIdByAccessApplication(TEAM_DOMAIN, AUD_TAG))
-                .thenReturn(Optional.of(organizationId));
+        lenient().when(cloudflareConnectionQueryService.findAccessApplication(TEAM_DOMAIN, AUD_TAG))
+                .thenReturn(Optional.of(new CloudflarePosturePrincipal(connectionId, organizationId, TEAM_DOMAIN,
+                        AUD_TAG)));
     }
 
     @Nested
@@ -102,20 +108,20 @@ class CloudflareAccessTokenValidatorUnitTest {
         void validToken_namesConnectionOrganization() throws JOSEException, IOException {
             // Arrange: the team publishes its key and signed a current token for the connected application.
             publishKeys(teamKey);
-            String token = signToken(teamKey, "https://" + TEAM_DOMAIN, AUD_TAG, Instant.now().plusSeconds(300));
+            String token = signToken(teamKey, "https://" + TEAM_DOMAIN, AUD_TAG, NOW.plusSeconds(300));
 
             // Act: authenticate it.
             Optional<CloudflarePosturePrincipal> caller = validator.authenticate(token);
 
             // Assert: the caller is the connection's organization and application.
-            assertThat(caller).contains(new CloudflarePosturePrincipal(organizationId, TEAM_DOMAIN, AUD_TAG));
+            assertThat(caller).contains(new CloudflarePosturePrincipal(connectionId, organizationId, TEAM_DOMAIN, AUD_TAG));
         }
 
         @Test
         @DisplayName("A token for an AUD tag no connection holds is refused without reading any key")
         void unknownAudience_isRefusedWithoutKeyRead() throws JOSEException, IOException {
             // Arrange: a valid signature for another Access application of the same team.
-            String token = signToken(teamKey, "https://" + TEAM_DOMAIN, OTHER_AUD_TAG, Instant.now().plusSeconds(300));
+            String token = signToken(teamKey, "https://" + TEAM_DOMAIN, OTHER_AUD_TAG, NOW.plusSeconds(300));
 
             // Act: authenticate it.
             Optional<CloudflarePosturePrincipal> caller = validator.authenticate(token);
@@ -129,7 +135,7 @@ class CloudflareAccessTokenValidatorUnitTest {
         @DisplayName("A token issued by a team no connection holds is refused without reading any key")
         void unknownIssuer_isRefusedWithoutKeyRead() throws JOSEException, IOException {
             // Arrange: the connected AUD tag, claimed by an issuer on another host.
-            String token = signToken(teamKey, "https://attacker.example.com", AUD_TAG, Instant.now().plusSeconds(300));
+            String token = signToken(teamKey, "https://attacker.example.com", AUD_TAG, NOW.plusSeconds(300));
 
             // Act: authenticate it.
             Optional<CloudflarePosturePrincipal> caller = validator.authenticate(token);
@@ -144,7 +150,7 @@ class CloudflareAccessTokenValidatorUnitTest {
         void expiredToken_isRefused() throws JOSEException, IOException {
             // Arrange: a token that expired well beyond the clock skew.
             publishKeys(teamKey);
-            String token = signToken(teamKey, "https://" + TEAM_DOMAIN, AUD_TAG, Instant.now().minusSeconds(300));
+            String token = signToken(teamKey, "https://" + TEAM_DOMAIN, AUD_TAG, NOW.minusSeconds(300));
 
             // Act: authenticate it.
             Optional<CloudflarePosturePrincipal> caller = validator.authenticate(token);
@@ -159,7 +165,7 @@ class CloudflareAccessTokenValidatorUnitTest {
             // Arrange: the forger reuses the team's key id with a key of its own.
             publishKeys(teamKey);
             RSAKey forgedKey = new RSAKeyGenerator(2048).keyID(teamKey.getKeyID()).generate();
-            String token = signToken(forgedKey, "https://" + TEAM_DOMAIN, AUD_TAG, Instant.now().plusSeconds(300));
+            String token = signToken(forgedKey, "https://" + TEAM_DOMAIN, AUD_TAG, NOW.plusSeconds(300));
 
             // Act: authenticate it.
             Optional<CloudflarePosturePrincipal> caller = validator.authenticate(token);
@@ -176,8 +182,8 @@ class CloudflareAccessTokenValidatorUnitTest {
             when(certsResourceRetriever.retrieveResource(any(URL.class)))
                     .thenReturn(keySetResource(new JWKSet(teamKey.toPublicJWK())))
                     .thenReturn(keySetResource(new JWKSet(List.of(teamKey.toPublicJWK(), rotatedKey.toPublicJWK()))));
-            validator.authenticate(signToken(teamKey, "https://" + TEAM_DOMAIN, AUD_TAG, Instant.now().plusSeconds(300)));
-            String token = signToken(rotatedKey, "https://" + TEAM_DOMAIN, AUD_TAG, Instant.now().plusSeconds(300));
+            validator.authenticate(signToken(teamKey, "https://" + TEAM_DOMAIN, AUD_TAG, NOW.plusSeconds(300)));
+            String token = signToken(rotatedKey, "https://" + TEAM_DOMAIN, AUD_TAG, NOW.plusSeconds(300));
 
             // Act: authenticate a token of the new key.
             Optional<CloudflarePosturePrincipal> caller = validator.authenticate(token);
@@ -192,7 +198,7 @@ class CloudflareAccessTokenValidatorUnitTest {
             // Arrange: the team publishes only its own key.
             publishKeys(teamKey);
             RSAKey strangerKey = new RSAKeyGenerator(2048).keyID("stranger-key").generate();
-            String token = signToken(strangerKey, "https://" + TEAM_DOMAIN, AUD_TAG, Instant.now().plusSeconds(300));
+            String token = signToken(strangerKey, "https://" + TEAM_DOMAIN, AUD_TAG, NOW.plusSeconds(300));
 
             // Act: authenticate it.
             Optional<CloudflarePosturePrincipal> caller = validator.authenticate(token);
@@ -206,7 +212,7 @@ class CloudflareAccessTokenValidatorUnitTest {
         void malformedOrUnsignedToken_isRefused() {
             // Arrange: an unsigned token (alg none) for the connected application.
             String unsignedToken = new PlainJWT(claims("https://" + TEAM_DOMAIN, AUD_TAG,
-                    Instant.now().plusSeconds(300))).serialize();
+                    NOW.plusSeconds(300))).serialize();
 
             // Act: authenticate it and a value that is no JWT at all.
             Optional<CloudflarePosturePrincipal> unsignedCaller = validator.authenticate(unsignedToken);
@@ -215,8 +221,52 @@ class CloudflareAccessTokenValidatorUnitTest {
             // Assert: both refused before any lookup.
             assertThat(unsignedCaller).isEmpty();
             assertThat(malformedCaller).isEmpty();
-            verify(cloudflareConnectionQueryService, never()).findOrganizationIdByAccessApplication(anyString(),
+            verify(cloudflareConnectionQueryService, never()).findAccessApplication(anyString(),
                     anyString());
+        }
+
+        @Test
+        @DisplayName("A missing or blank token is refused without any connection lookup")
+        void missingOrBlankToken_isRefused() {
+            // Act: authenticate no token and a blank one.
+            Optional<CloudflarePosturePrincipal> missingCaller = validator.authenticate(null);
+            Optional<CloudflarePosturePrincipal> blankCaller = validator.authenticate("  ");
+
+            // Assert: both refused before any lookup or key read.
+            assertThat(missingCaller).isEmpty();
+            assertThat(blankCaller).isEmpty();
+            verify(cloudflareConnectionQueryService, never()).findAccessApplication(anyString(), anyString());
+            verifyNoInteractions(certsResourceRetriever);
+        }
+
+        @Test
+        @DisplayName("A token without an issuer is refused without any connection lookup")
+        void tokenWithoutIssuer_isRefusedWithoutLookup() throws JOSEException {
+            // Arrange: a token the team's key signed with no iss claim.
+            String token = signClaims(teamKey, currentClaims().issuer(null).build());
+
+            // Act: authenticate it.
+            Optional<CloudflarePosturePrincipal> caller = validator.authenticate(token);
+
+            // Assert: refused before any lookup or key read.
+            assertThat(caller).isEmpty();
+            verify(cloudflareConnectionQueryService, never()).findAccessApplication(anyString(), anyString());
+            verifyNoInteractions(certsResourceRetriever);
+        }
+
+        @Test
+        @DisplayName("A token whose issuer is not an https address is refused without any connection lookup")
+        void issuerWithoutHttps_isRefusedWithoutLookup() throws JOSEException {
+            // Arrange: the connected team domain, named over plain http.
+            String token = signClaims(teamKey, currentClaims().issuer("http://" + TEAM_DOMAIN).build());
+
+            // Act: authenticate it.
+            Optional<CloudflarePosturePrincipal> caller = validator.authenticate(token);
+
+            // Assert: refused before any lookup or key read.
+            assertThat(caller).isEmpty();
+            verify(cloudflareConnectionQueryService, never()).findAccessApplication(anyString(), anyString());
+            verifyNoInteractions(certsResourceRetriever);
         }
 
         @Test
@@ -225,7 +275,7 @@ class CloudflareAccessTokenValidatorUnitTest {
             // Arrange: the key read fails.
             when(certsResourceRetriever.retrieveResource(any(URL.class)))
                     .thenThrow(new IOException("connect timed out"));
-            String token = signToken(teamKey, "https://" + TEAM_DOMAIN, AUD_TAG, Instant.now().plusSeconds(300));
+            String token = signToken(teamKey, "https://" + TEAM_DOMAIN, AUD_TAG, NOW.plusSeconds(300));
 
             // Act: authenticate it.
             Optional<CloudflarePosturePrincipal> caller = validator.authenticate(token);
@@ -258,7 +308,7 @@ class CloudflareAccessTokenValidatorUnitTest {
             assertThat(thirdCaller).isEmpty();
             verify(certsResourceRetriever, times(2)).retrieveResource(any(URL.class));
             verify(loggingService, times(2)).warn(any(), any(),
-                    eq(CloudflareAccessTokenValidatorLogConstant.TOKEN_KEYS_RATE_LIMITED), eq(TEAM_DOMAIN));
+                    eq(CloudflareAccessTokenValidatorLogConstant.TOKEN_KEYS_RATE_LIMITED), eq(connectionId));
         }
 
         @Test
@@ -281,7 +331,7 @@ class CloudflareAccessTokenValidatorUnitTest {
             // Arrange: a token valid only from two minutes from now.
             publishKeys(teamKey);
             String token = signClaims(teamKey, currentClaims()
-                    .notBeforeTime(Date.from(Instant.now().plusSeconds(120))).build());
+                    .notBeforeTime(Date.from(NOW.plusSeconds(120))).build());
 
             // Act: authenticate it.
             Optional<CloudflarePosturePrincipal> caller = validator.authenticate(token);
@@ -296,7 +346,7 @@ class CloudflareAccessTokenValidatorUnitTest {
             // Arrange: a token whose issue time lies two minutes from now.
             publishKeys(teamKey);
             String token = signClaims(teamKey, currentClaims()
-                    .issueTime(Date.from(Instant.now().plusSeconds(120))).build());
+                    .issueTime(Date.from(NOW.plusSeconds(120))).build());
 
             // Act: authenticate it.
             Optional<CloudflarePosturePrincipal> caller = validator.authenticate(token);
@@ -318,7 +368,7 @@ class CloudflareAccessTokenValidatorUnitTest {
 
             // Assert: refused before any connection lookup or key read.
             assertThat(caller).isEmpty();
-            verify(cloudflareConnectionQueryService, never()).findOrganizationIdByAccessApplication(anyString(),
+            verify(cloudflareConnectionQueryService, never()).findAccessApplication(anyString(),
                     anyString());
             verifyNoInteractions(certsResourceRetriever);
         }
@@ -348,13 +398,12 @@ class CloudflareAccessTokenValidatorUnitTest {
     }
 
     private static JWTClaimsSet.Builder currentClaims() {
-        Instant now = Instant.now();
         return new JWTClaimsSet.Builder()
                 .issuer("https://" + TEAM_DOMAIN)
                 .audience(List.of(AUD_TAG))
-                .issueTime(Date.from(now))
-                .notBeforeTime(Date.from(now))
-                .expirationTime(Date.from(now.plusSeconds(300)));
+                .issueTime(Date.from(NOW))
+                .notBeforeTime(Date.from(NOW))
+                .expirationTime(Date.from(NOW.plusSeconds(300)));
     }
 
     private static String signClaims(RSAKey key, JWTClaimsSet claims) throws JOSEException {
