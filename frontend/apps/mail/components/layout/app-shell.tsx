@@ -2,6 +2,7 @@
 
 import { forwardRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
+import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
 import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
@@ -14,7 +15,6 @@ import { SkyAppShell, type SkyLinkProps } from "@oba/ui/sky/app-shell";
 import { MailMenu } from "@/features/mail/components/mail-menu";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
-import { MailLogo } from "./mail-logo";
 import { OrganizationGate } from "./organization-gate";
 
 /**
@@ -53,7 +53,7 @@ export function MailAppShell({
   return (
     <OrganizationIdProvider organizationId={organizationId}>
       <SkyAppShell
-        logo={<MailLogo className="h-6 w-auto sm:h-7" />}
+        logo={<AppLogo appId="mail" />}
         homeLabel={tApps("mail.name")}
         menuWidthKey="mail-sidebar-width"
         actions={
