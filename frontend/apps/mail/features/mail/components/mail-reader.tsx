@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText } from "lucide-react";
+import { ArrowLeft, FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { Button } from "@oba/ui/sky/button";
@@ -41,6 +41,10 @@ export function MailReader({ mailId, onClose, className }: MailReaderProps) {
         </>
       ) : isError ? (
         <div className="p-7">
+          <Button variant="ghost" onClick={onClose} className="mb-3 -ml-3 lg:hidden">
+            <ArrowLeft aria-hidden />
+            {t("actions.back")}
+          </Button>
           <LoadError
             title={t("openError")}
             message={t("openErrorHint")}
