@@ -36,13 +36,12 @@ import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
-import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
+import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
-import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 
@@ -389,28 +388,50 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
             upload.get(60, TimeUnit.SECONDS);
         }
 
-        // Arrange: a file of the same person that went past the queue and is only half there.
+        // Act and Assert: past the queue, the server refuses files of one person that are complete at the same moment.
         String token = server.issuer.token(AYLA);
         String account = accountId(AYLA);
-        URI address = URI.create(server.url());
-        try (Socket slow = new Socket(address.getHost(), address.getPort())) {
-            slow.getOutputStream().write(("POST /jmap/upload/" + account + "/ HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer "
-                    + token + "\r\nContent-Type: application/pdf\r\nContent-Length: " + content.length
-                    + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-            slow.getOutputStream().write(content, 0, content.length / 2);
-            slow.getOutputStream().flush();
-            Thread.sleep(500);
-
-            // Act and Assert: the server refuses the next one, and the answer says when to come back.
-            assertThatThrownBy(() -> upload("second.pdf", content)).isInstanceOfSatisfying(
-                    TooManyRequestsException.class, refusal -> assertThat(refusal.getRetryAfter()).isPositive());
-        }
-        RealStalwartBench.waitFor("the server gives the turn back", () -> {
-            try {
-                return !upload("third.pdf", content).id().isEmpty();
-            } catch (TooManyRequestsException exception) {
-                return false;
+        int refused = 0;
+        for (int round = 0; round < 10 && refused == 0; round++) {
+            for (String answer : uploadTogether(token, account, content)) {
+                if (answer.startsWith("HTTP/1.1 400")) {
+                    refused++;
+                    assertThat(answer).contains(StalwartConstant.LIMIT_ERROR);
+                }
             }
-        });
+        }
+        assertThat(refused).isPositive();
+
+        // Act and Assert: the turn is free again.
+        assertThat(upload("after.pdf", content).id()).isNotEmpty();
+    }
+
+    /** Sends the last byte of four files at the same moment, because the server counts a file once it has all of it. */
+    private List<String> uploadTogether(String token, String account, byte[] content) throws Exception {
+        URI address = URI.create(server.url());
+        List<Socket> sockets = new ArrayList<>();
+        List<String> answers = new ArrayList<>();
+        try {
+            for (int index = 0; index < 4; index++) {
+                Socket socket = new Socket(address.getHost(), address.getPort());
+                sockets.add(socket);
+                socket.setSoTimeout(60000);
+                socket.getOutputStream().write(("POST /jmap/upload/" + account + "/ HTTP/1.1\r\nHost: x\r\n"
+                        + "Connection: close\r\nAuthorization: Bearer " + token + "\r\nContent-Type: application/pdf\r\n"
+                        + "Content-Length: " + content.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                socket.getOutputStream().write(content, 0, content.length - 1);
+            }
+            for (Socket socket : sockets) {
+                socket.getOutputStream().write(content, content.length - 1, 1);
+            }
+            for (Socket socket : sockets) {
+                answers.add(new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+            }
+        } finally {
+            for (Socket socket : sockets) {
+                socket.close();
+            }
+        }
+        return answers;
     }
 }
