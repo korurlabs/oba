@@ -13,6 +13,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.cloudflare.constant.CloudflareConnectionConstant;
 import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionCreateRequest;
+import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionUpdateRequest;
 import com.korur.oba.connect.cloudflare.dto.response.CloudflareConnectionResponse;
 import com.korur.oba.connect.cloudflare.entity.CloudflareConnection;
 
@@ -73,6 +74,22 @@ public class CloudflareConnectionMapper {
                 .audTag(request.audTag())
                 .organizationId(organizationId)
                 .build();
+    }
+
+    /**
+     * Purpose:
+     * Applies a full update to the connection: both values are replaced.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param connection the connection to change
+     * @param request    the new team domain and AUD tag
+     */
+    public void updateEntity(CloudflareConnection connection, CloudflareConnectionUpdateRequest request) {
+        connection.setTeamDomain(request.teamDomain());
+        connection.setAudTag(request.audTag());
     }
 
     /**

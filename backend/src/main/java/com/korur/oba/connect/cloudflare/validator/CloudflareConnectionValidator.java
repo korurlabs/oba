@@ -24,7 +24,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Checks the rules of an organization's Cloudflare connection that a request annotation cannot express: the
- * connection's organization, one connection per organization and one organization per Access application.
+ * connection's organization, one connection per organization, one organization per Access application and
+ * the version an update is based on.
  *
  * Bigger picture:
  * Each refusal logs why with the ids and throws, so the services call these methods first and never inline
@@ -119,6 +120,27 @@ public class CloudflareConnectionValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     CloudflareConnectionValidatorLogConstant.ACCESS_APPLICATION_TAKEN, holder.get().getId());
             throw new ConflictException(ExceptionDomainCloudflareError.STA_CLOUDFLARE_ACCESS_APPLICATION_TAKEN);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures the update is based on the stored version of the connection.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param connection the locked connection
+     * @param version    the version the admin read
+     * @throws ConflictException STA_CLOUDFLARE_CONNECTION_VERSION_OUTDATED if someone saved it since
+     */
+    public void ensureVersion(CloudflareConnection connection, long version) {
+        if (version != connection.getVersion()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    CloudflareConnectionValidatorLogConstant.VERSION_OUTDATED, connection.getId(), version,
+                    connection.getVersion());
+            throw new ConflictException(ExceptionDomainCloudflareError.STA_CLOUDFLARE_CONNECTION_VERSION_OUTDATED);
         }
     }
 }
