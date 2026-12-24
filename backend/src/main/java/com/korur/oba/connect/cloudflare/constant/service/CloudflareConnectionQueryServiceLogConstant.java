@@ -17,4 +17,6 @@ public final class CloudflareConnectionQueryServiceLogConstant {
     public static final String RESPONSES_BUILT = "Built Cloudflare connection responses: count={}";
     public static final String ORGANIZATION_FINDING = "Finding the organization of a Cloudflare Access application";
     public static final String ORGANIZATION_FOUND = "Found the organization of a Cloudflare Access application: found={}";
+    public static final String PRINCIPAL_BUILDING = "Building the posture caller of a Cloudflare connection: found={}";
+    public static final String PRINCIPAL_BUILT = "Built the posture caller of a Cloudflare connection: built={}";
 }

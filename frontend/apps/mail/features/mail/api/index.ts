@@ -1,15 +1,26 @@
 import type { ApiResponse } from "@oba/shared/schema";
 import { ApiError } from "@oba/shared/api/axios";
-import { changeMails, findMail, findMails, newMailId, undoChange } from "../sample/mail-store";
+import {
+  changeMails,
+  findContact,
+  findMail,
+  findMails,
+  newMailId,
+  undoChange,
+} from "../sample/mail-store";
+import { SAMPLE_PROPOSAL } from "../sample/sample-mails";
 import {
   MailAnswer,
   MailFolder,
+  SharedMailboxSchema,
   mailSummarySchema,
+  type DraftProposal,
   type Mail,
   type MailChange,
   type MailCounts,
   type MailListRequest,
   type MailSummary,
+  type WrittenMail,
 } from "../schemas";
 
 /*
@@ -72,6 +83,12 @@ export async function moveMail(request: { mailId: string; folder: MailFolder }) 
   return changeMail(request.mailId, () => ({ folder: request.folder }));
 }
 
+/** Deletes a mail; only the undo of this change can bring it back. */
+export async function deleteMail(mailId: string): Promise<ApiResponse<MailChange>> {
+  requireMail(mailId);
+  return answer({ undoToken: changeMails([], [mailId]) });
+}
+
 export async function markMailRead(mailId: string) {
   return changeMail(mailId, () => ({ isUnread: false }));
 }
@@ -102,10 +119,11 @@ export async function undoMailChange(undoToken: string): Promise<ApiResponse<nul
   return answer(null);
 }
 
-/** One line for the list: the first line after the greeting, or the only line there is. */
+/** One line for the list: the first line that says something, so a greeting ("Hi Ayla,") is skipped. */
 function previewOf(text: string): string {
-  const lines = text.split("\n").filter((line) => line.trim() !== "");
-  return (lines[1] ?? lines[0] ?? "").slice(0, 80);
+  const [first = "", second] = text.split("\n").filter((line) => line.trim() !== "");
+  const isGreeting = first.trimEnd().endsWith(",");
+  return (isGreeting && second !== undefined ? second : first).slice(0, 80);
 }
 
 /** Sends a reply: it appears in Sent, and the mail no longer asks for an answer. */
@@ -149,4 +167,46 @@ export async function answerInvitation(request: {
   answer: Exclude<MailAnswer, "replied">;
 }) {
   return changeMail(request.mailId, () => ({ answer: request.answer, needsAnswer: false }));
+}
+
+/** Keeps a written mail in Drafts, in place of the draft it continues. */
+function putInDrafts({ draftId, from, to, subject, text, attachment }: WrittenMail): Mail {
+  const draft: Mail = {
+    id: draftId ?? newMailId(),
+    folder: MailFolder.drafts,
+    mailbox: SharedMailboxSchema.safeParse(from).data ?? null,
+    contact: findContact(to) ?? { name: to, organization: null, address: to },
+    isOutgoing: true,
+    date: new Date().toISOString(),
+    subject,
+    preview: previewOf(text),
+    isUnread: false,
+    needsAnswer: false,
+    answer: null,
+    text,
+    isAutomatic: false,
+    summary: null,
+    attachment: attachment === null ? null : { name: attachment, isSavedToAru: false },
+    preparedReply: null,
+    invitation: null,
+    block: null,
+    hasTicket: false,
+  };
+  changeMails([draft]);
+  return draft;
+}
+
+export async function saveDraft(written: WrittenMail): Promise<ApiResponse<{ mailId: string }>> {
+  return answer({ mailId: putInDrafts(written).id });
+}
+
+/** Sends a written mail. It is a draft first, so the undo gives the text back. */
+export async function sendMail(written: WrittenMail): Promise<ApiResponse<MailChange>> {
+  const draft = putInDrafts(written);
+  return answer({ undoToken: changeMails([{ ...draft, folder: MailFolder.sent }]) });
+}
+
+/** Writes a mail from a few words. The sample knows one mail, whatever the words are. */
+export async function writeDraft(_brief: string): Promise<ApiResponse<DraftProposal>> {
+  return answer(SAMPLE_PROPOSAL);
 }

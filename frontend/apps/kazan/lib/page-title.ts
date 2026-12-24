@@ -6,7 +6,7 @@
 const BRAND = "Korur";
 
 /** Tab title of a page that sets no title of its own. */
-export const APP_TITLE = `Kazan | ${BRAND}`;
+export const APP_TITLE = `Operate | ${BRAND}`;
 
 /** Next.js metadata title template applied to every page title. */
 export const PAGE_TITLE_TEMPLATE = `%s | ${BRAND}`;

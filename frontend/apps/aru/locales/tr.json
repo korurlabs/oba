@@ -27,12 +27,12 @@
   },
   "organizationGate": {
     "title": "Henüz bir organizasyon yok",
-    "description": "Aru bir organizasyonun belgelerini tutar. Önce hesabınızda bir organizasyon oluşturun veya birine katılın.",
+    "description": "Drive bir organizasyonun belgelerini tutar. Önce hesabınızda bir organizasyon oluşturun veya birine katılın.",
     "action": "Hesabınızı açın"
   },
   "noAppAccess": {
-    "title": "Aru bu kuruluşta size açık değil",
-    "description": "Aru erişimini kuruluşun sahibi veya yöneticisi Ulak'tan verir.",
+    "title": "Drive bu kuruluşta size açık değil",
+    "description": "Drive erişimini kuruluşun sahibi veya yöneticisi Admin uygulamasından verir.",
     "openAccount": "Hesabı aç"
   },
   "relations": {
@@ -45,7 +45,7 @@
       "notFound": "Bu ilişki artık yok.",
       "forbidden": "Bunu yapma yetkiniz yok.",
       "loadHint": "Bağlantınızı kontrol edip tekrar deneyin.",
-      "noOtakAccess": "İlişkiler Otak'tan okunur ve Otak bu kuruluşta size açık değil."
+      "noOtakAccess": "İlişkiler Relations uygulamasından okunur ve bu uygulama bu kuruluşta size açık değil."
     }
   },
   "documents": {
@@ -182,7 +182,7 @@
       "legalEntityNotFound": "Bu tüzel kişi artık mevcut değil.",
       "relationNotFound": "Bu ilişki artık mevcut değil.",
       "uploadFailed": "Dosyalar saklanamadı. Daha sonra tekrar deneyin.",
-      "noAruAccess": "Aru erişiminiz yok.",
+      "noAruAccess": "Drive erişiminiz yok.",
       "forbidden": "Bunu yapma yetkiniz yok.",
       "validation": "İşaretli alanları kontrol edin.",
       "loadHint": "Bağlantınızı kontrol edip tekrar deneyin.",
