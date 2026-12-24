@@ -37,7 +37,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -48,32 +48,45 @@ public class DeviceSecretRevealMapper {
     /**
      * Maps a revealed FileVault key to its response.
      *
-     * @param device      the device
-     * @param key         the escrowed key row
-     * @param recoveryKey the opened recovery key
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-22
+     * @param device            the device
+     * @param key               the escrowed key row
+     * @param recoveryKey       the opened recovery key
+     * @param rotationRequested whether the Mac has been asked to replace the key
      * @return the response
      */
     public DeviceFileVaultKeyRevealResponse toFileVaultKeyRevealResponse(Device device, DeviceFileVaultKey key,
-            String recoveryKey) {
+            String recoveryKey, boolean rotationRequested) {
         return DeviceFileVaultKeyRevealResponse.builder()
                 .deviceId(device.getId())
                 .serialNumber(device.getSerialNumber())
                 .recoveryKey(recoveryKey)
                 .escrowedAt(key.getEscrowedAt())
+                .rotationRequested(rotationRequested)
                 .build();
     }
 
     /**
-     * Maps a reveal to the new values of its audit row: the serial and the reason, never the secret.
+     * Maps a reveal to the new values of its audit row: the serial, the reason and whether the Mac has
+     * been asked to replace the key, never the secret.
      *
-     * @param device the device
-     * @param reason the reason the OWNER gave
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-22
+     * @param device            the device
+     * @param reason            the reason the OWNER gave
+     * @param rotationRequested whether the Mac has been asked to replace the key
      * @return the audit values
      */
-    public Map<String, Object> toRevealAuditValues(Device device, String reason) {
+    public Map<String, Object> toRevealAuditValues(Device device, String reason, boolean rotationRequested) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put(DeviceConstant.AUDIT_FIELD_SERIAL_NUMBER, device.getSerialNumber());
         values.put(DeviceSecretRevealConstant.AUDIT_FIELD_REASON, reason);
+        values.put(DeviceSecretRevealConstant.AUDIT_FIELD_ROTATION_REQUESTED, rotationRequested);
         return values;
     }
 

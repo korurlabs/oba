@@ -59,6 +59,7 @@ import { useChatCopy } from "../hooks/use-chat-copy";
 import { useChatMeId } from "../hooks/use-chat-messages";
 import { useDeleteChatMessage, usePinChatMessage } from "../hooks/use-chat-mutations";
 import { serializeChatParams } from "../hooks/use-chat-params";
+import { useChatTextLabels } from "../hooks/use-chat-text-labels";
 import { chatVibrate, useSwipeToReply } from "../hooks/use-swipe-to-reply";
 import { chatEntrySummary, chatMessageText, isChatEntryCard } from "../lib/chat-message-text";
 import { chatChannelPath } from "../lib/chat-route";
@@ -270,7 +271,6 @@ export function ChatMessageActionsProvider({
   children,
   ...config
 }: ChatMessageActionsConfig & { children: ReactNode }) {
-  const tMessage = useTranslations("chat.message");
   const meId = useChatMeId();
   const role = useChatRole();
   const canWrite = useChatCanWrite();
@@ -308,7 +308,7 @@ export function ChatMessageActionsProvider({
     return () => document.removeEventListener("mousedown", onPress, true);
   }, []);
 
-  const unknownMember = tMessage("unknownMember");
+  const textLabels = useChatTextLabels();
   const threads = !!config.onOpenThread;
   const closed = !!config.closed;
   const canModerate = role === "OWNER" || role === "ADMIN";
@@ -330,7 +330,7 @@ export function ChatMessageActionsProvider({
           setForwarding(message);
           return;
         case "copyText":
-          void copy(chatMessageText(message, unknownMember), "text");
+          void copy(chatMessageText(message, textLabels), "text");
           return;
         case "copyLink": {
           // The message is shown in an open channel, so the cached list holds it.
@@ -353,7 +353,7 @@ export function ChatMessageActionsProvider({
           return;
       }
     },
-    [pin, deleteMessage, copy, tCopy, unknownMember],
+    [pin, deleteMessage, copy, tCopy, textLabels],
   );
 
   const value = useMemo<ChatMessageActionsContextValue>(

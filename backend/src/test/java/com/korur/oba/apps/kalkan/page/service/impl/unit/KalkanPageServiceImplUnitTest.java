@@ -3,10 +3,15 @@ package com.korur.oba.apps.kalkan.page.service.impl.unit;
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -18,12 +23,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kalkan.core.exception.enums.ExceptionDomainKalkanError;
 import com.korur.oba.apps.kalkan.mock_data.KalkanMocks;
 import com.korur.oba.apps.kalkan.page.dto.projection.KalkanPageStateProjection;
+import com.korur.oba.apps.kalkan.page.dto.request.KalkanPageCreateRequest;
 import com.korur.oba.apps.kalkan.page.dto.request.KalkanPageMoveRequest;
 import com.korur.oba.apps.kalkan.page.dto.request.KalkanPageTranslationRequest;
 import com.korur.oba.apps.kalkan.page.dto.request.KalkanPageUpdateRequest;
@@ -33,6 +40,7 @@ import com.korur.oba.apps.kalkan.page.entity.KalkanPage;
 import com.korur.oba.apps.kalkan.page.entity.KalkanPageTranslation;
 import com.korur.oba.apps.kalkan.page.enums.KalkanLocale;
 import com.korur.oba.apps.kalkan.page.enums.KalkanUpsertOutcome;
+import com.korur.oba.apps.kalkan.page.helper.KalkanPageHelper;
 import com.korur.oba.apps.kalkan.page.mapper.KalkanPageMapper;
 import com.korur.oba.apps.kalkan.page.mapper.KalkanPageMapperHelper;
 import com.korur.oba.apps.kalkan.page.repository.KalkanPageRepository;
@@ -52,19 +60,26 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.dto.internal.MentionSyncCommand;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.service.MentionService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -82,6 +97,8 @@ class KalkanPageServiceImplUnitTest {
     private KalkanAccessQueryService kalkanAccessQueryService;
     @Mock
     private KalkanPermissionService kalkanPermissionService;
+    @Mock
+    private MentionService mentionService;
     @Mock
     private KalkanPageMapper kalkanPageMapper;
     @Mock
@@ -103,7 +120,8 @@ class KalkanPageServiceImplUnitTest {
         KalkanPageMapperHelper mapperHelper = new KalkanPageMapperHelper(userQueryService);
         service = new KalkanPageServiceImpl(kalkanPageRepository, kalkanPageTranslationRepository,
                 kalkanPageRevisionRepository, kalkanPageQueryService, kalkanAccessQueryService,
-                kalkanPermissionService, kalkanPageMapper, mapperHelper,
+                kalkanPermissionService, mentionService, kalkanPageMapper, mapperHelper,
+                new KalkanPageHelper(loggingService),
                 new KalkanPageValidator(kalkanPageRepository, mapperHelper, loggingService),
                 blobUrlRewriter, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
         lenient().when(kalkanPageRepository.saveAndFlush(any(KalkanPage.class)))
@@ -446,6 +464,22 @@ class KalkanPageServiceImplUnitTest {
             assertEquals("KLK_STA_002", thrown.getErrorCode());
             verify(kalkanPageRepository, never()).saveAndFlush(any());
         }
+
+        @Test
+        @DisplayName("Moving a page under another page leaves its stored mentions alone")
+        void movedPage_leavesTheMentionsAlone() {
+            // Arrange: the page and its new parent are in the same space.
+            KalkanPage page = KalkanMocks.child(root, "a");
+            KalkanPage target = KalkanMocks.child(root, "target");
+            found(page, target);
+
+            // Act: the user moves the page.
+            service.movePage(user, organizationId, page.getId(), new KalkanPageMoveRequest(target.getId(), 0, 0L));
+
+            // Assert: the page is written, but its mentions are not touched.
+            verify(kalkanPageRepository).saveAndFlush(page);
+            verifyNoInteractions(mentionService);
+        }
     }
 
     @Nested
@@ -602,6 +636,21 @@ class KalkanPageServiceImplUnitTest {
             // Assert: the refusal reports the taken slug and nothing is saved or merged.
             assertEquals("KLK_STA_001", thrown.getErrorCode());
             assertNothingChanged();
+        }
+
+        @Test
+        @DisplayName("Moving a space under a page of another space leaves its stored mentions alone")
+        void movedSpace_leavesTheMentionsAlone() {
+            // Arrange: the caller manages both the space that moves and the space that receives it.
+            bothFound();
+            allowManage();
+
+            // Act: the user moves the space.
+            moveUnder(target.getId(), 0L);
+
+            // Assert: the former space is written, but its mentions are not touched.
+            verify(kalkanPageRepository).saveAndFlush(moved);
+            verifyNoInteractions(mentionService);
         }
     }
 
@@ -801,6 +850,26 @@ class KalkanPageServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Deleting a page together with the pages below it")
+    class DeletePage {
+
+        @Test
+        @DisplayName("Deleting a page keeps its stored mentions, so a restore finds them again")
+        void deletedPage_leavesTheMentionsAlone() {
+            // Arrange: the page is live.
+            KalkanPage page = KalkanMocks.child(KalkanMocks.root(organizationId, "docs"), "a");
+            when(kalkanPageQueryService.getEntity(organizationId, page.getId())).thenReturn(page);
+
+            // Act: the user deletes the page.
+            service.deletePage(user, organizationId, page.getId());
+
+            // Assert: the page is deleted, but its mentions are not touched.
+            verify(kalkanPageRepository).softDeleteSubtree(eq(page.getId()), eq(user.getId()), any());
+            verifyNoInteractions(mentionService);
+        }
+    }
+
+    @Nested
     class RestorePage {
 
         private KalkanPageStateProjection state(UUID id, UUID parentId, UUID rootId, String slug, boolean deleted,
@@ -931,6 +1000,446 @@ class KalkanPageServiceImplUnitTest {
                     com.korur.oba.dojo.exception.internal.business.NotFoundException.class,
                     () -> service.restorePage(user, organizationId, pageId)).getErrorCode());
             verify(kalkanAccessQueryService, never()).verifyLevel(any(), any(UUID.class), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Restoring a page brings it back with the mentions it still has")
+        void restoredPage_leavesTheMentionsAlone() {
+            // Arrange: the space is deleted; without a parent it is a root.
+            UUID rootId = UUID.randomUUID();
+            KalkanPageStateProjection deletedSpace = state(rootId, null, null, "docs", true, false);
+            when(kalkanPageRepository.findStateIncludingDeleted(rootId, organizationId))
+                    .thenReturn(Optional.of(deletedSpace));
+
+            // Act: the user restores the space.
+            service.restorePage(user, organizationId, rootId);
+
+            // Assert: the space is restored, but its mentions are not touched.
+            verify(kalkanPageRepository).restoreSubtree(eq(rootId), eq(user.getId()), any());
+            verifyNoInteractions(mentionService);
+        }
+    }
+
+    // The database gives the inserted page this id, and reads its one English translation back with this body.
+    private void aNewPageIsStoredAs(UUID pageId, String body) {
+        when(kalkanPageRepository.saveAndFlush(any(KalkanPage.class))).thenAnswer(invocation -> {
+            KalkanPage inserted = invocation.getArgument(0);
+            inserted.setId(pageId);
+            return inserted;
+        });
+        KalkanPageTranslation translation = new KalkanPageTranslation();
+        translation.setLocale(KalkanLocale.EN);
+        translation.setBody(body);
+        when(kalkanPageMapper.toTranslationEntity(any())).thenReturn(translation);
+        when(kalkanPageTranslationRepository.findByPage_IdOrderByLocaleAsc(pageId)).thenReturn(List.of(translation));
+    }
+
+    // The mapper is a mock, so it writes the new body onto the stored translation here, as the real one does.
+    private void theMapperWritesTheNewBodyOnto(KalkanPageTranslation translation) {
+        doAnswer(invocation -> {
+            KalkanPageTranslationRequest request = invocation.getArgument(1);
+            translation.setBody(request.body());
+            return null;
+        }).when(kalkanPageMapper).updateTranslationEntity(eq(translation), any());
+    }
+
+    @Nested
+    @DisplayName("Storing the mentions of a page that is created")
+    class CreatePageMentions {
+
+        @Test
+        @DisplayName("A new page stores the mentions of its text for its creator, with nobody named beside the text")
+        void newPage_storesTheMentionsOfItsTextForItsCreator() {
+            // Arrange: a new root page is stored with one English text.
+            UUID pageId = UUID.randomUUID();
+            aNewPageIsStoredAs(pageId, "Welcome");
+
+            // Act: the user creates the page.
+            service.createPage(user, organizationId, new KalkanPageCreateRequest(null, "docs", 0, false,
+                    List.of(text(KalkanLocale.EN, "T", "Welcome"))));
+
+            // Assert: the mentions belong to the page, its organization and its creator, and no user is added by hand.
+            verify(mentionService).syncMentions(new MentionSyncCommand(organizationId, MentionEntityType.KALKAN_PAGE,
+                    pageId, user.getId(), "Welcome", List.of(), Set.of()));
+        }
+
+        @Test
+        @DisplayName("The mentions of a new page are read and stored only after the page and its text are flushed")
+        void newPage_storesTheMentionsAfterTheFlush() {
+            // Arrange: a new root page is stored with one English text.
+            UUID pageId = UUID.randomUUID();
+            aNewPageIsStoredAs(pageId, "Welcome");
+
+            // Act: the user creates the page.
+            service.createPage(user, organizationId, new KalkanPageCreateRequest(null, "docs", 0, false,
+                    List.of(text(KalkanLocale.EN, "T", "Welcome"))));
+
+            // Assert: page and text are flushed first, then the text is read back and its mentions are stored.
+            InOrder order = inOrder(kalkanPageRepository, kalkanPageTranslationRepository, mentionService);
+            order.verify(kalkanPageRepository).saveAndFlush(any(KalkanPage.class));
+            order.verify(kalkanPageTranslationRepository).saveAllAndFlush(any());
+            order.verify(kalkanPageTranslationRepository).findByPage_IdOrderByLocaleAsc(pageId);
+            order.verify(mentionService).syncMentions(any());
+        }
+
+        @Test
+        @DisplayName("A new page whose mentions cannot be stored fails as a whole, so the save is rolled back")
+        void failedMentions_failTheSave() {
+            // Arrange
+            // A new root page is stored with one English text.
+            aNewPageIsStoredAs(UUID.randomUUID(), "Welcome");
+            // Storing the mentions fails.
+            IllegalStateException failure = new IllegalStateException("mentions not stored");
+            doThrow(failure).when(mentionService).syncMentions(any());
+            KalkanPageCreateRequest request = new KalkanPageCreateRequest(null, "docs", 0, false,
+                    List.of(text(KalkanLocale.EN, "T", "Welcome")));
+
+            // Act: the user creates the page.
+            IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                    () -> service.createPage(user, organizationId, request));
+
+            // Assert: the failure reaches the caller unchanged.
+            assertSame(failure, thrown);
+        }
+    }
+
+    @Nested
+    @DisplayName("Storing the mentions of a page that is updated")
+    class UpdatePageMentions {
+
+        private final KalkanPage page = KalkanMocks.child(KalkanMocks.root(organizationId, "docs"), "a");
+        private final KalkanPageTranslation english = stored(page, KalkanLocale.EN, "T", "Welcome");
+        private final KalkanPageTranslation turkish = stored(page, KalkanLocale.TR, "B", "Merhaba");
+
+        @BeforeEach
+        void theUserMayEditThePage() {
+            when(kalkanPageQueryService.getEntity(organizationId, page.getId())).thenReturn(page);
+            when(kalkanAccessQueryService.verifyLevel(organizationId, page, user, KalkanLevel.EDIT))
+                    .thenReturn(KalkanLevel.EDIT);
+        }
+
+        private MentionSyncCommand storedMentions() {
+            ArgumentCaptor<MentionSyncCommand> captor = ArgumentCaptor.forClass(MentionSyncCommand.class);
+            verify(mentionService).syncMentions(captor.capture());
+            return captor.getValue();
+        }
+
+        // The changes that leave the text of the page alone.
+        private static List<Arguments> changesWithoutText() {
+            return List.of(
+                    Arguments.of(Named.of("slug", new KalkanPageUpdateRequest("b", null, 0L, null))),
+                    Arguments.of(Named.of("compliance mark", new KalkanPageUpdateRequest(null, true, 0L, null))));
+        }
+
+        @Test
+        @DisplayName("Saving only the English text keeps the mentions of the stored Turkish text")
+        void onlyEnglishChanged_readsTheMentionsOfTheTurkishTextToo() {
+            // Arrange
+            // The page is stored in both languages.
+            when(kalkanPageTranslationRepository.findByPage_IdOrderByLocaleAsc(page.getId()))
+                    .thenReturn(List.of(turkish, english));
+            // The save writes the new English body.
+            theMapperWritesTheNewBodyOnto(english);
+
+            // Act: the user saves a new English text.
+            service.updatePage(user, organizationId, page.getId(), new KalkanPageUpdateRequest(null, null, 0L,
+                    List.of(text(KalkanLocale.EN, "T", "Goodbye"))));
+
+            // Assert: the mentions are read from the new English and the stored Turkish text, for the same page and user.
+            MentionSyncCommand mentions = storedMentions();
+            assertTrue(mentions.text().contains("Goodbye"));
+            assertTrue(mentions.text().contains("Merhaba"));
+            assertEquals(page.getId(), mentions.sourceId());
+            assertEquals(user.getId(), mentions.actorId());
+        }
+
+        @Test
+        @DisplayName("Adding a language stores the mentions of the new text as well")
+        void languageAdded_readsTheMentionsOfTheNewText() {
+            // Arrange
+            // The page has only an English text before the save, and both languages after it.
+            when(kalkanPageTranslationRepository.findByPage_IdOrderByLocaleAsc(page.getId()))
+                    .thenReturn(List.of(english))
+                    .thenReturn(List.of(turkish, english));
+            // The Turkish text of the request becomes a new translation.
+            when(kalkanPageMapper.toTranslationEntity(any())).thenReturn(turkish);
+
+            // Act: the user adds the Turkish text.
+            service.updatePage(user, organizationId, page.getId(), new KalkanPageUpdateRequest(null, null, 0L,
+                    List.of(text(KalkanLocale.TR, "B", "Merhaba"))));
+
+            // Assert: the mentions are read from the added and the stored text.
+            MentionSyncCommand mentions = storedMentions();
+            assertTrue(mentions.text().contains("Merhaba"));
+            assertTrue(mentions.text().contains("Welcome"));
+        }
+
+        @Test
+        @DisplayName("The mentions of new text are read and stored only after the page is flushed")
+        void changedText_storesTheMentionsAfterTheFlush() {
+            // Arrange
+            // The page is stored with an English text.
+            when(kalkanPageTranslationRepository.findByPage_IdOrderByLocaleAsc(page.getId()))
+                    .thenReturn(List.of(english));
+            // The save writes the new English body.
+            theMapperWritesTheNewBodyOnto(english);
+
+            // Act: the user saves a new English text.
+            service.updatePage(user, organizationId, page.getId(), new KalkanPageUpdateRequest(null, null, 0L,
+                    List.of(text(KalkanLocale.EN, "T", "Goodbye"))));
+
+            // Assert: the page is flushed first, then the text is read back and its mentions are stored.
+            InOrder order = inOrder(kalkanPageRepository, kalkanPageTranslationRepository, mentionService);
+            order.verify(kalkanPageRepository).saveAndFlush(page);
+            order.verify(kalkanPageTranslationRepository).findByPage_IdOrderByLocaleAsc(page.getId());
+            order.verify(mentionService).syncMentions(any());
+        }
+
+        @Test
+        @DisplayName("A save whose mentions cannot be stored fails as a whole, so it is rolled back")
+        void failedMentions_failTheSave() {
+            // Arrange
+            // The page is stored with an English text.
+            when(kalkanPageTranslationRepository.findByPage_IdOrderByLocaleAsc(page.getId()))
+                    .thenReturn(List.of(english));
+            // The save writes the new English body.
+            theMapperWritesTheNewBodyOnto(english);
+            // Storing the mentions fails.
+            IllegalStateException failure = new IllegalStateException("mentions not stored");
+            doThrow(failure).when(mentionService).syncMentions(any());
+            KalkanPageUpdateRequest request = new KalkanPageUpdateRequest(null, null, 0L,
+                    List.of(text(KalkanLocale.EN, "T", "Goodbye")));
+
+            // Act: the user saves a new English text.
+            IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                    () -> service.updatePage(user, organizationId, page.getId(), request));
+
+            // Assert: the failure reaches the caller unchanged.
+            assertSame(failure, thrown);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("changesWithoutText")
+        @DisplayName("A save of only the slug or the compliance mark leaves the stored mentions alone")
+        void onlySlugOrComplianceChanged_leavesTheMentionsAlone(KalkanPageUpdateRequest request) {
+            // Act: the user saves the change without any text.
+            service.updatePage(user, organizationId, page.getId(), request);
+
+            // Assert: the page is written, but its mentions are not touched.
+            verify(kalkanPageRepository).saveAndFlush(page);
+            verifyNoInteractions(mentionService);
+        }
+
+        @Test
+        @DisplayName("A save of only a new title leaves the stored mentions alone")
+        void onlyTitleChanged_leavesTheMentionsAlone() {
+            // Arrange: the page is stored with an English text.
+            when(kalkanPageTranslationRepository.findByPage_IdOrderByLocaleAsc(page.getId()))
+                    .thenReturn(List.of(english));
+
+            // Act: the user saves a new title with the body the page already has.
+            service.updatePage(user, organizationId, page.getId(), new KalkanPageUpdateRequest(null, null, 0L,
+                    List.of(text(KalkanLocale.EN, "New title", "Welcome"))));
+
+            // Assert: the page is written, but its mentions are not touched.
+            verify(kalkanPageRepository).saveAndFlush(page);
+            verifyNoInteractions(mentionService);
+        }
+
+        @Test
+        @DisplayName("A save with the text the page already has leaves the stored mentions alone")
+        void identicalText_leavesTheMentionsAlone() {
+            // Arrange: the page is stored with an English text.
+            when(kalkanPageTranslationRepository.findByPage_IdOrderByLocaleAsc(page.getId()))
+                    .thenReturn(List.of(english));
+
+            // Act: the user saves the same title and body again.
+            service.updatePage(user, organizationId, page.getId(), new KalkanPageUpdateRequest(null, null, 0L,
+                    List.of(text(KalkanLocale.EN, "T", "Welcome"))));
+
+            // Assert: the mentions are not touched.
+            verifyNoInteractions(mentionService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Storing the mentions of a page that is pushed")
+    class UpsertByPathMentions {
+
+        private final KalkanPage page = KalkanMocks.root(organizationId, "docs");
+        private final KalkanPageTranslation english = stored(page, KalkanLocale.EN, "T", "Welcome");
+
+        // The page is stored in version 3 with an English text; the last push wrote the given version.
+        private void aStoredPageLastPushedInVersion(long pushedVersion) {
+            page.setVersion(3);
+            page.setPushedVersion(pushedVersion);
+            page.setUpdatedAt(NOW);
+            when(kalkanPageRepository.findByOrganizationIdAndParentIsNullAndSlug(organizationId, "docs"))
+                    .thenReturn(Optional.of(page));
+            when(kalkanPageTranslationRepository.findByPage_IdOrderByLocaleAsc(page.getId()))
+                    .thenReturn(List.of(english));
+        }
+
+        private KalkanPageUpsertRequest aPushOf(String body) {
+            return new KalkanPageUpsertRequest("docs", null, null, List.of(text(KalkanLocale.EN, "T", body)), false);
+        }
+
+        // The pushes that change the page but carry the text it already has.
+        private static List<Arguments> pushesWithoutNewText() {
+            List<KalkanPageTranslationRequest> storedText = List.of(text(KalkanLocale.EN, "T", "Welcome"));
+            return List.of(
+                    Arguments.of(Named.of("position", new KalkanPageUpsertRequest("docs", 5, null, storedText, false))),
+                    Arguments.of(Named.of("compliance mark",
+                            new KalkanPageUpsertRequest("docs", null, true, storedText, false))));
+        }
+
+        @Test
+        @DisplayName("A push of a new page stores its mentions after the page is written and before it is marked as pushed")
+        void newPage_storesTheMentionsBetweenTheWriteAndThePushMark() {
+            // Arrange
+            // No page has the pushed path yet.
+            when(kalkanPageRepository.findByOrganizationIdAndParentIsNullAndSlug(organizationId, "docs"))
+                    .thenReturn(Optional.empty());
+            // The new page is stored with the pushed text.
+            UUID pageId = UUID.randomUUID();
+            aNewPageIsStoredAs(pageId, "Welcome");
+
+            // Act: the page is pushed.
+            service.upsertByPath(user, organizationId, aPushOf("Welcome"), false);
+
+            // Assert: page and text are written first, then the mentions, and the push mark comes last.
+            InOrder order = inOrder(kalkanPageRepository, kalkanPageTranslationRepository, mentionService);
+            order.verify(kalkanPageRepository).saveAndFlush(any(KalkanPage.class));
+            order.verify(kalkanPageTranslationRepository).saveAllAndFlush(any());
+            order.verify(mentionService).syncMentions(new MentionSyncCommand(organizationId,
+                    MentionEntityType.KALKAN_PAGE, pageId, user.getId(), "Welcome", List.of(), Set.of()));
+            order.verify(kalkanPageRepository).markPushed(pageId);
+        }
+
+        @Test
+        @DisplayName("A push of new text stores its mentions after the page is written and before it is marked as pushed")
+        void changedText_storesTheMentionsBetweenTheWriteAndThePushMark() {
+            // Arrange
+            // Nobody changed the page since the last push.
+            aStoredPageLastPushedInVersion(3);
+            // The push writes the new English body.
+            theMapperWritesTheNewBodyOnto(english);
+
+            // Act: a new text is pushed.
+            service.upsertByPath(user, organizationId, aPushOf("Goodbye"), false);
+
+            // Assert: the page is written first, then the mentions of the new text, and the push mark comes last.
+            InOrder order = inOrder(kalkanPageRepository, mentionService);
+            order.verify(kalkanPageRepository).saveAndFlush(page);
+            order.verify(mentionService).syncMentions(new MentionSyncCommand(organizationId,
+                    MentionEntityType.KALKAN_PAGE, page.getId(), user.getId(), "Goodbye", List.of(), Set.of()));
+            order.verify(kalkanPageRepository).markPushed(page.getId());
+        }
+
+        @Test
+        @DisplayName("A push whose mentions cannot be stored fails and is not marked as pushed")
+        void failedMentions_failThePushBeforeItIsMarked() {
+            // Arrange
+            // Nobody changed the page since the last push.
+            aStoredPageLastPushedInVersion(3);
+            // The push writes the new English body.
+            theMapperWritesTheNewBodyOnto(english);
+            // Storing the mentions fails.
+            IllegalStateException failure = new IllegalStateException("mentions not stored");
+            doThrow(failure).when(mentionService).syncMentions(any());
+
+            // Act: a new text is pushed.
+            IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                    () -> service.upsertByPath(user, organizationId, aPushOf("Goodbye"), false));
+
+            // Assert: the failure reaches the caller, and the push mark is never set.
+            assertSame(failure, thrown);
+            verify(kalkanPageRepository, never()).markPushed(any());
+        }
+
+        @Test
+        @DisplayName("A push of only a new title leaves the stored mentions alone")
+        void onlyTitleChanged_leavesTheMentionsAlone() {
+            // Arrange: nobody changed the page since the last push.
+            aStoredPageLastPushedInVersion(3);
+
+            // Act: a new title is pushed with the body the page already has.
+            service.upsertByPath(user, organizationId, new KalkanPageUpsertRequest("docs", null, null,
+                    List.of(text(KalkanLocale.EN, "New title", "Welcome")), false), false);
+
+            // Assert: the page is written, but its mentions are not touched.
+            verify(kalkanPageRepository).saveAndFlush(page);
+            verifyNoInteractions(mentionService);
+        }
+
+        @Test
+        @DisplayName("A push that changes nothing leaves the stored mentions alone")
+        void unchangedPage_leavesTheMentionsAlone() {
+            // Arrange: the page already has the pushed text.
+            aStoredPageLastPushedInVersion(3);
+
+            // Act: the same text is pushed again.
+            service.upsertByPath(user, organizationId, aPushOf("Welcome"), false);
+
+            // Assert: the mentions are not touched.
+            verifyNoInteractions(mentionService);
+        }
+
+        @Test
+        @DisplayName("A dry run for a new page stores no mentions")
+        void dryRunOfANewPage_storesNoMentions() {
+            // Arrange: no page has the pushed path yet.
+            when(kalkanPageRepository.findByOrganizationIdAndParentIsNullAndSlug(organizationId, "docs"))
+                    .thenReturn(Optional.empty());
+
+            // Act: the push is only tried out.
+            service.upsertByPath(user, organizationId, aPushOf("Welcome"), true);
+
+            // Assert: no mention is stored.
+            verifyNoInteractions(mentionService);
+        }
+
+        @Test
+        @DisplayName("A dry run with new text for a stored page leaves its mentions alone")
+        void dryRunOfChangedText_leavesTheMentionsAlone() {
+            // Arrange: nobody changed the page since the last push.
+            aStoredPageLastPushedInVersion(3);
+
+            // Act: a push of new text is only tried out.
+            service.upsertByPath(user, organizationId, aPushOf("Goodbye"), true);
+
+            // Assert: the mentions are not touched.
+            verifyNoInteractions(mentionService);
+        }
+
+        @Test
+        @DisplayName("A push refused because the page was edited since the last push leaves the stored mentions alone")
+        void pageEditedSinceTheLastPush_leavesTheMentionsAlone() {
+            // Arrange: the page was edited after the last push.
+            aStoredPageLastPushedInVersion(2);
+
+            // Act: a new text is pushed without force.
+            ConflictException thrown = assertThrows(ConflictException.class,
+                    () -> service.upsertByPath(user, organizationId, aPushOf("Goodbye"), false));
+
+            // Assert: the push is refused as changed since the last push, and the mentions are not touched.
+            assertEquals("KLK_STA_004", thrown.getErrorCode());
+            verifyNoInteractions(mentionService);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("pushesWithoutNewText")
+        @DisplayName("A push that changes only the position or the compliance mark leaves the stored mentions alone")
+        void onlyPositionOrComplianceChanged_leavesTheMentionsAlone(KalkanPageUpsertRequest request) {
+            // Arrange: nobody changed the page since the last push.
+            aStoredPageLastPushedInVersion(3);
+
+            // Act: the change is pushed with the text the page already has.
+            service.upsertByPath(user, organizationId, request, false);
+
+            // Assert: the page is written, but its mentions are not touched.
+            verify(kalkanPageRepository).saveAndFlush(page);
+            verifyNoInteractions(mentionService);
         }
     }
 }

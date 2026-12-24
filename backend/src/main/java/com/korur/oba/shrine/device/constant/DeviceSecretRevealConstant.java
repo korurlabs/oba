@@ -6,7 +6,6 @@ package com.korur.oba.shrine.device.constant;
 
 // 3. Java SDK
 import java.time.Duration;
-import java.util.regex.Pattern;
 
 // 4. Internal
 
@@ -40,14 +39,10 @@ public final class DeviceSecretRevealConstant {
     public static final String PRAGMA_NO_CACHE = "no-cache";
     public static final String EXPIRES_ALREADY = "0";
 
-    // ── Recovery key ────────────────────────────────────────────────────────
-    // A personal recovery key is 24 letters and digits in six hyphenated groups of four, the form the
-    // user types at the Mac's unlock screen.
-    public static final Pattern RECOVERY_KEY_FORMAT = Pattern.compile("[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5}");
-
     // ── Audit ───────────────────────────────────────────────────────────────
     public static final String AUDIT_ACTION_FILEVAULT_KEY_REVEALED = "DEVICE_FILEVAULT_KEY_REVEALED";
     public static final String AUDIT_FIELD_REASON = "reason";
+    public static final String AUDIT_FIELD_ROTATION_REQUESTED = "rotationRequested";
 
     // ── Email ───────────────────────────────────────────────────────────────
     public static final String EMAIL_VARIABLE_REVEALED_BY = "revealedBy";

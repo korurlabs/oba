@@ -20,6 +20,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.mention.dto.internal.MentionRow;
 import com.korur.oba.shrine.mention.dto.internal.MentionSyncCommand;
 import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
 import com.korur.oba.shrine.mention.dto.response.MentionSourceResponse;
@@ -30,7 +31,7 @@ import com.korur.oba.shrine.mention.enums.MentionEntityType;
 /**
  * Purpose:
  * Pins that the mapper copies every field of a provider summary and derives the app from the type, and that a
- * new mention row takes its fields from the sync command and the target.
+ * new mention row takes its fields from the sync command and the target, and that a stored mention is copied whole.
  *
  * Bigger picture:
  * The mention responses and new rows are built by this mapper, so a dropped field would show as a blank link.
@@ -151,6 +152,38 @@ class EntityMentionMapperUnitTest {
             // The caller sets these two, because they depend on the other targets of the text.
             assertThat(mention.getPosition()).isZero();
             assertThat(mention.isViaBroadcast()).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Mapping a stored mention")
+    class ToRow {
+
+        @Test
+        @DisplayName("A stored mention keeps its target, label, position, broadcast flag and time")
+        void storedMention_copiesEveryField() {
+            // Arrange: a stored mention in which no field has its default value.
+            UUID targetId = UUID.randomUUID();
+            Instant createdAt = Instant.parse("2026-12-20T09:00:00Z");
+            EntityMention mention = EntityMention.builder()
+                    .targetType(MentionEntityType.USER)
+                    .targetId(targetId)
+                    .targetLabel("Ada Lovelace")
+                    .position(3)
+                    .viaBroadcast(true)
+                    .createdAt(createdAt)
+                    .build();
+
+            // Act
+            MentionRow row = mapper.toRow(mention);
+
+            // Assert: every field of the row comes from the stored mention.
+            assertThat(row.targetType()).isEqualTo(MentionEntityType.USER);
+            assertThat(row.targetId()).isEqualTo(targetId);
+            assertThat(row.targetLabel()).isEqualTo("Ada Lovelace");
+            assertThat(row.position()).isEqualTo(3);
+            assertThat(row.viaBroadcast()).isTrue();
+            assertThat(row.createdAt()).isEqualTo(createdAt);
         }
     }
 }

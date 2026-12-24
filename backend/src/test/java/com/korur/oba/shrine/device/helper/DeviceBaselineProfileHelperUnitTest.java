@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 // 2. Third-party
 import com.dd.plist.NSArray;
+import com.dd.plist.NSData;
 import com.dd.plist.NSDictionary;
 import com.dd.plist.NSNumber;
 import com.dd.plist.PropertyListParser;
@@ -27,8 +28,9 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 
 /**
  * Purpose:
- * Pins the firewall and passcode profiles built from the device baseline: their fixed identifiers, the
- * enforced values, the stripped firewall profile and the same bytes for the same baseline.
+ * Pins the firewall, passcode, FileVault and FileVault escrow profiles built from the device baseline: their
+ * fixed identifiers, the enforced values, the stripped firewall and FileVault profiles, the escrow payload
+ * naming its certificate and the same bytes for the same baseline.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -275,6 +277,139 @@ class DeviceBaselineProfileHelperUnitTest {
 
             // Assert: the content differs.
             assertThat(after).isNotEqualTo(before);
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the FileVault profile")
+    class BuildFileVaultProfile {
+
+        @Test
+        @DisplayName("A required FileVault turns on at the next login with a personal recovery key that is never shown")
+        void requiredFileVault_isOnAtNextLoginWithHiddenKey() throws Exception {
+            // Act: the profile is built from the defaults.
+            NSDictionary profile = aParsedProfile(helper.buildFileVaultProfile(organizationId, DEFAULT_BASELINE));
+
+            // Assert: one FileVault payload, on, deferred to a login the person cannot skip, with a hidden key.
+            NSArray payloads = payloadsIn(profile);
+            assertThat(payloads.count()).isEqualTo(1);
+            NSDictionary fileVault = (NSDictionary) payloads.objectAtIndex(0);
+            assertThat(fileVault.objectForKey("PayloadType").toString()).isEqualTo("com.apple.MCX.FileVault2");
+            assertThat(fileVault.objectForKey("Enable").toString()).isEqualTo("On");
+            assertThat(booleanIn(fileVault, "Defer")).isTrue();
+            assertThat(numberIn(fileVault, "DeferForceAtUserLoginMaxBypassAttempts")).isZero();
+            assertThat(booleanIn(fileVault, "UseRecoveryKey")).isTrue();
+            assertThat(booleanIn(fileVault, "ShowRecoveryKey")).isFalse();
+        }
+
+        @Test
+        @DisplayName("The FileVault profile carries its fixed identifier and may not be removed by the user")
+        void fileVaultProfile_hasItsFixedIdentifier() throws Exception {
+            // Act: the profile is built from the defaults.
+            NSDictionary profile = aParsedProfile(helper.buildFileVaultProfile(organizationId, DEFAULT_BASELINE));
+
+            // Assert: the fixed identifier, a system profile that stays.
+            assertThat(profile.objectForKey("PayloadIdentifier").toString())
+                    .isEqualTo("com.korur.ulak.baseline.filevault");
+            assertThat(profile.objectForKey("PayloadScope").toString()).isEqualTo("System");
+            assertThat(booleanIn(profile, "PayloadRemovalDisallowed")).isTrue();
+        }
+
+        @Test
+        @DisplayName("A baseline without FileVault gives the profile without a payload, never FileVault turned off")
+        void fileVaultNotRequired_givesNoPayload() throws Exception {
+            // Arrange: the organization's baseline does not require FileVault.
+            DeviceBaselineEntry baseline = new DeviceBaselineEntry(false, true, 300, 12, 14, "14.0", false);
+
+            // Act: the profile is built.
+            String plist = helper.buildFileVaultProfile(organizationId, baseline);
+
+            // Assert: the profile keeps its identifier and carries no FileVault setting at all.
+            NSDictionary profile = aParsedProfile(plist);
+            assertThat(profile.objectForKey("PayloadIdentifier").toString())
+                    .isEqualTo("com.korur.ulak.baseline.filevault");
+            assertThat(payloadsIn(profile).count()).isZero();
+            assertThat(plist).doesNotContain("com.apple.MCX.FileVault2").doesNotContain("Off");
+        }
+
+        @Test
+        @DisplayName("The same baseline gives the same bytes, so the stored version is kept")
+        void sameBaseline_givesSameBytes() {
+            // Act: the profile is built twice for the same organization.
+            String first = helper.buildFileVaultProfile(organizationId, DEFAULT_BASELINE);
+            String second = helper.buildFileVaultProfile(organizationId, DEFAULT_BASELINE);
+
+            // Assert: both builds are identical.
+            assertThat(second).isEqualTo(first);
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the FileVault escrow profile")
+    class BuildFileVaultEscrowProfile {
+
+        // Stands in for the DER of the escrow certificate; the profile carries it as it is.
+        private final byte[] escrowCertificate = "escrow-certificate-der".getBytes(StandardCharsets.UTF_8);
+
+        @Test
+        @DisplayName("The escrow payload names the certificate payload that carries the escrow certificate")
+        void escrowPayload_namesTheCertificatePayload() throws Exception {
+            // Act: the profile is built.
+            NSDictionary profile = aParsedProfile(helper.buildFileVaultEscrowProfile(organizationId,
+                    escrowCertificate));
+
+            // Assert: a certificate payload with the certificate, and an escrow payload naming its UUID.
+            NSArray payloads = payloadsIn(profile);
+            assertThat(payloads.count()).isEqualTo(2);
+            NSDictionary certificate = (NSDictionary) payloads.objectAtIndex(0);
+            NSDictionary escrow = (NSDictionary) payloads.objectAtIndex(1);
+            assertThat(certificate.objectForKey("PayloadType").toString()).isEqualTo("com.apple.security.pkcs1");
+            assertThat(((NSData) certificate.objectForKey("PayloadContent")).bytes()).isEqualTo(escrowCertificate);
+            assertThat(escrow.objectForKey("PayloadType").toString())
+                    .isEqualTo("com.apple.security.FDERecoveryKeyEscrow");
+            assertThat(escrow.objectForKey("EncryptCertPayloadUUID").toString())
+                    .isEqualTo(certificate.objectForKey("PayloadUUID").toString());
+            assertThat(escrow.objectForKey("Location").toString()).isNotBlank();
+        }
+
+        @Test
+        @DisplayName("The escrow profile carries its own fixed identifier, apart from the FileVault profile")
+        void escrowProfile_hasItsOwnFixedIdentifier() throws Exception {
+            // Act: the profile is built.
+            NSDictionary profile = aParsedProfile(helper.buildFileVaultEscrowProfile(organizationId,
+                    escrowCertificate));
+
+            // Assert: its own identifier, a system profile that stays.
+            assertThat(profile.objectForKey("PayloadIdentifier").toString())
+                    .isEqualTo("com.korur.ulak.baseline.filevault-escrow");
+            assertThat(profile.objectForKey("PayloadScope").toString()).isEqualTo("System");
+            assertThat(booleanIn(profile, "PayloadRemovalDisallowed")).isTrue();
+        }
+
+        @Test
+        @DisplayName("The same certificate gives the same bytes, so the stored version is kept")
+        void sameCertificate_givesSameBytes() {
+            // Act: the profile is built twice for the same organization.
+            String first = helper.buildFileVaultEscrowProfile(organizationId, escrowCertificate);
+            String second = helper.buildFileVaultEscrowProfile(organizationId, escrowCertificate);
+
+            // Assert: both builds are identical.
+            assertThat(second).isEqualTo(first);
+        }
+
+        @Test
+        @DisplayName("Another organization's escrow profile has its own UUIDs")
+        void otherOrganization_getsItsOwnUuids() throws Exception {
+            // Act: the profile is built for two organizations.
+            NSDictionary ours = aParsedProfile(helper.buildFileVaultEscrowProfile(organizationId, escrowCertificate));
+            NSDictionary theirs = aParsedProfile(helper.buildFileVaultEscrowProfile(UUID.randomUUID(),
+                    escrowCertificate));
+
+            // Assert: the certificate payloads do not share a UUID.
+            NSDictionary ourCertificate = (NSDictionary) payloadsIn(ours).objectAtIndex(0);
+            NSDictionary theirCertificate = (NSDictionary) payloadsIn(theirs).objectAtIndex(0);
+            assertThat(theirCertificate.objectForKey("PayloadUUID").toString())
+                    .isNotEqualTo(ourCertificate.objectForKey("PayloadUUID").toString());
         }
     }
 }

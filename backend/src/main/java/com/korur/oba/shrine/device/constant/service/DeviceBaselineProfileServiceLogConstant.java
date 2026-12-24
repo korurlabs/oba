@@ -17,5 +17,5 @@ public final class DeviceBaselineProfileServiceLogConstant {
 
     public static final String BASELINE_PROFILES_SAVING = "Saving the baseline profiles";
     public static final String BASELINE_PROFILES_SAVED = "Saved the baseline profiles: firewallVersion={}, "
-            + "passcodeVersion={}";
+            + "passcodeVersion={}, fileVaultEscrowVersion={}, fileVaultVersion={}";
 }

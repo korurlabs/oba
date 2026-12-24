@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -14,6 +15,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -135,9 +137,11 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.autoMerge").value("NOT_REQUESTED"));
 
         // Assert: the review went to GitHub on the head, with the event and the text; no agent run opened the pull
-        // request, so auto-merge was not asked for.
+        // request, so auto-merge was not asked for, and an auto-merge was never read, never turned off.
         verify(githubReviewerClient).createReview(APPROVAL_REPOSITORY, number, HEAD_SHA, "APPROVE",
                 "src/App.java:3 looks right");
+        verify(githubReviewerClient, never()).isAutoMergeOn(any(), anyInt());
+        verify(githubReviewerClient, never()).disableAutoMerge(any(), anyInt(), any());
     }
 
     /** No other agent may speak for the reviewer account. */
@@ -340,5 +344,49 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
 
         // Assert: auto-merge was asked for on the approved head.
         verify(githubReviewerClient).enableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID, HEAD_SHA);
+    }
+
+    // An auto-merge turned on earlier stays on across pushes, so an approval of a flagged head would let it merge
+    // without a person unless it is turned off before the approval is posted.
+    @Test
+    @DisplayName("The approval of a flagged agent run's pull request with auto-merge on turns auto-merge off before "
+            + "it posts the review")
+    void post_approvalOfFlaggedAgentPullRequestWithAutoMergeOn_turnsAutoMergeOff() throws Exception {
+        // Arrange: another agent's build run finished and linked the pull request at a head Kaya read, and that head
+        // reached it by a push Kaya did not allow.
+        BuildRun build = queuedBuildRun(fireableAgent());
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", build.runId());
+        String url = "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number;
+        jdbcTemplate.update("""
+                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                                                      repository_full_name, number, url, head_branch, head_sha,
+                                                      unchecked_push_head_sha, author_login)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?, ?, ?)
+                """, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY, number, url,
+                HEAD_SHA, HEAD_SHA, memberLogin);
+        // GitHub shows the pull request open at that head, small, into the default branch, without a size check, and
+        // with auto-merge on, so only the flag keeps it from being cleared.
+        doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, memberLogin,
+                "MEMBER", Instant.parse("2026-12-10T08:00:00Z"), url, "claude/review", "main", HEAD_SHA,
+                APPROVAL_REPOSITORY, null, "main", NODE_ID, 40, 10, List.of())))
+                .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+        doReturn(new GithubCheckRunListPayload(List.of(), true)).when(githubReviewerClient)
+                .listCheckRuns(APPROVAL_REPOSITORY, number, HEAD_SHA, SIZE_CHECK_NAME,
+                        GITHUB_ACTIONS_APP_ID);
+        doReturn(true).when(githubReviewerClient).isAutoMergeOn(APPROVAL_REPOSITORY, number);
+        doNothing().when(githubReviewerClient).disableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID);
+
+        // Act: the reviewer agent's session posts its approval of that head.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("APPROVE", HEAD_SHA)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.autoMerge").value("NOT_REQUESTED"));
+
+        // Assert: auto-merge was turned off before the review was posted and was not turned on again.
+        InOrder order = inOrder(githubReviewerClient);
+        order.verify(githubReviewerClient).disableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID);
+        order.verify(githubReviewerClient).createReview(APPROVAL_REPOSITORY, number, HEAD_SHA, "APPROVE",
+                "src/App.java:3 looks right");
+        verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
     }
 }

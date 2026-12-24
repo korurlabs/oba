@@ -3119,6 +3119,7 @@
     "message": {
       "unknownMember": "bilinmeyen üye",
       "unknownTicket": "bilinmeyen bilet",
+      "linkedItem": "Bağlantılı öğe",
       "edited": "(düzenlendi)",
       "editedAt": "Düzenlenme: {time}",
       "pinned": "Sabitlendi",
@@ -3163,7 +3164,7 @@
       "empty": "Bir mesaj yazın veya dosya ekleyin.",
       "tooLong": "Bir mesaj en fazla {max} karakter içerebilir.",
       "tooManyMentions": "Bir mesajda en fazla {max} üyeden bahsedilebilir.",
-      "tooManyTicketRefs": "Bir mesaj en fazla {max} bilete referans verebilir.",
+      "tooManyTicketRefs": "Bir mesaj en fazla {max} öğeye referans verebilir.",
       "tooManyFiles": "En fazla {max} dosya ekleyebilirsiniz.",
       "filesTooLarge": "Dosyaların toplam boyutu en fazla {max} olabilir.",
       "tooFast": "Çok hızlı mesaj gönderiyorsunuz. Biraz bekleyip tekrar deneyin.",
