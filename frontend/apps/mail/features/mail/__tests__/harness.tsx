@@ -2,7 +2,7 @@ import { mock } from "bun:test";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { useState, type ReactElement } from "react";
+import { createContext, useContext, useState, type ReactElement, type ReactNode } from "react";
 import shared from "@oba/shared/locales/en.json";
 import { RuntimeConfigProvider } from "@oba/shared/providers";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
@@ -14,9 +14,10 @@ import { resetMails } from "../sample/mail-store";
 const actualOrganization = {
   ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")),
 };
+const OrganizationContext = createContext("org-1");
 mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => ({
   ...actualOrganization,
-  useOrganizationId: () => "org-1",
+  useOrganizationId: () => useContext(OrganizationContext),
 }));
 
 const APPS = ["kazan", "kaya", "kalkan", "otak", "aru", "mail", "ulak", "account"] as const;
@@ -54,6 +55,18 @@ export function TwoPages({ views }: { views: readonly [View, View] }) {
       <button type="button" onClick={() => setIndex(1 - index)}>{`Go to ${other}`}</button>
       <MailView key={view} view={view} />
     </>
+  );
+}
+
+/** One page that stays open while "Switch to" changes the organization, as the switcher does. */
+export function TwoOrganizations({ children }: { children: ReactNode }) {
+  const [organization, setOrganization] = useState("org-1");
+  const other = organization === "org-1" ? "org-2" : "org-1";
+  return (
+    <OrganizationContext value={organization}>
+      <button type="button" onClick={() => setOrganization(other)}>{`Switch to ${other}`}</button>
+      {children}
+    </OrganizationContext>
   );
 }
 

@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Handle, Screen } from "@oba/shared/testing/live-render";
-import { mailRows, press, renderMail, restore, toasts, TwoPages, undo } from "../__tests__/harness";
+import {
+  mailRows,
+  press,
+  renderMail,
+  restore,
+  toasts,
+  TwoOrganizations,
+  TwoPages,
+  undo,
+} from "../__tests__/harness";
 
 const { MailView } = await import("./mail-view");
 
@@ -93,6 +102,20 @@ describe("writing a mail", () => {
     await field(screen, "to").change("mert@korur.example");
     await press(screen, "Go to sent");
     await press(screen, "Go to inbox");
+    expect(field(screen, "to").value).toBe("mert@korur.example");
+  });
+
+  test("written text stays with the organization it was written under", async () => {
+    const screen = await renderMail(
+      <TwoOrganizations>
+        <MailView view="inbox" />
+      </TwoOrganizations>,
+      "?compose=new"
+    );
+    await field(screen, "to").change("mert@korur.example");
+    await press(screen, "Switch to org-2");
+    expect(field(screen, "to").value).toBe("");
+    await press(screen, "Switch to org-1");
     expect(field(screen, "to").value).toBe("mert@korur.example");
   });
 

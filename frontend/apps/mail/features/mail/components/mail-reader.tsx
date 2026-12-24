@@ -2,6 +2,7 @@
 
 import { ArrowLeft, FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { Button } from "@oba/ui/sky/button";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
@@ -39,6 +40,7 @@ export function MailReader({
   className,
 }: MailReaderProps) {
   const t = useTranslations("mail");
+  const organizationId = useOrganizationId();
   const { data, isError, refetch } = useMail(mailId);
   const mail = data?.data;
 
@@ -50,7 +52,8 @@ export function MailReader({
     const unsentId = source?.id ?? "new";
     return (
       <ComposeForm
-        key={`compose-${unsentId}`}
+        // The form reads its text once, so another organization needs a form of its own.
+        key={`compose-${organizationId}-${unsentId}`}
         unsentId={unsentId}
         initial={initial}
         draftId={source?.folder === MailFolder.drafts ? source.id : null}
