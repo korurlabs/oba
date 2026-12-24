@@ -84,7 +84,6 @@ import com.korur.oba.shrine.mention.dto.internal.MentionToken;
 import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
 import com.korur.oba.shrine.mention.enums.MentionEntityType;
 import com.korur.oba.shrine.mention.helper.MentionParser;
-import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -108,8 +107,8 @@ import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
  * for a REST request, by the typing controller for a typing frame and by the
  * daily update service for a daily update's entry. Mentions, the here
  * audience and the quoted author who joins a thread are limited to the
- * channel's readers: every active member for a public channel, the member
- * list for a private one. A send leaves the author's read position alone;
+ * channel's readers, as {@link ChatChannelQueryService#findReaderIds} finds
+ * them. A send leaves the author's read position alone;
  * the client marks read when the reader reaches the bottom. Events are
  * published inside the transaction and consumed after the commit, so a
  * rolled-back write never reaches a client.
@@ -131,6 +130,11 @@ import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
  * than under the annotation: the send that loses on the unique index must
  * see its transaction rolled back before it reads the winner's row in a new
  * one, which no catch inside the failed transaction can do.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -285,7 +289,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             List<UUID> joining = new ArrayList<>();
             joining.add(user.getId());
             joining.addAll(tokens.userIds());
-            quotedAuthorToJoin(organizationId, channel, user, tokens, replyTarget).ifPresent(joining::add);
+            quotedAuthorToJoin(channel, user, tokens, replyTarget).ifPresent(joining::add);
             addThreadMembers(thread, joining);
             recordThreadReply(user, thread, message);
         }
@@ -706,24 +710,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             return;
         }
         chatValidator.ensureMentionsAreMembers(organizationId, tokens.userIds(),
-                channelReaderIds(organizationId, channel));
-    }
-
-    /**
-     * The users who can read a channel: every active member of the
-     * organization for a public channel, the active members on the member
-     * list for a private one or a direct conversation.
-     */
-    private Set<UUID> channelReaderIds(UUID organizationId, ChatChannel channel) {
-        Set<UUID> readerIds = new LinkedHashSet<>();
-        for (OrganizationMemberSummaryProjection member
-                : organizationMemberQueryService.listActiveMemberSummaries(organizationId, Instant.now())) {
-            readerIds.add(member.getUserId());
-        }
-        if (channel.getVisibility() != ChatChannelVisibility.PUBLIC) {
-            readerIds.retainAll(new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId())));
-        }
-        return readerIds;
+                chatChannelQueryService.findReaderIds(channel));
     }
 
     /**
@@ -778,19 +765,22 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     }
 
     /**
-     * The channel's readers online in the organization, whom a here mention
-     * reaches: every online member for a public channel, the online members
-     * on the list for a private one; empty when the message adds no here
-     * mention.
+     * The channel's readers ({@link ChatChannelQueryService#findReaderIds})
+     * online in the organization, whom a here mention reaches; empty when
+     * the message adds no here mention.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     private Collection<UUID> onlineReaderIds(UUID organizationId, ChatChannel channel, boolean needed) {
+        // Without a here mention nobody online is reached.
         if (!needed) {
             return Set.of();
         }
         Set<UUID> online = new LinkedHashSet<>(realtimeSessionRegistry.onlineUserIds(organizationId));
-        if (channel.getVisibility() != ChatChannelVisibility.PUBLIC) {
-            online.retainAll(new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId())));
-        }
+        online.retainAll(chatChannelQueryService.findReaderIds(channel));
         return online;
     }
 
@@ -823,8 +813,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * the thread. Empty without a quote, for a quote of the sender's own
      * message, and for an author who can no longer read the channel.
      */
-    private Optional<UUID> quotedAuthorToJoin(UUID organizationId, ChatChannel channel, User sender,
-                                              ParsedMentions tokens, ChatMessage replyTarget) {
+    private Optional<UUID> quotedAuthorToJoin(ChatChannel channel, User sender, ParsedMentions tokens,
+                                              ChatMessage replyTarget) {
         if (replyTarget == null) {
             return Optional.empty();
         }
@@ -836,7 +826,11 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             // Mentioned directly as well, so already checked and joining.
             return Optional.empty();
         }
-        return channelReaderIds(organizationId, channel).contains(authorId) ? Optional.of(authorId) : Optional.empty();
+        // An author who can no longer read the channel does not join.
+        if (!chatChannelQueryService.findReaderIds(channel).contains(authorId)) {
+            return Optional.empty();
+        }
+        return Optional.of(authorId);
     }
 
     /**
@@ -891,7 +885,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * - HERE: a reader reached by the here mention, online at send time.
      * In a thread, everyone and here reach only the thread's members, as in
      * the unread counts. The author never gets a push, and only readers of
-     * the channel do, so a user removed from a private channel since the
+     * the channel do, so a user who left the channel's space since the
      * quoted message hears nothing of it. A message that calls on nobody
      * publishes nothing.
      *
@@ -926,7 +920,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         }
         Set<UUID> readerIds = null;
         if (tokens.mentionsEveryone()) {
-            readerIds = channelReaderIds(organizationId, channel);
+            readerIds = chatChannelQueryService.findReaderIds(channel);
             for (UUID readerId : readerIds) {
                 if (threadMemberIds == null || threadMemberIds.contains(readerId)) {
                     recipients.putIfAbsent(readerId, PushKind.EVERYONE);
@@ -949,7 +943,11 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         if (recipients.isEmpty()) {
             return;
         }
-        recipients.keySet().retainAll(readerIds != null ? readerIds : channelReaderIds(organizationId, channel));
+        // Only the channel's readers are notified; an everyone mention has found them already.
+        if (readerIds == null) {
+            readerIds = chatChannelQueryService.findReaderIds(channel);
+        }
+        recipients.keySet().retainAll(readerIds);
         if (recipients.isEmpty()) {
             return;
         }

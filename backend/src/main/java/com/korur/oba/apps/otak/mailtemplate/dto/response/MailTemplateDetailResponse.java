@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
 
 /**
  * Every field of one mail template, answered by the detail and by the create and update of
