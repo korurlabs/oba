@@ -64,3 +64,93 @@ app.kubernetes.io/managed-by: {{ .root.Release.Service }}
 {{- $c := index .root.Values .name }}
 {{- printf "%s:%s" $c.image.repository (default .root.Chart.AppVersion ($c.image.tag | toString)) }}
 {{- end }}
+
+{{/*
+Address of the API inside the cluster, for the servers that call it. Without the
+cluster domain, which is not cluster.local everywhere.
+*/}}
+{{- define "oba.apiInternalUrl" -}}
+{{- $service := printf "%s-service" (include "oba.componentName" (dict "root" . "name" "api")) }}
+{{- printf "http://%s.%s.svc:%v" $service .Release.Namespace .Values.api.service.port }}
+{{- end }}
+
+{{/*
+First host of a component's Ingress, or empty without one. A wildcard names no
+address a browser can open. Takes "root" and "name".
+*/}}
+{{- define "oba.ingressHost" -}}
+{{- $ingress := (index .root.Values .name).ingress }}
+{{- if and $ingress.enabled $ingress.hosts }}
+{{- $host := (first $ingress.hosts).host | default "" }}
+{{- if not (contains "*" $host) }}{{ $host }}{{ end }}
+{{- end }}
+{{- end }}
+
+{{/*
+"true" when LiveKit renders. Only the API issues its tokens, so it follows the API.
+*/}}
+{{- define "oba.livekit.enabled" -}}
+{{- if and .Values.livekit.enabled .Values.api.enabled }}true{{ end }}
+{{- end }}
+
+{{- define "oba.livekit.secretName" -}}
+{{- default (printf "%s-keys" (include "oba.componentName" (dict "root" . "name" "livekit"))) .Values.livekit.existingSecret }}
+{{- end }}
+
+{{/*
+Address browsers open calls at: the value, or the host of the API's Ingress,
+which carries /rtc. Empty when neither is set.
+*/}}
+{{- define "oba.livekit.publicUrl" -}}
+{{- if .Values.livekit.publicUrl }}
+{{- .Values.livekit.publicUrl }}
+{{- else }}
+{{- with include "oba.ingressHost" (dict "root" . "name" "api") }}wss://{{ . }}{{ end }}
+{{- end }}
+{{- end }}
+
+{{/*
+The Secrets the chart generates, as a map of name to keys.
+*/}}
+{{- define "oba.generatedSecrets" -}}
+{{- if and (include "oba.livekit.enabled" .) (not .Values.livekit.existingSecret) }}
+{{ include "oba.livekit.secretName" . }}: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET]
+{{- end }}
+{{- end }}
+
+{{/*
+Environment that points the API at the bundled servers. An entry api.env already
+sets is left out, since a duplicate name is an error under server-side apply.
+*/}}
+{{- define "oba.apiServerEnv" -}}
+{{- $env := list }}
+{{- if include "oba.livekit.enabled" . }}
+{{- $secret := include "oba.livekit.secretName" . }}
+{{- range $key := list "LIVEKIT_API_KEY" "LIVEKIT_API_SECRET" }}
+{{- $env = append $env (dict "name" $key "valueFrom" (dict "secretKeyRef" (dict "name" $secret "key" $key))) }}
+{{- end }}
+{{- $env = append $env (dict "name" "LIVEKIT_INTERNAL_URL" "value" (printf "http://%s-service.%s.svc:7880" (include "oba.componentName" (dict "root" . "name" "livekit")) .Release.Namespace)) }}
+{{- with include "oba.livekit.publicUrl" . }}
+{{- $env = append $env (dict "name" "LIVEKIT_PUBLIC_URL" "value" .) }}
+{{- end }}
+{{- end }}
+{{- $set := list }}
+{{- range .Values.api.env }}{{ $set = append $set .name }}{{ end }}
+{{- $missing := list }}
+{{- range $env }}{{ if not (has .name $set) }}{{ $missing = append $missing . }}{{ end }}{{ end }}
+{{- toYaml $missing }}
+{{- end }}
+
+{{/*
+Path of a bundled server on a component's own Ingress, as path, service and port,
+or empty. It shares the component's host, so it needs no further DNS name or
+certificate, and it is a path of the same Ingress object because some controllers
+give every Ingress a load balancer of its own. Takes "root" and "name".
+*/}}
+{{- define "oba.ingressServerPath" -}}
+{{- if and (eq .name "api") (include "oba.livekit.enabled" .root) }}
+path: /rtc
+service: {{ include "oba.componentName" (dict "root" .root "name" "livekit") }}-service
+port: http
+{{- end }}
+{{- end }}

@@ -22,6 +22,7 @@ misconfigurations:
   - id: KSV-0011
     paths:
       - charts/oba/templates/deployment.yaml
+      - charts/oba/templates/livekit.yaml
     statement: >-
       No CPU limit by design. A CPU limit throttles the JVM and Node.js under
       load through CFS quotas while the node has idle CPU. Every component
@@ -32,6 +33,7 @@ misconfigurations:
   - id: KSV-0110
     paths:
       - charts/oba/templates/deployment.yaml
+      - charts/oba/templates/livekit.yaml
     statement: >-
       Trivy renders the chart into the default namespace. The templates set
       no namespace, so Helm installs every resource into the release
@@ -41,10 +43,12 @@ misconfigurations:
   - id: KSV-0125
     paths:
       - charts/oba/templates/deployment.yaml
+      - charts/oba/templates/livekit.yaml
     statement: >-
-      ghcr.io is the registry the project publishes its images to. Every
-      component's image.repository is a value a chart user can point at a
-      mirror or private registry.
+      ghcr.io is the registry the project publishes its images to. The LiveKit
+      image comes from its publisher's own repository on docker.io and is
+      pinned by digest. Every image.repository is a value a chart user can
+      point at a mirror or private registry.
 
   # DS-0026: no HEALTHCHECK instruction.
   - id: DS-0026
