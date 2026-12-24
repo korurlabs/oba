@@ -22,15 +22,18 @@ public final class DevicePackageQueryConstant {
     //
     // One query reads every organization in one pass. Each lookup inside it uses an existing index: the
     // install's (device_id, package_id) key, the command's primary key, the app list's (device_id,
-    // organization_id), and the renewal chain's renews_enrollment_id, so no new index is needed.
+    // organization_id), and the primary key of device_enrollments for each step back along the renewal chain,
+    // so no new index is needed.
     //
     // Sent counts only for a command of the ACTIVE enrollment or of an enrollment it renews, however many
     // renewals back: a renewal keeps the Mac's apps, but a wiped Mac enrolls anew and starts without them.
     // renewal_chain pairs each ACTIVE enrollment with those enrollments.
     //
     // A command answered before :retryBefore no longer counts when it failed, or when the Mac acknowledged it
-    // and a later app list of the Mac leaves the app out. A Mac without a later list keeps the benefit of the
-    // doubt, so an offline Mac is not sent the package again and again.
+    // and a later app list of the Mac leaves the app out or shows it in a version other than the registered
+    // one. A Mac acknowledges the command before the download and installation finish, so only a list
+    // collected more than :landingGraceSeconds after the answer counts as later. A Mac without a later list
+    // keeps the benefit of the doubt, so an offline Mac is not sent the package again and again.
     public static final String MISSING_REQUIRED_APPS = """
             WITH RECURSIVE renewal_chain AS (
                 SELECT a.id AS active_enrollment_id, a.id AS enrollment_id, a.renews_enrollment_id
@@ -65,13 +68,15 @@ public final class DevicePackageQueryConstant {
                                     SELECT 1 FROM shrine.device_installed_apps listed
                                     WHERE listed.device_id = i.device_id
                                       AND listed.organization_id = i.organization_id
-                                      AND listed.collected_at > c.completed_at + INTERVAL '1 hour'
+                                      AND listed.collected_at > c.completed_at
+                                          + make_interval(secs => CAST(:landingGraceSeconds AS double precision))
                                 )
                                 AND NOT EXISTS (
                                     SELECT 1 FROM shrine.device_installed_apps app
                                     WHERE app.device_id = i.device_id
                                       AND app.organization_id = i.organization_id
                                       AND lower(app.bundle_id) = lower(p.identifier)
+                                      AND app.version = p.bundle_version
                                 )
                             )
                         )

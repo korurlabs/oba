@@ -74,7 +74,8 @@ public class UlakRequiredAppScheduler {
             loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER,
                     UlakRequiredAppSchedulerLogConstant.ROLLOUT_STARTING);
             // One cutoff for the whole run: an install answered before it is sent again when it failed or the
-            // app is gone, and the list and the check under the lock judge each Mac by the same time.
+            // registered version is not listed, and the list and the check under the lock judge each Mac by the
+            // same time.
             Instant retryBefore = Instant.now(clock).minus(DevicePackageConstant.INSTALL_RETRY_INTERVAL);
             // The enrolled Macs that miss a required app of their organization, one entry per app.
             List<DevicePackageTargetProjection> missingInstalls = findMissingInstalls(retryBefore);
@@ -95,7 +96,8 @@ public class UlakRequiredAppScheduler {
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-24
-     * @param retryBefore an install answered before this time is sent again when it failed or the app is gone
+     * @param retryBefore an install answered before this time is sent again when it failed or the registered
+     *                    version is not listed
      * @return the Macs with the package each still needs; empty when the read failed
      */
     private List<DevicePackageTargetProjection> findMissingInstalls(Instant retryBefore) {

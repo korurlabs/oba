@@ -139,7 +139,8 @@ public class DevicePackageServiceImpl implements DevicePackageService {
         // Under the lock, a file another run queued since, a Mac no longer enrolled or an app no longer required
         // is visible.
         Optional<DevicePackageTargetProjection> missingInstall = devicePackageInstallRepository
-                .findMissingRequiredApp(organizationId, deviceId, packageId, retryBefore);
+                .findMissingRequiredApp(organizationId, deviceId, packageId, retryBefore,
+                        DevicePackageConstant.INSTALL_LANDING_GRACE.toSeconds());
         // Only a Mac that still misses the app is sent it, within this transaction and its lock.
         boolean queued = queueInstallIfStillMissing(missingInstall, organizationId, deviceId, packageId);
         // Record whether the install was queued or skipped.

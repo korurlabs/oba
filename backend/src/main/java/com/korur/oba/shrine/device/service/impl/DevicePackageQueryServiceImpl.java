@@ -17,6 +17,7 @@ import java.util.UUID;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DevicePackageConstant;
 import com.korur.oba.shrine.device.constant.service.DevicePackageServiceLogConstant;
 import com.korur.oba.shrine.device.dto.projection.DevicePackageTargetProjection;
 import com.korur.oba.shrine.device.dto.response.DevicePackageResponse;
@@ -68,8 +69,9 @@ public class DevicePackageQueryServiceImpl implements DevicePackageQueryService 
         // Record the read of the rollout.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.MISSING_LISTING, limit);
         // One batch query over every organization; an install answered before the cutoff is looked at again.
-        List<DevicePackageTargetProjection> missingInstalls =
-                devicePackageInstallRepository.findMacsMissingRequiredApps(retryBefore, limit);
+        List<DevicePackageTargetProjection> missingInstalls = devicePackageInstallRepository
+                .findMacsMissingRequiredApps(retryBefore, DevicePackageConstant.INSTALL_LANDING_GRACE.toSeconds(),
+                        limit);
         // Record how many installs are missing.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.MISSING_LISTED,
                 missingInstalls.size());

@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.device.constant.DevicePackageConstant;
 import com.korur.oba.shrine.device.dto.projection.DevicePackageTargetProjection;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
@@ -247,19 +248,21 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
 
         // Every command of these tests is answered well before this time.
         private static final Instant RETRY_BEFORE = Instant.parse("2027-01-10T00:00:00Z");
+        private static final long LANDING_GRACE_SECONDS = DevicePackageConstant.INSTALL_LANDING_GRACE.toSeconds();
 
         // Other tests share the database, so only this organization's Macs are looked at.
         private List<DevicePackageTargetProjection> findMacsMissing() {
             List<DevicePackageTargetProjection> ownMacs = new ArrayList<>();
             for (DevicePackageTargetProjection mac : devicePackageInstallRepository
-                    .findMacsMissingRequiredApps(RETRY_BEFORE, 10_000)) {
+                    .findMacsMissingRequiredApps(RETRY_BEFORE, LANDING_GRACE_SECONDS, 10_000)) {
                 if (mac.getOrganizationId().equals(organization.getId())) {
                     ownMacs.add(mac);
                 }
             }
             // The check of a single Mac must always agree with the list.
             assertEquals(!ownMacs.isEmpty(), devicePackageInstallRepository.findMissingRequiredApp(
-                    organization.getId(), device.getId(), devicePackage.getId(), RETRY_BEFORE).isPresent());
+                    organization.getId(), device.getId(), devicePackage.getId(), RETRY_BEFORE, LANDING_GRACE_SECONDS)
+                    .isPresent());
             return ownMacs;
         }
 
@@ -271,12 +274,13 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
             devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, answered.getId()));
         }
 
-        private void listApp(String bundleId, Instant collectedAt) {
+        private void listApp(String bundleId, String version, Instant collectedAt) {
             deviceInstalledAppRepository.saveAndFlush(DeviceInstalledApp.builder()
                     .organizationId(organization.getId())
                     .deviceId(device.getId())
                     .bundleId(bundleId)
                     .name("Some App")
+                    .version(version)
                     .collectedAt(collectedAt)
                     .build());
         }
@@ -359,7 +363,8 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
 
             // Act: the installs are read at that time and a moment earlier.
             boolean listedEarlier = devicePackageInstallRepository.findMissingRequiredApp(organization.getId(),
-                    device.getId(), devicePackage.getId(), RETRY_BEFORE.minusSeconds(60)).isPresent();
+                    device.getId(), devicePackage.getId(), RETRY_BEFORE.minusSeconds(60), LANDING_GRACE_SECONDS)
+                    .isPresent();
 
             // Assert: the Mac is listed once the interval passed, not before.
             assertFalse(listedEarlier);
@@ -372,19 +377,44 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
             // Arrange: the Mac installed the app, and a day later lists another app only.
             Instant installedAt = Instant.parse("2027-01-01T08:00:00Z");
             sendAndAnswer(DeviceCommandStatus.ACKNOWLEDGED, installedAt);
-            listApp("com.example.other", installedAt.plusSeconds(86_400));
+            listApp("com.example.other", "1.0", installedAt.plusSeconds(86_400));
 
             // Act and Assert: the Mac is listed.
             assertThat(findMacsMissing()).hasSize(1);
         }
 
         @Test
-        @DisplayName("A Mac that lists the app, in any letter case, is not listed")
+        @DisplayName("A Mac that lists the app in the registered version, in any letter case, is not listed")
         void appPresent_isNotListed() {
-            // Arrange: the Mac installed the app and lists it.
+            // Arrange: the Mac installed the app and lists it in the registered version.
             Instant installedAt = Instant.parse("2027-01-01T08:00:00Z");
             sendAndAnswer(DeviceCommandStatus.ACKNOWLEDGED, installedAt);
-            listApp(devicePackage.getIdentifier().toUpperCase(), installedAt.plusSeconds(86_400));
+            listApp(devicePackage.getIdentifier().toUpperCase(), devicePackage.getBundleVersion(),
+                    installedAt.plusSeconds(86_400));
+
+            // Act and Assert: the Mac is not listed.
+            assertThat(findMacsMissing()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac that still lists an older version a day after the install is listed again")
+        void olderVersionStillListed_isListed() {
+            // Arrange: the Mac acknowledged the install, and a day later still lists the app in an older version.
+            Instant installedAt = Instant.parse("2027-01-01T08:00:00Z");
+            sendAndAnswer(DeviceCommandStatus.ACKNOWLEDGED, installedAt);
+            listApp(devicePackage.getIdentifier(), "5.2408.0", installedAt.plusSeconds(86_400));
+
+            // Act and Assert: the Mac is listed.
+            assertThat(findMacsMissing()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("An app list collected within the hour after the install says nothing about the app")
+        void appListWithinTheHour_isNotListed() {
+            // Arrange: the Mac acknowledged the install and half an hour later lists another app only.
+            Instant installedAt = Instant.parse("2027-01-01T08:00:00Z");
+            sendAndAnswer(DeviceCommandStatus.ACKNOWLEDGED, installedAt);
+            listApp("com.example.other", "1.0", installedAt.plusSeconds(1_800));
 
             // Act and Assert: the Mac is not listed.
             assertThat(findMacsMissing()).isEmpty();
@@ -396,7 +426,7 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
             // Arrange: the only app list was read before the install.
             Instant installedAt = Instant.parse("2027-01-01T08:00:00Z");
             sendAndAnswer(DeviceCommandStatus.ACKNOWLEDGED, installedAt);
-            listApp("com.example.other", installedAt.minusSeconds(60));
+            listApp("com.example.other", "1.0", installedAt.minusSeconds(60));
 
             // Act and Assert: the Mac is not listed.
             assertThat(findMacsMissing()).isEmpty();
@@ -424,7 +454,7 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
             // Act and Assert: neither the list nor the check of the Mac names it.
             assertThat(findMacsMissing()).isEmpty();
             assertTrue(devicePackageInstallRepository.findMissingRequiredApp(organization.getId(), device.getId(),
-                    otherPackage.getId(), RETRY_BEFORE).isEmpty());
+                    otherPackage.getId(), RETRY_BEFORE, LANDING_GRACE_SECONDS).isEmpty());
         }
 
         @Test

@@ -393,7 +393,7 @@ class DevicePackageServiceImplUnitTest {
             // Arrange: under the lock the Mac still misses the app.
             DevicePackage stored = aStoredPackage();
             when(devicePackageInstallRepository.findMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID, stored.getId(),
-                    ONE_DAY_AGO)).thenReturn(Optional.of(mock(DevicePackageTargetProjection.class)));
+                    ONE_DAY_AGO, 3600L)).thenReturn(Optional.of(mock(DevicePackageTargetProjection.class)));
             when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
             DeviceCommand queuedCommand = DeviceCommand.builder().build();
             queuedCommand.setId(UUID.randomUUID());
@@ -409,7 +409,7 @@ class DevicePackageServiceImplUnitTest {
             InOrder order = inOrder(deviceValidator, devicePackageInstallRepository, deviceCommandService);
             order.verify(deviceValidator).ensureDeviceExistsForUpdate(ORGANIZATION_ID, DEVICE_ID);
             order.verify(devicePackageInstallRepository).findMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID,
-                    stored.getId(), ONE_DAY_AGO);
+                    stored.getId(), ONE_DAY_AGO, 3600L);
             order.verify(deviceCommandService).enqueue(any(), any(), any(), anyString());
         }
 
@@ -419,7 +419,7 @@ class DevicePackageServiceImplUnitTest {
             // Arrange: another run queued the file since the Mac was listed.
             UUID packageId = UUID.randomUUID();
             when(devicePackageInstallRepository.findMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID, packageId,
-                    ONE_DAY_AGO)).thenReturn(Optional.empty());
+                    ONE_DAY_AGO, 3600L)).thenReturn(Optional.empty());
 
             // Act: the rollout asks for the Mac.
             boolean queued = service.installMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID, packageId, ONE_DAY_AGO);

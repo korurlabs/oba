@@ -87,4 +87,8 @@ public final class DevicePackageConstant {
     // A Mac whose install failed, or which no longer lists the app, is sent the package again after a day: long
     // enough for a fresh app list to arrive and to never install a broken package in a loop.
     public static final Duration INSTALL_RETRY_INTERVAL = Duration.ofHours(24);
+
+    // A Mac acknowledges an install before the download and installation finish, so an app list collected
+    // within this hour after the answer may still leave the app out and does not count against the install.
+    public static final Duration INSTALL_LANDING_GRACE = Duration.ofHours(1);
 }

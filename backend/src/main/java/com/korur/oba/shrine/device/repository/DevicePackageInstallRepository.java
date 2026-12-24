@@ -60,14 +60,17 @@ public interface DevicePackageInstallRepository
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-24
-     * @param retryBefore an install answered before this time is sent again when it failed or the app is gone
-     * @param limit       the most installs to return
+     * @param retryBefore         an install answered before this time is sent again when it failed or the
+     *                            registered version is not listed
+     * @param landingGraceSeconds an app list collected within this many seconds after the Mac acknowledged
+     *                            the install is ignored, as the Mac answers before the install finishes
+     * @param limit               the most installs to return
      * @return the Macs with the package each still needs
      */
     @Query(value = DevicePackageQueryConstant.MISSING_REQUIRED_APPS
             + " ORDER BY e.enrolled_at ASC, e.id ASC, p.id ASC LIMIT :limit", nativeQuery = true)
     List<DevicePackageTargetProjection> findMacsMissingRequiredApps(@Param("retryBefore") Instant retryBefore,
-            @Param("limit") int limit);
+            @Param("landingGraceSeconds") long landingGraceSeconds, @Param("limit") int limit);
 
     /**
      * Purpose:
@@ -82,10 +85,13 @@ public interface DevicePackageInstallRepository
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-24
-     * @param organizationId the organization that manages the Mac
-     * @param deviceId       the device ID
-     * @param packageId      the device package ID
-     * @param retryBefore    an install answered before this time is sent again when it failed or the app is gone
+     * @param organizationId      the organization that manages the Mac
+     * @param deviceId            the device ID
+     * @param packageId           the device package ID
+     * @param retryBefore         an install answered before this time is sent again when it failed or the
+     *                            registered version is not listed
+     * @param landingGraceSeconds an app list collected within this many seconds after the Mac acknowledged
+     *                            the install is ignored, as the Mac answers before the install finishes
      * @return the Mac with the package; empty when the Mac needs nothing
      */
     @Query(value = DevicePackageQueryConstant.MISSING_REQUIRED_APPS
@@ -93,5 +99,5 @@ public interface DevicePackageInstallRepository
             nativeQuery = true)
     Optional<DevicePackageTargetProjection> findMissingRequiredApp(@Param("organizationId") UUID organizationId,
             @Param("deviceId") UUID deviceId, @Param("packageId") UUID packageId,
-            @Param("retryBefore") Instant retryBefore);
+            @Param("retryBefore") Instant retryBefore, @Param("landingGraceSeconds") long landingGraceSeconds);
 }

@@ -42,14 +42,17 @@ public interface DevicePackageQueryService {
      *
      * Bigger picture:
      * A Mac misses an app when it was never sent the app's current file since it enrolled, or when a day
-     * passed since an install that failed or whose app the Mac no longer lists. A Mac whose command still
-     * waits is not listed again.
+     * passed since an install that failed or whose app the Mac does not list in the registered version. Only
+     * an app list collected more than an hour after the Mac acknowledged the install counts, as the Mac
+     * answers before the download and installation finish. A Mac whose command still waits is not listed
+     * again.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-24
-     * @param retryBefore an install answered before this time is sent again when it failed or the app is gone
+     * @param retryBefore an install answered before this time is sent again when it failed or the registered
+     *                    version is not listed
      * @param limit       the most installs to return
      * @return the Macs with the package each still needs
      */

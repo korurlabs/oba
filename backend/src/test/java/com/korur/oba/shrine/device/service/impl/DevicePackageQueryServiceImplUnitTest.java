@@ -91,7 +91,7 @@ class DevicePackageQueryServiceImplUnitTest {
         void cutoffOfTheRun_readsTheMissingInstalls() {
             // Arrange: one Mac misses an app by the cutoff the rollout passes.
             DevicePackageTargetProjection mac = mock(DevicePackageTargetProjection.class);
-            when(devicePackageInstallRepository.findMacsMissingRequiredApps(ONE_DAY_AGO, 5))
+            when(devicePackageInstallRepository.findMacsMissingRequiredApps(ONE_DAY_AGO, 3600L, 5))
                     .thenReturn(List.of(mac));
 
             // Act: the installs are listed.
