@@ -36,6 +36,7 @@ import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationStatus;
+import com.korur.oba.shrine.organization.event.AccessGrantedEvent;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
 import com.korur.oba.shrine.organization.event.OrganizationCreatedEvent;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
@@ -183,6 +184,7 @@ public class OrganizationServiceImpl implements OrganizationService {
 
             organization.setStatus(OrganizationStatus.ACTIVE);
             organizationRepository.save(organization);
+            applicationEventPublisher.publishEvent(AccessGrantedEvent.organization(organizationId));
 
             auditService.log(auditLogMapper.toRequest(organizationId, user.getId(),
                     OrganizationServiceLogConstant.AUDIT_ACTION_ORG_ENABLED,
@@ -217,6 +219,9 @@ public class OrganizationServiceImpl implements OrganizationService {
         // referencing the deleted organization, and the flush would then fail.
         for (OrganizationMember member : organization.getMembers()) {
             userService.applyOrganizationDeletion(member.getUser().getId(), organizationId);
+            // Named one by one: once the memberships are deleted, nobody can list whose access ended
+            applicationEventPublisher.publishEvent(AccessRevokedEvent.member(member.getUser().getId(),
+                    organizationId));
         }
 
         // A deleted organization can no longer be joined, so no invitation to it may stay open.

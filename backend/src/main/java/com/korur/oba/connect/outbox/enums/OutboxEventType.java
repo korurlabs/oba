@@ -39,5 +39,8 @@ public enum OutboxEventType {
     ULAK_APPLE_CREDENTIAL_EMAIL,       // notification - warns OWNERs and ADMINs that an Apple credential ends
 
     // ── Kazan flows ───────────────────────────────────────────────────────────
-    KAZAN_TICKET_EXPIRATION_EMAIL      // notification - reminds the people of an expiration ticket of its expiry
+    KAZAN_TICKET_EXPIRATION_EMAIL,     // notification - reminds the people of an expiration ticket of its expiry
+
+    // ── Mail flows ────────────────────────────────────────────────────────────
+    MAIL_ACCOUNT_SYNC                  // stalwart - brings a member's mail account in line with their membership
 }

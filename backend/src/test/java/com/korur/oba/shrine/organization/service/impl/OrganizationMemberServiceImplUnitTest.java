@@ -75,6 +75,7 @@ import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.event.AccessGrantedEvent;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.mapper.OrganizationMemberMapper;
@@ -507,9 +508,13 @@ class OrganizationMemberServiceImplUnitTest {
     class SaveMember {
 
         @Test
-        void validMember_delegatesToRepository() {
+        void activeMember_isSavedAndGainsAccess() {
             // Arrange
+            UUID organizationId = UUID.randomUUID();
+            UUID userId = UUID.randomUUID();
             OrganizationMember member = OrganizationMember.builder()
+                    .organization(Organization.builder().id(organizationId).build())
+                    .user(User.builder().id(userId).build())
                     .role(OrganizationMemberRole.MEMBER)
                     .status(OrganizationMemberStatus.ACTIVE)
                     .build();
@@ -524,6 +529,22 @@ class OrganizationMemberServiceImplUnitTest {
             assertNotNull(result);
             assertEquals(member.getId(), result.getId());
             verify(organizationMemberRepository).save(member);
+            verify(applicationEventPublisher).publishEvent(AccessGrantedEvent.member(userId, organizationId));
+        }
+
+        @Test
+        void disabledMember_isSavedWithoutAccess() {
+            // Arrange
+            OrganizationMember member = OrganizationMember.builder()
+                    .status(OrganizationMemberStatus.DISABLED)
+                    .build();
+            when(organizationMemberRepository.save(member)).thenReturn(member);
+
+            // Act
+            organizationMemberServiceImpl.saveMember(member);
+
+            // Assert
+            verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
         }
     }
 
@@ -702,6 +723,8 @@ class OrganizationMemberServiceImplUnitTest {
             organizationMemberServiceImpl.restoreMemberWithoutGithubLogin(actor, organizationId, member);
 
             verify(organizationMemberRepository).restoreByIdWithoutGithubLogin(member.getId());
+            verify(applicationEventPublisher).publishEvent(
+                    AccessGrantedEvent.member(member.getUser().getId(), organizationId));
             verifyNoInteractions(auditLogMapper, auditService);
         }
     }
@@ -836,7 +859,8 @@ class OrganizationMemberServiceImplUnitTest {
             assertEquals(OrganizationMemberStatus.ACTIVE, member.getStatus());
             verify(organizationMemberRepository).save(member);
             verify(auditService).log(any(AuditLogRequest.class));
-            verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
+            verify(applicationEventPublisher).publishEvent(
+                    AccessGrantedEvent.member(targetUserId, organizationId));
         }
 
         @Test

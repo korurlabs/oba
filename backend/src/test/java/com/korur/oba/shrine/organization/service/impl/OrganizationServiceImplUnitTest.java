@@ -52,6 +52,7 @@ import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationStatus;
+import com.korur.oba.shrine.organization.event.AccessGrantedEvent;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
 import com.korur.oba.shrine.organization.event.OrganizationCreatedEvent;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
@@ -433,7 +434,7 @@ class OrganizationServiceImplUnitTest {
             verify(organizationValidator).ensureUserIsOwner(organizationId, user.getId());
             verify(organizationRepository).save(organization);
             verify(auditService).log(any(AuditLogRequest.class));
-            verify(applicationEventPublisher, never()).publishEvent(any());
+            verify(applicationEventPublisher).publishEvent(AccessGrantedEvent.organization(organizationId));
         }
 
         @Test
@@ -505,6 +506,11 @@ class OrganizationServiceImplUnitTest {
             inOrder.verify(userService).applyOrganizationDeletion(firstMember.getId(), organizationId);
             inOrder.verify(userService).applyOrganizationDeletion(secondMember.getId(), organizationId);
             inOrder.verify(organizationRepository).delete(organization);
+            // Whose access ended is told while the memberships can still be listed.
+            verify(applicationEventPublisher).publishEvent(
+                    AccessRevokedEvent.member(firstMember.getId(), organizationId));
+            verify(applicationEventPublisher).publishEvent(
+                    AccessRevokedEvent.member(secondMember.getId(), organizationId));
         }
 
         @Test

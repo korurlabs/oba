@@ -46,6 +46,7 @@ import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.event.AccessGrantedEvent;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.mapper.OrganizationMemberMapper;
@@ -171,6 +172,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         if (clearedLogin != null) {
             auditGithubLoginChange(actor, organizationId, deletedMember.getId(), clearedLogin, null);
         }
+        publishAccessGranted(deletedMember.getUser().getId(), organizationId);
     }
 
     @Override
@@ -208,6 +210,8 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
 
             member.setStatus(OrganizationMemberStatus.ACTIVE);
             organizationMemberRepository.save(member);
+
+            publishAccessGranted(userId, organizationId);
 
             auditService.log(auditLogMapper.toRequest(organizationId, actor.getId(),
                     OrganizationMemberServiceLogConstant.AUDIT_ACTION_MEMBER_ENABLED,
@@ -295,7 +299,11 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
     @Override
     @Transactional
     public OrganizationMember saveMember(OrganizationMember member) {
-        return organizationMemberRepository.save(member);
+        OrganizationMember saved = organizationMemberRepository.save(member);
+        if (saved.getStatus() == OrganizationMemberStatus.ACTIVE) {
+            publishAccessGranted(saved.getUser().getId(), saved.getOrganization().getId());
+        }
+        return saved;
     }
 
     @Override
@@ -405,6 +413,10 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         Map<String, Object> values = new HashMap<>();
         values.put(OrganizationMemberServiceLogConstant.AUDIT_FIELD_GITHUB_LOGIN, githubLogin);
         return values;
+    }
+
+    private void publishAccessGranted(UUID userId, UUID organizationId) {
+        applicationEventPublisher.publishEvent(AccessGrantedEvent.member(userId, organizationId));
     }
 
     private void publishAccessRevoked(UUID userId, UUID organizationId) {
