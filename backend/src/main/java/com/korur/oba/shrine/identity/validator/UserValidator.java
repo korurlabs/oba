@@ -22,6 +22,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.constant.UserConstant;
 import com.korur.oba.shrine.identity.constant.UserExceptionLogConstant;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.repository.UserRepository;
 import com.korur.oba.shrine.organization.constant.OrganizationConstant;
@@ -61,6 +62,30 @@ public class UserValidator {
             throw new ConflictException(
                     ExceptionStateError.DUPLICATE_ENTITY,
                     Map.of(UserConstant.FIELD_USER_EMAIL, email));
+        }
+    }
+
+    /**
+     * Ensures that a user found by the email address of a sign-in is the person who signs in.
+     *
+     * A user without a Keycloak ID was created before their first login and passes, so the login can
+     * link them. A user who has another Keycloak ID is somebody else, whose account must not be shown.
+     * An agent acts through its own token and never signs in. A token without a subject passes for a
+     * person, because then the email is all that identifies them.
+     *
+     * @param user       the user who has the email address of the sign-in
+     * @param keycloakId the Keycloak user ID from the JWT "sub" claim, or null when the token has none
+     * @throws ConflictException if the user is an agent or belongs to another Keycloak account
+     */
+    public void ensureUserBelongsToKeycloakAccount(User user, String keycloakId) {
+        boolean isAgent = user.getKind() == UserKind.AGENT;
+        boolean isTokenWithSubject = keycloakId != null && !keycloakId.isBlank();
+        boolean isUserLinked = user.getKeycloakId() != null && !user.getKeycloakId().isBlank();
+        boolean isOtherAccount = isTokenWithSubject && isUserLinked && !user.getKeycloakId().equals(keycloakId);
+        if (isAgent || isOtherAccount) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    UserExceptionLogConstant.USER_OF_OTHER_KEYCLOAK_ACCOUNT, user.getId(), keycloakId);
+            throw new ConflictException(ExceptionDomainIdentityError.STA_USER_EMAIL_ALREADY_EXISTS);
         }
     }
 

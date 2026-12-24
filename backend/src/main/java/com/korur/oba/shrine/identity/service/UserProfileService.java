@@ -8,6 +8,7 @@ package com.korur.oba.shrine.identity.service;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.shrine.identity.dto.request.UserSelfUpdateRequest;
 import com.korur.oba.shrine.identity.dto.response.UserDetailResponse;
 import com.korur.oba.shrine.identity.dto.response.UserSyncResult;
@@ -44,6 +45,7 @@ public interface UserProfileService {
      * @since 2026-03-04
      * @updated 2026-03-04
      * @return UserSyncResult containing the user detail and whether a new user was created
+     * @throws ConflictException if the email belongs to an agent or to a user of another Keycloak account
      */
     UserSyncResult syncUserFromJwt();
 
