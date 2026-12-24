@@ -4,7 +4,12 @@ package com.korur.oba.apps.mail.integration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 // 2. Third-party
 import tools.jackson.databind.JsonNode;
@@ -15,9 +20,14 @@ import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.request.MailboxFileRequest;
@@ -31,6 +41,7 @@ import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 
@@ -40,6 +51,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @EnabledIfSystemProperty(named = "stalwart.binary", matches = ".+")
 @DisplayName("Writing and sending mail on a real Stalwart")
 class RealStalwartWriteIT extends AbstractRealStalwartIT {
+
+    private static final ExecutorService POOL = Executors.newCachedThreadPool();
 
     private static final String AYLA = RealStalwartServer.AYLA;
     private static final String BERK = RealStalwartServer.BERK;
@@ -86,6 +99,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
 
         // Assert: the newer one is the only one, and undo brings the older one back.
         assertThat(find(MailboxView.DRAFTS, "Draft one")).isEmpty();
+        assertThat(find(MailboxView.TRASH, "Draft one")).isEmpty();
         assertThat(find(MailboxView.DRAFTS, "Draft two")).hasSize(1);
         assertThat(bench.queryService.getMail(second.draftId(), false).text()).isEqualTo("Text of Draft two");
         bench.changeService.undoChange(second.undoToken());
@@ -320,5 +334,81 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
                 .isInstanceOf(com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException.class);
         server.start();
         assertThat(bench.queryService.countMail()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("A large file of a mail that came in is sent on by its id, without an upload")
+    void forwardLargeFile() throws IOException {
+        // Arrange: 16 MB from outside, which is more than the app lets anybody upload.
+        byte[] content = bytes(16 * 1000 * 1000);
+        MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Large one", """
+                MIME-Version: 1.0
+                Content-Type: multipart/mixed; boundary=b
+
+                --b
+                Content-Type: text/plain
+
+                See the file.
+                --b
+                Content-Type: application/pdf; name="large.pdf"
+                Content-Disposition: attachment; filename="large.pdf"
+                Content-Transfer-Encoding: base64
+
+                %s
+                --b--
+                """.formatted(Base64.getMimeEncoder().encodeToString(content)));
+        MailboxAttachmentResponse file = bench.queryService.getMail(row.id(), false).attachments().getFirst();
+
+        // Act: send it on.
+        bench.writeService.sendMail(written(MailboxKey.OWN, BERK, "Fwd: Large one", null,
+                List.of(new MailboxFileRequest(file.id(), file.name(), file.contentType()))));
+
+        // Assert: it arrives whole.
+        signIn(BERK);
+        MailboxMessageSummaryResponse arrived = await(MailboxView.INBOX, "Fwd: Large one");
+        assertThat(bench.queryService.getMail(arrived.id(), false).attachments().getFirst().size())
+                .isEqualTo(content.length);
+    }
+
+    @Test
+    @DisplayName("Files sent all at once are taken one after the other, where the server itself refuses the second")
+    void uploadsAtOnce() throws Exception {
+        // Arrange: eight files, and two that go past the queue of Oba.
+        SecurityContext ayla = SecurityContextHolder.getContext();
+        byte[] content = bytes(8 * 1000 * 1000);
+        List<CompletableFuture<Void>> uploads = new ArrayList<>();
+        for (int index = 0; index < 8; index++) {
+            String name = "at-once-" + index + ".pdf";
+            uploads.add(CompletableFuture.runAsync(new DelegatingSecurityContextRunnable(() -> upload(name, content),
+                    ayla), POOL));
+        }
+
+        // Act and Assert: all of them went.
+        for (CompletableFuture<Void> upload : uploads) {
+            upload.get(60, TimeUnit.SECONDS);
+        }
+
+        // Act and Assert: without the queue the server lets one through and refuses another for now.
+        String token = server.issuer.token(AYLA);
+        String account = accountId(AYLA);
+        List<CompletableFuture<Boolean>> direct = new ArrayList<>();
+        for (int index = 0; index < 4; index++) {
+            direct.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    bench.fileClient.uploadFile(token, account, MediaType.APPLICATION_PDF,
+                            new ByteArrayResource(content));
+                    return true;
+                } catch (TooManyRequestsException exception) {
+                    return exception.getRetryAfter() == null;
+                }
+            }, POOL));
+        }
+        int refused = 0;
+        for (CompletableFuture<Boolean> upload : direct) {
+            if (!upload.get(60, TimeUnit.SECONDS)) {
+                refused++;
+            }
+        }
+        assertThat(refused).isBetween(1, 3);
     }
 }

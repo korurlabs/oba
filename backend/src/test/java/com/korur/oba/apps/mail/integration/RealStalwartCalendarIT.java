@@ -113,6 +113,24 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
     }
 
     @Test
+    @DisplayName("An event names the mail that invited the user, and no other mail with the same title")
+    void mailOfAnInvitation() throws IOException {
+        // Arrange: an accepted invitation, a newer mail with its title, and an invitation to another meeting.
+        String times = "DTSTART:20270112T%s0000Z\nDTEND:20270112T%s0000Z";
+        MailboxMessageSummaryResponse row = invite("inv-mail", "Budget round", times.formatted("09", "10"));
+        MailboxMessageSummaryResponse other = invite("inv-mail-2", "Round budget", times.formatted("12", "13"));
+        receive(MailboxView.INBOX, AYLA, "Re: Budget round", "\nHi\n");
+        bench.changeService.answerInvitation(row.id(), MailboxInvitationAnswer.ACCEPTED);
+        bench.changeService.answerInvitation(other.id(), MailboxInvitationAnswer.ACCEPTED);
+
+        // Act and Assert: the search knows a new mail a moment later.
+        RealStalwartBench.waitFor("the mail of the event", () -> events("2027-01-11", "Budget round").getFirst()
+                .invitation().mailId() != null);
+        assertThat(events("2027-01-11", "Budget round").getFirst().invitation().mailId()).isEqualTo(row.id());
+        assertThat(events("2027-01-11", "Round budget").getFirst().invitation().mailId()).isEqualTo(other.id());
+    }
+
+    @Test
     @DisplayName("Events carry their instants, whatever zone they were written in, and their place")
     void zonesAndPlaces() throws IOException, InterruptedException {
         // Arrange: in Amsterdam at an address, in New York online, and one for a whole day.

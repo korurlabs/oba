@@ -33,6 +33,7 @@ import com.korur.oba.apps.mail.helper.MailHtmlFilter;
 import com.korur.oba.apps.mail.helper.MailInvitationHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailSendHelper;
+import com.korur.oba.apps.mail.helper.MailTransferLimiter;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxEventMapper;
@@ -98,7 +99,7 @@ final class RealStalwartBench {
         accessHelper = new MailboxAccessHelper(properties, request, accountProperties, jmapClient, validator,
                 loggingService);
         MailLocator locator = new MailLocator(mailClient, loggingService);
-        MailInvitationHelper invitationHelper = new MailInvitationHelper(calendarClient, loggingService);
+        MailInvitationHelper invitationHelper = new MailInvitationHelper(mailClient, calendarClient, loggingService);
         MailUndoTokenHelper undoTokenHelper = new MailUndoTokenHelper(JsonMapper.builder().build(), loggingService);
         MailChangeHelper changeHelper = new MailChangeHelper(mailClient, config.stalwartMailWriteClient(jmapClient),
                 locator, loggingService);
@@ -107,10 +108,11 @@ final class RealStalwartBench {
                 mailClient, fileClient, loggingService);
         changeService = new MailboxChangeServiceImpl(accessHelper, locator, changeHelper, undoTokenHelper,
                 submissionClient, invitationHelper, validator, loggingService);
+        MailTransferLimiter transferLimiter = new MailTransferLimiter(loggingService);
         writeService = new MailboxWriteServiceImpl(accessHelper, locator, changeHelper,
                 new MailComposeHelper(submissionClient, loggingService),
-                new MailSendHelper(changeHelper, validator, submissionClient, loggingService), undoTokenHelper,
-                validator, mailClient, submissionClient, fileClient, loggingService);
+                new MailSendHelper(changeHelper, transferLimiter, validator, submissionClient, loggingService),
+                transferLimiter, undoTokenHelper, validator, mailClient, submissionClient, fileClient, loggingService);
         calendarService = new MailboxCalendarQueryServiceImpl(accessHelper, invitationHelper,
                 new MailboxEventMapper(), calendarClient, loggingService);
     }
@@ -129,7 +131,7 @@ final class RealStalwartBench {
 
     /** The newest mails of a view. */
     List<MailboxMessageSummaryResponse> list(MailboxView view, String search) {
-        return queryService.listMail(view, search, null, 100).items();
+        return queryService.listMail(view, search, false, null, 100).items();
     }
 
     /** Asks again until the server has done what it does in its own time, such as delivering a mail. */

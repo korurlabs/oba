@@ -15,6 +15,7 @@ import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -46,18 +47,30 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
     }
 
     @Test
-    @DisplayName("A deleted mail is gone from the app and comes back on undo")
+    @DisplayName("A deleted mail is in the bin, stays there when it is deleted again, and comes back")
     void deleteAndUndo() throws IOException {
         // Arrange: a mail in the inbox.
         MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Delete me", "\nHi\n");
 
         // Act: delete it.
         String undoToken = bench.changeService.deleteMail(row.id()).undoToken();
-        assertThatThrownBy(() -> bench.queryService.getMail(row.id(), false)).isInstanceOf(NotFoundException.class);
+        assertThat(find(MailboxView.TRASH, "Delete me")).hasSize(1);
+        assertThat(bench.queryService.getMail(row.id(), false).row().folder()).isEqualTo(MailboxFolder.TRASH);
+        assertThatThrownBy(() -> bench.changeService.deleteMail(row.id())).isInstanceOf(ValidationException.class);
+        assertThat(find(MailboxView.TRASH, "Delete me")).hasSize(1);
         bench.changeService.undoChange(undoToken);
+        assertThat(find(MailboxView.INBOX, "Delete me")).hasSize(1);
+        bench.changeService.deleteMail(row.id());
+        bench.changeService.moveMail(row.id(), MailboxFolder.INBOX);
 
         // Assert: back where it was.
         assertThat(find(MailboxView.INBOX, "Delete me")).hasSize(1);
+        assertThat(find(MailboxView.TRASH, "Delete me")).isEmpty();
+    }
+
+    private static long listUnread(String subject) {
+        return bench.queryService.listMail(MailboxView.INBOX, null, true, null, 100).items().stream()
+                .filter(mail -> subject.equals(mail.subject())).count();
     }
 
     @Test
@@ -71,11 +84,14 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
         String undoToken = bench.changeService.markRead(row.id()).undoToken();
         int after = bench.queryService.countMail().inbox();
         boolean isUnread = find(MailboxView.INBOX, "Read me").getFirst().isUnread();
+        long unreadWhileRead = listUnread("Read me");
         bench.changeService.undoChange(undoToken);
 
         // Assert: read, then unread again.
         assertThat(after).isEqualTo(unread - 1);
         assertThat(isUnread).isFalse();
+        assertThat(unreadWhileRead).isZero();
+        assertThat(listUnread("Read me")).isEqualTo(1);
         assertThat(bench.queryService.countMail().inbox()).isEqualTo(unread);
         assertThat(find(MailboxView.INBOX, "Read me").getFirst().isUnread()).isTrue();
     }

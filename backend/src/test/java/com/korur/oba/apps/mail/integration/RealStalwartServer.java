@@ -209,8 +209,9 @@ final class RealStalwartServer implements AutoCloseable {
                 buildPersonPermissions()));
         set("x:Authentication", Map.of("directoryId", directoryId,
                 "defaultUserRoleIds", Map.of(personId, true)));
-        set("x:Email", Map.of("maxMessageSize", 36_700_160, "maxAttachmentSize", 26_214_400));
-        set("x:Jmap", Map.of("maxUploadSize", 36_700_160, "uploadQuota", 314_572_800));
+        set("x:Email", Map.of("maxMessageSize", 36_700_160, "maxAttachmentSize", 26_400_000));
+        set("x:Jmap", Map.of("maxUploadSize", 36_700_160, "uploadQuota", 314_572_800,
+                "maxConcurrentUploads", 1));
         replace("x:MtaRoute", Map.of("local", Map.of("@type", "Local", "name", "local"),
                 "relay", Map.of("@type", "Relay", "name", "relay", "host", "127.0.0.1", "port", sink.port(),
                         "protocol", "smtp", "implicitTls", false, "auth", Map.of("@type", "None"))));
@@ -245,6 +246,7 @@ final class RealStalwartServer implements AutoCloseable {
                 Map.entry("CalendarEvent", all + " Copy Parse"), Map.entry("CalendarEventNotification", "Get Query"),
                 Map.entry("ParticipantIdentity", some));
         Map<String, Boolean> permissions = new HashMap<>();
+        permissions.put("emailReceive", true);
         permissions.put("calendarAlarmsSend", true);
         permissions.put("calendarSchedulingSend", true);
         permissions.put("calendarSchedulingReceive", true);

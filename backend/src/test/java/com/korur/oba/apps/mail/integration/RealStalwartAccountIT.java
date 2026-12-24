@@ -127,7 +127,7 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
         sync("dave", OrganizationMemberStatus.DISABLED);
         sync("dave", OrganizationMemberStatus.DISABLED);
 
-        // Assert: neither the old token nor a new one opens anything, and mail bounces.
+        // Assert: neither the old token nor a new one opens anything, and mail that comes is kept.
         assertThat(account("dave").isBlocked()).isTrue();
         assertThatThrownBy(() -> bench.jmapClient.findSession(token)).isInstanceOf(ApplicationException.class);
         assertThatThrownBy(() -> bench.list(MailboxView.INBOX, null))
@@ -135,12 +135,12 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
         assertThatThrownBy(() -> bench.jmapClient.findSession(server.issuer.token(dave)))
                 .isInstanceOf(ApplicationException.class);
         server.deliver("sam@outside.example", dave, source(dave, "While away", "\nHi\n"));
-        RealStalwartBench.waitFor("the sender is told", () -> isBounced(dave));
         sync("dave", OrganizationMemberStatus.ACTIVE);
         assertThat(account("dave").isBlocked()).isFalse();
         assertThat(find(MailboxView.INBOX, "Before")).hasSize(1);
         receive(MailboxView.INBOX, dave, "After", "\nHi\n");
-        assertThat(find(MailboxView.INBOX, "While away")).isEmpty();
+        assertThat(await(MailboxView.INBOX, "While away").subject()).isEqualTo("While away");
+        assertThat(isBounced(dave)).isFalse();
     }
 
     private static boolean isBounced(String address) {
