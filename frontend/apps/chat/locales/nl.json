@@ -690,6 +690,7 @@
         "groups": "Organisatiegroepen",
         "groupsPlaceholder": "Groep toevoegen",
         "groupsEmpty": "Er is geen organisatiegroep toegewezen.",
+        "peopleLoadError": "De mensen konden niet worden geladen.",
         "groupsLoadError": "Organisatiegroepen konden niet worden geladen.",
         "groupMembers": "{count, plural, one {# lid} other {# leden}}",
         "removeGroup": "{name} verwijderen",

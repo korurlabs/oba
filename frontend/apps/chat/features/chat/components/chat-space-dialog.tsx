@@ -74,7 +74,7 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
 
   const submit = (values: ChatSpaceForm) => {
     if (space) {
-      saveSpace.mutate({ space, values }, {
+      saveSpace.mutate({ space, values, openedGroupIds: defaultValues.groupIds }, {
         onSuccess: () => {
           toast.success(t("saved"));
           onOpenChange(false);
@@ -153,8 +153,8 @@ function SpaceFormFields({
   const tAccess = useTranslations("memberAccess");
   const { control, watch, setValue, formState } = useFormContext<ChatSpaceForm>();
   const meId = useChatMeId();
-  const { data: members, isLoading: membersLoading } = useChatMembers({ enabled: open });
-  const { data: readers = [] } = useChatSpaceMembers(space?.id, open);
+  const { data: members, isLoading: membersLoading, isError: membersLoadFailed } = useChatMembers({ enabled: open });
+  const { data: readers = [], isError: readersLoadFailed } = useChatSpaceMembers(space?.id, open);
   const { data: organizationGroups = [], isError: groupsLoadFailed } = useChatOrganizationGroups(open);
   const groupIds = watch("groupIds");
 
@@ -202,6 +202,11 @@ function SpaceFormFields({
         searchPlaceholder={t("peopleSearch")}
         disabled={isPending}
       />
+      {(membersLoadFailed || readersLoadFailed) && (
+        <p role="alert" className="text-destructive text-xs">
+          {t("peopleLoadError")}
+        </p>
+      )}
       <section className="flex flex-col gap-2">
         <span className="text-sm font-medium">{t("groups")}</span>
         <Select value="" onValueChange={(id) => setGroups([...groupIds, id])} disabled={isPending || offered.length === 0}>

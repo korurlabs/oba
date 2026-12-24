@@ -63,18 +63,26 @@ export function useCreateChatSpace() {
 }
 
 export interface ChatSpaceSaveVariables {
+  /** The space as it is now, against which the changes are taken. */
   space: ChatSpaceResponse;
   values: ChatSpaceForm;
+  /** The organization groups the dialog opened with; only these can be unassigned. */
+  openedGroupIds: readonly string[];
 }
 
-/** The calls of a space save, in order; only what changed is sent. */
-export async function saveChatSpace(space: ChatSpaceResponse, values: ChatSpaceForm): Promise<void> {
+/**
+ * The calls of a space save, in order; only what changed is sent. A group
+ * that someone else assigned or unassigned while the dialog was open stays
+ * as it is.
+ */
+export async function saveChatSpace({ space, values, openedGroupIds }: ChatSpaceSaveVariables): Promise<void> {
   const name = values.name.trim();
   if (name !== space.name) await renameChatSpace(space.id, { name });
   if (values.memberIds.length > 0) await addChatSpaceMembers(space.id, { userIds: values.memberIds });
   const groups = chatSpaceGroupChanges(
     space.organizationGroups.map((group) => group.id),
     values.groupIds,
+    openedGroupIds,
   );
   if (groups.add.length > 0) await addChatSpaceOrganizationGroups(space.id, { groupIds: groups.add });
   for (const groupId of groups.remove) await removeChatSpaceOrganizationGroup(space.id, groupId);
@@ -89,7 +97,7 @@ export async function saveChatSpace(space: ChatSpaceResponse, values: ChatSpaceF
 export function useSaveChatSpace() {
   const invalidate = useInvalidateSpaces();
   return useMutation({
-    mutationFn: async ({ space, values }: ChatSpaceSaveVariables) => saveChatSpace(space, values),
+    mutationFn: saveChatSpace,
     onSettled: invalidate,
     onError: toastError,
   });

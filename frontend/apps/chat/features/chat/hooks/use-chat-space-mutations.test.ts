@@ -42,14 +42,24 @@ beforeEach(() => {
 });
 
 describe("saveChatSpace", () => {
+  const openedGroupIds = ["og-1", "og-2"];
+
   test("sends nothing when nothing changed", async () => {
-    await saveChatSpace(space, { name: " Korur ", memberIds: [], groupIds: ["og-2", "og-1"] });
+    await saveChatSpace({
+      space,
+      values: { name: " Korur ", memberIds: [], groupIds: ["og-2", "og-1"] },
+      openedGroupIds,
+    });
 
     expect(calls).toEqual([]);
   });
 
   test("renames, adds people, assigns new groups in one call and unassigns removed ones one by one", async () => {
-    await saveChatSpace(space, { name: " Korurtay ", memberIds: ["u-1"], groupIds: ["og-1", "og-3", "og-4"] });
+    await saveChatSpace({
+      space,
+      values: { name: " Korurtay ", memberIds: ["u-1"], groupIds: ["og-1", "og-3", "og-4"] },
+      openedGroupIds,
+    });
 
     expect(calls).toEqual([
       ["rename", "s-1", { name: "Korurtay" }],
@@ -57,5 +67,15 @@ describe("saveChatSpace", () => {
       ["addGroups", "s-1", { groupIds: ["og-3", "og-4"] }],
       ["removeGroup", "s-1", "og-2"],
     ]);
+  });
+
+  test("leaves alone what someone else assigned or unassigned while the dialog was open", async () => {
+    await saveChatSpace({
+      space,
+      values: { name: "Korur", memberIds: [], groupIds: ["og-1", "og-5"] },
+      openedGroupIds: ["og-1", "og-5"],
+    });
+
+    expect(calls).toEqual([]);
   });
 });
