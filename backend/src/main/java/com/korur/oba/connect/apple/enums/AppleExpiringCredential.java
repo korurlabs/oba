@@ -22,33 +22,37 @@ import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 public enum AppleExpiringCredential {
 
     APNS_CERTIFICATE("apns", "Apple push certificate", ExceptionDomainAppleError.STA_APPLE_APNS_CERTIFICATE_EXPIRED,
-            "Without it Ulak cannot wake any Mac, so no command reaches the Macs.",
-            "Renew it in Ulak under Integrations > Apple: download a new push request, renew the certificate at "
-                    + "identity.apple.com with the same Apple Account and upload it."),
+            "Without it the Admin app cannot wake any Mac, so no command reaches the Macs.",
+            "Renew it in the Admin app under Integrations > Apple: download a new push request, renew the "
+                    + "certificate at identity.apple.com with the same Apple Account and upload it."),
 
     ABM_TOKEN("abm-token", "Apple Business server token", ExceptionDomainAppleError.STA_APPLE_ABM_TOKEN_EXPIRED,
-            "Without it Ulak cannot read which Macs Apple Business assigned to it, so no new Mac enrolls.",
-            "Download a new server token for the MDM server in Apple Business and upload it in Ulak under "
-                    + "Integrations > Apple."),
+            "Without it the Admin app cannot read which Macs Apple Business assigned to it, so no new Mac enrolls.",
+            "Download a new server token for the MDM server in Apple Business and upload it in the Admin app "
+                    + "under Integrations > Apple."),
 
     ABM_CERTIFICATE("abm-cert", "Apple Business token certificate",
             ExceptionDomainAppleError.STA_APPLE_ABM_CERTIFICATE_EXPIRED,
             "Apple Business encrypts the server token to this certificate, so no new server token can be read.",
-            "Ulak does not roll this certificate over by itself yet; plan its rollover with the Ulak maintainers."),
+            "The Admin app does not roll this certificate over by itself yet; plan its rollover with the "
+                    + "maintainers of the app."),
 
-    DEVICE_CA("device-ca", "Ulak device CA", ExceptionDomainAppleError.STA_APPLE_DEVICE_CA_EXPIRED,
+    DEVICE_CA("device-ca", "Device CA", ExceptionDomainAppleError.STA_APPLE_DEVICE_CA_EXPIRED,
             "Every Mac's identity is issued by this CA, so no Mac can enroll or renew its identity.",
-            "Ulak does not roll this CA over by itself yet; plan its rollover with the Ulak maintainers."),
+            "The Admin app does not roll this CA over by itself yet; plan its rollover with the maintainers of "
+                    + "the app."),
 
-    PROFILE_SIGNER("profile", "Ulak profile signing certificate",
+    PROFILE_SIGNER("profile", "Profile signing certificate",
             ExceptionDomainAppleError.STA_APPLE_PROFILE_SIGNER_EXPIRED,
-            "Every profile Ulak sends is signed with it, so Macs refuse new profiles.",
-            "Ulak does not roll this certificate over by itself yet; plan its rollover with the Ulak maintainers."),
+            "Every profile the Admin app sends is signed with it, so Macs refuse new profiles.",
+            "The Admin app does not roll this certificate over by itself yet; plan its rollover with the "
+                    + "maintainers of the app."),
 
-    FILEVAULT_ESCROW("escrow", "Ulak FileVault escrow certificate",
+    FILEVAULT_ESCROW("escrow", "FileVault escrow certificate",
             ExceptionDomainAppleError.STA_APPLE_FILEVAULT_ESCROW_EXPIRED,
             "Macs encrypt their FileVault recovery keys to it, so new recovery keys may no longer be escrowed.",
-            "Ulak does not roll this certificate over by itself yet; plan its rollover with the Ulak maintainers.");
+            "The Admin app does not roll this certificate over by itself yet; plan its rollover with the "
+                    + "maintainers of the app.");
 
     private final String incidentKeyName;
     private final String displayName;
