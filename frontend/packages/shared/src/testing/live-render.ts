@@ -4,9 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 /**
  * A render that keeps state, effects and event handlers alive, for tests of
  * components whose behaviour depends on what happens after the first render.
- * No DOM library is installed, so the tree is drawn on a small stand-in for
- * the part of the DOM that React touches; elements are found by their text or
- * their attributes and pressed through the handlers React attached.
+ * The tree is drawn on a small stand-in for the part of the DOM that React
+ * touches; elements are found by their text or their attributes and pressed
+ * through the handlers React attached. Use this for such a component. A test of
+ * code that needs a real DOM, such as an editor with a view, registers
+ * `@happy-dom/global-registrator` instead.
  */
 
 type Listener = (event: unknown) => void;

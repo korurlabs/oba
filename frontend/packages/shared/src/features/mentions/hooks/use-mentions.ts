@@ -24,8 +24,11 @@ import {
 } from "../schemas";
 import { MENTION_KEYS } from "./query-keys";
 
-/** How long the search text must stay unchanged before it is sent. */
-const MENTION_SEARCH_DEBOUNCE_MS = 250;
+/**
+ * How long the search text must stay unchanged before it is sent. The suggestion
+ * list waits as long to know whether its rows belong to the text typed so far.
+ */
+export const MENTION_SEARCH_DEBOUNCE_MS = 250;
 
 /** The most items the server resolves in one request. */
 const MENTION_RESOLVE_LIMIT = 100;

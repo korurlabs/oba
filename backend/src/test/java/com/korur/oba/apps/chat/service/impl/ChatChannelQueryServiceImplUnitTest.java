@@ -2,6 +2,7 @@ package com.korur.oba.apps.chat.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -39,6 +41,8 @@ import com.korur.oba.apps.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -55,6 +59,8 @@ class ChatChannelQueryServiceImplUnitTest {
     private ChatMessageRepository chatMessageRepository;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock
+    private AppAccessQueryService appAccessQueryService;
 
     private ChatChannelQueryServiceImpl service;
 
@@ -65,7 +71,14 @@ class ChatChannelQueryServiceImplUnitTest {
     void setUp() {
         service = new ChatChannelQueryServiceImpl(chatChannelRepository, chatChannelMemberRepository,
                 chatMessageRepository, new ChatChannelMapperImpl(), organizationMemberQueryService,
-                new LoggingService());
+                appAccessQueryService, new LoggingService());
+        // Most readers may open both apps; a test about the app rule narrows this.
+        givenApps(true, true);
+    }
+
+    private void givenApps(boolean kazan, boolean chat) {
+        lenient().when(appAccessQueryService.hasAppAccess(organizationId, user.getId(), App.KAZAN)).thenReturn(kazan);
+        lenient().when(appAccessQueryService.hasAppAccess(organizationId, user.getId(), App.CHAT)).thenReturn(chat);
     }
 
     private ChatChannel channel(String name, ChatChannelVisibility visibility, ChatChannelPurpose purpose) {
@@ -155,6 +168,44 @@ class ChatChannelQueryServiceImplUnitTest {
             assertThat(channels).extracting(ChatChannelResponse::memberCount).containsExactly(4);
             verifyNoInteractions(chatChannelMemberRepository);
         }
+
+        @Test
+        @DisplayName("A reader who may open only Kazan sees the purpose channels and no other channel")
+        void kazanOnlyReader_seesOnlyPurposeChannels() {
+            // Arrange: a general channel and the daily updates channel; the reader holds Kazan only.
+            ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+            ChatChannel updates = channel("Updates", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES);
+            givenApps(true, false);
+            givenRole(OrganizationMemberRole.MEMBER);
+            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
+                    .thenReturn(List.of(general, updates));
+            when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(4L);
+
+            // Act
+            List<ChatChannelResponse> channels = service.listChannels(user, organizationId);
+
+            // Assert: only the daily updates channel is listed.
+            assertThat(channels).extracting(ChatChannelResponse::id).containsExactly(updates.getId());
+        }
+
+        @Test
+        @DisplayName("A reader who may open only Chat never sees the purpose channels")
+        void chatOnlyReader_neverSeesPurposeChannels() {
+            // Arrange: a general channel and the pull requests channel; the reader holds Chat only.
+            ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+            ChatChannel pulls = channel("Pulls", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS);
+            givenApps(false, true);
+            givenRole(OrganizationMemberRole.MEMBER);
+            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
+                    .thenReturn(List.of(general, pulls));
+            when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(4L);
+
+            // Act
+            List<ChatChannelResponse> channels = service.listChannels(user, organizationId);
+
+            // Assert: only the general channel is listed.
+            assertThat(channels).extracting(ChatChannelResponse::id).containsExactly(general.getId());
+        }
     }
 
     @Nested
@@ -207,6 +258,36 @@ class ChatChannelQueryServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A purpose channel is not found for a reader who may not open Kazan")
+        void purposeChannelWithoutKazan_getsNotFound() {
+            // Arrange: the daily updates channel and a reader who holds Chat only.
+            ChatChannel updates = channel("Updates", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES);
+            givenApps(false, true);
+            when(chatChannelRepository.findByIdAndOrganizationId(updates.getId(), organizationId))
+                    .thenReturn(Optional.of(updates));
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.verifyChannelAccess(organizationId, user.getId(), updates.getId()))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_CHANNEL_FOUND.getCode());
+        }
+
+        @Test
+        @DisplayName("A general channel is not found for a reader who may not open Chat")
+        void generalChannelWithoutChat_getsNotFound() {
+            // Arrange: a public general channel and a reader who holds Kazan only.
+            ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+            givenApps(true, false);
+            when(chatChannelRepository.findByIdAndOrganizationId(general.getId(), organizationId))
+                    .thenReturn(Optional.of(general));
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.verifyChannelAccess(organizationId, user.getId(), general.getId()))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_CHANNEL_FOUND.getCode());
+        }
+
+        @Test
         void deletedOrForeignChannel_getsNotFound() {
             // Arrange
             UUID channelId = UUID.randomUUID();
@@ -236,7 +317,7 @@ class ChatChannelQueryServiceImplUnitTest {
         void readableChannel_returnsTheExistsResult() {
             // Arrange
             UUID channelId = UUID.randomUUID();
-            when(chatChannelRepository.existsReadableChannel(organizationId, user.getId(), channelId))
+            when(chatChannelRepository.existsReadableChannel(organizationId, user.getId(), channelId, true, true))
                     .thenReturn(true);
 
             // Act and Assert
@@ -247,11 +328,82 @@ class ChatChannelQueryServiceImplUnitTest {
         void unreadableChannel_returnsFalseWithoutThrowing() {
             // Arrange
             UUID channelId = UUID.randomUUID();
-            when(chatChannelRepository.existsReadableChannel(organizationId, user.getId(), channelId))
+            when(chatChannelRepository.existsReadableChannel(organizationId, user.getId(), channelId, true, true))
                     .thenReturn(false);
 
             // Act and Assert
             assertThat(service.canRead(organizationId, user.getId(), channelId)).isFalse();
+        }
+
+        @Test
+        @DisplayName("The query is told which apps the reader may open")
+        void kazanOnlyReader_asksForPurposeChannelsOnly() {
+            // Arrange: the reader holds Kazan only.
+            UUID channelId = UUID.randomUUID();
+            givenApps(true, false);
+            when(chatChannelRepository.existsReadableChannel(organizationId, user.getId(), channelId, true, false))
+                    .thenReturn(true);
+
+            // Act and Assert
+            assertThat(service.canRead(organizationId, user.getId(), channelId)).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the IDs of the channels a reader can read")
+    class FindReadableChannelIds {
+
+        @Test
+        @DisplayName("The query is told which apps the reader may open")
+        void chatOnlyReader_asksForGeneralChannelsOnly() {
+            // Arrange: the reader holds Chat only.
+            UUID channelId = UUID.randomUUID();
+            givenApps(false, true);
+            when(chatChannelRepository.findReadableChannelIds(organizationId, user.getId(), false, true))
+                    .thenReturn(List.of(channelId));
+
+            // Act
+            List<UUID> readable = service.findReadableChannelIds(organizationId, user.getId());
+
+            // Assert
+            assertThat(readable).containsExactly(channelId);
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling which app a channel's readers need")
+    class FindReaderApp {
+
+        @Test
+        @DisplayName("A channel with a purpose belongs to Kazan")
+        void purposeChannel_isKazan() {
+            // Arrange
+            ChatChannel pulls = channel("Pulls", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS);
+
+            // Act and Assert
+            assertThat(service.findReaderApp(pulls)).isEqualTo(App.KAZAN);
+        }
+
+        @Test
+        @DisplayName("A general channel belongs to Chat")
+        void generalChannel_isChat() {
+            // Arrange
+            ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+            when(chatChannelRepository.findById(general.getId())).thenReturn(Optional.of(general));
+
+            // Act and Assert
+            assertThat(service.findReaderApp(general.getId())).isEqualTo(App.CHAT);
+        }
+
+        @Test
+        @DisplayName("A channel no longer found counts as a Chat channel")
+        void missingChannel_isChat() {
+            // Arrange
+            UUID channelId = UUID.randomUUID();
+            when(chatChannelRepository.findById(channelId)).thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThat(service.findReaderApp(channelId)).isEqualTo(App.CHAT);
         }
     }
 
