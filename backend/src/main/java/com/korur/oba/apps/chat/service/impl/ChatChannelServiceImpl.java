@@ -243,14 +243,27 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      * the space that is in no group, so it joins the end of the list as the
      * channels placed by migration do. A channel without a space is listed by
      * purpose, not by place, and keeps 0.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space the channel goes into, or null for a purpose channel
+     * @return the position of the new channel
      */
     private int selectChannelPosition(UUID organizationId, UUID spaceId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_POSITION_SELECTING,
                 organizationId, spaceId);
         if (spaceId == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    ChatServiceLogConstant.CHAT_CHANNEL_POSITION_SELECTED, organizationId, spaceId, 0);
             return 0;
         }
-        return chatChannelRepository.findLastUngroupedPosition(spaceId) + 1;
+        int position = chatChannelRepository.findLastUngroupedPosition(spaceId) + 1;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_POSITION_SELECTED,
+                organizationId, spaceId, position);
+        return position;
     }
 
     /**

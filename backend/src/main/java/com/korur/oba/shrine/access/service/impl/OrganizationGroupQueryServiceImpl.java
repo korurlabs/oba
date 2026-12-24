@@ -154,6 +154,14 @@ public class OrganizationGroupQueryServiceImpl implements OrganizationGroupQuery
     /**
      * Answers which Everyone group the organization has: the ID of the live
      * group the lookup found, or null when the organization has none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
+     * @param organizationId ID of the organization
+     * @param everyone       the Everyone group the lookup found, empty when there is none
+     * @return the ID of the Everyone group, or null when the organization has none
      */
     private UUID selectEveryoneGroup(UUID organizationId, Optional<OrganizationGroup> everyone) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
