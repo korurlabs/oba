@@ -26,6 +26,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -41,6 +42,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -112,6 +114,10 @@ import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
+import com.korur.oba.shrine.mention.dto.internal.MentionSyncCommand;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.service.MentionService;
 
 @ExtendWith(MockitoExtension.class)
 class TicketServiceImplUnitTest {
@@ -214,6 +220,9 @@ class TicketServiceImplUnitTest {
     @Mock
     private BlobUrlRewriter blobUrlRewriter;
 
+    @Mock
+    private MentionService mentionService;
+
     @InjectMocks
     private TicketServiceImpl ticketServiceImpl;
 
@@ -221,6 +230,73 @@ class TicketServiceImplUnitTest {
     void stubUnsignedDescription() {
         // The rewriter returns the text it is given, so a description is stored as sent.
         lenient().when(blobUrlRewriter.stripHtmlBlobUrlSignatures(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private User aUser() {
+        User user = User.builder().build();
+        user.setId(UUID.randomUUID());
+        return user;
+    }
+
+    // A sprint ticket of a board the user contributes to, stored with the given description and saved as given.
+    private Ticket aStoredSprintTicket(UUID boardId, User user, String description) {
+        Board board = Board.builder().name("Board").prefix("B").build();
+        board.setId(boardId);
+        board.setOrganizationId(organizationId);
+        Ticket ticket = Ticket.builder().title("T").key("B-1").type(TicketType.FEATURE).status(TicketStatus.IN_PROGRESS)
+                .description(description).sprint(Sprint.builder().id(UUID.randomUUID()).build())
+                .board(board).createdBy(user).build();
+        ticket.setId(UUID.randomUUID());
+        when(ticketValidator.ensureTicketExists(boardId, ticket.getId())).thenReturn(ticket);
+        lenient().when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        return ticket;
+    }
+
+    // The sync a save of the ticket by the user asks for.
+    private MentionSyncCommand aDescriptionSync(UUID ticketId, User user, String description) {
+        return new MentionSyncCommand(organizationId, MentionEntityType.TICKET, ticketId, user.getId(), description,
+                List.of(), Set.of());
+    }
+
+    @Nested
+    @DisplayName("Creating a ticket")
+    class CreateTicket {
+
+        @Test
+        @DisplayName("A new ticket syncs the mentions of its unsigned description, saved by its creator")
+        void descriptionGiven_syncsTheUnsignedText() {
+            // Arrange
+            // A backlog ticket whose description comes back from the editor with a signed image URL.
+            User user = aUser();
+            UUID boardId = UUID.randomUUID();
+            UUID backlogId = UUID.randomUUID();
+            UUID ticketId = UUID.randomUUID();
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setId(boardId);
+            board.setOrganizationId(organizationId);
+            TicketCreateRequest request = new TicketCreateRequest(
+                    "T", "signed", TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.TODO,
+                    null, null, null, null, null,
+                    null, backlogId, null, null, null,
+                    null, null, null,
+                    null, null, null, null, null);
+            Ticket mapped = Ticket.builder().title("T").type(TicketType.FEATURE).priority(TicketPriority.MEDIUM)
+                    .status(TicketStatus.TODO).build();
+            when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER))
+                    .thenReturn(board);
+            when(ticketMapper.toEntity(request)).thenReturn(mapped);
+            when(blobUrlRewriter.stripHtmlBlobUrlSignatures("signed")).thenReturn("unsigned");
+            when(ticketRepository.save(mapped)).thenAnswer(invocation -> {
+                mapped.setId(ticketId);
+                return mapped;
+            });
+
+            // Act: the user creates the ticket.
+            ticketServiceImpl.createTicket(user, organizationId, boardId, request);
+
+            // Assert: the sync carries the stored text, not the signed one.
+            verify(mentionService).syncMentions(aDescriptionSync(ticketId, user, "unsigned"));
+        }
     }
 
     @Nested
@@ -2304,6 +2380,76 @@ class TicketServiceImplUnitTest {
             order.verify(ticketRepository).save(ticket);
             order.verify(ticketRepository).flush();
             order.verify(ticketQueryService).toDetailResponse(eq(ticket), any());
+        }
+
+        @Test
+        @DisplayName("An update syncs the mentions of the unsigned description, saved by the person who updates")
+        void descriptionChanged_syncsTheUnsignedText() {
+            // Arrange: the new description comes back from the editor with a signed image URL.
+            User user = aUser();
+            UUID boardId = UUID.randomUUID();
+            Ticket ticket = aStoredSprintTicket(boardId, user, "Old");
+            TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).description("signed").build();
+            when(blobUrlRewriter.stripHtmlBlobUrlSignatures("signed")).thenReturn("unsigned");
+
+            // Act: the user saves the new description.
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticket.getId(), request);
+
+            // Assert: the sync carries the stored text, not the signed one.
+            verify(mentionService).syncMentions(aDescriptionSync(ticket.getId(), user, "unsigned"));
+        }
+
+        @Test
+        @DisplayName("Clearing the description syncs no text, so its mentions are removed")
+        void descriptionCleared_syncsNoText() {
+            // Arrange: a ticket with a description, and an update that clears it.
+            User user = aUser();
+            UUID boardId = UUID.randomUUID();
+            Ticket ticket = aStoredSprintTicket(boardId, user, "Old");
+            TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).description(null).build();
+
+            // Act: the user saves the ticket without a description.
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticket.getId(), request);
+
+            // Assert: the sync carries no text.
+            verify(mentionService).syncMentions(aDescriptionSync(ticket.getId(), user, null));
+        }
+
+        @Test
+        @DisplayName("The mentions are synced after the save is flushed and before the ticket is announced as done")
+        void ticketDone_syncsAfterTheFlushAndBeforeTheDoneEvent() {
+            // Arrange: a ticket in progress, and an update that sets it to done.
+            User user = aUser();
+            UUID boardId = UUID.randomUUID();
+            Ticket ticket = aStoredSprintTicket(boardId, user, "Text");
+            TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).status(TicketStatus.DONE).build();
+
+            // Act: the user sets the ticket to done.
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticket.getId(), request);
+
+            // Assert: the flush comes first, then the sync, then the done event.
+            InOrder order = inOrder(ticketRepository, mentionService, applicationEventPublisher);
+            order.verify(ticketRepository).flush();
+            order.verify(mentionService).syncMentions(aDescriptionSync(ticket.getId(), user, "Text"));
+            order.verify(applicationEventPublisher)
+                    .publishEvent(new TicketMovedToDoneEvent(organizationId, ticket.getId(), user.getId()));
+        }
+
+        @Test
+        @DisplayName("A refused update syncs no mentions")
+        void updateRefused_syncsNothing() {
+            // Arrange: the ticket changed since the client read it.
+            User user = aUser();
+            UUID boardId = UUID.randomUUID();
+            Ticket ticket = aStoredSprintTicket(boardId, user, "Text");
+            TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).description("New").build();
+            doThrow(new ConflictException(ExceptionDomainKazanError.STA_TICKET_VERSION_OUTDATED))
+                    .when(ticketValidator).ensureVersion(ticket, request.version());
+
+            // Act and Assert: the update is refused and no sync is asked for.
+            assertThatThrownBy(() -> ticketServiceImpl.updateTicket(user, organizationId, boardId, ticket.getId(),
+                    request)).isInstanceOf(ConflictException.class);
+            verifyNoInteractions(mentionService);
         }
     }
 

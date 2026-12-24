@@ -54,10 +54,30 @@
   },
   "notifications": {
     "title": "Bildirimler",
-    "subtitle": "Hangi güncellemelerin size nereden ulaşacağını seçin",
-    "panelSubtitle": "Bildirim tercihlerini yapılandırın",
-    "panelDescription": "E-posta ve uygulama içi bildirim tercihleri burada yakında kullanılabilir olacak.",
-    "comingSoon": "Yakında..."
+    "subtitle": "Geçerli organizasyondaki bildirimleriniz",
+    "filter": {
+      "label": "Göster",
+      "all": "Tümü",
+      "unread": "Okunmamış"
+    },
+    "empty": {
+      "title": "Henüz bildirim yok",
+      "description": "Biri size iş atadığında veya sizden bahsettiğinde burada görünür."
+    },
+    "emptyUnread": {
+      "title": "Okunmamış bildirim yok",
+      "description": "Bu organizasyondaki tüm bildirimleri okudunuz."
+    },
+    "noOrganization": {
+      "title": "Organizasyon seçilmedi",
+      "description": "Bildirimler bir organizasyona aittir. Sizinkileri görmek için sayfanın üstünden bir organizasyon seçin."
+    },
+    "pagination": {
+      "label": "Sayfalar",
+      "previous": "Önceki",
+      "next": "Sonraki",
+      "summary": "Sayfa {page} / {pages} · {total, plural, one {# bildirim} other {# bildirim}}"
+    }
   },
   "settings": {
     "subtitle": "Uygulama tercihlerinizi yapılandırın",

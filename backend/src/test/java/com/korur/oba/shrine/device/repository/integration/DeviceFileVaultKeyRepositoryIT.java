@@ -12,11 +12,19 @@ import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceFileVaultKey;
+import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceFileVaultKeyRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.organization.entity.Organization;
@@ -40,7 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 class DeviceFileVaultKeyRepositoryIT extends ObaIntegrationTest {
 
@@ -54,6 +62,9 @@ class DeviceFileVaultKeyRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private DeviceFileVaultKeyRepository deviceFileVaultKeyRepository;
+
+    @Autowired
+    private DeviceEnrollmentRepository deviceEnrollmentRepository;
 
     private Organization organization;
     private Organization otherOrganization;
@@ -112,6 +123,79 @@ class DeviceFileVaultKeyRepositoryIT extends ObaIntegrationTest {
                 .recoveryKeyCmsEncrypted("wrapped-recovery-key-cms")
                 .escrowedAt(ESCROWED_AT)
                 .build();
+    }
+
+    /**
+     * Purpose:
+     * Saves an enrollment of the test's Mac.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param status             ACTIVE, or INACTIVE for an enrollment a renewal replaced
+     * @param enrolledAt         when the enrollment became ACTIVE
+     * @param renewsEnrollmentId the enrollment it renews; null for one that started a chain
+     * @return the saved enrollment
+     */
+    private DeviceEnrollment saveEnrollment(DeviceEnrollmentStatus status, Instant enrolledAt,
+            UUID renewsEnrollmentId) {
+        return deviceEnrollmentRepository.saveAndFlush(anEnrollment(device, status, enrolledAt, renewsEnrollmentId));
+    }
+
+    /**
+     * Purpose:
+     * Ends an ACTIVE enrollment of the test's Mac as the Mac does when its management profile is removed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param enrollment the ACTIVE enrollment that ends
+     * @param checkedOutAt when the Mac checked out
+     */
+    private void checkOut(DeviceEnrollment enrollment, Instant checkedOutAt) {
+        enrollment.setStatus(DeviceEnrollmentStatus.INACTIVE);
+        enrollment.setDeactivatedAt(checkedOutAt);
+        enrollment.setDeactivationReason(DeviceDeactivationReason.CHECKED_OUT);
+        deviceEnrollmentRepository.saveAndFlush(enrollment);
+    }
+
+    /**
+     * Purpose:
+     * A new enrollment of a Mac of the organization; an INACTIVE one was replaced by a renewal.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param enrolledDevice     the Mac
+     * @param status             the enrollment status
+     * @param enrolledAt         when the enrollment became ACTIVE
+     * @param renewsEnrollmentId the enrollment it renews; null for one that started a chain
+     * @return the unsaved enrollment
+     */
+    private DeviceEnrollment anEnrollment(Device enrolledDevice, DeviceEnrollmentStatus status, Instant enrolledAt,
+            UUID renewsEnrollmentId) {
+        boolean inactive = status == DeviceEnrollmentStatus.INACTIVE;
+        DeviceEnrollment enrollment = DeviceEnrollment.builder()
+                .organizationId(organization.getId())
+                .deviceId(enrolledDevice.getId())
+                .status(status)
+                .identityCertificateSha256(UUID.randomUUID().toString().replace("-", "")
+                        + UUID.randomUUID().toString().replace("-", ""))
+                .identityCertificateNotAfter(enrolledAt.plus(365, ChronoUnit.DAYS))
+                .attestedSerialNumber(enrolledDevice.getSerialNumber())
+                .attestedUdid(UUID.randomUUID().toString().toUpperCase())
+                .renewsEnrollmentId(renewsEnrollmentId)
+                .enrolledAt(enrolledAt)
+                .build();
+        // An enrollment a renewal replaced carries when and why it ended, as the database requires.
+        if (inactive) {
+            enrollment.setDeactivatedAt(enrolledAt.plus(2, ChronoUnit.DAYS));
+            enrollment.setDeactivationReason(DeviceDeactivationReason.RENEWED);
+        }
+        return enrollment;
     }
 
     /**
@@ -303,6 +387,167 @@ class DeviceFileVaultKeyRepositoryIT extends ObaIntegrationTest {
 
             // Assert: nothing comes back.
             assertTrue(found.isEmpty());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Reading which devices of the organization have a current key that counts, for the device page, the device
+     * list, the device rules, the reveal and the escrow.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    @Nested
+    @DisplayName("Finding the devices with a usable key")
+    class FindDevicesWithUsableKey {
+
+        /**
+         * Purpose:
+         * A current key counts when the Mac never enrolled; a device with only a superseded key, a
+         * device without a key and another organization's device do not come back.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("Answers the organization's devices with a current key only")
+        void devicesWithCurrentKey_comeBackInTheirOrganizationOnly() {
+            // Arrange: a Mac with a superseded and a current key, one with only a superseded key, one without a
+            // key, and a Mac of another organization with a current key.
+            DeviceFileVaultKey previous = aCurrentKey(organization, device);
+            previous.setSupersededAt(Instant.parse("2026-12-20T10:00:00Z"));
+            deviceFileVaultKeyRepository.saveAndFlush(previous);
+            deviceFileVaultKeyRepository.saveAndFlush(aCurrentKey(organization, device));
+            Device supersededOnly = saveDevice(organization);
+            DeviceFileVaultKey supersededKey = aCurrentKey(organization, supersededOnly);
+            supersededKey.setSupersededAt(Instant.parse("2026-12-20T10:00:00Z"));
+            deviceFileVaultKeyRepository.saveAndFlush(supersededKey);
+            Device withoutKey = saveDevice(organization);
+            Device elsewhere = saveDevice(otherOrganization);
+            deviceFileVaultKeyRepository.saveAndFlush(aCurrentKey(otherOrganization, elsewhere));
+
+            // Act: all four Macs are asked about by the organization.
+            List<UUID> devicesWithKey = deviceFileVaultKeyRepository.findDevicesWithUsableKey(organization.getId(),
+                    List.of(device.getId(), supersededOnly.getId(), withoutKey.getId(), elsewhere.getId()));
+
+            // Assert: only the first Mac comes back, once.
+            assertEquals(List.of(device.getId()), devicesWithKey);
+        }
+
+        /**
+         * Purpose:
+         * A Mac enrolled anew without being retired loses its old key: the disk may have been wiped since.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A key escrowed before a fresh enrollment does not count")
+        void keyFromBeforeFreshEnrollment_doesNotCount() {
+            // Arrange: the key was escrowed, then the Mac enrolled anew without renewing its identity.
+            deviceFileVaultKeyRepository.saveAndFlush(aCurrentKey(organization, device));
+            saveEnrollment(DeviceEnrollmentStatus.ACTIVE, ESCROWED_AT.plus(1, ChronoUnit.DAYS), null);
+
+            // Act: the organization asks about the Mac.
+            List<UUID> devicesWithKey = deviceFileVaultKeyRepository.findDevicesWithUsableKey(organization.getId(),
+                    List.of(device.getId()));
+
+            // Assert: the old key does not count.
+            assertTrue(devicesWithKey.isEmpty());
+        }
+
+        /**
+         * Purpose:
+         * A key made stale by a fresh enrollment stays stale after that enrollment checks out: the Mac may
+         * have been wiped before it enrolled anew, and the check-out tells nothing newer about its disk.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A key from before a fresh enrollment that has since checked out does not count")
+        void keyFromBeforeFreshEnrollmentThatCheckedOut_doesNotCount() {
+            // Arrange: the key was escrowed, the Mac enrolled anew without renewing its identity and then
+            // checked out without reporting a key.
+            deviceFileVaultKeyRepository.saveAndFlush(aCurrentKey(organization, device));
+            DeviceEnrollment freshEnrollment = saveEnrollment(DeviceEnrollmentStatus.ACTIVE,
+                    ESCROWED_AT.plus(1, ChronoUnit.DAYS), null);
+            checkOut(freshEnrollment, ESCROWED_AT.plus(2, ChronoUnit.DAYS));
+
+            // Act: the organization asks about the Mac.
+            List<UUID> devicesWithKey = deviceFileVaultKeyRepository.findDevicesWithUsableKey(organization.getId(),
+                    List.of(device.getId()));
+
+            // Assert: the old key still does not count.
+            assertTrue(devicesWithKey.isEmpty());
+        }
+
+        /**
+         * Purpose:
+         * A Mac that checked out keeps the key it escrowed under its last enrollment, so it can still be
+         * revealed after the Mac left management.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A key escrowed under an enrollment that has since checked out counts")
+        void keyUnderEnrollmentThatCheckedOut_counts() {
+            // Arrange: the Mac enrolled, escrowed its key and then checked out.
+            DeviceEnrollment enrollment = saveEnrollment(DeviceEnrollmentStatus.ACTIVE,
+                    ESCROWED_AT.minus(1, ChronoUnit.DAYS), null);
+            deviceFileVaultKeyRepository.saveAndFlush(aCurrentKey(organization, device));
+            checkOut(enrollment, ESCROWED_AT.plus(1, ChronoUnit.DAYS));
+
+            // Act: the organization asks about the Mac.
+            List<UUID> devicesWithKey = deviceFileVaultKeyRepository.findDevicesWithUsableKey(organization.getId(),
+                    List.of(device.getId()));
+
+            // Assert: the key counts.
+            assertEquals(List.of(device.getId()), devicesWithKey);
+        }
+
+        /**
+         * Purpose:
+         * A renewed identity keeps the key escrowed under the enrollment it renews, and a key escrowed under the
+         * ACTIVE enrollment counts.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A renewed identity keeps the key of the enrollment it renews")
+        void keyUnderRenewedEnrollment_counts() {
+            // Arrange: the Mac enrolled, escrowed its key and later renewed its identity; a second Mac escrowed
+            // its key after it enrolled.
+            DeviceEnrollment renewed = saveEnrollment(DeviceEnrollmentStatus.INACTIVE,
+                    ESCROWED_AT.minus(1, ChronoUnit.DAYS), null);
+            saveEnrollment(DeviceEnrollmentStatus.ACTIVE, ESCROWED_AT.plus(1, ChronoUnit.DAYS), renewed.getId());
+            deviceFileVaultKeyRepository.saveAndFlush(aCurrentKey(organization, device));
+            Device escrowedAfterEnrolling = saveDevice(organization);
+            deviceEnrollmentRepository.saveAndFlush(anEnrollment(escrowedAfterEnrolling,
+                    DeviceEnrollmentStatus.ACTIVE, ESCROWED_AT.minus(1, ChronoUnit.DAYS), null));
+            deviceFileVaultKeyRepository.saveAndFlush(aCurrentKey(organization, escrowedAfterEnrolling));
+
+            // Act: the organization asks about both Macs.
+            List<UUID> devicesWithKey = deviceFileVaultKeyRepository.findDevicesWithUsableKey(organization.getId(),
+                    List.of(device.getId(), escrowedAfterEnrolling.getId()));
+
+            // Assert: both keys count.
+            assertEquals(Set.of(device.getId(), escrowedAfterEnrolling.getId()), Set.copyOf(devicesWithKey));
         }
     }
 
