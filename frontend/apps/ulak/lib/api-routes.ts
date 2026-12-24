@@ -80,6 +80,10 @@ export const API_ROUTES = {
     apnsCertificate: (connectionId: string) =>
       `/apple/connections/${connectionId}/apns-certificate`,
   },
+  cloudflareConnections: {
+    list: "/cloudflare/connections",
+    detail: (connectionId: string) => `/cloudflare/connections/${connectionId}`,
+  },
   organizationKeySequences: {
     list: (orgId: string) => `/organizations/${orgId}/key-sequences`,
   },

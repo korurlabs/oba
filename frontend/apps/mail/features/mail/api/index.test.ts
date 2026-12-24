@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { isApiError } from "@oba/shared/api/axios";
 import { SAMPLE_MAILS } from "../sample/sample-mails";
 import { mailSchema } from "../schemas";
-import { getMail, getMailCounts, listMails, MAIL_NOT_FOUND } from ".";
+import { getMail, getMailCounts, listMails, MAIL_NOT_FOUND, replyToMail, undoMailChange } from ".";
 
 const idsOf = async (...request: Parameters<typeof listMails>) =>
   (await listMails(...request)).data?.map((mail) => mail.id);
@@ -35,5 +35,16 @@ describe("mail api on the sample mail", () => {
   test("refuses a mail that does not exist", async () => {
     const error = await getMail("gone").catch((refusal: unknown) => refusal);
     expect(isApiError(error, MAIL_NOT_FOUND)).toBe(true);
+  });
+
+  test.each([
+    ["Approved, go ahead.\nAyla", "Approved, go ahead."],
+    ["Yes.\nCan you call me?", "Yes."],
+    ["Hi Ege,\n\nThe contract is signed.\nAyla", "The contract is signed."],
+    ["Thank you,", "Thank you,"],
+  ])("the list shows what the reply %j says", async (text, preview) => {
+    const { data } = await replyToMail({ mailId: "ege-call", text, hasAttachment: false });
+    expect((await listMails({ view: "sent" })).data?.[0]?.preview).toBe(preview);
+    await undoMailChange(data?.undoToken ?? "");
   });
 });
