@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -48,7 +49,10 @@ public class MailContentReader {
         List<StalwartEmailPart> parts = new ArrayList<>(email.textBody());
         parts.addAll(email.htmlBody());
         for (StalwartEmailPart part : parts) {
-            sizes.put(part.partId(), part.size());
+            // A photo between two paragraphs is one of these parts and is not fetched with the text
+            if (part.type() != null && part.type().toLowerCase(Locale.ROOT).startsWith(MailboxConstant.TYPES_OF_TEXT)) {
+                sizes.put(part.partId(), part.size());
+            }
         }
         long total = 0;
         for (long size : sizes.values()) {
