@@ -111,6 +111,7 @@ public class StalwartJmapClient {
         // Send it with the user's token
         JsonNode answer = send(StalwartConstant.API_PATH, accessToken, request);
         // A refused method ends the request, whatever the others answered
+        ensureNoneRefused(answer);
         Map<String, JsonNode> answers = selectAnswers(answer);
         // Every call must have its answer, so no caller works with a gap
         ensureAnswered(calls, answers);
@@ -198,8 +199,7 @@ public class StalwartJmapClient {
         return Map.of("using", capabilities, "methodCalls", methodCalls);
     }
 
-    private Map<String, JsonNode> selectAnswers(JsonNode answer) {
-        Map<String, JsonNode> answers = new HashMap<>();
+    private void ensureNoneRefused(JsonNode answer) {
         for (JsonNode methodResponse : answer.path("methodResponses")) {
             String callId = methodResponse.path(2).asString("");
             if (StalwartConstant.ANSWER_ERROR.equals(methodResponse.path(0).asString(""))) {
@@ -215,6 +215,13 @@ public class StalwartJmapClient {
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, METHOD_FAILED, callId, error);
                 throw new StalwartOutcomeUnknownException();
             }
+        }
+    }
+
+    private Map<String, JsonNode> selectAnswers(JsonNode answer) {
+        Map<String, JsonNode> answers = new HashMap<>();
+        for (JsonNode methodResponse : answer.path("methodResponses")) {
+            String callId = methodResponse.path(2).asString("");
             // A method can add answers of its own under the same id; the first one is the method's
             if (!answers.containsKey(callId)) {
                 answers.put(callId, methodResponse.path(1));
