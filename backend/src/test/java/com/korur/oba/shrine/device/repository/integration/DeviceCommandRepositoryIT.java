@@ -52,7 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-24
  */
 class DeviceCommandRepositoryIT extends ObaIntegrationTest {
 
@@ -686,7 +686,7 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
                     DeviceCommandStatus.QUEUED, null);
 
             // Act: the open commands of the enrollment are canceled.
-            Integer canceled = transactionTemplate.execute(status -> deviceCommandRepository.cancelOpenCommands(
+            Integer canceled = transactionTemplate.execute(_ -> deviceCommandRepository.cancelOpenCommands(
                     enrollment.getId(), OPEN_STATUSES, DeviceCommandStatus.CANCELED, CHECKED_IN_AT));
 
             // Assert: only the two open commands of the enrollment are canceled, with the time they ended.
@@ -730,7 +730,7 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
                     "com.korur.ulak.company-portal", DeviceCommandStatus.QUEUED);
 
             // Act
-            Integer canceled = transactionTemplate.execute(status -> deviceCommandRepository
+            Integer canceled = transactionTemplate.execute(_ -> deviceCommandRepository
                     .cancelWaitingProfileCommands(enrollment.getId(), DeviceCommandRequestType.INSTALL_PROFILE,
                             PASSCODE, WAITING, DeviceCommandStatus.CANCELED, CHECKED_IN_AT));
 
@@ -755,7 +755,7 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
                     DeviceCommandStatus.QUEUED);
 
             // Act
-            Integer canceled = transactionTemplate.execute(status -> deviceCommandRepository.cancelWaitingCommands(
+            Integer canceled = transactionTemplate.execute(_ -> deviceCommandRepository.cancelWaitingCommands(
                     enrollment.getId(), DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, WAITING,
                     DeviceCommandStatus.CANCELED, CHECKED_IN_AT));
 
@@ -794,7 +794,7 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
                     DeviceCommandStatus.ERROR, CHECKED_IN_AT);
 
             // Act: open lock and erase commands are moved to the new enrollment.
-            Integer moved = transactionTemplate.execute(status -> deviceCommandRepository.moveOpenCommands(
+            Integer moved = transactionTemplate.execute(_ -> deviceCommandRepository.moveOpenCommands(
                     enrollment.getId(), newEnrollment.getId(), OPEN_STATUSES,
                     List.of(DeviceCommandRequestType.DEVICE_LOCK, DeviceCommandRequestType.ERASE_DEVICE),
                     CHECKED_IN_AT));
@@ -836,7 +836,7 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
                     DeviceCommandStatus.ACKNOWLEDGED, CHECKED_IN_AT);
 
             // Act: the commands of the renewed enrollment are moved to the renewal.
-            Integer moved = transactionTemplate.execute(status -> deviceCommandRepository.moveRenewedCommands(
+            Integer moved = transactionTemplate.execute(_ -> deviceCommandRepository.moveRenewedCommands(
                     enrollment.getId(), renewal.getId(), OPEN_STATUSES, DeviceCommandStatus.EXPIRED, CHECKED_IN_AT));
 
             // Assert: the open and the sent expired command moved, the others stayed.
@@ -962,7 +962,7 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
         @DisplayName("The lock is taken before any command exists")
         void noCommands_lockIsTaken() {
             // Act and Assert: the advisory lock answers once, inside the test's transaction.
-            Long taken = transactionTemplate.execute(status ->
+            Long taken = transactionTemplate.execute(_ ->
                     deviceCommandRepository.lockDestructiveActions("ulak-destructive:" + organization.getId()));
             assertEquals(1L, taken);
         }
