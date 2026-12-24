@@ -19,8 +19,8 @@ import java.util.UUID;
 import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
 
 /**
- * For which organizations Oba manages mail accounts, bound from oba.mail.accounts. Empty by default: Oba then
- * creates and blocks no account.
+ * The mail domains of the organizations that use Mail, bound from oba.mail.accounts. Empty by default: nobody then
+ * has a mailbox.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -61,7 +61,7 @@ public class MailAccountProperties {
      * Finds the domains of an organization.
      *
      * @param organizationId the organization
-     * @return its domains, or empty when Oba manages no accounts for it
+     * @return its domains, or empty when its members have no mailboxes
      */
     public Optional<MailAccountDomain> findDomain(UUID organizationId) {
         return Optional.ofNullable(domains.get(organizationId));

@@ -2,13 +2,15 @@ package com.korur.oba.apps.mail.service.impl;
 
 // 1. Framework-level
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,11 +18,15 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.constant.service.MailAccountLogConstant;
 import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
+import com.korur.oba.apps.mail.entity.MailAccount;
+import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.helper.MailAddressHelper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
+import com.korur.oba.apps.mail.repository.MailAccountRepository;
 import com.korur.oba.apps.mail.service.MailAccountService;
 import com.korur.oba.connect.stalwart.client.StalwartManagementClient;
 import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
+import com.korur.oba.dojo.exception.external.InternalProcessException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -29,6 +35,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -37,7 +44,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * Compares a membership with the account on the mail server and changes the account where they differ.
  *
  * An account belongs to the member's address in Oba, and only when that address is in the organization's own mail
- * domain. Oba's data is only read.
+ * domain. The server's id of every account it opens is kept, so an account is blocked whatever happened to the address.
+ * A new address gets an account of its own: a user can change their address in Oba themselves, so mail never moves
+ * along.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -51,35 +60,49 @@ public class MailAccountServiceImpl implements MailAccountService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailAccountServiceImpl.class);
 
     private final MailAccountProperties mailAccountProperties;
+    private final MailAccountRepository mailAccountRepository;
     private final UserQueryService userQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final StalwartManagementClient stalwartManagementClient;
     private final LoggingService loggingService;
 
     @Override
+    @Transactional
     public void syncAccount(UUID organizationId, UUID userId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.SYNCING, userId, organizationId);
-        // Only a person with an address in the organization's mail domain has an account
+        // Only a person has an account, and only in an organization with a mail domain
         Optional<MailAccountDomain> domain = mailAccountProperties.findDomain(organizationId);
         List<User> users = userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(userId));
-        if (domain.isEmpty() || users.isEmpty() || !isEntitled(users.getFirst(), domain.get())) {
+        if (domain.isEmpty() || users.isEmpty() || users.getFirst().getKind() != UserKind.HUMAN) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.SKIPPED, userId, organizationId);
             return;
         }
-        // The membership and the account as they are now
+        // The accounts opened for them before, and the mailbox their address names now
         User user = users.getFirst();
-        boolean isActive = isActiveInDomain(user, domain.get());
-        String localPart = MailAddressHelper.readLocalPart(user.getEmail());
-        String domainId = stalwartManagementClient.findDomainId(domain.get().mailDomain());
-        Optional<StalwartUserAccount> account = stalwartManagementClient.findAccount(domainId, localPart);
-        // Create, open or block the account where they differ
-        String change = applyDifference(user, isActive, domainId, localPart, account);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.SYNCED, userId, change);
+        List<MailAccount> earlier = mailAccountRepository.findAllByUserIdAndMailDomain(userId,
+                domain.get().mailDomain());
+        Optional<String> mailbox = domain.get().findMailbox(user.getEmail());
+        if (mailbox.isEmpty() && earlier.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.SKIPPED, userId, organizationId);
+            return;
+        }
+        // The accounts on the server, by the address in every spelling and by the stored ids
+        List<StalwartUserAccount> named = findByAddress(domain.get(), mailbox);
+        String openId = null;
+        if (mailbox.isPresent() && isActiveInDomain(user, domain.get())) {
+            openId = openAccount(user, domain.get(), mailbox.get(), named);
+        }
+        // Everything else of theirs is shut
+        int blocked = blockOthers(userId, openId, named, earlier);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.SYNCED, userId, openId, blocked);
     }
 
-    private boolean isEntitled(User user, MailAccountDomain domain) {
-        return user.getKind() == UserKind.HUMAN
-                && user.getEmail().toLowerCase(Locale.ROOT).endsWith("@" + domain.emailDomain());
+    private List<StalwartUserAccount> findByAddress(MailAccountDomain domain, Optional<String> mailbox) {
+        if (mailbox.isEmpty()) {
+            return List.of();
+        }
+        return stalwartManagementClient.findAccounts(stalwartManagementClient.findDomainId(domain.mailDomain()),
+                MailAddressHelper.readLocalPart(mailbox.get()));
     }
 
     private boolean isActiveInDomain(User user, MailAccountDomain domain) {
@@ -90,7 +113,9 @@ public class MailAccountServiceImpl implements MailAccountService {
         for (UUID organizationId : mailAccountProperties.listOrganizations(domain)) {
             Optional<OrganizationMember> member = organizationMemberQueryService.findMember(organizationId,
                     user.getId());
+            // Mail is open from the member role up, so a guest has no mailbox
             if (member.isPresent() && member.get().getStatus() == OrganizationMemberStatus.ACTIVE
+                    && member.get().getRole().isAtLeast(OrganizationMemberRole.MEMBER)
                     && member.get().getOrganization().getStatus() == OrganizationStatus.ACTIVE) {
                 return true;
             }
@@ -98,23 +123,63 @@ public class MailAccountServiceImpl implements MailAccountService {
         return false;
     }
 
-    private String applyDifference(User user, boolean isActive, String domainId, String localPart,
-                                   Optional<StalwartUserAccount> account) {
-        if (account.isEmpty()) {
-            if (!isActive) {
-                return "none";
+    private String openAccount(User user, MailAccountDomain domain, String mailbox,
+                               List<StalwartUserAccount> named) {
+        String localPart = MailAddressHelper.readLocalPart(mailbox);
+        for (StalwartUserAccount account : named) {
+            // The one in lower case; the others were made by a sign-in in another spelling
+            if (account.name().equals(localPart)) {
+                claimAccount(user.getId(), domain, account.id());
+                if (account.isBlocked()) {
+                    stalwartManagementClient.changeAccess(account, false);
+                }
+                return account.id();
             }
-            stalwartManagementClient.createAccount(domainId, localPart, buildDisplayName(user));
-            return "created";
         }
-        if (account.get().isBlocked() != isActive) {
-            return "none";
+        String accountId = stalwartManagementClient.createAccount(
+                stalwartManagementClient.findDomainId(domain.mailDomain()), localPart, buildDisplayName(user));
+        claimAccount(user.getId(), domain, accountId);
+        return accountId;
+    }
+
+    // An address can go to somebody else, but the mail that came to its first owner must not.
+    private void claimAccount(UUID userId, MailAccountDomain domain, String accountId) {
+        Optional<MailAccount> stored = mailAccountRepository.findByAccountId(accountId);
+        if (stored.isEmpty()) {
+            mailAccountRepository.save(MailAccount.builder().userId(userId).mailDomain(domain.mailDomain())
+                    .accountId(accountId).build());
+            return;
         }
-        stalwartManagementClient.changeAccess(account.get(), !isActive);
-        if (isActive) {
-            return "opened";
+        if (!userId.equals(stored.get().getUserId())) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.ACCOUNT_OF_ANOTHER_USER, userId,
+                    accountId);
+            throw new InternalProcessException(ExceptionDomainMailError.INT_ACCOUNT_TAKEN, null);
         }
-        return "blocked";
+    }
+
+    private int blockOthers(UUID userId, String openId, List<StalwartUserAccount> named, List<MailAccount> earlier) {
+        Map<String, StalwartUserAccount> accounts = new LinkedHashMap<>();
+        for (StalwartUserAccount account : named) {
+            Optional<MailAccount> stored = mailAccountRepository.findByAccountId(account.id());
+            // One that was opened for somebody else follows that person's membership
+            if (stored.isEmpty() || userId.equals(stored.get().getUserId())) {
+                accounts.put(account.id(), account);
+            }
+        }
+        for (MailAccount stored : earlier) {
+            Optional<StalwartUserAccount> account = stalwartManagementClient.readAccount(stored.getAccountId());
+            if (account.isPresent()) {
+                accounts.put(account.get().id(), account.get());
+            }
+        }
+        int blocked = 0;
+        for (StalwartUserAccount account : accounts.values()) {
+            if (!account.id().equals(openId) && !account.isBlocked()) {
+                stalwartManagementClient.changeAccess(account, true);
+                blocked++;
+            }
+        }
+        return blocked;
     }
 
     private String buildDisplayName(User user) {

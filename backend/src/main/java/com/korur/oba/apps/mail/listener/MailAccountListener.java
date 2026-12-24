@@ -24,13 +24,16 @@ import com.korur.oba.connect.outbox.service.OutboxEventService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.event.UserEmailChangedEvent;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.event.AccessGrantedEvent;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
+import com.korur.oba.shrine.organization.event.MemberRoleChangedEvent;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
- * Queues a mail account to be brought in line whenever a member gains or loses access. It writes the outbox event in
+ * Queues a mail account to be brought in line whenever a member gains or loses access, or gets
+ * another role or address. It writes the outbox event in
  * the transaction of that change, so neither happens without the other, and the change never waits for the mail
  * server. Organizations without a mail domain are passed over.
  *
@@ -70,18 +73,38 @@ public class MailAccountListener {
         queue(event.userId(), event.organizationId());
     }
 
+    /**
+     * Queues the account of a member with another role: a guest has no mailbox.
+     *
+     * @param event who has another role in which organization
+     */
+    @EventListener
+    public void onMemberRoleChanged(MemberRoleChangedEvent event) {
+        queue(event.userId(), event.organizationId());
+    }
+
+    /**
+     * Queues the accounts of a user with another address, which names the mailbox.
+     *
+     * @param event who has another address
+     */
+    @EventListener
+    public void onUserEmailChanged(UserEmailChangedEvent event) {
+        queue(event.userId(), null);
+    }
+
     private void queue(UUID userId, UUID organizationId) {
         for (UUID managedId : mailAccountProperties.getDomains().keySet()) {
             // No organization in the event means every one the user is in
             if (organizationId == null || organizationId.equals(managedId)) {
-                List<OutboxCreateDTO> events = new ArrayList<>();
-                for (UUID memberId : selectMembers(userId, managedId)) {
-                    events.add(new OutboxCreateDTO(new MailAccountSyncPayload(managedId, memberId),
+                // Each event is written here and now, so a change that fails leaves none behind
+                List<UUID> memberIds = selectMembers(userId, managedId);
+                for (UUID memberId : memberIds) {
+                    outboxEventService.create(new OutboxCreateDTO(new MailAccountSyncPayload(managedId, memberId),
                             OutboxEventType.MAIL_ACCOUNT_SYNC, ConnectOutboxSystem.STALWART));
                 }
-                outboxEventService.createAll(events);
                 loggingService.info(LOG_PREFIX, LogLayer.HANDLER, MailAccountLogConstant.SYNC_QUEUED, managedId,
-                        events.size());
+                        memberIds.size());
             }
         }
     }

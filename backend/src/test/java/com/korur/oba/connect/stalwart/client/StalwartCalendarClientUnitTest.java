@@ -62,20 +62,72 @@ class StalwartCalendarClientUnitTest {
         @Test
         @DisplayName("The period is sent in UTC, and repeating events come one by one")
         void period_isSentInUtc() {
-            // Arrange: one event.
+            // Arrange: two events, the later one first.
             stalwart.answerMethod("CalendarEvent/query", "{\"ids\":[\"e1\"]}");
-            stalwart.answerMethod("CalendarEvent/get", "{\"list\":[" + EVENT + "]}");
+            stalwart.answerMethod("CalendarEvent/get", "{\"list\":[{\"title\":\"Later\","
+                    + "\"utcStart\":\"2026-12-24T11:00:00Z\"}," + EVENT + "]}");
 
             // Act: list a day.
             List<StalwartCalendarEvent> events = client.listEvents("token", "acc",
                     Instant.parse("2026-12-24T00:00:00Z"), Instant.parse("2026-12-25T00:00:00Z"), 50);
 
             // Assert: the event, and what was asked for.
-            assertThat(events).extracting(StalwartCalendarEvent::title).containsExactly("Demo");
+            assertThat(events).extracting(StalwartCalendarEvent::title).containsExactly("Demo", "Later");
             assertThat(events.getFirst().locations()).isEmpty();
             JsonNode query = stalwart.callsOf("CalendarEvent/query").getFirst();
             assertThat(query.path("filter").path("after").asString()).isEqualTo("2026-12-24T00:00:00");
             assertThat(query.path("expandRecurrences").asBoolean()).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading an invitation")
+    class ReadInvitation {
+
+        private StalwartCalendarEvent read(String times) {
+            stalwart.answerMethod("CalendarEvent/parse", "{\"parsed\":{\"b1\":[{\"uid\":\"u1\",\"method\":\"request\","
+                    + times + "}]}}");
+            return client.readInvitation("token", "acc", "b1").orElseThrow();
+        }
+
+        @Test
+        @DisplayName("The instants come from the local start, its time zone and the duration")
+        void times_becomeInstants() {
+            // Act: a meeting in Amsterdam, and one over the night the clock changes.
+            StalwartCalendarEvent meeting = read("\"start\":\"2027-01-11T10:00:00\",\"duration\":\"PT1H\","
+                    + "\"timeZone\":\"Europe/Amsterdam\"");
+            StalwartCalendarEvent night = read("\"start\":\"2027-03-27T12:00:00\",\"duration\":\"P1DT1H\","
+                    + "\"timeZone\":\"Europe/Amsterdam\"");
+            StalwartCalendarEvent noZone = read("\"start\":\"2027-01-11T10:00:00\"");
+
+            // Assert: a day is a day on the clock, and no time zone means UTC.
+            assertThat(meeting.utcStart()).isEqualTo("2027-01-11T09:00:00Z");
+            assertThat(meeting.utcEnd()).isEqualTo("2027-01-11T10:00:00Z");
+            assertThat(meeting.isAllDay()).isFalse();
+            assertThat(night.utcEnd()).isEqualTo("2027-03-28T11:00:00Z");
+            assertThat(noZone.utcEnd()).isEqualTo("2027-01-11T10:00:00Z");
+        }
+
+        @Test
+        @DisplayName("An event of whole days has dates")
+        void allDay_hasDates() {
+            // Act: one day, and a week.
+            StalwartCalendarEvent day = read("\"start\":\"2027-01-11T00:00:00\",\"showWithoutTime\":true");
+            StalwartCalendarEvent week = read("\"start\":\"2027-01-11T00:00:00\",\"showWithoutTime\":true,"
+                    + "\"duration\":\"P1W\"");
+
+            // Assert: the last day is part of it.
+            assertThat(day.isAllDay()).isTrue();
+            assertThat(day.lastDay()).isEqualTo("2027-01-11");
+            assertThat(week.lastDay()).isEqualTo("2027-01-17");
+        }
+
+        @Test
+        @DisplayName("A time zone nobody knows is a failure, never a wrong time")
+        void unknownZone_fails() {
+            // Act and Assert: refused.
+            assertThatThrownBy(() -> read("\"start\":\"2027-01-11T10:00:00\",\"timeZone\":\"/Office/Home\""))
+                    .isInstanceOf(BadGatewayException.class);
         }
     }
 

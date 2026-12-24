@@ -3,6 +3,7 @@ package com.korur.oba.apps.mail.constant;
 // 3. Java SDK
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -19,12 +20,17 @@ public final class MailboxConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
-    public static final int LIST_LIMIT = 100;
+    public static final int PAGE_MAX_SIZE = 100;
+    public static final String PAGE_DEFAULT_SIZE = "50";
+    // The id of a mail as the web app knows it: its mailbox and the mail server's id.
+    public static final String MAIL_ID_PATTERN = "[a-z]{1,10}\\.[A-Za-z0-9_-]{1,255}";
     public static final int SEARCH_MAX_LENGTH = 200;
 
     // The server cuts each part of a mail's text here, and Oba the whole: enough for any letter, too little to
     // keep the filter busy with a mail made to be slow.
     public static final int TEXT_MAX_BYTES = 512 * 1024;
+    // The most text that is fetched of one mail, all parts together. A mail with more shows its beginning only.
+    public static final long TEXT_TOTAL_MAX_BYTES = 2L * 1024 * 1024;
 
     // What the mail server's ids are made of; anything else is not sent to it.
     public static final Pattern SERVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,255}");
@@ -34,6 +40,7 @@ public final class MailboxConstant {
     public static final Map<String, String> NEW_FOLDER_NAMES = Map.of("archive", "Archive", "snoozed", "Later");
 
     public static final String TYPE_HTML = "text/html";
+    public static final String TYPES_OF_TEXT = "text/";
     public static final String TYPE_TEXT = "text/plain";
     public static final String TYPE_UNKNOWN = "application/octet-stream";
     public static final Pattern CONTENT_TYPE = Pattern.compile("[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+");
@@ -52,6 +59,11 @@ public final class MailboxConstant {
     public static final Pattern ADDRESS = Pattern.compile(
             "[^\\s\\p{Cntrl}@<>\"(),:;\\[\\]\\\\]{1,64}@[\\p{L}\\p{N}-]+(\\.[\\p{L}\\p{N}-]+)+");
 
+    // What the mail server says when it only delivers within the organization, with the domain it was asked for.
+    public static final Pattern OUTSIDE_REFUSAL = Pattern.compile("own domains, and (\\S{1,255}) is not one of them");
+    // The key the refused addresses have in an error, for the web app to name them.
+    public static final String ERROR_RECIPIENTS = "recipients";
+
     // How long the mail server keeps a sent mail back, so that it can still be undone. The recipient waits as long.
     public static final int SEND_HOLD_SECONDS = 20;
 
@@ -63,6 +75,9 @@ public final class MailboxConstant {
     public static final String EVENT_CANCELLED = "cancelled";
     public static final String EVENT_DECLINED = "declined";
     public static final String EVENT_UNANSWERED = "needs-action";
+    // Every answer a calendar can hold, "tentative" from another mail program included.
+    public static final Set<String> EVENT_ANSWERS = Set.of("accepted", EVENT_DECLINED, "tentative", EVENT_UNANSWERED);
+    public static final String EVENT_REQUEST = "request";
     public static final String EVENT_ORGANIZER = "owner";
 
     // The JMAP marks every mail program knows.

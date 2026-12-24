@@ -21,14 +21,17 @@ import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
 import com.korur.oba.connect.outbox.enums.OutboxEventType;
 import com.korur.oba.connect.outbox.service.OutboxEventService;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.event.UserEmailChangedEvent;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.event.AccessGrantedEvent;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
+import com.korur.oba.shrine.organization.event.MemberRoleChangedEvent;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -71,7 +74,7 @@ class MailAccountListenerUnitTest {
             listener.onAccessGranted(AccessGrantedEvent.member(userId, organizationId));
 
             // Assert: one event, with ids only.
-            verify(outboxEventService).createAll(List.of(sync(userId)));
+            verify(outboxEventService).create(sync(userId));
         }
 
         @Test
@@ -86,6 +89,22 @@ class MailAccountListenerUnitTest {
     }
 
     @Nested
+    @DisplayName("When a member is changed")
+    class OnMemberChanged {
+
+        @Test
+        @DisplayName("Another role and another address queue the account")
+        void roleAndAddress_areQueued() {
+            // Act: each change by itself.
+            listener.onMemberRoleChanged(new MemberRoleChangedEvent(userId, organizationId));
+            listener.onUserEmailChanged(new UserEmailChangedEvent(userId));
+
+            // Assert: queued both times.
+            verify(outboxEventService, times(2)).create(sync(userId));
+        }
+    }
+
+    @Nested
     @DisplayName("When access ends")
     class OnAccessRevoked {
 
@@ -96,7 +115,7 @@ class MailAccountListenerUnitTest {
             listener.onAccessRevoked(AccessRevokedEvent.user(userId));
 
             // Assert: queued for the one with a mail domain.
-            verify(outboxEventService).createAll(List.of(sync(userId)));
+            verify(outboxEventService).create(sync(userId));
         }
 
         @Test
@@ -112,7 +131,7 @@ class MailAccountListenerUnitTest {
             listener.onAccessRevoked(AccessRevokedEvent.organization(organizationId));
 
             // Assert: that member is queued.
-            verify(outboxEventService).createAll(List.of(sync(userId)));
+            verify(outboxEventService).create(sync(userId));
         }
     }
 }

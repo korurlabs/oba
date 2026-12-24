@@ -77,6 +77,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.event.AccessGrantedEvent;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
+import com.korur.oba.shrine.organization.event.MemberRoleChangedEvent;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.mapper.OrganizationMemberMapper;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
@@ -310,6 +311,7 @@ class OrganizationMemberServiceImplUnitTest {
             order.verify(organizationMemberRepository).save(targetMember);
             order.verify(appAccessRevocationService).publishLostAppAccess(organizationId, holders);
             assertEquals(OrganizationMemberRole.GUEST, targetMember.getRole());
+            verify(applicationEventPublisher).publishEvent(new MemberRoleChangedEvent(targetUserId, organizationId));
         }
 
         @Test
