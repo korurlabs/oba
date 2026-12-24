@@ -33,9 +33,17 @@ describe("mail document", () => {
     ["prerender", '<link rel="prerender" href="https://sender.example/seen">'],
     ["preconnect inside a table", '<table><tr><td><LINK rel=preconnect href="//sender.example">'],
     ["refresh", '<meta http-equiv="refresh" content="0;url=https://sender.example">'],
+    [
+      "prerender in a declarative shadow root",
+      '<div><template shadowrootmode="open"><link rel="prerender" href="https://sender.example/seen"></template></div>',
+    ],
+    [
+      "refresh in a template inside a template",
+      '<template><template><meta http-equiv="refresh" content="0;url=https://sender.example"></template></template>',
+    ],
   ])("takes out what can call another server before a click: %s", (_, element) => {
     const [, body] = mailDocument(`<p>Hi</p>${element}<p>Bye</p>`, false, NONCE).split("<body>");
-    expect(body).not.toMatch(/<(link|meta)|sender\.example/i);
+    expect(body).not.toMatch(/<(link|meta|template)|sender\.example/i);
     expect(body).toContain("<p>Hi</p>");
     expect(body).toContain("<p>Bye</p>");
   });

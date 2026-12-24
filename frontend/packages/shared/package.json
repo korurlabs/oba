@@ -99,6 +99,7 @@
     "./features/form/*": "./src/features/form/components/*.tsx",
     "./features/users": "./src/features/users/hooks/index.ts",
     "./features/users/hooks/*": "./src/features/users/hooks/*.ts",
+    "./features/users/api/update-headers": "./src/features/users/api/update-headers.ts",
     "./features/users/api/prefetch-me": "./src/features/users/api/prefetch-me.ts",
     "./features/users/schema": "./src/features/users/schema/index.ts",
     "./features/attachments": "./src/features/attachments/index.ts",
