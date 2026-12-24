@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,6 +28,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
+import com.korur.oba.shrine.device.constant.DeviceUpdateDeclarationConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
@@ -40,14 +43,17 @@ import com.korur.oba.shrine.device.dto.response.embedded.DeviceCommandErrorEmbed
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceEnrollmentEmbeddedResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceOwnerEmbeddedResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceSecurityEmbeddedResponse;
+import com.korur.oba.shrine.device.dto.response.embedded.DeviceUpdateEmbeddedResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
+import com.korur.oba.shrine.device.entity.DeviceDeclaration;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
+import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 import com.korur.oba.shrine.device.service.DeviceFileVaultKeyQueryService;
 import com.korur.oba.shrine.device.service.DeviceInventoryQueryService;
@@ -59,6 +65,11 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * Builds the responses and audit values of a managed Mac. Owners are read through
  * {@link UserQueryService} in one lookup per call, inside the caller's transaction, so they match the
  * devices and a page of the list costs one query for its owners however many it shows.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-24
  */
 @Component
 @RequiredArgsConstructor
@@ -71,6 +82,7 @@ public class DeviceMapper {
     private final DeviceInventoryQueryService deviceInventoryQueryService;
     private final DeviceFileVaultKeyQueryService deviceFileVaultKeyQueryService;
     private final DeviceBaselineQueryService deviceBaselineQueryService;
+    private final DeviceDeclarationQueryService deviceDeclarationQueryService;
     private final AppleMdmPlistHelper appleMdmPlistHelper;
     private final DeviceHelper deviceHelper;
     private final LoggingService loggingService;
@@ -81,14 +93,15 @@ public class DeviceMapper {
      *
      * Bigger picture:
      * An owner whose user no longer exists keeps the id without names, so the admin sees an owner is set. Each
-     * row flags an encrypted Mac whose recovery key Ulak does not hold, so the admin sees it without opening it.
-     * The owners, the SecurityInfo answers and the escrowed keys of the page are each read in one lookup, so a
-     * page costs the same number of queries however many Macs it shows.
+     * row flags an encrypted Mac whose recovery key Ulak does not hold, so the admin sees it without opening it,
+     * and carries the Mac's software update state beside the version and day the organization requires. The
+     * owners, the SecurityInfo answers, the update reports, the escrowed keys and the update enforcement of the
+     * page are each read in one lookup, so a page costs the same number of queries however many Macs it shows.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param devices the Macs on the page, in the order to keep
      * @return one row per Mac, in the same order
      */
@@ -99,14 +112,25 @@ public class DeviceMapper {
         Set<UUID> ownerUserIds = selectOwnerUserIds(devices);
         Map<UUID, DeviceOwnerEmbeddedResponse> ownersById = buildPeopleById(ownerUserIds);
 
-        // The security state each Mac on the page last reported and the Macs whose key counts, one lookup each
+        // The security and update state each Mac on the page last reported and the Macs whose key counts,
+        // one lookup each
         List<UUID> macsOnThePage = selectDeviceIds(devices);
-        Map<UUID, DeviceInventory> securityInfoForEachMac = findSecurityInfoForEachMac(devices, macsOnThePage);
+        Map<UUID, DeviceInventory> securityInfoForEachMac = findInventoryForEachMac(devices, macsOnThePage,
+                DeviceInventoryKind.SECURITY_INFO);
+        Map<UUID, DeviceInventory> updateReportForEachMac = findInventoryForEachMac(devices, macsOnThePage,
+                DeviceInventoryKind.SOFTWARE_UPDATE);
         Set<UUID> macsWithEscrowedKey = findMacsWithUsableKey(devices, macsOnThePage);
 
-        // One row per Mac with its owner and whether its disk is encrypted without an escrowed key
+        // The update the organization requires of every Mac, read once for the page
+        Optional<DeviceDeclaration> updateEnforcement = findUpdateEnforcement(devices);
+
+        // Each Mac's update state beside the version and day the organization requires
+        Map<UUID, DeviceUpdateEmbeddedResponse> updateStateForEachMac = buildUpdateStateForEachMac(devices,
+                updateReportForEachMac, updateEnforcement);
+
+        // One row per Mac with its owner, whether its disk is encrypted without an escrowed key and its updates
         List<DeviceListResponse> rows = buildListRows(devices, ownersById, securityInfoForEachMac,
-                macsWithEscrowedKey);
+                macsWithEscrowedKey, updateStateForEachMac);
 
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.LIST_MAPPED, rows.size(),
                 ownersById.size());
@@ -155,7 +179,7 @@ public class DeviceMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param devices the Macs, in the order to keep
      * @return one entry per Mac, in the same order
      */
@@ -165,7 +189,8 @@ public class DeviceMapper {
 
         // The security state each Mac last reported and the Macs whose key counts, one lookup each
         List<UUID> macsToCheck = selectDeviceIds(devices);
-        Map<UUID, DeviceInventory> securityInfoForEachMac = findSecurityInfoForEachMac(devices, macsToCheck);
+        Map<UUID, DeviceInventory> securityInfoForEachMac = findInventoryForEachMac(devices, macsToCheck,
+                DeviceInventoryKind.SECURITY_INFO);
         Set<UUID> macsWithEscrowedKey = findMacsWithUsableKey(devices, macsToCheck);
 
         // One entry per Mac with the protection switches it reported; a Mac that reported none keeps them null
@@ -202,8 +227,9 @@ public class DeviceMapper {
     /**
      * Purpose:
      * Maps a device to its device page: what the Mac reports, who uses it, the identity it answers under
-     * now, its last reported security state, whether its macOS is below the organization's minimum and
-     * whether its disk is encrypted while Ulak holds no recovery key for it.
+     * now, its last reported security state, whether its macOS is below the organization's minimum,
+     * whether its disk is encrypted while Ulak holds no recovery key for it, and its software update state
+     * beside the version and day the organization requires.
      *
      * Bigger picture:
      * The enrollment's push and bootstrap secrets are left out, and so is the recovery key: only whether
@@ -212,7 +238,7 @@ public class DeviceMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param device the device
      * @return the device page
      */
@@ -243,6 +269,14 @@ public class DeviceMapper {
         Boolean fileVaultKeyMissing = deviceHelper.isFileVaultKeyMissing(securityInventory.orElse(null),
                 recoveryKeyEscrowed);
 
+        // The Mac's last update report and the update the organization requires of it
+        Map<UUID, DeviceInventory> updateReportForThisMac = deviceInventoryQueryService.findInventories(
+                device.getOrganizationId(), List.of(device.getId()), DeviceInventoryKind.SOFTWARE_UPDATE);
+        Optional<DeviceDeclaration> updateEnforcement = deviceDeclarationQueryService.findDeclaration(
+                device.getOrganizationId(), DeviceUpdateDeclarationConstant.ENFORCEMENT_IDENTIFIER);
+        DeviceUpdateEmbeddedResponse update = buildUpdateStateForEachMac(List.of(device), updateReportForThisMac,
+                updateEnforcement).get(device.getId());
+
         DeviceDetailResponse response = DeviceDetailResponse.builder()
                 .id(device.getId())
                 .serialNumber(device.getSerialNumber())
@@ -260,6 +294,7 @@ public class DeviceMapper {
                 .security(security)
                 .belowMinimumMacos(belowMinimumMacos)
                 .fileVaultKeyMissing(fileVaultKeyMissing)
+                .update(update)
                 .build();
 
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.DETAIL_MAPPED, device.getId(),
@@ -323,21 +358,94 @@ public class DeviceMapper {
     }
 
     /**
-     * Reads the SecurityInfo answer of each device that has one, by device ID, in one lookup. The devices of
-     * one call all belong to the organization that asked, so the first one names it.
+     * Reads the answer of the given kind of each device that has one, by device ID, in one lookup. The devices
+     * of one call all belong to the organization that asked, so the first one names it.
      */
-    private Map<UUID, DeviceInventory> findSecurityInfoForEachMac(List<Device> devices, List<UUID> deviceIds) {
+    private Map<UUID, DeviceInventory> findInventoryForEachMac(List<Device> devices, List<UUID> deviceIds,
+            DeviceInventoryKind kind) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_STARTING,
-                "findSecurityInfoForEachMac");
-        Map<UUID, DeviceInventory> securityInfoForEachMac = new HashMap<>();
+                "findInventoryForEachMac");
+        Map<UUID, DeviceInventory> answerForEachMac = new HashMap<>();
         // No Macs have no answers to read.
         if (!devices.isEmpty()) {
-            securityInfoForEachMac = deviceInventoryQueryService.findInventories(devices.get(0).getOrganizationId(),
-                    deviceIds, DeviceInventoryKind.SECURITY_INFO);
+            answerForEachMac = deviceInventoryQueryService.findInventories(devices.get(0).getOrganizationId(),
+                    deviceIds, kind);
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_FINISHED,
-                "findSecurityInfoForEachMac");
-        return securityInfoForEachMac;
+                "findInventoryForEachMac");
+        return answerForEachMac;
+    }
+
+    /**
+     * Reads the organization's update enforcement, in one lookup; empty for no devices or when the organization
+     * has none. The devices of one call all belong to the organization that asked, so the first one names it.
+     */
+    private Optional<DeviceDeclaration> findUpdateEnforcement(List<Device> devices) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_STARTING,
+                "findUpdateEnforcement");
+        Optional<DeviceDeclaration> updateEnforcement = Optional.empty();
+        // No Macs need no enforcement read.
+        if (!devices.isEmpty()) {
+            updateEnforcement = deviceDeclarationQueryService.findDeclaration(devices.get(0).getOrganizationId(),
+                    DeviceUpdateDeclarationConstant.ENFORCEMENT_IDENTIFIER);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_FINISHED,
+                "findUpdateEnforcement");
+        return updateEnforcement;
+    }
+
+    /**
+     * Builds the update state of each device, by device ID: what its last update report said beside the version
+     * and day the organization's enforcement requires. A device with no report while the organization has no
+     * enforcement has nothing to show and gets no entry. A reported value counts only as text, so a malformed
+     * one reads as not reported.
+     */
+    private Map<UUID, DeviceUpdateEmbeddedResponse> buildUpdateStateForEachMac(List<Device> devices,
+            Map<UUID, DeviceInventory> updateReportForEachMac, Optional<DeviceDeclaration> updateEnforcement) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_STARTING,
+                "buildUpdateStateForEachMac");
+        String targetVersion = null;
+        LocalDate deadlineDay = null;
+        // The enforcement names one version and one deadline for every Mac of the organization.
+        if (updateEnforcement.isPresent()) {
+            Map<String, Object> enforcement = updateEnforcement.get().getPayload();
+            if (enforcement.get(DeviceUpdateDeclarationConstant.KEY_TARGET_OS_VERSION) instanceof String version) {
+                targetVersion = version;
+            }
+            // The deadline is a time on the Mac's own clock without a zone, so only its day is shown, the same
+            // day for every viewer.
+            if (enforcement.get(DeviceUpdateDeclarationConstant.KEY_TARGET_LOCAL_DATE_TIME) instanceof String due) {
+                deadlineDay = LocalDateTime.parse(due, DeviceUpdateDeclarationConstant.TARGET_LOCAL_DATE_TIME_FORMAT)
+                        .toLocalDate();
+            }
+        }
+        Map<UUID, DeviceUpdateEmbeddedResponse> updateStateForEachMac = new HashMap<>();
+        // One state per Mac that reported an update or that the organization requires one of.
+        for (Device device : devices) {
+            DeviceInventory updateReport = updateReportForEachMac.get(device.getId());
+            // Without a report and without an enforcement there is nothing to show.
+            if (updateReport == null && updateEnforcement.isEmpty()) {
+                continue;
+            }
+            DeviceUpdateEmbeddedResponse.DeviceUpdateEmbeddedResponseBuilder updateState =
+                    DeviceUpdateEmbeddedResponse.builder().targetVersion(targetVersion).deadlineDay(deadlineDay);
+            // Only a Mac that reported its update state has an install state, a pending version and a read time.
+            if (updateReport != null) {
+                Map<String, Object> reported = updateReport.getData();
+                if (reported.get(DeviceUpdateDeclarationConstant.STATUS_ITEM_INSTALL_STATE) instanceof String state) {
+                    updateState.installState(state);
+                }
+                if (reported.get(DeviceUpdateDeclarationConstant.STATUS_ITEM_PENDING_OS_VERSION)
+                        instanceof String pending) {
+                    updateState.pendingVersion(pending);
+                }
+                updateState.collectedAt(updateReport.getCollectedAt());
+            }
+            updateStateForEachMac.put(device.getId(), updateState.build());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_FINISHED,
+                "buildUpdateStateForEachMac");
+        return updateStateForEachMac;
     }
 
     /**
@@ -553,18 +661,19 @@ public class DeviceMapper {
     }
 
     /**
-     * Builds one list row per device, in the given order, with the owner already read for it and whether
-     * its disk is encrypted while Ulak holds no recovery key for it.
+     * Builds one list row per device, in the given order, with the owner and the update state already built
+     * for it and whether its disk is encrypted while Ulak holds no recovery key for it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      */
     private List<DeviceListResponse> buildListRows(List<Device> devices,
                                                    Map<UUID, DeviceOwnerEmbeddedResponse> ownersById,
                                                    Map<UUID, DeviceInventory> securityInfoForEachMac,
-                                                   Set<UUID> macsWithEscrowedKey) {
+                                                   Set<UUID> macsWithEscrowedKey,
+                                                   Map<UUID, DeviceUpdateEmbeddedResponse> updateStateForEachMac) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_STARTING,
                 "buildListRows");
         List<DeviceListResponse> rows = new ArrayList<>();
@@ -582,6 +691,7 @@ public class DeviceMapper {
                     .lastCheckInAt(device.getLastCheckInAt())
                     .fileVaultKeyMissing(deviceHelper.isFileVaultKeyMissing(
                             securityInfoForEachMac.get(device.getId()), macsWithEscrowedKey.contains(device.getId())))
+                    .update(updateStateForEachMac.get(device.getId()))
                     .build());
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_FINISHED,

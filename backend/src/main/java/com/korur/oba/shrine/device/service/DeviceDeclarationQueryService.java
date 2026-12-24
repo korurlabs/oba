@@ -1,10 +1,12 @@
 package com.korur.oba.shrine.device.service;
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.dto.DeviceSyncTokens;
+import com.korur.oba.shrine.device.entity.DeviceDeclaration;
 
 /**
  * Purpose:
@@ -14,7 +16,7 @@ import com.korur.oba.shrine.device.dto.DeviceSyncTokens;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-22
+ * @updated 2026-12-24
  * @see com.korur.oba.shrine.device.service.impl.DeviceDeclarationQueryServiceImpl
  */
 public interface DeviceDeclarationQueryService {
@@ -75,4 +77,23 @@ public interface DeviceDeclarationQueryService {
      *         organization has no such declaration of that class
      */
     byte[] buildDeclarationAnswer(UUID organizationId, String endpoint);
+
+    /**
+     * Purpose:
+     * Finds the organization's declaration with the given identifier.
+     *
+     * Bigger picture:
+     * The device page reads the update enforcement through it, to show the version a Mac must install and the
+     * day it must by. The read is scoped by the organization, so another organization's declaration reads as
+     * missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization
+     * @param identifier     the declaration's fixed identifier
+     * @return the declaration, empty when the organization has none with that identifier
+     */
+    Optional<DeviceDeclaration> findDeclaration(UUID organizationId, String identifier);
 }

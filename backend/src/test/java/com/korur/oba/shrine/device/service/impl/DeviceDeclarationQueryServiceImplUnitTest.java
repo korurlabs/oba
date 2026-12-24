@@ -39,7 +39,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading the device declarations")
@@ -82,6 +82,43 @@ class DeviceDeclarationQueryServiceImplUnitTest {
                 declaration("com.korur.ulak.activation", "com.apple.activation.simple", "token-a", EARLIER),
                 declaration("com.korur.ulak.update", "com.apple.configuration.softwareupdate.enforcement.specific",
                         updateToken, LATER));
+    }
+
+    @Nested
+    @DisplayName("findDeclaration")
+    class FindDeclaration {
+
+        @Test
+        @DisplayName("Finds the organization's declaration with the identifier")
+        void storedDeclaration_isFound() {
+            // Arrange: the organization holds the update enforcement.
+            DeviceDeclaration enforcement = declaration("com.korur.ulak.update.enforcement",
+                    "com.apple.configuration.softwareupdate.enforcement.specific", "token-a", EARLIER);
+            when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
+                    "com.korur.ulak.update.enforcement")).thenReturn(Optional.of(enforcement));
+
+            // Act: the enforcement is looked up.
+            Optional<DeviceDeclaration> found = service.findDeclaration(organizationId,
+                    "com.korur.ulak.update.enforcement");
+
+            // Assert: it is the stored row.
+            assertEquals(Optional.of(enforcement), found);
+        }
+
+        @Test
+        @DisplayName("An organization without the declaration finds none")
+        void missingDeclaration_isEmpty() {
+            // Arrange: the organization holds no update enforcement.
+            when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
+                    "com.korur.ulak.update.enforcement")).thenReturn(Optional.empty());
+
+            // Act: the enforcement is looked up.
+            Optional<DeviceDeclaration> found = service.findDeclaration(organizationId,
+                    "com.korur.ulak.update.enforcement");
+
+            // Assert: nothing is found.
+            assertEquals(Optional.empty(), found);
+        }
     }
 
     @Nested

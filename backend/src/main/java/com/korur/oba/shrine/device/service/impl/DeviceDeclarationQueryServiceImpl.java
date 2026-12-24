@@ -43,7 +43,7 @@ import com.korur.oba.shrine.device.validator.DeviceDeclarationValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -71,6 +71,20 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.SYNC_TOKENS_READ,
                 declarations.size());
         return syncTokens;
+    }
+
+    @Override
+    public Optional<DeviceDeclaration> findDeclaration(UUID organizationId, String identifier) {
+        // Record which declaration is looked for.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.DECLARATION_FINDING,
+                identifier);
+        // Read the organization's declaration with that identifier, in the organization only.
+        Optional<DeviceDeclaration> declaration =
+                deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId, identifier);
+        // Record whether the organization has it.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.DECLARATION_FOUND,
+                identifier, declaration.isPresent());
+        return declaration;
     }
 
     @Override
