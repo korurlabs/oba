@@ -25,7 +25,7 @@ import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
-import com.korur.oba.apps.chat.validator.ChatValidator;
+import com.korur.oba.apps.chat.validator.ChatSpaceValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -60,7 +60,7 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
     private final ChatSpaceMemberRepository chatSpaceMemberRepository;
     private final ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
     private final ChatSpaceMapper chatSpaceMapper;
-    private final ChatValidator chatValidator;
+    private final ChatSpaceValidator chatSpaceValidator;
     private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final LoggingService loggingService;
 
@@ -124,8 +124,8 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_LISTING,
                 organizationId, user.getId());
 
-        // Owners and admins see every space.
-        boolean ownerOrAdmin = readsEverySpace(organizationId, user.getId());
+        // Owners and admins see every space, by the rule every chat read shares.
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
         // The spaces the user reads by name or through an organization group.
         Set<UUID> spacesTheUserReads = findSpaceIdsByUser(organizationId, user.getId());
         // The organization's spaces in its order, kept to those the user sees.
@@ -167,24 +167,11 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
         ChatSpace space = getEntityById(organizationId, spaceId);
         // Owners and admins see every space; anyone else must read it.
         boolean sees = chatSpaceAccessHelper.isAllowedToReadSpace(organizationId, spaceId, userId);
-        chatValidator.ensureSpaceSeen(spaceId, userId, sees);
+        chatSpaceValidator.ensureSpaceSeen(spaceId, userId, sees);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ACCESS_VERIFIED,
                 organizationId, userId, spaceId);
         return space;
-    }
-
-    @Override
-    public boolean readsEverySpace(UUID organizationId, UUID userId) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_WIDE_READER_CHECKING,
-                organizationId, userId);
-
-        // Only an active OWNER or ADMIN of the organization sees every space.
-        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(userId);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_WIDE_READER_CHECKED,
-                organizationId, userId, ownerOrAdmin);
-        return ownerOrAdmin;
     }
 
     /**
