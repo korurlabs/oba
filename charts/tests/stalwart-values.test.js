@@ -24,6 +24,8 @@ const accepted = {
   "a relay without a password": ["stalwart.outgoing=relay", "stalwart.relay.host=r.test"],
   "a relay with a password": ["host=r.test", "username=u", "existingSecret=s"].map((value) => `stalwart.relay.${value}`).concat("stalwart.outgoing=relay"),
   "no outgoing mail": ["stalwart.outgoing=none"],
+  "mailboxes from Oba": ["stalwart.accounts.domains={org-1:a.test}"],
+  "mailboxes on another domain than the sign-in": ["stalwart.accounts.domains={org-1:sign-in.test:a.test}"],
 };
 
 const refused = [
@@ -35,6 +37,12 @@ const refused = [
   [["stalwart.outgoing=relay"], "stalwart.outgoing relay needs stalwart.relay.host"],
   [["stalwart.outgoing=relay", "stalwart.relay.host=r.test", "stalwart.relay.username=u"], "stalwart.relay.username needs stalwart.relay.existingSecret"],
   [["stalwart.outgoing=relay", "stalwart.relay.host=r.test", "stalwart.relay.existingSecret=s"], "stalwart.relay.existingSecret needs stalwart.relay.username"],
+  [["stalwart.accounts.domains={a.test}"], '"a.test" is not organizationId:emailDomain'],
+  [["stalwart.accounts.domains={org-1:}"], '"org-1:" is not organizationId:emailDomain'],
+  [["stalwart.accounts.domains={org-1:a.test:}"], '"org-1:a.test:" is not organizationId:emailDomain'],
+  [["stalwart.accounts.domains={org-1:other.test}"], 'the mail domain of "org-1:other.test" is not in stalwart.domains'],
+  [["stalwart.accounts.domains={org-1:a.test:other.test}"], "is not in stalwart.domains"],
+  [["stalwart.domains=null", "stalwart.accounts.domains={org-1:a.test}"], "stalwart.accounts.domains needs stalwart.domains"],
   [without(postgresql, "existingSecret"), "stalwart.postgresql.host needs stalwart.postgresql.existingSecret"],
   [without(postgresql, "host"), "stalwart.postgresql.host is empty"],
   [[...postgresql, "stalwart.postgresql.database="], "stalwart.postgresql.database is empty"],
