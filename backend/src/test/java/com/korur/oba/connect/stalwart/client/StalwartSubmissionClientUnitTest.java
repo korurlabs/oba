@@ -114,11 +114,12 @@ class StalwartSubmissionClientUnitTest {
         void refusedMail_fails() {
             // Arrange: the mailbox is full.
             stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"overQuota\"}}}");
-            stalwart.answerMethod("EmailSubmission/set", "{}");
+            stalwart.refuseMethod("EmailSubmission/set", "invalidResultReference");
 
             // Act and Assert: the mail server's failure.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
-                    .isInstanceOf(BadGatewayException.class);
+                    .isInstanceOf(BadGatewayException.class)
+                    .isNotInstanceOf(StalwartOutcomeUnknownException.class);
         }
 
         @Test
@@ -127,7 +128,7 @@ class StalwartSubmissionClientUnitTest {
             // Arrange: what the server says about them.
             stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"invalidProperties\","
                     + "\"properties\":[\"attachments\"],\"description\":\"Too large.\"}}}");
-            stalwart.answerMethod("EmailSubmission/set", "{}");
+            stalwart.refuseMethod("EmailSubmission/set", "invalidResultReference");
 
             // Act and Assert: nothing was made, and the user can take a file out.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
