@@ -655,6 +655,9 @@
       "readByAll": "Read by everyone",
       "readHeading": "Read",
       "notReadYet": "Not read yet"
+    },
+    "spaces": {
+      "collapseSaveError": "Your closed groups could not be saved."
     }
   },
   "voice": {

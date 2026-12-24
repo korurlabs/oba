@@ -8,6 +8,12 @@ import type {
   ChatChannelMessageQueryParams,
   ChatChannelResponse,
   ChatChannelUpdateRequest,
+  ChatSpaceCreateRequest,
+  ChatSpaceLayoutRequest,
+  ChatSpaceNameRequest,
+  ChatSpaceOrderRequest,
+  ChatSpaceOrganizationGroupsRequest,
+  ChatSpaceResponse,
   ChatDirectConversationResponse,
   ChatGroupCreateRequest,
   ChatMemberResponse,
@@ -76,6 +82,77 @@ export async function addChatChannelMembers(channelId: string, data: ChatChannel
 /** OWNER and ADMIN, or the user leaving; 422 `KAZ_VAL_052` for a public channel. */
 export async function removeChatChannelMember(channelId: string, userId: string): Promise<void> {
   await api.delete(API_ROUTES.chat.channelMember(channelId, userId));
+}
+
+// ── Spaces and space groups (writes: OWNER and ADMIN) ───────────────
+
+/** The reader's spaces by position; OWNER and ADMIN get every space. */
+export async function listChatSpaces() {
+  const res = await api.get<ApiResponse<ChatSpaceResponse[]>>(API_ROUTES.chat.spaces);
+  return res.data;
+}
+
+/** 201 with the space; 422 `KAZ_VAL_121` at the space limit. */
+export async function createChatSpace(data: ChatSpaceCreateRequest) {
+  const res = await api.post<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.spaces, data);
+  return res.data;
+}
+
+export async function renameChatSpace(spaceId: string, data: ChatSpaceNameRequest) {
+  const res = await api.put<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.space(spaceId), data);
+  return res.data;
+}
+
+/** 409 `KAZ_STA_045` while the space holds a channel. */
+export async function deleteChatSpace(spaceId: string): Promise<void> {
+  await api.delete(API_ROUTES.chat.space(spaceId));
+}
+
+export async function addChatSpaceMembers(spaceId: string, data: ChatChannelMembersRequest) {
+  const res = await api.put<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.spaceMembers(spaceId), data);
+  return res.data;
+}
+
+/** OWNER and ADMIN remove anyone; a member only themselves. */
+export async function removeChatSpaceMember(spaceId: string, userId: string): Promise<void> {
+  await api.delete(API_ROUTES.chat.spaceMember(spaceId, userId));
+}
+
+export async function addChatSpaceOrganizationGroups(spaceId: string, data: ChatSpaceOrganizationGroupsRequest) {
+  const res = await api.put<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.spaceOrganizationGroups(spaceId), data);
+  return res.data;
+}
+
+export async function removeChatSpaceOrganizationGroup(spaceId: string, groupId: string): Promise<void> {
+  await api.delete(API_ROUTES.chat.spaceOrganizationGroup(spaceId, groupId));
+}
+
+/** 409 `KAZ_STA_048` when the list is not exactly the live spaces. */
+export async function orderChatSpaces(data: ChatSpaceOrderRequest) {
+  const res = await api.put<ApiResponse<ChatSpaceResponse[]>>(API_ROUTES.chat.spacesOrder, data);
+  return res.data;
+}
+
+/** 409 `KAZ_STA_048` when the layout is stale. */
+export async function updateChatSpaceLayout(spaceId: string, data: ChatSpaceLayoutRequest) {
+  const res = await api.put<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.spaceLayout(spaceId), data);
+  return res.data;
+}
+
+/** 201 with the space; 422 `KAZ_VAL_124` at the group limit. */
+export async function createChatSpaceGroup(spaceId: string, data: ChatSpaceNameRequest) {
+  const res = await api.post<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.spaceGroups(spaceId), data);
+  return res.data;
+}
+
+export async function renameChatSpaceGroup(spaceGroupId: string, data: ChatSpaceNameRequest) {
+  const res = await api.put<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.spaceGroup(spaceGroupId), data);
+  return res.data;
+}
+
+/** Its channels move to the top of the space. */
+export async function deleteChatSpaceGroup(spaceGroupId: string): Promise<void> {
+  await api.delete(API_ROUTES.chat.spaceGroup(spaceGroupId));
 }
 
 // ── Messages ────────────────────────────────────────────────────────

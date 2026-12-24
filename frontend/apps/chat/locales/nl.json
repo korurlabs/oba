@@ -655,6 +655,9 @@
       "readByAll": "Door iedereen gelezen",
       "readHeading": "Gelezen",
       "notReadYet": "Nog niet gelezen"
+    },
+    "spaces": {
+      "collapseSaveError": "Je dichtgeklapte groepen konden niet worden opgeslagen."
     }
   },
   "voice": {

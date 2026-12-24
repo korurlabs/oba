@@ -169,6 +169,10 @@ const publicChannel: ChatChannelResponse = {
   visibility: "PUBLIC",
   member: true,
   memberCount: 3,
+  spaceId: "s-1",
+  spaceGroupId: null,
+  position: 0,
+  topic: null,
   createdAt: "2026-12-01T00:00:00Z",
 };
 

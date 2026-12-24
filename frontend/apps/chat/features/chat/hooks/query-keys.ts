@@ -21,6 +21,8 @@ import type { ChatMessageCursor, ChatMessagePage, ChatThreadPage, ChatThreadStat
 
 export const CHAT_KEYS = {
   all: (orgId: string) => ["chat", orgId] as const,
+  /** The `ChatSpaceResponse[]` the reader sees, by position. */
+  spaces: (orgId: string) => [...CHAT_KEYS.all(orgId), "spaces"] as const,
   /** The `ChatChannelResponse[]` the reader sees. */
   channels: (orgId: string) => [...CHAT_KEYS.all(orgId), "channels"] as const,
   /** Every message list of every channel. */

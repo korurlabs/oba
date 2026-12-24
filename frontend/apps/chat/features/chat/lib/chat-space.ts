@@ -1,0 +1,125 @@
+/**
+ * The sidebar's model of chat spaces: which space the channel column shows,
+ * a space's channels in its shared order, and the counts on the rail.
+ *
+ * Not marked "use client", so the pages and tests can call it anywhere.
+ */
+import type { UserPreferences } from "@oba/shared/features/users/schema";
+import {
+  ChatChannelType,
+  type ChatChannelResponse,
+  type ChatSpaceGroup,
+  type ChatSpaceResponse,
+  type ChatUnreadResponse,
+} from "../schemas";
+import { chatRouteChannel } from "./chat-route";
+
+/** The rail's first entry: direct messages and group chats. It is no ChatSpace. */
+export const CHAT_PRIVATE_SPACE = "private";
+
+/** A direct message or group chat as a page of its own. */
+export const CHAT_DIRECT_PATH = "/direct";
+
+export function chatDirectPath(channelId: string): string {
+  return `${CHAT_DIRECT_PATH}/${encodeURIComponent(channelId)}`;
+}
+
+/** Key in `userPreferences`: the ids of the space groups the reader closed. */
+export const CHAT_COLLAPSED_SPACE_GROUPS_KEY = "chatCollapsedSpaceGroups";
+
+/** A space the reader picked on the rail, and the path it was picked for. */
+export interface ChatSpaceChoice {
+  spaceId: string;
+  atPath: string;
+}
+
+/** One block of the channel column: the ungrouped channels (`group` null) or one space group. */
+export interface ChatSpaceSection {
+  group: ChatSpaceGroup | null;
+  channels: ChatChannelResponse[];
+}
+
+const byPosition = (a: { position: number }, b: { position: number }) => a.position - b.position;
+
+/**
+ * The space the channel column shows. A direct conversation's page shows the
+ * private space. A pick on the rail holds while the path is the one it was
+ * made for, so it gives way as soon as the reader opens another page. Else
+ * the open channel's space, else the first space the reader reads.
+ */
+export function activeChatSpaceId(
+  pathname: string,
+  channels: readonly ChatChannelResponse[],
+  spaces: readonly ChatSpaceResponse[],
+  choice: ChatSpaceChoice | null,
+): string {
+  if (pathname.startsWith(`${CHAT_DIRECT_PATH}/`)) return CHAT_PRIVATE_SPACE;
+  if (choice && choice.atPath === pathname) return choice.spaceId;
+  const routeSpaceId = chatRouteChannel(pathname, channels)?.spaceId;
+  if (routeSpaceId && spaces.some((space) => space.id === routeSpaceId)) return routeSpaceId;
+  return (spaces.find((space) => space.member) ?? spaces[0])?.id ?? CHAT_PRIVATE_SPACE;
+}
+
+/**
+ * A space's channels in the shared order: the ungrouped ones on top, then
+ * each group by position. A channel whose group is not in the space's list
+ * (a cache from before the group was deleted) shows on top.
+ */
+export function chatSpaceSections(
+  space: ChatSpaceResponse,
+  channels: readonly ChatChannelResponse[],
+): ChatSpaceSection[] {
+  const own = channels.filter((channel) => channel.spaceId === space.id).sort(byPosition);
+  const groupIds = new Set(space.groups.map((group) => group.id));
+  const ungrouped = own.filter((channel) => !channel.spaceGroupId || !groupIds.has(channel.spaceGroupId));
+  const groups = [...space.groups]
+    .sort(byPosition)
+    .map((group) => ({ group, channels: own.filter((channel) => channel.spaceGroupId === group.id) }));
+  return [{ group: null, channels: ungrouped }, ...groups];
+}
+
+/** The text channel a pick of the space opens: the first one the reader reads, in the shared order. */
+export function firstChatSpaceChannel(
+  space: ChatSpaceResponse,
+  channels: readonly ChatChannelResponse[],
+): ChatChannelResponse | undefined {
+  return chatSpaceSections(space, channels)
+    .flatMap((section) => section.channels)
+    .find((channel) => channel.member && channel.type === ChatChannelType.TEXT);
+}
+
+/** The unread messages and mentions of a space's channels, added up. */
+export function chatSpaceUnread(
+  unread: ChatUnreadResponse | undefined,
+  spaceId: string,
+): { unread: number; mentions: number } {
+  let total = 0;
+  let mentions = 0;
+  for (const entry of unread?.channels ?? []) {
+    if (entry.spaceId !== spaceId) continue;
+    total += entry.unread;
+    mentions += entry.mentionCount;
+  }
+  return { unread: total, mentions };
+}
+
+/** The saved closed groups; empty when none are saved or the value is not a list of ids. */
+export function collapsedChatSpaceGroups(preferences: UserPreferences | null | undefined): string[] {
+  const value = preferences?.[CHAT_COLLAPSED_SPACE_GROUPS_KEY];
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
+}
+
+/** Closes an open group or opens a closed one. */
+export function toggleChatSpaceGroup(collapsed: readonly string[], groupId: string): string[] {
+  return collapsed.includes(groupId) ? collapsed.filter((id) => id !== groupId) : [...collapsed, groupId];
+}
+
+/** The rail's label of a space: the first letters of its first two words. */
+export function chatSpaceInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return words
+    .slice(0, 2)
+    .map((word) => Array.from(word)[0] ?? "")
+    .join("")
+    .toLocaleUpperCase();
+}

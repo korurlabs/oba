@@ -17,6 +17,10 @@ const channel = {
   visibility: "PUBLIC",
   member: true,
   memberCount: 4,
+  spaceId: "space-1",
+  spaceGroupId: null,
+  position: 0,
+  topic: "Daily sync",
   createdAt: "2026-12-19T10:00:00Z",
 };
 

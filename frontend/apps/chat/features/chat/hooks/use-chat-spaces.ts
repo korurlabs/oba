@@ -1,0 +1,83 @@
+"use client";
+
+import { useCallback, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { usePathname } from "@oba/shared/libs/i18n/navigation";
+import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
+import { useUpdateUserPreferences } from "@oba/shared/features/users/hooks/use-update-user-preferences";
+import { useChatOpen } from "@/components/layout/use-chat-access";
+import { listChatSpaces, requireChatData } from "../api";
+import {
+  activeChatSpaceId,
+  CHAT_COLLAPSED_SPACE_GROUPS_KEY,
+  collapsedChatSpaceGroups,
+  toggleChatSpaceGroup,
+  type ChatSpaceChoice,
+} from "../lib/chat-space";
+import { CHAT_KEYS } from "./query-keys";
+import { useChatChannels } from "./use-chat-channels";
+import { useChatOrganizationId } from "./use-chat-messages";
+
+/**
+ * The spaces the reader sees, by the organization's order: the ones they
+ * read, and for OWNER and ADMIN every space. The rail reads it on every
+ * page, so it waits until Chat is open in the organization.
+ */
+export function useChatSpaces() {
+  const orgId = useChatOrganizationId();
+  const chatOpen = useChatOpen();
+  return useQuery({
+    queryKey: CHAT_KEYS.spaces(orgId ?? ""),
+    queryFn: async () => requireChatData(await listChatSpaces()),
+    enabled: !!orgId && chatOpen,
+  });
+}
+
+/**
+ * The space the channel column shows (a space id or `CHAT_PRIVATE_SPACE`),
+ * and `choose`, which a rail pick calls with the path it opens.
+ */
+export function useChatActiveSpace() {
+  const pathname = usePathname();
+  const { data: spaces = [] } = useChatSpaces();
+  const { data: channels = [] } = useChatChannels();
+  const [choice, setChoice] = useState<ChatSpaceChoice | null>(null);
+  const activeSpaceId = activeChatSpaceId(pathname, channels, spaces, choice);
+  const choose = useCallback((spaceId: string, atPath: string) => setChoice({ spaceId, atPath }), []);
+  return { spaces, channels, activeSpaceId, choose };
+}
+
+/**
+ * The space groups the reader closed, kept in `userPreferences` so they stay
+ * closed on every device. A toggle shows at once; a failed save is toasted,
+ * because the group would open again on the next load.
+ */
+export function useChatCollapsedSpaceGroups() {
+  const t = useTranslations("chat.spaces");
+  const saved = useGetMe().data?.data?.userPreferences;
+  const { mutateAsync: savePreferences } = useUpdateUserPreferences();
+  // The last toggle until the saved preferences come back with it.
+  const [local, setLocal] = useState<string[] | null>(null);
+  const collapsed = useMemo(() => local ?? collapsedChatSpaceGroups(saved), [local, saved]);
+
+  const toggle = useCallback(
+    async (groupId: string) => {
+      const next = toggleChatSpaceGroup(collapsed, groupId);
+      setLocal(next);
+      try {
+        await savePreferences((current) => ({
+          ...current,
+          [CHAT_COLLAPSED_SPACE_GROUPS_KEY]: toggleChatSpaceGroup(collapsedChatSpaceGroups(current), groupId),
+        }));
+      } catch (error) {
+        console.error("[useChatCollapsedSpaceGroups] save failed:", error);
+        toast.error(t("collapseSaveError"));
+      }
+    },
+    [collapsed, savePreferences, t],
+  );
+
+  return { collapsed: useMemo(() => new Set(collapsed), [collapsed]), toggle };
+}

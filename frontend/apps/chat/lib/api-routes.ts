@@ -1,5 +1,5 @@
 /**
- * Endpoints only Chat calls: channels, messages, direct conversations,
+ * Endpoints only Chat calls: spaces, channels, messages, direct conversations,
  * threads and voice, and the handshake ticket of the realtime session. The
  * current user (`/users/me`) lives in `@oba/shared`.
  */
@@ -10,6 +10,17 @@ export const API_ROUTES = {
     channelMembers: (channelId: string) => `/chat/channels/${channelId}/members`,
     channelMember: (channelId: string, userId: string) =>
       `/chat/channels/${channelId}/members/${userId}`,
+    spaces: "/chat/spaces",
+    space: (spaceId: string) => `/chat/spaces/${spaceId}`,
+    spacesOrder: "/chat/spaces/order",
+    spaceLayout: (spaceId: string) => `/chat/spaces/${spaceId}/layout`,
+    spaceMembers: (spaceId: string) => `/chat/spaces/${spaceId}/members`,
+    spaceMember: (spaceId: string, userId: string) => `/chat/spaces/${spaceId}/members/${userId}`,
+    spaceOrganizationGroups: (spaceId: string) => `/chat/spaces/${spaceId}/organization-groups`,
+    spaceOrganizationGroup: (spaceId: string, groupId: string) =>
+      `/chat/spaces/${spaceId}/organization-groups/${groupId}`,
+    spaceGroups: (spaceId: string) => `/chat/spaces/${spaceId}/groups`,
+    spaceGroup: (spaceGroupId: string) => `/chat/groups/${spaceGroupId}`,
     messages: "/chat/messages",
     message: (messageId: string) => `/chat/messages/${messageId}`,
     reactions: (messageId: string) => `/chat/messages/${messageId}/reactions`,
