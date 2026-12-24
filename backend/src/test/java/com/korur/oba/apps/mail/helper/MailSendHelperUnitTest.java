@@ -29,6 +29,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 @DisplayName("Sending a mail once, to all or to none")
@@ -113,6 +114,51 @@ class MailSendHelperUnitTest {
 
             // Act and Assert: a new mail.
             assertThat(send("berk@example.test").emailId()).isEqualTo("m9");
+        }
+
+        @Test
+        @DisplayName("A mail in Sent that was called back is sent again, and its first copy leaves Sent")
+        void canceledMailInSent_isSentAgain() {
+            // Arrange: the first request canceled the mail, and failed before it took the copy away.
+            earlierMailIn("f-sent", "{\"id\":\"s5\",\"undoStatus\":\"canceled\"}");
+            bench.stalwart.answerMethod("Email/set", "{\"updated\":{\"m5\":null}}",
+                    "{\"created\":{\"mail\":{\"id\":\"m9\"}}}");
+
+            // Act and Assert: a new mail, and the first one is in the trash.
+            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m9", "s1", List.of()));
+            assertThat(bench.stalwart.callsOf("Email/set").getFirst().path("update").path("m5").toString())
+                    .isEqualTo(TRASH);
+        }
+
+        @Test
+        @DisplayName("A cancel without an answer leaves it open whether the others got the mail")
+        void unansweredCancel_isUnclear() {
+            // Arrange: one address is refused, and the server fails when the mail is stopped for the other.
+            refusedAddresses("pending", "\"nobody@example.test\":{\"delivered\":\"no\"}");
+            bench.stalwart.onCall("EmailSubmission/get", () -> bench.stalwart.failWith(500));
+
+            // Act and Assert: unclear, not sent.
+            assertThatThrownBy(() -> send("berk@example.test", "nobody@example.test"))
+                    .isInstanceOf(BadGatewayException.class)
+                    .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
+        }
+
+        @Test
+        @DisplayName("Of two requests with the same id at the same moment only one sends")
+        void requestsAtOnce_sendOnce() {
+            // Arrange: the second one comes while the server still works on the first.
+            List<Throwable> second = new ArrayList<>();
+            bench.stalwart.onCall("EmailSubmission/set",
+                    () -> second.add(catchThrowable(() -> send("berk@example.test"))));
+
+            // Act: send it.
+            SentMail first = send("berk@example.test");
+
+            // Assert: one mail, and the second request does not say that it was sent.
+            assertThat(first.emailId()).isEqualTo("m9");
+            assertThat(second).singleElement().satisfies(failure -> assertThat(failure)
+                    .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage()));
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set")).hasSize(1);
         }
 
         @Test
