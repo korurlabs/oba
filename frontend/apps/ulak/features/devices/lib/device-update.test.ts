@@ -63,13 +63,40 @@ describe("summarizeUpdate", () => {
         "2027-02-01"
       )
     ).toEqual({ kind: "installing", version: "26.2.1" });
-    expect(summarizeUpdate({ ...enforced, installState: "prepared" }, "15.7", TODAY)).toEqual({
-      kind: "installing",
-      version: "26.2",
-    });
     expect(summarizeUpdate({ ...enforced, installState: "failed" }, "15.7", TODAY)).toEqual({
       kind: "failed",
     });
+  });
+
+  test("a prepared update below the target is not yet installing, so the deadline applies", () => {
+    const prepared = { ...enforced, installState: "prepared", pendingVersion: "26.2" };
+
+    expect(summarizeUpdate(prepared, "15.7", TODAY)).toEqual({
+      kind: "due",
+      version: "26.2",
+      deadlineDay: TODAY,
+    });
+    expect(summarizeUpdate(prepared, "15.7", "2027-01-08")).toEqual({
+      kind: "overdue",
+      version: "26.2",
+      deadlineDay: TODAY,
+    });
+  });
+
+  test("a prepared update without enforcement is available", () => {
+    expect(
+      summarizeUpdate(
+        {
+          ...enforced,
+          installState: "prepared",
+          pendingVersion: "26.3",
+          targetVersion: null,
+          deadlineDay: null,
+        },
+        "26.2",
+        TODAY
+      )
+    ).toEqual({ kind: "available", version: "26.3" });
   });
 
   test("without enforcement a pending version is available and an unknown state is passed on", () => {

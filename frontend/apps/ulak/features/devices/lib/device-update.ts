@@ -1,11 +1,20 @@
 import { todayDateOnly } from "@oba/shared/lib/date-only";
 import type { DeviceUpdate } from "../schemas";
 
-/** Apple's install states in which the Mac is busy with an update. */
-const IN_PROGRESS_STATES: ReadonlySet<string> = new Set(["downloading", "prepared", "installing"]);
+/**
+ * Apple's install states in which the Mac is busy with an update. Prepared is
+ * not one: the update is downloaded and waits for an install that has not
+ * started, so the deadline still applies to that Mac.
+ */
+const IN_PROGRESS_STATES: ReadonlySet<string> = new Set(["downloading", "installing"]);
 
 /** Apple's install states that the summary names; any other is shown verbatim. */
-const KNOWN_STATES: ReadonlySet<string> = new Set([...IN_PROGRESS_STATES, "none", "failed"]);
+const KNOWN_STATES: ReadonlySet<string> = new Set([
+  ...IN_PROGRESS_STATES,
+  "none",
+  "prepared",
+  "failed",
+]);
 
 export type DeviceUpdateSummary =
   | { kind: "unknown" }
