@@ -20,9 +20,14 @@ public final class StalwartManagementConstant {
     public static final List<String> USING_MANAGEMENT = List.of(StalwartConstant.CAPABILITY_CORE,
             "urn:stalwart:jmap");
 
-    // What opens an account: signing in with any program, getting mail and sending it. A person's role lacks these, so
-    // an account the server makes by itself at a sign-in stays shut, and a blocked one loses them. Its mail stays.
-    public static final List<String> OPENING_PERMISSIONS = List.of("authenticate", "emailReceive", "emailSend");
+    public static final String SIGN_IN = "authenticate";
+    public static final String RECEIVE = "emailReceive";
+    // What an open account has. A person's role lacks the right to sign in, so an account the server makes by itself
+    // at a sign-in stays shut.
+    public static final List<String> OPENING_PERMISSIONS = List.of(SIGN_IN, RECEIVE, "emailSend");
+    // What a blocked account loses. It keeps getting mail: the server accepts mail for every account that exists, and
+    // would lose what the account may not take without telling the sender.
+    public static final List<String> BLOCKING_PERMISSIONS = List.of(SIGN_IN, "emailSend");
 
     public static final String VARIANT = "@type";
     public static final String VARIANT_USER = "User";
