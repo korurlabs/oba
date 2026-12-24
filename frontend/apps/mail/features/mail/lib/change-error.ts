@@ -9,6 +9,7 @@ export type ChangeErrorKey =
   | "recipientOutside"
   | "recipientRefused"
   | "notSent"
+  | "filesTooLarge"
   | "sendUnclear";
 
 /** The API's own word for a send of which nobody knows whether it happened. */
@@ -19,6 +20,7 @@ const KEY_OF_CODE: Partial<Record<string, ChangeErrorKey>> = {
   MAIL_VAL_003: "senderRefused",
   MAIL_VAL_004: "recipientInvalid",
   MAIL_VAL_005: "notSent",
+  STW_VAL_001: "filesTooLarge",
   MAIL_VAL_006: "recipientOutside",
   MAIL_VAL_007: "recipientRefused",
   [SEND_UNCLEAR]: "sendUnclear",

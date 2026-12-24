@@ -12,14 +12,7 @@ import { useDownloadFile, useSaveToDrive } from "../hooks/use-mail-changes";
 import { useIsSavedToDrive, useMail } from "../hooks/use-mails";
 import { usePutBackCount } from "../hooks/use-unsent";
 import { contactLabel } from "../lib/contact";
-import {
-  LONGEST,
-  MailFolder,
-  type Attachment,
-  type ComposeValues,
-  type Mail,
-  type MailFile,
-} from "../schemas";
+import { LONGEST, MailFolder, type Attachment, type ComposeValues, type Mail } from "../schemas";
 import { BlockedMail } from "./blocked-mail";
 import { ComposeForm } from "./compose-form";
 import { MailAvatar } from "./mail-avatar";
@@ -47,9 +40,8 @@ export type MailReaderProps = {
  * The files that go along with a mail that is continued or forwarded. The
  * server takes them from the user's own mailbox only.
  */
-function filesOf({ mailbox, attachments }: Mail): MailFile[] {
-  if (mailbox) return [];
-  return attachments.map(({ id, name, contentType }) => ({ id, name, contentType }));
+function filesOf({ mailbox, attachments }: Mail): Attachment[] {
+  return mailbox ? [] : attachments;
 }
 
 /** The pane beside the list: the open mail, or why there is none. */

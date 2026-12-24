@@ -1,9 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { isApiError } from "@oba/shared/api/axios";
 import { LoadError } from "@oba/ui/sky/page-states";
 import { loginPath } from "@/lib/routes";
-import { mailProblemOf } from "../lib/mail-problem";
+import { MAILBOX_NOT_FOUND, mailProblemOf } from "../lib/mail-problem";
 
 export type MailLoadErrorProps = {
   error: unknown;
@@ -25,7 +26,7 @@ function signInAgain(): void {
 export function MailLoadError({ error, onRetry, isSharedMailbox = false }: MailLoadErrorProps) {
   const t = useTranslations("problems");
   const problem = mailProblemOf(error);
-  const text = problem === "noMailbox" && isSharedMailbox ? "notInMailbox" : problem;
+  const text = isSharedMailbox && isApiError(error, MAILBOX_NOT_FOUND) ? "notInMailbox" : problem;
   const needsSignIn = problem === "sessionEnded" || problem === "signInRefused";
 
   return (

@@ -87,7 +87,12 @@ describe("mail api", () => {
   test("a file goes up in the part the API reads", async () => {
     const file = new File(["12345"], "a.txt", { type: "text/plain" });
     const { data } = await uploadFile(file, new AbortController().signal);
-    expect(data).toEqual({ id: "upload-a.txt", name: "a.txt", contentType: file.type });
+    expect(data).toEqual({
+      id: "upload-a.txt",
+      name: "a.txt",
+      contentType: file.type,
+      size: file.size,
+    });
   });
 
   test("a draft says that it is not sent", async () => {

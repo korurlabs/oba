@@ -18,7 +18,7 @@ describe("a blocked mail", () => {
 
   test("is deleted at once and can be brought back", async () => {
     const screen = await renderMail(<MailView view="blocked" />);
-    await press(screen, "Delete now");
+    await press(screen, "Delete");
     expect(toasts.map((toast) => toast.text)).toEqual(["Mail deleted"]);
     expect(mailRows(screen)).toHaveLength(2);
     expect(screen.text()).toContain("This link wants your Korur password");
@@ -29,12 +29,12 @@ describe("a blocked mail", () => {
   test("is gone after it was deleted, also for the browser's Back button", async () => {
     const browser = makeQueryClient();
     const screen = await renderMail(<MailView view="blocked" />, "?mail=fake-atlas", browser);
-    await press(screen, "Delete now");
+    await press(screen, "Delete");
     expect(screen.text()).toContain("This link wants your Korur password");
     await screen.unmount();
     const back = await renderMail(<MailView view="blocked" />, "?mail=fake-atlas", browser);
     expect(back.text()).toContain("This mail is no longer there");
-    expect(back.text()).not.toContain("Delete now");
+    expect(back.text()).not.toContain("Delete");
   });
 
   test("moves to the inbox when the user says it is safe", async () => {

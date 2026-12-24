@@ -5,7 +5,7 @@ import { Paperclip, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
-import type { MailFile } from "../schemas";
+import { MAX_MAIL_BYTES, type Attachment } from "../schemas";
 
 /** Opens the browser's file dialog. The limit stands in its name, so it is known before a pick. */
 export function AttachButton({
@@ -54,40 +54,49 @@ export function AttachedFiles({
   onRemove,
   className,
 }: {
-  files: readonly MailFile[];
+  files: readonly Attachment[];
   uploads: readonly { id: string; name: string }[];
   onRemove: (fileId: string) => void;
   className?: string;
 }) {
   const t = useTranslations("mail.files");
   if (files.length + uploads.length === 0) return null;
+  const bytes = files.reduce((total, { size }) => total + size, 0);
+  const inMegabytes = (size: number) => Math.ceil((size / 1024 / 1024) * 10) / 10;
   return (
-    <ul aria-label={t("label")} className={cn("max-h-32 overflow-auto text-[13.5px]", className)}>
-      {files.map(({ id, name }) => (
-        <li key={id} className="flex items-center gap-2">
-          <Paperclip aria-hidden className="text-muted-foreground size-4 shrink-0" />
-          <span className="truncate">{name}</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("remove", { name })}
-            onClick={() => onRemove(id)}
+    <div className={cn("text-[13.5px]", className)}>
+      <ul aria-label={t("label")} className="max-h-32 overflow-auto">
+        {files.map(({ id, name }) => (
+          <li key={id} className="flex items-center gap-2">
+            <Paperclip aria-hidden className="text-muted-foreground size-4 shrink-0" />
+            <span className="truncate">{name}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("remove", { name })}
+              onClick={() => onRemove(id)}
+            >
+              <X aria-hidden className="text-muted-foreground" />
+            </Button>
+          </li>
+        ))}
+        {uploads.map(({ id, name }) => (
+          <li
+            key={id}
+            role="status"
+            className="text-muted-foreground flex min-h-8 items-center gap-2"
           >
-            <X aria-hidden className="text-muted-foreground" />
-          </Button>
-        </li>
-      ))}
-      {uploads.map(({ id, name }) => (
-        <li
-          key={id}
-          role="status"
-          className="text-muted-foreground flex min-h-8 items-center gap-2"
-        >
-          <Paperclip aria-hidden className="size-4 shrink-0" />
-          <span className="truncate">{t("uploading", { name })}</span>
-        </li>
-      ))}
-    </ul>
+            <Paperclip aria-hidden className="size-4 shrink-0" />
+            <span className="truncate">{t("uploading", { name })}</span>
+          </li>
+        ))}
+      </ul>
+      <p
+        className={cn("text-muted-foreground text-[13px]", bytes > MAX_MAIL_BYTES && "text-error")}
+      >
+        {t("total", { used: inMegabytes(bytes), most: inMegabytes(MAX_MAIL_BYTES) })}
+      </p>
+    </div>
   );
 }

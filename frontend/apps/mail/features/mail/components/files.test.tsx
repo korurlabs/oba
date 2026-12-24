@@ -83,6 +83,28 @@ describe("files of a new mail", () => {
     expect(uploads()).toBe(1);
   });
 
+  test("larger than 25 MB together are refused before anything is sent", async () => {
+    const screen = await compose();
+    const large = 10 * 1024 * 1024;
+    await attach(screen, file("a.mov", large), file("b.mov", large), file("c.mov", large));
+    expect(texts()).toEqual([
+      "c.mov was not attached. The files of a mail can be at most 25 MB together.",
+    ]);
+    expect(uploads()).toBe(2);
+    expect(screen.text()).toContain("MB of 25 MB");
+  });
+
+  test("that the server finds too large together say so and stay with the mail", async () => {
+    const screen = await compose();
+    await attach(screen, file("a.txt"));
+    failRequests("post /mail/messages", new Refusal(422, "STW_VAL_001"));
+    await submit(screen);
+    expect(texts()).toEqual([
+      "The files are larger than 25 MB together. Remove one and try again.",
+    ]);
+    expect(screen.byAttribute("aria-label", "Remove a.txt")).toHaveLength(1);
+  });
+
   test("stop at twenty", async () => {
     const screen = await compose();
     await attach(screen, ...Array.from({ length: 22 }, (_, index) => file(`${index}.txt`)));
@@ -91,7 +113,7 @@ describe("files of a new mail", () => {
   });
 
   test.each([
-    [new Refusal(429, "STW_API_001"), "You have uploaded as much as the mail server allows"],
+    [new Refusal(429, "STW_API_001"), "You have uploaded 300 MB in an hour"],
     [new Refusal(413), "A file can be at most 12 MB."],
     ["offline", "There is no connection"],
   ] as const)("say why they were not attached after %o", async (failure, reason) => {

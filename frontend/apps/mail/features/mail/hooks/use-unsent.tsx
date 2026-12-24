@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
-import { ReplyVersion, type ComposeValues, type MailFile } from "../schemas";
+import { ReplyVersion, type ComposeValues, type Attachment } from "../schemas";
 
 /** The reply to one mail as the user left it. */
 export type UnsentReply = {
@@ -11,7 +11,7 @@ export type UnsentReply = {
   /** What the user typed; undefined while the prepared reply stands. */
   text: string | undefined;
   /** The files that go with it. */
-  attachments: MailFile[];
+  attachments: Attachment[];
 };
 
 const UNTOUCHED: UnsentReply = {

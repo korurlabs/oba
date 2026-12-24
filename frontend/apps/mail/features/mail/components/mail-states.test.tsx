@@ -19,7 +19,7 @@ describe("a list that cannot be loaded", () => {
     ["offline", "There is no connection"],
     [new Refusal(502, "STW_UPS_001"), "The mail server does not answer"],
     [new Refusal(503, "MAIL_UPS_001"), "The mail server does not answer"],
-    [new Refusal(404, "STW_NOT_001"), "You have no mailbox yet"],
+    [new Refusal(404, "STW_NOT_001"), "Your account has no mailbox yet"],
     [new Refusal(401, "GEN_AUT_001"), "Mail does not accept your sign-in"],
   ] as const)("says why for %o, and never that there is no mail", async (failure, title) => {
     failRequests("get /mail/messages", failure);
@@ -154,5 +154,5 @@ test("a blocked mail without evidence shows its sender and plain text, and no li
   expect(screen.text()).toContain("finance@atlaslojistlk.example");
   expect(screen.text()).toContain("Pay at https://bad.example now");
   expect(screen.byTag("a")).toEqual([]);
-  expect(screen.text()).toContain("Delete now");
+  expect(screen.text()).toContain("Delete");
 });

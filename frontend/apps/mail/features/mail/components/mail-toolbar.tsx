@@ -1,17 +1,18 @@
 "use client";
 
 import type { ComponentType } from "react";
-import { Archive, ArrowLeft, Clock, Forward, Inbox } from "lucide-react";
+import { Archive, ArrowLeft, Clock, Forward, Inbox, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
-import { useMoveMail } from "../hooks/use-mail-changes";
+import { useDeleteMail, useMoveMail } from "../hooks/use-mail-changes";
 import { MailFolder, type Mail } from "../schemas";
 
 type Action = { label: string; icon: ComponentType<{ className?: string }>; run: () => void };
 
 /**
  * What can be done with the open mail. A mail outside the inbox can go back
- * there, except a sent one, which was never in it.
+ * there, except a sent one, which was never in it. Delete only moves it to the
+ * bin of its mailbox.
  */
 export function MailToolbar({
   mail,
@@ -24,19 +25,27 @@ export function MailToolbar({
 }) {
   const t = useTranslations("mail.actions");
   const move = useMoveMail();
+  const remove = useDeleteMail();
   const inInbox = mail.folder === MailFolder.inbox;
 
   // The mail leaves the list, so the next one opens in its place.
   const moveTo = (folder: "inbox" | "later" | "archive") => () =>
     move.mutate({ mailId: mail.id, folder }, { onSuccess: onClose });
 
+  const toBin: Action = {
+    label: t("delete"),
+    icon: Trash2,
+    run: () => remove.mutate(mail.id, { onSuccess: onClose }),
+  };
+
   const actions: Action[] = [];
   if (inInbox) {
-    actions.push({ label: t("archive"), icon: Archive, run: moveTo("archive") });
+    actions.push({ label: t("archive"), icon: Archive, run: moveTo("archive") }, toBin);
     actions.push({ label: t("later"), icon: Clock, run: moveTo("later") });
   } else if (!mail.isOutgoing) {
     actions.push({ label: t("toInbox"), icon: Inbox, run: moveTo("inbox") });
   }
+  if (!inInbox) actions.push(toBin);
   actions.push({ label: t("forward"), icon: Forward, run: onForward });
 
   return (
@@ -54,7 +63,7 @@ export function MailToolbar({
           key={label}
           variant="ghost"
           onClick={run}
-          disabled={move.isPending}
+          disabled={move.isPending || remove.isPending}
           className="font-normal"
         >
           <Icon className="text-muted-foreground" />

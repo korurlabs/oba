@@ -81,7 +81,8 @@
       "archive": "Arşivle",
       "later": "Sonra",
       "toInbox": "Gelen kutusuna taşı",
-      "forward": "İlet"
+      "forward": "İlet",
+      "delete": "Sil"
     },
     "changes": {
       "undo": "Geri al",
@@ -108,7 +109,8 @@
         "sendUnclear": "Bu postanın gönderildiğini doğrulayamadık. Tekrar denemeden önce Gönderilenler klasörüne bakın.",
         "recipientOutside": "Bu posta gönderilmedi. Korur dışındaki adreslere henüz posta gönderilemiyor: {addresses}",
         "recipientRefused": "Bu posta kimseye gönderilmedi. Şu adresler posta alamıyor: {addresses}",
-        "partlyRefused": "Posta gönderildi, ancak şu adreslere ulaşmadı: {addresses}"
+        "partlyRefused": "Posta gönderildi, ancak şu adreslere ulaşmadı: {addresses}",
+        "filesTooLarge": "Dosyalar toplam 25 MB'den büyük. Birini kaldırıp tekrar deneyin."
       }
     },
     "response": {
@@ -136,9 +138,8 @@
       "back": "Listeye dön",
       "notice": "Gelen kutunuza ulaşmadan engellendi",
       "reasons": "Neden engellendi",
-      "deletedLater": "Engellenen postalar 30 gün sonra silinir.",
       "release": "Güvenli, gelen kutusuna taşı",
-      "delete": "Şimdi sil"
+      "delete": "Sil"
     },
     "noRecipient": "Alıcı yok",
     "noSubject": "Konu yok",
@@ -169,17 +170,19 @@
     "files": {
       "label": "Ekli dosyalar",
       "attach": "Dosya ekle",
-      "limit": "Her biri 12 MB, en çok 20 dosya",
+      "limit": "Her biri 12 MB, toplam 25 MB, en çok 20 dosya. Saatte 300 MB yükleyebilirsiniz.",
       "remove": "{name} dosyasını kaldır",
       "uploading": "{name} yükleniyor",
       "tooLarge": "{name} eklenmedi. Bir dosya en çok 12 MB olabilir.",
       "tooMany": "Bir postada en çok {count} dosya olabilir.",
-      "quotaUsed": "{name} eklenmedi. Posta sunucusunun şimdilik izin verdiği kadar dosya yüklediniz. Daha sonra tekrar deneyin.",
+      "quotaUsed": "{name} eklenmedi. Bir saatte en çok 300 MB yüklenebilir ve bu sınıra ulaştınız. Daha sonra tekrar deneyin.",
       "failed": "{name} eklenmedi. {reason}",
       "stopped": "Postadan ayrıldığınız için yükleme durdu. Dosyayı yeniden ekleyin.",
       "download": "{name} dosyasını indir",
       "gone": "{name} artık yok.",
-      "tooLargeToOpen": "{name} buradan indirilemeyecek kadar büyük."
+      "tooLargeToOpen": "{name} buradan indirilemeyecek kadar büyük.",
+      "total": "{used, number} MB / {most, number} MB",
+      "tooLargeTogether": "{name} eklenmedi. Bir postanın dosyaları toplam en çok 25 MB olabilir."
     },
     "html": {
       "title": "Postanın metni",
@@ -223,8 +226,8 @@
       "hint": "Mail erişimini organizasyonun sahibi veya yöneticisi Admin uygulamasından verir."
     },
     "noMailbox": {
-      "title": "Henüz bir posta kutunuz yok",
-      "hint": "Organizasyonunuzun sahibinden veya yöneticisinden bir posta kutusu isteyin."
+      "title": "Hesabınızın henüz bir posta kutusu yok",
+      "hint": "Bir yöneticiden yardım isteyin."
     },
     "notInMailbox": {
       "title": "Bu posta kutusunda değilsiniz",

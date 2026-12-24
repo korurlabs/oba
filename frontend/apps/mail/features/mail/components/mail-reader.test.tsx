@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { Screen } from "@oba/shared/testing/live-render";
+import { requests } from "../__tests__/fake-api";
 import { mailRows, press, renderMail, restore, toasts, undo } from "../__tests__/harness";
 
 const { MailView } = await import("./mail-view");
@@ -36,6 +37,17 @@ describe("reading a mail", () => {
     expect(toasts.map((toast) => toast.text)).toEqual(["Mail archived"]);
     expect(openSubject(screen)).toBe("Invitation: quarterly access review");
     expect(mailRows(screen)).toHaveLength(7);
+    await undo(screen);
+    expect(openSubject(screen)).toBe("SLA appendix before go-live");
+    expect(mailRows(screen)).toHaveLength(8);
+  });
+
+  test("deleting puts the mail in the bin and opens the next, and Undo brings it back", async () => {
+    const screen = await renderMail(<MailView view="inbox" />);
+    await press(screen, "Delete");
+    expect(requests.map(({ line }) => line)).toContain("delete /mail/messages/atlas-sla");
+    expect(toasts.map((toast) => toast.text)).toEqual(["Mail deleted"]);
+    expect(openSubject(screen)).toBe("Invitation: quarterly access review");
     await undo(screen);
     expect(openSubject(screen)).toBe("SLA appendix before go-live");
     expect(mailRows(screen)).toHaveLength(8);

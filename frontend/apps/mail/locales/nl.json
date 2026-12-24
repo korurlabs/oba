@@ -81,7 +81,8 @@
       "archive": "Archiveren",
       "later": "Later",
       "toInbox": "Naar Postvak IN",
-      "forward": "Doorsturen"
+      "forward": "Doorsturen",
+      "delete": "Verwijderen"
     },
     "changes": {
       "undo": "Ongedaan maken",
@@ -108,7 +109,8 @@
         "sendUnclear": "We konden niet bevestigen dat deze mail is verzonden. Kijk in Verzonden voordat je het opnieuw probeert.",
         "recipientOutside": "Deze mail is niet verzonden. Mail naar adressen buiten Korur kan nog niet worden verstuurd: {addresses}",
         "recipientRefused": "Deze mail is naar niemand verzonden. Deze adressen kunnen geen mail ontvangen: {addresses}",
-        "partlyRefused": "De mail is verzonden, maar deze adressen hebben hem niet gekregen: {addresses}"
+        "partlyRefused": "De mail is verzonden, maar deze adressen hebben hem niet gekregen: {addresses}",
+        "filesTooLarge": "De bestanden zijn samen groter dan 25 MB. Verwijder er een en probeer het opnieuw."
       }
     },
     "response": {
@@ -136,9 +138,8 @@
       "back": "Terug naar de lijst",
       "notice": "Geblokkeerd voordat hij in je Postvak IN kwam",
       "reasons": "Waarom hij is geblokkeerd",
-      "deletedLater": "Geblokkeerde mail wordt na 30 dagen verwijderd.",
       "release": "Hij is veilig, naar Postvak IN",
-      "delete": "Nu verwijderen"
+      "delete": "Verwijderen"
     },
     "noRecipient": "Geen ontvanger",
     "noSubject": "Geen onderwerp",
@@ -169,17 +170,19 @@
     "files": {
       "label": "Bijgevoegde bestanden",
       "attach": "Bestanden bijvoegen",
-      "limit": "Tot 20 bestanden van elk 12 MB",
+      "limit": "Tot 20 bestanden van elk 12 MB en samen 25 MB. Je kunt 300 MB per uur uploaden.",
       "remove": "{name} verwijderen",
       "uploading": "{name} wordt geüpload",
       "tooLarge": "{name} is niet bijgevoegd. Een bestand mag maximaal 12 MB zijn.",
       "tooMany": "Een mail kan maximaal {count} bestanden hebben.",
-      "quotaUsed": "{name} is niet bijgevoegd. Je hebt voorlopig zoveel geüpload als de mailserver toelaat. Probeer het later opnieuw.",
+      "quotaUsed": "{name} is niet bijgevoegd. Je hebt in een uur 300 MB geüpload, en meer mag niet. Probeer het later opnieuw.",
       "failed": "{name} is niet bijgevoegd. {reason}",
       "stopped": "Het uploaden is gestopt omdat je de mail verliet. Voeg het bestand opnieuw toe.",
       "download": "{name} downloaden",
       "gone": "{name} is er niet meer.",
-      "tooLargeToOpen": "{name} is te groot om hier te downloaden."
+      "tooLargeToOpen": "{name} is te groot om hier te downloaden.",
+      "total": "{used, number} MB van {most, number} MB",
+      "tooLargeTogether": "{name} is niet bijgevoegd. De bestanden van een mail mogen samen maximaal 25 MB zijn."
     },
     "html": {
       "title": "Tekst van de mail",
@@ -223,8 +226,8 @@
       "hint": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Mail in de Admin-app."
     },
     "noMailbox": {
-      "title": "Je hebt nog geen postbus",
-      "hint": "Vraag er een aan bij een eigenaar of beheerder van je organisatie."
+      "title": "Je account heeft nog geen postbus",
+      "hint": "Vraag een beheerder om hulp."
     },
     "notInMailbox": {
       "title": "Je zit niet in deze postbus",

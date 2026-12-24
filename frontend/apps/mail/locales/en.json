@@ -81,7 +81,8 @@
       "archive": "Archive",
       "later": "Later",
       "toInbox": "Move to inbox",
-      "forward": "Forward"
+      "forward": "Forward",
+      "delete": "Delete"
     },
     "changes": {
       "undo": "Undo",
@@ -108,7 +109,8 @@
         "sendUnclear": "We could not confirm that this mail was sent. Check Sent before you try again.",
         "recipientOutside": "This mail was not sent. Mail to addresses outside Korur cannot be sent yet: {addresses}",
         "recipientRefused": "This mail was not sent to anybody. These addresses cannot receive mail: {addresses}",
-        "partlyRefused": "The mail was sent, but these addresses did not get it: {addresses}"
+        "partlyRefused": "The mail was sent, but these addresses did not get it: {addresses}",
+        "filesTooLarge": "The files are larger than 25 MB together. Remove one and try again."
       }
     },
     "response": {
@@ -136,9 +138,8 @@
       "back": "Back to the list",
       "notice": "Blocked before it reached your inbox",
       "reasons": "Why it was blocked",
-      "deletedLater": "Blocked mail is deleted after 30 days.",
       "release": "It is safe, move to inbox",
-      "delete": "Delete now"
+      "delete": "Delete"
     },
     "noRecipient": "No recipient",
     "noSubject": "No subject",
@@ -169,17 +170,19 @@
     "files": {
       "label": "Attached files",
       "attach": "Attach files",
-      "limit": "Up to 20 files of 12 MB each",
+      "limit": "Up to 20 files of 12 MB each and 25 MB together. You can upload 300 MB an hour.",
       "remove": "Remove {name}",
       "uploading": "Uploading {name}",
       "tooLarge": "{name} was not attached. A file can be at most 12 MB.",
       "tooMany": "A mail can have at most {count} files.",
-      "quotaUsed": "{name} was not attached. You have uploaded as much as the mail server allows for now. Try again later.",
+      "quotaUsed": "{name} was not attached. You have uploaded 300 MB in an hour, which is the most. Try again later.",
       "failed": "{name} was not attached. {reason}",
       "stopped": "The upload stopped because you left the mail. Attach the file again.",
       "download": "Download {name}",
       "gone": "{name} is no longer there.",
-      "tooLargeToOpen": "{name} is too large to download here."
+      "tooLargeToOpen": "{name} is too large to download here.",
+      "total": "{used, number} MB of {most, number} MB",
+      "tooLargeTogether": "{name} was not attached. The files of a mail can be at most 25 MB together."
     },
     "html": {
       "title": "Text of the mail",
@@ -223,8 +226,8 @@
       "hint": "An owner or admin of the organization grants access to Mail in the Admin app."
     },
     "noMailbox": {
-      "title": "You have no mailbox yet",
-      "hint": "Ask an owner or admin of your organization for one."
+      "title": "Your account has no mailbox yet",
+      "hint": "Ask an admin for help."
     },
     "notInMailbox": {
       "title": "You are not in this mailbox",
