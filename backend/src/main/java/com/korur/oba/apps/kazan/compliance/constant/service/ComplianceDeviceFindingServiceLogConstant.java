@@ -78,6 +78,12 @@ public final class ComplianceDeviceFindingServiceLogConstant {
     public static final String OPEN_FINDINGS_FOUND =
             "Open device findings found: organizationId={}, devices={}, findings={}";
 
+    // Logged when the latest rule outcomes of a set of Macs are asked for; counts only, no organization or Mac.
+    public static final String LATEST_OUTCOMES_FINDING = "Finding latest device rule outcomes: devices={}";
+
+    // Logged when the latest rule outcomes are found, with how many of the Macs have a check.
+    public static final String LATEST_OUTCOMES_FOUND = "Latest device rule outcomes found: devices={}, checked={}";
+
     // Logged when a step of reading open findings starts.
     public static final String STEP_STARTING = "Starting a device finding step: step={}";
 

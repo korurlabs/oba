@@ -12,7 +12,7 @@ describe("contact", () => {
 
   test("takes the first and last initial, one of a single word, an @ of an address", () => {
     expect(initialsOf("Ayşe Nur Öztürk")).toBe("AÖ");
-    expect(initialsOf("Otak")).toBe("O");
+    expect(initialsOf("Relations")).toBe("R");
     expect(initialsOf("selin@atlaslojistik.example")).toBe("@");
   });
 });
