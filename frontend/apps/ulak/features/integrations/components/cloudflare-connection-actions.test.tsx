@@ -153,6 +153,23 @@ describe("CloudflareConnectionTab: edit", () => {
     });
   });
 
+  test("a reload during the edit does not move the version it sends", async () => {
+    connections = [{ ...stored, version: 1 }];
+    const screen = await renderLive(page());
+    await screen.byText(texts.edit)!.click();
+
+    connections = [{ ...stored, version: 2 }];
+    await screen.rerender(page());
+    await fillAndSubmit(screen, "office.cloudflareaccess.com", OTHER_AUD);
+
+    expect(updated.map((call) => call.variables)).toEqual([
+      {
+        connectionId: stored.id,
+        data: { teamDomain: "office.cloudflareaccess.com", audTag: OTHER_AUD, version: 1 },
+      },
+    ]);
+  });
+
   test("a success closes the form", async () => {
     const { screen, call } = await saveEdit();
 

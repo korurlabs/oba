@@ -72,7 +72,8 @@ export function CloudflareConnectionTab({ organizationId }: { organizationId: st
 
 /**
  * The edit sends the version it started from, so a change another admin saved
- * in between is never overwritten unseen.
+ * in between is never overwritten unseen. That version is kept when the edit
+ * opens: a background reload during the edit must not move it forward.
  */
 function ConnectionDetails({
   organizationId,
@@ -85,25 +86,30 @@ function ConnectionDetails({
   const { formatDateTime } = useDateFormat();
   const update = useUpdateCloudflareConnection(organizationId);
   const remove = useDeleteCloudflareConnection(organizationId);
-  const [editing, setEditing] = useState(false);
+  // The version the open edit started from; null while not editing.
+  const [editVersion, setEditVersion] = useState<number | null>(null);
 
-  const save = (values: CloudflareConnectionFormValues) =>
-    update.mutate(
-      { connectionId: connection.id, data: { ...values, version: connection.version } },
-      {
-        onSuccess: () => setEditing(false),
-        // The reloaded connection replaces the form: a new edit starts from its version.
-        onError: (error) => setEditing(!isStaleCloudflareError(error)),
-      }
-    );
+  if (editVersion !== null) {
+    const save = (values: CloudflareConnectionFormValues) =>
+      update.mutate(
+        { connectionId: connection.id, data: { ...values, version: editVersion } },
+        {
+          onSuccess: () => setEditVersion(null),
+          // The reloaded connection replaces the form: a new edit starts from its version.
+          onError: (error) => {
+            if (isStaleCloudflareError(error)) {
+              setEditVersion(null);
+            }
+          },
+        }
+      );
 
-  if (editing) {
     return (
       <ConnectionForm
         connection={connection}
         isPending={update.isPending}
         onSubmit={save}
-        onCancel={() => setEditing(false)}
+        onCancel={() => setEditVersion(null)}
       />
     );
   }
@@ -121,7 +127,7 @@ function ConnectionDetails({
         <dd className="font-mono">{formatDateTime(connection.updatedAt)}</dd>
       </dl>
       <div className="flex gap-2 border-t border-dashed pt-3">
-        <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+        <Button size="sm" variant="outline" onClick={() => setEditVersion(connection.version)}>
           <Pencil aria-hidden="true" />
           {t("edit")}
         </Button>
