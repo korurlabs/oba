@@ -8,6 +8,7 @@ import type {
   DeviceActionResult,
   DeviceCommand,
   DeviceCommandQueryRequest,
+  DeviceCompliance,
   DeviceDetail,
   DeviceFileVaultKey,
   DeviceListItem,
@@ -57,6 +58,32 @@ export async function listDeviceProfiles(organizationId: string, deviceId: strin
       headers: { "X-Organization-ID": organizationId },
     }
   );
+  return res.data;
+}
+
+/** A Mac's open Kazan findings, oldest first; another organization's id answers 404 `DEV_NOT_001`. */
+export async function getDeviceFindings(organizationId: string, deviceId: string) {
+  const res = await api.get<ApiResponse<DeviceCompliance>>(
+    API_ROUTES.devices.deviceFindings(deviceId),
+    {
+      headers: { "X-Organization-ID": organizationId },
+    }
+  );
+  return res.data;
+}
+
+/**
+ * The open findings of up to 50 Macs in one call, such as one page of the
+ * list, in no set order. The ids go as repeated `deviceIds` keys, without
+ * brackets, which is how the API binds a list; an id of another organization
+ * or of a deleted Mac is left out of the answer.
+ */
+export async function listDeviceFindings(organizationId: string, deviceIds: string[]) {
+  const res = await api.get<ApiResponse<DeviceCompliance[]>>(API_ROUTES.devices.findings, {
+    params: { deviceIds },
+    paramsSerializer: { indexes: null },
+    headers: { "X-Organization-ID": organizationId },
+  });
   return res.data;
 }
 

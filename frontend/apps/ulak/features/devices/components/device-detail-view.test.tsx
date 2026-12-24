@@ -5,7 +5,7 @@ import type { DeviceDetail } from "../schemas";
 
 // The device hook is replaced by a fixed answer; the profile status, the
 // command history and the owner dialog are stubs, so the test reads the view's
-// states and details.
+// states and details. The findings panel is a stub as well.
 type DeviceResult = { data?: { data: DeviceDetail }; isLoading: boolean; error: Error | null };
 let result: DeviceResult;
 
@@ -13,6 +13,7 @@ const actualIntl = { ...(await import("next-intl")) };
 const actualHooks = { ...(await import("../hooks/use-device")) };
 const actualCommands = { ...(await import("./device-commands")) };
 const actualProfiles = { ...(await import("./device-profiles")) };
+const actualFindings = { ...(await import("./device-findings")) };
 const actualDialog = { ...(await import("./device-owner-dialog")) };
 const actualDateFormat = { ...(await import("@oba/shared/i18n/use-date-format")) };
 const actualLoadError = {
@@ -37,6 +38,10 @@ mock.module("./device-profiles", () => ({
   ...actualProfiles,
   DeviceProfiles: () => <p>profiles</p>,
 }));
+mock.module("./device-findings", () => ({
+  ...actualFindings,
+  DeviceFindings: () => <p>findings</p>,
+}));
 mock.module("./device-owner-dialog", () => ({
   ...actualDialog,
   DeviceOwnerDialog: () => null,
@@ -58,6 +63,7 @@ afterAll(() => {
   mock.module("../hooks/use-device", () => actualHooks);
   mock.module("./device-commands", () => actualCommands);
   mock.module("./device-profiles", () => actualProfiles);
+  mock.module("./device-findings", () => actualFindings);
   mock.module("./device-owner-dialog", () => actualDialog);
   mock.module("@oba/shared/i18n/use-date-format", () => actualDateFormat);
   mock.module("@/features/organizations/components/organization-load-error", () => actualLoadError);
@@ -114,6 +120,7 @@ describe("DeviceDetailView", () => {
     expect(html).toContain("detail.assignOwner");
     expect(html).toContain("at(2026-12-20T09:15:00Z)");
     expect(html).toContain("on(2027-12-20T00:00:00Z)");
+    expect(html).toContain("findings");
     expect(html).toContain("profiles");
     expect(html).toContain("commands");
   });

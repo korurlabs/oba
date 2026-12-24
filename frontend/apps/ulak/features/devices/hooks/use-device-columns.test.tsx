@@ -2,7 +2,8 @@ import { afterAll, describe, expect, mock, test } from "bun:test";
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ColumnDef } from "@tanstack/react-table";
-import type { DeviceListItem, DeviceSortBy, SortDirection } from "../schemas";
+import type { DeviceCompliance, DeviceListItem, DeviceSortBy, SortDirection } from "../schemas";
+import type { DeviceComplianceState } from "./use-device-columns";
 
 const actualIntl = { ...(await import("next-intl")) };
 const actualDateFormat = { ...(await import("@oba/shared/i18n/use-date-format")) };
@@ -53,27 +54,40 @@ type Columns = ColumnDef<DeviceListItem, unknown>[];
 type CellFn = (context: { row: { original: DeviceListItem } }) => ReactNode;
 type HeaderFn = () => ReactElement<{ field: DeviceSortBy; sortBy: DeviceSortBy }>;
 
+const NO_COMPLIANCE: DeviceComplianceState = {
+  byDevice: undefined,
+  isLoading: false,
+  isError: false,
+};
+
 function columnsFor(
   sortBy: DeviceSortBy = "serialNumber",
-  sortDirection: SortDirection = "asc"
+  sortDirection: SortDirection = "asc",
+  compliance: DeviceComplianceState = NO_COMPLIANCE
 ): Columns {
   let columns: Columns = [];
   function Probe() {
-    columns = useDeviceColumns({ sortBy, sortDirection, onSort: () => undefined });
+    columns = useDeviceColumns({ sortBy, sortDirection, onSort: () => undefined, compliance });
     return null;
   }
   renderToStaticMarkup(<Probe />);
   return columns;
 }
 
-function cell(id: string, row: DeviceListItem): string {
-  const column = columnsFor().find((candidate) => candidate.id === id);
+function cell(
+  id: string,
+  row: DeviceListItem,
+  compliance: DeviceComplianceState = NO_COMPLIANCE
+): string {
+  const column = columnsFor("serialNumber", "asc", compliance).find(
+    (candidate) => candidate.id === id
+  );
   const render = column?.cell as CellFn;
   return renderToStaticMarkup(<>{render({ row: { original: row } })}</>);
 }
 
 describe("useDeviceColumns", () => {
-  test("shows serial, name, owner, model, macOS, status, update and last check-in in that order", () => {
+  test("shows serial, name, owner, model, macOS, status, update, compliance and last check-in in that order", () => {
     expect(columnsFor().map((column) => column.id)).toEqual([
       "serialNumber",
       "name",
@@ -82,16 +96,18 @@ describe("useDeviceColumns", () => {
       "osVersion",
       "status",
       "update",
+      "compliance",
       "lastCheckInAt",
     ]);
   });
 
-  test("every column but the owner and the update sorts, and the sorted one is marked", () => {
+  test("every column but the owner, the update and the compliance sorts, and the sorted one is marked", () => {
     const columns = columnsFor("model");
     const sortable = columns.filter((column) => typeof column.header === "function");
 
     expect(sortable.map((column) => column.id)).not.toContain("owner");
     expect(sortable.map((column) => column.id)).not.toContain("update");
+    expect(sortable.map((column) => column.id)).not.toContain("compliance");
     expect(sortable).toHaveLength(6);
     const model = columns.find((column) => column.id === "model");
     expect(renderToStaticMarkup((model?.header as HeaderFn)())).toContain('aria-pressed="true"');
@@ -198,5 +214,59 @@ describe("useDeviceColumns", () => {
     expect(cell("update", { ...device, status: "PENDING", update: overdue })).toContain(
       ">enrollmentPending<"
     );
+  });
+
+  describe("compliance", () => {
+    const loaded = (rows: DeviceCompliance[]): DeviceComplianceState => ({
+      byDevice: new Map(rows.map((row) => [row.deviceId, row])),
+      isLoading: false,
+      isError: false,
+    });
+    const finding = {
+      ticketKey: "OPS-42",
+      title: "Mac C02XG2JHJG5J fails the device rule FILEVAULT",
+      ruleKey: "FILEVAULT",
+      priority: "P1",
+      openedAt: "2026-12-22T09:00:00Z",
+    } as const;
+
+    test("a managed Mac without open findings is compliant", () => {
+      const html = cell(
+        "compliance",
+        device,
+        loaded([{ deviceId: "dev-1", openFindingCount: 0, openFindings: [] }])
+      );
+      expect(html).toContain(">compliant<");
+    });
+
+    test("a managed Mac with open findings shows their count", () => {
+      const html = cell(
+        "compliance",
+        device,
+        loaded([{ deviceId: "dev-1", openFindingCount: 2, openFindings: [finding, finding] }])
+      );
+      expect(html).toContain("openFindings:{&quot;count&quot;:2}");
+      expect(html).not.toContain(">compliant<");
+    });
+
+    test("a Mac still enrolling or no longer managed is never compliant", () => {
+      const clean = loaded([{ deviceId: "dev-1", openFindingCount: 0, openFindings: [] }]);
+      expect(cell("compliance", { ...device, status: "UNENROLLED" }, clean)).toContain(
+        ">unenrolled<"
+      );
+      expect(cell("compliance", { ...device, status: "PENDING" }, clean)).toContain(
+        ">enrollmentPending<"
+      );
+    });
+
+    test("loading, a failed request and a Mac left out of the answer each say so", () => {
+      expect(cell("compliance", device, { ...NO_COMPLIANCE, isLoading: true })).toContain(
+        ">loading<"
+      );
+      expect(cell("compliance", device, { ...NO_COMPLIANCE, isError: true })).toContain(
+        ">loadError<"
+      );
+      expect(cell("compliance", device, loaded([]))).toContain(">unknown<");
+    });
   });
 });
