@@ -1016,6 +1016,18 @@ function inPlaceToolbarClass(held: boolean): string {
 }
 
 /**
+ * Keeps the caret and the selection in the text while the toolbar is pressed.
+ * The toolbar hides when the editor loses the focus, and Safari gives the focus
+ * to no button, so a press would hide the button before it is clicked. The link
+ * popover is drawn elsewhere on the page, and its field needs the focus.
+ */
+function keepFocusInText(event: React.MouseEvent<HTMLDivElement>): void {
+  if (event.target instanceof Node && event.currentTarget.contains(event.target)) {
+    event.preventDefault();
+  }
+}
+
+/**
  * Opens a clicked link of an editable text, which the browser itself leaves
  * alone. Selecting text that ends on a link opens nothing. The new tab gets no
  * handle on this one, as the link can lead anywhere.
@@ -1501,7 +1513,7 @@ function MarkdownEditorInner({
         className={cn(
           "relative flex flex-col",
           inPlace
-            ? "group/in-place"
+            ? "markdown-in-place group/in-place"
             : "border-input focus-within:border-primary rounded-md border focus-within:ring-0",
           error && "border-error focus-within:border-error focus-within:ring-error-light",
           isDragging && "border-primary bg-korur-blue-accent dark:bg-korur-slate border-2",
@@ -1526,7 +1538,10 @@ function MarkdownEditorInner({
 
         {/* Toolbar */}
         {editor && (
-          <div className={cn(inPlace && inPlaceToolbarClass(linkPopoverOpen || isUploading))}>
+          <div
+            className={cn(inPlace && inPlaceToolbarClass(linkPopoverOpen || isUploading))}
+            onMouseDown={inPlace ? keepFocusInText : undefined}
+          >
             <Toolbar
               editor={editor}
               onFileClick={onFileUpload || onImageDrop ? handleFileClick : undefined}

@@ -595,4 +595,27 @@ describe("editing in place", () => {
     }
     expect(opened).toEqual(inPlace ? [["https://x.test/a", "_blank", "noopener,noreferrer"]] : []);
   });
+
+  test("a press on the toolbar leaves the focus in the text, one in the link popover does not", async () => {
+    const { container, editor } = await mountEditor({ value: "text", inPlace: true });
+    const press = (target: Element | null | undefined) => {
+      if (!target) throw new Error("Nothing to press");
+      const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      act(() => void target.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    const bold = container.querySelector(".lucide-bold")?.closest("button");
+    expect(press(bold)).toBe(true);
+    expect(press(bold?.parentElement)).toBe(true);
+    const framed = await mountEditor({ value: "text" });
+    expect(press(framed.container.querySelector(".lucide-bold")?.closest("button"))).toBe(false);
+
+    act(() => void editor.commands.selectAll());
+    const link = container.querySelector(".lucide-link, .lucide-link-2")?.closest("button");
+    await act(async () => link?.click());
+    const field = [...document.querySelectorAll("input")].find(
+      (input) => !container.contains(input)
+    );
+    expect(press(field)).toBe(false);
+  });
 });
