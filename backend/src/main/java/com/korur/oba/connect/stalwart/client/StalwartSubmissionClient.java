@@ -24,6 +24,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSubmission;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -47,6 +48,7 @@ public class StalwartSubmissionClient {
     private static final String ACCOUNT_ID = "accountId";
     private static final String CREATE = "create";
     private static final String NEW_MAIL = "mail";
+    private static final String ATTACHMENTS = "attachments";
     private static final String NEW_SENDING = "sending";
     private static final String UNDO_STATUS = "undoStatus";
     private static final String CANCELED = "canceled";
@@ -97,6 +99,7 @@ public class StalwartSubmissionClient {
      * @param accountId   the user's own mailbox
      * @param email       the mail
      * @return its id
+     * @throws ValidationException VAL_ATTACHMENTS_TOO_LARGE when its files are too large together
      * @throws BadGatewayException when the server refuses it
      */
     public String createEmail(String accessToken, String accountId, StalwartNewEmail email) {
@@ -119,6 +122,7 @@ public class StalwartSubmissionClient {
      * @param sentFolderId the folder it moves to
      * @param holdSeconds  how long the server keeps it back
      * @return the mail and its sending
+     * @throws ValidationException VAL_ATTACHMENTS_TOO_LARGE when its files are too large together
      * @throws StalwartOutcomeUnknownException when nobody knows whether the server took the mail
      * @throws BadGatewayException when the server was not reached or cannot create the mail
      */
@@ -279,11 +283,23 @@ public class StalwartSubmissionClient {
     private String readCreatedEmailId(String accountId, JsonNode answer) {
         String emailId = answer.path("created").path(NEW_MAIL).path("id").asString("");
         if (emailId.isEmpty()) {
+            JsonNode refusal = answer.path("notCreated").path(NEW_MAIL);
+            ensureAttachmentsFit(accountId, refusal);
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
-                    answer.path("notCreated").path(NEW_MAIL).path("type").asString(""));
+                    refusal.path("type").asString(""));
             throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         }
         return emailId;
+    }
+
+    // Only the server knows how large the files are together: the request names them by their ids
+    private void ensureAttachmentsFit(String accountId, JsonNode refusal) {
+        for (JsonNode property : refusal.path("properties")) {
+            if (ATTACHMENTS.equals(property.asString(""))) {
+                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, ATTACHMENTS_TOO_LARGE, accountId);
+                throw new ValidationException(ExceptionDomainStalwartError.VAL_ATTACHMENTS_TOO_LARGE);
+            }
+        }
     }
 
     private String findSubmissionId(String accountId, JsonNode answer) {
