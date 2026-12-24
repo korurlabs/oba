@@ -44,7 +44,7 @@ export function useUndoableChange<Request>(
   change: (request: Request) => Promise<ApiResponse<MailChange>>,
   done: (request: Request) => string,
   /** Brings the screen up to date, when loading everything again is not enough. */
-  refresh?: (request: Request) => void
+  refresh?: (request: Request) => void | Promise<void>
 ) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
@@ -119,13 +119,22 @@ export function useAnswerInvitation() {
   return useUndoableChange(answerInvitation, ({ answer }) => t(`invitation.${answer}`));
 }
 
-export function useSendMail() {
+/** `onSent` runs even when the form is gone by then, so a sent text never waits to be sent again. */
+export function useSendMail(onSent: () => void) {
   const t = useTranslations("mail.changes");
-  return useUndoableChange(sendMail, () => t("mailSent"));
+  const reload = useReloadMail();
+  return useUndoableChange(
+    sendMail,
+    () => t("mailSent"),
+    () => {
+      onSent();
+      return reload();
+    }
+  );
 }
 
 /** Saves without an Undo: taking the save back would throw the written text away. */
-export function useSaveDraft() {
+export function useSaveDraft(onSaved: () => void) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
   const onError = useChangeError();
@@ -133,6 +142,7 @@ export function useSaveDraft() {
     mutationFn: saveDraft,
     onSuccess: () => {
       toast.success(t("draftSaved"));
+      onSaved();
       return reload();
     },
     onError,

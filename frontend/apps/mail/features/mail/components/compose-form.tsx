@@ -7,23 +7,28 @@ import { useTranslations } from "next-intl";
 import { FormProvider, useForm, type FieldPath } from "react-hook-form";
 import { Button } from "@oba/ui/sky/button";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@oba/ui/components/form";
+import { cn } from "@/lib/utils";
 import { useDeleteMail, useSaveDraft, useSendMail, useWriteDraft } from "../hooks/use-mail-changes";
+import { useUnsentMail } from "../hooks/use-unsent";
 import { composeFormSchema, MailSenderSchema, type ComposeValues } from "../schemas";
 
 const FIELD =
   "placeholder:text-muted-foreground h-11 min-w-0 flex-1 border-0 bg-transparent text-sm outline-none focus-visible:ring-0 focus-visible:ring-offset-0";
 
+/** A field has no border of its own, so the row it stands in shows that it has the focus. */
+const FOCUSED_ROW = "focus-within:border-ring focus-within:shadow-[inset_0_-1px_0_var(--ring)]";
+
 export type ComposeFormProps = {
-  /** What the form starts with: empty, a draft, or the quoted text of a forwarded mail. */
+  /** What the user's text is kept under until it is sent or saved: the mail it is about, or "new". */
+  unsentId: string;
+  /** The mail before the user writes: empty, a draft, or the quoted text of a forwarded mail. */
   initial: ComposeValues;
   /** The draft being continued; null for a mail that is not saved yet. */
   draftId: string | null;
   /** The file that goes with the mail. */
   attachment: string | null;
-  /** Hears every change, so the text survives a look at another mail. */
-  onChange: (values: ComposeValues) => void;
   /** The mail was sent, saved, deleted or given up, so the form can go. */
-  onDone: () => void;
+  onClose: () => void;
 };
 
 /**
@@ -31,25 +36,34 @@ export type ComposeFormProps = {
  * only what is still empty and keeps what the user already wrote. Sending
  * needs a recipient, saving a draft needs nothing.
  */
-export function ComposeForm({ initial, draftId, attachment, onChange, onDone }: ComposeFormProps) {
+export function ComposeForm({ unsentId, initial, draftId, attachment, onClose }: ComposeFormProps) {
   const t = useTranslations("mail.compose");
   const formId = useId();
   const [brief, setBrief] = useState("");
+  const [unsent, setUnsent] = useUnsentMail(unsentId);
   const form = useForm<ComposeValues>({
     resolver: zodResolver(composeFormSchema(t)),
-    defaultValues: initial,
+    defaultValues: unsent ?? initial,
   });
-  const send = useSendMail();
-  const save = useSaveDraft();
+  const forget = () => setUnsent(undefined);
+  const send = useSendMail(forget);
+  const save = useSaveDraft(forget);
   const remove = useDeleteMail();
   const write = useWriteDraft();
   const isBusy = send.isPending || save.isPending || remove.isPending;
 
   const { watch, getValues } = form;
   useEffect(() => {
-    const subscription = watch(() => onChange(getValues()));
+    const subscription = watch(() => setUnsent(getValues()));
     return () => subscription.unsubscribe();
-  }, [watch, getValues, onChange]);
+  }, [watch, getValues, setUnsent]);
+
+  const saveAndClose = () =>
+    save.mutate({ ...getValues(), draftId, attachment }, { onSuccess: onClose });
+  const close = () => {
+    forget();
+    onClose();
+  };
 
   const writeDraft = () =>
     write.mutate(brief, {
@@ -70,12 +84,12 @@ export function ComposeForm({ initial, draftId, attachment, onChange, onDone }: 
           <Button
             variant="ghost"
             disabled={isBusy}
-            onClick={() => remove.mutate(draftId, { onSuccess: onDone })}
+            onClick={() => remove.mutate(draftId, { onSuccess: onClose })}
           >
             {t("delete")}
           </Button>
         )}
-        <Button variant="ghost" onClick={onDone}>
+        <Button variant="ghost" onClick={close}>
           {t("close")}
         </Button>
       </div>
@@ -84,7 +98,7 @@ export function ComposeForm({ initial, draftId, attachment, onChange, onDone }: 
         aria-label={t("new")}
         noValidate
         onSubmit={form.handleSubmit((values) =>
-          send.mutate({ ...values, draftId, attachment }, { onSuccess: onDone })
+          send.mutate({ ...values, draftId, attachment }, { onSuccess: onClose })
         )}
         className="flex min-h-0 flex-1 flex-col"
       >
@@ -124,7 +138,7 @@ export function ComposeForm({ initial, draftId, attachment, onChange, onDone }: 
               {...field}
               aria-label={t("text")}
               placeholder={t("textPlaceholder")}
-              className="placeholder:text-muted-foreground min-h-32 flex-1 resize-none bg-transparent px-5 py-4 text-base leading-[1.6] outline-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:px-7"
+              className="placeholder:text-muted-foreground focus-visible:border-ring mx-2 my-2 min-h-32 flex-1 resize-none rounded-[14px] border border-transparent bg-transparent px-3 py-2 text-base leading-[1.6] outline-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:mx-4"
             />
           )}
         />
@@ -141,7 +155,7 @@ export function ComposeForm({ initial, draftId, attachment, onChange, onDone }: 
           event.preventDefault();
           if (brief.trim()) writeDraft();
         }}
-        className="bg-summary mx-4 mb-2.5 flex shrink-0 items-center gap-2.5 rounded-[18px] py-2.5 pr-2.5 pl-4"
+        className="bg-summary focus-within:border-ring mx-4 mb-2.5 flex shrink-0 items-center gap-2.5 rounded-[18px] border border-transparent py-2.5 pr-2.5 pl-4"
       >
         <Sparkles aria-hidden className="text-link size-[17px] shrink-0" />
         <input
@@ -162,14 +176,7 @@ export function ComposeForm({ initial, draftId, attachment, onChange, onDone }: 
         </Button>
       </form>
       <div className="flex shrink-0 justify-end gap-2 px-4 pb-4">
-        <Button
-          variant="secondary"
-          size="lg"
-          disabled={isBusy}
-          onClick={() =>
-            save.mutate({ ...form.getValues(), draftId, attachment }, { onSuccess: onDone })
-          }
-        >
+        <Button variant="secondary" size="lg" disabled={isBusy} onClick={saveAndClose}>
           {t("save")}
         </Button>
         <Button type="submit" form={formId} size="lg" disabled={isBusy} className="font-semibold">
@@ -202,7 +209,7 @@ function ComposeRow({
     <FormField<ComposeValues>
       name={name}
       render={({ field }) => (
-        <FormItem className="gap-0 border-b">
+        <FormItem className={cn("gap-0 border-b", FOCUSED_ROW)}>
           <div className="flex items-center">
             <FormLabel className="text-muted-foreground w-20 shrink-0 text-sm font-normal">
               {label}

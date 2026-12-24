@@ -163,7 +163,8 @@
       },
       "save": "Save as draft",
       "send": "Send",
-      "forwarded": "Forwarded mail from {name}:"
+      "forwarded": "Forwarded mail from {name}:",
+      "forwardedTo": "Forwarded mail to {name}:"
     }
   }
 }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Handle, Screen } from "@oba/shared/testing/live-render";
-import { mailRows, press, renderMail, restore, toasts, undo } from "../__tests__/harness";
+import { mailRows, press, renderMail, restore, toasts, TwoPages, undo } from "../__tests__/harness";
 
 const { MailView } = await import("./mail-view");
 
@@ -79,6 +79,30 @@ describe("writing a mail", () => {
     expect(form?.text).toContain(".pdf");
     await press(screen, "Close");
     expect(screen.text()).toContain("Our legal team wants it on file");
+  });
+
+  test("a forwarded sent mail names who received it, not who wrote it", async () => {
+    const screen = await renderMail(<MailView view="sent" />);
+    await press(screen, "Forward");
+    expect(field(screen, "text").value).toContain("Forwarded mail to Selin Aksoy, Atlas Lojistik:");
+    expect(field(screen, "text").value).not.toContain("Forwarded mail from");
+  });
+
+  test("written text is still there after a look at another folder", async () => {
+    const screen = await renderMail(<TwoPages views={["inbox", "sent"]} />, "?compose=new");
+    await field(screen, "to").change("mert@korur.example");
+    await press(screen, "Go to sent");
+    await press(screen, "Go to inbox");
+    expect(field(screen, "to").value).toBe("mert@korur.example");
+  });
+
+  test("a sent text does not wait in the form to be sent again", async () => {
+    const screen = await renderMail(<MailView view="inbox" />);
+    await press(screen, "Forward");
+    await field(screen, "to").change("mert@korur.example");
+    await submit(screen, "mail");
+    await press(screen, "Forward");
+    expect(field(screen, "to").value).toBe("");
   });
 
   test("a blocked mail cannot be forwarded by its link", async () => {

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { ArrowLeft, FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
@@ -43,23 +42,20 @@ export function MailReader({
   const { data, isError, refetch } = useMail(mailId);
   const mail = data?.data;
 
-  // Written mail is kept the same way until it is sent, saved or closed.
-  const [written, setWritten] = useState<Record<string, ComposeValues | undefined>>({});
+  // The contact of a sent mail is who received it, not who wrote it.
+  const forwardedLine = ({ isOutgoing, contact }: Mail) =>
+    t(isOutgoing ? "compose.forwardedTo" : "compose.forwarded", { name: contactLabel(contact) });
 
   const composeForm = (initial: ComposeValues, source: Mail | null) => {
-    const draftId = source?.folder === MailFolder.drafts ? source.id : null;
-    const key = source?.id ?? "new";
+    const unsentId = source?.id ?? "new";
     return (
       <ComposeForm
-        key={`compose-${key}`}
-        initial={written[key] ?? initial}
-        draftId={draftId}
+        key={`compose-${unsentId}`}
+        unsentId={unsentId}
+        initial={initial}
+        draftId={source?.folder === MailFolder.drafts ? source.id : null}
         attachment={source?.attachment?.name ?? null}
-        onChange={(values) => setWritten((all) => ({ ...all, [key]: values }))}
-        onDone={() => {
-          setWritten((all) => ({ ...all, [key]: undefined }));
-          onClose();
-        }}
+        onClose={onClose}
       />
     );
   };
@@ -91,7 +87,7 @@ export function MailReader({
             from: mail.mailbox ?? "own",
             to: "",
             subject: `Fwd: ${mail.subject}`,
-            text: `\n\n${t("compose.forwarded", { name: contactLabel(mail.contact) })}\n\n${mail.text}`,
+            text: `\n\n${forwardedLine(mail)}\n\n${mail.text}`,
           },
           mail
         )

@@ -163,7 +163,8 @@
       },
       "save": "Taslak olarak kaydet",
       "send": "Gönder",
-      "forwarded": "{name} tarafından gönderilen posta:"
+      "forwarded": "{name} tarafından gönderilen posta:",
+      "forwardedTo": "{name} alıcısına gönderilen posta:"
     }
   }
 }

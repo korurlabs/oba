@@ -163,7 +163,8 @@
       },
       "save": "Bewaren als concept",
       "send": "Versturen",
-      "forwarded": "Doorgestuurde mail van {name}:"
+      "forwarded": "Doorgestuurde mail van {name}:",
+      "forwardedTo": "Doorgestuurde mail aan {name}:"
     }
   }
 }
