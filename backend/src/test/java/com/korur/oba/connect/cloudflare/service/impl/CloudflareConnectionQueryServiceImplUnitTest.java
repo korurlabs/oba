@@ -27,7 +27,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Reading a Cloudflare connection: the admin's list and the organization lookup of a posture request.
+ * Reading a Cloudflare connection: the admin's list, the organization lookup of a posture request and the team
+ * name the organization's Macs enroll WARP in.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -125,6 +126,38 @@ class CloudflareConnectionQueryServiceImplUnitTest {
 
             // Assert: nothing.
             assertThat(found).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the team the organization's Macs enroll WARP in")
+    class FindTeamName {
+
+        @Test
+        @DisplayName("The team name is the connection's team domain without the cloudflareaccess.com suffix")
+        void organizationHasConnection_findsTeamName() {
+            // Arrange: the organization connected korur.cloudflareaccess.com.
+            when(cloudflareConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(
+                    CloudflareConnectionTestData.aStoredConnection(connectionId, organizationId)));
+
+            // Act: find the team.
+            Optional<String> teamName = service.findTeamName(organizationId);
+
+            // Assert: the first label of the team domain.
+            assertThat(teamName).contains("korur");
+        }
+
+        @Test
+        @DisplayName("An organization without a connection has no team")
+        void organizationHasNoConnection_findsNothing() {
+            // Arrange: no connection.
+            when(cloudflareConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
+
+            // Act: find the team.
+            Optional<String> teamName = service.findTeamName(organizationId);
+
+            // Assert: nothing.
+            assertThat(teamName).isEmpty();
         }
     }
 }

@@ -1,17 +1,6 @@
 package com.korur.oba.apps.chat.service.impl;
 
 // 1. Framework-level
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockMultipartFile;
@@ -20,6 +9,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+// 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -36,8 +26,17 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
-// 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
@@ -593,14 +592,17 @@ class ChatMessageServiceImplUnitTest {
         }
 
         @Test
-        void privateChannel_mentionOfAMemberOffTheList_isRefused() {
+        @DisplayName("Mentioning a user off a group chat's member list is refused, and nothing is saved")
+        void groupChat_mentionOfAMemberOffTheList_isRefused() {
             // Arrange
-            givenChannel(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
+            // A group chat whose only member is the author.
+            givenChannel(ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
             when(chatChannelMemberRepository.findUserIdsByChannelId(channelId)).thenReturn(List.of(author.getId()));
+            // The message mentions a colleague who is not on it.
             ChatMessageCreateRequest request = new ChatMessageCreateRequest(
                     "hi " + ChatMocks.userToken(colleague.getId()), channelId, null, null, null, null, "n");
 
-            // Act and Assert
+            // Act and Assert: the post is refused with KAZ_VAL_044 and nothing is stored.
             assertThatThrownBy(() -> service.postMessage(author, organizationId, request, null))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")

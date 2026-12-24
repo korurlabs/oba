@@ -23,6 +23,8 @@ public final class CloudflareConnectionConstant {
     // A hostname label under cloudflareaccess.com, the only domain Access issues team domains on. Lower case
     // only, so the stored value equals the issuer of the JWT byte for byte.
     public static final String TEAM_DOMAIN_PATTERN = "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.cloudflareaccess\\.com$";
+    // Every stored team domain ends in this suffix, so the Zero Trust team name is what comes before it.
+    public static final String TEAM_DOMAIN_SUFFIX = ".cloudflareaccess.com";
     public static final String TEAM_DOMAIN_PATTERN_MESSAGE =
             "Team domain must be a lower-case hostname ending in .cloudflareaccess.com";
     // Access shows the AUD tag as 64 lower-case hex characters and puts it in the JWT the same way.

@@ -78,7 +78,7 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
                 chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId,
                         ChatChannelVisibility.DIRECT));
         List<UUID> privateIds = channels.stream()
-                .filter(channel -> channel.getVisibility() == ChatChannelVisibility.PRIVATE)
+                .filter(channel -> channel.getVisibility() != ChatChannelVisibility.PUBLIC)
                 .map(ChatChannel::getId)
                 .toList();
         Set<UUID> memberOf = privateIds.isEmpty()

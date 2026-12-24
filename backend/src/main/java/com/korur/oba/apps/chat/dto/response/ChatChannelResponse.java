@@ -39,7 +39,7 @@ public record ChatChannelResponse(
                 example = "GENERAL")
         ChatChannelPurpose purpose,
 
-        @Schema(description = "PUBLIC or PRIVATE", example = "PUBLIC")
+        @Schema(description = "Always PUBLIC; kept for clients that read it", example = "PUBLIC")
         ChatChannelVisibility visibility,
 
         @Schema(description = "Space whose readers read the channel; null for a channel with a purpose, "
