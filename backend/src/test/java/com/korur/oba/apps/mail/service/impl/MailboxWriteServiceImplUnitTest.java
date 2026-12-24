@@ -26,6 +26,7 @@ import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 
@@ -297,7 +298,7 @@ class MailboxWriteServiceImplUnitTest {
             // Arrange: more failures than there are turns.
             MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[]{1});
             bench.stalwart.failWith(500);
-            for (int failure = 0; failure < MailboxConstant.TRANSFERS_MAX + 1; failure++) {
+            for (int failure = 0; failure < MailboxConstant.UPLOADS_MAX + 1; failure++) {
                 assertThatThrownBy(() -> service.uploadFile(file)).isInstanceOf(BadGatewayException.class);
             }
 

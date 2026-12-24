@@ -103,7 +103,7 @@ public class MailSendHelper {
 
     private StalwartSentEmail handOver(OpenMailboxes mailboxes, StalwartNewEmail email, StalwartIdentity sender,
                                        String sentId) {
-        try (MailTransferLimiter.Turn turn = mailTransferLimiter.enter(mailboxes.ownAccountId(), email.hasFiles())) {
+        try (MailTransferLimiter.Turn turn = mailTransferLimiter.enterMail(mailboxes.ownAccountId(), email)) {
             return stalwartSubmissionClient.sendEmail(mailboxes.accessToken(), mailboxes.ownAccountId(), email, sender,
                     sentId, MailboxConstant.SEND_HOLD_SECONDS);
         }

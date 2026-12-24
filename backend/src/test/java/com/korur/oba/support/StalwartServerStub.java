@@ -42,6 +42,7 @@ public final class StalwartServerStub implements AutoCloseable {
     private final List<ReceivedRequest> requests = new CopyOnWriteArrayList<>();
     private final List<JsonNode> calls = new CopyOnWriteArrayList<>();
     private int failureStatus;
+    private String failureBody;
 
     public StalwartServerStub() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -94,7 +95,13 @@ public final class StalwartServerStub implements AutoCloseable {
 
     /** Answers everything with this status from now on. */
     public void failWith(int status) {
+        failWith(status, "{\"detail\":\"secret subject\"}");
+    }
+
+    /** Answers everything with this status and body. */
+    public void failWith(int status, String body) {
         failureStatus = status;
+        failureBody = body;
     }
 
     /** Everything the server got, in order. */
@@ -129,7 +136,7 @@ public final class StalwartServerStub implements AutoCloseable {
             token = authorization.substring("Bearer ".length());
         }
         if (failureStatus != 0) {
-            write(exchange, failureStatus, "application/json", "{\"detail\":\"secret subject\"}");
+            write(exchange, failureStatus, "application/json", failureBody);
             return;
         }
         if (!sessionsByToken.containsKey(token)) {

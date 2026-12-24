@@ -162,13 +162,13 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
     }
 
     private String createDraft(OpenMailboxes mailboxes, StalwartNewEmail email) {
-        try (MailTransferLimiter.Turn turn = mailTransferLimiter.enter(mailboxes.ownAccountId(), email.hasFiles())) {
+        try (MailTransferLimiter.Turn turn = mailTransferLimiter.enterMail(mailboxes.ownAccountId(), email)) {
             return stalwartSubmissionClient.createEmail(mailboxes.accessToken(), mailboxes.ownAccountId(), email);
         }
     }
 
     private String passOn(OpenMailboxes mailboxes, String contentType, MultipartFile file) {
-        try (MailTransferLimiter.Turn turn = mailTransferLimiter.enter(mailboxes.ownAccountId(), true)) {
+        try (MailTransferLimiter.Turn turn = mailTransferLimiter.enterUpload(mailboxes.ownAccountId())) {
             return stalwartFileClient.uploadFile(mailboxes.accessToken(), mailboxes.ownAccountId(),
                     MediaType.parseMediaType(contentType), file.getResource());
         }

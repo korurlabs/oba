@@ -6,15 +6,18 @@ import org.springframework.stereotype.Component;
 
 // 3. Java SDK
 import java.time.Duration;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -38,12 +41,11 @@ public class MailTransferLimiter {
 
     private final LoggingService loggingService;
     private final Duration maxWait;
-    // Those who wait longest are next
     private final ReentrantLock lock = new ReentrantLock(true);
     private final Condition isLeft = lock.newCondition();
-    // Only mailboxes with a file on its way have an entry
-    private final Map<String, Integer> runningByAccount = new HashMap<>();
-    private int running;
+    // The mailboxes a file is on its way for, once for each file
+    private final List<String> uploads = new ArrayList<>();
+    private int mails;
 
     /**
      * Creates the limiter.
@@ -61,61 +63,74 @@ public class MailTransferLimiter {
     }
 
     /**
-     * Waits for a turn to pass files on. Closing it gives the turn to the next one, so it belongs in a
+     * Waits for a turn to pass a file on. Closing it gives the turn to the next one, so it belongs in a
      * try-with-resources, which also closes it after a failure.
      *
      * @param accountId the user's own mailbox
-     * @param hasFiles  whether there are any; a mail of text only is small and needs no turn
      * @return the turn
      * @throws TooManyRequestsException API_TRANSFERS_BUSY when none came in time
      */
-    public Turn enter(String accountId, boolean hasFiles) {
-        if (!hasFiles) {
-            return new Turn(null);
-        }
+    public Turn enterUpload(String accountId) {
         lock.lock();
         try {
-            long left = maxWait.toNanos();
-            while (isBusy(accountId)) {
-                if (left <= 0) {
-                    throw refuse(accountId);
-                }
-                left = isLeft.awaitNanos(left);
-            }
-            running++;
-            runningByAccount.merge(accountId, 1, Integer::sum);
-            return new Turn(accountId);
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw refuse(accountId);
+            waitUntil(() -> uploads.size() < MailboxConstant.UPLOADS_MAX
+                    && Collections.frequency(uploads, accountId) < MailboxConstant.UPLOADS_PER_PERSON_MAX, accountId);
+            uploads.add(accountId);
+            return () -> leave(() -> uploads.remove(accountId));
         } finally {
             lock.unlock();
         }
     }
 
-    private boolean isBusy(String accountId) {
-        return running >= MailboxConstant.TRANSFERS_MAX
-                || runningByAccount.getOrDefault(accountId, 0) >= MailboxConstant.TRANSFERS_PER_PERSON_MAX;
+    /**
+     * Waits for a turn to hand over a mail to keep or to send. A mail without files is small and goes at once.
+     *
+     * @param accountId the user's own mailbox
+     * @param email     the mail
+     * @return the turn, to be closed like the one of a file
+     * @throws TooManyRequestsException API_TRANSFERS_BUSY when none came in time
+     */
+    public Turn enterMail(String accountId, StalwartNewEmail email) {
+        if (!email.hasFiles()) {
+            return () -> { };
+        }
+        lock.lock();
+        try {
+            waitUntil(() -> mails < MailboxConstant.MAILS_WITH_FILES_MAX, accountId);
+            mails++;
+            return () -> leave(() -> mails--);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void waitUntil(BooleanSupplier isFree, String accountId) {
+        long left = maxWait.toNanos();
+        try {
+            while (!isFree.getAsBoolean()) {
+                if (left <= 0) {
+                    throw refuse(accountId);
+                }
+                left = isLeft.awaitNanos(left);
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw refuse(accountId);
+        }
     }
 
     private TooManyRequestsException refuse(String accountId) {
         loggingService.warn(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.TRANSFERS_BUSY, accountId,
-                runningByAccount.getOrDefault(accountId, 0), running);
+                uploads.size(), mails);
         return new TooManyRequestsException(ExceptionDomainMailError.API_TRANSFERS_BUSY,
                 MailboxConstant.TRANSFER_RETRY_AFTER);
     }
 
-    private void leave(String accountId) {
+    private void leave(Runnable giveBack) {
         lock.lock();
         try {
-            running--;
-            int others = runningByAccount.get(accountId) - 1;
-            if (others == 0) {
-                runningByAccount.remove(accountId);
-            } else {
-                runningByAccount.put(accountId, others);
-            }
-            // Everybody looks again: the one waiting longest may still have two files of their own on the way
+            giveBack.run();
+            // Everybody looks again: the one waiting longest may still have a file of their own on its way
             isLeft.signalAll();
         } finally {
             lock.unlock();
@@ -123,21 +138,12 @@ public class MailTransferLimiter {
     }
 
     /**
-     * A turn to pass files on, until it is closed.
+     * A turn, until it is closed.
      */
-    public final class Turn implements AutoCloseable {
-
-        private final String accountId;
-
-        private Turn(String accountId) {
-            this.accountId = accountId;
-        }
+    @FunctionalInterface
+    public interface Turn extends AutoCloseable {
 
         @Override
-        public void close() {
-            if (accountId != null) {
-                leave(accountId);
-            }
-        }
+        void close();
     }
 }

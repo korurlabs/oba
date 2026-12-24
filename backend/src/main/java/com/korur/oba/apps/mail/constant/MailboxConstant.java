@@ -50,14 +50,16 @@ public final class MailboxConstant {
     // The largest file that is passed on (25 MiB), which is also about the most other mail servers accept.
     public static final long FILE_MAX_BYTES = 25L * 1024 * 1024;
 
-    // The mail server holds a file about three times in its memory while it takes it in, and again when it builds a
-    // mail with it. Four at once leave room in its 1 GiB next to everything else it does. It counts for this instance:
-    // while a new version of Oba replaces the old one, two run and the mail server can get twice as many.
-    public static final int TRANSFERS_MAX = 4;
-    // Half of them, so that nobody keeps everybody else waiting.
-    public static final int TRANSFERS_PER_PERSON_MAX = 2;
-    // Long enough for a file or two before this one, and short enough that the page still waits for the answer.
-    public static final Duration TRANSFER_WAIT = Duration.ofSeconds(10);
+    // The mail server holds a file three times in its memory while it takes it in, and a mail with files again when it
+    // builds and sends it. Measured with these limits, it stays well within its 1 GiB; with 40 files at once it is
+    // killed, and mail stops for everybody. They count for this instance: while a new version of Oba replaces the old
+    // one, two run and the mail server can get twice as much.
+    public static final int UPLOADS_MAX = 4;
+    // The mail server refuses a second file of the same person, and the web app sends all of them at once.
+    public static final int UPLOADS_PER_PERSON_MAX = 1;
+    public static final int MAILS_WITH_FILES_MAX = 1;
+    // Long enough for the files of one mail to go one after the other, and short enough for a page to wait.
+    public static final Duration TRANSFER_WAIT = Duration.ofSeconds(20);
     public static final Duration TRANSFER_RETRY_AFTER = Duration.ofSeconds(5);
 
     // The value of the Auto-Submitted header that means a person wrote the mail.
