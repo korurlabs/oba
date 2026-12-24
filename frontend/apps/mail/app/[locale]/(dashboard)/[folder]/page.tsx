@@ -26,9 +26,9 @@ export async function generateMetadata({
 /**
  * Mail list
  *
- * One folder or shared mailbox. The list, with the search of the
- * URL, and the open mail are prefetched, so the page renders with data in the first HTML payload; a segment that names
- * neither answers 404. The dashboard layout gates auth.
+ * One folder or shared mailbox. The list, with the search of the URL, and the
+ * open mail are prefetched, so the page renders with data in the first HTML
+ * payload; a segment that names neither answers 404. The dashboard layout gates auth.
  */
 export default async function MailFolderPage({
   params,

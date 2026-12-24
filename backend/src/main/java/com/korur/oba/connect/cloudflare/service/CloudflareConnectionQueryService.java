@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.cloudflare.dto.CloudflarePosturePrincipal;
 import com.korur.oba.connect.cloudflare.dto.response.CloudflareConnectionResponse;
 
 /**
@@ -40,8 +41,8 @@ public interface CloudflareConnectionQueryService {
 
     /**
      * Purpose:
-     * Finds the organization whose connection trusts the Access application a posture request was signed
-     * for.
+     * Finds the connection, and with it the organization, that trusts the Access application a posture request
+     * was signed for.
      *
      * Bigger picture:
      * The posture API has no organization of its own. Once the Access JWT is verified, its audience and its
@@ -53,7 +54,7 @@ public interface CloudflareConnectionQueryService {
      * @updated 2026-12-24
      * @param teamDomain the host of the JWT's issuer, such as korur.cloudflareaccess.com
      * @param audTag     the JWT's audience
-     * @return the organization ID, empty when no connection matches both values
+     * @return the caller of that connection with its organization, empty when no connection matches both values
      */
-    Optional<UUID> findOrganizationIdByAccessApplication(String teamDomain, String audTag);
+    Optional<CloudflarePosturePrincipal> findAccessApplication(String teamDomain, String audTag);
 }
