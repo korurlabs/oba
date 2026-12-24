@@ -92,10 +92,10 @@ class StalwartManagementClientUnitTest {
         }
 
         @Test
-        @DisplayName("Only an account with all three rights, and none of them denied, is open")
+        @DisplayName("An account somebody can sign in to is open, and any other is blocked")
         void account_tellsItsAccess() {
-            // Arrange: open, denied, without the right to get mail, and made by the server at a sign-in.
-            String granted = "\"enabledPermissions\":{\"authenticate\":true,\"emailSend\":true,\"emailReceive\":";
+            // Arrange: open, denied, only getting mail, and made by the server at a sign-in.
+            String granted = "\"enabledPermissions\":{\"emailReceive\":true,\"emailSend\":true,\"authenticate\":";
 
             // Act and Assert: each as it is.
             assertThat(read(MERGE + granted + "true}}"))
@@ -211,20 +211,25 @@ class StalwartManagementClientUnitTest {
     class ChangeAccess {
 
         @Test
-        @DisplayName("Blocking takes sign-in, receiving and sending away, and opening gives them back")
+        @DisplayName("Blocking takes signing in and sending away, but not getting mail; opening gives all")
         void access_isTakenAndGivenBack() {
             // Arrange: the server takes every change.
             stalwart.answerMethod("x:Account/set", "{\"updated\":{\"a1\":null}}");
 
-            // Act: block an account of plain rights, then open it.
+            // Act: block an account of plain rights, block one with rights of its own, then open it.
             client.changeAccess(new StalwartUserAccount("a1", "ayla", false, false, false), true);
+            client.changeAccess(new StalwartUserAccount("a1", "ayla", true, false, false), true);
             client.changeAccess(new StalwartUserAccount("a1", "ayla", true, true, false), false);
 
             // Assert: the whole object first, then only Oba's own entries; nothing is ever destroyed.
             JsonNode block = stalwart.callsOf("x:Account/set").getFirst().path("update").path("a1");
             assertThat(block.path("permissions").path("disabledPermissions").propertyNames())
-                    .containsExactlyInAnyOrder("authenticate", "emailReceive", "emailSend");
-            assertThat(block.path("permissions").path("enabledPermissions").toString()).isEqualTo("{}");
+                    .containsExactlyInAnyOrder("authenticate", "emailSend");
+            assertThat(block.path("permissions").path("enabledPermissions").propertyNames())
+                    .containsExactly("emailReceive");
+            JsonNode blockOwn = stalwart.callsOf("x:Account/set").get(1).path("update").path("a1");
+            assertThat(blockOwn.path("permissions/disabledPermissions/authenticate").asBoolean()).isTrue();
+            assertThat(blockOwn.path("permissions/enabledPermissions/emailReceive").asBoolean()).isTrue();
             JsonNode open = stalwart.callsOf("x:Account/set").getLast().path("update").path("a1");
             assertThat(open.propertyNames()).hasSize(6);
             assertThat(open.path("permissions/enabledPermissions/authenticate").asBoolean()).isTrue();
