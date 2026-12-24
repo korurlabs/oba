@@ -1,11 +1,16 @@
 package com.korur.oba.apps.kazan.ticket.constant.service;
 
 /**
+ * Purpose:
  * Log message constants for ticket service operations.
- * <p>
+ *
+ * Bigger picture:
  * These constants provide consistent logging at the service layer,
  * tracking business logic operations and their outcomes.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
  * @updated 2026-12-24
  */
 public final class TicketServiceLogConstant {

@@ -83,6 +83,10 @@ public class ComplianceDeviceFindingQueryServiceImpl implements ComplianceDevice
      * Purpose:
      * Builds the incident key of every rule of every Mac, each with the serial number it belongs to.
      *
+     * Bigger picture:
+     * The reporter opens a finding under the key of its Mac and rule, so rebuilding every key finds every open
+     * finding by an exact match, and the serial number of each key tells which Mac a found ticket belongs to.
+     *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-24
@@ -109,6 +113,10 @@ public class ComplianceDeviceFindingQueryServiceImpl implements ComplianceDevice
      * Purpose:
      * Reads the open tickets under the given incident keys.
      *
+     * Bigger picture:
+     * The tickets are read through the ticket read service in one query, and not at all when there is no key,
+     * because an empty IN list would ask the database for nothing.
+     *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-24
@@ -132,6 +140,10 @@ public class ComplianceDeviceFindingQueryServiceImpl implements ComplianceDevice
     /**
      * Purpose:
      * Hands each Mac the open tickets under its keys, read back as findings, oldest first.
+     *
+     * Bigger picture:
+     * Every Mac asked about gets a list, empty when it has no open finding, so it reads as compliant rather than
+     * missing.
      *
      * @docType STANDARD
      * @author Merthan Tukus

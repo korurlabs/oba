@@ -26,8 +26,15 @@ import com.korur.oba.apps.kazan.ticket.enums.HomeLeaderboardPeriod;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
+ * Purpose:
  * Read operations for tickets.
  *
+ * Bigger picture:
+ * Other domains read tickets only through this service, never through the ticket repository.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
  * @updated 2026-12-24
  */
 public interface TicketQueryService {

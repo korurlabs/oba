@@ -28,17 +28,21 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
 /**
+ * Purpose:
  * Repository interface for Ticket entity database operations.
- * <p>
+ *
+ * Bigger picture:
  * Extends JpaRepository to provide standard CRUD operations and
  * JpaSpecificationExecutor to support dynamic query building via
  * specifications.
  * Defines custom query methods for ticket queries by backlog, sprint, board,
  * and parent ticket.
- * <p>
  * Query methods follow Spring Data JPA naming conventions for automatic
  * implementation generation.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
  * @updated 2026-12-24
  */
 @Repository

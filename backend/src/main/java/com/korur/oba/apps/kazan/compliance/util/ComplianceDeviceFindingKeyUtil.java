@@ -30,7 +30,12 @@ public final class ComplianceDeviceFindingKeyUtil {
     }
 
     /**
+     * Purpose:
      * Builds the incident key of a Mac failing one device rule.
+     *
+     * Bigger picture:
+     * The reporter opens the ticket under this key and the device page rebuilds it to find the ticket again, so the
+     * same Mac and rule always give the same key.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -49,7 +54,12 @@ public final class ComplianceDeviceFindingKeyUtil {
     }
 
     /**
+     * Purpose:
      * Reads the rule of a device finding from its incident key, the part after the last separator.
+     *
+     * Bigger picture:
+     * The rule ends the key whether the serial number is readable or hashed, so a finding's rule is known from its
+     * ticket alone.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -67,8 +77,13 @@ public final class ComplianceDeviceFindingKeyUtil {
     }
 
     /**
+     * Purpose:
      * Picks how the key names the Mac: its serial number when the key fits the column, else the start of the
      * serial's SHA-256, as long as the column leaves room for.
+     *
+     * Bigger picture:
+     * Real Apple serials fit and stay readable; a longer one is hashed the same way every time, so one open ticket
+     * per rule and Mac still holds.
      *
      * @docType STANDARD
      * @author Merthan Tukus

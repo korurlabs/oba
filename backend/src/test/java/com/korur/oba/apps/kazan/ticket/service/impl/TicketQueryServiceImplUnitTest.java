@@ -83,8 +83,16 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.dojo.dto.SortResolver;
 
 /**
+ * Purpose:
  * Pins the ticket reads: lists, details, access, the open tickets other domains ask about and the home dashboard.
  *
+ * Bigger picture:
+ * Every repository and other domain is mocked, so each test proves what the read service asks for and how it
+ * shapes the answer, not the queries themselves.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
  * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
@@ -549,10 +557,11 @@ class TicketQueryServiceImplUnitTest {
                     organizationId, incidentKeys, TicketStatus.DONE)).thenReturn(openTickets);
 
             // Act
-            List<Ticket> result = ticketQueryServiceImpl.getOpenIncidentTicketsByKeys(organizationId, incidentKeys);
+            List<Ticket> openIncidentTickets =
+                    ticketQueryServiceImpl.getOpenIncidentTicketsByKeys(organizationId, incidentKeys);
 
             // Assert: a DONE ticket is a solved incident, so the read leaves it out and returns the rest as it is.
-            assertEquals(openTickets, result);
+            assertEquals(openTickets, openIncidentTickets);
         }
     }
 
