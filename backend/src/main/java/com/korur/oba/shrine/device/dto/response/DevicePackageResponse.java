@@ -21,9 +21,9 @@ import java.util.UUID;
 @Schema(description = "Device package")
 public record DevicePackageResponse(
         @Schema(description = "Device package ID") UUID id,
-        @Schema(description = "Bundle identifier of the app", example = "com.microsoft.CompanyPortalMac")
+        @Schema(description = "Bundle identifier of the app", example = "com.example.app")
         String identifier,
-        @Schema(description = "Name the app is shown under", example = "Company Portal") String displayName,
+        @Schema(description = "Name the app is shown under", example = "Example App") String displayName,
         @Schema(description = "Version of the app the package installs", example = "5.2409.1") String bundleVersion,
         @Schema(description = "HTTPS address the Macs download the package from") String packageUrl,
         @Schema(description = "Lowercase hex SHA-256 of the whole package") String packageSha256,

@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.access.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
@@ -30,11 +31,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The Kazan entry points that the HTTP interceptor does not cover (daily updates, ticket and chat
- * attachments) refuse a member whose organization withholds Kazan. The shared chat subscriptions and
- * typing take a member who may open Kazan or Chat, and a channel topic follows the app of its channel: the
- * general channel used here belongs to Chat. Each entry point keeps serving the member while the grant
- * exists.
+ * The Kazan entry points that the HTTP interceptor does not cover (daily updates, ticket attachments)
+ * refuse a member whose organization withholds Kazan. A chat message and its attachments follow the app of
+ * the message's channel: the general channel used here belongs to Chat. The shared chat subscriptions and
+ * typing take a member who may open Kazan or Chat. Each entry point keeps serving the member while the
+ * grant exists.
  */
 class KazanAppAccessOutsideInterceptorIT extends AbstractTenantIT {
 
@@ -128,7 +129,8 @@ class KazanAppAccessOutsideInterceptorIT extends AbstractTenantIT {
     }
 
     @Test
-    void attachments_withoutKazan_ticketAndChatMessageAnswer403AppAccessDenied() throws Exception {
+    @DisplayName("A member without Kazan is refused a ticket's attachments but served a general channel message's")
+    void attachments_withoutKazan_ticketAnswers403AndAGeneralChannelMessageIsServed() throws Exception {
         revokeKazanFromEveryone();
 
         mockMvc.perform(get("/storage/attachments").param("entityType", "TICKET").param("entityId", ticketId)
@@ -136,7 +138,17 @@ class KazanAppAccessOutsideInterceptorIT extends AbstractTenantIT {
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
         mockMvc.perform(get("/storage/attachments").param("entityType", "CHAT_MESSAGE").param("entityId", messageId)
                 .with(person.jwt()).header("X-Organization-ID", tenant.id()))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("A member without Chat cannot find a general channel message's attachments")
+    void attachments_withoutChat_aGeneralChannelMessageAnswers404() throws Exception {
+        revokeChatFromEveryone();
+
+        mockMvc.perform(get("/storage/attachments").param("entityType", "CHAT_MESSAGE").param("entityId", messageId)
+                .with(person.jwt()).header("X-Organization-ID", tenant.id()))
+                .andExpect(status().isNotFound());
     }
 
     @Test

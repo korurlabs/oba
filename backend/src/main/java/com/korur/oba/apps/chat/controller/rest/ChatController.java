@@ -76,12 +76,12 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Reading and marking read need an ACTIVE membership of any role in an ACTIVE
  * organization; sending, editing, deleting, reacting and pinning need role
  * MEMBER or higher. A message of another organization is reported as not
- * found. Thread routes live in {@link ChatThreadController}.
+ * found. Thread routes live in {@link ChatThreadController}; the Kazan clients use
+ * {@link com.korur.oba.apps.kazan.chat.controller.KazanChatController} on /kazan/chat.
  */
 @RestController
 @RequiredArgsConstructor
-// Also served on /kazan/chat, the path the Kazan web and mobile clients call
-@RequestMapping({"/chat", "/kazan/chat"})
+@RequestMapping("/chat")
 @Tag(name = "Chat", description = "Organization chat channel APIs")
 public class ChatController {
 
@@ -178,7 +178,7 @@ public class ChatController {
             @ApiResponse(responseCode = "404", description = "Channel (KAZ_NOT_015), ticket reference (KAZ_NOT_004), reply target (KAZ_NOT_013), thread of the channel (KAZ_NOT_014) or daily update of the organization (KAZ_NOT_011) not found"),
             @ApiResponse(responseCode = "409", description = "Daily update already in the chat (KAZ_STA_015)"),
             @ApiResponse(responseCode = "413", description = "Files exceed the upload limit"),
-            @ApiResponse(responseCode = "422", description = "Invalid body, message limits (KAZ_VAL_043), mention of a user who cannot read the channel (KAZ_VAL_044) or may not open Kazan (APP_VAL_002), reply outside the conversation (KAZ_VAL_045) or daily update outside the daily updates channel (KAZ_VAL_054)"),
+            @ApiResponse(responseCode = "422", description = "Invalid body, message limits (KAZ_VAL_043), mention of a user who cannot read the channel or may not open its app (KAZ_VAL_044), reply outside the conversation (KAZ_VAL_045) or daily update outside the daily updates channel (KAZ_VAL_054)"),
             @ApiResponse(responseCode = "429", description = "Sending too fast (GEN_API_004)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -246,7 +246,7 @@ public class ChatController {
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "Not the author (KAZ_SEC_004), GUEST role, membership or organization disabled"),
             @ApiResponse(responseCode = "404", description = "Message (KAZ_NOT_013), its channel (KAZ_NOT_015) or ticket reference (KAZ_NOT_004) not found"),
-            @ApiResponse(responseCode = "422", description = "Invalid body, message limits (KAZ_VAL_043), mention of a non-member (KAZ_VAL_044) or of a user who may not open Kazan (APP_VAL_002), or daily update entry (KAZ_VAL_047)"),
+            @ApiResponse(responseCode = "422", description = "Invalid body, message limits (KAZ_VAL_043), mention of a user who cannot read the channel or may not open its app (KAZ_VAL_044), or daily update entry (KAZ_VAL_047)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatMessageResponse>> editMessage(
@@ -480,8 +480,12 @@ public class ChatController {
     @Operation(summary = "List chat members",
             description = "ACTIVE members with an ACTIVE account, online first, then by first name, last name and "
                     + "email; search matches the name or the email, case-insensitive. kazanAccess false marks a "
-                    + "member who may not open Kazan and cannot be mentioned (APP_VAL_002). Agents are listed only with "
-                    + "includeAgents")
+                    + "member who may not open the channel's app (Kazan for a purpose channel and without channelId, "
+                    + "Chat for any other channel) and cannot be mentioned there (KAZ_VAL_044). chatAccess false marks a "
+                    + "member without the Chat app, whatever channelId is, who cannot join a channel or a direct "
+                    + "conversation. Agents are listed only with includeAgents. A space channel lists the readers of "
+                    + "its space; spaceId without channelId lists the space's readers, and nobody when the caller "
+                    + "neither reads the space nor is an owner or admin")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
@@ -494,8 +498,12 @@ public class ChatController {
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "Text matched against the first name, last name, full name and email")
             @RequestParam(required = false) String search,
-            @Parameter(description = "Channel whose readers are listed; none lists the organization")
+            @Parameter(description = "Channel whose readers are listed; none lists the organization, or the "
+                    + "space when spaceId is given")
             @RequestParam(required = false) UUID channelId,
+            @Parameter(description = "Space whose readers are listed when no channelId is given; a space the caller "
+                    + "neither reads nor administers lists nobody")
+            @RequestParam(required = false) UUID spaceId,
             @Parameter(description = "True to list only the distinct authors of live messages in the channel")
             @RequestParam(defaultValue = "false") boolean authorsOnly,
             @Parameter(description = "True to list the organization's active agents as well, for the mention list")
@@ -503,7 +511,7 @@ public class ChatController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_MEMBERS_LIST_REQUEST);
 
         List<ChatMemberResponse> response = chatMemberQueryService.listMembers(user, organizationId, search,
-                channelId, authorsOnly, includeAgents);
+                channelId, spaceId, authorsOnly, includeAgents);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_MEMBERS_LIST_COMPLETED);
 

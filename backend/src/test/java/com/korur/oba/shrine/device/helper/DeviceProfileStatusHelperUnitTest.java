@@ -32,12 +32,13 @@ import com.korur.oba.shrine.device.enums.DeviceProfileState;
 /**
  * Purpose:
  * Pins how a Mac's latest ProfileList answer and its install records are compared with the organization's
- * profiles: one rule per state, and the profiles Ulak took off the Mac left out.
+ * profiles: one rule per state, and the profiles Ulak took off the Mac and the WARP profile of an organization
+ * without a Cloudflare connection left out.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @DisplayName("Comparing a Mac's profiles with the organization's")
 class DeviceProfileStatusHelperUnitTest {
@@ -45,6 +46,7 @@ class DeviceProfileStatusHelperUnitTest {
     private static final Instant REPORTED_AT = Instant.parse("2026-12-22T09:00:00Z");
     private static final String FIREWALL = "com.example.firewall";
     private static final String PASSCODE = "com.example.passcode";
+    private static final String WARP = "com.korur.ulak.warp";
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID deviceId = UUID.randomUUID();
@@ -144,7 +146,7 @@ class DeviceProfileStatusHelperUnitTest {
 
             // Act: the profiles are compared.
             List<DeviceProfileStatusEntry> statuses =
-                    helper.buildProfileStatuses(List.of(firewall), List.of(install), Optional.empty());
+                    helper.buildProfileStatuses(List.of(firewall), List.of(install), Optional.empty(), true);
 
             // Assert: the confirmed install does not count as reported.
             assertThat(statuses).extracting(DeviceProfileStatusEntry::state)
@@ -160,8 +162,8 @@ class DeviceProfileStatusHelperUnitTest {
             DeviceProfileInstall install = anInstall(firewall, DeviceProfileInstallStatus.INSTALLED, 2);
 
             // Act: the profiles are compared.
-            List<DeviceProfileStatusEntry> statuses =
-                    helper.buildProfileStatuses(List.of(firewall), List.of(install), aProfileListOf(PASSCODE));
+            List<DeviceProfileStatusEntry> statuses = helper.buildProfileStatuses(List.of(firewall), List.of(install),
+                    aProfileListOf(PASSCODE), true);
 
             // Assert: the profile is missing, with the answer's read time.
             assertThat(statuses.getFirst().state()).isEqualTo(DeviceProfileState.MISSING);
@@ -176,8 +178,8 @@ class DeviceProfileStatusHelperUnitTest {
             DeviceProfileInstall install = anInstall(firewall, DeviceProfileInstallStatus.INSTALL_PENDING, 2);
 
             // Act: the profiles are compared.
-            List<DeviceProfileStatusEntry> statuses =
-                    helper.buildProfileStatuses(List.of(firewall), List.of(install), aProfileListOf(FIREWALL));
+            List<DeviceProfileStatusEntry> statuses = helper.buildProfileStatuses(List.of(firewall), List.of(install),
+                    aProfileListOf(FIREWALL), true);
 
             // Assert: the profile is outdated and keeps its install record.
             assertThat(statuses.getFirst().state()).isEqualTo(DeviceProfileState.OUTDATED);
@@ -192,7 +194,7 @@ class DeviceProfileStatusHelperUnitTest {
 
             // Act: the profiles are compared.
             List<DeviceProfileStatusEntry> statuses =
-                    helper.buildProfileStatuses(List.of(firewall), List.of(), aProfileListOf(FIREWALL));
+                    helper.buildProfileStatuses(List.of(firewall), List.of(), aProfileListOf(FIREWALL), true);
 
             // Assert: the version on the Mac is unknown, so it is outdated, without an install record.
             assertThat(statuses.getFirst().state()).isEqualTo(DeviceProfileState.OUTDATED);
@@ -207,8 +209,8 @@ class DeviceProfileStatusHelperUnitTest {
             DeviceProfileInstall install = anInstall(firewall, DeviceProfileInstallStatus.INSTALLED, 2);
 
             // Act: the profiles are compared.
-            List<DeviceProfileStatusEntry> statuses =
-                    helper.buildProfileStatuses(List.of(firewall), List.of(install), aProfileListOf(FIREWALL));
+            List<DeviceProfileStatusEntry> statuses = helper.buildProfileStatuses(List.of(firewall), List.of(install),
+                    aProfileListOf(FIREWALL), true);
 
             // Assert: the profile is current.
             assertThat(statuses.getFirst().state()).isEqualTo(DeviceProfileState.CURRENT);
@@ -225,7 +227,7 @@ class DeviceProfileStatusHelperUnitTest {
 
             // Act: the profiles are compared.
             List<DeviceProfileStatusEntry> statuses = helper.buildProfileStatuses(List.of(firewall, passcode),
-                    List.of(removal), aProfileListOf(FIREWALL));
+                    List.of(removal), aProfileListOf(FIREWALL), true);
 
             // Assert: only the other profile is expected, and the Mac lacks it.
             assertThat(statuses).extracting(status -> status.profile().getIdentifier()).containsExactly(PASSCODE);
@@ -241,11 +243,43 @@ class DeviceProfileStatusHelperUnitTest {
 
             // Act: the profiles are compared.
             List<DeviceProfileStatusEntry> statuses = helper.buildProfileStatuses(List.of(passcode, firewall),
-                    List.of(), aProfileListOf(FIREWALL, PASSCODE));
+                    List.of(), aProfileListOf(FIREWALL, PASSCODE), true);
 
             // Assert: the entries come in the same order.
             assertThat(statuses).extracting(status -> status.profile().getIdentifier())
                     .containsExactly(PASSCODE, FIREWALL);
+        }
+
+        @Test
+        @DisplayName("Without a Cloudflare connection the WARP profile is not expected on a Mac without its record")
+        void noCloudflareConnection_warpProfileIsLeftOut() {
+            // Arrange: the organization keeps a stored WARP profile, and the Mac lists neither profile and has no
+            // install record, like a Mac enrolled after the connection was deleted.
+            DeviceProfile warp = aProfile(WARP, 1);
+            DeviceProfile firewall = aProfile(FIREWALL, 1);
+
+            // Act: the profiles are compared for an organization without a Cloudflare connection.
+            List<DeviceProfileStatusEntry> statuses = helper.buildProfileStatuses(List.of(warp, firewall),
+                    List.of(), aProfileListOf(PASSCODE), false);
+
+            // Assert: only the firewall profile is expected, so WARP never shows as missing.
+            assertThat(statuses).extracting(status -> status.profile().getIdentifier()).containsExactly(FIREWALL);
+            assertThat(statuses.getFirst().state()).isEqualTo(DeviceProfileState.MISSING);
+        }
+
+        @Test
+        @DisplayName("With a Cloudflare connection a Mac without the WARP profile shows it as missing")
+        void cloudflareConnected_warpProfileNotListed_isMissing() {
+            // Arrange: the organization connected Cloudflare, and the Mac does not list the WARP profile.
+            DeviceProfile warp = aProfile(WARP, 1);
+
+            // Act: the profiles are compared for a connected organization.
+            List<DeviceProfileStatusEntry> statuses =
+                    helper.buildProfileStatuses(List.of(warp), List.of(), aProfileListOf(PASSCODE), true);
+
+            // Assert: the WARP profile is expected and missing.
+            assertThat(statuses).extracting(DeviceProfileStatusEntry::state)
+                    .containsExactly(DeviceProfileState.MISSING);
         }
     }
 }

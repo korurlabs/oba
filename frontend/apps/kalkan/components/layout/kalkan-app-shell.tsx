@@ -3,6 +3,7 @@
 import { forwardRef, type ReactNode } from "react";
 import { History, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
 import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
@@ -19,9 +20,11 @@ import { OrganizationIdProvider as SharedOrganizationIdProvider } from "@oba/sha
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { RECENT_HREF, TRASH_HREF } from "@/lib/routes";
 import { AccountSessionSync } from "./account-session-sync";
-import { KalkanLogo } from "./kalkan-logo";
 import { KalkanMenu } from "./kalkan-menu";
 import { OrganizationGate } from "./organization-gate";
+
+/** Wider than the shared default: the menu lists page titles, which always show in full. */
+const MENU_DEFAULT_WIDTH_PX = 300;
 
 /**
  * The shell's menu and top bar link through the locale-aware link, so a page
@@ -86,9 +89,10 @@ function KalkanFrame({ children }: { children: ReactNode }) {
 
   return (
     <SkyAppShell
-      logo={<KalkanLogo className="h-6 w-auto sm:h-7" />}
+      logo={<AppLogo appId="kalkan" />}
       homeLabel={tApps("kalkan.name")}
       menuWidthKey="kalkan-sidebar-width"
+      menuDefaultWidth={MENU_DEFAULT_WIDTH_PX}
       linkComponent={LocaleLink}
       pathname={pathname}
       actions={

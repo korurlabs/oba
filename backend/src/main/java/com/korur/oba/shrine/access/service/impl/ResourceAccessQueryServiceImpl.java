@@ -28,11 +28,16 @@ import com.korur.oba.apps.otak.mail.entity.Mail;
 import com.korur.oba.apps.otak.mail.service.MailQueryService;
 import com.korur.oba.apps.otak.relation.entity.Relation;
 import com.korur.oba.apps.otak.relation.service.RelationQueryService;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.constant.service.ResourceAccessServiceLogConstant;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.access.validator.ResourceAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
@@ -50,6 +55,8 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ResourceAccessQueryServiceImpl implements ResourceAccessQueryService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ResourceAccessQueryServiceImpl.class);
 
     /**
      * The entities whose READ the current thread passes without a check, set only while
@@ -69,6 +76,7 @@ public class ResourceAccessQueryServiceImpl implements ResourceAccessQueryServic
     private final ComplianceEvidenceQueryService evidenceQueryService;
 
     private final ResourceAccessValidator resourceAccessValidator;
+    private final LoggingService loggingService;
 
     /**
      * A read grant of one user for entities of one type.
@@ -143,8 +151,7 @@ public class ResourceAccessQueryServiceImpl implements ResourceAccessQueryServic
                 resource.organizationId());
         // Repeats the interceptor's membership query on purpose: it adds the action's role and the app, which
         // the interceptor skips for platform handlers, and covers callers that pass no interceptor.
-        organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                type.minimumRole(action), type.getApp());
+        verifyMembership(user, organizationId, type, type.minimumRole(action));
         resource.rules().run();
     }
 
@@ -168,8 +175,24 @@ public class ResourceAccessQueryServiceImpl implements ResourceAccessQueryServic
     @Override
     public <T> T withCheckedReadGrant(User user, ResourceAccessType type, UUID organizationId,
                                       Collection<UUID> resourceIds, Supplier<T> read) {
-        organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                type.minimumRole(ResourceAccessAction.READ), type.getApp());
+        verifyMembership(user, organizationId, type, type.minimumRole(ResourceAccessAction.READ));
         return withReadGrant(user, type, resourceIds, read);
+    }
+
+    /**
+     * Checks the user's active membership with the role, and the type's app when the type names one. A type
+     * without an app, such as a chat message, belongs to an app per entity, which its type rules check.
+     */
+    private void verifyMembership(User user, UUID organizationId, ResourceAccessType type,
+                                  OrganizationMemberRole role) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ResourceAccessServiceLogConstant.MEMBERSHIP_VERIFYING,
+                type, role, type.getApp());
+        if (type.getApp() == null) {
+            organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(), role);
+        } else {
+            organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(), role, type.getApp());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ResourceAccessServiceLogConstant.MEMBERSHIP_VERIFIED,
+                type, role);
     }
 }

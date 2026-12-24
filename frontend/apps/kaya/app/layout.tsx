@@ -20,8 +20,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("pages");
   return {
     title: {
-      default: "Kaya",
-      template: "%s · Kaya",
+      default: "Agents",
+      template: "%s · Agents",
     },
     description: t("description"),
     robots: {

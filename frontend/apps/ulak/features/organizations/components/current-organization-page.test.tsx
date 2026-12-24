@@ -52,11 +52,20 @@ const actualIntegrations = {
 const actualAzure = {
   ...(await import("@/features/integrations/components/azure-connections-tab")),
 };
+const actualCloudflare = {
+  ...(await import("@/features/integrations/components/cloudflare-connection-tab")),
+};
 const actualApple = {
   ...(await import("@/features/integrations/components/apple-connection-tab")),
 };
 const actualDeviceDetail = {
   ...(await import("@/features/devices/components/device-detail-view")),
+};
+const actualDevicesTab = {
+  ...(await import("@/features/devices/components/devices-tab")),
+};
+const actualBaselineForm = {
+  ...(await import("@/features/devices/components/device-baseline-form")),
 };
 
 function body(name: string) {
@@ -125,10 +134,24 @@ mock.module("@/features/integrations/components/apple-connection-tab", () => ({
   ...actualApple,
   AppleConnectionTab: body("appleIntegration"),
 }));
+mock.module("@/features/integrations/components/cloudflare-connection-tab", () => ({
+  ...actualCloudflare,
+  CloudflareConnectionTab: body("cloudflareIntegration"),
+}));
 mock.module("@/features/devices/components/device-detail-view", () => ({
   ...actualDeviceDetail,
   DeviceDetailView: (props: { deviceId: string; isOwner?: boolean }) => (
     <div data-body="device" data-device-id={props.deviceId} data-is-owner={String(props.isOwner)} />
+  ),
+}));
+mock.module("@/features/devices/components/devices-tab", () => ({
+  ...actualDevicesTab,
+  DevicesTab: body("devices"),
+}));
+mock.module("@/features/devices/components/device-baseline-form", () => ({
+  ...actualBaselineForm,
+  DeviceBaselineForm: (props: { isOwner: boolean }) => (
+    <div data-body="devicePolicy" data-is-owner={String(props.isOwner)} />
   ),
 }));
 mock.module("@/features/app-settings/components/app-settings-overview", () => ({
@@ -156,7 +179,13 @@ afterAll(() => {
   mock.module("@/features/integrations/components/integrations-tab", () => actualIntegrations);
   mock.module("@/features/integrations/components/azure-connections-tab", () => actualAzure);
   mock.module("@/features/integrations/components/apple-connection-tab", () => actualApple);
+  mock.module(
+    "@/features/integrations/components/cloudflare-connection-tab",
+    () => actualCloudflare
+  );
   mock.module("@/features/devices/components/device-detail-view", () => actualDeviceDetail);
+  mock.module("@/features/devices/components/devices-tab", () => actualDevicesTab);
+  mock.module("@/features/devices/components/device-baseline-form", () => actualBaselineForm);
   mock.module("@/features/app-settings/components/app-settings-overview", () => actualOverview);
   mock.module(
     "@/features/app-settings/components/kazan-settings-section",
@@ -176,6 +205,7 @@ const SECTIONS: Array<{ section: OrganizationSection; title: string }> = [
   { section: "integrations", title: en.sidebar.integrations },
   { section: "azureIntegration", title: en.sidebar.azureIntegration },
   { section: "appleIntegration", title: en.sidebar.appleIntegration },
+  { section: "cloudflareIntegration", title: en.sidebar.cloudflareIntegration },
   { section: "settings", title: en.sidebar.organizationSettings },
   { section: "appSettings", title: en.sidebar.organizationSettings },
   { section: "kazanSettings", title: en.appSettings.kazan.title },
@@ -240,6 +270,7 @@ describe("CurrentOrganizationPage sections", () => {
     "integrations",
     "azureIntegration",
     "appleIntegration",
+    "cloudflareIntegration",
   ] as const) {
     test(`${section} answers not found for a MEMBER and a GUEST, without its body`, () => {
       for (const role of ["MEMBER", "GUEST"] as const) {
@@ -297,6 +328,16 @@ describe("CurrentOrganizationPage sections", () => {
     expect(admin).toContain('data-is-owner="false"');
   });
 
+  test("the device policy is editable only for an OWNER, read-only for an ADMIN, hidden for a MEMBER", () => {
+    expect(render("devicePolicy")).toContain('data-is-owner="true"');
+    me = asRole("ADMIN");
+    expect(render("devicePolicy")).toContain('data-is-owner="false"');
+    me = asRole("MEMBER");
+    const member = render("devicePolicy");
+    expect(member).toContain(NOT_FOUND);
+    expect(member).not.toContain('data-body="devicePolicy"');
+  });
+
   test("an OWNER or ADMIN gets edit controls", () => {
     expect(render("humans")).toContain('data-can-edit="true"');
     me = asRole("ADMIN");
@@ -314,6 +355,33 @@ describe("CurrentOrganizationPage sections", () => {
     me = asRole(null);
     expect(render("groups")).toContain(NOT_FOUND);
     expect(render("legalEntities")).toContain(NOT_FOUND);
+  });
+});
+
+describe("CurrentOrganizationPage devices tab row", () => {
+  const TAB_ROW = `aria-label="${en.devices.tabs.label}"`;
+
+  test("the device list shows the Devices and Policy tabs with Devices marked", () => {
+    pathname = "/devices";
+    const html = render("devices");
+    expect(html).toContain('data-body="devices"');
+    expect(html).toContain(TAB_ROW);
+    expect(html).toMatch(/aria-selected="true"[^>]*>Devices</);
+    expect(html).toMatch(/aria-selected="false"[^>]*>Policy</);
+  });
+
+  test("the policy page shows the Devices and Policy tabs with Policy marked", () => {
+    pathname = "/devices/policy";
+    const html = render("devicePolicy");
+    expect(html).toContain(TAB_ROW);
+    expect(html).toMatch(/aria-selected="false"[^>]*>Devices</);
+    expect(html).toMatch(/aria-selected="true"[^>]*>Policy</);
+  });
+
+  test("a device page and the settings sections show no devices tab row", () => {
+    for (const section of ["device", "settings", "access"] as const) {
+      expect(render(section, "device-1")).not.toContain(TAB_ROW);
+    }
   });
 });
 

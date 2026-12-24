@@ -66,7 +66,6 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -77,8 +76,6 @@ class ChatThreadServiceImplUnitTest {
 
     @Mock
     private ChatThreadRepository chatThreadRepository;
-    @Mock
-    private AppAccessValidator appAccessValidator;
     @Mock
     private DailyUpdateQueryService dailyUpdateQueryService;
     @Mock
@@ -110,7 +107,7 @@ class ChatThreadServiceImplUnitTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
-                dailyUpdateQueryService, null, appAccessValidator, loggingService);
+                dailyUpdateQueryService, null, loggingService);
         service = new ChatThreadServiceImpl(chatThreadRepository, chatThreadMemberRepository, chatReadStateRepository,
                 validator, new ChatThreadMapperImpl(), chatThreadMapperHelper, new ChatThreadStatusResolver(),
                 chatChannelQueryService, chatMessageService,
@@ -542,7 +539,7 @@ class ChatThreadServiceImplUnitTest {
             // Arrange
             LoggingService loggingService = mock(LoggingService.class);
             ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
-                    dailyUpdateQueryService, null, appAccessValidator, loggingService);
+                    dailyUpdateQueryService, null, loggingService);
             ChatThreadServiceImpl loggedService = new ChatThreadServiceImpl(chatThreadRepository,
                     chatThreadMemberRepository, chatReadStateRepository, validator, new ChatThreadMapperImpl(),
                     chatThreadMapperHelper, new ChatThreadStatusResolver(), chatChannelQueryService,

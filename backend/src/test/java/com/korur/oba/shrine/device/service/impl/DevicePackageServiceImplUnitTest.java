@@ -18,6 +18,7 @@ import com.dd.plist.PropertyListParser;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,7 +32,8 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DevicePackageDefinition;
-import com.korur.oba.shrine.device.dto.request.CompanyPortalPackageUpdateRequest;
+import com.korur.oba.shrine.device.dto.projection.DevicePackageTargetProjection;
+import com.korur.oba.shrine.device.dto.request.DevicePackageUpdateRequest;
 import com.korur.oba.shrine.device.dto.response.DevicePackageResponse;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DevicePackage;
@@ -44,6 +46,7 @@ import com.korur.oba.shrine.device.repository.DevicePackageInstallRepository;
 import com.korur.oba.shrine.device.repository.DevicePackageRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.validator.DevicePackageValidator;
+import com.korur.oba.shrine.device.validator.DeviceValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,13 +54,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -68,7 +74,7 @@ import static org.mockito.Mockito.when;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Device packages")
@@ -76,10 +82,10 @@ class DevicePackageServiceImplUnitTest {
 
     private static final UUID ORGANIZATION_ID = UUID.randomUUID();
     private static final UUID DEVICE_ID = UUID.randomUUID();
-    private static final String IDENTIFIER = "com.microsoft.CompanyPortalMac";
+    private static final String IDENTIFIER = "com.korur.login";
     private static final String OLD_SHA256 = "a".repeat(64);
     private static final String NEW_SHA256 = "b".repeat(64);
-    private static final String NEW_URL = "https://downloads.example.com/CompanyPortal-5.2410.0-Installer.pkg";
+    private static final String NEW_URL = "https://downloads.example.com/KorurLogin-5.2410.0-Installer.pkg";
 
     @Mock
     private DevicePackageRepository devicePackageRepository;
@@ -92,6 +98,9 @@ class DevicePackageServiceImplUnitTest {
 
     @Mock
     private DevicePackageValidator devicePackageValidator;
+
+    @Mock
+    private DeviceValidator deviceValidator;
 
     @Mock
     private AuditService auditService;
@@ -107,14 +116,14 @@ class DevicePackageServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new DevicePackageServiceImpl(devicePackageRepository, devicePackageInstallRepository,
-                deviceCommandService, devicePackageValidator, new DevicePackageHelper(), new DevicePackageMapper(),
-                auditService, auditLogMapper, loggingService);
+                deviceCommandService, devicePackageValidator, deviceValidator, new DevicePackageHelper(),
+                new DevicePackageMapper(), auditService, auditLogMapper, loggingService);
     }
 
-    private static DevicePackageDefinition aNewCompanyPortalFile() {
+    private static DevicePackageDefinition aNewFile() {
         return DevicePackageDefinition.builder()
                 .identifier(IDENTIFIER)
-                .displayName("Company Portal")
+                .displayName("Korur Login")
                 .bundleVersion("5.2410.0")
                 .packageUrl(NEW_URL)
                 .packageSha256(NEW_SHA256)
@@ -122,13 +131,13 @@ class DevicePackageServiceImplUnitTest {
                 .build();
     }
 
-    private static DevicePackage aStoredCompanyPortal() {
+    private static DevicePackage aStoredPackage() {
         DevicePackage stored = DevicePackage.builder()
                 .organizationId(ORGANIZATION_ID)
                 .identifier(IDENTIFIER)
-                .displayName("Company Portal")
+                .displayName("Korur Login")
                 .bundleVersion("5.2409.1")
-                .packageUrl("https://downloads.example.com/CompanyPortal-5.2409.1-Installer.pkg")
+                .packageUrl("https://downloads.example.com/KorurLogin-5.2409.1-Installer.pkg")
                 .packageSha256(OLD_SHA256)
                 .packageSizeBytes(100L)
                 .build();
@@ -146,7 +155,7 @@ class DevicePackageServiceImplUnitTest {
         metadata.put("bundle-identifier", IDENTIFIER);
         metadata.put("bundle-version", "5.2409.1");
         metadata.put("kind", "software");
-        metadata.put("title", "Company Portal as stored");
+        metadata.put("title", "Korur Login as stored");
         NSDictionary item = new NSDictionary();
         item.put("metadata", metadata);
         NSDictionary manifest = new NSDictionary();
@@ -180,8 +189,8 @@ class DevicePackageServiceImplUnitTest {
                     .thenReturn(Optional.empty());
             when(devicePackageRepository.save(any(DevicePackage.class))).thenAnswer(call -> call.getArgument(0));
 
-            // Act: the Company Portal file is registered.
-            DevicePackage saved = service.savePackage(ORGANIZATION_ID, aNewCompanyPortalFile());
+            // Act: the file is registered.
+            DevicePackage saved = service.savePackage(ORGANIZATION_ID, aNewFile());
 
             // Assert: the row holds the organization, the app, the file and a manifest naming the same file.
             assertThat(saved.getOrganizationId()).isEqualTo(ORGANIZATION_ID);
@@ -198,15 +207,15 @@ class DevicePackageServiceImplUnitTest {
         @Test
         @DisplayName("A new file for an app already stored replaces the file and manifest on the same row")
         void newFileForStoredApp_replacesTheFile() {
-            // Arrange: the organization has an older Company Portal file.
-            DevicePackage stored = aStoredCompanyPortal();
+            // Arrange: the organization has an older file of the app.
+            DevicePackage stored = aStoredPackage();
             UUID storedId = stored.getId();
             when(devicePackageRepository.findByOrganizationIdAndIdentifier(ORGANIZATION_ID, IDENTIFIER))
                     .thenReturn(Optional.of(stored));
             when(devicePackageRepository.save(any(DevicePackage.class))).thenAnswer(call -> call.getArgument(0));
 
             // Act: the newer file is registered.
-            DevicePackage saved = service.savePackage(ORGANIZATION_ID, aNewCompanyPortalFile());
+            DevicePackage saved = service.savePackage(ORGANIZATION_ID, aNewFile());
 
             // Assert: the same row now names the new version, address, hash and manifest.
             assertThat(saved).isSameAs(stored);
@@ -224,8 +233,8 @@ class DevicePackageServiceImplUnitTest {
         @Test
         @DisplayName("InstallEnterpriseApplication is queued with the stored manifest inline, not one built again")
         void install_queuesTheCommandWithTheManifest() throws Exception {
-            // Arrange: the organization has Company Portal and the Mac can take commands.
-            DevicePackage stored = aStoredCompanyPortal();
+            // Arrange: the organization has the package and the Mac can take commands.
+            DevicePackage stored = aStoredPackage();
             when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
             DeviceCommand queued = aQueuedCommand();
             ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
@@ -250,7 +259,7 @@ class DevicePackageServiceImplUnitTest {
         @DisplayName("A stored manifest that does not read back fails with DEV_INT_001 and nothing is queued")
         void unreadableManifest_failsWithoutQueueing() {
             // Arrange: the package row holds a manifest that is not a property list.
-            DevicePackage stored = aStoredCompanyPortal();
+            DevicePackage stored = aStoredPackage();
             stored.setManifestPlist("not a property list");
             when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
 
@@ -267,7 +276,7 @@ class DevicePackageServiceImplUnitTest {
         @DisplayName("A stored manifest that is not a dictionary fails with DEV_INT_001 and nothing is queued")
         void manifestNotADictionary_failsWithoutQueueing() {
             // Arrange: the package row holds a property list whose top value is an array.
-            DevicePackage stored = aStoredCompanyPortal();
+            DevicePackage stored = aStoredPackage();
             stored.setManifestPlist(new NSArray(aStoredManifest()).toXMLPropertyList());
             when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
 
@@ -284,7 +293,7 @@ class DevicePackageServiceImplUnitTest {
         @DisplayName("A first install starts the device's row for the package with the command and the hash it sends")
         void firstInstall_startsTheRow() {
             // Arrange: the package was never sent to the Mac.
-            DevicePackage stored = aStoredCompanyPortal();
+            DevicePackage stored = aStoredPackage();
             when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
             DeviceCommand queued = aQueuedCommand();
             when(deviceCommandService.enqueue(eq(ORGANIZATION_ID), eq(DEVICE_ID),
@@ -310,7 +319,7 @@ class DevicePackageServiceImplUnitTest {
         @DisplayName("A later install moves the device's row to the new command and the current hash")
         void laterInstall_movesTheRow() {
             // Arrange: the Mac was sent an older file of the package before.
-            DevicePackage stored = aStoredCompanyPortal();
+            DevicePackage stored = aStoredPackage();
             stored.setPackageSha256(NEW_SHA256);
             when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
             DeviceCommand queued = aQueuedCommand();
@@ -357,7 +366,7 @@ class DevicePackageServiceImplUnitTest {
         @DisplayName("A Mac without an ACTIVE enrollment is refused and no row is written")
         void unenrolledMac_isRefused() {
             // Arrange: the command queue refuses the Mac.
-            DevicePackage stored = aStoredCompanyPortal();
+            DevicePackage stored = aStoredPackage();
             when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
             when(deviceCommandService.enqueue(eq(ORGANIZATION_ID), eq(DEVICE_ID),
                     eq(DeviceCommandRequestType.INSTALL_ENTERPRISE_APPLICATION), anyString()))
@@ -373,8 +382,57 @@ class DevicePackageServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("Registering Company Portal")
-    class SaveCompanyPortal {
+    @DisplayName("Installing a required app on a Mac that misses it")
+    class InstallMissingRequiredApp {
+
+        private static final Instant ONE_DAY_AGO = Instant.parse("2026-12-21T10:00:00Z");
+
+        @Test
+        @DisplayName("A Mac that misses the app is locked, checked and then queued")
+        void macMissingTheApp_isLockedCheckedAndQueued() {
+            // Arrange: under the lock the Mac still misses the app.
+            DevicePackage stored = aStoredPackage();
+            when(devicePackageInstallRepository.findMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID, stored.getId(),
+                    ONE_DAY_AGO, 3600L)).thenReturn(Optional.of(mock(DevicePackageTargetProjection.class)));
+            when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
+            DeviceCommand queuedCommand = DeviceCommand.builder().build();
+            queuedCommand.setId(UUID.randomUUID());
+            when(deviceCommandService.enqueue(eq(ORGANIZATION_ID), eq(DEVICE_ID),
+                    eq(DeviceCommandRequestType.INSTALL_ENTERPRISE_APPLICATION), anyString()))
+                    .thenReturn(queuedCommand);
+
+            // Act: the rollout asks for the Mac.
+            boolean queued = service.installMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID, stored.getId(), ONE_DAY_AGO);
+
+            // Assert: the lock comes before the check and the command after it.
+            assertThat(queued).isTrue();
+            InOrder order = inOrder(deviceValidator, devicePackageInstallRepository, deviceCommandService);
+            order.verify(deviceValidator).ensureDeviceExistsForUpdate(ORGANIZATION_ID, DEVICE_ID);
+            order.verify(devicePackageInstallRepository).findMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID,
+                    stored.getId(), ONE_DAY_AGO, 3600L);
+            order.verify(deviceCommandService).enqueue(any(), any(), any(), anyString());
+        }
+
+        @Test
+        @DisplayName("A Mac that no longer misses the app is sent nothing")
+        void macWithTheApp_isSentNothing() {
+            // Arrange: another run queued the file since the Mac was listed.
+            UUID packageId = UUID.randomUUID();
+            when(devicePackageInstallRepository.findMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID, packageId,
+                    ONE_DAY_AGO, 3600L)).thenReturn(Optional.empty());
+
+            // Act: the rollout asks for the Mac.
+            boolean queued = service.installMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID, packageId, ONE_DAY_AGO);
+
+            // Assert: nothing is queued.
+            assertThat(queued).isFalse();
+            verifyNoInteractions(deviceCommandService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Registering a required app")
+    class RegisterRequiredApp {
 
         private final User actor = anActor();
 
@@ -384,8 +442,10 @@ class DevicePackageServiceImplUnitTest {
             return user;
         }
 
-        private static CompanyPortalPackageUpdateRequest aRegistration() {
-            return CompanyPortalPackageUpdateRequest.builder()
+        private static DevicePackageUpdateRequest aRegistration() {
+            return DevicePackageUpdateRequest.builder()
+                    .identifier(IDENTIFIER)
+                    .displayName("Korur Login")
                     .bundleVersion("5.2410.0")
                     .packageUrl(NEW_URL)
                     .packageSha256(NEW_SHA256)
@@ -400,9 +460,9 @@ class DevicePackageServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A first registration stores Company Portal under its bundle identifier and audits it without old values")
+        @DisplayName("A first registration stores the app as required and audits it without old values")
         void firstRegistration_isStoredAndAudited() {
-            // Arrange: no Company Portal package yet, and the audit mapper answers a request.
+            // Arrange: no package for the app yet, and the audit mapper answers a request.
             when(devicePackageRepository.findByOrganizationIdAndIdentifier(ORGANIZATION_ID, IDENTIFIER))
                     .thenReturn(Optional.empty());
             when(devicePackageRepository.save(any(DevicePackage.class))).thenAnswer(call -> {
@@ -415,11 +475,11 @@ class DevicePackageServiceImplUnitTest {
                     eq("DevicePackage"), any(UUID.class), isNull(), any())).thenReturn(auditRequest);
 
             // Act: the owner registers the file.
-            DevicePackageResponse response = service.saveCompanyPortal(actor, ORGANIZATION_ID, aRegistration());
+            DevicePackageResponse response = service.registerRequiredApp(actor, ORGANIZATION_ID, aRegistration());
 
-            // Assert: the package is Company Portal's with the registered file, and one audit row is written.
+            // Assert: the package is the app's with the registered file, and one audit row is written.
             assertThat(response.identifier()).isEqualTo(IDENTIFIER);
-            assertThat(response.displayName()).isEqualTo("Company Portal");
+            assertThat(response.displayName()).isEqualTo("Korur Login");
             assertThat(response.packageSha256()).isEqualTo(NEW_SHA256);
             assertThat(response.packageSizeBytes()).isEqualTo(200L);
             verify(auditService).logInCurrentTransaction(auditRequest);
@@ -428,8 +488,8 @@ class DevicePackageServiceImplUnitTest {
         @Test
         @DisplayName("A new file replaces the stored one and the audit row shows the file it replaced")
         void newFile_replacesAndAuditsTheOldFile() {
-            // Arrange: an older Company Portal file is stored.
-            DevicePackage stored = aStoredCompanyPortal();
+            // Arrange: an OWNER stopped requiring the app, whose older file is stored.
+            DevicePackage stored = aStoredPackage();
             when(devicePackageRepository.findByOrganizationIdAndIdentifier(ORGANIZATION_ID, IDENTIFIER))
                     .thenReturn(Optional.of(stored));
             when(devicePackageRepository.save(any(DevicePackage.class))).thenAnswer(call -> call.getArgument(0));
@@ -440,9 +500,10 @@ class DevicePackageServiceImplUnitTest {
                     .thenReturn(anAuditRequest());
 
             // Act: the owner registers a newer file.
-            DevicePackageResponse response = service.saveCompanyPortal(actor, ORGANIZATION_ID, aRegistration());
+            DevicePackageResponse response = service.registerRequiredApp(actor, ORGANIZATION_ID, aRegistration());
 
-            // Assert: the same row now holds the new file, and the audit row names the old and the new hash.
+            // Assert: the same row holds the new file and is required again, and the audit row names both hashes.
+            assertThat(stored.isRequired()).isTrue();
             assertThat(response.id()).isEqualTo(stored.getId());
             assertThat(response.bundleVersion()).isEqualTo("5.2410.0");
             assertThat(valuesBefore.getValue().get("packageSha256")).isEqualTo(OLD_SHA256);
@@ -450,9 +511,9 @@ class DevicePackageServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("The registration takes the organization's Company Portal lock before it reads the stored package")
+        @DisplayName("The registration takes the app's lock before it reads the stored package")
         void registration_locksBeforeReadingTheStoredPackage() {
-            // Arrange: no Company Portal package yet, and the audit mapper answers a request.
+            // Arrange: no package for the app yet, and the audit mapper answers a request.
             when(devicePackageRepository.findByOrganizationIdAndIdentifier(ORGANIZATION_ID, IDENTIFIER))
                     .thenReturn(Optional.empty());
             when(devicePackageRepository.save(any(DevicePackage.class))).thenAnswer(call -> call.getArgument(0));
@@ -460,7 +521,7 @@ class DevicePackageServiceImplUnitTest {
                     .thenReturn(anAuditRequest());
 
             // Act: the owner registers the file.
-            service.saveCompanyPortal(actor, ORGANIZATION_ID, aRegistration());
+            service.registerRequiredApp(actor, ORGANIZATION_ID, aRegistration());
 
             // Assert: the lock for this organization and app comes first, then both reads of the stored package
             // (for the audit row and for the save).
@@ -473,6 +534,54 @@ class DevicePackageServiceImplUnitTest {
         @SuppressWarnings("unchecked")
         private ArgumentCaptor<Map<String, Object>> mapCaptor() {
             return ArgumentCaptor.forClass(Map.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Stopping to require an app")
+    class StopRequiringApp {
+
+        private final User actor = User.builder().build();
+
+        @Test
+        @DisplayName("The row stays, is no longer required, and the change is audited")
+        void requiredApp_isKeptAndNoLongerRequired() {
+            // Arrange: the organization requires the app.
+            actor.setId(UUID.randomUUID());
+            DevicePackage stored = aStoredPackage();
+            stored.setRequired(true);
+            when(devicePackageValidator.ensureRequiredPackageExistsForUpdate(ORGANIZATION_ID, stored.getId()))
+                    .thenReturn(stored);
+            AuditLogRequest auditRequest = new AuditLogRequest(ORGANIZATION_ID, actor.getId(), "ACTION",
+                    "DevicePackage", stored.getId(), null, null);
+            when(auditLogMapper.toRequest(eq(ORGANIZATION_ID), eq(actor.getId()), eq("DEVICE_PACKAGE_NOT_REQUIRED"),
+                    eq("DevicePackage"), eq(stored.getId()),
+                    argThat((Map<String, Object> before) -> Boolean.TRUE.equals(before.get("required"))),
+                    argThat((Map<String, Object> after) -> Boolean.FALSE.equals(after.get("required")))))
+                    .thenReturn(auditRequest);
+
+            // Act: the owner stops requiring the app.
+            service.stopRequiringApp(actor, ORGANIZATION_ID, stored.getId());
+
+            // Assert: the row is stored without the flag and never deleted, with one audit row.
+            assertThat(stored.isRequired()).isFalse();
+            verify(devicePackageRepository).save(stored);
+            verifyNoMoreInteractions(devicePackageRepository);
+            verify(auditService).logInCurrentTransaction(auditRequest);
+        }
+
+        @Test
+        @DisplayName("An app the organization does not require is refused without a change")
+        void unknownApp_isRefused() {
+            // Arrange: the organization requires no such app.
+            UUID packageId = UUID.randomUUID();
+            when(devicePackageValidator.ensureRequiredPackageExistsForUpdate(ORGANIZATION_ID, packageId))
+                    .thenThrow(new NotFoundException(ExceptionDomainDeviceError.NOT_DEVICE_PACKAGE_FOUND));
+
+            // Act and Assert: the refusal reaches the caller and nothing is stored or audited.
+            assertThatThrownBy(() -> service.stopRequiringApp(actor, ORGANIZATION_ID, packageId))
+                    .isInstanceOf(NotFoundException.class);
+            verifyNoInteractions(devicePackageRepository, auditService);
         }
     }
 }
