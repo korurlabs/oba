@@ -924,7 +924,7 @@
         "description": "Bu ilişki için bir şablondan belge oluşturur ve PDF'inin bir kopyasını postaya ekler.",
         "templateHint": "Yalnızca dosyaları olan şablonlar listelenir. Belge, şablonun türünü ve dilini alır.",
         "templatePlaceholder": "Bir şablon seçin",
-        "noTemplates": "Henüz dosyaları olan bir şablon yok. oba document template upload ile bir tane yükleyin.",
+        "noTemplates": "Henüz dosyaları olan bir şablon yok. oba drive template upload ile bir tane yükleyin.",
         "create": "Oluştur ve ekle",
         "creating": "Oluşturuluyor...",
         "notReady": "Yeni belgenin henüz PDF'i yok, bu yüzden eklenmedi. Dosyalarını belge sayfasında yükleyin.",
