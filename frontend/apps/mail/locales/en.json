@@ -32,11 +32,47 @@
     "shared": "Shared mailboxes",
     "planning": "Planning",
     "calendar": "Calendar",
-    "language": "Language"
+    "language": "Language",
+    "preview": "This is a preview with sample mail. Nothing is sent or saved in another app."
   },
   "organizationGate": {
     "title": "No organization yet",
     "description": "Mail shows the mailboxes of an organization. Create or join one in your account first.",
     "action": "Open your account"
+  },
+  "mail": {
+    "search": "Search mail",
+    "clearSearch": "Clear search",
+    "filter": {
+      "label": "Filter",
+      "all": "All",
+      "unread": "Unread"
+    },
+    "needsAnswer": "Needs an answer",
+    "otherMail": "Other mail",
+    "unread": "Unread",
+    "yesterday": "Yesterday",
+    "to": "To {name}",
+    "reader": "Open mail",
+    "chooseMail": "Choose a mail to read it here.",
+    "loading": "Loading mail",
+    "loadError": "The mail could not be loaded",
+    "loadErrorHint": "Check your connection and try again.",
+    "retry": "Try again",
+    "answers": {
+      "replied": "You replied",
+      "accepted": "You accepted this invitation",
+      "declined": "You declined this invitation"
+    },
+    "empty": {
+      "inbox": "Your inbox is empty.",
+      "later": "Mail you put aside with Later comes back to your inbox tomorrow morning.",
+      "drafts": "Mail you save as a draft appears here.",
+      "sent": "Mail you send appears here.",
+      "archive": "Mail you archive appears here.",
+      "blocked": "No dangerous mail has been blocked.",
+      "unread": "You have no unread mail.",
+      "search": "No mail matches your search."
+    }
   }
 }
