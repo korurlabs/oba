@@ -1,9 +1,5 @@
 package com.korur.oba.apps.mail.constant;
 
-// 3. Java SDK
-import java.util.List;
-import java.util.regex.Pattern;
-
 /**
  * Settings of the Mail app: how much of a mailbox is shown at once, and the marks Oba reads and sets on a mail.
  *
@@ -30,24 +26,11 @@ public final class MailboxConstant {
     // The most text that is fetched of one mail, all parts together. A mail with more shows its beginning only.
     public static final long TEXT_TOTAL_MAX_BYTES = 2L * 1024 * 1024;
 
-    // What the mail server's ids are made of; anything else is not sent to it.
-    public static final Pattern SERVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,255}");
-
-    public static final String ROLE_TRASH = "trash";
-
     public static final String TYPE_HTML = "text/html";
     public static final String TYPES_OF_TEXT = "text/";
     public static final String TYPE_TEXT = "text/plain";
     public static final String FILE_WITHOUT_NAME = "attachment";
     public static final int FILE_NAME_MAX_LENGTH = 200;
-    // The largest file that is passed on (25 MiB), which is also about the most other mail servers accept.
-    public static final long FILE_MAX_BYTES = 25L * 1024 * 1024;
-
-    // The value of the Auto-Submitted header that means a person wrote the mail.
-    public static final String WRITTEN_BY_A_PERSON = "no";
-    // Senders nobody reads an answer at.
-    public static final List<String> AUTOMATIC_SENDERS = List.of("noreply", "no-reply", "donotreply",
-            "do-not-reply", "mailer-daemon");
 
     // The JMAP marks every mail program knows.
     public static final String KEYWORD_SEEN = "$seen";
