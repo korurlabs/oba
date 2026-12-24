@@ -112,7 +112,7 @@
             <!-- Nimbus JOSE: verifies the JWS of every signed Ulak ACME request (RFC 8555).
                 Declared because the ACME code uses it directly, not only through the resource server.
                 Newer than the version the resource server brings, which then uses this one too.
-                Date: Dec 25, 2026 -->
+                Date: Dec 10, 2026 -->
             <groupId>com.nimbusds</groupId>
             <artifactId>nimbus-jose-jwt</artifactId>
             <version>10.11.1</version>
@@ -232,7 +232,7 @@
             <!-- SpringDoc OpenAPI integration for Spring Web MVC.
                 Auto-generates OpenAPI documentation and Swagger UI from annotated controllers.
                 The 3.x line is the one built for Spring Boot 4.
-                Date: Dec 25, 2026 -->
+                Date: Dec 12, 2026 -->
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
             <version>3.3.0</version>
@@ -281,7 +281,7 @@
         <dependency>
             <!-- Azure Identity SDK for authentication with Azure services.
                 Used for acquiring tokens via client credentials or managed identities.
-                Date: Dec 25, 2026 -->
+                Date: Dec 12, 2026 -->
             <groupId>com.azure</groupId>
             <artifactId>azure-identity</artifactId>
             <version>1.19.1</version>
