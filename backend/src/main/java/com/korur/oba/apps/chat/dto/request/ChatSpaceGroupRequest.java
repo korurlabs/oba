@@ -15,6 +15,11 @@ import com.korur.oba.apps.chat.constant.ChatConstant;
 /**
  * Request payload used to create or rename a group (section) of a chat
  * space. The name is all a group has, so create and full update share it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-23
+ * @updated 2026-12-24
  */
 @Schema(description = "Chat space group create or update request")
 public record ChatSpaceGroupRequest(

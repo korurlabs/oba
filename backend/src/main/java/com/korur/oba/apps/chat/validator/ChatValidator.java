@@ -928,13 +928,19 @@ public class ChatValidator {
     }
 
     /**
-     * Ensures a space has room for one more group (section).
+     * Ensures a space has room for one more group (section), so its channel
+     * column stays short enough to scan.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      * @param spaceId    the space
-     * @param liveGroups the live groups the space has now
-     * @throws ValidationException VAL_CHAT_SPACE_GROUP_LIMIT_REACHED at 50 groups
+     * @param liveGroups the number of live groups the space has now
+     * @throws ValidationException VAL_CHAT_SPACE_GROUP_LIMIT_REACHED when the space has 50 groups already
      */
-    public void ensureSpaceGroupLimitNotReached(UUID spaceId, int liveGroups) {
+    public void ensureSpaceGroupLimitNotReached(UUID spaceId, long liveGroups) {
+        // A space at the limit takes no further group.
         if (liveGroups >= ChatConstant.MAX_GROUPS_PER_SPACE) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_GROUP_LIMIT_REACHED,
                     spaceId, liveGroups);

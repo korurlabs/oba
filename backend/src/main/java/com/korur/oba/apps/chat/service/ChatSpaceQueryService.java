@@ -117,6 +117,10 @@ public interface ChatSpaceQueryService {
     /**
      * Finds a live group (section) of one of an organization's spaces.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      * @param organizationId the request's organization
      * @param spaceGroupId   ID of the group
      * @return the group

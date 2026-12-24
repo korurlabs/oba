@@ -849,7 +849,8 @@ class ChatChannelServiceImplUnitTest {
 
             // Act: the admin renames the channel to "RENAMED!", whose base slug is "renamed".
             service.updateChannel(admin, organizationId, channelId,
-                    new ChatChannelUpdateRequest("RENAMED!", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null));
+                    new ChatChannelUpdateRequest("RENAMED!", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL,
+                            null));
 
             // Assert: the slug stays "renamed-3" and no slug is looked up.
             assertThat(channel.getSlug()).isEqualTo("renamed-3");

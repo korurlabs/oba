@@ -184,20 +184,22 @@ class ChatSpaceMapperUnitTest {
     class ToGroupEntity {
 
         @Test
-        @DisplayName("The name is stored trimmed in the given space and organization, without position or creator")
+        @DisplayName("The name is stored trimmed, in the given space and place, with the creator")
         void request_buildsTrimmedGroupOfTheSpace() {
-            // Arrange
+            // Arrange: a space, a creator and a request named " Projects ".
             UUID spaceId = UUID.randomUUID();
+            UUID creatorId = UUID.randomUUID();
 
-            // Act
-            ChatSpaceGroup group = mapper.toGroupEntity(organizationId, spaceId, new ChatSpaceGroupRequest(" Projects "));
+            // Act: the request is mapped for position 4.
+            ChatSpaceGroup group = mapper.toGroupEntity(organizationId, spaceId, creatorId, 4,
+                    new ChatSpaceGroupRequest(" Projects "));
 
-            // Assert
+            // Assert: the group is named "Projects", sits at position 4 of the space and names its creator.
             assertThat(group.getName()).isEqualTo("Projects");
             assertThat(group.getSpaceId()).isEqualTo(spaceId);
             assertThat(group.getOrganizationId()).isEqualTo(organizationId);
-            assertThat(group.getPosition()).isZero();
-            assertThat(group.getCreatedBy()).isNull();
+            assertThat(group.getPosition()).isEqualTo(4);
+            assertThat(group.getCreatedBy()).isEqualTo(creatorId);
         }
     }
 
@@ -208,13 +210,13 @@ class ChatSpaceMapperUnitTest {
         @Test
         @DisplayName("The new name is stored trimmed")
         void request_setsTrimmedName() {
-            // Arrange
+            // Arrange: a stored group named "Old".
             ChatSpaceGroup group = ChatSpaceGroup.builder().name("Old").organizationId(organizationId).build();
 
-            // Act
+            // Act: the rename to " Roadmap  " is applied.
             mapper.updateGroupEntity(group, new ChatSpaceGroupRequest(" Roadmap  "));
 
-            // Assert
+            // Assert: the group is named "Roadmap".
             assertThat(group.getName()).isEqualTo("Roadmap");
         }
     }

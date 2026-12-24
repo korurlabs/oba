@@ -165,11 +165,20 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
 
     @Override
     public ChatSpaceGroup getGroupEntityById(UUID organizationId, UUID spaceGroupId) {
-        return chatSpaceGroupRepository.findByIdAndOrganizationId(spaceGroupId, organizationId).orElseThrow(() -> {
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatExceptionLogConstant.CHAT_SPACE_GROUP_NOT_FOUND,
-                    spaceGroupId, organizationId);
-            return new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_GROUP_FOUND);
-        });
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_FINDING,
+                organizationId, spaceGroupId);
+
+        // A deleted or unknown group, or one of another organization, is reported as missing.
+        ChatSpaceGroup group = chatSpaceGroupRepository.findByIdAndOrganizationId(spaceGroupId, organizationId)
+                .orElseThrow(() -> {
+                    loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                            ChatExceptionLogConstant.CHAT_SPACE_GROUP_NOT_FOUND, spaceGroupId, organizationId);
+                    return new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_GROUP_FOUND);
+                });
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_FOUND,
+                organizationId, spaceGroupId, group.getSpaceId());
+        return group;
     }
 
     @Override

@@ -110,24 +110,12 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-22
+     * @since 2026-12-23
      * @updated 2026-12-24
      * @param spaceGroupId ID of the space group
      * @return the channels, lowest position first
      */
     List<ChatChannel> findBySpaceGroupIdOrderByPositionAscIdAsc(UUID spaceGroupId);
-
-    /**
-     * Finds the last ungrouped live channel of a space.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-22
-     * @updated 2026-12-24
-     * @param spaceId ID of the space
-     * @return the channel with the highest position, empty when the space has no ungrouped channel
-     */
-    Optional<ChatChannel> findFirstBySpaceIdAndSpaceGroupIdIsNullOrderByPositionDesc(UUID spaceId);
 
     /**
      * Finds the IDs of the live channels of an organization a user can read,

@@ -245,29 +245,29 @@ class ChatSpaceQueryServiceImplUnitTest {
         @Test
         @DisplayName("A live group of the organization is returned")
         void liveGroup_isReturned() {
-            // Arrange
+            // Arrange: a live group of one of the organization's spaces.
             ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(spaceId)
                     .organizationId(organizationId).build();
             group.setId(UUID.randomUUID());
             when(chatSpaceGroupRepository.findByIdAndOrganizationId(group.getId(), organizationId))
                     .thenReturn(Optional.of(group));
 
-            // Act
+            // Act: the group is looked up.
             ChatSpaceGroup found = service.getGroupEntityById(organizationId, group.getId());
 
-            // Assert
+            // Assert: the stored group comes back.
             assertThat(found).isSameAs(group);
         }
 
         @Test
         @DisplayName("A missing, deleted or foreign group is not found")
         void missingGroup_isNotFound() {
-            // Arrange
+            // Arrange: a group ID that names no live group of the organization.
             UUID groupId = UUID.randomUUID();
             when(chatSpaceGroupRepository.findByIdAndOrganizationId(groupId, organizationId))
                     .thenReturn(Optional.empty());
 
-            // Act and Assert
+            // Act and Assert: the lookup reports the group missing with KAZ_NOT_036.
             assertThatThrownBy(() -> service.getGroupEntityById(organizationId, groupId))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode")

@@ -315,11 +315,21 @@ public final class ChatConstant {
 
     /**
      * Most live groups (sections) a space may have, so its channel column stays short enough to scan.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      */
     public static final int MAX_GROUPS_PER_SPACE = 50;
 
     /**
      * Longest channel topic, the line under the channel name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      */
     public static final int MAX_CHANNEL_TOPIC_LENGTH = 250;
 
