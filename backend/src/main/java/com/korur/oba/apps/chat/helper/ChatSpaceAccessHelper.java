@@ -27,9 +27,13 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * Bigger picture:
  * The channel list, the access check before a channel is opened and the people a channel's
  * messages reach decide with this helper who may see a space and its channels. The realtime
- * subscription check and the search scope decide in SQL instead, through
- * {@link com.korur.oba.apps.chat.repository.ChatChannelRepository#existsReadableChannel} and
- * {@link com.korur.oba.apps.chat.repository.ChatChannelRepository#findReadableChannelIds}, which
+ * subscription check, the search scope, the unread counts and the read receipts decide in SQL
+ * instead, through
+ * {@link com.korur.oba.apps.chat.repository.ChatChannelRepository#existsReadableChannel},
+ * {@link com.korur.oba.apps.chat.repository.ChatChannelRepository#findReadableChannelIds},
+ * {@link com.korur.oba.apps.chat.repository.ChatMessageRepository#findUnreadCountsByUsers},
+ * {@link com.korur.oba.apps.chat.repository.ChatReadStateRepository#findChannelReadReceipts} and
+ * {@link com.korur.oba.apps.chat.repository.ChatReadStateRepository#findThreadReadReceipts}, which
  * repeat the owner and admin rule; a change to the rule here must change those queries as well,
  * or a space's channels would reach someone the other reads refuse. It checks no existence: the
  * caller makes sure the space or channel belongs to the organization.
