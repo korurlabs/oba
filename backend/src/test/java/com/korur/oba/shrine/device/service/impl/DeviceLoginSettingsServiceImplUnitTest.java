@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -35,6 +36,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -106,7 +108,11 @@ class DeviceLoginSettingsServiceImplUnitTest {
             DeviceLoginSettingsResponse response = service.saveSettings(owner, organizationId,
                     new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID, 0L));
 
-            // Assert: both values are stored at version 1 and the audit row has no old values.
+            // Assert: the organization's lock comes before the read, both values are stored at version 1 and the
+            // audit row has no old values.
+            InOrder order = inOrder(deviceLoginSettingsRepository);
+            order.verify(deviceLoginSettingsRepository).lockSettings("ulak-login-settings:" + organizationId);
+            order.verify(deviceLoginSettingsRepository).findByOrganizationId(organizationId);
             assertThat(response).isEqualTo(new DeviceLoginSettingsResponse(ISSUER, TEAM_ID, 1L));
             verify(auditLogMapper).toRequest(eq(organizationId), eq(owner.getId()),
                     eq("DEVICE_LOGIN_SETTINGS_SAVED"), eq("DeviceLoginSettings"), any(), isNull(),
@@ -199,7 +205,11 @@ class DeviceLoginSettingsServiceImplUnitTest {
             // Act: the owner removes them.
             service.removeSettings(owner, organizationId);
 
-            // Assert: the row is gone and the audit row has no new values.
+            // Assert: the organization's lock comes before the read, the row is gone and the audit row has no
+            // new values.
+            InOrder order = inOrder(deviceLoginSettingsRepository);
+            order.verify(deviceLoginSettingsRepository).lockSettings("ulak-login-settings:" + organizationId);
+            order.verify(deviceLoginSettingsRepository).findByOrganizationId(organizationId);
             verify(deviceLoginSettingsRepository).delete(stored);
             verify(auditLogMapper).toRequest(organizationId, owner.getId(), "DEVICE_LOGIN_SETTINGS_REMOVED",
                     "DeviceLoginSettings", stored.getId(), Map.of("issuer", OLD_ISSUER, "teamId", TEAM_ID), null);

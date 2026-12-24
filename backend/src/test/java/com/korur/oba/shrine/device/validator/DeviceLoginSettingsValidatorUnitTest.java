@@ -134,7 +134,7 @@ class DeviceLoginSettingsValidatorUnitTest {
                     Optional.of(DeviceLoginSettings.builder().organizationId(ORGANIZATION_ID).version(3L).build());
 
             // Act: a change based on version 3 is checked.
-            Throwable refusal = catchThrowable(() -> validator.ensureVersion(ORGANIZATION_ID, stored, 3L));
+            Throwable refusal = catchThrowable(() -> validator.ensureVersion(stored, 3L));
 
             // Assert: nothing is refused.
             assertThat(refusal).isNull();
@@ -147,7 +147,7 @@ class DeviceLoginSettingsValidatorUnitTest {
             Optional<DeviceLoginSettings> stored = Optional.empty();
 
             // Act: a first save with version 0 is checked.
-            Throwable refusal = catchThrowable(() -> validator.ensureVersion(ORGANIZATION_ID, stored, 0L));
+            Throwable refusal = catchThrowable(() -> validator.ensureVersion(stored, 0L));
 
             // Assert: nothing is refused.
             assertThat(refusal).isNull();
@@ -161,7 +161,7 @@ class DeviceLoginSettingsValidatorUnitTest {
                     Optional.of(DeviceLoginSettings.builder().organizationId(ORGANIZATION_ID).version(3L).build());
 
             // Act: a change based on version 2 is checked.
-            Throwable refusal = catchThrowable(() -> validator.ensureVersion(ORGANIZATION_ID, stored, 2L));
+            Throwable refusal = catchThrowable(() -> validator.ensureVersion(stored, 2L));
 
             // Assert: 409 with the version code.
             assertThat(refusal).isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("errorCode",
@@ -176,7 +176,7 @@ class DeviceLoginSettingsValidatorUnitTest {
                     Optional.of(DeviceLoginSettings.builder().organizationId(ORGANIZATION_ID).build());
 
             // Act: a first save from an empty screen is checked.
-            Throwable refusal = catchThrowable(() -> validator.ensureVersion(ORGANIZATION_ID, stored, 0L));
+            Throwable refusal = catchThrowable(() -> validator.ensureVersion(stored, 0L));
 
             // Assert: 409 with the version code.
             assertThat(refusal).isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("errorCode",

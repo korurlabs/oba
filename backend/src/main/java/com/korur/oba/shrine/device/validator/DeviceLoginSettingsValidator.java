@@ -103,12 +103,11 @@ public class DeviceLoginSettingsValidator {
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
-     * @param organizationId the organization of the request
      * @param storedSettings the organization's stored settings, if any
      * @param version        the version the client read
      * @throws ConflictException DEV_STA_007 if the versions differ
      */
-    public void ensureVersion(UUID organizationId, Optional<DeviceLoginSettings> storedSettings, long version) {
+    public void ensureVersion(Optional<DeviceLoginSettings> storedSettings, long version) {
         // The version stored now: the row's, or the version of no settings while there is no row.
         long storedVersion = findStoredVersion(storedSettings);
         // The client read the stored version, so its change may go through.
@@ -116,7 +115,7 @@ public class DeviceLoginSettingsValidator {
             return;
         }
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DeviceLoginSettingsServiceLogConstant.VERSION_OUTDATED,
-                organizationId, version, storedVersion);
+                version, storedVersion);
         throw new ConflictException(ExceptionDomainDeviceError.STA_DEVICE_LOGIN_SETTINGS_VERSION_OUTDATED);
     }
 
