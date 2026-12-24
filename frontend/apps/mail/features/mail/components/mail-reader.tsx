@@ -2,6 +2,7 @@
 
 import { ArrowLeft, FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { Button } from "@oba/ui/sky/button";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
@@ -9,8 +10,9 @@ import { cn } from "@/lib/utils";
 import { useSaveAttachment } from "../hooks/use-mail-changes";
 import { useMail } from "../hooks/use-mails";
 import { contactLabel } from "../lib/contact";
-import { MailFolder, type Mail } from "../schemas";
+import { MailFolder, type ComposeValues, type Mail } from "../schemas";
 import { BlockedMail } from "./blocked-mail";
+import { ComposeForm } from "./compose-form";
 import { MailAvatar } from "./mail-avatar";
 import { MailResponse } from "./mail-response";
 import { MailSummary } from "./mail-summary";
@@ -21,28 +23,80 @@ export type MailReaderProps = {
   mailId: string | null;
   /** Keeps a mail open that an answer moved to another place in the list. */
   onPick: (mailId: string) => void;
+  /** Whether the pane writes a mail instead of showing one. */
+  compose: "new" | "forward" | null;
+  onForward: (mailId: string) => void;
   onClose: () => void;
   className?: string;
 };
 
 /** The pane beside the list: the open mail, or why there is none. */
-export function MailReader({ mailId, onPick, onClose, className }: MailReaderProps) {
+export function MailReader({
+  mailId,
+  compose,
+  onForward,
+  onPick,
+  onClose,
+  className,
+}: MailReaderProps) {
   const t = useTranslations("mail");
+  const organizationId = useOrganizationId();
   const { data, isError, refetch } = useMail(mailId);
   const mail = data?.data;
+
+  // The contact of a sent mail is who received it, not who wrote it.
+  const forwardedLine = ({ isOutgoing, contact }: Mail) =>
+    t(isOutgoing ? "compose.forwardedTo" : "compose.forwarded", { name: contactLabel(contact) });
+
+  const composeForm = (initial: ComposeValues, source: Mail | null) => {
+    const unsentId = source?.id ?? "new";
+    return (
+      <ComposeForm
+        // The form reads its text once, so another organization needs a form of its own.
+        key={`compose-${organizationId}-${unsentId}`}
+        unsentId={unsentId}
+        initial={initial}
+        draftId={source?.folder === MailFolder.drafts ? source.id : null}
+        attachment={source?.attachment?.name ?? null}
+        onClose={onClose}
+      />
+    );
+  };
 
   return (
     <section
       aria-label={t("reader")}
       className={cn("bg-card flex min-h-0 flex-col overflow-hidden rounded-[20px]", className)}
     >
-      {!mailId ? (
+      {compose === "new" ? (
+        composeForm({ from: "own", to: "", subject: "", text: "" }, null)
+      ) : !mailId ? (
         <p className="text-muted-foreground m-auto text-sm">{t("chooseMail")}</p>
       ) : mail?.block && mail.folder === MailFolder.blocked ? (
         <BlockedMail key={mail.id} mailId={mail.id} block={mail.block} onClose={onClose} />
+      ) : mail?.folder === MailFolder.drafts ? (
+        composeForm(
+          {
+            from: mail.mailbox ?? "own",
+            to: mail.contact.address,
+            subject: mail.subject,
+            text: mail.text,
+          },
+          mail
+        )
+      ) : mail && compose === "forward" ? (
+        composeForm(
+          {
+            from: mail.mailbox ?? "own",
+            to: "",
+            subject: mail.subject.startsWith("Fwd: ") ? mail.subject : `Fwd: ${mail.subject}`,
+            text: `\n\n${forwardedLine(mail)}\n\n${mail.text}`,
+          },
+          mail
+        )
       ) : mail ? (
         <>
-          <MailToolbar mail={mail} onClose={onClose} />
+          <MailToolbar mail={mail} onForward={() => onForward(mail.id)} onClose={onClose} />
           <MailContent key={mail.id} mail={mail} />
           <MailResponse
             key={`response-${mail.id}`}
@@ -80,7 +134,7 @@ function MailContent({ mail }: { mail: Mail }) {
 
   return (
     <article className="min-h-0 flex-1 overflow-auto px-5 pt-[18px] pb-4 sm:px-7">
-      <h2 className="text-[23px] leading-[1.3]">{mail.subject}</h2>
+      <h2 className="text-[23px] leading-[1.3]">{mail.subject || t("noSubject")}</h2>
       <div className="mt-4 flex items-center gap-3">
         <MailAvatar name={mail.contact.name} className="size-10 rounded-[13px] text-[13px]" />
         <p className="min-w-0 flex-1 text-sm leading-[1.45]">

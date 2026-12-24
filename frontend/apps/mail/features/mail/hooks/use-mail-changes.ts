@@ -13,7 +13,10 @@ import {
   moveMail,
   replyToMail,
   saveAttachment,
+  saveDraft,
+  sendMail,
   undoMailChange,
+  writeDraft,
 } from "../api";
 import type { MailChange, MailFolder, MailSummary } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
@@ -41,7 +44,7 @@ export function useUndoableChange<Request>(
   change: (request: Request) => Promise<ApiResponse<MailChange>>,
   done: (request: Request) => string,
   /** Brings the screen up to date, when loading everything again is not enough. */
-  refresh?: (request: Request) => void
+  refresh?: (request: Request) => void | Promise<void>
 ) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
@@ -114,6 +117,41 @@ export function useReplyToMail() {
 export function useAnswerInvitation() {
   const t = useTranslations("mail.changes");
   return useUndoableChange(answerInvitation, ({ answer }) => t(`invitation.${answer}`));
+}
+
+/** `onSent` runs even when the form is gone by then, so a sent text never waits to be sent again. */
+export function useSendMail(onSent: () => void) {
+  const t = useTranslations("mail.changes");
+  const reload = useReloadMail();
+  return useUndoableChange(
+    sendMail,
+    () => t("mailSent"),
+    () => {
+      onSent();
+      return reload();
+    }
+  );
+}
+
+/** Saves without an Undo: taking the save back would throw the written text away. */
+export function useSaveDraft(onSaved: () => void) {
+  const t = useTranslations("mail.changes");
+  const reload = useReloadMail();
+  const onError = useChangeError();
+  return useMutation({
+    mutationFn: saveDraft,
+    onSuccess: () => {
+      toast.success(t("draftSaved"));
+      onSaved();
+      return reload();
+    },
+    onError,
+  });
+}
+
+/** Asks AI for a first version; it goes to the form and changes no mail. */
+export function useWriteDraft() {
+  return useMutation({ mutationFn: writeDraft, onError: useChangeError() });
 }
 
 /** Marks a mail read without a message, since opening it is the whole action. */
