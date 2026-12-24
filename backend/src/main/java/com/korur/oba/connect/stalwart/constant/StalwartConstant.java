@@ -38,6 +38,9 @@ public final class StalwartConstant {
     public static final List<String> USING_SUBMISSION = List.of(CAPABILITY_CORE, CAPABILITY_MAIL,
             CAPABILITY_SUBMISSION);
 
+    public static final List<String> USING_CALENDARS = List.of(CAPABILITY_CORE,
+            "urn:ietf:params:jmap:calendars", "urn:ietf:params:jmap:calendars:parse");
+
     public static final String ANSWER_ERROR = "error";
 
     // One answer for all of them: whether a mailbox exists is not told to someone who may not open it.
