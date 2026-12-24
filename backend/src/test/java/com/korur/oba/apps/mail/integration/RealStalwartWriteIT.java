@@ -3,6 +3,7 @@ package com.korur.oba.apps.mail.integration;
 // 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.mock.web.MockMultipartFile;
 
 // 2. Third-party
@@ -34,6 +35,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@EnabledIfSystemProperty(named = "stalwart.binary", matches = ".+")
 @DisplayName("Writing and sending mail on a real Stalwart")
 class RealStalwartWriteIT extends AbstractRealStalwartIT {
 

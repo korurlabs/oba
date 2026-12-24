@@ -4,7 +4,6 @@ package com.korur.oba.apps.mail.integration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 // 2. Third-party
 import com.nimbusds.jose.JOSEException;
@@ -24,7 +23,6 @@ import com.korur.oba.apps.mail.enums.MailboxView;
  * One mail server per test class, and the steps the tests share. Skipped unless -Dstalwart.binary names a Stalwart
  * binary: mvn test -Dtest='RealStalwart*IT' -Dstalwart.binary=/path/to/stalwart
  */
-@EnabledIfSystemProperty(named = "stalwart.binary", matches = ".+")
 abstract class AbstractRealStalwartIT {
 
     static final String CALENDARS = "urn:ietf:params:jmap:calendars";

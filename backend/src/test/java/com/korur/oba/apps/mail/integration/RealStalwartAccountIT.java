@@ -3,6 +3,7 @@ package com.korur.oba.apps.mail.integration;
 // 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 // 2. Third-party
 import tools.jackson.databind.JsonNode;
@@ -38,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+@EnabledIfSystemProperty(named = "stalwart.binary", matches = ".+")
 @DisplayName("Mail accounts on a real Stalwart")
 class RealStalwartAccountIT extends AbstractRealStalwartIT {
 

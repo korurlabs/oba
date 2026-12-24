@@ -3,6 +3,7 @@ package com.korur.oba.apps.mail.integration;
 // 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -24,6 +25,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@EnabledIfSystemProperty(named = "stalwart.binary", matches = ".+")
 @DisplayName("Reading mail on a real Stalwart")
 class RealStalwartReadingIT extends AbstractRealStalwartIT {
 
@@ -152,6 +154,39 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
         assertThat(downloaded).isEqualTo(content);
         assertThatThrownBy(() -> bench.queryService.openAttachment(row.id(), "nothere"))
                 .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("A photo placed between two texts is listed as a file of the mail")
+    void inlinePhoto() throws IOException {
+        // Arrange: the usual shape of a photo from a phone.
+        MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Photo", """
+                MIME-Version: 1.0
+                Content-Type: multipart/mixed; boundary=b
+
+                --b
+                Content-Type: text/plain
+
+                Look.
+                --b
+                Content-Type: image/jpeg
+                Content-Disposition: inline; filename=beach.jpg
+                Content-Transfer-Encoding: base64
+
+                /9j/4AAQSkZJRgABAQ==
+                --b
+                Content-Type: text/plain
+
+                Nice, is it not?
+                --b--
+                """);
+
+        // Act: open the mail.
+        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false);
+
+        // Assert: the photo can be opened.
+        assertThat(mail.attachments()).singleElement()
+                .satisfies(file -> assertThat(file.name()).isEqualTo("beach.jpg"));
     }
 
     @Test

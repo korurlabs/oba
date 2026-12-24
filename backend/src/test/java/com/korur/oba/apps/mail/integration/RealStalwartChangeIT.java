@@ -3,6 +3,7 @@ package com.korur.oba.apps.mail.integration;
 // 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -18,6 +19,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@EnabledIfSystemProperty(named = "stalwart.binary", matches = ".+")
 @DisplayName("Changing mail on a real Stalwart")
 class RealStalwartChangeIT extends AbstractRealStalwartIT {
 

@@ -3,6 +3,7 @@ package com.korur.oba.apps.mail.integration;
 // 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 // 2. Third-party
 import tools.jackson.databind.JsonNode;
@@ -29,6 +30,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartParticipant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@EnabledIfSystemProperty(named = "stalwart.binary", matches = ".+")
 @DisplayName("Calendar and invitations on a real Stalwart")
 class RealStalwartCalendarIT extends AbstractRealStalwartIT {
 
