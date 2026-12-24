@@ -8,8 +8,9 @@ import type { MailListRequest } from "../schemas";
  */
 export const MAIL_KEYS = {
   all: (organizationId: string) => ["mails", organizationId] as const,
+  lists: (organizationId: string) => [...MAIL_KEYS.all(organizationId), "list"] as const,
   list: (organizationId: string, request: MailListRequest) =>
-    [...MAIL_KEYS.all(organizationId), "list", request] as const,
+    [...MAIL_KEYS.lists(organizationId), request] as const,
   counts: (organizationId: string) => [...MAIL_KEYS.all(organizationId), "counts"] as const,
   detail: (organizationId: string, mailId: string) =>
     [...MAIL_KEYS.all(organizationId), "detail", mailId] as const,

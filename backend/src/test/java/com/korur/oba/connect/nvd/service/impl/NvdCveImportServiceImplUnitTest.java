@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -43,8 +44,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Pins how the import walks NVD: windows of at most 120 days from an application's last import (a
- * year back the first time), every page of a window before its end is recorded, a bounded number of
+ * year back the first time), every page of a window before its end is recorded, the import complete
+ * only once the window that ends at the run's start is stored, a bounded number of
  * requests per run, a failing application skipped and NVD's rate limit ending the run.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Importing CVEs from NVD")
@@ -96,19 +103,19 @@ class NvdCveImportServiceImplUnitTest {
             // Act: run the import.
             service.importCves();
 
-            // Assert: four windows from a year ago to now, each marked imported in order.
+            // Assert: four windows from a year ago to now, each marked imported in order, only the last complete.
             Instant start = NOW.minus(Duration.ofDays(365));
             InOrder order = inOrder(client, cveService);
             order.verify(client).fetchCvePage("vendor", "app", start, start.plus(Duration.ofDays(120)), 0);
-            order.verify(cveService).markProductImported(product.getId(), start.plus(Duration.ofDays(120)));
+            order.verify(cveService).markProductImported(product.getId(), start.plus(Duration.ofDays(120)), false);
             order.verify(client).fetchCvePage("vendor", "app", start.plus(Duration.ofDays(120)),
                     start.plus(Duration.ofDays(240)), 0);
-            order.verify(cveService).markProductImported(product.getId(), start.plus(Duration.ofDays(240)));
+            order.verify(cveService).markProductImported(product.getId(), start.plus(Duration.ofDays(240)), false);
             order.verify(client).fetchCvePage("vendor", "app", start.plus(Duration.ofDays(240)),
                     start.plus(Duration.ofDays(360)), 0);
-            order.verify(cveService).markProductImported(product.getId(), start.plus(Duration.ofDays(360)));
+            order.verify(cveService).markProductImported(product.getId(), start.plus(Duration.ofDays(360)), false);
             order.verify(client).fetchCvePage("vendor", "app", start.plus(Duration.ofDays(360)), NOW, 0);
-            order.verify(cveService).markProductImported(product.getId(), NOW);
+            order.verify(cveService).markProductImported(product.getId(), NOW, true);
         }
 
         @Test
@@ -131,7 +138,7 @@ class NvdCveImportServiceImplUnitTest {
             order.verify(cveService).storeCves(eq(product.getId()), any());
             order.verify(client).fetchCvePage("vendor", "app", start, NOW, 500);
             order.verify(cveService).storeCves(eq(product.getId()), any());
-            order.verify(cveService).markProductImported(product.getId(), NOW);
+            order.verify(cveService).markProductImported(product.getId(), NOW, true);
         }
 
         @Test
@@ -147,7 +154,7 @@ class NvdCveImportServiceImplUnitTest {
 
             // Assert: one request, and the window is done.
             verify(client, times(1)).fetchCvePage(anyString(), anyString(), any(), any(), anyInt());
-            verify(cveService).markProductImported(product.getId(), NOW);
+            verify(cveService).markProductImported(product.getId(), NOW, true);
         }
 
         @Test
@@ -166,7 +173,27 @@ class NvdCveImportServiceImplUnitTest {
 
             // Assert: exactly 30 requests, and the last applications are not touched.
             verify(client, times(30)).fetchCvePage(anyString(), anyString(), any(), any(), anyInt());
-            verify(cveService, never()).markProductImported(eq(products.get(39).getId()), any());
+            verify(cveService, never()).markProductImported(eq(products.get(39).getId()), any(), anyBoolean());
+        }
+
+        @Test
+        @DisplayName("A first import that stops after its oldest window is recorded as not complete")
+        void firstImportStoppedAfterOneWindow_isNotComplete() {
+            // Arrange: NVD answers the oldest window and fails on the next one.
+            NvdCpeProduct product = aProduct("app", null);
+            when(productRepository.findAllInImportOrder()).thenReturn(List.of(product));
+            Instant start = NOW.minus(Duration.ofDays(365));
+            when(client.fetchCvePage("vendor", "app", start, start.plus(Duration.ofDays(120)), 0))
+                    .thenReturn(aPage(0, 0));
+            when(client.fetchCvePage("vendor", "app", start.plus(Duration.ofDays(120)),
+                    start.plus(Duration.ofDays(240)), 0)).thenThrow(NvdErrorTranslator.unreachable());
+
+            // Act: run the import.
+            service.importCves();
+
+            // Assert: only the oldest window is recorded, and not as a complete import.
+            verify(cveService).markProductImported(product.getId(), start.plus(Duration.ofDays(120)), false);
+            verify(cveService, never()).markProductImported(eq(product.getId()), any(), eq(true));
         }
 
         @Test
@@ -184,8 +211,8 @@ class NvdCveImportServiceImplUnitTest {
             service.importCves();
 
             // Assert: only the working one is marked imported.
-            verify(cveService, never()).markProductImported(eq(failing.getId()), any());
-            verify(cveService).markProductImported(working.getId(), NOW);
+            verify(cveService, never()).markProductImported(eq(failing.getId()), any(), anyBoolean());
+            verify(cveService).markProductImported(working.getId(), NOW, true);
         }
 
         @Test

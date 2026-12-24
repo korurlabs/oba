@@ -15,13 +15,15 @@ import { MailReader } from "./mail-reader";
  * the two fits, so the list gives way once a mail is picked.
  */
 export function MailView({ view }: { view: View }) {
-  const [{ search, filter, mail: pickedId }, setParams] = useMailParams();
+  const [{ search, filter, mail: pickedId, compose }, setParams] = useMailParams();
   const list = useMails({ view, search: search ?? undefined });
   // An unread mail stays in the unread list while it is open, although opening it marks it read.
   const mails = list.data?.data?.filter(
     (mail) => filter !== "unread" || mail.isUnread || mail.id === pickedId
   );
-  const selectedId = pickedId ?? mails?.[0]?.id ?? null;
+  // An empty new mail stands beside the list without a mail being open.
+  const selectedId = compose === "new" ? null : (pickedId ?? mails?.[0]?.id ?? null);
+  const isPaneAsked = pickedId !== null || compose !== null;
 
   const { mutate: markRead } = useMarkMailRead();
   const isPickedUnread = useMail(pickedId).data?.data?.isUnread ?? false;
@@ -40,14 +42,22 @@ export function MailView({ view }: { view: View }) {
         onRetry={() => void list.refetch()}
         selectedId={selectedId}
         // A pushed entry lets the browser's Back button return to the previous mail.
-        onSelect={(mailId) => void setParams({ mail: mailId }, { history: "push" })}
-        className={cn("w-full lg:w-[392px] lg:shrink-0", pickedId && "max-lg:hidden")}
+        onSelect={(mailId) => void setParams({ mail: mailId, compose: null }, { history: "push" })}
+        className={cn("w-full lg:w-[392px] lg:shrink-0", isPaneAsked && "max-lg:hidden")}
       />
       <MailReader
         mailId={selectedId}
+        compose={compose}
+        onForward={(mailId) =>
+          void setParams({ mail: mailId, compose: "forward" }, { history: "push" })
+        }
         onPick={(mailId) => void setParams({ mail: mailId })}
-        onClose={() => void setParams({ mail: null })}
-        className={cn("min-w-0 flex-1", !pickedId && "max-lg:hidden")}
+        // Leaving a forwarded mail returns to that mail; anything else returns to the list.
+        onClose={() =>
+          void setParams(compose === "forward" ? { compose: null } : { mail: null, compose: null })
+        }
+        onReopen={() => void setParams({ mail: pickedId, compose })}
+        className={cn("min-w-0 flex-1", !isPaneAsked && "max-lg:hidden")}
       />
     </div>
   );

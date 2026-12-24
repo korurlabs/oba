@@ -224,7 +224,7 @@ describe("TicketRuns", () => {
     [
       "a ticket Kaya does not know on the board",
       new KayaApiError("Ticket not found.", 404, "KAY_AGW_039"),
-      "Kaya does not know this ticket on this board.",
+      "The Agents app does not know this ticket on this board.",
     ],
     [
       "a reader who is neither an admin or owner nor the owner of the ticket's agents",
@@ -561,7 +561,7 @@ describe("TicketRuns", () => {
     );
     expect(html).not.toContain("<select");
     expect(html).not.toContain(">Start<");
-    expect(section(html, "agent-start-title")).not.toContain("Kazan");
+    expect(section(html, "agent-start-title")).not.toContain("Operate");
   });
 
   /**
@@ -700,7 +700,7 @@ describe("TicketRuns", () => {
     expect(html).toContain('href="https://kazan.test/ticket/KZN-1"');
     expect(html).toContain('target="_blank"');
     expect(html).toContain("KZN-1");
-    expect(html).toContain("in Kazan");
+    expect(html).toContain("in Operate");
   });
 
   /**
@@ -794,12 +794,12 @@ describe("TicketRuns", () => {
     });
     expect(html).toContain(">Show why an agent run failed</h1>");
     expect(html).not.toContain(">An older title</h1>");
-    expect(html).toContain('title="The ticket&#x27;s status in Kazan"');
+    expect(html).toContain('title="The ticket&#x27;s status in Operate"');
     expect(html).toContain(">In progress<");
 
     const older = render({ plans: [plan(1, "OPEN", { servedTitle: "An older title" })] });
     expect(older).toContain(">An older title</h1>");
-    expect(older).not.toContain("status in Kazan");
+    expect(older).not.toContain("status in Operate");
     expect(render({})).toContain(">Agent runs of a ticket</h1>");
   });
 
@@ -851,7 +851,7 @@ describe("TicketRuns", () => {
       render({ pullRequest: pullRequest({ conflictHeadSha: "f".repeat(40) }) }),
       "agent-pull-request-title"
     );
-    expect(earlier).toContain("Kaya reported a merge conflict to the agent at commit");
+    expect(earlier).toContain("The Agents app reported a merge conflict to the agent at commit");
     expect(earlier).toContain(">fffffff<");
     expect(earlier).toContain("has changed since");
     expect(earlier).not.toContain("text-warning-text");
