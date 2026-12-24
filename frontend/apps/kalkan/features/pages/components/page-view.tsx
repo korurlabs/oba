@@ -133,10 +133,6 @@ function initialLocale(page: PageDetail, uiLocale: string): KalkanLocale | undef
   return page.translations[0]?.locale;
 }
 
-/** The language in view is filled and bold, so it shows at a glance on the tinted page. */
-const LANGUAGE_CLASS =
-  "border-primary/30 bg-card text-muted-foreground data-[state=on]:bg-primary/20 data-[state=on]:text-foreground data-[state=on]:font-semibold";
-
 /** Loads the page again; a failure is thrown, so the caller can show it. */
 async function reloadPage(refetch: ReturnType<typeof usePage>["refetch"]): Promise<void> {
   await refetch({ throwOnError: true });
@@ -303,7 +299,7 @@ function PageContent({ page, onReload }: { page: PageDetail; onReload: () => Pro
               {(page.translations.length > 1 || !translation) && shownLocale && (
                 <ToggleGroup
                   type="single"
-                  variant="outline"
+                  variant="tinted"
                   aria-label={t("language")}
                   value={shownLocale}
                   onValueChange={(value: string) => {
@@ -312,7 +308,7 @@ function PageContent({ page, onReload }: { page: PageDetail; onReload: () => Pro
                   }}
                 >
                   {KalkanLocaleSchema.options.map((option) => (
-                    <ToggleGroupItem key={option} value={option} className={LANGUAGE_CLASS}>
+                    <ToggleGroupItem key={option} value={option}>
                       {option}
                     </ToggleGroupItem>
                   ))}

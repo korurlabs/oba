@@ -15,6 +15,7 @@ import { Button } from "@oba/ui/sky/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -65,52 +66,56 @@ export function PageActionsMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {canEdit && (
-          <DropdownMenuItem asChild>
-            <Link href={newPageHref(pageId)}>
-              <FilePlus aria-hidden="true" />
-              {t("newChild")}
-            </Link>
-          </DropdownMenuItem>
+        {hasLinks && (
+          <DropdownMenuGroup>
+            {canEdit && (
+              <DropdownMenuItem asChild>
+                <Link href={newPageHref(pageId)}>
+                  <FilePlus aria-hidden="true" />
+                  {t("newChild")}
+                </Link>
+              </DropdownMenuItem>
+            )}
+            {canEdit && missingLocale && (
+              <DropdownMenuItem onSelect={() => onAddLanguage(missingLocale)}>
+                <Languages aria-hidden="true" />
+                {t("addLanguage", { language: t(`locales.${missingLocale}`) })}
+              </DropdownMenuItem>
+            )}
+            {canSeeHistory && (
+              <DropdownMenuItem asChild>
+                <Link href={pageHistoryHref(pageId)}>
+                  <History aria-hidden="true" />
+                  {t("history")}
+                </Link>
+              </DropdownMenuItem>
+            )}
+            {canManageAccess && (
+              <DropdownMenuItem asChild>
+                <Link href={pagePermissionsHref(pageId)}>
+                  <ShieldCheck aria-hidden="true" />
+                  {t("permissions")}
+                </Link>
+              </DropdownMenuItem>
+            )}
+            {canEdit && (
+              <DropdownMenuItem asChild>
+                <Link href={pageEditHref(pageId)}>
+                  <Settings2 aria-hidden="true" />
+                  {t("settings")}
+                </Link>
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
         )}
-        {canEdit && missingLocale && (
-          <DropdownMenuItem onSelect={() => onAddLanguage(missingLocale)}>
-            <Languages aria-hidden="true" />
-            {t("addLanguage", { language: t(`locales.${missingLocale}`) })}
-          </DropdownMenuItem>
-        )}
-        {canSeeHistory && (
-          <DropdownMenuItem asChild>
-            <Link href={pageHistoryHref(pageId)}>
-              <History aria-hidden="true" />
-              {t("history")}
-            </Link>
-          </DropdownMenuItem>
-        )}
-        {canManageAccess && (
-          <DropdownMenuItem asChild>
-            <Link href={pagePermissionsHref(pageId)}>
-              <ShieldCheck aria-hidden="true" />
-              {t("permissions")}
-            </Link>
-          </DropdownMenuItem>
-        )}
-        {canEdit && (
-          <DropdownMenuItem asChild>
-            <Link href={pageEditHref(pageId)}>
-              <Settings2 aria-hidden="true" />
-              {t("settings")}
-            </Link>
-          </DropdownMenuItem>
-        )}
+        {hasLinks && canDelete && <DropdownMenuSeparator />}
         {canDelete && (
-          <>
-            {hasLinks && <DropdownMenuSeparator />}
+          <DropdownMenuGroup>
             <DropdownMenuItem variant="destructive" disabled={isDeleting} onSelect={onDelete}>
               <Trash2 aria-hidden="true" />
               {t("delete")}
             </DropdownMenuItem>
-          </>
+          </DropdownMenuGroup>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
