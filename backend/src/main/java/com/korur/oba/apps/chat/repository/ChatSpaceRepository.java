@@ -59,6 +59,10 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
     /**
      * Finds a live space of an organization.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param id             ID of the space
      * @param organizationId ID of the organization
      * @return the space, empty when it is deleted, unknown or of another organization
@@ -69,6 +73,10 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
      * Lists the live spaces of an organization in its shared order, the ID
      * breaking ties as in the reader queries.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @return the spaces
      */

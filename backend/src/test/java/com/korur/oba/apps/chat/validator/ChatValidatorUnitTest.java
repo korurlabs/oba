@@ -914,7 +914,7 @@ class ChatValidatorUnitTest {
         @Test
         @DisplayName("A user who sees the space passes")
         void seen_passes() {
-            // Act and Assert
+            // Act and Assert: the check passes for a user who sees the space.
             assertThatCode(() -> validator.ensureSpaceSeen(UUID.randomUUID(), other.getId(), true))
                     .doesNotThrowAnyException();
         }
@@ -922,7 +922,7 @@ class ChatValidatorUnitTest {
         @Test
         @DisplayName("A user who does not see the space gets the same not found as for a missing space")
         void unseen_isNotFound() {
-            // Act and Assert
+            // Act and Assert: the check fails as not found for a user who does not see the space.
             assertThatThrownBy(() -> validator.ensureSpaceSeen(UUID.randomUUID(), other.getId(), false))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND.getCode());

@@ -37,6 +37,11 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 /**
  * REST controller for chat spaces, the sets of channels only their readers
  * see. The organization is the request's required X-Organization-ID header.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @RestController
 @RequiredArgsConstructor
@@ -50,7 +55,16 @@ public class ChatSpaceController {
     private final LoggingService loggingService;
 
     /**
-     * Lists the spaces the caller sees in the organization's order.
+     * Lists the spaces the caller sees in the organization's order: every
+     * space for an owner or admin, the spaces the caller reads otherwise.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the caller; any ACTIVE member of the organization
+     * @param organizationId the request's organization
+     * @return the spaces, organization group names only for an owner or admin
      */
     @GetMapping(CHAT_SPACES_PATH)
     @RequiredUserAccess(OrganizationMemberRole.GUEST)

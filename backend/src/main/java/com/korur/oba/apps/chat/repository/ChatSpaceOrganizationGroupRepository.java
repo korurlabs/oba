@@ -68,6 +68,10 @@ public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<Chat
      * Finds the live groups of the spaces' organization assigned to the
      * given spaces, with their names, for owners and admins.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceIds IDs of the spaces
      * @return one row per assignment, by group name, the ID breaking ties
      */

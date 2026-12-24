@@ -123,7 +123,7 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
 
     @Override
     public List<ChatSpaceResponse> listSpaces(User user, UUID organizationId) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_LISTING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_LISTING,
                 organizationId, user.getId());
 
         // Owners and admins see every space.
@@ -134,51 +134,85 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
         List<ChatSpace> visibleSpaces = selectVisibleSpaces(
                 chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId), ownerOrAdmin,
                 readSpaceIds);
+        // One response per space, organization group names only for an owner or admin.
         List<ChatSpaceResponse> responses = chatSpaceMapper.toListResponses(user.getId(), ownerOrAdmin,
                 visibleSpaces);
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_LISTED,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_LISTED,
                 organizationId, user.getId(), responses.size());
         return responses;
     }
 
     @Override
     public ChatSpace getEntityById(UUID organizationId, UUID spaceId) {
-        return chatSpaceRepository.findByIdAndOrganizationId(spaceId, organizationId).orElseThrow(() -> {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_FINDING,
+                organizationId, spaceId);
+
+        // A deleted or unknown space, or one of another organization, is reported as missing.
+        ChatSpace space = chatSpaceRepository.findByIdAndOrganizationId(spaceId, organizationId).orElseThrow(() -> {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatExceptionLogConstant.CHAT_SPACE_NOT_FOUND,
                     spaceId, organizationId);
             return new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND);
         });
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_FOUND,
+                organizationId, spaceId);
+        return space;
     }
 
     @Override
     public ChatSpace verifySpaceAccess(UUID organizationId, UUID userId, UUID spaceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ACCESS_VERIFYING,
+                organizationId, userId, spaceId);
+
         // The space must be a live space of the organization.
         ChatSpace space = getEntityById(organizationId, spaceId);
         // Owners and admins see every space; anyone else must read it.
         boolean sees = readsEverySpace(organizationId, userId) || isMember(spaceId, userId);
         chatValidator.ensureSpaceSeen(spaceId, userId, sees);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ACCESS_VERIFIED,
+                organizationId, userId, spaceId);
         return space;
     }
 
     @Override
     public boolean readsEverySpace(UUID organizationId, UUID userId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_WIDE_READER_CHECKING,
+                organizationId, userId);
+
+        // Only an OWNER or ADMIN of the organization sees every space.
         Optional<OrganizationMember> member = organizationMemberQueryService.findMember(organizationId, userId);
-        return member.isPresent() && member.get().getRole().isAtLeast(OrganizationMemberRole.ADMIN);
+        boolean ownerOrAdmin = member.isPresent() && member.get().getRole().isAtLeast(OrganizationMemberRole.ADMIN);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_WIDE_READER_CHECKED,
+                organizationId, userId, ownerOrAdmin);
+        return ownerOrAdmin;
     }
 
-    /** Keeps the spaces a user sees: all for an owner or admin, the read ones otherwise. */
-    private static List<ChatSpace> selectVisibleSpaces(List<ChatSpace> spaces, boolean ownerOrAdmin,
-                                                       Set<UUID> readSpaceIds) {
-        if (ownerOrAdmin) {
-            return spaces;
-        }
+    /**
+     * Keeps the spaces a user sees: all for an owner or admin, the read ones
+     * otherwise, in the order given.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private List<ChatSpace> selectVisibleSpaces(List<ChatSpace> spaces, boolean ownerOrAdmin,
+                                                Set<UUID> readSpaceIds) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VISIBLE_SPACES_SELECTING,
+                spaces.size(), ownerOrAdmin);
         List<ChatSpace> visibleSpaces = new ArrayList<>();
+        // Each space is kept when the user sees every space or reads this one.
         for (ChatSpace space : spaces) {
-            if (readSpaceIds.contains(space.getId())) {
+            // Kept for an owner or admin, or for a reader of the space.
+            if (ownerOrAdmin || readSpaceIds.contains(space.getId())) {
                 visibleSpaces.add(space);
             }
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VISIBLE_SPACES_SELECTED,
+                spaces.size(), visibleSpaces.size());
         return visibleSpaces;
     }
 }

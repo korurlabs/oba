@@ -49,15 +49,15 @@ class ChatSpaceControllerUnitTest {
         @Test
         @DisplayName("The query service's spaces are answered with 200")
         void spaces_areReturnedWith200() {
-            // Arrange
+            // Arrange: the query service lists one space for the caller.
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(UUID.randomUUID()).name("Board").build();
             when(chatSpaceQueryService.listSpaces(user, organizationId)).thenReturn(List.of(space));
 
-            // Act
+            // Act: the caller lists the spaces.
             ResponseEntity<CustomResponse<List<ChatSpaceResponse>>> response =
                     controller.listSpaces(user, organizationId);
 
-            // Assert
+            // Assert: the answer is 200 with that space.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(response.getBody().data()).containsExactly(space);
         }
