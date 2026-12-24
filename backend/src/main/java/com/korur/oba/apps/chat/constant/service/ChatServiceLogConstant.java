@@ -89,6 +89,9 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACES_ORDERED = "Chat spaces ordered: organization {}, spaces: {}";
     public static final String CHAT_SPACE_LAYOUT_UPDATING = "Chat space layout requested: space {}, ungrouped channels: {}, groups: {}";
     public static final String CHAT_SPACE_LAYOUT_UPDATED = "Chat space layout saved: space {}, channels placed: {}";
+    public static final String CHAT_CHANNEL_PLACE_SELECTING = "Chat channel place requested: channel {}, space {}, group {}";
+    public static final String CHAT_CHANNEL_PLACE_SELECTED = "Chat channel place selected: channel {}, space {}, group {}, position {}";
+    public static final String CHAT_CHANNEL_MOVED = "Chat channel moved: channel {}, from space {} to space {}, earlier readers told: {}";
     public static final String CHAT_SPACE_GROUP_CREATING = "Chat space group create requested: space {}";
     public static final String CHAT_SPACE_GROUP_CREATED = "Chat space group created: group {}, space {}, position {}";
     public static final String CHAT_SPACE_GROUP_UPDATING = "Chat space group rename requested: group {}";

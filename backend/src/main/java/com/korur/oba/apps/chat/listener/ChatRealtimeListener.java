@@ -221,19 +221,21 @@ public class ChatRealtimeListener {
      * since every member reads it. A change of a space channel goes to the
      * user queues of the space's readers only, so no one else learns of the
      * channel. A change of a direct message or group chat goes to the user
-     * queues of its members. The users just added or removed hear of it too.
+     * queues of its members. The users just added or removed, and the readers
+     * of the space a channel moved out of, hear of it too.
      *
-     * A removal and a deletion can end a user's right to read the channel
-     * while subscribed to its topic, so the open subscriptions of the users
-     * concerned are checked again: the removed users, or for a deletion every
-     * user online in the organization.
+     * A removal, a move and a deletion can end a user's right to read the
+     * channel while subscribed to its topic, so the open subscriptions of the
+     * users concerned are checked again: the removed users, the readers of the
+     * space a channel moved out of, or for a deletion every user online in
+     * the organization.
      *
      * @param event the committed change
      */
     @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onChannelChanged(ChatChannelChangedEvent event) {
-        // A removal or a deletion can end a subscriber's right to read the channel.
+        // A removal, a move or a deletion can end a subscriber's right to read the channel.
         revalidate(event);
 
         ChatChannelSignal signal = ChatChannelSignal.of(event);
@@ -544,7 +546,7 @@ public class ChatRealtimeListener {
         Collection<UUID> users = null;
         try {
             switch (event.type()) {
-                case MEMBERS_REMOVED -> users = event.affectedUserIds();
+                case MEMBERS_REMOVED, MOVED -> users = event.affectedUserIds();
                 case DELETED -> users = realtimeSessionRegistry.onlineUserIds(event.organizationId());
                 default -> {
                     // Creations, renames and additions end nobody's right to read.

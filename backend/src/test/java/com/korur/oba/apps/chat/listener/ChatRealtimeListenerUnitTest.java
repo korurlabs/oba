@@ -967,6 +967,25 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
+        @DisplayName("A moved channel reaches the new space's readers and the old space's, whose subscriptions are checked again")
+        void spaceChannelMoved_tellsBothSpacesAndRevalidatesTheEarlierReaders() {
+            // Arrange: the channel now sits in the space memberId reads; removedId read the old space.
+            ChatChannel channel = spaceChannel();
+            when(chatChannelRepository.findByIdWithDeleted(channelId)).thenReturn(Optional.of(channel));
+            when(chatChannelQueryService.findReaderIds(channel)).thenReturn(Set.of(memberId));
+
+            // Act
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.MOVED,
+                    ChatChannelVisibility.PUBLIC, List.of(removedId)));
+
+            // Assert
+            verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(removedId));
+            verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+        }
+
+        @Test
         void spaceChannelDeleted_stillReachesTheReadersOfItsSpace() {
             // Arrange: the deleted channel is read with its deleted rows.
             ChatChannel channel = spaceChannel();

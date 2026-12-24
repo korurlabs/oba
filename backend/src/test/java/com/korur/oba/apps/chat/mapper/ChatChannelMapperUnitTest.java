@@ -26,7 +26,7 @@ class ChatChannelMapperUnitTest {
     void toEntity_createRequest_trimsTheNameAndTopicAndLeavesTheVisibilityToTheService() {
         // Arrange
         ChatChannelCreateRequest request = new ChatChannelCreateRequest("  release  ", ChatChannelVisibility.PUBLIC,
-                ChatChannelPurpose.GENERAL, null, null, "  Release talk  ");
+                ChatChannelPurpose.GENERAL, null, null, null, "  Release talk  ");
 
         // Act
         ChatChannel channel = mapper.toEntity(request);
@@ -58,7 +58,7 @@ class ChatChannelMapperUnitTest {
                 .topic("Everything")
                 .build();
         ChatChannelUpdateRequest request = new ChatChannelUpdateRequest(" Updates ", null,
-                ChatChannelPurpose.DAILY_UPDATES, null);
+                ChatChannelPurpose.DAILY_UPDATES, null, null, null);
 
         // Act
         mapper.updateEntity(channel, request);
@@ -80,7 +80,7 @@ class ChatChannelMapperUnitTest {
         // Arrange
         ChatChannel channel = ChatChannel.builder().name("General").topic("Everything").build();
         ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("General", null, ChatChannelPurpose.GENERAL,
-                " Release talk ");
+                null, null, " Release talk ");
 
         // Act
         mapper.updateEntity(channel, request);

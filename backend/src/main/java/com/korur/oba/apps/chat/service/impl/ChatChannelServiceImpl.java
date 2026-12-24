@@ -15,6 +15,8 @@ import org.hibernate.exception.ConstraintViolationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -25,6 +27,7 @@ import com.korur.oba.apps.chat.dto.request.ChatChannelCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatChannelUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
@@ -73,7 +76,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * A GENERAL channel is read through its space, so it always has one: the
  * space the request names, or the organization's first live space. A channel
  * with another purpose is read by every member and has no space, so an
- * update never changes a channel between GENERAL and another purpose.
+ * update never changes a channel between GENERAL and another purpose. Inside
+ * its space a channel sits at the top or in one of the space's groups; a
+ * channel that arrives somewhere, a new one included, goes last there.
  */
 @Service
 @RequiredArgsConstructor
@@ -102,12 +107,15 @@ public class ChatChannelServiceImpl implements ChatChannelService {
             ensurePurposeFree(organizationId, null, request.purpose());
         }
         UUID spaceId = selectChannelSpace(organizationId, request.purpose(), request.spaceId());
+        // A named group must be a group of the channel's space.
+        UUID spaceGroupId = selectChannelGroup(organizationId, spaceId, request.spaceGroupId());
 
         ChatChannel newChannel = chatChannelMapper.toEntity(request);
         newChannel.setType(type);
         newChannel.setVisibility(ChatChannelVisibility.PUBLIC);
         newChannel.setOrganizationId(organizationId);
-        newChannel.setSpaceId(spaceId);
+        // The new channel goes last in its group, or last among the space's ungrouped channels.
+        placeChannel(newChannel, spaceId, spaceGroupId);
         newChannel.setCreatedBy(user.getId());
         newChannel.setSlug(nextFreeSlug(organizationId, newChannel.getName(), null));
         ChatChannel channel = saveChannel(newChannel, organizationId);
@@ -133,11 +141,18 @@ public class ChatChannelServiceImpl implements ChatChannelService {
             ensurePurposeFree(organizationId, channelId, request.purpose());
         }
 
+        // The channel moves to the space and group the request names; null keeps where it is.
+        UUID previousSpaceId = channel.getSpaceId();
+        UUID spaceId = selectUpdatedSpace(organizationId, previousSpaceId, request);
+        UUID spaceGroupId = selectUpdatedGroup(organizationId, channel, spaceId, request.spaceGroupId());
+        placeChannel(channel, spaceId, spaceGroupId);
+
         chatChannelMapper.updateEntity(channel, request);
         syncSlugWithName(channel);
         channel = saveChannel(channel, organizationId);
 
-        publishChannelEvent(ChatChannelChangedEvent.Type.UPDATED, channel, List.of());
+        // A channel that went into another space is announced to the readers of both spaces.
+        publishUpdate(channel, previousSpaceId);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_UPDATED,
                 channelId, channel.getVisibility(), channel.getPurpose());
 
@@ -223,6 +238,103 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTED,
                 organizationId, purpose, spaceId);
         return spaceId;
+    }
+
+    /**
+     * Picks the group a new channel goes into: none when the request names
+     * none, else the named group, which must be of the channel's space.
+     */
+    private UUID selectChannelGroup(UUID organizationId, UUID spaceId, UUID requestedGroupId) {
+        if (requestedGroupId == null) {
+            return null;
+        }
+        ChatSpaceGroup group = chatSpaceQueryService.getGroupEntityById(organizationId, requestedGroupId);
+        chatValidator.ensureChannelSpaceGroup(spaceId, group);
+        return group.getId();
+    }
+
+    /**
+     * Picks the space an updated channel ends up in: the one it has when the
+     * request names none, else the named space, which must be a live space of
+     * the organization and the channel a GENERAL one.
+     */
+    private UUID selectUpdatedSpace(UUID organizationId, UUID currentSpaceId, ChatChannelUpdateRequest request) {
+        if (request.spaceId() == null) {
+            return currentSpaceId;
+        }
+        boolean spaceOfOrganization = chatSpaceRepository.existsByIdAndOrganizationId(request.spaceId(),
+                organizationId);
+        chatValidator.ensureChannelSpace(organizationId, request.purpose(), request.spaceId(), spaceOfOrganization);
+        return request.spaceId();
+    }
+
+    /**
+     * Picks the group an updated channel ends up in: the named group, which
+     * must be of the channel's space; without one the channel keeps its group
+     * in its space, and goes to the top of a space it moves into.
+     */
+    private UUID selectUpdatedGroup(UUID organizationId, ChatChannel channel, UUID spaceId, UUID requestedGroupId) {
+        if (requestedGroupId != null) {
+            ChatSpaceGroup group = chatSpaceQueryService.getGroupEntityById(organizationId, requestedGroupId);
+            chatValidator.ensureChannelSpaceGroup(spaceId, group);
+            return group.getId();
+        }
+        if (Objects.equals(spaceId, channel.getSpaceId())) {
+            return channel.getSpaceGroupId();
+        }
+        return null;
+    }
+
+    /**
+     * Puts a channel in a space and group. A channel that changes place, a
+     * new one included, goes after the last channel there; one that stays
+     * keeps its position. A channel without a space has no order.
+     */
+    private void placeChannel(ChatChannel channel, UUID spaceId, UUID spaceGroupId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_PLACE_SELECTING,
+                channel.getId(), spaceId, spaceGroupId);
+        boolean samePlace = channel.getId() != null && Objects.equals(spaceId, channel.getSpaceId())
+                && Objects.equals(spaceGroupId, channel.getSpaceGroupId());
+        if (!samePlace && spaceId != null) {
+            Optional<ChatChannel> last;
+            if (spaceGroupId == null) {
+                last = chatChannelRepository.findFirstBySpaceIdAndSpaceGroupIdIsNullOrderByPositionDesc(spaceId);
+            } else {
+                last = chatChannelRepository.findFirstBySpaceGroupIdOrderByPositionDesc(spaceGroupId);
+            }
+            int position = 0;
+            if (last.isPresent()) {
+                position = last.get().getPosition() + 1;
+            }
+            channel.setPosition(position);
+        }
+        channel.setSpaceId(spaceId);
+        channel.setSpaceGroupId(spaceGroupId);
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_PLACE_SELECTED,
+                channel.getId(), spaceId, spaceGroupId, channel.getPosition());
+    }
+
+    /**
+     * Announces an updated channel. One that stayed in its space goes to its
+     * readers as UPDATED. One that moved goes as MOVED to the readers of the
+     * new space and, named in the event, to those of the old one, who may
+     * have lost it; a voice channel's call drops the participants who no
+     * longer read it.
+     */
+    private void publishUpdate(ChatChannel channel, UUID previousSpaceId) {
+        if (Objects.equals(previousSpaceId, channel.getSpaceId())) {
+            applicationEventPublisher.publishEvent(new ChatChannelChangedEvent(ChatChannelChangedEvent.Type.UPDATED,
+                    channel.getOrganizationId(), channel.getId(), channel.getVisibility(), List.of()));
+            return;
+        }
+        List<UUID> earlierReaders = chatSpaceQueryService.findMemberIds(previousSpaceId);
+        if (channel.getType() == ChatChannelType.VOICE) {
+            chatVoiceService.removeLostReaders(channel.getOrganizationId(), channel.getId());
+        }
+        applicationEventPublisher.publishEvent(new ChatChannelChangedEvent(ChatChannelChangedEvent.Type.MOVED,
+                channel.getOrganizationId(), channel.getId(), channel.getVisibility(), List.copyOf(earlierReaders)));
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_MOVED, channel.getId(),
+                previousSpaceId, channel.getSpaceId(), earlierReaders.size());
     }
 
     /**
