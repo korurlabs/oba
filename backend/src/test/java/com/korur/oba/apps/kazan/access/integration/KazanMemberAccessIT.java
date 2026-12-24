@@ -1,22 +1,22 @@
 package com.korur.oba.apps.kazan.access.integration;
 
 // 1. Framework-level
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.web.servlet.request.RequestPostProcessor;
-
-import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.not;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -32,7 +32,7 @@ import com.korur.oba.support.AbstractTenantIT;
 class KazanMemberAccessIT extends AbstractTenantIT {
 
     private static final String MEMBER_WITHOUT_APP_ACCESS = "APP_VAL_002";
-    // A general channel is read with Chat, so a member without it is no reader there and cannot be mentioned.
+    // A member who may not open a channel's app cannot read it, so a mention of them is refused like any non-reader.
     private static final String MENTION_OF_NON_READER = "KAZ_VAL_044";
 
     private Tenant tenant;
@@ -170,6 +170,7 @@ class KazanMemberAccessIT extends AbstractTenantIT {
     }
 
     @Test
+    @DisplayName("The member list of the daily updates channel reports who may open Kazan")
     void chatMembers_ofTheDailyUpdatesChannel_listEachMemberWithKazanAccess() throws Exception {
         // Arrange: the daily updates channel belongs to Kazan, so its member list reports Kazan access.
         String channelId = read(mockMvc.perform(in(tenant, post("/kazan/chat/channels"), owner,
@@ -184,7 +185,25 @@ class KazanMemberAccessIT extends AbstractTenantIT {
     }
 
     @Test
-    void chatMessage_mentionInAGeneralChannelOfMemberWithoutChat_answers422() throws Exception {
+    @DisplayName("Without a channel the member list reports Kazan and Chat access apart: one with only Chat, one with only Kazan")
+    void chatMembers_withoutChannel_reportKazanAndChatAccessApart() throws Exception {
+        // Arrange: the ADMIN holds only Kazan, the MEMBER gets only Chat.
+        jdbcTemplate.update("INSERT INTO shrine.organization_app_grants (organization_id, app, user_id) "
+                + "VALUES (?, 'CHAT'::shrine_app_grant_app_enum, ?)", tenant.organization().getId(),
+                tenant.member().getUser().getId());
+
+        // Act and assert
+        mockMvc.perform(in(tenant, get("/kazan/chat/members"), owner, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.userId == '" + adminId + "')].kazanAccess").value(true))
+                .andExpect(jsonPath("$.data[?(@.userId == '" + adminId + "')].chatAccess").value(false))
+                .andExpect(jsonPath("$.data[?(@.userId == '" + memberId + "')].kazanAccess").value(false))
+                .andExpect(jsonPath("$.data[?(@.userId == '" + memberId + "')].chatAccess").value(true));
+    }
+
+    @Test
+    @DisplayName("A member without Chat cannot read a General channel, so a mention of them there is refused")
+    void chatMessage_mentionInGeneralChannelOfMemberWithoutChat_answers422() throws Exception {
         // Arrange
         String channelId = read(mockMvc.perform(in(tenant, post("/kazan/chat/channels"), owner,
                         "{\"name\":\"general" + uniqueSuffix() + "\",\"visibility\":\"PUBLIC\",\"purpose\":\"GENERAL\"}"))

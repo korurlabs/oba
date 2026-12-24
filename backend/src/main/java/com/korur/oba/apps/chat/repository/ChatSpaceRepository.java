@@ -14,8 +14,16 @@ import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
 /**
- * Repository interface for {@link ChatSpace} entity database operations.
- * Derived queries skip deleted spaces.
+ * Purpose:
+ * Database access for {@link ChatSpace}.
+ *
+ * Bigger picture:
+ * Extends {@link SoftDeleteRepository}: derived queries skip deleted spaces; WithDeleted methods still reach them.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Repository
 public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUID> {

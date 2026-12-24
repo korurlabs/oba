@@ -1,6 +1,10 @@
 package com.korur.oba.apps.chat.service.impl;
 
 // 1. Framework-level
+
+// 2. Third-party
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -8,9 +12,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
@@ -46,26 +47,26 @@ class ChatSpaceQueryServiceImplUnitTest {
         @Test
         @DisplayName("A user the space query resolves as a reader is a member")
         void resolvedReader_isTrue() {
-            // Arrange
+            // Arrange: the space query finds the user among the readers of the space.
             when(chatSpaceMemberRepository.existsReader(spaceId, userId)).thenReturn(true);
 
-            // Act
+            // Act: chat asks whether the user reads the space.
             boolean member = service.isMember(spaceId, userId);
 
-            // Assert
+            // Assert: the user counts as a member.
             assertThat(member).isTrue();
         }
 
         @Test
         @DisplayName("A user the space query does not resolve is no member")
         void unresolvedUser_isFalse() {
-            // Arrange
+            // Arrange: the space query does not find the user among the readers of the space.
             when(chatSpaceMemberRepository.existsReader(spaceId, userId)).thenReturn(false);
 
-            // Act
+            // Act: chat asks whether the user reads the space.
             boolean member = service.isMember(spaceId, userId);
 
-            // Assert
+            // Assert: the user does not count as a member.
             assertThat(member).isFalse();
         }
     }
@@ -78,15 +79,16 @@ class ChatSpaceQueryServiceImplUnitTest {
         @DisplayName("The spaces keep the organization's order")
         void readSpaces_keepTheirOrder() {
             // Arrange
+            // The user reads two spaces, which the organization orders first and second.
             UUID second = UUID.randomUUID();
             when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, userId))
                     .thenReturn(List.of(spaceId, second));
 
-            // Act
-            Set<UUID> spaceIds = service.findSpaceIdsByUser(organizationId, userId);
+            // Act: chat lists the spaces the user reads.
+            Set<UUID> spacesTheUserReads = service.findSpaceIdsByUser(organizationId, userId);
 
-            // Assert
-            assertThat(spaceIds).containsExactly(spaceId, second);
+            // Assert: both spaces come back, still first and second.
+            assertThat(spacesTheUserReads).containsExactly(spaceId, second);
         }
     }
 
@@ -97,15 +99,15 @@ class ChatSpaceQueryServiceImplUnitTest {
         @Test
         @DisplayName("The readers are the ones the space query resolves")
         void resolvedReaders_areReturned() {
-            // Arrange
+            // Arrange: the space query finds two readers of the space.
             List<UUID> readers = List.of(userId, UUID.randomUUID());
             when(chatSpaceMemberRepository.findReaderIds(spaceId)).thenReturn(readers);
 
-            // Act
-            List<UUID> memberIds = service.findMemberIds(spaceId);
+            // Act: chat lists the readers of the space.
+            List<UUID> readersOfTheSpace = service.findMemberIds(spaceId);
 
-            // Assert
-            assertThat(memberIds).isEqualTo(readers);
+            // Assert: exactly those two readers come back.
+            assertThat(readersOfTheSpace).isEqualTo(readers);
         }
     }
 
@@ -116,16 +118,16 @@ class ChatSpaceQueryServiceImplUnitTest {
         @Test
         @DisplayName("The spaces are the ones the link query finds for the group")
         void assignedSpaces_areReturned() {
-            // Arrange
+            // Arrange: the link query finds one space the organization group is assigned to.
             UUID groupId = UUID.randomUUID();
             when(chatSpaceOrganizationGroupRepository.findSpaceIdsByOrganizationIdAndGroupId(organizationId, groupId))
                     .thenReturn(List.of(spaceId));
 
-            // Act
-            List<UUID> spaceIds = service.findSpaceIdsByOrganizationGroup(organizationId, groupId);
+            // Act: chat lists the spaces of the group.
+            List<UUID> spacesOfTheGroup = service.findSpaceIdsByOrganizationGroup(organizationId, groupId);
 
-            // Assert
-            assertThat(spaceIds).containsExactly(spaceId);
+            // Assert: that one space comes back.
+            assertThat(spacesOfTheGroup).containsExactly(spaceId);
         }
     }
 }

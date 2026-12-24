@@ -16,9 +16,10 @@ import java.util.UUID;
  *
  * Bigger picture:
  * Published by {@link com.korur.oba.apps.kazan.ticket.service.impl.TicketServiceImpl} through Spring's
- * {@link org.springframework.context.ApplicationEventPublisher} from both paths to DONE, inside the transaction
- * of the move: {@code updateTicket}, when a person moves the ticket, and {@code moveForAgentRun}, when the agent
- * flow moves it after its pull request was merged.
+ * {@link org.springframework.context.ApplicationEventPublisher} from every path to DONE, inside the transaction
+ * of the move: {@code updateTicket}, when a person moves the ticket, {@code moveForAgentRun}, when the agent
+ * flow moves it after its pull request was merged, and {@code closeResolvedIncident}, when oba closes an incident
+ * it reported itself because its cause is gone (a Mac passing its device rule again).
  *
  * Listeners today, all synchronous in that transaction:
  * {@link com.korur.oba.apps.kazan.ticket.listener.TicketAgentRoutineListener#onTicketMovedToDone} tells agent
@@ -28,13 +29,16 @@ import java.util.UUID;
  * {@link com.korur.oba.apps.kazan.ticket.listener.TicketExpirationListener#onTicketMovedToDone} completes an
  * EXPIRATION ticket, which opens the next expiration ticket of a recurring expiry.
  *
+ * A listener must accept a null {@code actorId}: a failure in it rolls the move back.
+ *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-30
- * @updated 2026-12-21
+ * @updated 2026-12-24
  * @param organizationId organization of the ticket's board
  * @param ticketId       the ticket
- * @param actorId        the person who moved it, or the agent the move was made for
+ * @param actorId        the person who moved it, or the agent the move was made for; null when oba closed the
+ *                       ticket itself
  */
 public record TicketMovedToDoneEvent(UUID organizationId, UUID ticketId, UUID actorId) {
 }
