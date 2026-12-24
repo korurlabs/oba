@@ -18,5 +18,25 @@
       "action": "Tekrar giriş yap",
       "code": "Hata kodu: {code}"
     }
+  },
+  "menu": {
+    "newMail": "Yeni posta",
+    "folders": {
+      "inbox": "Gelen kutusu",
+      "later": "Sonra",
+      "drafts": "Taslaklar",
+      "sent": "Gönderilenler",
+      "archive": "Arşiv",
+      "blocked": "Engellenenler"
+    },
+    "shared": "Ortak posta kutuları",
+    "planning": "Planlama",
+    "calendar": "Takvim",
+    "language": "Dil"
+  },
+  "organizationGate": {
+    "title": "Henüz bir organizasyon yok",
+    "description": "Mail bir organizasyonun posta kutularını gösterir. Önce hesabınızda bir organizasyon oluşturun veya birine katılın.",
+    "action": "Hesabınızı açın"
   }
 }

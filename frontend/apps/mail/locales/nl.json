@@ -18,5 +18,25 @@
       "action": "Opnieuw inloggen",
       "code": "Foutcode: {code}"
     }
+  },
+  "menu": {
+    "newMail": "Nieuwe mail",
+    "folders": {
+      "inbox": "Postvak IN",
+      "later": "Later",
+      "drafts": "Concepten",
+      "sent": "Verzonden",
+      "archive": "Archief",
+      "blocked": "Geblokkeerd"
+    },
+    "shared": "Gedeelde postbussen",
+    "planning": "Planning",
+    "calendar": "Agenda",
+    "language": "Taal"
+  },
+  "organizationGate": {
+    "title": "Nog geen organisatie",
+    "description": "Mail toont de postbussen van een organisatie. Maak er eerst een aan of word lid van een organisatie in je account.",
+    "action": "Open je account"
   }
 }

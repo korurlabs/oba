@@ -54,6 +54,10 @@
   --border: #b4c8dc;
   --ring: #4aa3ff;
   --destructive: #b3261e;
+  --success: #0b6152;
+  --success-light: #d9f2ec;
+  --error: #b3261e;
+  --error-light: #fbd5d1;
   --link: #125aa6;
   --summary: #e8f3fe;
   --selected: #dcebfa;
@@ -77,6 +81,10 @@
   --border: #35547a;
   --ring: #4aa3ff;
   --destructive: #ff9c93;
+  --success: #6fe0cc;
+  --success-light: #12383c;
+  --error: #ff9c93;
+  --error-light: #5a2a30;
   --link: #8ec8ff;
   --summary: #142d47;
   --selected: #1d3b59;
@@ -98,4 +106,80 @@
   h3 {
     font-weight: 600;
   }
+}
+
+/*
+ * The menu is a quiet list on the page ground: the shared panel's glass,
+ * grid and corner brackets would compete with the mail beside it. These
+ * rules sit outside any layer and start at `:root`, so they win over the
+ * shared panel's own rules in light and dark mode alike.
+ */
+:root [data-slot="sidebar"] {
+  --sidebar: var(--card);
+  --sidebar-foreground: #274760;
+  --muted-foreground: #4b647b;
+  --background: #e6eff8;
+  --ring: #4aa3ff;
+  --sky-azure-deep: #125aa6;
+}
+
+:root.dark [data-slot="sidebar"] {
+  --sidebar-foreground: #cddbe8;
+  --muted-foreground: #98b1c8;
+  --background: #07111d;
+  --sky-azure-deep: #8ec8ff;
+}
+
+:root [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root [data-slot="sidebar"][data-mobile="true"] {
+  background: var(--card);
+}
+
+/* No corner brackets, and the menu starts at the top of its column. */
+:root [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"]::before,
+:root [data-slot="sidebar"][data-variant="floating"] > [data-slot="sidebar-container"]::before {
+  content: none;
+}
+
+:root [data-slot="sidebar"] [data-slot="sidebar-group-label"] {
+  font-family: inherit;
+  font-size: var(--text-sm);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+:root [data-slot="sidebar"] [data-slot="sidebar-group-label"]::before,
+:root [data-slot="sidebar"] [data-slot="sidebar-group-label"]::after {
+  content: none;
+}
+
+:root [data-slot="sidebar"] [data-slot="sidebar-menu-button"] {
+  border-radius: 12px;
+}
+
+:root [data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--foreground);
+}
+
+/* The folder in view is a filled row; a coloured line at its edge is not used in Mail. */
+:root [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
+  background: var(--selected);
+  color: var(--foreground);
+}
+
+:root [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"]::before {
+  content: none;
+}
+
+:root [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] > svg {
+  filter: none;
 }
