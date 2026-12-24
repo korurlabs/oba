@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,10 +25,9 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
-import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
+import com.korur.oba.apps.chat.entity.ChatSpaceMember;
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
-import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
 import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
@@ -38,7 +36,6 @@ import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
-import com.korur.oba.apps.chat.service.ChatVoiceService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -64,6 +61,11 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * A group write names as concerned the users whose reading it changed,
  * found by comparing the space's readers before and after it, so a user who
  * still reads the space by name or through another group does not lose it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -82,14 +84,13 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     private final ChatValidator chatValidator;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final AppAccessValidator appAccessValidator;
-    private final ChatVoiceService chatVoiceService;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final LoggingService loggingService;
 
     @Override
     @Transactional
     public UUID findOrCreateDefaultSpace(UUID organizationId) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_DEFAULT_SPACE_FINDING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_DEFAULT_SPACE_FINDING,
                 organizationId);
 
         // An organization that has a live space keeps using its first one.
@@ -99,7 +100,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // Otherwise it gets the space every organization starts with.
         UUID spaceId = selectOrCreateDefaultSpace(organizationId, firstSpace);
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_DEFAULT_SPACE_FOUND,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_DEFAULT_SPACE_FOUND,
                 organizationId, spaceId);
         return spaceId;
     }
@@ -107,32 +108,32 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Override
     @Transactional
     public ChatSpaceResponse createSpace(User user, UUID organizationId, ChatSpaceCreateRequest request) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATING,
                 organizationId, request.memberIds().size());
 
         // The organization's live spaces, in its order.
         List<ChatSpace> spaces = chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId);
         // An organization has at most 50 spaces.
         chatValidator.ensureSpaceLimitNotReached(organizationId, spaces.size());
-        // Every requested user is an active member of the organization who may open Chat.
+        // Every requested user is an active member of the organization.
         chatValidator.ensureSpaceMembersActive(organizationId, request.memberIds(),
                 organizationMemberQueryService.findStatusesByUserIds(organizationId, request.memberIds()));
+        // Every requested user may open Chat.
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, request.memberIds());
-        // The new space goes last in the order, created by the caller.
-        ChatSpace space = chatSpaceMapper.toEntity(organizationId, request);
-        space.setPosition(findNextPosition(spaces));
-        space.setCreatedBy(user.getId());
-        space = chatSpaceRepository.saveAndFlush(space);
-        // The creator is always named, then the requested users.
-        Set<UUID> memberIds = new LinkedHashSet<>();
-        memberIds.add(user.getId());
-        memberIds.addAll(request.memberIds());
-        List<UUID> named = nameMembers(space.getId(), memberIds);
+        // The new space goes last in the organization's order.
+        int position = selectPositionAfterTheLastSpace(spaces);
+        // The space is stored with the caller as its creator.
+        ChatSpace space = chatSpaceRepository.save(chatSpaceMapper.toEntity(organizationId, user.getId(), position,
+                request));
+        // The creator is always named, then the requested users, each once.
+        List<UUID> peopleToName = buildPeopleToName(user.getId(), request.memberIds());
+        // The named people read the new space from now on.
+        chatSpaceMemberRepository.saveAllAndFlush(buildSpaceMembers(space.getId(), peopleToName));
         // The new space's readers and the online owners and admins hear of it.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.CREATED,
-                organizationId, space.getId(), named));
+                organizationId, space.getId(), peopleToName));
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATED,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATED,
                 space.getId(), organizationId, space.getPosition());
         return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
                 user.getId()), space);
@@ -142,17 +143,18 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Transactional
     public ChatSpaceResponse updateSpace(User user, UUID organizationId, UUID spaceId,
                                          ChatSpaceUpdateRequest request) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_UPDATING, spaceId);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_UPDATING, spaceId);
 
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
+        // The space takes the new name.
         chatSpaceMapper.updateEntity(space, request);
         space = chatSpaceRepository.save(space);
         // Its readers see the new name.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.UPDATED,
                 organizationId, spaceId, List.of()));
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_UPDATED, spaceId);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_UPDATED, spaceId);
         return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
                 user.getId()), space);
     }
@@ -160,43 +162,44 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Override
     @Transactional
     public void deleteSpace(UUID organizationId, UUID spaceId) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_DELETING, spaceId);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_DELETING, spaceId);
 
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
         // A space with live channels would hide them from everyone but owners and admins.
         chatValidator.ensureSpaceEmpty(spaceId, chatChannelRepository.existsBySpaceId(spaceId));
         // A deleted space has no readers, so the ones it has now are told.
-        List<UUID> readerIds = chatSpaceQueryService.findMemberIds(spaceId);
+        List<UUID> readersOfTheSpace = chatSpaceQueryService.findMemberIds(spaceId);
         chatSpaceRepository.delete(space);
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.DELETED,
-                organizationId, spaceId, readerIds));
+                organizationId, spaceId, readersOfTheSpace));
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_DELETED, spaceId,
-                readerIds.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_DELETED, spaceId,
+                readersOfTheSpace.size());
     }
 
     @Override
     @Transactional
     public ChatSpaceResponse addMembers(User user, UUID organizationId, UUID spaceId,
                                         ChatChannelMembersRequest request) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDING,
                 spaceId, request.userIds().size());
 
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
-        // Every user is an active member of the organization who may open Chat.
+        // Every user is an active member of the organization, agents included.
         chatValidator.ensureSpaceMembersActive(organizationId, request.userIds(),
                 organizationMemberQueryService.findStatusesByUserIds(organizationId, request.userIds()));
+        // Every user may open Chat.
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, request.userIds());
-        // Users named already stay as they are.
-        List<UUID> named = nameMembers(spaceId, new LinkedHashSet<>(request.userIds()));
-        // The readers, the newly named users among them, hear of it.
+        // The users are named in one statement; users named already stay as they are.
+        int newlyNamed = chatSpaceMemberRepository.insertMembersIfAbsent(spaceId, request.userIds());
+        // The space's readers, the requested users among them, and the online owners and admins hear of it.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.MEMBERS_ADDED,
-                organizationId, spaceId, named));
+                organizationId, spaceId, request.userIds()));
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDED,
-                spaceId, named.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDED,
+                spaceId, newlyNamed);
         return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
                 user.getId()), space);
     }
@@ -204,7 +207,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Override
     @Transactional
     public void removeMember(User user, UUID organizationId, UUID spaceId, UUID userId) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBER_REMOVING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBER_REMOVING,
                 spaceId, userId);
 
         // A space the caller does not see is reported as missing, before any permission check.
@@ -212,43 +215,45 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // Owners and admins remove anyone, everyone else only themselves.
         chatValidator.ensureCanRemoveSpaceMember(spaceId, user.getId(),
                 chatSpaceQueryService.readsEverySpace(organizationId, user.getId()), userId);
+        // The user is taken off the list; a user reached through an organization group keeps reading the space.
         int removed = chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, userId);
-        // A user who no longer reads the space leaves its voice calls.
-        List<ChatChannel> voiceChannels = chatChannelRepository.findBySpaceIdAndType(spaceId, ChatChannelType.VOICE);
-        removeLostVoiceReaders(organizationId, voiceChannels);
         // The readers and the removed user hear of it; the removed user's open subscriptions are checked again.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(
                 ChatSpaceChangedEvent.Type.MEMBERS_REMOVED, organizationId, spaceId, List.of(userId)));
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBER_REMOVED,
-                spaceId, userId, removed, voiceChannels.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBER_REMOVED,
+                spaceId, userId, removed);
     }
 
     @Override
     @Transactional
     public ChatSpaceResponse addOrganizationGroups(User user, UUID organizationId, UUID spaceId,
                                                    ChatSpaceOrganizationGroupsRequest request) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADDING,
-                spaceId, request.groupIds().size());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADDING, spaceId, request.groupIds().size());
 
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
         // Every group must be a live group of the same organization.
-        ensureGroupsOfOrganization(organizationId, request.groupIds());
+        chatValidator.ensureSpaceOrganizationGroupsLive(organizationId, request.groupIds(),
+                chatSpaceOrganizationGroupRepository.findLiveGroupIdsByOrganizationIdAndIds(organizationId,
+                        request.groupIds()));
         // Who reads the space before the groups reach anyone.
         List<UUID> readersBefore = chatSpaceQueryService.findMemberIds(spaceId);
-        // Groups assigned already stay as they are.
-        int assigned = assignGroups(spaceId, request.groupIds(), user.getId());
+        // The groups are assigned in one statement; groups assigned already stay as they are.
+        int assigned = chatSpaceOrganizationGroupRepository.insertGroupsIfAbsent(spaceId, request.groupIds(),
+                user.getId());
         // A space carries at most 50 live groups, the new ones included.
         chatValidator.ensureSpaceOrganizationGroupLimitNotExceeded(spaceId,
                 chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(spaceId));
-        // The users the groups brought in hear of the space, with its readers.
-        List<UUID> gained = selectUsersMissingFrom(chatSpaceQueryService.findMemberIds(spaceId), readersBefore);
+        // The users the groups brought in are the readers now who did not read the space before.
+        List<UUID> gained = selectReadersMissingFrom(chatSpaceQueryService.findMemberIds(spaceId), readersBefore);
+        // They hear of the space, with its readers and the online owners and admins.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(
                 ChatSpaceChangedEvent.Type.ORGANIZATION_GROUPS_ADDED, organizationId, spaceId, gained));
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADDED,
-                spaceId, assigned, gained.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADDED, spaceId, assigned, gained.size());
         return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
                 user.getId()), space);
     }
@@ -256,81 +261,119 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Override
     @Transactional
     public void removeOrganizationGroup(UUID organizationId, UUID spaceId, UUID groupId) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVING,
-                spaceId, groupId);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVING, spaceId, groupId);
 
         // The space must be a live space of the organization.
         chatSpaceQueryService.getEntityById(organizationId, spaceId);
         // Who reads the space while the group still reaches its members.
         List<UUID> readersBefore = chatSpaceQueryService.findMemberIds(spaceId);
-        // Only a group assigned to the space can be taken off it.
+        // The group is taken off the space.
         int removed = chatSpaceOrganizationGroupRepository.deleteBySpaceIdAndGroupId(spaceId, groupId);
-        chatValidator.ensureSpaceOrganizationGroupAssigned(spaceId, groupId, removed > 0);
-        // Members who read the space by no other path lose it.
-        List<UUID> lost = selectUsersMissingFrom(readersBefore, chatSpaceQueryService.findMemberIds(spaceId));
-        // A user who no longer reads the space leaves its voice calls.
-        List<ChatChannel> voiceChannels = chatChannelRepository.findBySpaceIdAndType(spaceId, ChatChannelType.VOICE);
-        removeLostVoiceReaders(organizationId, voiceChannels);
+        // Only a group assigned to the space can be taken off it.
+        chatValidator.ensureSpaceOrganizationGroupAssigned(spaceId, groupId, removed);
+        // Members who read the space by no other path lose it; their voice seats go at the next reconciliation.
+        List<UUID> lost = selectReadersMissingFrom(readersBefore, chatSpaceQueryService.findMemberIds(spaceId));
         // The readers and the users who lost the space hear of it; their open subscriptions are checked again.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(
                 ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_REMOVED, organizationId, spaceId, lost));
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVED,
-                spaceId, groupId, lost.size(), voiceChannels.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVED, spaceId, groupId, lost.size());
     }
 
-    /** Loads each group, which refuses one that is missing, deleted or of another organization. */
-    private void ensureGroupsOfOrganization(UUID organizationId, List<UUID> groupIds) {
-        for (UUID groupId : groupIds) {
-            organizationGroupQueryService.getGroupEntity(organizationId, groupId);
-        }
-    }
-
-    /** Assigns each group to the space unless assigned already; returns how many were newly assigned. */
-    private int assignGroups(UUID spaceId, List<UUID> groupIds, UUID assignedById) {
-        int assigned = 0;
-        for (UUID groupId : new LinkedHashSet<>(groupIds)) {
-            assigned = assigned + chatSpaceOrganizationGroupRepository.insertIfAbsent(spaceId, groupId, assignedById);
-        }
-        return assigned;
-    }
-
-    /** The users of one reader list who are not on the other, in the first list's order. */
-    private static List<UUID> selectUsersMissingFrom(List<UUID> readers, List<UUID> otherReaders) {
+    /**
+     * The readers of one list who are not on the other, in the first list's
+     * order: the users a group change brought in or cut off, so a user who
+     * still reads the space by name or through another group is left out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private List<UUID> selectReadersMissingFrom(List<UUID> readers, List<UUID> otherReaders) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_READER_CHANGES_SELECTING,
+                readers.size(), otherReaders.size());
         Set<UUID> others = new HashSet<>(otherReaders);
         List<UUID> missing = new ArrayList<>();
+        // Every reader of the first list is looked at, in its order.
         for (UUID readerId : readers) {
+            // A reader the other list does not hold changed sides.
             if (!others.contains(readerId)) {
                 missing.add(readerId);
             }
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_READER_CHANGES_SELECTED,
+                missing.size());
         return missing;
     }
 
-    /** Removes from each voice channel the participants who can no longer read it. */
-    private void removeLostVoiceReaders(UUID organizationId, List<ChatChannel> voiceChannels) {
-        for (ChatChannel voiceChannel : voiceChannels) {
-            chatVoiceService.removeLostReaders(organizationId, voiceChannel.getId());
+    /**
+     * The position after the last live space, or the top for an organization
+     * without one, so a new space goes last in the order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private int selectPositionAfterTheLastSpace(List<ChatSpace> spaces) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_POSITION_SELECTING,
+                spaces.size());
+        int position = 0;
+        // The spaces come in their order, so the last one holds the highest position.
+        if (!spaces.isEmpty()) {
+            position = spaces.getLast().getPosition() + 1;
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_POSITION_SELECTED,
+                position);
+        return position;
     }
 
-    /** The position after the last live space, or the top for an organization without one. */
-    private static int findNextPosition(List<ChatSpace> spaces) {
-        if (spaces.isEmpty()) {
-            return 0;
-        }
-        return spaces.getLast().getPosition() + 1;
+    /**
+     * The people named on a new space: the creator first, then the requested
+     * users, each once even when the creator is among them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private List<UUID> buildPeopleToName(UUID creatorId, List<UUID> requestedMembers) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_PEOPLE_BUILDING,
+                creatorId, requestedMembers.size());
+        Set<UUID> peopleToName = new LinkedHashSet<>();
+        peopleToName.add(creatorId);
+        peopleToName.addAll(requestedMembers);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_PEOPLE_BUILT,
+                peopleToName.size());
+        return new ArrayList<>(peopleToName);
     }
 
-    /** Names each user on the space unless named already; returns the users newly named. */
-    private List<UUID> nameMembers(UUID spaceId, Collection<UUID> userIds) {
-        List<UUID> named = new ArrayList<>();
-        for (UUID userId : userIds) {
-            if (chatSpaceMemberRepository.insertIfAbsent(spaceId, userId) > 0) {
-                named.add(userId);
-            }
+    /**
+     * One member row per person named on a new space; the space is new, so
+     * nobody is named on it yet.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private List<ChatSpaceMember> buildSpaceMembers(UUID spaceId, List<UUID> peopleToName) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_BUILDING,
+                spaceId, peopleToName.size());
+        List<ChatSpaceMember> members = new ArrayList<>();
+        // Every person to name gets a member row of the space.
+        for (UUID userId : peopleToName) {
+            members.add(ChatSpaceMember.builder()
+                    .spaceId(spaceId)
+                    .userId(userId)
+                    .build());
         }
-        return named;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_BUILT,
+                spaceId, members.size());
+        return members;
     }
 
     /**
@@ -338,8 +381,15 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
      * the organization's name cut to the longest space name, at the top of
      * the order, created by nobody, with the Everyone group assigned when the
      * organization has one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     private UUID selectOrCreateDefaultSpace(UUID organizationId, Optional<ChatSpace> firstSpace) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_DEFAULT_SPACE_SELECTING,
+                organizationId, firstSpace.isPresent());
         if (firstSpace.isPresent()) {
             return firstSpace.get().getId();
         }

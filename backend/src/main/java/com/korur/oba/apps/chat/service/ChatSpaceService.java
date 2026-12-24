@@ -20,6 +20,11 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Every general channel lives in a space, so an organization needs a space
  * before its first general channel exists.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 public interface ChatSpaceService {
 
@@ -31,6 +36,10 @@ public interface ChatSpaceService {
      * Without a live Everyone group that space is created without it, and
      * only owners and admins read it.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @return ID of the first live space
      */
@@ -40,6 +49,10 @@ public interface ChatSpaceService {
      * Creates a space at the end of the organization's order, with the
      * creator and the requested users named on it.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param user           the creator, an owner or admin
      * @param organizationId ID of the organization
      * @param request        name and the users to name besides the creator
@@ -52,6 +65,10 @@ public interface ChatSpaceService {
     /**
      * Renames a space.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param user           the caller, an owner or admin
      * @param organizationId ID of the organization
      * @param spaceId        ID of the space
@@ -64,6 +81,10 @@ public interface ChatSpaceService {
     /**
      * Deletes an empty space; its readers lose it.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param spaceId        ID of the space
      * @throws NotFoundException NOT_CHAT_SPACE_FOUND for a missing space or one of another organization
@@ -72,24 +93,35 @@ public interface ChatSpaceService {
     void deleteSpace(UUID organizationId, UUID spaceId);
 
     /**
-     * Names users on a space; users named already stay as they are.
+     * Names users on a space: any active member of the organization who may
+     * open Chat, agents included. Users named already stay as they are.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param user           the caller, an owner or admin
      * @param organizationId ID of the organization
      * @param spaceId        ID of the space
      * @param request        the users to name
      * @return the space
      * @throws NotFoundException   NOT_CHAT_SPACE_FOUND for a missing space or one of another organization
-     * @throws ValidationException VAL_CHAT_SPACE_MEMBER_INVALID, or APP_VAL_002 for a user who may not open Chat
+     * @throws ValidationException VAL_CHAT_SPACE_MEMBER_INVALID for a user who is no active member, or
+     *                             VAL_MEMBER_WITHOUT_APP_ACCESS for a user who may not open Chat
      */
     ChatSpaceResponse addMembers(User user, UUID organizationId, UUID spaceId, ChatChannelMembersRequest request);
 
     /**
      * Takes a user off a space's list: an owner or admin removes anyone, any
      * other member only themselves. A user reached through an organization
-     * group keeps reading the space. The user leaves the space's voice calls
-     * once no longer a reader.
+     * group keeps reading the space. A user who no longer reads it loses the
+     * subscriptions to its channels at once, and their seat in its voice
+     * calls at the next voice reconciliation.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param user           the caller
      * @param organizationId ID of the organization
      * @param spaceId        ID of the space
@@ -103,13 +135,17 @@ public interface ChatSpaceService {
      * Assigns organization groups to a space; groups assigned already stay.
      * Every member a group reaches reads the space from then on.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param user           the caller, an owner or admin
      * @param organizationId ID of the organization
      * @param spaceId        ID of the space
      * @param request        the groups to assign
      * @return the space
      * @throws NotFoundException   NOT_CHAT_SPACE_FOUND for a missing space or one of another organization,
-     *                             APP_NOT_001 for a group that is missing, deleted or of another organization
+     *                             NOT_GROUP_FOUND for a group that is missing, deleted or of another organization
      * @throws ValidationException VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED above 50 groups on the space
      */
     ChatSpaceResponse addOrganizationGroups(User user, UUID organizationId, UUID spaceId,
@@ -117,8 +153,14 @@ public interface ChatSpaceService {
 
     /**
      * Takes an organization group off a space. Its members who no longer
-     * read the space by another path lose it and leave its voice calls.
+     * read the space by another path lose the subscriptions to its channels
+     * at once, and their seat in its voice calls at the next voice
+     * reconciliation.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param spaceId        ID of the space
      * @param groupId        ID of the organization group

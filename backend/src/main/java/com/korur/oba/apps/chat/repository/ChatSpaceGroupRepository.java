@@ -33,6 +33,10 @@ public interface ChatSpaceGroupRepository extends SoftDeleteRepository<ChatSpace
      * Lists the live groups of the given spaces, each space's groups in
      * their order.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceIds IDs of the spaces
      * @return the groups
      */

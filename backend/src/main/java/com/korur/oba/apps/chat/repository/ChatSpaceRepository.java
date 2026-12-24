@@ -34,6 +34,10 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
      * one a general channel goes into when no space is named. The order
      * matches the one the V1_2_300 backfill used.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @return the space, empty when the organization has no live space
      */
@@ -42,6 +46,10 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
     /**
      * Checks whether a live space belongs to an organization.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param id             ID of the space
      * @param organizationId ID of the organization
      * @return true when the space is live and of that organization
@@ -51,6 +59,10 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
     /**
      * Finds a live space of an organization.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param id             ID of the space
      * @param organizationId ID of the organization
      * @return the space, empty when it is deleted, unknown or of another organization
@@ -61,6 +73,10 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
      * Lists the live spaces of an organization in its shared order, the ID
      * breaking ties as in the reader queries.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @return the spaces
      */
