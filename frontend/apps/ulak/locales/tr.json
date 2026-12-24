@@ -972,7 +972,23 @@
       "saving": "Kaydediliyor...",
       "ownerSuccess": "Sahip atandı",
       "ownerNotFound": "Bu kişi kuruluşun etkin bir üyesi değil",
-      "ownerError": "Sahip atanamadı"
+      "ownerError": "Sahip atanamadı",
+      "belowMinimumMacos": "Gerekli asgari sürümün altında"
+    },
+    "security": {
+      "title": "Güvenlik",
+      "notReported": "Mac güvenlik durumunu henüz bildirmedi.",
+      "collectedAt": "Okunma zamanı",
+      "items": {
+        "fileVault": "FileVault",
+        "firewall": "Güvenlik duvarı",
+        "systemIntegrityProtection": "Sistem Bütünlüğü Koruması"
+      },
+      "states": {
+        "on": "Açık",
+        "off": "Kapalı",
+        "unknown": "Bildirilmedi"
+      }
     },
     "profiles": {
       "title": "Profiller",
@@ -1018,7 +1034,8 @@
         "requestedBy": "İsteyen",
         "createdAt": "Kuyruğa alındı",
         "sentAt": "Gönderildi",
-        "completedAt": "Tamamlandı"
+        "completedAt": "Tamamlandı",
+        "errorCodes": "Hatalar"
       },
       "statuses": {
         "QUEUED": "Kuyrukta",
@@ -1047,7 +1064,9 @@
       "pagination": {
         "label": "Komut sayfaları",
         "summary": "Sayfa {page} / {pages} · {total} komut"
-      }
+      },
+      "errorList": "Bildirilen hatalar: {errors}",
+      "moreErrors": "+{count} daha"
     },
     "appleCredentials": {
       "endingTitle": "Bir Apple kimlik bilgisinin süresi yakında doluyor",

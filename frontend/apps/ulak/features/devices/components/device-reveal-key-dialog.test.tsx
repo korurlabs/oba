@@ -98,6 +98,8 @@ const device: DeviceDetail = {
   lastCheckInAt: null,
   createdAt: "2026-12-19T10:00:00Z",
   activeEnrollment: null,
+  security: null,
+  belowMinimumMacos: null,
   fileVaultKeyMissing: false,
 };
 
