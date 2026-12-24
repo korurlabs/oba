@@ -103,7 +103,13 @@ async function mountEditor(first: EditorProps) {
   return { container, editor: mounted.editor, render, chips };
 }
 
-type EditorProps = { value?: string; mentions?: boolean; readOnly?: boolean };
+type EditorProps = {
+  value?: string;
+  mentions?: boolean;
+  readOnly?: boolean;
+  inPlace?: boolean;
+  onChange?: (markdown: string) => void;
+};
 type Content = string | JSONContent;
 interface MarkdownStorage {
   getMarkdown(): string;
@@ -540,5 +546,35 @@ describe("placeholders and code blocks in a stored text", () => {
     const editor = openEditor("");
     editor.commands.setCodeBlock();
     expect(editor.getAttributes("codeBlock").language).toBe("json");
+  });
+});
+
+describe("editing in place", () => {
+  const LINK = "[Open](https://x.test/a)";
+
+  test("reports a change of the text, not an update that leaves it as it is", async () => {
+    const changes: string[] = [];
+    const onChange = (markdown: string) => changes.push(markdown);
+    const { editor } = await mountEditor({ value: "- one", inPlace: true, onChange });
+    // The editor keeps an empty line after a list, which is not in the Markdown.
+    act(() => void editor.commands.insertContentAt(editor.state.doc.content.size, "<p></p>"));
+    expect(changes).toEqual([]);
+    act(() => void editor.commands.insertContentAt(3, "x"));
+    expect(changes).toHaveLength(1);
+  });
+
+  test.each([true, false])("a click opens a link only in place, in place %p", async (inPlace) => {
+    const opened: unknown[][] = [];
+    const original = window.open;
+    window.open = ((...target: unknown[]) => opened.push(target)) as unknown as typeof window.open;
+    try {
+      const { container } = await mountEditor({ value: LINK, inPlace });
+      const link = container.querySelector("a[href]");
+      Object.defineProperty(link, "isContentEditable", { value: true });
+      act(() => void link?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    } finally {
+      window.open = original;
+    }
+    expect(opened).toEqual(inPlace ? [["https://x.test/a", "_blank", "noopener,noreferrer"]] : []);
   });
 });
