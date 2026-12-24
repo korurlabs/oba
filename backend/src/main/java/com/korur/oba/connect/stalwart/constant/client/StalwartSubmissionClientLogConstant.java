@@ -26,5 +26,6 @@ public final class StalwartSubmissionClientLogConstant {
     public static final String SENDING_FOUND = "Read the sending of mail {}: found={}";
     public static final String SENDING_CANCELING = "Canceling submission {} of mailbox {}";
     public static final String SENDING_CANCELED = "Canceled submission {}: inTime={}";
+    public static final String ATTACHMENTS_TOO_LARGE = "The files of a new mail in mailbox {} are too large together";
     public static final String CHANGE_REFUSED = "Stalwart refused a change in mailbox {}: type={}";
 }
