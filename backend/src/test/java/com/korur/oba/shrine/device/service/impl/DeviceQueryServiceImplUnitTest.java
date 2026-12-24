@@ -26,7 +26,6 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -40,13 +39,10 @@ import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.entity.Device;
-import com.korur.oba.shrine.device.entity.DeviceInventory;
-import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
-import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
 import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
@@ -58,7 +54,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading an organization's managed Macs")
@@ -78,10 +74,6 @@ class DeviceQueryServiceImplUnitTest {
     // Answers enrollment requests for the validator; not read by these reads.
     @Mock
     private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
-
-    // Answers the SecurityInfo rows of the organization.
-    @Mock
-    private DeviceInventoryRepository deviceInventoryRepository;
 
     // Builds the rows.
     @Mock
@@ -111,7 +103,7 @@ class DeviceQueryServiceImplUnitTest {
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
                 deviceEnrollmentRequestRepository, mock(DeviceProfileRepository.class), loggingService);
-        service = new DeviceQueryServiceImpl(deviceRepository, deviceInventoryRepository, deviceMapper, deviceValidator, sortResolver,
+        service = new DeviceQueryServiceImpl(deviceRepository, deviceMapper, deviceValidator, sortResolver,
                 loggingService);
     }
 
@@ -285,21 +277,16 @@ class DeviceQueryServiceImplUnitTest {
     class ListPostureDevices {
 
         @Test
-        @DisplayName("The enrolled Macs are mapped with the SecurityInfo answer of each, read in one query")
-        void enrolledMacs_areMappedWithTheirSecurityInfo() {
-            // Arrange: one enrolled Mac with a SecurityInfo answer.
+        @DisplayName("The enrolled Macs are mapped to the entries the device rules read")
+        void enrolledMacs_areMapped() {
+            // Arrange: one enrolled Mac, which the mapper turns into an entry.
             UUID deviceId = UUID.randomUUID();
             Device device = Device.builder().id(deviceId).serialNumber("C02TEST0001").build();
-            DeviceInventory securityInfo = DeviceInventory.builder().deviceId(deviceId)
-                    .kind(DeviceInventoryKind.SECURITY_INFO).data(Map.of("FDE_Enabled", true)).build();
             DevicePostureEntry entry = new DevicePostureEntry(deviceId, "C02TEST0001", null, null, true, null, null,
-                    null, null);
+                    null, null, true);
             when(deviceRepository.findByOrganizationIdAndStatusOrderBySerialNumberAsc(organizationId,
                     DeviceStatus.ENROLLED)).thenReturn(List.of(device));
-            when(deviceInventoryRepository.findByOrganizationIdAndKind(organizationId,
-                    DeviceInventoryKind.SECURITY_INFO)).thenReturn(List.of(securityInfo));
-            when(deviceMapper.toPostureEntries(List.of(device), Map.of(deviceId, securityInfo)))
-                    .thenReturn(List.of(entry));
+            when(deviceMapper.toPostureEntries(List.of(device))).thenReturn(List.of(entry));
 
             // Act: the compliance domain asks for the Macs to check.
             List<DevicePostureEntry> entries = service.listPostureDevices(organizationId);

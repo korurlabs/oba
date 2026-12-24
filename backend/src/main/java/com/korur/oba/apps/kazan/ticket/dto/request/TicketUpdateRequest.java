@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -138,21 +139,25 @@ public record TicketUpdateRequest(
         Instant dueDate,
 
         // The full set of assignees; empty removes them all.
-        @Schema(description = "Assignee user ids; the full set, empty removes them all",
+        @Schema(description = "Assignee user ids; the full set, empty removes them all, at most "
+                + TicketConstant.ASSIGNEE_IDS_MAX_SIZE,
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "[\"4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a\"]")
         @NotNull(message = "Assignee ids are required; send an empty list for none")
+        @Size(max = TicketConstant.ASSIGNEE_IDS_MAX_SIZE, message = TicketConstant.ASSIGNEE_IDS_SIZE_MESSAGE)
         List<@NotNull(message = "Assignee id must not be null") UUID> assigneeIds,
 
         // The full set of reviewers; empty removes them all.
-        @Schema(description = "Reviewer user ids; the full set, empty removes them all",
-                requiredMode = Schema.RequiredMode.REQUIRED, example = "[]")
+        @Schema(description = "Reviewer user ids; the full set, empty removes them all, at most "
+                + TicketConstant.REVIEWER_IDS_MAX_SIZE, requiredMode = Schema.RequiredMode.REQUIRED, example = "[]")
         @NotNull(message = "Reviewer ids are required; send an empty list for none")
+        @Size(max = TicketConstant.REVIEWER_IDS_MAX_SIZE, message = TicketConstant.REVIEWER_IDS_SIZE_MESSAGE)
         List<@NotNull(message = "Reviewer id must not be null") UUID> reviewerIds,
 
         // The full set of labels; empty removes them all.
-        @Schema(description = "Label ids; the full set, empty removes them all",
-                requiredMode = Schema.RequiredMode.REQUIRED, example = "[]")
+        @Schema(description = "Label ids; the full set, empty removes them all, at most "
+                + TicketConstant.LABEL_IDS_MAX_SIZE, requiredMode = Schema.RequiredMode.REQUIRED, example = "[]")
         @NotNull(message = "Label ids are required; send an empty list for none")
+        @Size(max = TicketConstant.LABEL_IDS_MAX_SIZE, message = TicketConstant.LABEL_IDS_SIZE_MESSAGE)
         List<@NotNull(message = "Label id must not be null") UUID> labelIds,
 
         // Drill details: required for type DRILL and refused for any other. They replace the stored ones whole.

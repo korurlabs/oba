@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
-import { isApiError } from "../../../api/axios";
 import type { ApiResponse } from "../../../schema";
 import {
   getInboxUnreadCount,
@@ -12,6 +11,7 @@ import {
   markAllInboxRead,
   markInboxRead,
 } from "../api";
+import { loggableError } from "../lib/loggable-error";
 import type { InboxListFilters, InboxUnreadCount } from "../schemas";
 import { INBOX_KEYS } from "./query-keys";
 
@@ -79,18 +79,6 @@ function applyMarkedRead(
     );
   }
   queryClient.invalidateQueries({ queryKey: INBOX_KEYS.all });
-}
-
-/**
- * The parts of an error that are safe to log. The error object itself is not:
- * the cause of an `ApiError` carries the request with its bearer token.
- */
-function loggableError(error: Error) {
-  return {
-    message: error.message,
-    status: isApiError(error) ? error.status : undefined,
-    code: isApiError(error) ? error.code : undefined,
-  };
 }
 
 /**

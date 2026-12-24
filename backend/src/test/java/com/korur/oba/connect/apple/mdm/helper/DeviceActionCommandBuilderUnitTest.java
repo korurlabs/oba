@@ -14,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 2. Third-party
+import com.dd.plist.NSData;
 import com.dd.plist.NSDictionary;
 import com.dd.plist.PropertyListParser;
 
@@ -26,8 +27,8 @@ import java.util.Set;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * The DeviceLock and EraseDevice Command dictionaries, stored without a PIN, the PIN drawn for them, and
- * the RemoveProfile Command dictionary.
+ * The DeviceLock and EraseDevice Command dictionaries, stored without a PIN, the PIN drawn for them, the
+ * RemoveProfile Command dictionary and the RotateFileVaultKey Command dictionary.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Device command builder")
@@ -135,6 +136,40 @@ class DeviceActionCommandBuilderUnitTest {
             assertThat(command.objectForKey("RequestType").toString()).isEqualTo("RemoveProfile");
             assertThat(command.objectForKey("Identifier").toString()).isEqualTo(profileIdentifier);
             assertThat(command.count()).isEqualTo(2);
+        }
+    }
+
+    @Nested
+    @DisplayName("buildRotateFileVaultKey")
+    class BuildRotateFileVaultKey {
+
+        @Test
+        @DisplayName("A RotateFileVaultKey replaces the personal key, unlocks with the current key and asks for "
+                + "the new key encrypted to the escrow certificate, and the key is not logged")
+        void rotation_unlocksWithCurrentKeyAndRepliesToEscrow() throws Exception {
+            // Arrange: the Mac's current key and the bytes of the escrow certificate.
+            String currentRecoveryKey = "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF";
+            byte[] escrowCertificate = "escrow-certificate-der".getBytes(StandardCharsets.UTF_8);
+
+            // Act: build the command.
+            String plist = builder.buildRotateFileVaultKey(currentRecoveryKey, escrowCertificate);
+
+            // Assert: the Mac reads Apple's documented keys and nothing else.
+            NSDictionary command = (NSDictionary) PropertyListParser.parse(plist.getBytes(StandardCharsets.UTF_8));
+            assertThat(command.objectForKey("RequestType").toString()).isEqualTo("RotateFileVaultKey");
+            assertThat(command.objectForKey("KeyType").toString()).isEqualTo("personal");
+            NSDictionary fileVaultUnlock = (NSDictionary) command.objectForKey("FileVaultUnlock");
+            assertThat(fileVaultUnlock.objectForKey("Password").toString()).isEqualTo(currentRecoveryKey);
+            assertThat(fileVaultUnlock.count()).isEqualTo(1);
+            NSData replyCertificate = (NSData) command.objectForKey("ReplyEncryptionCertificate");
+            assertThat(replyCertificate.bytes()).isEqualTo(escrowCertificate);
+            assertThat(command.count()).isEqualTo(4);
+            // Assert: the current key never reaches a log line.
+            for (Invocation invocation : Mockito.mockingDetails(loggingService).getInvocations()) {
+                for (Object argument : invocation.getArguments()) {
+                    assertThat(String.valueOf(argument)).doesNotContain(currentRecoveryKey);
+                }
+            }
         }
     }
 }

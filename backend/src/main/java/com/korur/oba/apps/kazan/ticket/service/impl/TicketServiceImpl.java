@@ -102,6 +102,9 @@ import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.dto.internal.MentionSyncCommand;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.service.MentionService;
 
 /**
  * Implementation of ticket write operations.
@@ -159,6 +162,8 @@ public class TicketServiceImpl implements TicketService {
     private final LoggingService loggingService;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher applicationEventPublisher;
+    // Keeps the stored mentions of a ticket equal to its description.
+    private final MentionService mentionService;
 
     @Override
     @Transactional
@@ -337,6 +342,11 @@ public class TicketServiceImpl implements TicketService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_CREATED, ticket.getId());
 
+        // Store whom and what the description mentions. The creator is its author, so an agent's ticket is
+        // synced too.
+        mentionService.syncMentions(new MentionSyncCommand(organizationId, MentionEntityType.TICKET, ticket.getId(),
+                user.getId(), ticket.getDescription(), List.of(), Set.of()));
+
         if (request.assigneeIds() != null && !request.assigneeIds().isEmpty()) {
             publishAssigneesAdded(ticket, organizationId, user, request.assigneeIds());
         }
@@ -471,6 +481,9 @@ public class TicketServiceImpl implements TicketService {
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_UPDATED, ticket.getId());
+
+        // Make the stored mentions follow the saved description.
+        syncUpdatedDescriptionMentions(user, organizationId, ticket);
 
         // Removals and a move to DONE end an agent's run before an added agent queues one, so
         // replacing one agent by another in a single update does not meet the first agent's run.
@@ -1247,6 +1260,34 @@ public class TicketServiceImpl implements TicketService {
      */
     private static boolean changesText(String requested, String current) {
         return !Objects.equals(requested, current);
+    }
+
+    /**
+     * Makes the stored mentions of an updated ticket equal to its description, unless an agent saved it.
+     * An agent may not change the description, so its save must not remove mentions of targets it cannot
+     * read or notify people in its name.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    private void syncUpdatedDescriptionMentions(User user, UUID organizationId, Ticket ticket) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.TICKET_MENTIONS_SYNCING, ticket.getId());
+
+        // The description is unchanged, so the stored mentions stay as they are.
+        if (AgentValidator.isAgent(user)) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    TicketServiceLogConstant.TICKET_MENTIONS_SYNC_HANDLED, ticket.getId(), false);
+            return;
+        }
+
+        mentionService.syncMentions(new MentionSyncCommand(organizationId, MentionEntityType.TICKET, ticket.getId(),
+                user.getId(), ticket.getDescription(), List.of(), Set.of()));
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.TICKET_MENTIONS_SYNC_HANDLED, ticket.getId(), true);
     }
 
     /**

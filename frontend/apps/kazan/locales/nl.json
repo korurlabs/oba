@@ -3119,6 +3119,7 @@
     "message": {
       "unknownMember": "onbekend lid",
       "unknownTicket": "onbekend ticket",
+      "linkedItem": "Gekoppeld item",
       "edited": "(bewerkt)",
       "editedAt": "Bewerkt op {time}",
       "pinned": "Vastgezet",
@@ -3163,7 +3164,7 @@
       "empty": "Schrijf een bericht of voeg een bestand toe.",
       "tooLong": "Een bericht mag maximaal {max} tekens bevatten.",
       "tooManyMentions": "Een bericht mag maximaal {max} leden vermelden.",
-      "tooManyTicketRefs": "Een bericht mag naar maximaal {max} tickets verwijzen.",
+      "tooManyTicketRefs": "Een bericht mag naar maximaal {max} items verwijzen.",
       "tooManyFiles": "Je kunt maximaal {max} bestanden toevoegen.",
       "filesTooLarge": "De bestanden mogen samen maximaal {max} zijn.",
       "tooFast": "Je verstuurt te snel berichten. Wacht even en probeer het opnieuw.",

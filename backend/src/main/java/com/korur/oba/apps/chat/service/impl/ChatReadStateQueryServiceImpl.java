@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.projection.ChatUnreadCountProjection;
 import com.korur.oba.apps.chat.dto.response.ChatConversationUnreadResponse;
 import com.korur.oba.apps.chat.dto.response.ChatReadReceiptsResponse;
@@ -32,6 +33,9 @@ import com.korur.oba.apps.chat.repository.ChatReadStateRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatReadStateQueryService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -58,35 +62,51 @@ import com.korur.oba.shrine.identity.entity.User;
 @Transactional(readOnly = true)
 public class ChatReadStateQueryServiceImpl implements ChatReadStateQueryService {
 
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatReadStateQueryServiceImpl.class);
+
     private final ChatMessageRepository chatMessageRepository;
     private final ChatReadStateRepository chatReadStateRepository;
     private final ChatChannelQueryService chatChannelQueryService;
     private final ChatValidator chatValidator;
     private final ChatReadStateMapper chatReadStateMapper;
     private final AppAccessQueryService appAccessQueryService;
+    private final LoggingService loggingService;
 
     @Override
     public ChatUnreadResponse getUnread(User user, UUID organizationId) {
+        // Record the start.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_UNREAD_COUNTING);
         // Count the user's unread messages in every readable conversation.
         List<ChatUnreadCountProjection> rows = chatMessageRepository.findUnreadCounts(user.getId(),
                 organizationId);
         // Only the conversations of the apps the user may open count.
-        return toResponse(selectRowsOfOpenApps(organizationId, rows));
+        List<ChatUnreadCountProjection> openAppRows = selectRowsOfOpenApps(organizationId, rows);
+        // Add up the counts that remain.
+        ChatUnreadResponse unread = toResponse(openAppRows);
+        // Record how many rows were read and kept.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_UNREAD_COUNTED,
+                rows.size(), openAppRows.size(), unread.total());
+        return unread;
     }
 
     @Override
     public Map<UUID, ChatUnreadResponse> getUnreadByUsers(UUID organizationId, Collection<UUID> userIds) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_UNREAD_BY_USERS_COUNTING,
+                userIds.size());
         if (userIds.isEmpty()) {
             return Map.of();
         }
         List<ChatUnreadCountProjection> unreadRows = chatMessageRepository.findUnreadCountsByUsers(organizationId,
                 new LinkedHashSet<>(userIds));
+        List<ChatUnreadCountProjection> openAppRows = selectRowsOfOpenApps(organizationId, unreadRows);
         Map<UUID, List<ChatUnreadCountProjection>> rowsByUser = new LinkedHashMap<>();
-        for (ChatUnreadCountProjection row : selectRowsOfOpenApps(organizationId, unreadRows)) {
+        for (ChatUnreadCountProjection row : openAppRows) {
             rowsByUser.computeIfAbsent(row.getUserId(), userId -> new ArrayList<>()).add(row);
         }
         Map<UUID, ChatUnreadResponse> unreadByUser = new LinkedHashMap<>();
         rowsByUser.forEach((userId, rows) -> unreadByUser.put(userId, toResponse(rows)));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_UNREAD_BY_USERS_COUNTED,
+                userIds.size(), unreadRows.size(), openAppRows.size());
         return unreadByUser;
     }
 
@@ -111,7 +131,11 @@ public class ChatReadStateQueryServiceImpl implements ChatReadStateQueryService 
      */
     private List<ChatUnreadCountProjection> selectRowsOfOpenApps(UUID organizationId,
                                                                  List<ChatUnreadCountProjection> rows) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_UNREAD_ROWS_SELECTING,
+                rows.size());
         if (rows.isEmpty()) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_UNREAD_ROWS_SELECTED,
+                    0, 0);
             return rows;
         }
         Set<UUID> purposeChannelIds = new HashSet<>();
@@ -137,6 +161,8 @@ public class ChatReadStateQueryServiceImpl implements ChatReadStateQueryService 
                 readable.add(row);
             }
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_UNREAD_ROWS_SELECTED,
+                rows.size(), readable.size());
         return readable;
     }
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { FilePlus, History, Pencil, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
+import { MentionedInPanel } from "@oba/shared/features/mentions";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Alert, AlertDescription } from "@oba/ui/sky/alert";
@@ -40,9 +41,10 @@ import { PageMarkdownBody } from "./page-markdown-body";
 /**
  * One page, read-only: its place in the tree, its title and body in the
  * content language that fits the interface (the other one when the page has
- * no such translation), its compliance mark and its attachments. EDIT on the
- * section adds edit, a new subpage and delete. A page that answers 404 may be
- * in the trash; a member who can restore it gets the restore here.
+ * no such translation), its compliance mark, its attachments and what mentions
+ * it. EDIT on the section adds edit, a new subpage and delete. A page that
+ * answers 404 may be in the trash; a member who can restore it gets the
+ * restore here.
  */
 export function PageView({ pageId }: { pageId: string }) {
   const t = useTranslations("pages");
@@ -282,6 +284,7 @@ function PageContent({ page }: { page: PageDetail }) {
         </article>
 
         <PageAttachmentsCard pageId={page.id} />
+        <MentionedInPanel type="KALKAN_PAGE" id={page.id} />
       </div>
 
       <DeletePageDialog
