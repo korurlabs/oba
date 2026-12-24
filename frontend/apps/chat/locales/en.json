@@ -443,11 +443,6 @@
         "typeText": "Text: messages and threads",
         "typeVoice": "Voice: talk, camera and screen share",
         "purpose": "Purpose",
-        "purposeGeneral": "General",
-        "purposeDailyUpdates": "Daily updates",
-        "purposePullRequests": "Pull requests",
-        "dailyUpdatesTaken": "{name} receives the daily updates. Set that channel to General first to choose Daily updates here.",
-        "pullRequestsTaken": "{name} is the pull requests channel. Set that channel to General first to choose Pull requests here.",
         "saving": "Saving…",
         "save": "Save",
         "create": "Create",
@@ -464,8 +459,6 @@
       "delete": {
         "title": "Delete {name}?",
         "description": "The channel is removed for everyone, with its messages, threads and files.",
-        "descriptionDailyUpdates": "The channel is removed for everyone, with its messages, threads and files. New daily updates will not appear in the chat until another channel gets the daily updates purpose.",
-        "descriptionPullRequests": "The channel is removed for everyone, with its messages, threads and files. New pull requests will not appear in the chat until another channel gets the pull requests purpose.",
         "cancel": "Cancel",
         "confirm": "Delete"
       },

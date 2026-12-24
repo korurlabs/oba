@@ -443,11 +443,6 @@
         "typeText": "Metin: mesajlar ve konular",
         "typeVoice": "Ses: konuşma, kamera ve ekran paylaşımı",
         "purpose": "Amaç",
-        "purposeGeneral": "Genel",
-        "purposeDailyUpdates": "Günlük güncellemeler",
-        "purposePullRequests": "Pull request'ler",
-        "dailyUpdatesTaken": "Günlük güncellemeleri {name} kanalı alıyor. Burada Günlük güncellemeler seçmek için önce o kanalı Genel olarak ayarlayın.",
-        "pullRequestsTaken": "Pull request kanalı {name}. Burada Pull request'ler seçmek için önce o kanalı Genel olarak ayarlayın.",
         "saving": "Kaydediliyor…",
         "save": "Kaydet",
         "create": "Oluştur",
@@ -464,8 +459,6 @@
       "delete": {
         "title": "{name} silinsin mi?",
         "description": "Kanal; mesajları, konuları ve dosyalarıyla birlikte herkes için kaldırılır.",
-        "descriptionDailyUpdates": "Kanal; mesajları, konuları ve dosyalarıyla birlikte herkes için kaldırılır. Başka bir kanal günlük güncellemeler amacını alana kadar yeni günlük güncellemeler sohbette görünmez.",
-        "descriptionPullRequests": "Kanal; mesajları, konuları ve dosyalarıyla birlikte herkes için kaldırılır. Başka bir kanal pull request'ler amacını alana kadar yeni pull request'ler sohbette görünmez.",
         "cancel": "İptal",
         "confirm": "Sil"
       },

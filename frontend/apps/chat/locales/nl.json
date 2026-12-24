@@ -443,11 +443,6 @@
         "typeText": "Tekst: berichten en threads",
         "typeVoice": "Spraak: praten, camera en scherm delen",
         "purpose": "Doel",
-        "purposeGeneral": "Algemeen",
-        "purposeDailyUpdates": "Dagelijkse updates",
-        "purposePullRequests": "Pull requests",
-        "dailyUpdatesTaken": "{name} ontvangt de dagelijkse updates. Zet dat kanaal eerst op Algemeen om hier Dagelijkse updates te kiezen.",
-        "pullRequestsTaken": "{name} is het kanaal voor pull requests. Zet dat kanaal eerst op Algemeen om hier Pull requests te kiezen.",
         "saving": "Opslaan…",
         "save": "Opslaan",
         "create": "Aanmaken",
@@ -464,8 +459,6 @@
       "delete": {
         "title": "{name} verwijderen?",
         "description": "Het kanaal wordt voor iedereen verwijderd, met de berichten, threads en bestanden.",
-        "descriptionDailyUpdates": "Het kanaal wordt voor iedereen verwijderd, met de berichten, threads en bestanden. Nieuwe dagelijkse updates verschijnen niet in de chat tot een ander kanaal het doel dagelijkse updates krijgt.",
-        "descriptionPullRequests": "Het kanaal wordt voor iedereen verwijderd, met de berichten, threads en bestanden. Nieuwe pull requests verschijnen niet in de chat tot een ander kanaal het doel pull requests krijgt.",
         "cancel": "Annuleren",
         "confirm": "Verwijderen"
       },
