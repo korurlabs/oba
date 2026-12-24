@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.request.MailboxFileRequest;
@@ -30,6 +31,7 @@ import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,7 +46,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
 
     private static MailboxWriteRequest written(MailboxKey from, String to, String subject, String draftId,
                                                List<MailboxFileRequest> files) {
-        return new MailboxWriteRequest(from, to, subject, "Text of " + subject, draftId, files);
+        return new MailboxWriteRequest(UUID.randomUUID(), from, to, subject, "Text of " + subject, draftId, files);
     }
 
     private static MailboxWriteRequest written(String to, String subject) {
@@ -163,14 +165,14 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         // Arrange: a mail with its own message id.
         MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Question",
                 "Message-ID: <question-1@outside.example>\n\nWell?\n");
-        String undone = bench.writeService.replyToMail(row.id(), new MailboxReplyRequest("No", List.of()))
+        String undone = bench.writeService.replyToMail(row.id(), new MailboxReplyRequest(UUID.randomUUID(), "No", List.of()))
                 .undoToken();
         MailboxAnswer answerBefore = find(MailboxView.INBOX, "Question").getFirst().answer();
         bench.changeService.undoChange(undone);
         MailboxAnswer answerAfter = find(MailboxView.INBOX, "Question").getFirst().answer();
 
         // Act: answer it for good.
-        bench.writeService.replyToMail(row.id(), new MailboxReplyRequest("Yes", List.of()));
+        bench.writeService.replyToMail(row.id(), new MailboxReplyRequest(UUID.randomUUID(), "Yes", List.of()));
         MailboxMessageSummaryResponse reply = find(MailboxView.SENT, "Re: Question").getFirst();
         JsonNode stored = stored(AYLA, reply.id(), "inReplyTo", "references");
         RealStalwartBench.waitFor("the reply leaves", () -> left("Re: Question"));
@@ -194,7 +196,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
 
         // Act: write from info and answer as info.
         bench.writeService.sendMail(written(MailboxKey.INFO, BERK, "From the team", null, List.of()));
-        bench.writeService.replyToMail(row.id(), new MailboxReplyRequest("Thanks", List.of()));
+        bench.writeService.replyToMail(row.id(), new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of()));
 
         // Assert: both carry info's address.
         RealStalwartBench.waitFor("the answer leaves", () -> left("Re: To the team"));
@@ -217,8 +219,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
 
         // Assert: one arrives outside, the other is reported back.
         RealStalwartBench.waitFor("the mail leaves", () -> left("Leaving"));
-        RealStalwartBench.waitFor("the bounce arrives", () -> !bench.queryService.listMail(MailboxView.INBOX,
-                "nobody@outside.example").isEmpty());
+        RealStalwartBench.waitFor("the bounce arrives", () -> !bench.list(MailboxView.INBOX, "nobody@outside.example").isEmpty());
         assertThat(find(MailboxView.SENT, "Bouncing")).hasSize(1);
     }
 
@@ -254,22 +255,44 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
     }
 
     @Test
-    @DisplayName("A mail of 40 MB, more than the server takes from outside, is still carried between its own people")
-    void largestMail() {
-        // Arrange: four files of 10 MB; the limit of 35 MiB holds for mail that comes in over SMTP.
-        signIn(BERK);
+    @DisplayName("Files of more than 25 MB together are refused with their own error, for a draft and for a mail")
+    void tooLargeTogether() {
+        // Arrange: three files of 10 MB, and a file that is not there.
         List<MailboxFileRequest> files = new ArrayList<>();
-        for (int index = 0; index < 4; index++) {
+        for (int index = 0; index < 3; index++) {
             files.add(upload("part-" + index + ".pdf", bytes(10 * 1000 * 1000 + index)));
         }
+        List<MailboxFileRequest> gone = List.of(new MailboxFileRequest("gone", "gone.pdf", "application/pdf"));
 
-        // Act: send it.
-        bench.writeService.sendMail(written(MailboxKey.OWN, AYLA, "Forty megabytes", null, files));
+        // Act and Assert: the size is named, and only for the size; two of them are carried.
+        assertThatThrownBy(() -> bench.writeService.sendMail(written(MailboxKey.OWN, BERK, "Too much", null, files)))
+                .isInstanceOf(ValidationException.class).hasMessageContaining("25 MB together");
+        assertThatThrownBy(() -> bench.writeService.saveDraft(written(MailboxKey.OWN, BERK, "Too much", null,
+                files))).isInstanceOf(ValidationException.class).hasMessageContaining("25 MB together");
+        assertThatThrownBy(() -> bench.writeService.sendMail(written(MailboxKey.OWN, BERK, "Too much", null, gone)))
+                .isInstanceOf(ApplicationException.class).hasMessageNotContaining("25 MB together");
+        assertThat(find(MailboxView.SENT, "Too much")).isEmpty();
+        assertThat(find(MailboxView.DRAFTS, "Too much")).isEmpty();
+        bench.writeService.sendMail(written(MailboxKey.OWN, BERK, "Just right", null, files.subList(0, 2)));
+        signIn(BERK);
+        assertThat(await(MailboxView.INBOX, "Just right").subject()).isEqualTo("Just right");
+    }
 
-        // Assert: it arrives with all four.
-        signIn(AYLA);
-        MailboxMessageSummaryResponse row = await(MailboxView.INBOX, "Forty megabytes");
-        assertThat(bench.queryService.getMail(row.id(), false).attachments()).hasSize(4);
+    @Test
+    @DisplayName("The same request twice sends one mail")
+    void sentTwice() {
+        // Arrange: one mail with its own id.
+        MailboxWriteRequest mail = written(BERK, "Only once");
+
+        // Act: send it, and again as after a lost answer.
+        String first = bench.writeService.sendMail(mail).undoToken();
+        String second = bench.writeService.sendMail(mail).undoToken();
+
+        // Assert: one mail, and either token takes it back.
+        assertThat(find(MailboxView.SENT, "Only once")).hasSize(1);
+        assertThat(first).isNotBlank();
+        bench.changeService.undoChange(second);
+        assertThat(find(MailboxView.SENT, "Only once")).isEmpty();
     }
 
     @Test

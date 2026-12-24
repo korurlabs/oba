@@ -33,7 +33,7 @@ abstract class AbstractRealStalwartIT {
 
     @BeforeAll
     static void startServer() throws IOException, InterruptedException, JOSEException {
-        server = new RealStalwartServer();
+        server = new RealStalwartServer(false);
         bench = new RealStalwartBench(server);
     }
 
@@ -48,7 +48,7 @@ abstract class AbstractRealStalwartIT {
     }
 
     static void signIn(String email) {
-        RealStalwartBench.signIn(server.issuer.token(email));
+        bench.signIn(server.issuer.token(email), email, email);
     }
 
     /** A mail as another server writes it; the headers and the body follow the three that every mail has. */
@@ -70,7 +70,7 @@ abstract class AbstractRealStalwartIT {
 
     static List<MailboxMessageSummaryResponse> find(MailboxView view, String subject) {
         List<MailboxMessageSummaryResponse> found = new ArrayList<>();
-        for (MailboxMessageSummaryResponse mail : bench.queryService.listMail(view, null)) {
+        for (MailboxMessageSummaryResponse mail : bench.list(view, null)) {
             if (subject.equals(mail.subject())) {
                 found.add(mail);
             }

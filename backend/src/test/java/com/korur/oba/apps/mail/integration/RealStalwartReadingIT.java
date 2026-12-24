@@ -42,8 +42,8 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
 
         // Act: count, list and search.
         int unread = bench.queryService.countMail().inbox();
-        List<MailboxMessageSummaryResponse> all = bench.queryService.listMail(MailboxView.INBOX, null);
-        List<MailboxMessageSummaryResponse> found = bench.queryService.listMail(MailboxView.INBOX, "zeppelin");
+        List<MailboxMessageSummaryResponse> all = bench.list(MailboxView.INBOX, null);
+        List<MailboxMessageSummaryResponse> found = bench.list(MailboxView.INBOX, "zeppelin");
 
         // Assert: both are counted, the newer one is first, and only one holds the word.
         assertThat(unread).isEqualTo(unreadBefore + 2);
@@ -201,10 +201,10 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
         // Assert: it is info's mail; sales and a stranger to info get nothing.
         assertThat(row.mailbox()).isEqualTo(MailboxKey.INFO);
         assertThat(mail.row().folder()).isEqualTo(MailboxFolder.INBOX);
-        assertThatThrownBy(() -> bench.queryService.listMail(MailboxView.SALES, null))
+        assertThatThrownBy(() -> bench.list(MailboxView.SALES, null))
                 .isInstanceOf(NotFoundException.class);
         signIn(BERK);
-        assertThatThrownBy(() -> bench.queryService.listMail(MailboxView.INFO, null))
+        assertThatThrownBy(() -> bench.list(MailboxView.INFO, null))
                 .isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> bench.queryService.getMail(row.id(), false)).isInstanceOf(NotFoundException.class);
     }
@@ -226,7 +226,7 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
         String berk = server.issuer.token(BERK);
 
         // Act and Assert: the server itself refuses, whatever the client asks for.
-        assertThatThrownBy(() -> bench.mailClient.findEmail(berk, aylaAccount, emailId, 1000))
+        assertThatThrownBy(() -> bench.mailClient.findEmail(berk, aylaAccount, emailId))
                 .isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> bench.mailClient.listMailboxes(berk, foreignAccount))
                 .isInstanceOf(NotFoundException.class);

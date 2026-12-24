@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -42,6 +43,25 @@ final class RealStalwartServer implements AutoCloseable {
     static final String BERK = "berk@test.example";
 
     private static final String ADMIN = "setup:only-for-this-test";
+    private static final Map<String, Object> OPEN = Map.of("@type", "Merge", "enabledPermissions",
+            Map.of("authenticate", true, "emailReceive", true, "emailSend", true), "disabledPermissions", Map.of());
+
+    // The chart's files/stalwart-local-only.sieve
+    private static final String LOCAL_ONLY = """
+            if header :is "Auto-Submitted" "auto-generated" {
+              stop;
+            }
+            let "i" "count(envelope.to)";
+            while "i > 0" {
+              let "i" "i - 1";
+              let "domain" "email_part(envelope.to[i], 'domain')";
+              if eval "!is_local_domain(domain)" {
+                reject "550 5.7.1 Not sent: this server only delivers mail to its own domains, and ${domain} is not \
+            one of them.";
+                stop;
+              }
+            }
+            """;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     final StalwartTestIssuer issuer;
@@ -50,11 +70,14 @@ final class RealStalwartServer implements AutoCloseable {
     private final Path binary;
     private final int httpPort;
     private final int smtpPort;
+    private final boolean isLocalOnly;
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private String managementKey;
     private Process process;
 
-    RealStalwartServer() throws IOException, InterruptedException, JOSEException {
+    /** A server that hands mail for outside to a relay, or one that refuses it, as before outside mail is set up. */
+    RealStalwartServer(boolean isLocalOnly) throws IOException, InterruptedException, JOSEException {
+        this.isLocalOnly = isLocalOnly;
         binary = Path.of(System.getProperty("stalwart.binary")).toAbsolutePath();
         directory = Files.createTempDirectory("real-stalwart");
         issuer = new StalwartTestIssuer();
@@ -168,12 +191,22 @@ final class RealStalwartServer implements AutoCloseable {
                 "require", Map.of("match", Map.of(), "else", "false")));
         set("x:SenderAuth", Map.of("dmarcVerify", Map.of("match", Map.of(), "else", "disable")));
         replace("x:Tracer", Map.of("console", Map.of("@type", "Stdout", "level", "info", "ansi", false)));
+        if (isLocalOnly) {
+            replace("x:SieveSystemScript", Map.of("local-only", Map.of("name", "local-only", "isActive", true,
+                    "contents", LOCAL_ONLY)));
+        }
         set("x:MtaStageData", Map.of("maxMessageSize", Map.of("match", Map.of(), "else", "36700160"),
-                "enableSpamFilter", Map.of("match", Map.of(), "else", "false")));
+                "script", buildScriptChoice(), "enableSpamFilter", Map.of("match", Map.of(), "else", "false")));
         String directoryId = create("x:Directory", Map.of("@type", "Oidc", "description", "Sign-in",
-                "issuerUrl", issuer.url(), "claimUsername", "email",
+                "issuerUrl", issuer.url(), "claimUsername", "mail_address",
                 "acceptedAudiences", Map.of(StalwartTestIssuer.AUDIENCE, true), "unscopedTokens", "reject"));
-        set("x:Authentication", Map.of("directoryId", directoryId));
+        // Whoever Stalwart creates at a sign-in lacks what opens a mailbox; Oba grants it to those it creates
+        String personId = create("x:Role", Map.of("description", "oba-person", "enabledPermissions",
+                buildPersonPermissions()));
+        set("x:Authentication", Map.of("directoryId", directoryId,
+                "defaultUserRoleIds", Map.of(personId, true)));
+        set("x:Email", Map.of("maxMessageSize", 36_700_160, "maxAttachmentSize", 26_214_400));
+        set("x:Jmap", Map.of("maxUploadSize", 36_700_160, "uploadQuota", 314_572_800));
         replace("x:MtaRoute", Map.of("local", Map.of("@type", "Local", "name", "local"),
                 "relay", Map.of("@type", "Relay", "name", "relay", "host", "127.0.0.1", "port", sink.port(),
                         "protocol", "smtp", "implicitTls", false, "auth", Map.of("@type", "None"))));
@@ -185,23 +218,60 @@ final class RealStalwartServer implements AutoCloseable {
                 "tls", Map.of("match", Map.of(), "else", "'relay'")));
     }
 
+    private Map<String, Object> buildScriptChoice() {
+        if (isLocalOnly) {
+            return Map.of("match", Map.of("0", Map.of("if", "!is_empty(authenticated_as)", "then", "'local-only'")),
+                    "else", "false");
+        }
+        return Map.of("match", Map.of(), "else", "false");
+    }
+
+    // The chart's list for the role of a person
+    private Map<String, Boolean> buildPersonPermissions() {
+        String all = "Get Changes Query QueryChanges Create Update Destroy";
+        String some = "Get Changes Create Update Destroy";
+        Map<String, String> verbs = Map.ofEntries(Map.entry("Mailbox", all),
+                Map.entry("Email", all + " Copy Import Parse"), Map.entry("Thread", "Get Changes"),
+                Map.entry("SearchSnippet", "Get"), Map.entry("Identity", some), Map.entry("EmailSubmission", all),
+                Map.entry("VacationResponse", "Get Create Update Destroy"), Map.entry("Blob", "Get Copy Lookup Upload"),
+                Map.entry("Quota", "Get Changes Query QueryChanges"),
+                Map.entry("PushSubscription", "Get Create Update Destroy"), Map.entry("AddressBook", some),
+                Map.entry("ContactCard", all + " Copy Parse"),
+                Map.entry("Principal", "Get Changes Query QueryChanges GetAvailability"), Map.entry("Calendar", some),
+                Map.entry("CalendarEvent", all + " Copy Parse"), Map.entry("CalendarEventNotification", "Get Query"),
+                Map.entry("ParticipantIdentity", some));
+        Map<String, Boolean> permissions = new HashMap<>();
+        permissions.put("calendarAlarmsSend", true);
+        permissions.put("calendarSchedulingSend", true);
+        permissions.put("calendarSchedulingReceive", true);
+        permissions.put("jmapCoreEcho", true);
+        for (Map.Entry<String, String> entry : verbs.entrySet()) {
+            for (String verb : entry.getValue().split(" ")) {
+                permissions.put("jmap" + entry.getKey() + verb, true);
+            }
+        }
+        return permissions;
+    }
+
     private void writeAccounts() throws IOException, InterruptedException {
         String domainId = admin("x:Domain/query", Map.of()).path("ids").path(0).asString("");
         String infoId = create("x:Account", Map.of("@type", "Group", "name", "info", "domainId", domainId));
         create("x:Account", Map.of("@type", "Group", "name", "sales", "domainId", domainId));
         create("x:Account", Map.of("@type", "User", "name", "ayla", "domainId", domainId, "description",
-                "Ayla Demir", "memberGroupIds", Map.of(infoId, true)));
+                "Ayla Demir", "memberGroupIds", Map.of(infoId, true), "permissions", OPEN));
         create("x:Account", Map.of("@type", "User", "name", "berk", "domainId", domainId, "description",
-                "Berk Kaya"));
+                "Berk Kaya", "permissions", OPEN));
         // The narrowest account that can still change other accounts
         String managerId = create("x:Account", Map.of("@type", "User", "name", "oba-accounts", "domainId", domainId,
                 "permissions", Map.of("@type", "Merge",
                         "enabledPermissions", Map.of("sysDomainGet", true, "sysDomainQuery", true,
                                 "sysAccountGet", true, "sysAccountQuery", true, "sysAccountCreate", true,
-                                "sysAccountUpdate", true),
+                                "sysAccountUpdate", true, "liveDeliveryTest", true, "authenticate", true,
+                                "emailReceive", true, "emailSend", true),
                         "disabledPermissions", Map.of("impersonate", true, "sysAccountDestroy", true))));
         JsonNode key = admin("x:ApiKey/set", Map.of("accountId", managerId, "create", Map.of("new",
-                Map.of("description", "Oba", "permissions", Map.of("@type", "Inherit")))));
+                Map.of("description", "Oba", "permissions", Map.of("@type", "Disable",
+                        "permissions", Map.of("liveDeliveryTest", true))))));
         managementKey = key.path("created").path("new").path("secret").asString("");
         if (managementKey.isEmpty()) {
             throw new IllegalStateException("No management key: " + key);
@@ -209,7 +279,7 @@ final class RealStalwartServer implements AutoCloseable {
     }
 
     private Map<String, Object> nullable(String name) {
-        Map<String, Object> value = new java.util.HashMap<>();
+        Map<String, Object> value = new HashMap<>();
         value.put(name, null);
         return value;
     }

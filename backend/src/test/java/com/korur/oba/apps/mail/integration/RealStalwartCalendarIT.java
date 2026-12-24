@@ -134,8 +134,10 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
         assertThat(amsterdam.place()).isEqualTo(MailboxEventPlace.OFFICE);
         assertThat(newYork.startsAt()).isEqualTo(Instant.parse("2026-12-29T15:00:00Z"));
         assertThat(newYork.place()).isEqualTo(MailboxEventPlace.CHAT);
-        assertThat(wholeDay.startsAt()).isEqualTo(Instant.parse("2026-12-30T00:00:00Z"));
-        assertThat(wholeDay.endsAt()).isEqualTo(Instant.parse("2026-12-31T00:00:00Z"));
+        assertThat(wholeDay.isAllDay()).isTrue();
+        assertThat(wholeDay.startsAt()).isNull();
+        assertThat(wholeDay.startDate()).isEqualTo(LocalDate.parse("2026-12-30"));
+        assertThat(wholeDay.endDate()).isEqualTo(LocalDate.parse("2026-12-30"));
         assertThat(wholeDay.place()).isEqualTo(MailboxEventPlace.PRIVATE);
     }
 
@@ -267,7 +269,9 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
         bench.changeService.answerInvitation(repeating.id(), MailboxInvitationAnswer.ACCEPTED);
 
         // Assert: in the calendar, the series every time.
-        assertThat(day.invitation().startsAt()).isEqualTo(Instant.parse("2027-01-27T00:00:00Z"));
+        assertThat(day.invitation().isAllDay()).isTrue();
+        assertThat(day.invitation().startDate()).isEqualTo(LocalDate.parse("2027-01-27"));
+        assertThat(day.invitation().endDate()).isEqualTo(LocalDate.parse("2027-01-27"));
         assertThat(weekly.invitation().startsAt()).isEqualTo(Instant.parse("2027-02-05T15:00:00Z"));
         assertThat(events("2027-01-25", "Offsite")).hasSize(1);
         assertThat(events("2027-02-15", "Demo")).singleElement()

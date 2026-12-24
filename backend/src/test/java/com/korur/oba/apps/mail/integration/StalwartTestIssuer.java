@@ -53,13 +53,22 @@ final class StalwartTestIssuer implements AutoCloseable {
         return issuer;
     }
 
-    /** An access token of the person with this address, good for an hour. */
+    /** An access token of the person with this mailbox, good for an hour. */
     String token(String email) {
         return sign(email, List.of(AUDIENCE, "account"), Instant.now().plusSeconds(3600));
     }
 
+    /** A token of somebody no administrator gave a mailbox. */
+    String tokenWithoutMailbox(String email) {
+        return sign(email, null, List.of(AUDIENCE, "account"), Instant.now().plusSeconds(3600));
+    }
+
     /** A token whose audience or expiry is not what the mail server takes. */
     String sign(String email, List<String> audience, Instant expiry) {
+        return sign(email, email, audience, expiry);
+    }
+
+    private String sign(String email, String mailbox, List<String> audience, Instant expiry) {
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .issuer(issuer)
                 .subject(email)
@@ -71,6 +80,7 @@ final class StalwartTestIssuer implements AutoCloseable {
                 .claim("typ", "Bearer")
                 .claim("scope", SCOPES)
                 .claim("email", email)
+                .claim("mail_address", mailbox)
                 .build();
         SignedJWT token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID())
                 .type(JOSEObjectType.JWT).build(), claims);
