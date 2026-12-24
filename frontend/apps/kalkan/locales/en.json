@@ -43,7 +43,7 @@
   },
   "organizationGate": {
     "title": "No organization yet",
-    "description": "Kalkan keeps the documents of an organization. Create or join one in your account first.",
+    "description": "The Pages app keeps the documents of an organization. Create or join one in your account first.",
     "action": "Open your account"
   },
   "sections": {
@@ -223,6 +223,7 @@
     "newChild": "New subpage",
     "history": "History",
     "permissions": "Access",
+    "moreActions": "More actions",
     "delete": "Delete",
     "notFound": {
       "title": "Page not found",
