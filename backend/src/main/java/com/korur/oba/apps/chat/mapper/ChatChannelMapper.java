@@ -32,8 +32,9 @@ public interface ChatChannelMapper {
 
     /**
      * Maps a create request to a new channel without organization, creator,
-     * type and slug. The channel service sets the type, because a request
-     * without one creates a text channel. It also derives the slug from the
+     * type, visibility and slug. The channel service sets the type, because a
+     * request without one creates a text channel, and the visibility, which is
+     * always PUBLIC. It also derives the slug from the
      * name and the slugs already taken in the organization.
      *
      * @param request the create request
@@ -51,15 +52,14 @@ public interface ChatChannelMapper {
     @Mapping(target = "spaceGroupId", ignore = true)
     @Mapping(target = "position", ignore = true)
     @Mapping(target = "topic", ignore = true)
+    @Mapping(target = "visibility", ignore = true)
     @Mapping(target = "name", source = "name", qualifiedByName = "trimName")
-    @Mapping(target = "visibility", source = "visibility")
     @Mapping(target = "purpose", source = "purpose")
     ChatChannel toEntity(ChatChannelCreateRequest request);
 
     /**
-     * Applies a full update of name, visibility and purpose; the type never
-     * changes, and the member list and the slug are managed by the channel
-     * service.
+     * Applies a full update of name and purpose; the type and the visibility
+     * never change, and the slug is managed by the channel service.
      *
      * @param channel the stored channel
      * @param request the update request
@@ -76,17 +76,21 @@ public interface ChatChannelMapper {
     @Mapping(target = "spaceGroupId", ignore = true)
     @Mapping(target = "position", ignore = true)
     @Mapping(target = "topic", ignore = true)
+    @Mapping(target = "visibility", ignore = true)
     @Mapping(target = "name", source = "name", qualifiedByName = "trimName")
-    @Mapping(target = "visibility", source = "visibility")
     @Mapping(target = "purpose", source = "purpose")
     void updateEntity(@MappingTarget ChatChannel channel, ChatChannelUpdateRequest request);
 
     /**
      * Maps a channel for one reader.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      * @param channel     the channel
-     * @param member      true when the reader reads the channel: always for a public channel
-     * @param memberCount the member list size for a private channel, the ACTIVE organization members for a public one
+     * @param member      true when the reader reads the channel's space; always for a channel without a space
+     * @param memberCount the space's reader count, the ACTIVE organization members for a channel without a space
      * @return the response
      */
     @Mapping(target = "id", source = "channel.id")

@@ -131,7 +131,8 @@ public class ComplianceDeviceFindingServiceImpl implements ComplianceDeviceFindi
                 if (result.outcome() != ComplianceDeviceRuleOutcome.FAIL) {
                     continue;
                 }
-                IncidentReport report = deviceFindingMapper.toIncidentReport(posture.serialNumber(), result.ruleKey());
+                IncidentReport report = deviceFindingMapper.toIncidentReport(posture.serialNumber(), result.ruleKey(),
+                        result.missingCveIds());
                 try {
                     IncidentOutcome outcome = obaIncidentReporter.report(organizationId,
                             ComplianceDeviceFindingConstant.INCIDENT_SYSTEM, report);

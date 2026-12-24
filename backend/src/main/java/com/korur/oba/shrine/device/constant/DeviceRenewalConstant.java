@@ -37,8 +37,8 @@ public final class DeviceRenewalConstant {
     public static final String TITLE_PREFIX = "Mac ";
     public static final String TITLE_ENDS_ON = ": management identity ends on ";
     public static final String DESCRIPTION_INTRO = "The management identity certificate of this Mac ends soon and no "
-            + "renewal has completed. From then on Ulak refuses the Mac's check-ins, and it can no longer be locked, "
-            + "erased or given new settings.";
+            + "renewal has completed. From then on the Admin app refuses the Mac's check-ins, and it can no longer be "
+            + "locked, erased or given new settings.";
     public static final String LABEL_SERIAL = "Serial number: ";
     public static final String LABEL_ENDS_AT = "Certificate ends at: ";
     public static final String DESCRIPTION_ACTION = "Make sure the Mac is switched on and online, so it can renew its "

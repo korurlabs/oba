@@ -190,6 +190,8 @@ func TestCreateDrillRefusalsMakeNoCall(t *testing.T) {
 			`"drill.intervalMonths" holds a JSON string; give a int`},
 		{"unknown drill key", `{"type":"PROCEDURE_TEST","hypotesis":"x"}`, []string{"--runbook", "KRBK-03"},
 			`drill: unknown field "hypotesis". Did you mean "hypothesis"?`},
+		{"outcome not in the API's spelling", `{"type":"PROCEDURE_TEST","outcome":"passed"}`, []string{"--runbook", "KRBK-03"},
+			`invalid "drill.outcome" value "passed": allowed values are PASSED, PARTIALLY_PASSED, FAILED`},
 		{"empty runbook flag", `{"type":"PROCEDURE_TEST"}`, []string{"--runbook", ""},
 			`--runbook is empty; give a value, or clear the runbook with "drill.runbookId": null`},
 	}
@@ -247,13 +249,16 @@ func TestCreateDrillUnknownRunbookExits2(t *testing.T) {
 	noWrite(t, api)
 }
 
+// outcomeKeys are the keys a drill of any type is read with, none of them set.
+const outcomeKeys = `,"scenario":null,"successCriteria":null,"outcome":null`
+
 // procedureDetail is OPS-42 as a procedure test of KRBK-03, every 6 months.
 func procedureDetail() string {
 	return `{"data":` + strings.TrimSuffix(ofType("DRILL", "Restore drill"), "}") +
 		`,"drill":{"type":"PROCEDURE_TEST","runbookId":"` + idRunbook3 + `","runbookKey":"KRBK-03",` +
 		`"runbookTitle":"Backup restore","playbookId":null,"intervalMonths":6,"previousTicketId":"p1",` +
 		`"previousTicketKey":"OPS-41","nextTicketId":null,"nextTicketKey":null,"hypothesis":null,"scope":null,` +
-		`"allowedFaults":null,"abortConditions":null,"rollback":null}}}`
+		`"allowedFaults":null,"abortConditions":null,"rollback":null` + outcomeKeys + `}}}`
 }
 
 // chaosDetail is OPS-42 as a one-off chaos experiment with its five fields.
@@ -263,7 +268,7 @@ func chaosDetail() string {
 		`"intervalMonths":null,"previousTicketId":null,"previousTicketKey":null,"nextTicketId":null,"nextTicketKey":null,` +
 		`"hypothesis":"Writes resume within 60 seconds","scope":"Staging database cluster",` +
 		`"allowedFaults":"Stop the primary node","abortConditions":"Errors above 5% for 2 minutes",` +
-		`"rollback":"Start the primary node again\nand check replication"}}}`
+		`"rollback":"Start the primary node again\nand check replication"` + outcomeKeys + `}}}`
 }
 
 // updateDrillAPI serves OPS-42 with detail, completed by detailFields, and answers its update.
@@ -291,7 +296,8 @@ func updatedDrill(t *testing.T, api *clitest.MockAPI) any {
 // over it.
 func procedureDrill(over map[string]any) map[string]any {
 	drill := map[string]any{"type": "PROCEDURE_TEST", "runbookId": idRunbook3, "playbookId": nil, "intervalMonths": float64(6),
-		"hypothesis": nil, "scope": nil, "allowedFaults": nil, "abortConditions": nil, "rollback": nil}
+		"hypothesis": nil, "scope": nil, "allowedFaults": nil, "abortConditions": nil, "rollback": nil,
+		"scenario": nil, "successCriteria": nil, "outcome": nil}
 	for k, v := range over {
 		drill[k] = v
 	}
@@ -308,6 +314,19 @@ func TestUpdateIntervalKeepsTheStoredRunbook(t *testing.T) {
 	}
 }
 
+func TestUpdateOutcomeKeepsTheStoredScenario(t *testing.T) {
+	api := updateDrillAPI(t, strings.Replace(procedureDetail(), outcomeKeys,
+		`,"scenario":"Server deleted","successCriteria":"All rows are back","outcome":null`, 1))
+	if _, _, err := updateTicket(t, `{"drill": {"outcome": "PARTIALLY_PASSED"}}`); err != nil {
+		t.Fatal(err)
+	}
+	want := procedureDrill(map[string]any{"scenario": "Server deleted", "successCriteria": "All rows are back",
+		"outcome": "PARTIALLY_PASSED"})
+	if got := updatedDrill(t, api); !reflect.DeepEqual(got, want) {
+		t.Errorf("drill = %v\nwant    %v", got, want)
+	}
+}
+
 func TestUpdateKeepsTheStoredExperimentFields(t *testing.T) {
 	api := updateDrillAPI(t, chaosDetail())
 	if _, _, err := updateTicket(t, `{"drill": {"intervalMonths": 3, "hypothesis": "Writes resume within 30 seconds"}}`); err != nil {
@@ -317,6 +336,7 @@ func TestUpdateKeepsTheStoredExperimentFields(t *testing.T) {
 		"type": "CHAOS_EXPERIMENT", "runbookId": nil, "playbookId": nil, "intervalMonths": float64(3),
 		"hypothesis": "Writes resume within 30 seconds", "scope": "Staging database cluster", "allowedFaults": "Stop the primary node",
 		"abortConditions": "Errors above 5% for 2 minutes", "rollback": "Start the primary node again\nand check replication",
+		"scenario": nil, "successCriteria": nil, "outcome": nil,
 	}
 	if got := updatedDrill(t, api); !reflect.DeepEqual(got, want) {
 		t.Errorf("drill = %v\nwant    %v", got, want)
@@ -422,15 +442,30 @@ func TestGetPrintsAProcedureTest(t *testing.T) {
 		"Runbook: KRBK-03 Backup restore\n",
 		"Interval: every 6 months\n",
 		"Previous Drill: OPS-41\n",
+		"Outcome: not recorded\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("out lacks %q:\n%s", want, out)
 		}
 	}
-	for _, absent := range []string{"Next Drill:", "Hypothesis:", "Rollback:", "Risks:", "Controls:"} {
+	for _, absent := range []string{"Next Drill:", "Scenario:", "Hypothesis:", "Rollback:", "Risks:", "Controls:"} {
 		if strings.Contains(out, absent) {
 			t.Errorf("out has %q:\n%s", absent, out)
 		}
+	}
+}
+
+func TestGetPrintsTheScenarioSuccessCriteriaAndOutcome(t *testing.T) {
+	api := newTicketAPI(t)
+	api.Respond("GET /kazan/boards/"+idOps+"/tickets/"+idT42, http.StatusOK, strings.Replace(procedureDetail(), outcomeKeys,
+		`,"scenario":"Server deleted","successCriteria":"All rows are back\nwithin 4 hours","outcome":"FAILED"`, 1))
+	out, _, err := runCLI(t, "", "kazan", "ticket", "get", "OPS-42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Outcome: FAILED\nScenario: Server deleted\nSuccess Criteria: All rows are back\nwithin 4 hours\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("out lacks %q:\n%s", want, out)
 	}
 }
 
