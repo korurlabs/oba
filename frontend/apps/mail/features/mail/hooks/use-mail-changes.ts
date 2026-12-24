@@ -217,7 +217,7 @@ export function useUndoableChange<Request>(
 }
 
 /** The folders a mail is moved to by hand. */
-type MoveTarget = Extract<MailFolder, "inbox" | "later" | "archive">;
+type MoveTarget = Extract<MailFolder, "inbox" | "later" | "archive" | "blocked">;
 
 export function useMoveMail() {
   const t = useTranslations("mail.changes");

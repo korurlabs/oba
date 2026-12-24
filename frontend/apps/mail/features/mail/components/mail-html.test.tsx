@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { changeMails, findMail } from "../__tests__/mail-store";
 import { renderMail, restore } from "../__tests__/harness";
-import type { Mail } from "../schemas";
+import { MailFolder, type Mail } from "../schemas";
 
 // The test's document has no parser of its own, and the mail is read by one.
 GlobalRegistrator.register();
@@ -31,6 +31,13 @@ describe("a mail with a layout", () => {
     expect(frame?.attribute("tabIndex")).toBe("0");
     expect(frame?.attribute("srcDoc")).toContain("<body><p>Laid <b>out</b></p></body>");
     expect(screen.text()).not.toContain("Plain words");
+  });
+
+  test("keeps it in the bin when it had not been blocked", async () => {
+    const mail = { ...findMail("atlas-sla")!, html: "<p>Laid out</p>", blocked: false };
+    changeMails([{ ...mail, folder: MailFolder.trash }]);
+    const screen = await renderMail(<MailView view="trash" />);
+    expect(screen.byTag("iframe")[0]?.attribute("srcDoc")).toContain("<p>Laid out</p>");
   });
 
   test("says that its pictures are hidden and why", async () => {

@@ -92,7 +92,8 @@
       "moved": {
         "inbox": "Gelen kutusuna taşındı",
         "later": "Sonra klasörüne taşındı",
-        "archive": "Posta arşivlendi"
+        "archive": "Posta arşivlendi",
+        "blocked": "Engellenenler klasörüne taşındı"
       },
       "attachmentSaved": "Drive'a kaydedildi",
       "replySent": "Yanıt gönderildi",
@@ -145,7 +146,8 @@
       "notice": "Gelen kutunuza ulaşmadan engellendi",
       "reasons": "Neden engellendi",
       "release": "Güvenli, gelen kutusuna taşı",
-      "delete": "Sil"
+      "delete": "Sil",
+      "toBlocked": "Engellenenler klasörüne taşı"
     },
     "noRecipient": "Alıcı yok",
     "noSubject": "Konu yok",
@@ -193,8 +195,7 @@
     },
     "html": {
       "title": "Postanın metni",
-      "picturesHidden": "Bu postadaki resimler gizlendi, çünkü yüklenmeleri göndericiye postayı açtığınızı bildirir.",
-      "textInBin": "Çöp kutusundaki postalar düz metin olarak gösterilir."
+      "picturesHidden": "Bu postadaki resimler gizlendi, çünkü yüklenmeleri göndericiye postayı açtığınızı bildirir."
     }
   },
   "calendar": {
