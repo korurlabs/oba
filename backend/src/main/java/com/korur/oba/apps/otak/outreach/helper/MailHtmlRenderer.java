@@ -39,7 +39,7 @@ import com.korur.oba.connect.notification.dto.AttachmentEmail;
  * as small grey fine print, with its plain URLs turned into links, because a note about the
  * mail itself belongs below the sender's name and not in the message.
  *
- * The signature is HTML that {@link com.korur.oba.apps.aru.template.helper.SignatureHtmlFilter}
+ * The signature is HTML that {@link com.korur.oba.apps.drive.template.helper.SignatureHtmlFilter}
  * already reduced to its table and cleaned, so it is placed as is, between the body and the
  * footer. Its base64 data URL pictures are moved into inline attachments, because many mail
  * clients (Outlook and Gmail among them) do not show a data URL in a received mail: each such

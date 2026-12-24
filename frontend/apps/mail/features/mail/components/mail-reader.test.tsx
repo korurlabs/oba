@@ -55,17 +55,17 @@ describe("reading a mail", () => {
     expect(hasButton(screen, "Create ticket")).toBe(false);
     await press(screen, "VPN drops every afternoon");
     await press(screen, "Create ticket");
-    expect(screen.text()).toContain("New ticket in Kazan");
+    expect(screen.text()).toContain("New ticket in Operate");
     expect(hasButton(screen, "Create ticket")).toBe(false);
     await press(screen, "Your Mac needs an update");
     expect(hasButton(screen, "Create ticket")).toBe(false);
   });
 
-  test("the attachment is saved to Aru once", async () => {
+  test("the attachment is saved to Drive once", async () => {
     const screen = await renderMail(<MailView view="inbox" />);
-    await press(screen, "Save to Aru");
-    expect(toasts.map((toast) => toast.text)).toEqual(["Saved in Aru"]);
-    expect(screen.byText("Saved in Aru")?.disabled).toBe(true);
+    await press(screen, "Save to Drive");
+    expect(toasts.map((toast) => toast.text)).toEqual(["Saved in Drive"]);
+    expect(screen.byText("Saved in Drive")?.disabled).toBe(true);
   });
 
   test("a mail that is gone says so and offers a retry and the way back", async () => {

@@ -76,8 +76,8 @@
     },
     "todayAt": "Bugün, {time}",
     "summary": "Yapay zekâ özeti",
-    "saveToAru": "Aru'ya kaydet",
-    "savedToAru": "Aru'ya kaydedildi",
+    "saveToDrive": "Drive'a kaydet",
+    "savedToDrive": "Drive'a kaydedildi",
     "openError": "Bu posta açılamadı",
     "openErrorHint": "Silinmiş olabilir. Tekrar deneyin veya başka bir posta seçin.",
     "actions": {
@@ -97,8 +97,8 @@
         "later": "Yarın gelen kutunuzda",
         "archive": "Posta arşivlendi"
       },
-      "ticketCreated": "Kazan'da bilet oluşturuldu",
-      "attachmentSaved": "Aru'ya kaydedildi",
+      "ticketCreated": "Operate'te bilet oluşturuldu",
+      "attachmentSaved": "Drive'a kaydedildi",
       "replySent": "Yanıt gönderildi",
       "invitation": {
         "accepted": "Davet kabul edildi",
