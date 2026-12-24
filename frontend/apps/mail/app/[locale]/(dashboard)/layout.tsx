@@ -24,12 +24,12 @@ import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { prefetchMe } from "@oba/shared/features/users/api/prefetch-me";
 import { auth } from "@oba/shared/libs/auth";
 import { AuthError } from "@oba/shared/libs/auth/types";
-import { accountOnboardingUrl, appUrl } from "@oba/shared/constants/apps";
 import { redirectToAuthApp } from "@oba/shared/libs/i18n/navigation";
 import { Locale } from "@oba/shared/types";
 import { UnsentProvider } from "@/features/mail/hooks/use-unsent";
 import { prefetchMailCounts } from "@/features/mail/lib/prefetch";
 import { MailAppShell } from "@/components/layout/app-shell";
+import { onboardingPath } from "@/lib/routes";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +49,7 @@ export default async function DashboardLayout({
 
   // Pending users onboard in the account app, which returns them to the gateway.
   if (session.userStatus === "PENDING_ONBOARDING") {
-    return nextRedirect(accountOnboardingUrl("/", appUrl("mail")));
+    return nextRedirect(onboardingPath());
   }
 
   const queryClient = makeQueryClient();
