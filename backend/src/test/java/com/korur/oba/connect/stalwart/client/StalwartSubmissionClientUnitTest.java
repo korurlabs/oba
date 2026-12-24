@@ -29,6 +29,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartSubmission;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
@@ -118,6 +119,20 @@ class StalwartSubmissionClientUnitTest {
             // Act and Assert: the mail server's failure.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
                     .isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("Files that are too large together are told to the user, for a mail and for a draft")
+        void largeFiles_areRefused() {
+            // Arrange: what the server says about them.
+            stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"invalidProperties\","
+                    + "\"properties\":[\"attachments\"],\"description\":\"Too large.\"}}}");
+            stalwart.answerMethod("EmailSubmission/set", "{}");
+
+            // Act and Assert: nothing was made, and the user can take a file out.
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+                    .isInstanceOf(ValidationException.class);
+            assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL)).isInstanceOf(ValidationException.class);
         }
     }
 
