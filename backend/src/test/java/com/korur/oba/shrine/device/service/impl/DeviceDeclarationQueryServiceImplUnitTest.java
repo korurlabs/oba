@@ -84,7 +84,7 @@ class DeviceDeclarationQueryServiceImplUnitTest {
                         updateToken, LATER));
     }
 
-    private DeviceDeclaration updateActivation(List<String> standardConfigurations) {
+    private DeviceDeclaration anUpdateActivation(List<String> standardConfigurations) {
         DeviceDeclaration activation = DeviceDeclaration.builder()
                 .organizationId(organizationId)
                 .identifier("com.korur.ulak.update.activation")
@@ -109,7 +109,7 @@ class DeviceDeclarationQueryServiceImplUnitTest {
             when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
                     "com.korur.ulak.update.enforcement")).thenReturn(Optional.of(enforcement));
             when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
-                    "com.korur.ulak.update.activation")).thenReturn(Optional.of(updateActivation(List.of(
+                    "com.korur.ulak.update.activation")).thenReturn(Optional.of(anUpdateActivation(List.of(
                             "com.korur.ulak.update.status-subscriptions", "com.korur.ulak.update.enforcement"))));
 
             // Act: the applied enforcement is looked up.
@@ -128,7 +128,7 @@ class DeviceDeclarationQueryServiceImplUnitTest {
             when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
                     "com.korur.ulak.update.enforcement")).thenReturn(Optional.of(enforcement));
             when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
-                    "com.korur.ulak.update.activation")).thenReturn(Optional.of(updateActivation(List.of(
+                    "com.korur.ulak.update.activation")).thenReturn(Optional.of(anUpdateActivation(List.of(
                             "com.korur.ulak.update.status-subscriptions"))));
 
             // Act: the applied enforcement is looked up.
@@ -163,7 +163,7 @@ class DeviceDeclarationQueryServiceImplUnitTest {
             when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
                     "com.korur.ulak.update.enforcement")).thenReturn(Optional.empty());
             when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId,
-                    "com.korur.ulak.update.activation")).thenReturn(Optional.of(updateActivation(List.of(
+                    "com.korur.ulak.update.activation")).thenReturn(Optional.of(anUpdateActivation(List.of(
                             "com.korur.ulak.update.enforcement"))));
 
             // Act: the applied enforcement is looked up.
