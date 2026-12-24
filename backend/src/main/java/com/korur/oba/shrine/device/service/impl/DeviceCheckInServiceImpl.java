@@ -76,7 +76,7 @@ import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -552,39 +552,61 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
 
     /**
      * Takes the baseline lock when the signer's enrollment is not ACTIVE yet, so a baseline change running
-     * meanwhile either finishes first or lists the promoted Mac. Read before the device-row lock: an enrollment
-     * never returns to PENDING or AUTHENTICATED, so one read as ACTIVE or ended is never promoted here, and one
-     * promoted meanwhile by a parallel message only costs a lock this TokenUpdate does not need.
+     * meanwhile either finishes first or lists the promoted Mac. Decided before the device-row lock by a query
+     * that loads no enrollment: the read under that lock must be the first load of this transaction, or it
+     * would return a stale instance and miss a CheckOut that voided the enrollment or a parallel TokenUpdate
+     * that promoted it meanwhile. An enrollment never returns to PENDING or AUTHENTICATED, so one that is not
+     * found unpromoted here is never promoted by this TokenUpdate, and one ended or promoted meanwhile only
+     * costs a lock this TokenUpdate does not need.
      */
     private void lockBaselineBeforePromotion(UlakDevicePrincipal principal) {
-        Optional<DeviceEnrollment> signerEnrollment = deviceEnrollmentRepository.findByIdAndOrganizationId(
-                principal.enrollmentId(), principal.organizationId());
-        if (signerEnrollment.isPresent() && UNPROMOTED_STATUSES.contains(signerEnrollment.get().getStatus())) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "lockBaselineBeforePromotion", principal.enrollmentId());
+        boolean unpromoted = deviceEnrollmentRepository.existsByIdAndOrganizationIdAndStatusIn(
+                principal.enrollmentId(), principal.organizationId(), UNPROMOTED_STATUSES);
+        // Only an enrollment this TokenUpdate may still promote gets the baseline queued, so only then the lock.
+        if (unpromoted) {
             deviceBaselineDeliveryService.lockBaseline(principal.organizationId());
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "lockBaselineBeforePromotion", principal.enrollmentId());
     }
 
     /**
      * Takes the baseline lock, while a baseline profile was never stored, for an acknowledged ProfileList answer;
-     * any other report stores no profile and takes no lock.
+     * any other report stores no profile and takes no lock. Decided by a query that loads no command, so the
+     * read of the reported command under the device-row lock is current.
      */
     private void lockBaselineBeforeProfileList(UlakDevicePrincipal principal, DeviceConnectMessage message) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "lockBaselineBeforeProfileList", principal.enrollmentId());
+        // Only an acknowledged report on a command carries a profile list; Idle, Error and NotNow carry none.
         if (message.status() != DeviceConnectStatus.ACKNOWLEDGED || message.commandUuid() == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                    "lockBaselineBeforeProfileList", principal.enrollmentId());
             return;
         }
         boolean profileListAnswer = deviceCommandRepository.existsByCommandUuidAndOrganizationIdAndRequestType(
                 message.commandUuid(), principal.organizationId(), DeviceCommandRequestType.PROFILE_LIST);
+        // Only a ProfileList answer may store the baseline profiles, so only it may need the lock.
         if (profileListAnswer) {
             deviceBaselineDeliveryService.lockBaselineWhileProfilesMissing(principal.organizationId());
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "lockBaselineBeforeProfileList", principal.enrollmentId());
     }
 
     /** Queues every baseline profile and a declaration sync for an enrollment this TokenUpdate made ACTIVE. */
     private void queueFirstBaseline(boolean promotedNow, Device device, DeviceEnrollment enrollment) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "queueFirstBaseline", enrollment.getId());
+        // Only a newly ACTIVE Mac lacks the baseline; a Mac already ACTIVE got it when it was promoted.
         if (promotedNow) {
             deviceBaselineDeliveryService.deliverToNewMac(device.getOrganizationId(), device.getId(),
                     enrollment.getId());
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "queueFirstBaseline", enrollment.getId());
     }
 
     /** Queues the inventory commands for an enrollment this TokenUpdate made ACTIVE. */

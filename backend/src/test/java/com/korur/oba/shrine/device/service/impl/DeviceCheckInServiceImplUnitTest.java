@@ -87,7 +87,7 @@ import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -172,6 +172,12 @@ class DeviceCheckInServiceImplUnitTest {
         when(deviceEnrollmentRepository.findByIdAndOrganizationId(enrollment.getId(), ORGANIZATION_ID))
                 .thenReturn(Optional.of(enrollment));
         return enrollment;
+    }
+
+    /** The enrollment is still PENDING or AUTHENTICATED when the TokenUpdate decides on the baseline lock. */
+    private void unpromotedBeforeLock(DeviceEnrollment enrollment) {
+        when(deviceEnrollmentRepository.existsByIdAndOrganizationIdAndStatusIn(eq(enrollment.getId()),
+                eq(ORGANIZATION_ID), anyCollection())).thenReturn(true);
     }
 
     private void activeEnrollmentIs(DeviceEnrollment active) {
@@ -363,6 +369,7 @@ class DeviceCheckInServiceImplUnitTest {
             // Arrange: an AUTHENTICATED enrollment, which this TokenUpdate promotes.
             DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
             activeEnrollmentIs(null);
+            unpromotedBeforeLock(authenticated);
 
             // Act
             service.updateToken(principal(authenticated), tokenUpdate(TOPIC, false));
@@ -382,6 +389,7 @@ class DeviceCheckInServiceImplUnitTest {
             DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
             DeviceEnrollment renewal = enrollment(DeviceEnrollmentStatus.PENDING, active.getId());
             activeEnrollmentIs(active);
+            unpromotedBeforeLock(renewal);
 
             // Act
             service.updateToken(principal(renewal), tokenUpdate(TOPIC, false));
@@ -401,8 +409,31 @@ class DeviceCheckInServiceImplUnitTest {
             // Act
             service.updateToken(principal(active), tokenUpdate(TOPIC, false));
 
-            // Assert
+            // Assert: the enrollment was not unpromoted before the lock, so no baseline lock and no delivery.
             verifyNoInteractions(deviceBaselineDeliveryService);
+        }
+
+        @Test
+        @DisplayName("A TokenUpdate decides on the baseline lock without loading the enrollment it re-reads under "
+                + "the device-row lock")
+        void promotingTokenUpdate_loadsTheEnrollmentOnlyUnderTheDeviceRowLock() {
+            // Arrange: an AUTHENTICATED enrollment, which this TokenUpdate promotes.
+            DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+            activeEnrollmentIs(null);
+            unpromotedBeforeLock(authenticated);
+
+            // Act
+            service.updateToken(principal(authenticated), tokenUpdate(TOPIC, false));
+
+            // Assert: the only load of the enrollment comes after the device-row lock, so it is current.
+            InOrder inOrder = inOrder(deviceEnrollmentRepository, deviceRepository);
+            inOrder.verify(deviceEnrollmentRepository).existsByIdAndOrganizationIdAndStatusIn(authenticated.getId(),
+                    ORGANIZATION_ID, List.of(DeviceEnrollmentStatus.PENDING, DeviceEnrollmentStatus.AUTHENTICATED));
+            inOrder.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID);
+            inOrder.verify(deviceEnrollmentRepository).findByIdAndOrganizationId(authenticated.getId(),
+                    ORGANIZATION_ID);
+            verify(deviceEnrollmentRepository, times(1)).findByIdAndOrganizationId(authenticated.getId(),
+                    ORGANIZATION_ID);
         }
 
         @Test

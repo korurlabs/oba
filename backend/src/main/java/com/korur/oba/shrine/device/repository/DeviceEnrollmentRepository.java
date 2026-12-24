@@ -38,7 +38,7 @@ import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Repository
 public interface DeviceEnrollmentRepository
@@ -61,6 +61,27 @@ public interface DeviceEnrollmentRepository
      * @return the enrollment, empty when the organization has no enrollment with that ID
      */
     Optional<DeviceEnrollment> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Tells whether an enrollment of the organization is in one of the statuses, without loading it.
+     *
+     * Bigger picture:
+     * Called before a check-in takes the device-row lock, only to decide whether it needs the baseline lock
+     * first. It loads no entity, so the read of the enrollment under the device-row lock is the first one of
+     * the transaction and sees what a parallel message committed meanwhile.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param id             the enrollment ID
+     * @param organizationId the organization of the request
+     * @param statuses       the statuses that count
+     * @return true when the organization has an enrollment with that ID in one of the statuses
+     */
+    boolean existsByIdAndOrganizationIdAndStatusIn(UUID id, UUID organizationId,
+            Collection<DeviceEnrollmentStatus> statuses);
 
     /**
      * Purpose:
