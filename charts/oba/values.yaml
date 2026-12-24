@@ -905,7 +905,11 @@ mail:
   ingress:
     enabled: false
     className: ""
-    annotations: {}
+    # For ingress-nginx, which otherwise refuses an attachment above 1 MB. The
+    # API checks the size.
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: "0"
+      nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
     hosts: []
     tls: []
   pdb:
@@ -1039,6 +1043,14 @@ stalwart:
     audience: stalwart
     # The claim with the mailbox address. People must not be able to choose it.
     usernameClaim: email
+  # Lets Oba create a mailbox when somebody joins an organization and block it when
+  # they leave. Without it, a mailbox appears at the first sign-in.
+  accounts:
+    # organizationId:emailDomain, with :mailDomain behind it when mailboxes are on
+    # another domain than the sign-in addresses.
+    domains: []
+    # A Secret with your own key under api-key. Empty lets the chart make one.
+    existingSecret: ""
   # A kubernetes.io/tls Secret for the hostname. Empty offers a self-signed one.
   tls:
     existingSecret: ""

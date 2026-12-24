@@ -120,6 +120,7 @@ The install succeeds without them, and the notes Helm prints say what is missing
 | `stalwart.enabled` | `true` | Render the server and point the API at it, while `mail` is on. |
 | `stalwart.hostname`, `stalwart.domains` | empty | Public name, and the domains it receives mail for. The first domain is the default. |
 | `stalwart.oidc.issuer`, `audience`, `usernameClaim` | empty, `stalwart`, `email` | Who signs people in. |
+| `stalwart.accounts.domains`, `existingSecret` | empty | Organizations whose members get a mailbox from Oba, see below, and a Secret with your own key under `api-key`. |
 | `stalwart.tls.existingSecret` | empty | Certificate for port 25. |
 | `stalwart.outgoing` | `direct` | How mail to other domains leaves: `direct` to their servers, through the `relay` below, or `none`. |
 | `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587` | Server that takes all outgoing mail with `outgoing: relay`, with a Secret that holds `password`. Its certificate must be valid, or nothing is sent. |
@@ -133,6 +134,9 @@ The install succeeds without them, and the notes Helm prints say what is missing
 | `stalwart.image`, `podSecurityContext`, `securityContext`, `podLabels`, `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | see `values.yaml` | As for the components. |
 
 - **Ports.** The server listens on 25 and 8080 only: no IMAP, POP3, ManageSieve or submission. Port 8080 has a `ClusterIP` Service for the API, answers only `/jmap` and the probes, and refuses passwords. Never give it an Ingress.
+- **Mailboxes from Oba.** A mailbox appears at the first sign-in. For one that is there when somebody joins an organization, and is blocked when they leave, set `stalwart.accounts.domains` to entries of `organizationId:emailDomain`. The chart then makes the account `oba-accounts` in the first domain, with a key that may look up, create and change accounts, but not delete them, open their mailboxes or give more rights than it has. Never give that address to a person, and guard the key like an administrator's: it can add an account to a shared mailbox. `setup` writes it to the Secret `<fullname>-stalwart-accounts`, the only one its ServiceAccount may read and change. Restart the API once after the first start. To replace the key, delete the Secret, upgrade, and restart Stalwart, then the API.
+- **Mailboxes on another domain than the sign-in.** To try the server on `test.example.com` while people sign in as `name@example.com`, give the token a claim with the mailbox address, name it in `stalwart.oidc.usernameClaim` and use `organizationId:example.com:test.example.com`. Only administrators may set that claim's value: whoever can change it opens the mailbox it names. Without the claim, Stalwart uses `email`.
+- **The Mail app.** Its server calls the API inside the cluster, so the chart sets its `API_BASE_URL`, and `AUTH_URL` to `https://` and the first host of `mail.ingress`. A value in `mail.env` wins, one in `mail.envFrom` does not. `mail.ingress.annotations` lets attachments through ingress-nginx unbuffered; another controller has its own setting for that.
 - **No open relay.** Only a signed-in sender may write to other domains (`MtaStageRcpt.allowRelaying`), and port 25 offers no sign-in.
 - **No outgoing mail.** With `outgoing: none`, mail between your own domains works. A mail with any other recipient is refused as a whole when the person sends it, with the reason. An invitation from the calendar to another domain comes back to its sender as undeliverable, and an automatic answer is dropped.
 - **Settings.** Stalwart keeps its settings with the mail. An init container writes the chart's values there at every start, so they win over a change made by hand. A domain you remove from the values stays in the server. An empty `oidc.issuer` turns sign-in off.
@@ -147,7 +151,7 @@ The install succeeds without them, and the notes Helm prints say what is missing
 
 ## Secrets of the bundled servers
 
-Without an `existingSecret`, the chart creates the Secrets `<fullname>-livekit-keys` and `<fullname>-euro-office-jwt` with random values. A Job, `<fullname>-create-secrets`, does this in the cluster before each install and upgrade, with the image of `kazan` and a ServiceAccount that may only create Secrets. It leaves a Secret that exists alone, so the values stay the same on every upgrade, also under Argo CD, which runs the Job before each sync. Values made while the chart renders would change there on every render.
+Without an `existingSecret`, the chart creates the Secrets `<fullname>-livekit-keys` and `<fullname>-euro-office-jwt` with random values, and `<fullname>-stalwart-accounts` empty, for Stalwart to fill. A Job, `<fullname>-create-secrets`, does this in the cluster before each install and upgrade, with the image of `kazan` and a ServiceAccount that may only create Secrets. It leaves a Secret that exists alone, so the values stay the same on every upgrade, also under Argo CD, which runs the Job before each sync. Values made while the chart renders would change there on every render.
 
 - `helm uninstall` keeps the Secrets. Delete them yourself.
 - To rotate, delete the Secret, upgrade (or sync), then restart the API and the server.

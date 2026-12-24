@@ -7,6 +7,18 @@ app and the API, so it follows both.
 {{- end }}
 
 {{/*
+The Secret with the key the API manages mailboxes with, or empty. The setup writes
+it unless you bring your own.
+*/}}
+{{- define "oba.stalwart.accountsSecret" -}}
+{{- with .Values.stalwart.accounts }}
+{{- if .domains }}
+{{- default (printf "%s-accounts" (include "oba.componentName" (dict "root" $ "name" "stalwart"))) .existingSecret }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 What Stalwart reads from its file: where its data is. Everything else is in the
 data store, written by the plan below.
 */}}
@@ -50,7 +62,8 @@ The variables with the secrets the settings refer to, as a list of env entries.
 {{- end }}
 
 {{/*
-What the setup and the server container share. Takes "values" and "env".
+What the setup and the server container share. Takes "values", "env"
+and, for the one that writes the key, "kubernetes".
 */}}
 {{- define "oba.stalwart.container" -}}
 env:
@@ -72,6 +85,11 @@ volumeMounts:
     readOnly: true
   - name: tmp
     mountPath: /tmp
+  {{- if .kubernetes }}
+  - name: kubernetes
+    mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+    readOnly: true
+  {{- end }}
   {{- if .values.tls.existingSecret }}
   - name: tls
     mountPath: /tls
@@ -154,6 +172,16 @@ upsert Domain domain-{{ $i }} {{ dict "name" $domain | toJson }} {{ dict "name" 
 {{- end }}
 {{- if and .hostname .domains }}
 set SystemSettings - - {{ dict "defaultHostname" .hostname "defaultDomainId" "#domain-0" "maxBufferedMemory" 268435456 | toJson }}
+{{- end }}
+{{- if and .accounts.domains (not .accounts.existingSecret) }}
+{{- if not .domains }}
+{{- fail "stalwart.accounts.domains needs stalwart.domains" }}
+{{- end }}
+{{- /* Stalwart lets an account change others only when it holds all they may do, so this one keeps the role of a person. It cannot open their mailboxes or delete them. */}}
+{{- $may := dict "sysDomainGet" true "sysDomainQuery" true "sysAccountGet" true "sysAccountQuery" true "sysAccountCreate" true "sysAccountUpdate" true }}
+{{- $permissions := dict "@type" "Merge" "enabledPermissions" $may "disabledPermissions" (dict "impersonate" true "sysAccountDestroy" true) }}
+upsert Account accounts {"name":"oba-accounts"} {{ dict "@type" "User" "name" "oba-accounts" "domainId" "#domain-0" "description" "Creates and blocks mailboxes for Oba" "roles" (dict "@type" "User") "permissions" $permissions | toJson }}
+key ApiKey accounts {{ include "oba.stalwart.accountsSecret" $ }} {"description":"Oba","permissions":{"@type":"Inherit"}}
 {{- end }}
 {{- $directory := dict "directoryId" nil }}
 {{- if .oidc.issuer }}

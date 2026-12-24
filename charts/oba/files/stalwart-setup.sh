@@ -11,6 +11,8 @@
 #   upsert   changes the object the filter finds, or creates it; later steps can
 #            name it as "#reference"
 #   replace  removes every object of a type and creates those of the value
+#   key      gives the account of the step before a key and writes it to the Secret
+#            the filter names, unless both have one
 #   guard    stops when the store named by the reference is a new one, unless the
 #            filter names it too
 set -eu
@@ -61,6 +63,14 @@ EOF
   esac
 }
 
+# Reads or, with further arguments, changes a Secret of this namespace.
+secret() {
+  account=/var/run/secrets/kubernetes.io/serviceaccount
+  url="https://$KUBERNETES_SERVICE_HOST:$KUBERNETES_SERVICE_PORT/api/v1/namespaces/$(cat "$account/namespace")/secrets/$1"
+  shift
+  curl -sS --fail --max-time 30 --cacert "$account/ca.crt" -H "Authorization: Bearer $(cat "$account/token")" "$@" "$url"
+}
+
 refuse() {
   echo "Stopped: $1 Undo the change of the values. If you want to start with a new store there, set stalwart.newStore to $reference." >&2
   exit 1
@@ -85,6 +95,21 @@ while read -r verb object reference filter value; do
       ;;
     replace)
       call "[\"x:$object/query\",{},\"0\"],[\"x:$object/set\",{\"#destroy\":{\"resultOf\":\"0\",\"name\":\"x:$object/query\",\"path\":\"/ids\"}},\"1\"],[\"x:$object/set\",{\"create\":$value},\"2\"]"
+      ;;
+    key)
+      call "[\"x:ApiKey/query\",{\"accountId\":\"$id\"},\"0\"]"
+      held="$(secret "$filter")" || { echo "The Secret $filter could not be read." >&2; exit 1; }
+      if printf '%s' "$held" | grep -q '"api-key": *"[^"]' && [ "${answer#*'"ids":["'}" != "$answer" ]; then
+        continue
+      fi
+      # Stalwart shows a key only once, so one that is not in the Secret is replaced.
+      call "[\"x:ApiKey/query\",{\"accountId\":\"$id\"},\"0\"],[\"x:ApiKey/set\",{\"accountId\":\"$id\",\"#destroy\":{\"resultOf\":\"0\",\"name\":\"x:ApiKey/query\",\"path\":\"/ids\"}},\"1\"]"
+      call "[\"x:ApiKey/set\",{\"accountId\":\"$id\",\"create\":{\"new\":$value}},\"0\"]"
+      key="$(printf '%s' "$answer" | sed -n 's/.*"secret":"\([^"]*\)".*/\1/p')"
+      [ -n "$key" ] || { echo "Stalwart gave no key." >&2; exit 1; }
+      printf '{"stringData":{"api-key":"%s"}}' "$key" | secret "$filter" -X PATCH --data-binary @- \
+        -H 'Content-Type: application/merge-patch+json' >/dev/null || { echo "The key is not in the Secret $filter." >&2; exit 1; }
+      echo "Wrote the key to the Secret $filter. Restart the API once, so that it reads it."
       ;;
     guard)
       if [ "$object" = Domain ]; then
