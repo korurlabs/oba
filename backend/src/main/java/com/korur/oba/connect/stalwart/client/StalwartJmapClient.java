@@ -24,6 +24,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.dto.StalwartSession;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -94,7 +95,8 @@ public class StalwartJmapClient {
      * @param capabilities the capabilities the methods belong to
      * @param calls        the methods
      * @return the answer to each call
-     * @throws NotFoundException   when a call names a mailbox the user may not open
+     * @throws NotFoundException   when a call names a mailbox the user may not open, or a list is to go on after
+     *                             something it no longer has
      * @throws BadGatewayException when the server refuses a method or leaves one unanswered
      */
     public StalwartMethodAnswers call(String accessToken, List<String> capabilities, List<StalwartMethodCall> calls) {
@@ -140,7 +142,7 @@ public class StalwartJmapClient {
             int status = exception.getStatusCode().value();
             if (status == HttpStatus.UNAUTHORIZED.value()) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TOKEN_REFUSED, path);
-                throw new UnauthorizedException(ExceptionDomainStalwartError.AUT_TOKEN_REFUSED);
+                throw new UnauthorizedException(ExceptionSecurityError.UNAUTHORIZED);
             }
             if (status == HttpStatus.FORBIDDEN.value()) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, ACCESS_REFUSED, path);
@@ -192,6 +194,10 @@ public class StalwartJmapClient {
                 if (StalwartConstant.MAILBOX_OUT_OF_REACH_ERRORS.contains(error)) {
                     loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, METHOD_OUT_OF_REACH, callId, error);
                     throw new NotFoundException(ExceptionDomainStalwartError.NOT_MAILBOX_FOUND);
+                }
+                if (StalwartConstant.PAGE_START_MISSING_ERROR.equals(error)) {
+                    loggingService.info(LOG_PREFIX, LogLayer.CLIENT, METHOD_OUT_OF_REACH, callId, error);
+                    throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
                 }
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, METHOD_FAILED, callId, error);
                 throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);

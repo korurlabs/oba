@@ -1,12 +1,10 @@
 package com.korur.oba.apps.mail.service;
 
-// 3. Java SDK
-import java.util.List;
-
 // 4. Internal
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
-import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.enums.MailboxView;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 
 /**
  * Reads the signed-in user's mail from the mail server. Nothing of it is stored in Oba.
@@ -19,13 +17,16 @@ import com.korur.oba.apps.mail.enums.MailboxView;
 public interface MailboxQueryService {
 
     /**
-     * Lists the newest mails of a folder or of a shared inbox.
+     * Lists a page of the mails of a folder or of a shared inbox.
      *
      * @param view   what to show
      * @param search words to find in names and text, or null for every mail
-     * @return at most 100 mails, newest first; none when the mailbox has no such folder
+     * @param before the mail the page goes on after, or null for the newest mails
+     * @param limit  the most mails of the page
+     * @return the page, newest first; empty when the mailbox has no such folder
+     * @throws NotFoundException NOT_PAGE_START_FOUND when the list no longer has the mail it should go on after
      */
-    List<MailboxMessageSummaryResponse> listMail(MailboxView view, String search);
+    MailboxMessagePageResponse listMail(MailboxView view, String search, String before, int limit);
 
     /**
      * Counts the mail of the user's own folders.

@@ -37,6 +37,7 @@ public final class StalwartServerStub implements AutoCloseable {
     private final Map<String, String> sessionsByToken = new HashMap<>();
     private final Map<String, List<String>> accountsByToken = new HashMap<>();
     private final Map<String, List<String>> answersByMethod = new HashMap<>();
+    private final Map<String, String> refusalsByMethod = new HashMap<>();
     private final Map<String, StoredBlob> blobs = new HashMap<>();
     private final List<ReceivedRequest> requests = new CopyOnWriteArrayList<>();
     private final List<JsonNode> calls = new CopyOnWriteArrayList<>();
@@ -79,6 +80,11 @@ public final class StalwartServerStub implements AutoCloseable {
     /** Answers a method with these arguments, one after another; the last one stays. */
     public void answerMethod(String method, String... answers) {
         answersByMethod.put(method, new ArrayList<>(List.of(answers)));
+    }
+
+    /** Refuses a method with this JMAP error from now on. */
+    public void refuseMethod(String method, String error) {
+        refusalsByMethod.put(method, error);
     }
 
     /** Keeps a file a token of the account can download. */
@@ -156,6 +162,8 @@ public final class StalwartServerStub implements AutoCloseable {
             List<String> answers = answersByMethod.get(method);
             if (!accountId.isEmpty() && !accountsByToken.get(token).contains(accountId)) {
                 responses.add(List.of("error", Map.of("type", "forbidden"), callId));
+            } else if (refusalsByMethod.containsKey(method)) {
+                responses.add(List.of("error", Map.of("type", refusalsByMethod.get(method)), callId));
             } else if (answers == null) {
                 responses.add(List.of("error", Map.of("type", "unknownMethod"), callId));
             } else {
