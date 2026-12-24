@@ -11,7 +11,7 @@ public final class UserExceptionLogConstant {
 
     public static final String USER_EMAIL_ALREADY_EXISTS = "Validation failed: email already exists, email={}";
     public static final String USER_OF_OTHER_KEYCLOAK_ACCOUNT =
-            "Validation failed: the user with the email of the sign-in does not belong to it, userId={}, keycloakId={}";
+            "Validation failed: the user with the email of the sign-in does not belong to it, userId={}";
     public static final String USER_STATUS_NOT_ACTIVE = "Validation failed: user is not active, userId={}";
     public static final String USER_NOT_MEMBER_OF_ORGANIZATION = "Validation failed: user is not a member of the organization, userId={}, organizationId={}";
     public static final String USER_KEYCLOAK_ID_DELETED = "Validation failed: Keycloak ID belongs to a deleted user, keycloakId={}";

@@ -73,6 +73,10 @@ public class UserValidator {
      * An agent acts through its own token and never signs in. A token without a subject passes for a
      * person, because then the email is all that identifies them.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      * @param user       the user who has the email address of the sign-in
      * @param keycloakId the Keycloak user ID from the JWT "sub" claim, or null when the token has none
      * @throws ConflictException if the user is an agent or belongs to another Keycloak account
@@ -83,8 +87,8 @@ public class UserValidator {
         boolean isUserLinked = user.getKeycloakId() != null && !user.getKeycloakId().isBlank();
         boolean isOtherAccount = isTokenWithSubject && isUserLinked && !user.getKeycloakId().equals(keycloakId);
         if (isAgent || isOtherAccount) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                    UserExceptionLogConstant.USER_OF_OTHER_KEYCLOAK_ACCOUNT, user.getId(), keycloakId);
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    UserExceptionLogConstant.USER_OF_OTHER_KEYCLOAK_ACCOUNT, user.getId());
             throw new ConflictException(ExceptionDomainIdentityError.STA_USER_EMAIL_ALREADY_EXISTS);
         }
     }

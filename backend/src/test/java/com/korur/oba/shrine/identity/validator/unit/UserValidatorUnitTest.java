@@ -78,51 +78,64 @@ class UserValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Linking a sign-in to the user who has its email address")
     class EnsureUserBelongsToKeycloakAccount {
 
         @Test
         @DisplayName("A person without a Keycloak account yet may be linked")
         void userWithoutKeycloakId_passes() {
+            // Arrange
             User user = User.builder().email("person@example.com").build();
 
+            // Act & Assert
             assertDoesNotThrow(() -> userValidator.ensureUserBelongsToKeycloakAccount(user, "kc-1"));
         }
 
         @Test
         @DisplayName("A person may sign in with their own Keycloak account")
         void sameKeycloakId_passes() {
+            // Arrange
             User user = User.builder().email("person@example.com").keycloakId("kc-1").build();
 
+            // Act & Assert
             assertDoesNotThrow(() -> userValidator.ensureUserBelongsToKeycloakAccount(user, "kc-1"));
         }
 
         @Test
         @DisplayName("A token without a subject still finds the person by email")
         void tokenWithoutSubject_passes() {
+            // Arrange
             User user = User.builder().email("person@example.com").keycloakId("kc-1").build();
 
+            // Act & Assert
             assertDoesNotThrow(() -> userValidator.ensureUserBelongsToKeycloakAccount(user, null));
         }
 
         @Test
         @DisplayName("A user of another Keycloak account is refused, without saying whose it is")
         void otherKeycloakId_throwsConflict() {
+            // Arrange
             User user = User.builder().email("person@example.com").keycloakId("kc-1").build();
 
+            // Act
             ConflictException exception = assertThrows(ConflictException.class,
                     () -> userValidator.ensureUserBelongsToKeycloakAccount(user, "kc-2"));
 
+            // Assert
             assertEquals("IDN_STA_004", exception.getErrorCode());
         }
 
         @Test
         @DisplayName("An agent is never linked to a sign-in")
         void agent_throwsConflict() {
+            // Arrange
             User agent = User.builder().email("agent@agents.oba.invalid").kind(UserKind.AGENT).build();
 
+            // Act
             ConflictException exception = assertThrows(ConflictException.class,
                     () -> userValidator.ensureUserBelongsToKeycloakAccount(agent, "kc-1"));
 
+            // Assert
             assertEquals("IDN_STA_004", exception.getErrorCode());
         }
     }

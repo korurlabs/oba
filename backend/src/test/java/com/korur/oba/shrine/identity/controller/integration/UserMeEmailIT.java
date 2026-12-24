@@ -23,9 +23,11 @@ class UserMeEmailIT extends ObaIntegrationTest {
     @Test
     @DisplayName("An email in the body is ignored while the rest of the profile is saved")
     void updateMe_emailInBody_keepsTheEmailAndSavesTheProfile() throws Exception {
+        // Arrange
         User user = createUser();
         String storedEmail = user.getEmail();
 
+        // Act & Assert
         mockMvc.perform(MockMvcRequestBuilders.put("/users/me").with(jwtOf(user))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"other@example.com\",\"profile\":{\"firstName\":\"Jane\"}}"))
