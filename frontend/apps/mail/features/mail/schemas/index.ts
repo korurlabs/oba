@@ -131,6 +131,8 @@ export const mailSchema = mailSummarySchema.extend({
     .nullable()
     .default(null),
   invitation: eventTimeSchema.and(z.object({ isFree: z.boolean() })).nullable(),
+  /** Whether a mail in the bin had been blocked before. */
+  blocked: z.boolean().nullish(),
   /** Why a dangerous mail was kept out of the inbox. */
   block: z
     .object({
@@ -144,6 +146,14 @@ export const mailSchema = mailSummarySchema.extend({
     .default(null),
 });
 export type Mail = z.infer<typeof mailSchema>;
+
+/**
+ * Whether a mail was found dangerous, so it is only shown with its warning and
+ * without its files and layout. Deleting it does not make it safe: in the bin
+ * every mail counts as dangerous unless the server says that it was not.
+ */
+export const isDangerous = ({ folder, blocked }: Mail): boolean =>
+  folder === MailFolder.blocked || (folder === MailFolder.trash && blocked !== false);
 
 /** What stands in a mail being written; a draft may be incomplete. */
 export const composeValuesSchema = z.object({

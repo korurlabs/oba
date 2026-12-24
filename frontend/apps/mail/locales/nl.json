@@ -92,7 +92,8 @@
       "moved": {
         "inbox": "Verplaatst naar Postvak IN",
         "later": "Verplaatst naar Later",
-        "archive": "Mail gearchiveerd"
+        "archive": "Mail gearchiveerd",
+        "blocked": "Verplaatst naar Geblokkeerd"
       },
       "attachmentSaved": "Bewaard in Drive",
       "replySent": "Antwoord verzonden",
@@ -143,7 +144,8 @@
       "notice": "Geblokkeerd voordat hij in je Postvak IN kwam",
       "reasons": "Waarom hij is geblokkeerd",
       "release": "Hij is veilig, naar Postvak IN",
-      "delete": "Verwijderen"
+      "delete": "Verwijderen",
+      "toBlocked": "Naar Geblokkeerd"
     },
     "noRecipient": "Geen ontvanger",
     "noSubject": "Geen onderwerp",
@@ -191,8 +193,7 @@
     },
     "html": {
       "title": "Tekst van de mail",
-      "picturesHidden": "Afbeeldingen in deze mail zijn verborgen, omdat het laden ervan de afzender vertelt dat je de mail hebt geopend.",
-      "textInBin": "Mail in de prullenbak wordt als gewone tekst getoond."
+      "picturesHidden": "Afbeeldingen in deze mail zijn verborgen, omdat het laden ervan de afzender vertelt dat je de mail hebt geopend."
     }
   },
   "calendar": {
