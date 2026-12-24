@@ -10,7 +10,14 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -23,9 +30,13 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.dto.projection.ChatReadReceiptProjection;
+import com.korur.oba.apps.chat.dto.signal.ChatChannelSignal;
 import com.korur.oba.apps.chat.repository.ChatReadStateRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
+import com.korur.oba.connect.realtime.service.RealtimeSignalBus;
+import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
@@ -35,8 +46,8 @@ import com.korur.oba.support.AbstractTenantIT;
  * Purpose:
  * Proves the read rule of a channel in a space over HTTP, in the unread counts and in the realtime check: a
  * member who does not read the space gets 404 and no unread row, a member of an assigned custom group reads it
- * until removed from the group, an agent is not reached through the Everyone group, and an admin reads every
- * space.
+ * until removed from the group, an agent is not reached through the Everyone group, an admin reads every
+ * space, a channel change reaches only the space's readers, and the space's member list shows only to them.
  *
  * Bigger picture:
  * Spaces replace private channels, so a space's channels must stay hidden from everyone who is neither on its
@@ -50,10 +61,16 @@ import com.korur.oba.support.AbstractTenantIT;
 @DisplayName("Read rule of the channels in a space")
 class ChatSpaceReadRuleIT extends AbstractTenantIT {
 
+    private static final long SIGNAL_DEADLINE = 10_000;
+    private static final long QUIET_PERIOD = 1_500;
+
     @Autowired
     private ChatChannelQueryService chatChannelQueryService;
     @Autowired
     private ChatReadStateRepository chatReadStateRepository;
+
+    @Autowired
+    private RealtimeSignalBus realtimeSignalBus;
 
     private Tenant tenant;
     private UUID organizationId;
@@ -155,7 +172,9 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, get("/chat/unread"), jwtOf(member), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.channels[?(@.channelId == '" + channelId + "')].unread")
-                        .value(hasItem(1)));
+                        .value(hasItem(1)))
+                .andExpect(jsonPath("$.data.channels[?(@.channelId == '" + channelId + "')].spaceId")
+                        .value(hasItem(spaceId.toString())));
         assertTrue(chatChannelQueryService.canRead(organizationId, member.getId(), UUID.fromString(channelId)));
 
         // Act: the member leaves the group, as the group service does.
@@ -205,6 +224,78 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.channels[*].channelId").value(hasItem(channelId)));
         assertTrue(chatChannelQueryService.canRead(organizationId, admin.getId(), UUID.fromString(channelId)));
+    }
+
+    @Test
+    @DisplayName("A change of a space channel reaches the readers of its space, never a non-reader or the organization")
+    void spaceChannelChange_reachesOnlyTheReadersOfItsSpace() throws Exception {
+        // Arrange: the admin reads every space; the member is on no list and in no group of it.
+        User admin = tenant.admin().getUser();
+        User member = tenant.member().getUser();
+        ChatChannelSignal signal = new ChatChannelSignal(ChatConstant.SIGNAL_CHANNEL_CHANGED,
+                UUID.fromString(channelId));
+        String organizationTopic = RealtimeDestinationUtil.organizationTopic(organizationId,
+                ChatConstant.CHAT_TOPIC_SUFFIX);
+
+        // Act: the admin renames the channel.
+        mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(admin),
+                        "{\"name\":\"Board notes\",\"purpose\":\"GENERAL\"}"))
+                .andExpect(status().isOk());
+
+        // Assert: the admin's queue gets the change; the member and the organization topic never do.
+        verify(realtimeSignalBus, timeout(SIGNAL_DEADLINE)).publishToUser(admin.getId(), organizationId,
+                ChatConstant.CHAT_USER_QUEUE, signal);
+        verify(realtimeSignalBus, after(QUIET_PERIOD).never()).publishToUser(eq(member.getId()), any(), any(),
+                eq(signal));
+        verify(realtimeSignalBus, never()).publishToTopic(eq(organizationTopic), eq(signal));
+    }
+
+    @Test
+    @DisplayName("The member list of a space shows its readers to a reader and nobody to a non-reader")
+    void membersOfASpace_areListedOnlyToItsReaders() throws Exception {
+        // Arrange: the member reads the space neither by name nor through a group.
+        User member = tenant.member().getUser();
+
+        // Act and Assert: before the member reads the space, the list is empty.
+        mockMvc.perform(in(tenant, get("/chat/members").param("spaceId", spaceId.toString()), jwtOf(member), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+
+        // Act: the member joins a group assigned to the space.
+        assignCustomGroupWith(member);
+
+        // Assert: the member now sees the space's readers, the member included.
+        mockMvc.perform(in(tenant, get("/chat/members").param("spaceId", spaceId.toString()), jwtOf(member), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].userId").value(hasItem(member.getId().toString())));
+    }
+
+    @Test
+    @DisplayName("The member list of a space channel shows the space's readers and leaves out everyone else")
+    void membersOfASpaceChannel_leaveOutNonReaders() throws Exception {
+        // Arrange: the admin reads every space; the member reads this one neither by name nor through a group.
+        User admin = tenant.admin().getUser();
+        User member = tenant.member().getUser();
+
+        // Act and Assert: the admin's list of the channel holds the admin and not the member.
+        mockMvc.perform(in(tenant, get("/chat/members").param("channelId", channelId), jwtOf(admin), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].userId").value(hasItem(admin.getId().toString())))
+                .andExpect(jsonPath("$.data[*].userId").value(not(hasItem(member.getId().toString()))));
+    }
+
+    @Test
+    @DisplayName("The unread counts of a space channel name its space")
+    void unreadCountsOfASpaceChannel_nameItsSpace() throws Exception {
+        // Arrange: the admin reads every space; the owner posts in the space channel.
+        User admin = tenant.admin().getUser();
+        postMessageAsOwner();
+
+        // Act and Assert: the admin's unread row of the channel carries the space's ID.
+        mockMvc.perform(in(tenant, get("/chat/unread"), jwtOf(admin), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.channels[?(@.channelId == '" + channelId + "')].spaceId")
+                        .value(hasItem(spaceId.toString())));
     }
 
     @Test
