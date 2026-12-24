@@ -1,11 +1,11 @@
 /*
- * Reading styles for a page body shown read-only.
+ * Reading styles for a page body, also while it is edited where it stands.
  *
  * The shared editor styles are compact (14px, 4px between paragraphs) because
  * the same editor sits inside forms in every app. A page is read rather than
  * edited, so its body gets a reading size, a looser rhythm and quieter links.
- * The rules hang off `.page-reading`, which only the read-only page body sets,
- * so the page form's editor and the other apps keep their current look.
+ * The rules hang off `.page-reading`, which only the body on the page itself
+ * sets, so the page form's editor and the other apps keep their current look.
  *
  * This file loads after `@oba/shared/styles/markdown-editor.css`, so on equal
  * specificity these rules win. Where the shared file is more specific (the
@@ -19,6 +19,15 @@
   font-size: 1rem;
   line-height: 1.7;
   color: var(--foreground);
+}
+
+/*
+ * Someone who may edit the page types where they read. The cursor and the
+ * toolbar show where the focus is, so no box is drawn around the whole text.
+ */
+.page-reading .tiptap:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 /* Paragraphs and lists */

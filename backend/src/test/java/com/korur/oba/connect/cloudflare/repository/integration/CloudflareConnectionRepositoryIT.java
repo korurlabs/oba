@@ -7,6 +7,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -30,7 +33,8 @@ import com.korur.oba.support.ObaIntegrationTest;
  * Bigger picture:
  * One connection per organization, one organization per Access application and the posture lookup live in
  * the database, so a mock cannot show them. Each test makes its own organizations and uses random AUD tags,
- * so a database shared with other tests is not disturbed.
+ * so a database shared with other tests is not disturbed. The organization condition of the locking lookup is
+ * what keeps one organization from changing or deleting another's connection, so it is shown here too.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -41,6 +45,9 @@ class CloudflareConnectionRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private CloudflareConnectionRepository cloudflareConnectionRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private Organization organization;
     private Organization otherOrganization;
@@ -100,25 +107,74 @@ class CloudflareConnectionRepositoryIT extends ObaIntegrationTest {
     }
 
     @Nested
-    @DisplayName("findOrganizationIdByAudTagAndTeamDomain")
-    class FindOrganizationIdByAudTagAndTeamDomain {
+    @DisplayName("findByAudTagAndTeamDomain")
+    class FindByAudTagAndTeamDomain {
 
         @Test
-        @DisplayName("The tag and team domain of a connection resolve to its organization, another team's do not")
+        @DisplayName("The tag and team domain of a connection resolve to it, another team's do not")
         void matchingPair_resolvesOrganization() {
             // Arrange: the organization connected an application.
             String audTag = aRandomAudTag();
             cloudflareConnectionRepository.saveAndFlush(aConnection(organization, audTag));
 
             // Act: look it up with the right and with another team domain.
-            Optional<UUID> found = cloudflareConnectionRepository.findOrganizationIdByAudTagAndTeamDomain(audTag,
+            Optional<CloudflareConnection> found = cloudflareConnectionRepository.findByAudTagAndTeamDomain(audTag,
                     CloudflareConnectionTestData.TEAM_DOMAIN);
-            Optional<UUID> foreign = cloudflareConnectionRepository.findOrganizationIdByAudTagAndTeamDomain(audTag,
+            Optional<CloudflareConnection> foreign = cloudflareConnectionRepository.findByAudTagAndTeamDomain(audTag,
                     CloudflareConnectionTestData.OTHER_TEAM_DOMAIN);
 
-            // Assert: only the matching pair resolves.
-            assertEquals(Optional.of(organization.getId()), found);
+            // Assert: only the matching pair resolves, to the organization's connection.
+            assertTrue(found.isPresent());
+            assertEquals(organization.getId(), found.get().getOrganizationId());
             assertTrue(foreign.isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("findByIdAndOrganizationIdForUpdate")
+    class FindByIdAndOrganizationIdForUpdate {
+
+        @Test
+        @DisplayName("The lock finds the organization's own connection and not one of another organization")
+        void connectionOfOtherOrganization_isNotLocked() {
+            // Arrange: the organization has a connection; the lock needs a transaction.
+            CloudflareConnection connection = cloudflareConnectionRepository.saveAndFlush(
+                    aConnection(organization, aRandomAudTag()));
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+            // Act: the organization and another organization each lock it by its ID.
+            Optional<CloudflareConnection> own = transaction.execute((TransactionStatus status) ->
+                    cloudflareConnectionRepository.findByIdAndOrganizationIdForUpdate(connection.getId(),
+                            organization.getId()));
+            Optional<CloudflareConnection> other = transaction.execute((TransactionStatus status) ->
+                    cloudflareConnectionRepository.findByIdAndOrganizationIdForUpdate(connection.getId(),
+                            otherOrganization.getId()));
+
+            // Assert: only the owning organization gets the connection.
+            assertEquals(connection.getId(), own.orElseThrow().getId());
+            assertTrue(other.isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("findByAudTag")
+    class FindByAudTag {
+
+        @Test
+        @DisplayName("A stored AUD tag finds its connection, an unknown one finds nothing")
+        void storedTag_isFound_unknownTag_isNot() {
+            // Arrange: the organization connected an application.
+            String audTag = aRandomAudTag();
+            CloudflareConnection connection = cloudflareConnectionRepository.saveAndFlush(
+                    aConnection(organization, audTag));
+
+            // Act: look up the stored tag and a tag no organization connected.
+            Optional<CloudflareConnection> found = cloudflareConnectionRepository.findByAudTag(audTag);
+            Optional<CloudflareConnection> unknown = cloudflareConnectionRepository.findByAudTag(aRandomAudTag());
+
+            // Assert: only the stored tag finds the connection.
+            assertEquals(connection.getId(), found.orElseThrow().getId());
+            assertTrue(unknown.isEmpty());
         }
     }
 }

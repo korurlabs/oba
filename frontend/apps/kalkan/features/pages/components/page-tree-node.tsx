@@ -31,14 +31,17 @@ import { NewChildPageField } from "./new-child-page-field";
  * It shows while its own row is hovered or holds the focus, and always on a
  * touch screen below `md`. The row group is the row's own line, not the list
  * item, because a list item also holds the rows below it: hovering a child
- * must not light up every "+" above it.
+ * must not light up every "+" above it. While hidden it takes no clicks, as it
+ * lies over the end of the title.
  */
 const ADD_ACTION_CLASS = cn(
   OPS_GRID_SURFACE,
   OPS_GRID_HIGHLIGHT,
   OPS_GRID_ACCENT,
   "focus-visible:ring-2 [&>svg]:size-3.5",
-  "group-focus-within/tree-row:opacity-100 group-hover/tree-row:opacity-100 md:opacity-0"
+  "md:pointer-events-none md:opacity-0",
+  "group-focus-within/tree-row:pointer-events-auto group-focus-within/tree-row:opacity-100",
+  "group-hover/tree-row:pointer-events-auto group-hover/tree-row:opacity-100"
 );
 
 /** The attribute that marks a row's own line as a place to drop a page on. */
@@ -84,12 +87,13 @@ export type PageTreeNodeProps = {
 
 /**
  * A long page title wraps onto the next lines instead of being cut off, so
- * the whole name stays readable in a narrow menu. The row grows with it, and
- * its actions stay on the first line.
+ * the whole name stays readable in a narrow menu. It wraps between words; only
+ * a word longer than the whole line breaks. The row grows with it, and its
+ * actions stay on the first line.
  */
 // Important, as it overrides the `truncate` the sky menu button gives its last span.
 const WRAP_LABEL_CLASS =
-  "leading-5 [&>span:last-child]:whitespace-normal! [&>span:last-child]:[overflow-wrap:anywhere]";
+  "leading-snug [&>span:last-child]:min-w-0 [&>span:last-child]:whitespace-normal! [&>span:last-child]:[overflow-wrap:break-word]";
 
 /**
  * One page of the menu's tree with the pages under it, to any depth. A
@@ -149,17 +153,19 @@ export function PageTreeNode({
     setAdding(false);
   };
 
-  // The actions sit at the row's right end: the "+" outermost, the chevron
-  // beside it. Each takes a 20px square with a 4px gap.
+  // The actions sit at the row's right end: the chevron outermost, the "+"
+  // beside it. Each takes a 20px square with a 4px gap. From `md` up the "+"
+  // shows on hover only and lies over the title, so the title keeps room for
+  // the chevron alone; below `md` both always show and both get room.
   const actionCount = (hasChildren ? 1 : 0) + (canAdd ? 1 : 0);
-  const chevronRight = canAdd ? "right-7" : "right-1";
+  const addRight = hasChildren ? "right-7" : "right-1";
   const actionTop = section ? "peer-data-[size=default]/menu-button:top-2" : "top-1";
 
   const actions = (
     <>
       {hasChildren && (
         <SidebarMenuAction
-          className={cn(actionTop, chevronRight)}
+          className={cn(actionTop, "right-1")}
           aria-expanded={expanded}
           aria-label={t(expanded ? "collapse" : "expand", { name: label })}
           onClick={() => onToggle(page.id, !expanded)}
@@ -170,7 +176,12 @@ export function PageTreeNode({
       {canAdd && (
         <SidebarMenuAction
           ref={addRef}
-          className={cn(ADD_ACTION_CLASS, actionTop, adding && "md:opacity-100")}
+          className={cn(
+            ADD_ACTION_CLASS,
+            actionTop,
+            addRight,
+            adding && "md:pointer-events-auto md:opacity-100"
+          )}
           aria-label={t("addChild", { name: label })}
           aria-expanded={adding}
           onClick={() => setAdding(true)}
@@ -192,7 +203,7 @@ export function PageTreeNode({
   );
 
   const subtree = expanded && (
-    <SidebarMenuSub className={cn(!section && "mr-0 ml-3 pr-0")}>
+    <SidebarMenuSub className={cn("mr-0 pr-0 pl-2", !section && "ml-1")}>
       {children.map((child) => (
         <PageTreeNode
           key={child.id}
@@ -222,7 +233,11 @@ export function PageTreeNode({
               "h-auto min-h-9 gap-3 px-3 py-2 group-data-[collapsible=icon]:min-h-0",
               WRAP_LABEL_CLASS,
               actionCount === 1 && "group-has-data-[sidebar=menu-action]/menu-item:pr-8",
-              actionCount === 2 && "group-has-data-[sidebar=menu-action]/menu-item:pr-14"
+              actionCount === 2 && "group-has-data-[sidebar=menu-action]/menu-item:pr-14",
+              canAdd &&
+                (hasChildren
+                  ? "md:group-has-data-[sidebar=menu-action]/menu-item:pr-8"
+                  : "md:group-has-data-[sidebar=menu-action]/menu-item:pr-3")
             )}
           >
             <Link href={href} draggable={false}>
@@ -248,7 +263,8 @@ export function PageTreeNode({
             "h-auto min-h-7 py-1",
             WRAP_LABEL_CLASS,
             actionCount === 1 && "pr-7",
-            actionCount === 2 && "pr-13"
+            actionCount === 2 && "pr-13",
+            canAdd && (hasChildren ? "md:pr-7" : "md:pr-2")
           )}
         >
           <Link href={href} draggable={false}>

@@ -68,12 +68,22 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the chat messages of the Kazan web and mobile clients on /kazan/chat. Its package
- * makes the access check ask for Kazan; {@link com.korur.oba.apps.chat.controller.rest.ChatController}
- * serves the same actions on /chat for Chat. The services still apply each channel's rule (Updates and
- * Pull Requests need Kazan, every other channel or direct message Chat), so installed Kazan clients keep
- * every channel their user may read. The X-Organization-ID header is required; reading and marking read
- * need any ACTIVE role, writing needs MEMBER or higher, and another organization's message is not found.
+ * Purpose:
+ * REST controller for the chat messages of the Kazan web and mobile clients on /kazan/chat. Its package makes the
+ * access check ask for Kazan, so a member who may open Kazan but not Chat still reads and writes the channels that
+ * belong to Kazan.
+ *
+ * Bigger picture:
+ * {@link com.korur.oba.apps.chat.controller.rest.ChatController} serves the same actions on /chat for Chat, and both
+ * controllers call the same chat services. The services still apply each channel's rule (Updates and Pull Requests
+ * need Kazan, every other channel or direct message Chat), so installed Kazan clients keep every channel their user
+ * may read. The X-Organization-ID header is required; reading and marking read need any ACTIVE role, writing needs
+ * MEMBER or higher, and another organization's message is not found.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @RestController
 @RequiredArgsConstructor
@@ -92,7 +102,22 @@ public class KazanChatController {
     private final LoggingService loggingService;
 
     /**
+     * Purpose:
      * Lists a keyset page of a channel the caller can read.
+     *
+     * Bigger picture:
+     * The message list of the Kazan clients opens on the newest page and loads older or newer pages from a cursor, or
+     * the page around a linked message. The day, author and pull request filters narrow the same page. The work is done
+     * by {@link ChatMessageQueryService#listChannelMessages}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param query          the channel, the cursor, the page size and the optional filters
+     * @return the page of messages, as a {@link ChatMessagePageResponse}
      */
     @GetMapping("/messages")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -130,7 +155,23 @@ public class KazanChatController {
     }
 
     /**
+     * Purpose:
      * Reads one live message as the caller sees it, as a client does after a realtime signal.
+     *
+     * Bigger picture:
+     * A realtime signal for a created or edited message normally carries a reader-neutral copy, so an open client draws
+     * it without a read. This endpoint is the fallback for a signal that comes without that copy, because the copy
+     * would differ per reader or could not be built: the client then reads the message here, with the caller's own view
+     * of its reactions and references. The work is done by {@link ChatMessageQueryService#getMessage}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param messageId      the message to read
+     * @return the message, as a {@link ChatMessageResponse}
      */
     @GetMapping("/messages/{messageId}")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -156,7 +197,24 @@ public class KazanChatController {
     }
 
     /**
+     * Purpose:
      * Sends a message with its files to the channel or a thread. A failed upload saves nothing.
+     *
+     * Bigger picture:
+     * A Kazan client writes a new message, a reply or the chat entry of its own daily update here. The message is
+     * stored first, because the upload's access check refers to the stored row, and the files are uploaded afterwards.
+     * Both run in one transaction, so a failed upload rolls back the message and nothing is saved. The work is done by
+     * {@link ChatMessageService#postMessage}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param request        the message part: the conversation, the text, the reply target and the client nonce
+     * @param files          the optional attached files, at most 10
+     * @return the saved message, as a {@link ChatMessageResponse}
      */
     @PostMapping(value = "/messages", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -189,7 +247,23 @@ public class KazanChatController {
     }
 
     /**
+     * Purpose:
      * Forwards a message to other conversations.
+     *
+     * Bigger picture:
+     * A forwarded copy is a new message by the caller in each conversation, so it names neither the original author
+     * nor the original conversation, and notifies nobody it mentions. The work is done by
+     * {@link ChatMessageService#forwardMessage}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param messageId      the message to forward
+     * @param request        the conversations that receive a copy, at most 5
+     * @return the copies, one {@link ChatMessageResponse} per conversation
      */
     @PostMapping("/messages/{messageId}/forward")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -225,7 +299,22 @@ public class KazanChatController {
     }
 
     /**
+     * Purpose:
      * Replaces the text of the caller's own message.
+     *
+     * Bigger picture:
+     * Only the author may change what they wrote. A daily update entry is changed through its daily update, so the
+     * entry and the daily update never disagree. The work is done by {@link ChatMessageService#editMessage}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param messageId      the message to edit
+     * @param request        the new text
+     * @return the edited message, as a {@link ChatMessageResponse}
      */
     @PutMapping("/messages/{messageId}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -253,8 +342,22 @@ public class KazanChatController {
     }
 
     /**
-     * Soft-deletes a message for everyone: the caller's own, or any message
-     * when the caller is an owner or admin of the organization.
+     * Purpose:
+     * Soft-deletes a message for everyone: the caller's own, or any message when the caller is an owner or admin of the
+     * organization.
+     *
+     * Bigger picture:
+     * The message is kept as deleted so a thread started on it lives on. A daily update entry is deleted through its
+     * daily update. The work is done by {@link ChatMessageService#deleteMessage}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param messageId      the message to delete
+     * @return the standard response without a body
      */
     @DeleteMapping("/messages/{messageId}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -282,7 +385,22 @@ public class KazanChatController {
     }
 
     /**
+     * Purpose:
      * Adds the caller's reaction with an emoji; reacting twice changes nothing.
+     *
+     * Bigger picture:
+     * The answer holds all the message's reactions after the change, so the client replaces its list instead of
+     * counting by itself. The work is done by {@link ChatReactionService#addReaction}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param messageId      the message to react to
+     * @param request        the emoji
+     * @return the message's reactions, as a list of {@link ChatReactionSummaryResponse}
      */
     @PostMapping("/messages/{messageId}/reactions")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -311,7 +429,22 @@ public class KazanChatController {
     }
 
     /**
+     * Purpose:
      * Removes the caller's reaction with an emoji; removing an absent one changes nothing.
+     *
+     * Bigger picture:
+     * The answer holds all the message's reactions after the change, as for adding one. The work is done by
+     * {@link ChatReactionService#removeReaction}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param messageId      the message whose reaction is removed
+     * @param emoji          the emoji to remove, URL-encoded
+     * @return the message's reactions, as a list of {@link ChatReactionSummaryResponse}
      */
     @DeleteMapping("/messages/{messageId}/reactions")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -339,7 +472,21 @@ public class KazanChatController {
     }
 
     /**
+     * Purpose:
      * Pins a message; pinning a pinned message changes nothing.
+     *
+     * Bigger picture:
+     * Pins keep the messages a channel refers back to within reach. The author and the organization's owners and
+     * admins may pin, at most 50 per channel. The work is done by {@link ChatMessageService#setPinned}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param messageId      the message to pin
+     * @return the pinned message, as a {@link ChatMessageResponse}
      */
     @PutMapping("/messages/{messageId}/pin")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -366,7 +513,21 @@ public class KazanChatController {
     }
 
     /**
+     * Purpose:
      * Unpins a message; unpinning an unpinned message changes nothing.
+     *
+     * Bigger picture:
+     * The counterpart of pinning, with the same rule on who may do it. The work is done by
+     * {@link ChatMessageService#setPinned}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param messageId      the message to unpin
+     * @return the unpinned message, as a {@link ChatMessageResponse}
      */
     @DeleteMapping("/messages/{messageId}/pin")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -392,7 +553,23 @@ public class KazanChatController {
     }
 
     /**
+     * Purpose:
      * Lists the organization's pinned messages, channel and threads, most recently pinned first.
+     *
+     * Bigger picture:
+     * The pins panel of a channel shows its pins and those of its threads in one list. The work is done by
+     * {@link ChatMessageQueryService#listPinnedMessages}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param channelId      the channel whose pins are listed, its threads included
+     * @param before         the last pinned message of the previous page, or null for the first page
+     * @param limit          the page size, 1 to 50, default 50
+     * @return the page of pinned messages, as a {@link ChatMessagePageResponse}
      */
     @GetMapping("/pins")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -426,7 +603,21 @@ public class KazanChatController {
     }
 
     /**
+     * Purpose:
      * Searches the live messages of the organization's channel and threads.
+     *
+     * Bigger picture:
+     * Search covers only the conversations the caller may read, and a daily update entry matches through its daily
+     * update's text. The work is done by {@link ChatMessageQueryService#searchMessages}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param query          the search text, the optional channel, the cursor and the page size
+     * @return the page of matches, as a {@link ChatMessagePageResponse}
      */
     @GetMapping("/search")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -455,10 +646,27 @@ public class KazanChatController {
     }
 
     /**
-     * Lists the organization's active members for the mention list and the
-     * member popover. Only the mention list asks for the agents as well, so
-     * a person can call on an agent in its thread; every other list shows
-     * people only.
+     * Purpose:
+     * Lists the organization's active members for the mention list and the member popover. Only the mention list asks
+     * for the agents as well, so a person can call on an agent in its thread; every other list shows people only.
+     *
+     * Bigger picture:
+     * Each member carries two access flags. The first tells whether the member may open the app of the named channel
+     * (Kazan for a purpose channel or without a channel, Chat for any other channel), which decides whether they can be
+     * mentioned there, so the client can grey out a person who cannot. The second tells whether the member may open
+     * Chat, whatever channel is named. The work is done by {@link ChatMemberQueryService#listMembers}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param search         the text matched against the name and the email, or null
+     * @param channelId      the channel whose readers are listed, or null for the organization
+     * @param authorsOnly    true to list only the authors of live messages in the channel
+     * @param includeAgents  true to list the organization's active agents as well
+     * @return the members, as a list of {@link ChatMemberResponse}
      */
     @GetMapping("/members")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -498,7 +706,20 @@ public class KazanChatController {
     }
 
     /**
+     * Purpose:
      * Reads the caller's unread counts for the sidebar badge.
+     *
+     * Bigger picture:
+     * The Kazan sidebar shows how much is unread in the channel and in the caller's active threads without loading
+     * any message. The work is done by {@link ChatReadStateQueryService#getUnread}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @return the unread counts, as a {@link ChatUnreadResponse}
      */
     @GetMapping("/unread")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -525,8 +746,23 @@ public class KazanChatController {
     }
 
     /**
-     * Reads every reader's position in the channel, or in a thread, so the
-     * client draws the read receipts of all its messages from one request.
+     * Purpose:
+     * Reads every reader's position in the channel, or in a thread, so the client draws the read receipts of all its
+     * messages from one request.
+     *
+     * Bigger picture:
+     * Later moves arrive as realtime signals, so the client reads the positions once per conversation. The work is
+     * done by {@link ChatReadStateQueryService#getReadReceipts}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param channelId      the channel, or the channel of the thread
+     * @param threadId       the thread, or null for the channel itself
+     * @return the readers and their positions, as a {@link ChatReadReceiptsResponse}
      */
     @GetMapping("/read-receipts")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -562,7 +798,22 @@ public class KazanChatController {
     }
 
     /**
+     * Purpose:
      * Marks the channel, or a thread, read up to a message, forward only.
+     *
+     * Bigger picture:
+     * The position only moves forward, so a late request from another device never brings back messages already
+     * read. The answer holds the new unread counts for the badge. The work is done by
+     * {@link ChatReadStateService#markRead}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the authenticated user
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param request        the channel, the optional thread and the last message read
+     * @return the caller's unread counts after the change, as a {@link ChatUnreadResponse}
      */
     @PutMapping("/read-state")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)

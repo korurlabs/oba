@@ -24,6 +24,9 @@
 
     <properties>
         <java.version>25</java.version>
+        <!-- CI runs the unit and the integration tests on separate machines: -DskipUnitTests=true
+             leaves the unit tests out, as -DskipITs leaves the integration tests out. -->
+        <skipUnitTests>false</skipUnitTests>
         <lombok.version>1.18.48</lombok.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <lombok.mapstruct.binding.version>0.2.0</lombok.mapstruct.binding.version>
@@ -600,6 +603,7 @@
                 <configuration>
                     <forkCount>1C</forkCount>
                     <reuseForks>true</reuseForks>
+                    <skip>${skipUnitTests}</skip>
                     <redirectTestOutputToFile>true</redirectTestOutputToFile>
                 </configuration>
             </plugin>

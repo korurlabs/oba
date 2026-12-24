@@ -41,7 +41,7 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @DisplayName("Putting together the snapshot and the evidence of a device check")
 class ComplianceDevicePostureEvidenceMapperUnitTest {
@@ -161,6 +161,54 @@ class ComplianceDevicePostureEvidenceMapperUnitTest {
             assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.CHECK_IN)).isEqualTo("2026-12-21T21:00:00Z");
             assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.BASELINE_PROFILES))
                     .isEqualTo("com.korur.baseline, com.korur.wifi");
+            assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.MACOS_VULNERABILITIES)).isEqualTo("15.2");
+            // A PASS of the app rule counted its CVEs, so zero is a real count.
+            assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.APP_VULNERABILITIES)).isEqualTo("0");
+        }
+
+        @Test
+        @DisplayName("The app vulnerability rule keeps how many CVEs the Mac's apps carry")
+        void appVulnerabilities_keepTheCountOfOpenCves() {
+            // Arrange: a Mac whose apps carry two CVEs.
+            ComplianceDevicePostureInternal vulnerableMac = ComplianceDevicePostureInternal.builder()
+                    .deviceId(UUID.randomUUID())
+                    .serialNumber("C02TEST0003")
+                    .results(List.of(new ComplianceDeviceRuleResultInternal(
+                            ComplianceDeviceRuleKey.APP_VULNERABILITIES, ComplianceDeviceRuleOutcome.FAIL,
+                            List.of("CVE-2026-2001", "CVE-2026-2002"))))
+                    .observation(new ComplianceDeviceObservationInternal(null, null, null, null, null, null, null,
+                            false))
+                    .baseline(BASELINE)
+                    .checkedAt(CHECKED_AT)
+                    .build();
+
+            // Act
+            ComplianceDevicePostureSnapshot snapshot = mapper.toSnapshot(organizationId, vulnerableMac);
+
+            // Assert: the count, not the versions, is the observed value.
+            assertThat(snapshot.getResults().getFirst().observed()).isEqualTo("2");
+        }
+
+        @Test
+        @DisplayName("An UNKNOWN app vulnerability rule counted nothing, so its observed value is null, not zero")
+        void unknownAppVulnerabilities_isNull() {
+            // Arrange: a Mac whose apps could not be judged.
+            ComplianceDevicePostureInternal unjudgedMac = ComplianceDevicePostureInternal.builder()
+                    .deviceId(UUID.randomUUID())
+                    .serialNumber("C02TEST0004")
+                    .results(List.of(new ComplianceDeviceRuleResultInternal(
+                            ComplianceDeviceRuleKey.APP_VULNERABILITIES, ComplianceDeviceRuleOutcome.UNKNOWN)))
+                    .observation(new ComplianceDeviceObservationInternal(null, null, null, null, null, null, null,
+                            false))
+                    .baseline(BASELINE)
+                    .checkedAt(CHECKED_AT)
+                    .build();
+
+            // Act
+            ComplianceDevicePostureSnapshot snapshot = mapper.toSnapshot(organizationId, unjudgedMac);
+
+            // Assert
+            assertThat(snapshot.getResults().getFirst().observed()).isNull();
         }
 
         @Test
