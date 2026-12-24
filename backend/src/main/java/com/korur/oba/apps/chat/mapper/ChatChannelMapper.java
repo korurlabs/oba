@@ -22,7 +22,9 @@ import com.korur.oba.apps.chat.entity.ChatChannel;
  *
  * The organization and the creator of a new channel are set by the channel
  * service; the reader's membership and the member count of a response are
- * computed there and passed in. Names are stored trimmed, so two names that
+ * computed there and passed in. The space, the space group, the position and
+ * the topic are managed by the channel service, so the request mappings leave
+ * them unchanged. Names are stored trimmed, so two names that
  * differ only in surrounding spaces read the same.
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
@@ -45,6 +47,10 @@ public interface ChatChannelMapper {
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "type", ignore = true)
     @Mapping(target = "slug", ignore = true)
+    @Mapping(target = "spaceId", ignore = true)
+    @Mapping(target = "spaceGroupId", ignore = true)
+    @Mapping(target = "position", ignore = true)
+    @Mapping(target = "topic", ignore = true)
     @Mapping(target = "name", source = "name", qualifiedByName = "trimName")
     @Mapping(target = "visibility", source = "visibility")
     @Mapping(target = "purpose", source = "purpose")
@@ -66,6 +72,10 @@ public interface ChatChannelMapper {
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "type", ignore = true)
     @Mapping(target = "slug", ignore = true)
+    @Mapping(target = "spaceId", ignore = true)
+    @Mapping(target = "spaceGroupId", ignore = true)
+    @Mapping(target = "position", ignore = true)
+    @Mapping(target = "topic", ignore = true)
     @Mapping(target = "name", source = "name", qualifiedByName = "trimName")
     @Mapping(target = "visibility", source = "visibility")
     @Mapping(target = "purpose", source = "purpose")
@@ -85,6 +95,10 @@ public interface ChatChannelMapper {
     @Mapping(target = "type", source = "channel.type")
     @Mapping(target = "purpose", source = "channel.purpose")
     @Mapping(target = "visibility", source = "channel.visibility")
+    @Mapping(target = "spaceId", source = "channel.spaceId")
+    @Mapping(target = "spaceGroupId", source = "channel.spaceGroupId")
+    @Mapping(target = "position", source = "channel.position")
+    @Mapping(target = "topic", source = "channel.topic")
     @Mapping(target = "member", source = "member")
     @Mapping(target = "memberCount", source = "memberCount")
     @Mapping(target = "createdAt", source = "channel.createdAt")
