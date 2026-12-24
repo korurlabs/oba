@@ -71,7 +71,7 @@ import { useOptionalBoardRoleContext } from "@/features/boards/providers/board-r
 import { useBoardRole } from "@/features/boards/hooks/use-board-role";
 import { useMemo, useCallback, type ReactNode } from "react";
 import { PANEL_CONTROL_CLASS, PanelSection } from "./ticket-panel-section";
-import { TicketDrillSection } from "./ticket-drill-section";
+import { TicketDrillBrief, TicketDrillSection } from "./ticket-drill-section";
 import { TicketExpirationSection } from "./ticket-expiration-section";
 import { TicketExpirationReminders } from "./ticket-expiration-reminders";
 import { TicketVulnerabilityField } from "./ticket-vulnerability-field";
@@ -1142,6 +1142,11 @@ export function TicketFormFields({
     />
   );
 
+  /** What a drill rehearses and when it passes, for a DRILL ticket only. */
+  const drillBrief = watchedType === TicketType.DRILL && shows("drill") && (
+    <TicketDrillBrief control={control} disabled={isReadOnly} />
+  );
+
   /* Attachments.
      Create mode: no ticket id exists yet, so the picker only stages files
      (deferred mode) and the form hook uploads them once the ticket is
@@ -1331,6 +1336,7 @@ export function TicketFormFields({
                 >
                   {titleField}
                   {descriptionField}
+                  {drillBrief}
                   {subTicketsSection}
                   {dangerZone}
                 </TabsContent>
@@ -1381,6 +1387,7 @@ export function TicketFormFields({
 
           <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-2">
             {descriptionField}
+            {drillBrief}
             {attachmentsSection}
             {subTicketsSection}
             {mentionedInSection}

@@ -76,8 +76,8 @@
     },
     "todayAt": "Today, {time}",
     "summary": "Summary by AI",
-    "saveToAru": "Save to Aru",
-    "savedToAru": "Saved in Aru",
+    "saveToDrive": "Save to Drive",
+    "savedToDrive": "Saved in Drive",
     "openError": "This mail could not be opened",
     "openErrorHint": "It may have been deleted. Try again, or pick another mail.",
     "actions": {
@@ -97,8 +97,8 @@
         "later": "Back in your inbox tomorrow",
         "archive": "Mail archived"
       },
-      "ticketCreated": "Ticket created in Kazan",
-      "attachmentSaved": "Saved in Aru",
+      "ticketCreated": "Ticket created in Operate",
+      "attachmentSaved": "Saved in Drive",
       "replySent": "Reply sent",
       "invitation": {
         "accepted": "Invitation accepted",

@@ -10,7 +10,7 @@ describe("a blocked mail", () => {
   test("shows why it was blocked, and neither its text nor a reply box", async () => {
     const screen = await renderMail(<MailView view="blocked" />);
     expect(screen.text()).toContain("This mail is not from Atlas Lojistik");
-    expect(screen.text()).toContain("The bank account does not match the one in Otak.");
+    expect(screen.text()).toContain("The bank account does not match the one in Relations.");
     expect(screen.byTag("mark").map((mark) => mark.text)).toEqual(["i", "l"]);
     expect(screen.text()).not.toContain("Please pay the December invoice to the new account.");
     expect(screen.byTag("textarea")).toEqual([]);
