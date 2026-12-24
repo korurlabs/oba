@@ -34,7 +34,7 @@ export const PAGE_SLUG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 /** The limits the server validates; a form checks the same ones first. */
 export const PAGE_LIMITS = {
-  titleMax: 200,
+  titleMax: 50,
   bodyMax: 500000,
   maxDepth: 10,
 } as const;

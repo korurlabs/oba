@@ -3,6 +3,8 @@ package com.korur.oba.shrine.device.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 3. Java SDK
@@ -22,7 +24,7 @@ import com.korur.oba.shrine.device.entity.DeviceProfile;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Repository
 public interface DeviceProfileRepository
@@ -86,4 +88,23 @@ public interface DeviceProfileRepository
      * @return the profiles in that order; empty when the organization has none
      */
     List<DeviceProfile> findByOrganizationIdOrderByDisplayNameAscIdAsc(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Serialises the saves of one profile of the organization until the caller's transaction ends.
+     *
+     * Bigger picture:
+     * Two Macs answering at once would otherwise both insert the first row of the profile, or both raise the
+     * same version. Works before any row exists.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param lockKey the key of the lock, derived from the organization's ID and the profile's identifier
+     * @return always 1
+     */
+    @Query(value = "SELECT count(*) FROM (SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))) AS profile_lock",
+            nativeQuery = true)
+    long lockProfile(@Param("lockKey") String lockKey);
 }

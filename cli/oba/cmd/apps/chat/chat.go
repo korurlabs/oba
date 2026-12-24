@@ -12,9 +12,9 @@ const chatHelp = `Chat is the chat of the current organization (the one 'oba org
 channels, a message can start a thread, and members write each other direct messages.
 
 A channel is named by its id, its slug as the channel list shows it (#general or general), or its
-exact name; a member by user id, e-mail or exact "first last" name. A name that matches no row,
-or several, is refused with the candidates and their ids, so a message never lands in the wrong
-place.
+exact name; a member by user id, e-mail or exact "first last" name. A name that matches no row, or
+several, is refused before anything is sent. The error lists the channels you see, or the ids of
+the rows that match.
 
   oba chat channel list
   oba chat read general --limit 10

@@ -27,14 +27,18 @@ func PrintSpaces(out io.Writer, spaces []Space) error {
 }
 
 // PrintChannels writes the channels as a NAME, SPACE, TYPE, TOPIC, ID table. spaceNames maps a
-// space id to its name; a channel without a space shows "-".
+// space id to its name; a channel without a space shows "-", and one whose space the caller does not
+// see shows the space's id.
 func PrintChannels(out io.Writer, channels []Channel, spaceNames map[string]string) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, "NAME\tSPACE\tTYPE\tTOPIC\tID")
 	for _, ch := range channels {
 		space := "-"
 		if ch.SpaceID != "" {
-			space = guardrail.OneLine(spaceNames[ch.SpaceID])
+			space = ch.SpaceID
+			if name := guardrail.OneLine(spaceNames[ch.SpaceID]); name != "" {
+				space = name
+			}
 		}
 		_, _ = fmt.Fprintf(w, "#%s\t%s\t%s\t%s\t%s\n", guardrail.OneLine(ch.Slug), space, guardrail.OneLine(ch.Type),
 			guardrail.OneLine(ch.Topic), ch.ID)

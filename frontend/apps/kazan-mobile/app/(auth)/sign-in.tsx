@@ -1,10 +1,10 @@
-import { Image } from "expo-image";
 import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LogIn, TriangleAlert } from "lucide-react-native";
 
 import { LanguagePill } from "@/components/auth/LanguagePill";
 import { useSignInAction } from "@/components/auth/useSignInAction";
+import { OperateMark } from "@/components/kazan/OperateMark";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -29,23 +29,16 @@ export default function SignInScreen() {
         <LanguagePill />
       </View>
 
-      <View className="flex-1 items-center justify-center gap-5">
-        {/* The Korur mark, the same art as the splash screen; the app name
-            below says what it is, so screen readers skip it. */}
-        <Image
-          source={require("@/assets/korur-mark.png")}
-          style={{ width: 120, height: 120 }}
-          contentFit="contain"
-          accessible={false}
-        />
-        <View className="items-center gap-2">
-          <Text variant="large-title" className="text-center">
+      <View className="flex-1 items-center justify-center gap-3">
+        <View className="flex-row items-center gap-3">
+          <OperateMark size={44} />
+          <Text variant="large-title" className="shrink">
             {t("appName")}
           </Text>
-          <Text className="max-w-[300px] text-center text-muted-foreground">
-            {t("authSignInTagline")}
-          </Text>
         </View>
+        <Text className="max-w-[300px] text-center text-muted-foreground">
+          {t("authSignInTagline")}
+        </Text>
       </View>
 
       <View className="gap-3">

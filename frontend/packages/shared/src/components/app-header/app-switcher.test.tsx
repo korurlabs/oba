@@ -34,7 +34,7 @@ const MANAGER: Membership[] = [
     name: "Korur",
     role: "OWNER",
     organizationStatus: "ACTIVE",
-    apps: ["KAZAN", "KAYA", "KALKAN", "OTAK", "ARU"],
+    apps: ["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE"],
   },
 ];
 let meResult: { data?: { success: boolean; data?: { organizations: Membership[] } } };
@@ -64,7 +64,7 @@ const CONFIG = {
     kaya: "https://kaya.example.test",
     kalkan: "https://kalkan.example.test",
     otak: "https://otak.example.test",
-    aru: "https://aru.example.test",
+    drive: "https://drive.example.test",
     mail: "https://mail.example.test",
     ulak: "https://ulak.example.test",
     account: "https://account.example.test",
@@ -105,7 +105,7 @@ describe("AppSwitcher", () => {
 
   test("lists Ulak first, then the product apps in catalogue order", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kazan" />);
-    const order = ["ulak", "kazan", "kaya", "kalkan", "otak", "aru"];
+    const order = ["ulak", "kazan", "kaya", "kalkan", "otak", "drive"];
     const positions = order.map((id) => html.indexOf(`${id}.name`));
 
     expect(positions.every((position) => position >= 0)).toBe(true);
@@ -188,16 +188,8 @@ describe("AppSwitcher", () => {
       ...html.matchAll(/<svg [^>]*viewBox="([^"]+)"[^>]*aria-hidden="true"[^>]*class="([^"]*)"/g),
     ];
 
-    // One mark per tile, in tile order: Ulak's messengers first, then Kazan's eagle,
-    // Kaya's rock, Kalkan's shield, Otak's yurt and Aru's archive, each cropped to its artwork.
-    expect(marks.map((m) => m[1])).toEqual([
-      "18 8 160 140",
-      "17 5 278 153",
-      "4 13 276 136",
-      "37 14 132 147",
-      "4 13 199 147",
-      "37 14 132 147",
-    ]);
+    // One mark per tile, each drawn in the same square.
+    expect(marks.map((m) => m[1])).toEqual(Array(6).fill("0 0 24 24"));
     for (const mark of marks) {
       expect(mark[2]).toContain("h-5 w-auto");
     }

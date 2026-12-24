@@ -46,7 +46,7 @@ afterAll(() => {
   mock.module("./ticket-key-link", () => actualKeyLink);
 });
 
-const { TicketDrillSection } = await import("./ticket-drill-section");
+const { TicketDrillBrief, TicketDrillSection } = await import("./ticket-drill-section");
 const { RUNBOOK_KEYS } = await import("@/features/runbooks/hooks/query-keys");
 const { PLAYBOOK_KEYS } = await import("@/features/playbooks/hooks/query-keys");
 const { TICKET_DRILL_CHAOS_FORM_FIELDS } = await import("../schemas");
@@ -118,6 +118,12 @@ function Harness({
         ticket={ticket}
         disabled={disabled}
       />
+      <div data-brief="">
+        <TicketDrillBrief
+          control={form.control as unknown as Control<TicketFormValues>}
+          disabled={disabled}
+        />
+      </div>
     </FormProvider>
   );
 }
@@ -152,8 +158,14 @@ function drillTicket(drill: TicketDetailResponse["drill"]): TicketDetailResponse
 /** The `disabled` attribute, not the `disabled:` utility classes every textarea carries. */
 const DISABLED_ATTRIBUTE = /\sdisabled=""/;
 
+/** The text areas of the section, without those of the brief below it. */
 function textareaTags(html: string): string[] {
-  return html.match(/<textarea[^>]*>/g) ?? [];
+  return html.split('<div data-brief="">')[0]!.match(/<textarea[^>]*>/g) ?? [];
+}
+
+/** The scenario and success criteria, rendered apart from the section. */
+function briefOf(html: string): string {
+  return html.split('<div data-brief="">')[1]!;
 }
 
 describe("TicketDrillSection", () => {
@@ -176,11 +188,10 @@ describe("TicketDrillSection", () => {
     expect(textareaTags(html)).toEqual([]);
   });
 
-  test("a procedure test shows the runbook picker and its hint, and no experiment fields", () => {
+  test("a procedure test shows the runbook picker, and no experiment fields", () => {
     const html = markup(null, { values: { drillType: "PROCEDURE_TEST" } });
     expect(html).toContain(t.runbook);
     expect(html).toContain(t.runbookPlaceholder);
-    expect(html).toContain(t.typeHints.PROCEDURE_TEST);
     expect(html).not.toContain(t.playbookPlaceholder);
     expect(html).not.toContain(t.responseUnderTest);
     expect(textareaTags(html)).toEqual([]);
@@ -191,7 +202,6 @@ describe("TicketDrillSection", () => {
 
   test("a chaos experiment shows the five experiment fields, required, and no runbook picker", () => {
     const html = markup(null, { values: { drillType: "CHAOS_EXPERIMENT" } });
-    expect(html).toContain(t.typeHints.CHAOS_EXPERIMENT);
     expect(html).not.toContain(t.runbookPlaceholder);
     for (const label of CHAOS_LABELS) {
       expect(html).toContain(label);
@@ -211,7 +221,6 @@ describe("TicketDrillSection", () => {
 
   test("a response exercise shows the required playbook picker, and no runbook or experiment fields", () => {
     const html = markup(null, { values: { drillType: "RESPONSE_EXERCISE" } });
-    expect(html).toContain(t.typeHints.RESPONSE_EXERCISE);
     expect(html).toContain(t.playbook);
     expect(html).toContain(t.playbookPlaceholder);
     expect(html).not.toContain(t.responseUnderTest);
@@ -225,6 +234,31 @@ describe("TicketDrillSection", () => {
     expect(picker).toBeGreaterThan(-1);
     expect(picker).toBeLessThan(html.indexOf("<textarea"));
     expect(html).not.toContain(t.playbookPlaceholder);
+  });
+
+  test("a new drill has no outcome yet; a saved one shows the picker, empty until it is judged", () => {
+    expect(markup(null)).not.toContain(t.outcomePlaceholder);
+    const html = markup(drillTicket(savedResponseDrill));
+    expect(html).toContain(t.outcome);
+    expect(html).toContain(t.outcomePlaceholder);
+  });
+
+  test("a judged drill shows its outcome, scenario and success criteria", () => {
+    const html = markup(
+      drillTicket({
+        ...savedResponseDrill,
+        scenario: "Server deleted",
+        successCriteria: "All rows are back",
+        outcome: "PARTIALLY_PASSED",
+      })
+    );
+    expect(html).toContain(t.outcomes.PARTIALLY_PASSED);
+    expect(html).not.toContain(t.outcomePlaceholder);
+    const brief = briefOf(html);
+    expect(brief).toContain(t.scenario);
+    expect(brief).toContain(">Server deleted</textarea>");
+    expect(brief).toContain(t.successCriteria);
+    expect(brief).toContain(">All rows are back</textarea>");
   });
 
   test("links the saved playbook of a response exercise", () => {

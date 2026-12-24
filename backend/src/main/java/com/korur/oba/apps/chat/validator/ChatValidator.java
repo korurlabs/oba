@@ -561,34 +561,6 @@ public class ChatValidator {
     }
 
     /**
-     * Ensures a channel's members are given only where they are taken: on
-     * creating a private channel, and on switching a public channel to
-     * private. Elsewhere the member list is managed through the member
-     * endpoints, so a list sent with the update would be silently ignored.
-     *
-     * @param channel    the stored channel; null while creating
-     * @param visibility the visibility the request asks for
-     * @param memberIds  the members the request names; null or empty for none
-     * @throws ValidationException VAL_CHAT_CHANNEL_MEMBERS_NOT_EXPECTED when members are given elsewhere
-     */
-    public void ensureChannelMembersExpected(ChatChannel channel, ChatChannelVisibility visibility,
-                                             List<UUID> memberIds) {
-        if (memberIds == null || memberIds.isEmpty()) {
-            return;
-        }
-        boolean becomesPrivate = visibility == ChatChannelVisibility.PRIVATE
-                && (channel == null || channel.getVisibility() == ChatChannelVisibility.PUBLIC);
-        if (!becomesPrivate) {
-            UUID channelId = channel == null ? null : channel.getId();
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                    ChatExceptionLogConstant.CHAT_CHANNEL_MEMBERS_NOT_EXPECTED, channelId, visibility);
-            Map<String, Object> values = new HashMap<>();
-            values.put(ChatConstant.FIELD_MEMBER_IDS, memberIds.size());
-            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_MEMBERS_NOT_EXPECTED, values);
-        }
-    }
-
-    /**
      * Refuses a change to a system message of a group chat: an edit, a
      * deletion, a reaction, a pin, a reply to it or a thread on it. The server
      * alone writes it, as the record of a change to the group.
@@ -607,7 +579,7 @@ public class ChatValidator {
 
     /**
      * Refuses an operation that direct messages and group chats do not have:
-     * the channel endpoints (create, change, delete, members), threads, and a
+     * the channel endpoints (create, change, delete), threads, and a
      * channel asking to become one. They are managed only through their own
      * endpoints.
      *
@@ -622,46 +594,6 @@ public class ChatValidator {
             Map<String, Object> values = new HashMap<>();
             values.put(ChatConstant.FIELD_CHANNEL_ID, channelId);
             throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_DIRECT_NOT_ALLOWED, values);
-        }
-    }
-
-    /**
-     * Ensures a channel is private before its member list is changed; a
-     * public channel is read by every member of the organization and has no
-     * list.
-     *
-     * @param channel the channel
-     * @throws ValidationException VAL_CHAT_CHANNEL_NOT_PRIVATE for a public channel
-     */
-    public void ensureChannelPrivate(ChatChannel channel) {
-        if (channel.getVisibility() != ChatChannelVisibility.PRIVATE) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                    ChatExceptionLogConstant.CHAT_CHANNEL_NOT_PRIVATE, channel.getId());
-            throw new ValidationException(
-                    ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_PRIVATE,
-                    Map.of(ChatConstant.FIELD_CHANNEL_ID, channel.getId()));
-        }
-    }
-
-    /**
-     * Ensures a purpose other than {@link ChatChannelPurpose#GENERAL} stays on
-     * a public channel: such a channel is a fixed place every member of the
-     * organization reads, such as the one receiving the daily update cards.
-     * The database check chat_channels_purpose_ck holds the same rule.
-     *
-     * @param channelId  the channel; null while creating
-     * @param visibility the visibility the request asks for
-     * @param purpose    the purpose the request asks for
-     * @throws ValidationException VAL_CHAT_CHANNEL_PURPOSE_PRIVATE for a private channel with such a purpose
-     */
-    public void ensureAutoPostChannelPublic(UUID channelId, ChatChannelVisibility visibility,
-                                            ChatChannelPurpose purpose) {
-        if (purpose != ChatChannelPurpose.GENERAL && visibility == ChatChannelVisibility.PRIVATE) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                    ChatExceptionLogConstant.CHAT_CHANNEL_PURPOSE_PRIVATE, purpose, channelId);
-            throw new ValidationException(
-                    ExceptionDomainKazanError.VAL_CHAT_CHANNEL_PURPOSE_PRIVATE,
-                    Map.of(ChatConstant.FIELD_PURPOSE, purpose.name()));
         }
     }
 
@@ -681,6 +613,55 @@ public class ChatValidator {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                     ChatExceptionLogConstant.CHAT_VOICE_CHANNEL_PURPOSE, purpose, channelId);
             throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_VOICE_PURPOSE);
+        }
+    }
+
+    /**
+     * Ensures a space a channel request names can hold the channel: only a
+     * {@link ChatChannelPurpose#GENERAL} channel goes into a space, because
+     * purpose channels are read by every member, and the space must be live
+     * and of the channel's organization. A request that names no space
+     * passes. The database check chat_channels_space_ck holds the first rule.
+     *
+     * @param organizationId     the organization of the channel
+     * @param purpose            the purpose the request asks for
+     * @param spaceId            the space the request names; null when it names none
+     * @param spaceOfOrganization true when the named space is live and of the organization
+     * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH for a space the channel cannot go into
+     */
+    public void ensureChannelSpace(UUID organizationId, ChatChannelPurpose purpose, UUID spaceId,
+                                   boolean spaceOfOrganization) {
+        if (spaceId == null) {
+            return;
+        }
+        if (purpose != ChatChannelPurpose.GENERAL || !spaceOfOrganization) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_CHANNEL_SPACE_MISMATCH, purpose, spaceId, organizationId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH);
+        }
+    }
+
+    /**
+     * Ensures an update keeps a channel on its side of the space line: a
+     * {@link ChatChannelPurpose#GENERAL} channel is read through its space and
+     * a purpose channel by every member, so a change between the two would
+     * silently widen or narrow who reads the channel. A change between two
+     * purposes other than GENERAL passes.
+     *
+     * @param channelId        the channel
+     * @param currentPurpose   the purpose the channel has
+     * @param requestedPurpose the purpose the request asks for
+     * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH for a change into or out of GENERAL
+     */
+    public void ensurePurposeChangeKeepsSpace(UUID channelId, ChatChannelPurpose currentPurpose,
+                                              ChatChannelPurpose requestedPurpose) {
+        boolean generalBefore = currentPurpose == ChatChannelPurpose.GENERAL;
+        boolean generalAfter = requestedPurpose == ChatChannelPurpose.GENERAL;
+        if (generalBefore != generalAfter) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_CHANNEL_PURPOSE_SPACE_MISMATCH, currentPurpose, requestedPurpose,
+                    channelId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH);
         }
     }
 
@@ -738,8 +719,8 @@ public class ChatValidator {
      * Ensures a channel asking for a purpose other than
      * {@link ChatChannelPurpose#GENERAL} does not take it from another
      * channel: only one live channel of an organization holds such a
-     * purpose, and an admin gives it up explicitly by setting that channel to
-     * GENERAL first, so posts and readers never move to a channel by
+     * purpose, and an admin gives it up explicitly by deleting that channel
+     * first, so posts and readers never move to a channel by
      * surprise. The channel that already holds the purpose may keep it.
      *
      * @param organizationId the request's organization, for the log
@@ -755,29 +736,6 @@ public class ChatValidator {
             throw new ConflictException(
                     ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN,
                     Map.of(ChatConstant.FIELD_PURPOSE, purpose.name()));
-        }
-    }
-
-    /**
-     * Ensures every user put on a channel's member list is an active member
-     * of the organization.
-     *
-     * @param organizationId  the request's organization, for the log
-     * @param userIds         the users to put on the list
-     * @param activeMemberIds IDs of the organization's active members
-     * @throws ValidationException VAL_CHAT_MENTION_NOT_MEMBER naming the first user who is no active member
-     */
-    public void ensureChannelMembersActive(UUID organizationId, Collection<UUID> userIds,
-                                           Collection<UUID> activeMemberIds) {
-        Set<UUID> members = new HashSet<>(activeMemberIds);
-        for (UUID userId : userIds) {
-            if (!members.contains(userId)) {
-                loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                        ChatExceptionLogConstant.CHAT_CHANNEL_MEMBER_NOT_ACTIVE, userId, organizationId);
-                throw new ValidationException(
-                        ExceptionDomainKazanError.VAL_CHAT_MENTION_NOT_MEMBER,
-                        Map.of(ChatConstant.FIELD_USER_ID, userId));
-            }
         }
     }
 
