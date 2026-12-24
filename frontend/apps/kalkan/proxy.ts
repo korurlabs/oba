@@ -23,5 +23,5 @@ export default proxy({
 // `/assets` itself is the Asset section, so only the folder's contents are
 // skipped.
 export const config = {
-  matcher: "/((?!(?:api|_next|_vercel)(?:/|$)|assets/|icon\\.png$|favicon\\.ico$).*)",
+  matcher: "/((?!(?:api|_next|_vercel)(?:/|$)|assets/|icon\\.svg$|favicon\\.ico$).*)",
 };

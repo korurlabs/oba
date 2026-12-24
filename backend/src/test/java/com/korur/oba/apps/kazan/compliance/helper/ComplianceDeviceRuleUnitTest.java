@@ -63,7 +63,7 @@ class ComplianceDeviceRuleUnitTest {
     class CheckDevice {
 
         @Test
-        @DisplayName("A compliant Mac passes every rule, one result per rule in key order")
+        @DisplayName("A compliant Mac passes every rule judged here, one result per rule in key order")
         void compliantMac_passesEveryRuleInKeyOrder() {
             // Arrange: a Mac with every protection on, on the latest release and with every baseline profile.
             ComplianceDeviceObservationInternal observation = aMac(true, true, "15.2.1", BASELINE_PROFILES);

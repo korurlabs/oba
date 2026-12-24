@@ -4,16 +4,16 @@ stack: oba
 port-block: 26
 requires: ">=0.1.0"
 notes: |
-  Kazan ${kazan.url}   Ulak ${ulak.url}   Account ${account.url}   Otak ${otak.url}   Kalkan ${kalkan.url}   Kaya ${kaya.url}   Aru ${aru.url}   API ${backend.url}
+  Kazan ${kazan.url}   Ulak ${ulak.url}   Account ${account.url}   Otak ${otak.url}   Kalkan ${kalkan.url}   Kaya ${kaya.url}   Aru ${aru.url}   Mail ${mail.url}   API ${backend.url}
   Keycloak admin console ${keycloak.url}/admin (bootstrap credentials: backend/docker-compose.yaml).
-  backend, kazan, ulak, account, otak, kalkan, kaya and aru are Kagi-bound: each one's kagi.yaml carries a
+  backend, kazan, ulak, account, otak, kalkan, kaya, aru and mail are Kagi-bound: each one's kagi.yaml carries a
   local: provider: devstack block owning exactly that unit's env and unset keys,
   so the unit launches through kagi run and devstack's provider layers the values
   written here over the ones Kagi serves. That is how the backend receives
   ENCRYPTION_SECRET, which application.properties:35 binds with no default, and
-  how kazan, ulak, account, otak, kalkan, kaya and aru receive AUTH_SECRET,
+  how kazan, ulak, account, otak, kalkan, kaya, aru and mail receive AUTH_SECRET,
   AUTH_KEYCLOAK_ID and AUTH_KEYCLOAK_SECRET. The AUTH_SECRET of ulak, account,
-  otak, kalkan and aru must equal Kazan's, because all six apps read the one shared
+  otak, kalkan, aru and mail must equal Kazan's, because all seven apps read the one shared
   session cookie. Kaya has a session cookie of its own, so its AUTH_SECRET may differ.
   Still inert: the backend's unset: keys, because
   application.properties:33,37 are literals.
@@ -39,7 +39,7 @@ infra:
       realms: [sensey]
       heap: small
       clients:
-        sensey/oba: [kazan, ulak, account, otak, kalkan, kaya, aru]
+        sensey/oba: [kazan, ulak, account, otak, kalkan, kaya, aru, mail]
     azurite:
       type: azurite
       service: azurite
@@ -109,6 +109,7 @@ apps:
       KALKAN_URL: "${kalkan.url}"
       KAYA_URL: "${kaya.url}"
       ARU_URL: "${aru.url}"
+      MAIL_URL: "${mail.url}"
 
   ulak:
     type: next
@@ -132,6 +133,7 @@ apps:
       KALKAN_URL: "${kalkan.url}"
       KAYA_URL: "${kaya.url}"
       ARU_URL: "${aru.url}"
+      MAIL_URL: "${mail.url}"
 
   account:
     type: next
@@ -155,6 +157,7 @@ apps:
       KALKAN_URL: "${kalkan.url}"
       KAYA_URL: "${kaya.url}"
       ARU_URL: "${aru.url}"
+      MAIL_URL: "${mail.url}"
 
   otak:
     type: next
@@ -178,6 +181,7 @@ apps:
       KALKAN_URL: "${kalkan.url}"
       KAYA_URL: "${kaya.url}"
       ARU_URL: "${aru.url}"
+      MAIL_URL: "${mail.url}"
 
   kalkan:
     type: next
@@ -201,6 +205,7 @@ apps:
       KALKAN_URL: "${self.url}"
       KAYA_URL: "${kaya.url}"
       ARU_URL: "${aru.url}"
+      MAIL_URL: "${mail.url}"
 
   kaya:
     type: next
@@ -224,6 +229,7 @@ apps:
       KALKAN_URL: "${kalkan.url}"
       KAYA_URL: "${self.url}"
       ARU_URL: "${aru.url}"
+      MAIL_URL: "${mail.url}"
 
   aru:
     type: next
@@ -247,6 +253,31 @@ apps:
       KALKAN_URL: "${kalkan.url}"
       KAYA_URL: "${kaya.url}"
       ARU_URL: "${self.url}"
+      MAIL_URL: "${mail.url}"
+
+  mail:
+    type: next
+    path: frontend/apps/mail
+    offset: 8
+    # frontend/apps/mail/kagi.yaml owns every key below; Kagi adds AUTH_SECRET,
+    # AUTH_KEYCLOAK_ID and AUTH_KEYCLOAK_SECRET, which no manifest may set.
+    kagi: true
+    depends-on: [frontend-install, keycloak]
+    env:
+      PORT: "${self.port}"
+      AUTH_URL: "${self.url}"
+      AUTH_KEYCLOAK_ISSUER: "${keycloak.url}/realms/sensey"
+      # Public URLs, read by the server on each request (runtime config).
+      BASE_URL: "${self.url}"
+      API_BASE_URL: "${backend.url}"
+      KAZAN_URL: "${kazan.url}"
+      ULAK_URL: "${ulak.url}"
+      ACCOUNT_URL: "${account.url}"
+      OTAK_URL: "${otak.url}"
+      KALKAN_URL: "${kalkan.url}"
+      KAYA_URL: "${kaya.url}"
+      ARU_URL: "${aru.url}"
+      MAIL_URL: "${self.url}"
 
 tasks:
   frontend-install:
