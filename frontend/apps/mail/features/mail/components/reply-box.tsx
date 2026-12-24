@@ -6,7 +6,9 @@ import { Textarea } from "@oba/ui/sky/field";
 import { ToggleGroup, ToggleGroupItem } from "@oba/ui/sky/toggle-group";
 import { useReplyToMail } from "../hooks/use-mail-changes";
 import { useUnsentReply } from "../hooks/use-unsent";
+import { useUploads } from "../hooks/use-uploads";
 import { LONGEST, ReplyVersionSchema, type Mail } from "../schemas";
+import { AttachButton, AttachedFiles } from "./attached-files";
 
 export type ReplyBoxProps = {
   mail: Mail;
@@ -21,20 +23,22 @@ export type ReplyBoxProps = {
  */
 export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
   const t = useTranslations("mail.response");
-  const [{ version, text }, change] = useUnsentReply(mail.id);
+  const [{ version, text, attachments }, change] = useUnsentReply(mail.id);
   const { mutate, isPending } = useReplyToMail();
   const prepared = mail.preparedReply;
   const isPrepared = prepared !== null && text === undefined;
   const reply = text ?? prepared?.texts[version] ?? "";
-  const canSend = reply.trim() !== "" && !isPending;
+  const { uploads, isUploading, pick } = useUploads(attachments, (file) =>
+    change((now) => ({ attachments: [...now.attachments, file] }))
+  );
+  const canSend = reply.trim() !== "" && !isPending && !isUploading;
 
   return (
     <form
       aria-label={t("title")}
       onSubmit={(event) => {
         event.preventDefault();
-        if (canSend)
-          mutate({ mailId: mail.id, text: reply, attachments: [] }, { onSuccess: onSent });
+        if (canSend) mutate({ mailId: mail.id, text: reply, attachments }, { onSuccess: onSent });
       }}
       className="focus-within:border-ring mx-4 mb-4 shrink-0 overflow-hidden rounded-[18px] border"
     >
@@ -78,8 +82,24 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
         rows={prepared ? 4 : 2}
         className="placeholder:text-muted-foreground block min-h-0 resize-none rounded-none border-0 bg-transparent px-4 pt-3 pb-0 text-[15.5px] leading-[1.55] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
       />
-      <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5 pr-2.5 pb-2.5 pl-4">
-        <Button type="button" variant="ghost" size="lg" onClick={() => change({ text: "" })}>
+      <AttachedFiles
+        files={attachments}
+        uploads={uploads}
+        onRemove={(fileId) =>
+          change((now) => ({ attachments: now.attachments.filter(({ id }) => id !== fileId) }))
+        }
+        className="px-4"
+      />
+      <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5 pr-2.5 pb-2.5 pl-1.5">
+        <div className="mr-auto">
+          <AttachButton onPick={pick} disabled={isPending} />
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="lg"
+          onClick={() => change({ text: "", attachments: [] })}
+        >
           {t("clear")}
         </Button>
         <Button type="submit" size="lg" disabled={!canSend} className="font-semibold">

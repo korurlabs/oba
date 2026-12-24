@@ -2,7 +2,6 @@
 
 import { useEffect, useId, type ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Paperclip } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { FormProvider, useForm, type ControllerRenderProps } from "react-hook-form";
 import { Button } from "@oba/ui/sky/button";
@@ -12,13 +11,9 @@ import { cn } from "@/lib/utils";
 import { dropDraftUndo, useDeleteMail, useSaveDraft, useSendMail } from "../hooks/use-mail-changes";
 import { useSharedMailboxes } from "../hooks/use-mails";
 import { useUnsentMail } from "../hooks/use-unsent";
-import {
-  composeFormSchema,
-  LONGEST,
-  MailSenderSchema,
-  type ComposeValues,
-  type MailFile,
-} from "../schemas";
+import { useUploads } from "../hooks/use-uploads";
+import { composeFormSchema, LONGEST, MailSenderSchema, type ComposeValues } from "../schemas";
+import { AttachButton, AttachedFiles } from "./attached-files";
 
 const FIELD =
   "placeholder:text-muted-foreground h-11 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0";
@@ -33,8 +28,6 @@ export type ComposeFormProps = {
   initial: ComposeValues;
   /** The draft being continued; null for a mail that is not saved yet. */
   draftId: string | null;
-  /** The files that go with the mail. */
-  attachments: MailFile[];
   /** Names of files the original mail has and this one cannot take along. */
   leftOut: string[];
   /** The mail was sent, saved, deleted or left as it was, so the form can go. */
@@ -51,7 +44,6 @@ export function ComposeForm({
   unsentId,
   initial,
   draftId,
-  attachments,
   leftOut,
   onClose,
   onReopen,
@@ -65,16 +57,20 @@ export function ComposeForm({
   });
   const forget = () => setUnsent(undefined);
   const send = useSendMail(unsentId, forget);
-  const save = useSaveDraft(forget, ({ from, to, subject, text }) => {
-    putBack({ from, to, subject, text });
+  const save = useSaveDraft(forget, ({ from, to, subject, text, attachments }) => {
+    putBack({ from, to, subject, text, attachments });
     onReopen();
   });
   const remove = useDeleteMail();
   // A mailbox the user left stays readable as the sender of an older draft.
   const senders = new Set([initial.from, "own" as const, ...useSharedMailboxes()]);
-  const isBusy = send.isPending || save.isPending || remove.isPending;
+  const { watch, getValues, setValue } = form;
+  const attachments = watch("attachments");
+  const { uploads, isUploading, pick } = useUploads(attachments, (file) =>
+    setValue("attachments", [...getValues("attachments"), file])
+  );
+  const isBusy = send.isPending || save.isPending || remove.isPending || isUploading;
 
-  const { watch, getValues } = form;
   useEffect(() => {
     const subscription = watch(() => {
       setUnsent(getValues());
@@ -83,12 +79,14 @@ export function ComposeForm({
     return () => subscription.unsubscribe();
   }, [watch, getValues, setUnsent]);
 
-  const saveAndClose = () =>
-    save.mutate({ ...getValues(), draftId, attachments }, { onSuccess: onClose });
+  const saveAndClose = () => save.mutate({ ...getValues(), draftId }, { onSuccess: onClose });
   const close = () => {
     const values = getValues();
     const names = ["from", "to", "subject", "text"] as const;
-    if (names.some((name) => values[name] !== initial[name])) return saveAndClose();
+    const fileIds = ({ attachments }: ComposeValues) => attachments.map(({ id }) => id).join();
+    const isChanged =
+      names.some((name) => values[name] !== initial[name]) || fileIds(values) !== fileIds(initial);
+    if (isChanged) return saveAndClose();
     forget();
     onClose();
   };
@@ -119,7 +117,7 @@ export function ComposeForm({
         noValidate
         onSubmit={form.handleSubmit((values) => {
           dropDraftUndo();
-          send.mutate({ ...values, draftId, attachments }, { onSuccess: onClose });
+          send.mutate({ ...values, draftId }, { onSuccess: onClose });
         })}
         className="flex min-h-0 flex-1 flex-col"
       >
@@ -174,19 +172,27 @@ export function ComposeForm({
             />
           )}
         />
-        {attachments.map((file) => (
-          <p key={file.id} className="mb-3 flex items-center gap-2 px-5 text-[13.5px] sm:px-7">
-            <Paperclip aria-hidden className="text-muted-foreground size-4 shrink-0" />
-            <span className="truncate">{file.name}</span>
-          </p>
-        ))}
+        <AttachedFiles
+          files={attachments}
+          uploads={uploads}
+          onRemove={(fileId) =>
+            setValue(
+              "attachments",
+              getValues("attachments").filter(({ id }) => id !== fileId)
+            )
+          }
+          className="mb-3 shrink-0 px-5 sm:px-7"
+        />
         {leftOut.length > 0 && (
           <p className="text-muted-foreground mb-3 px-5 text-[13.5px] sm:px-7">
             {t("leftOut", { files: leftOut.join(", ") })}
           </p>
         )}
       </form>
-      <div className="flex shrink-0 justify-end gap-2 px-4 pb-4">
+      <div className="flex shrink-0 flex-wrap justify-end gap-2 px-4 pb-4">
+        <div className="mr-auto">
+          <AttachButton onPick={pick} disabled={send.isPending || save.isPending} />
+        </div>
         <Button variant="secondary" size="lg" disabled={isBusy} onClick={saveAndClose}>
           {t("save")}
         </Button>
@@ -198,18 +204,20 @@ export function ComposeForm({
   );
 }
 
+type RowName = Exclude<keyof ComposeValues, "text" | "attachments">;
+
 /** The label beside its field, which the shared form fields cannot do: they put it above a box. */
 function ComposeRow({
   name,
   label,
   children,
 }: {
-  name: keyof ComposeValues;
+  name: RowName;
   label: string;
-  children: (field: ControllerRenderProps<ComposeValues>) => ReactNode;
+  children: (field: ControllerRenderProps<ComposeValues, RowName>) => ReactNode;
 }) {
   return (
-    <FormField<ComposeValues>
+    <FormField<ComposeValues, RowName>
       name={name}
       render={({ field }) => (
         <FormItem className={cn("gap-0 border-b", FOCUSED_ROW)}>

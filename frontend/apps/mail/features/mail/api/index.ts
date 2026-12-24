@@ -4,12 +4,14 @@ import { api } from "@/lib/api/client";
 import { withData } from "@/lib/api/envelope";
 import {
   mailCountsSchema,
+  mailFileSchema,
   mailPageSchema,
   mailSchema,
   type Mail,
   type MailAnswer,
   type MailChange,
   type MailCounts,
+  type MailFile,
   type MailFolder,
   type MailListRequest,
   type MailPage,
@@ -98,6 +100,30 @@ export async function saveDraft(written: WrittenMail) {
 /** Sends a written mail. The undo stops it and gives the text back as a draft. */
 export async function sendMail(mail: SentMail) {
   const res = await api.post<ApiResponse<MailChange>>(API_ROUTES.mails.send, mail);
+  return res.data;
+}
+
+/** A large file on a slow line needs longer than the answer to a press. */
+const FILE_TIMEOUT_MS = 5 * 60_000;
+
+/** Stores a file for a mail that is being written; `signal` stops it. */
+export async function uploadFile(file: File, signal: AbortSignal): Promise<ApiResponse<MailFile>> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.attachments.upload, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+    timeout: FILE_TIMEOUT_MS,
+    signal,
+  });
+  return withData(mailFileSchema, res.data);
+}
+
+/** The content of an attached file. */
+export async function downloadFile({ mailId, fileId }: { mailId: string; fileId: string }) {
+  const res = await api.get<Blob>(API_ROUTES.attachments.download(mailId, fileId), {
+    responseType: "blob",
+    timeout: FILE_TIMEOUT_MS,
+  });
   return res.data;
 }
 

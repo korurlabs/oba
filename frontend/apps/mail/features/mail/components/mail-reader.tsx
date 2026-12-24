@@ -8,7 +8,7 @@ import { Button } from "@oba/ui/sky/button";
 import { TableLoading } from "@oba/ui/sky/page-states";
 import { cn } from "@/lib/utils";
 import { isMailGone } from "../lib/change-error";
-import { useSaveToDrive } from "../hooks/use-mail-changes";
+import { useDownloadFile, useSaveToDrive } from "../hooks/use-mail-changes";
 import { useIsSavedToDrive, useMail } from "../hooks/use-mails";
 import { usePutBackCount } from "../hooks/use-unsent";
 import { contactLabel } from "../lib/contact";
@@ -44,14 +44,11 @@ export type MailReaderProps = {
 
 /**
  * The files that go along with a mail that is continued or forwarded. The
- * server takes them from the user's own mailbox only, so the form names the
- * ones of a shared mailbox as left out.
+ * server takes them from the user's own mailbox only.
  */
-function filesOf(source: Mail | null): { attachments: MailFile[]; leftOut: string[] } {
-  const files = source?.attachments ?? [];
-  if (source?.mailbox) return { attachments: [], leftOut: files.map(({ name }) => name) };
-  const attachments = files.map(({ id, name, contentType }) => ({ id, name, contentType }));
-  return { attachments, leftOut: [] };
+function filesOf({ mailbox, attachments }: Mail): MailFile[] {
+  if (mailbox) return [];
+  return attachments.map(({ id, name, contentType }) => ({ id, name, contentType }));
 }
 
 /** The pane beside the list: the open mail, or why there is none. */
@@ -87,7 +84,7 @@ export function MailReader({
         unsentId={unsentId}
         initial={initial}
         draftId={source?.folder === MailFolder.drafts ? source.id : null}
-        {...filesOf(source)}
+        leftOut={source?.mailbox ? source.attachments.map(({ name }) => name) : []}
         onClose={onClose}
         onReopen={onReopen}
       />
@@ -100,7 +97,7 @@ export function MailReader({
       className={cn("bg-card flex min-h-0 flex-col overflow-hidden rounded-[20px]", className)}
     >
       {compose === "new" ? (
-        composeForm({ from: "own", to: "", subject: "", text: "" }, null)
+        composeForm({ from: "own", to: "", subject: "", text: "", attachments: [] }, null)
       ) : !mailId ? (
         <p className="text-muted-foreground m-auto text-sm">{t("chooseMail")}</p>
       ) : mail && mail.folder === MailFolder.blocked ? (
@@ -112,6 +109,7 @@ export function MailReader({
             to: mail.contact.address,
             subject: mail.subject,
             text: mail.text,
+            attachments: filesOf(mail),
           },
           mail
         )
@@ -122,6 +120,7 @@ export function MailReader({
             to: "",
             subject: mail.subject.startsWith("Fwd: ") ? mail.subject : `Fwd: ${mail.subject}`,
             text: `\n\n${forwardedLine(mail)}\n\n${mail.text}`.slice(0, LONGEST.text),
+            attachments: filesOf(mail),
           },
           mail
         )
@@ -196,15 +195,24 @@ function MailContent({ mail }: { mail: Mail }) {
   );
 }
 
-/** The attached file, which can be kept in the company library with one press. */
+/** The attached file: its name downloads it, and one press keeps it in the company library. */
 function AttachedFile({ mailId, file }: { mailId: string; file: Attachment }) {
   const t = useTranslations("mail");
   const save = useSaveToDrive(mailId, file.id);
+  const download = useDownloadFile(mailId, file);
   const isSaved = useIsSavedToDrive(mailId, file.id);
   return (
     <div className="inline-flex max-w-full items-center gap-3 rounded-[13px] border py-[5px] pr-1.5 pl-3.5 text-sm">
       <FileText aria-hidden className="text-muted-foreground size-[17px] shrink-0" />
-      <span className="truncate">{file.name}</span>
+      <button
+        type="button"
+        disabled={download.isPending}
+        aria-label={t("files.download", { name: file.name })}
+        onClick={() => download.mutate()}
+        className="focus-visible:ring-ring truncate rounded-sm outline-none hover:underline focus-visible:ring-2"
+      >
+        {file.name}
+      </button>
       <Button
         variant="secondary"
         size="sm"

@@ -7,7 +7,7 @@ import { mailSchema } from "../schemas";
 await import("../__tests__/harness");
 const { requests, resetFakeApi } = await import("../__tests__/fake-api");
 const { resetMails } = await import("../__tests__/mail-store");
-const { getMail, listMails, saveDraft, saveToDrive } = await import(".");
+const { getMail, listMails, saveDraft, saveToDrive, uploadFile } = await import(".");
 
 afterEach(() => {
   resetMails();
@@ -82,6 +82,12 @@ describe("mail api", () => {
     await saveToDrive({ mailId: "atlas-sla", fileId: "a/b" });
     expect(requests[0]?.line).toBe("post /mail/messages/atlas-sla/attachments/a%2Fb/drive");
     expect(requests[0]?.body).toEqual({ folderId: null });
+  });
+
+  test("a file goes up in the part the API reads", async () => {
+    const file = new File(["12345"], "a.txt", { type: "text/plain" });
+    const { data } = await uploadFile(file, new AbortController().signal);
+    expect(data).toEqual({ id: "upload-a.txt", name: "a.txt", contentType: file.type });
   });
 
   test("a draft says that it is not sent", async () => {

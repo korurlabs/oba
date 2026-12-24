@@ -141,6 +141,12 @@ function answerReply(mail: Mail, reply: SentReply) {
   );
 }
 
+function answerUpload(form: FormData) {
+  const file = form.get("file");
+  if (!(file instanceof File)) return new Refusal(400, "GEN_VAL_001");
+  return { id: `upload-${file.name}`, name: file.name, contentType: file.type, size: file.size };
+}
+
 function answerCounts() {
   const own = (folder: MailFolder) => findMails(folder, "");
   return {
@@ -191,6 +197,12 @@ export const MAIL_ROUTES: Route[] = [
     "post",
     /^\/mail\/messages$/,
     ({ body }) => answerSend(body as WrittenMail & { sendId: string }),
+  ],
+  ["post", /^\/mail\/attachments$/, ({ body }) => answerUpload(body as FormData)],
+  [
+    "get",
+    /^\/mail\/messages\/([^/]+)\/attachments\/([^/]+)$/,
+    ({ ids }) => withMail(ids[0], () => new Blob([`content of ${ids[1]}`])),
   ],
   ["post", /^\/mail\/drafts$/, ({ body }) => answerDraft(body as WrittenMail)],
   [

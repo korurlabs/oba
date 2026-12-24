@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
-import { ReplyVersion, type ComposeValues } from "../schemas";
+import { ReplyVersion, type ComposeValues, type MailFile } from "../schemas";
 
 /** The reply to one mail as the user left it. */
 export type UnsentReply = {
@@ -10,16 +10,20 @@ export type UnsentReply = {
   version: ReplyVersion;
   /** What the user typed; undefined while the prepared reply stands. */
   text: string | undefined;
+  /** The files that go with it. */
+  attachments: MailFile[];
 };
 
 const UNTOUCHED: UnsentReply = {
   version: ReplyVersion.normal,
   text: undefined,
+  attachments: [],
 };
 
 type Texts<T> = {
   all: Record<string, T | undefined>;
   set: (key: string, value: T | undefined) => void;
+  update: (key: string, change: (value: T | undefined) => T) => void;
   putBack: (key: string, value: T) => void;
   /** How often a text was put back. A form reads its text once, so each time needs a new form. */
   putBackCount: number;
@@ -29,11 +33,13 @@ function useTexts<T>(): Texts<T> {
   const [all, setAll] = useState<Texts<T>["all"]>({});
   const [putBackCount, setPutBackCount] = useState(0);
   const set: Texts<T>["set"] = (key, value) => setAll((before) => ({ ...before, [key]: value }));
+  const update: Texts<T>["update"] = (key, change) =>
+    setAll((before) => ({ ...before, [key]: change(before[key]) }));
   const putBack: Texts<T>["putBack"] = (key, value) => {
     set(key, value);
     setPutBackCount((count) => count + 1);
   };
-  return { all, set, putBack, putBackCount };
+  return { all, set, update, putBack, putBackCount };
 }
 
 const RepliesContext = createContext<Texts<UnsentReply> | null>(null);
@@ -87,6 +93,7 @@ function useOwnTexts<T>(texts: Texts<T> | null) {
   return {
     get: (id: string) => texts.all[keyOf(id)],
     set: (id: string, value: T | undefined) => texts.set(keyOf(id), value),
+    update: (id: string, change: (value: T | undefined) => T) => texts.update(keyOf(id), change),
     putBack: (id: string, value: T) => texts.putBack(keyOf(id), value),
     putBackCount: texts.putBackCount,
   };
@@ -95,7 +102,12 @@ function useOwnTexts<T>(texts: Texts<T> | null) {
 export function useUnsentReply(mailId: string) {
   const replies = useOwnTexts(useContext(RepliesContext));
   const reply = replies.get(mailId) ?? UNTOUCHED;
-  const change = (part: Partial<UnsentReply>) => replies.set(mailId, { ...reply, ...part });
+  // The part can depend on what stands by then, as two files can arrive one after the other.
+  const change = (part: Partial<UnsentReply> | ((now: UnsentReply) => Partial<UnsentReply>)) =>
+    replies.update(mailId, (now = UNTOUCHED) => ({
+      ...now,
+      ...(typeof part === "function" ? part(now) : part),
+    }));
   return [reply, change] as const;
 }
 

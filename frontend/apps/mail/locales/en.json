@@ -122,7 +122,6 @@
         "turkish": "Turkish"
       },
       "clear": "Clear",
-      "removeAttachment": "Remove {name}",
       "send": "Send"
     },
     "invitation": {
@@ -165,7 +164,22 @@
     },
     "showOlder": "Show older mail",
     "olderError": "Older mail could not be loaded.",
-    "isCut": "This mail is very long. Only the first part is shown."
+    "isCut": "This mail is very long. Only the first part is shown.",
+    "files": {
+      "label": "Attached files",
+      "attach": "Attach files",
+      "limit": "Up to 20 files of 12 MB each",
+      "remove": "Remove {name}",
+      "uploading": "Uploading {name}",
+      "tooLarge": "{name} was not attached. A file can be at most 12 MB.",
+      "tooMany": "A mail can have at most {count} files.",
+      "quotaUsed": "{name} was not attached. You have uploaded as much as the mail server allows for now. Try again later.",
+      "failed": "{name} was not attached. {reason}",
+      "stopped": "The upload stopped because you left the mail. Attach the file again.",
+      "download": "Download {name}",
+      "gone": "{name} is no longer there.",
+      "tooLargeToOpen": "{name} is too large to download here."
+    }
   },
   "calendar": {
     "week": "Week {number}",

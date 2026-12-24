@@ -1,0 +1,169 @@
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from "bun:test";
+import type { Screen } from "@oba/shared/testing/live-render";
+import { allowRequests, failRequests, Refusal, requests } from "../__tests__/fake-api";
+import { press, renderMail, restore, toasts, TwoPages, undo } from "../__tests__/harness";
+
+/** What the browser's file dialog gives, which has no stand-in in these tests. */
+let picked: File[] = [];
+const actual = { ...(await import("./attached-files")) };
+mock.module("./attached-files", () => ({
+  ...actual,
+  AttachButton: ({ onPick }: { onPick: (files: File[]) => void }) => (
+    <button type="button" onClick={() => onPick(picked)}>
+      Attach files
+    </button>
+  ),
+}));
+const saved: { name: string; content: Blob }[] = [];
+mock.module("../lib/save-file", () => ({
+  saveFile: (name: string, content: Blob) => saved.push({ name, content }),
+}));
+const { MailView } = await import("./mail-view");
+
+let log: Mock<typeof console.error>;
+beforeEach(() => {
+  log = spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterEach(async () => {
+  log.mockRestore();
+  await restore();
+  saved.length = 0;
+});
+
+const UPLOAD = "post /mail/attachments";
+const file = (name: string, size = 5) => {
+  const made = new File(["12345"], name, { type: "text/plain" });
+  Object.defineProperty(made, "size", { value: size });
+  return made;
+};
+const attach = async (screen: Screen, ...files: File[]) => {
+  picked = files;
+  await press(screen, "Attach files");
+};
+const submit = async (screen: Screen) => {
+  await screen.byTag("form")[0]?.submit();
+  await screen.settle();
+};
+const sentFiles = (line: string) => {
+  const last = requests.filter((request) => request.line === line).at(-1)?.body;
+  return (last as { attachments: { id: string }[] }).attachments.map(({ id }) => id);
+};
+const uploads = () => requests.filter(({ line }) => line === UPLOAD).length;
+const texts = () => toasts.map((toast) => toast.text);
+
+async function compose(view: "sent" | "drafts" = "sent") {
+  const screen = await renderMail(<MailView view={view} />, "?compose=new");
+  await screen.byAttribute("name", "to")[0]?.change("mert@korur.example");
+  return screen;
+}
+
+describe("files of a new mail", () => {
+  test("go with the mail, except the one that was removed", async () => {
+    const screen = await compose();
+    await attach(screen, file("a.txt"), file("b.txt"));
+    await press(screen, "Remove a.txt");
+    await submit(screen);
+    expect(sentFiles("post /mail/messages")).toEqual(["upload-b.txt"]);
+  });
+
+  test("are saved with the draft, also when nothing else was written, and Undo keeps them", async () => {
+    const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
+    await attach(screen, file("a.txt"));
+    await press(screen, "Close");
+    expect(texts()).toEqual(["Draft saved"]);
+    expect(sentFiles("post /mail/drafts")).toEqual(["upload-a.txt"]);
+    await undo(screen);
+    expect(screen.byAttribute("aria-label", "Remove a.txt")).toHaveLength(1);
+  });
+
+  test("larger than 12 MB are refused before anything is sent, the others go up", async () => {
+    const screen = await compose();
+    await attach(screen, file("film.mov", 12 * 1024 * 1024 + 1), file("a.txt", 12 * 1024 * 1024));
+    expect(texts()).toEqual(["film.mov was not attached. A file can be at most 12 MB."]);
+    expect(uploads()).toBe(1);
+  });
+
+  test("stop at twenty", async () => {
+    const screen = await compose();
+    await attach(screen, ...Array.from({ length: 22 }, (_, index) => file(`${index}.txt`)));
+    expect(texts()).toEqual(["A mail can have at most 20 files."]);
+    expect(uploads()).toBe(20);
+  });
+
+  test.each([
+    [new Refusal(429, "STW_API_001"), "You have uploaded as much as the mail server allows"],
+    [new Refusal(413), "A file can be at most 12 MB."],
+    ["offline", "There is no connection"],
+  ] as const)("say why they were not attached after %o", async (failure, reason) => {
+    const screen = await compose();
+    failRequests(UPLOAD, failure);
+    await attach(screen, file("a.txt"));
+    expect(texts()[0]).toContain("a.txt was not attached.");
+    expect(texts()[0]).toContain(reason);
+    expect(screen.byAttribute("aria-label", "Remove a.txt")).toEqual([]);
+  });
+
+  test("hold the mail back while they are on their way, and stop when the user leaves", async () => {
+    const screen = await renderMail(<TwoPages views={["sent", "inbox"]} />, "?compose=new");
+    failRequests(UPLOAD, "pending");
+    await attach(screen, file("a.txt"));
+    expect(screen.text()).toContain("Uploading a.txt");
+    expect(screen.byText("Send")?.disabled).toBe(true);
+    await press(screen, "Go to inbox");
+    expect(texts()).toEqual([
+      "The upload stopped because you left the mail. Attach the file again.",
+    ]);
+  });
+
+  test("a try with another file is another mail", async () => {
+    const screen = await compose();
+    failRequests("post /mail/messages", "offline");
+    await submit(screen);
+    await attach(screen, file("a.txt"));
+    allowRequests();
+    await submit(screen);
+    const ids = requests
+      .filter(({ line }) => line === "post /mail/messages")
+      .map(({ body }) => (body as { sendId: string }).sendId);
+    expect(new Set(ids).size).toBe(2);
+  });
+});
+
+describe("files of a reply", () => {
+  test("go with it and are still there after a look at another folder", async () => {
+    const screen = await renderMail(<TwoPages views={["inbox", "sent"]} />, "?mail=atlas-network");
+    await screen.byTag("textarea")[0]?.change("Thanks!");
+    await attach(screen, file("a.txt"), file("b.txt"));
+    await press(screen, "Go to sent");
+    await press(screen, "Go to inbox");
+    await press(screen, "Atlas network check");
+    await submit(screen);
+    expect(sentFiles("post /mail/messages/atlas-network/reply")).toEqual([
+      "upload-a.txt",
+      "upload-b.txt",
+    ]);
+  });
+});
+
+describe("a received file", () => {
+  const NAME = "Download Board approval.pdf";
+
+  test("is downloaded under its name", async () => {
+    const screen = await renderMail(<MailView view="inbox" />);
+    await press(screen, NAME);
+    expect(saved.map(({ name }) => name)).toEqual(["Board approval.pdf"]);
+    expect(await saved[0]?.content.text()).toBe("content of file-1");
+  });
+
+  test.each([
+    [new Refusal(404), "Board approval.pdf is no longer there."],
+    [new Refusal(422), "Board approval.pdf is too large to download here."],
+    [new Refusal(502), "The mail server does not answer"],
+  ])("says why it could not be downloaded after %o", async (failure, text) => {
+    const screen = await renderMail(<MailView view="inbox" />);
+    failRequests("get /mail/messages/atlas-sla/attachments", failure);
+    await press(screen, NAME);
+    expect(texts()).toEqual([text]);
+    expect(saved).toEqual([]);
+  });
+});

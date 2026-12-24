@@ -19,11 +19,14 @@ export const requests: {
   headers: Record<string, unknown>;
 }[] = [];
 
-/** What a request gets instead of its answer; "offline" is no answer at all. */
-const failures = new Map<string, Refusal | "offline">();
+/** "offline" is no answer at all, "pending" one that does not come until the page gives up. */
+type Failure = Refusal | "offline" | "pending";
+
+/** What a request gets instead of its answer. */
+const failures = new Map<string, Failure>();
 
 /** Makes every request whose "method path" starts with `line` fail, until it is allowed again. */
-export function failRequests(line: string, failure: Refusal | "offline"): void {
+export function failRequests(line: string, failure: Failure): void {
   failures.set(line, failure);
 }
 
@@ -63,7 +66,14 @@ const adapter: AxiosAdapter = async (config) => {
   });
   const failure = findFailure(line);
   if (failure === "offline") throw new AxiosError("Network Error", "ERR_NETWORK", config);
+  if (failure === "pending") {
+    return new Promise((_, reject) => {
+      const give = () => reject(new AxiosError("canceled", "ERR_CANCELED", config));
+      (config.signal as AbortSignal | undefined)?.addEventListener("abort", give);
+    });
+  }
   const data = failure ?? answerTo(line, config);
+  if (data instanceof Blob) return { status: 200, statusText: "", headers: {}, config, data };
   if (!(data instanceof Refusal)) {
     return {
       status: 200,

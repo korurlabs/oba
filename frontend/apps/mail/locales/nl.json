@@ -122,7 +122,6 @@
         "turkish": "Turks"
       },
       "clear": "Wissen",
-      "removeAttachment": "{name} verwijderen",
       "send": "Versturen"
     },
     "invitation": {
@@ -165,7 +164,22 @@
     },
     "showOlder": "Oudere mail tonen",
     "olderError": "Oudere mail kon niet worden geladen.",
-    "isCut": "Deze mail is erg lang. Alleen het eerste deel wordt getoond."
+    "isCut": "Deze mail is erg lang. Alleen het eerste deel wordt getoond.",
+    "files": {
+      "label": "Bijgevoegde bestanden",
+      "attach": "Bestanden bijvoegen",
+      "limit": "Tot 20 bestanden van elk 12 MB",
+      "remove": "{name} verwijderen",
+      "uploading": "{name} wordt geüpload",
+      "tooLarge": "{name} is niet bijgevoegd. Een bestand mag maximaal 12 MB zijn.",
+      "tooMany": "Een mail kan maximaal {count} bestanden hebben.",
+      "quotaUsed": "{name} is niet bijgevoegd. Je hebt voorlopig zoveel geüpload als de mailserver toelaat. Probeer het later opnieuw.",
+      "failed": "{name} is niet bijgevoegd. {reason}",
+      "stopped": "Het uploaden is gestopt omdat je de mail verliet. Voeg het bestand opnieuw toe.",
+      "download": "{name} downloaden",
+      "gone": "{name} is er niet meer.",
+      "tooLargeToOpen": "{name} is te groot om hier te downloaden."
+    }
   },
   "calendar": {
     "week": "Week {number}",
