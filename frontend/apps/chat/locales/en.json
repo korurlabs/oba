@@ -446,7 +446,6 @@
         "purposeGeneral": "General",
         "purposeDailyUpdates": "Daily updates",
         "purposePullRequests": "Pull requests",
-        "autoPostPrivate": "This purpose needs a public channel. Make the channel public or choose General.",
         "dailyUpdatesTaken": "{name} receives the daily updates. Set that channel to General first to choose Daily updates here.",
         "pullRequestsTaken": "{name} is the pull requests channel. Set that channel to General first to choose Pull requests here.",
         "saving": "Saving…",
@@ -471,9 +470,6 @@
         "confirm": "Delete"
       },
       "errors": {
-        "membersNotExpected": "Members can only be chosen when a channel becomes private.",
-        "notPrivate": "Members are managed only in a private channel.",
-        "purposePrivate": "Set this channel to General before making it private.",
         "purposeTaken": "Another channel already has this purpose. Set that channel to General first.",
         "memberNotActive": "Everyone you add must be an active member of the organization.",
         "notFound": "This channel no longer exists, or you no longer have access to it.",
@@ -667,6 +663,14 @@
         "deleteHint": "Its channels move to the top of the space.",
         "created": "Group created.",
         "saved": "Group saved."
+      },
+      "layout": {
+        "move": "Move {name}",
+        "top": "the top of the space",
+        "picked": "Picked up {name}.",
+        "over": "{name} is over {target}.",
+        "dropped": "{name} was dropped on {target}.",
+        "cancelled": "{name} was not moved."
       }
     }
   },

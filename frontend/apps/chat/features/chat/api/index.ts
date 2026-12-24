@@ -63,7 +63,7 @@ export async function createChatChannel(data: ChatChannelCreateRequest) {
   return res.data;
 }
 
-/** OWNER and ADMIN; 422 `KAZ_VAL_051` or `KAZ_VAL_053` for a refused visibility or purpose change. */
+/** OWNER and ADMIN; 422 `KAZ_VAL_120` for a group of another space or a purpose channel moved into a space. */
 export async function updateChatChannel(channelId: string, data: ChatChannelUpdateRequest) {
   const res = await api.put<ApiResponse<ChatChannelResponse>>(API_ROUTES.chat.channel(channelId), data);
   return res.data;

@@ -63,12 +63,6 @@ export const CHAT_ERROR_CODES = {
    * refused here.
    */
   memberWithoutChatAccess: "APP_VAL_002",
-  /** `memberIds` sent in a channel update that does not make the channel private (422). */
-  channelMembersNotExpected: "KAZ_VAL_051",
-  /** Members added to or removed from a public channel (422). */
-  channelNotPrivate: "KAZ_VAL_052",
-  /** A channel with a purpose other than GENERAL made private, or a private channel given such a purpose (422). */
-  channelPurposePrivate: "KAZ_VAL_053",
   /** A daily update entry sent to a channel that is not the daily updates channel (422). */
   dailyUpdateWrongChannel: "KAZ_VAL_054",
   /** A daily update entry for another user's update (403). */
@@ -120,9 +114,6 @@ export const CHAT_ERROR_CODES = {
  * here without a text does not compile.
  */
 const CHAT_CHANNEL_DIALOG_ERROR_CODE_LIST = [
-  CHAT_ERROR_CODES.channelMembersNotExpected,
-  CHAT_ERROR_CODES.channelNotPrivate,
-  CHAT_ERROR_CODES.channelPurposePrivate,
   CHAT_ERROR_CODES.channelPurposeTaken,
   CHAT_ERROR_CODES.mentionNotMember,
   CHAT_ERROR_CODES.channelNotFound,
@@ -447,7 +438,7 @@ export const chatSpaceLayoutRequestSchema = z.object({
   groups: z.array(z.object({ spaceGroupId: z.string(), channelIds: z.array(z.string()) })),
 });
 
-/** Adds users to a private channel's member list (422 `KAZ_VAL_052` for a public channel). */
+/** Adds users to a space or a group chat. */
 export const chatChannelMembersRequestSchema = z.object({
   userIds: z.array(z.string()).min(1).max(CHAT_CHANNEL_MAX_MEMBER_IDS),
 });

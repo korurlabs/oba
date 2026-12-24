@@ -14,9 +14,10 @@ import {
   renameChatSpace,
   renameChatSpaceGroup,
   requireChatData,
+  updateChatSpaceLayout,
 } from "../api";
 import { chatSpaceGroupChanges } from "../lib/chat-space-form";
-import type { ChatSpaceCreateRequest, ChatSpaceForm, ChatSpaceResponse } from "../schemas";
+import type { ChatSpaceCreateRequest, ChatSpaceForm, ChatSpaceLayoutRequest, ChatSpaceResponse } from "../schemas";
 import { CHAT_KEYS } from "./query-keys";
 import { useChatOrganizationId } from "./use-chat-messages";
 
@@ -134,6 +135,26 @@ export function useDeleteChatSpaceGroup() {
   return useMutation({
     mutationFn: async (spaceGroupId: string) => deleteChatSpaceGroup(spaceGroupId),
     onSuccess: invalidate,
+    onError: toastError,
+  });
+}
+
+export interface ChatSpaceLayoutVariables {
+  spaceId: string;
+  layout: ChatSpaceLayoutRequest;
+}
+
+/**
+ * Saves a dragged layout of a space. A stale layout (409, someone else
+ * changed the space first) is toasted like any failure, and the refetch
+ * after every save shows the layout the server holds.
+ */
+export function useUpdateChatSpaceLayout() {
+  const invalidate = useInvalidateSpaces();
+  return useMutation({
+    mutationFn: async ({ spaceId, layout }: ChatSpaceLayoutVariables) =>
+      requireChatData(await updateChatSpaceLayout(spaceId, layout)),
+    onSettled: invalidate,
     onError: toastError,
   });
 }

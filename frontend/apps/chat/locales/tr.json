@@ -446,7 +446,6 @@
         "purposeGeneral": "Genel",
         "purposeDailyUpdates": "Günlük güncellemeler",
         "purposePullRequests": "Pull request'ler",
-        "autoPostPrivate": "Bu amaç yalnızca herkese açık bir kanala verilebilir. Kanalı herkese açık yapın veya Genel'i seçin.",
         "dailyUpdatesTaken": "Günlük güncellemeleri {name} kanalı alıyor. Burada Günlük güncellemeler seçmek için önce o kanalı Genel olarak ayarlayın.",
         "pullRequestsTaken": "Pull request kanalı {name}. Burada Pull request'ler seçmek için önce o kanalı Genel olarak ayarlayın.",
         "saving": "Kaydediliyor…",
@@ -471,9 +470,6 @@
         "confirm": "Sil"
       },
       "errors": {
-        "membersNotExpected": "Üyeler yalnızca bir kanal özel yapılırken seçilebilir.",
-        "notPrivate": "Üyeler yalnızca özel bir kanalda yönetilir.",
-        "purposePrivate": "Bu kanalı özel yapmadan önce Genel olarak ayarlayın.",
         "purposeTaken": "Bu amaç zaten başka bir kanala ait. Önce o kanalı Genel olarak ayarlayın.",
         "memberNotActive": "Eklediğiniz herkes kuruluşun aktif bir üyesi olmalıdır.",
         "notFound": "Bu kanal artık yok veya artık erişiminiz yok.",
@@ -667,6 +663,14 @@
         "deleteHint": "Kanalları alanın en üstüne taşınır.",
         "created": "Grup oluşturuldu.",
         "saved": "Grup kaydedildi."
+      },
+      "layout": {
+        "move": "{name} öğesini taşı",
+        "top": "alanın en üstü",
+        "picked": "{name} alındı.",
+        "over": "{name}, {target} üzerinde.",
+        "dropped": "{name}, {target} üzerine bırakıldı.",
+        "cancelled": "{name} taşınmadı."
       }
     }
   },
