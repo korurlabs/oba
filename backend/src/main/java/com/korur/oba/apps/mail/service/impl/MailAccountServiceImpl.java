@@ -27,6 +27,7 @@ import com.korur.oba.apps.mail.repository.MailAccountRepository;
 import com.korur.oba.apps.mail.service.MailAccountService;
 import com.korur.oba.connect.stalwart.client.StalwartManagementClient;
 import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
+import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.external.InternalProcessException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -61,6 +62,7 @@ public class MailAccountServiceImpl implements MailAccountService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailAccountServiceImpl.class);
 
+    private final StalwartProperties stalwartProperties;
     private final MailAccountProperties mailAccountProperties;
     private final MailAccountRepository mailAccountRepository;
     private final UserQueryService userQueryService;
@@ -81,6 +83,20 @@ public class MailAccountServiceImpl implements MailAccountService {
         }
         // Every active member, in this transaction
         return mailAccountQueueHelper.queue(null, organizationId);
+    }
+
+    @Override
+    @Transactional
+    public void queueAllAccounts() {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.QUEUEING_EVERYBODY);
+        // Without the key every one of them would fail and be tried again for hours
+        if (!stalwartProperties.canManageAccounts()) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.NOT_MANAGED);
+            return;
+        }
+        // Every active member of every organization with a mail domain
+        int queued = mailAccountQueueHelper.queue(null, null);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.EVERYBODY_QUEUED, queued);
     }
 
     @Override
@@ -142,34 +158,41 @@ public class MailAccountServiceImpl implements MailAccountService {
 
     private String openAccount(User user, MailAccountDomain domain, String mailbox,
                                List<StalwartUserAccount> named) {
-        String localPart = MailAddressHelper.readLocalPart(mailbox);
+        StalwartUserAccount account = findOrCreateAccount(user, domain, MailAddressHelper.readLocalPart(mailbox),
+                named);
+        claimAccount(user.getId(), domain, account);
+        // Shut by Oba earlier, or made by a sign-in before Oba knew of the person
+        if (account.isBlocked()) {
+            stalwartManagementClient.changeAccess(account, false);
+        }
+        return account.id();
+    }
+
+    private StalwartUserAccount findOrCreateAccount(User user, MailAccountDomain domain, String localPart,
+                                                    List<StalwartUserAccount> named) {
         for (StalwartUserAccount account : named) {
             // The one in lower case; the others were made by a sign-in in another spelling
             if (account.name().equals(localPart)) {
-                claimAccount(user.getId(), domain, account.id());
-                if (account.isBlocked()) {
-                    stalwartManagementClient.changeAccess(account, false);
-                }
-                return account.id();
+                return account;
             }
         }
-        String accountId = stalwartManagementClient.createAccount(
-                stalwartManagementClient.findDomainId(domain.mailDomain()), localPart, buildDisplayName(user));
-        claimAccount(user.getId(), domain, accountId);
-        return accountId;
+        return stalwartManagementClient.createAccount(stalwartManagementClient.findDomainId(domain.mailDomain()),
+                localPart, buildDisplayName(user));
     }
 
     // An address can go to somebody else, but the mail that came to its first owner must not.
-    private void claimAccount(UUID userId, MailAccountDomain domain, String accountId) {
-        Optional<MailAccount> stored = mailAccountRepository.findByAccountId(accountId);
-        if (stored.isEmpty()) {
+    private void claimAccount(UUID userId, MailAccountDomain domain, StalwartUserAccount account) {
+        Optional<MailAccount> stored = mailAccountRepository.findByAccountId(account.id());
+        // A shut account gets no mail, so one with mail was open before, and nobody knows for whom
+        boolean isUnknown = stored.isEmpty() && account.isBlocked() && account.hasContent();
+        if (stored.isEmpty() && !isUnknown) {
             mailAccountRepository.save(MailAccount.builder().userId(userId).mailDomain(domain.mailDomain())
-                    .accountId(accountId).build());
+                    .accountId(account.id()).build());
             return;
         }
-        if (!userId.equals(stored.get().getUserId())) {
+        if (isUnknown || !userId.equals(stored.get().getUserId())) {
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.ACCOUNT_OF_ANOTHER_USER, userId,
-                    accountId);
+                    account.id());
             throw new InternalProcessException(ExceptionDomainMailError.INT_ACCOUNT_TAKEN, null);
         }
     }

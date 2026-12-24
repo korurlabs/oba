@@ -23,6 +23,7 @@ public final class StalwartManagementClientLogConstant {
     public static final String ACCOUNT_GONE = "Account {} is gone";
     public static final String ACCOUNT_CREATING = "Creating an account in mail domain {}";
     public static final String ACCOUNT_CREATED = "Created account {}";
+    public static final String ACCOUNT_THERE_ALREADY = "Account {} has this address already";
     public static final String ACCOUNT_BLOCKING = "Changing the access of account {}: blocked={}";
     public static final String ACCOUNT_BLOCKED = "Changed the access of account {}: blocked={}";
     public static final String CHANGE_REFUSED = "Stalwart refused an account change: type={}";
