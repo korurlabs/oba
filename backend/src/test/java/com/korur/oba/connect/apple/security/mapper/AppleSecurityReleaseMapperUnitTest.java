@@ -20,8 +20,18 @@ import com.korur.oba.connect.apple.security.entity.AppleSecurityReleaseCve;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
+ * Purpose:
  * Pins how stored releases become fixed-CVE entries: every field per release, CVEs sorted once each, and the notes
  * count as read only once the import stored them, never because Apple has not linked notes yet.
+ *
+ * Bigger picture:
+ * Other domains read these entries to list the CVEs a Mac still carries, so an unread release must stay marked
+ * unread.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
  */
 @DisplayName("Mapping Apple's security releases")
 class AppleSecurityReleaseMapperUnitTest {

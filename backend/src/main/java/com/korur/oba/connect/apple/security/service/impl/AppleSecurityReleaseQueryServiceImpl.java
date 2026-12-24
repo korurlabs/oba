@@ -110,7 +110,7 @@ public class AppleSecurityReleaseQueryServiceImpl implements AppleSecurityReleas
      * Reads every stored release of the major versions.
      *
      * Bigger picture:
-     * No major version asks for no release, so the database is not queried, as in listReleasesOfMajorVersions.
+     * No major version asks for no release, so the database is not queried, as in {@link #listReleasesOfMajorVersions}.
      *
      * @docType STANDARD
      * @author Merthan Tukus

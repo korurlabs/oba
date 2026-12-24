@@ -23,9 +23,17 @@ public interface AppleSecurityReleaseCveRepository
     List<AppleSecurityReleaseCve> findAllByReleaseId(UUID releaseId);
 
     /**
-     * Finds the CVEs of several releases in one query, so the device rules read the fixes of every release of the
-     * Macs' major versions at once.
+     * Purpose:
+     * Finds the CVEs of several releases in one query.
      *
+     * Bigger picture:
+     * The device rules read the fixes of every release of the Macs' major versions at once, not one query per
+     * release.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      * @param releaseIds the releases
      * @return their CVEs, in no particular order
      */

@@ -28,9 +28,19 @@ import com.korur.oba.connect.apple.security.repository.AppleSecurityReleaseRepos
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
+ * Purpose:
  * Pins the read of Apple's security releases: every stored release of the asked major versions is answered, mapped
  * field by field, and an empty ask reads nothing; the CVEs of each release are answered sorted, with whether its
  * notes were read.
+ *
+ * Bigger picture:
+ * The device rules judge a Mac by these releases and their CVEs, so a release must never claim to fix nothing
+ * before its notes were read.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-24
  */
 @DisplayName("Reading Apple's security releases")
 class AppleSecurityReleaseQueryServiceImplUnitTest {
@@ -83,28 +93,24 @@ class AppleSecurityReleaseQueryServiceImplUnitTest {
     class ListFixedCvesOfMajorVersions {
 
         @Test
-        @DisplayName("Each release answers its CVEs sorted, and a release without a notes link answers its notes unread")
+        @DisplayName("Each release answers its CVEs sorted")
         void readReleases_answerTheirSortedCves() {
-            // Arrange: 15.1 has read notes with two CVEs; 15.2 has no notes link yet.
+            // Arrange: 15.1 has read notes with two CVEs, stored out of order.
             AppleSecurityRelease read = AppleSecurityRelease.builder().productVersion("15.1").majorVersion(15)
                     .advisoryUrl("https://support.apple.com/a").cvesImportedAt(Instant.parse("2026-12-01T00:00:00Z"))
                     .build();
             read.setId(UUID.randomUUID());
-            AppleSecurityRelease withoutNotes = AppleSecurityRelease.builder().productVersion("15.2").majorVersion(15)
-                    .build();
-            withoutNotes.setId(UUID.randomUUID());
-            when(releaseRepository.findAllByMajorVersionIn(Set.of(15))).thenReturn(List.of(read, withoutNotes));
-            when(cveRepository.findAllByReleaseIdIn(List.of(read.getId(), withoutNotes.getId()))).thenReturn(List.of(
+            when(releaseRepository.findAllByMajorVersionIn(Set.of(15))).thenReturn(List.of(read));
+            when(cveRepository.findAllByReleaseIdIn(List.of(read.getId()))).thenReturn(List.of(
                     AppleSecurityReleaseCve.builder().releaseId(read.getId()).cveId("CVE-2026-2002").build(),
                     AppleSecurityReleaseCve.builder().releaseId(read.getId()).cveId("CVE-2026-2001").build()));
 
             // Act
             List<AppleSecurityReleaseFixedCvesEntry> entries = service.listFixedCvesOfMajorVersions(Set.of(15));
 
-            // Assert: both releases, in the order read; the release without a link does not claim to fix none.
+            // Assert
             assertThat(entries).containsExactly(
-                    new AppleSecurityReleaseFixedCvesEntry("15.1", true, List.of("CVE-2026-2001", "CVE-2026-2002")),
-                    new AppleSecurityReleaseFixedCvesEntry("15.2", false, List.of()));
+                    new AppleSecurityReleaseFixedCvesEntry("15.1", true, List.of("CVE-2026-2001", "CVE-2026-2002")));
         }
 
         @Test
@@ -122,6 +128,23 @@ class AppleSecurityReleaseQueryServiceImplUnitTest {
 
             // Assert: the empty list does not claim the release fixes nothing.
             assertThat(entries).containsExactly(new AppleSecurityReleaseFixedCvesEntry("15.3", false, List.of()));
+        }
+
+        @Test
+        @DisplayName("A release without a notes link answers its notes unread")
+        void releaseWithoutNotesLink_answersUnreadNotes() {
+            // Arrange: 15.2 has no notes link yet.
+            AppleSecurityRelease withoutNotes = AppleSecurityRelease.builder().productVersion("15.2").majorVersion(15)
+                    .build();
+            withoutNotes.setId(UUID.randomUUID());
+            when(releaseRepository.findAllByMajorVersionIn(Set.of(15))).thenReturn(List.of(withoutNotes));
+            when(cveRepository.findAllByReleaseIdIn(List.of(withoutNotes.getId()))).thenReturn(List.of());
+
+            // Act
+            List<AppleSecurityReleaseFixedCvesEntry> entries = service.listFixedCvesOfMajorVersions(Set.of(15));
+
+            // Assert: the empty list does not claim the release fixes nothing.
+            assertThat(entries).containsExactly(new AppleSecurityReleaseFixedCvesEntry("15.2", false, List.of()));
         }
 
         @Test
