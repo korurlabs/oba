@@ -20,7 +20,7 @@ const APP_DEFAULTS: Record<ObaAppId, { devPort: number; host: string }> = {
   kaya: { devPort: 3014, host: "kaya.korur.com" },
   kalkan: { devPort: 3019, host: "kalkan.korur.com" },
   otak: { devPort: 3018, host: "otak.korur.com" },
-  aru: { devPort: 3020, host: "aru.korur.com" },
+  drive: { devPort: 3020, host: "drive.korur.com" },
   chat: { devPort: 3021, host: "chat.korur.com" },
   mail: { devPort: 3022, host: "mail.korur.com" },
   ulak: { devPort: 3016, host: "ulak.korur.com" },
@@ -54,7 +54,7 @@ export function readRuntimeConfig(): RuntimeConfig {
       kaya: appUrl(process.env.KAYA_URL, "kaya"),
       kalkan: appUrl(process.env.KALKAN_URL, "kalkan"),
       otak: appUrl(process.env.OTAK_URL, "otak"),
-      aru: appUrl(process.env.ARU_URL, "aru"),
+      drive: appUrl(process.env.DRIVE_URL, "drive"),
       chat: appUrl(process.env.CHAT_URL, "chat"),
       mail: appUrl(process.env.MAIL_URL, "mail"),
       ulak: appUrl(process.env.ULAK_URL, "ulak"),
@@ -82,7 +82,7 @@ export function getRuntimeConfig(): RuntimeConfig {
   }
   if (!browserConfig) {
     throw new Error(
-      "[runtime-config] read in the browser before RuntimeConfigProvider rendered; the root layout must wrap the app in it",
+      "[runtime-config] read in the browser before RuntimeConfigProvider rendered; the root layout must wrap the app in it"
     );
   }
   return browserConfig;

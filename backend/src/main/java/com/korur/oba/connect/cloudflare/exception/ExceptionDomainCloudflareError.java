@@ -20,7 +20,11 @@ public enum ExceptionDomainCloudflareError implements ExceptionDomainError {
             "This organization already has a Cloudflare connection.", ExceptionCategory.STA),
     // An Access application can decide only one organization, or a posture request would match two.
     STA_CLOUDFLARE_ACCESS_APPLICATION_TAKEN("CFL_STA_002",
-            "This Cloudflare Access application is already connected.", ExceptionCategory.STA);
+            "This Cloudflare Access application is already connected.", ExceptionCategory.STA),
+    // An admin who edited an older version would silently overwrite another admin's newer change.
+    STA_CLOUDFLARE_CONNECTION_VERSION_OUTDATED("CFL_STA_003",
+            "The Cloudflare connection was changed by someone else. Reload it and try again.",
+            ExceptionCategory.STA);
 
     private final String code;
     private final String message;

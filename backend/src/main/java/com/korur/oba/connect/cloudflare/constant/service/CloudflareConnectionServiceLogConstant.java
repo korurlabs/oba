@@ -14,6 +14,8 @@ public final class CloudflareConnectionServiceLogConstant {
 
     public static final String CONNECTION_CREATING = "Creating Cloudflare connection";
     public static final String CONNECTION_CREATED = "Cloudflare connection created: connectionId={}";
+    public static final String CONNECTION_UPDATING = "Updating Cloudflare connection: connectionId={}, version={}";
+    public static final String CONNECTION_UPDATED = "Cloudflare connection updated: connectionId={}, version={}";
     public static final String CONNECTION_DELETING = "Deleting Cloudflare connection: connectionId={}";
     public static final String CONNECTION_DELETED = "Cloudflare connection deleted: connectionId={}";
     public static final String CONNECTION_SAVING = "Saving Cloudflare connection";

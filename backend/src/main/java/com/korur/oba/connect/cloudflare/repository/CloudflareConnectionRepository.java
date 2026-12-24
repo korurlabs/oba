@@ -85,7 +85,7 @@ public interface CloudflareConnectionRepository extends JpaRepository<Cloudflare
 
     /**
      * Purpose:
-     * Finds the organization that connected the Access application a posture request was signed for.
+     * Finds the connection of the Access application a posture request was signed for, in any organization.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -93,10 +93,7 @@ public interface CloudflareConnectionRepository extends JpaRepository<Cloudflare
      * @updated 2026-12-24
      * @param audTag     the audience of the Access JWT
      * @param teamDomain the team domain the JWT was issued by
-     * @return the organization ID, empty when no organization connected that application of that team
+     * @return the connection, empty when no organization connected that application of that team
      */
-    @Query("SELECT c.organizationId FROM CloudflareConnection c WHERE c.audTag = :audTag "
-            + "AND c.teamDomain = :teamDomain")
-    Optional<UUID> findOrganizationIdByAudTagAndTeamDomain(@Param("audTag") String audTag,
-            @Param("teamDomain") String teamDomain);
+    Optional<CloudflareConnection> findByAudTagAndTeamDomain(String audTag, String teamDomain);
 }

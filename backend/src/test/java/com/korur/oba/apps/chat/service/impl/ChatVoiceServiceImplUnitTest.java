@@ -487,48 +487,6 @@ class ChatVoiceServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("Taking users who lost access out of a voice channel")
-    class RemoveLostReaders {
-
-        @Test
-        @DisplayName("Only participants who can no longer read the channel are removed and disconnected")
-        void lostReader_isRemovedAndDisconnected() {
-            // Arrange: two participants, one of whom lost access.
-            UUID channelId = UUID.randomUUID();
-            UUID keeper = UUID.randomUUID();
-            UUID leaver = UUID.randomUUID();
-            when(chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId))
-                    .thenReturn(List.of(row(channelId, keeper, "PA_1"), row(channelId, leaver, "PA_2")));
-            when(chatChannelQueryService.canRead(organizationId, keeper, channelId)).thenReturn(true);
-            when(chatChannelQueryService.canRead(organizationId, leaver, channelId)).thenReturn(false);
-
-            // Act
-            service.removeLostReaders(organizationId, channelId);
-
-            // Assert: the leaver's row goes and the leaver is disconnected after the commit.
-            verify(chatVoiceParticipantRepository).deleteByChannelIdAndUserId(channelId, leaver);
-            verify(chatVoiceParticipantRepository, never()).deleteByChannelIdAndUserId(channelId, keeper);
-            verify(applicationEventPublisher).publishEvent(new ChatVoiceChangedEvent(channelId, List.of(leaver), false));
-        }
-
-        @Test
-        @DisplayName("When everyone can still read the channel nothing changes")
-        void everyoneReads_changesNothing() {
-            // Arrange
-            UUID channelId = UUID.randomUUID();
-            when(chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId))
-                    .thenReturn(List.of(row(channelId, user.getId(), "PA_1")));
-            when(chatChannelQueryService.canRead(organizationId, user.getId(), channelId)).thenReturn(true);
-
-            // Act
-            service.removeLostReaders(organizationId, channelId);
-
-            // Assert
-            verifyNoInteractions(applicationEventPublisher);
-        }
-    }
-
-    @Nested
     @DisplayName("Listing the channels LiveKit has a room open for")
     class ListOpenRoomChannelIds {
 

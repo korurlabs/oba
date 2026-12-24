@@ -10,14 +10,14 @@ import java.util.Map;
 // 4. Internal
 import com.korur.oba.shrine.device.constant.DevicePackageConstant;
 import com.korur.oba.shrine.device.dto.DevicePackageDefinition;
-import com.korur.oba.shrine.device.dto.request.CompanyPortalPackageUpdateRequest;
+import com.korur.oba.shrine.device.dto.request.DevicePackageUpdateRequest;
 import com.korur.oba.shrine.device.dto.response.DevicePackageResponse;
 import com.korur.oba.shrine.device.entity.DevicePackage;
 
 /**
  * Purpose:
- * Maps device packages to the admin API and the audit log, and a Company Portal registration to the package
- * it stores.
+ * Maps device packages to the admin API and the audit log, and the registration of a required app to the
+ * package it stores.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -29,8 +29,7 @@ public class DevicePackageMapper {
 
     /**
      * Purpose:
-     * Maps a Company Portal registration to the package it stores, under Company Portal's fixed bundle
-     * identifier and name.
+     * Maps the registration of a required app to the package it stores.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -39,10 +38,10 @@ public class DevicePackageMapper {
      * @param request the validated registration
      * @return the package to store
      */
-    public DevicePackageDefinition toCompanyPortalDefinition(CompanyPortalPackageUpdateRequest request) {
+    public DevicePackageDefinition toDefinition(DevicePackageUpdateRequest request) {
         return DevicePackageDefinition.builder()
-                .identifier(DevicePackageConstant.COMPANY_PORTAL_IDENTIFIER)
-                .displayName(DevicePackageConstant.COMPANY_PORTAL_DISPLAY_NAME)
+                .identifier(request.identifier())
+                .displayName(request.displayName())
                 .bundleVersion(request.bundleVersion())
                 .packageUrl(request.packageUrl())
                 .packageSha256(request.packageSha256())
@@ -75,7 +74,7 @@ public class DevicePackageMapper {
 
     /**
      * Purpose:
-     * Maps the file a package names to the values of its audit row.
+     * Maps the file a package names, and whether it is required, to the values of its audit row.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -91,6 +90,7 @@ public class DevicePackageMapper {
         values.put(DevicePackageConstant.AUDIT_FIELD_PACKAGE_URL, devicePackage.getPackageUrl());
         values.put(DevicePackageConstant.AUDIT_FIELD_PACKAGE_SHA256, devicePackage.getPackageSha256());
         values.put(DevicePackageConstant.AUDIT_FIELD_PACKAGE_SIZE_BYTES, devicePackage.getPackageSizeBytes());
+        values.put(DevicePackageConstant.AUDIT_FIELD_REQUIRED, devicePackage.isRequired());
         return values;
     }
 }

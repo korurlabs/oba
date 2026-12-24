@@ -47,19 +47,19 @@ public final class CodexPathConstant {
     public static final String COMPARE_NOTE_SKILL_ALLOWED_TOOLS = "Codex has no tool list per skill; it asks as usual";
     public static final String COMPARE_NOTE_SKILL_ARGUMENT_HINT = "Codex shows no argument hint";
     public static final String COMPARE_NOTE_SKILL_HOOKS = "Codex runs no hooks per skill";
-    public static final String COMPARE_NOTE_SUBAGENT = "Codex subagents are TOML files; Kaya does not convert them";
+    public static final String COMPARE_NOTE_SUBAGENT = "Codex subagents are TOML files; the Agents app does not convert them";
     public static final String COMPARE_NOTE_GUARDRAIL_PERMISSION = "partly: only ASK and DENY COMMAND patterns become prefix "
             + "rules; FILE, DOMAIN and ALLOW are not mapped";
-    public static final String PROVIDER_NOTE_HOOK = "runs when a HOOK guardrail names it and its matcher keeps a Codex tool; Kaya "
-            + "registers it in .codex/hooks.json";
+    public static final String PROVIDER_NOTE_HOOK = "runs when a HOOK guardrail names it and its matcher keeps a Codex tool; "
+            + "the Agents app registers it in .codex/hooks.json";
     public static final String COMPARE_NOTE_SETTINGS_OTHER = "Codex has no file for these settings";
 
     // --- Files Kaya generates for Codex from .claude/settings.json and the guardrails ---
     public static final String HOOKS_FILE = ".codex/hooks.json";
     public static final String RULES_FILE = ".codex/rules/permissions.rules";
-    public static final String PROVIDER_NOTE_HOOKS_FILE = "Kaya writes the HOOK guardrails here; Codex runs them in a trusted project "
+    public static final String PROVIDER_NOTE_HOOKS_FILE = "The Agents app writes the HOOK guardrails here; Codex runs them in a trusted project "
             + "after you approve them";
-    public static final String PROVIDER_NOTE_RULES_FILE = "Kaya writes the ASK and DENY COMMAND patterns of the PERMISSION guardrails "
+    public static final String PROVIDER_NOTE_RULES_FILE = "The Agents app writes the ASK and DENY COMMAND patterns of the PERMISSION guardrails "
             + "here; Codex applies them in a trusted project";
 
     // --- hooks.json: keys, values and the command rewrite ---

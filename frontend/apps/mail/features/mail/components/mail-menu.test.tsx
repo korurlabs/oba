@@ -1,31 +1,26 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { NextIntlClientProvider } from "next-intl";
 import type { SkyLinkProps } from "@oba/ui/sky/app-shell";
 import { SidebarProvider } from "@oba/ui/sky/sidebar";
-import { cleanup, renderLive } from "@oba/shared/testing/live-render";
-import en from "@/locales/en.json";
-import { MailMenu } from "./mail-menu";
+import { renderMail, restore } from "../__tests__/harness";
 
-afterEach(cleanup);
+const { MailMenu } = await import("./mail-menu");
+
+afterEach(restore);
 
 const PlainLink = ({ href, ...props }: SkyLinkProps) => <a href={href} {...props} />;
 
-async function links(pathname: string) {
-  const screen = await renderLive(
-    <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
-      <SidebarProvider>
-        <MailMenu pathname={pathname} link={PlainLink} />
-      </SidebarProvider>
-    </NextIntlClientProvider>
+async function render(pathname: string) {
+  return renderMail(
+    <SidebarProvider>
+      <MailMenu pathname={pathname} link={PlainLink} />
+    </SidebarProvider>
   );
-  await screen.settle();
-  return screen.byTag("a");
 }
 
 describe("MailMenu", () => {
   test("links a new mail, every folder, the shared mailboxes and the calendar", async () => {
-    const all = await links("/inbox");
-    expect(all.map((link) => `${link.text} ${link.attribute("href")}`)).toEqual([
+    const links = (await render("/inbox")).byTag("a");
+    expect(links.map((link) => `${link.text} ${link.attribute("href")}`)).toEqual([
       "New mail /inbox?compose=new",
       "Inbox /inbox",
       "Later /later",
@@ -40,9 +35,13 @@ describe("MailMenu", () => {
   });
 
   test("marks only the page in view", async () => {
-    const current = (await links("/calendar")).filter(
-      (link) => link.attribute("aria-current") === "page"
-    );
+    const current = (await render("/calendar")).byAttribute("aria-current", "page");
     expect(current.map((link) => link.text)).toEqual(["Calendar"]);
+  });
+
+  test("numbers the unread inbox and the blocked mail, and no empty folder", async () => {
+    const screen = await render("/inbox");
+    const badges = screen.byAttribute("data-slot", "sidebar-menu-badge");
+    expect(badges.map((badge) => badge.text)).toEqual(["2", "3"]);
   });
 });

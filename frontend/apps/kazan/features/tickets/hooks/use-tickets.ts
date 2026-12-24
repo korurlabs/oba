@@ -146,6 +146,7 @@ export const TICKET_VERSION_OUTDATED_CODE = "KAZ_STA_043";
  * The toast text for a failed ticket write: the translated conflict for
  * {@link TICKET_VERSION_OUTDATED_CODE}, the translated status rule for
  * {@link TICKET_BACKLOG_STATUS_CODE} and {@link INCIDENT_CLOSE_REQUIRES_RCA_CODE},
+ * for a drill set to Done without its outcome,
  * the translated reason for a control, playbook or vulnerability of another
  * organization (or a deleted one),
  * for a playbook on a ticket that is not an incident, for expiration
@@ -163,6 +164,9 @@ export function ticketErrorMessage(error: Error, t: (key: string) => string): st
   }
   if (isApiError(error, INCIDENT_CLOSE_REQUIRES_RCA_CODE)) {
     return t("tickets.messages.incidentCloseRequiresRca");
+  }
+  if (isApiError(error, TICKET_ERROR_CODES.drillOutcomeRequired)) {
+    return t("tickets.messages.drillOutcomeRequired");
   }
   if (isControlRejected(error)) {
     return t("tickets.messages.controlNotFound");

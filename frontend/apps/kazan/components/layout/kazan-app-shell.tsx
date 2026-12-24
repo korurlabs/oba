@@ -3,6 +3,7 @@
 import { forwardRef, type ReactNode } from "react";
 import { Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
 import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
@@ -20,7 +21,6 @@ import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { AccountSessionSync } from "./account-session-sync";
 import { AppAccessGate } from "./app-access-gate";
 import { HoverPrefetchLink } from "./hover-prefetch-link";
-import { KazanLogo } from "./kazan-logo";
 import { KazanMenu } from "./kazan-menu";
 
 /**
@@ -75,7 +75,7 @@ export function KazanAppShell({ children }: { children: ReactNode }) {
 
   return (
     <SkyAppShell
-      logo={<KazanLogo className="h-6 w-auto sm:h-7" />}
+      logo={<AppLogo appId="kazan" />}
       homeLabel={tApps("kazan.name")}
       homeHref="/home"
       linkComponent={LocaleLink}

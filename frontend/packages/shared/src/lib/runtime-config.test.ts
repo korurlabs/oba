@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { getRuntimeConfig, readRuntimeConfig, setBrowserRuntimeConfig, type RuntimeConfig } from "./runtime-config";
+import {
+  getRuntimeConfig,
+  readRuntimeConfig,
+  setBrowserRuntimeConfig,
+  type RuntimeConfig,
+} from "./runtime-config";
 
 const ENV_KEYS = ["NODE_ENV", "API_BASE_URL", "BASE_URL", "KAYA_URL"] as const;
 const saved: Record<string, string | undefined> = {};
@@ -62,7 +67,7 @@ describe("getRuntimeConfig", () => {
           kaya: "https://kaya.example.test",
           kalkan: "https://kalkan.example.test",
           otak: "https://otak.example.test",
-          aru: "https://aru.example.test",
+          drive: "https://drive.example.test",
           chat: "https://chat.example.test",
           mail: "https://mail.example.test",
           ulak: "https://ulak.example.test",
