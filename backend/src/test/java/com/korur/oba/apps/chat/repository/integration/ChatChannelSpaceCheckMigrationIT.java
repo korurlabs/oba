@@ -31,7 +31,7 @@ import com.korur.oba.support.ScratchDatabases;
 
 /**
  * Purpose:
- * Proves V1_2_293 on a scratch database: organizations and general channels created after the backfill are placed
+ * Proves V1_2_301 on a scratch database: organizations and general channels created after the backfill are placed
  * like the backfill places them, then the space rules are enforced and a second run changes nothing.
  *
  * Bigger picture:
@@ -43,16 +43,16 @@ import com.korur.oba.support.ScratchDatabases;
  * @since 2026-12-22
  * @updated 2026-12-22
  */
-@DisplayName("V1_2_293 chat channel space check")
+@DisplayName("V1_2_301 chat channel space check")
 class ChatChannelSpaceCheckMigrationIT extends ObaIntegrationTest {
 
     // The schema after the backfill and before the check.
-    private static final String BEFORE = "1.2.292";
+    private static final String BEFORE = "1.2.300";
 
     // The migration under test.
-    private static final String AFTER = "1.2.293";
+    private static final String AFTER = "1.2.301";
 
-    private static final String MIGRATION = "db/migration/V1_2_293__Kazan_Require_Chat_Channel_Space.sql";
+    private static final String MIGRATION = "db/migration/V1_2_301__Kazan_Require_Chat_Channel_Space.sql";
 
     // The template database at BEFORE, copied for every test.
     private static ScratchDatabases databases;

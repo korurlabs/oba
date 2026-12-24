@@ -740,29 +740,6 @@ public class ChatValidator {
     }
 
     /**
-     * Ensures every user put on a channel's member list is an active member
-     * of the organization.
-     *
-     * @param organizationId  the request's organization, for the log
-     * @param userIds         the users to put on the list
-     * @param activeMemberIds IDs of the organization's active members
-     * @throws ValidationException VAL_CHAT_MENTION_NOT_MEMBER naming the first user who is no active member
-     */
-    public void ensureChannelMembersActive(UUID organizationId, Collection<UUID> userIds,
-                                           Collection<UUID> activeMemberIds) {
-        Set<UUID> members = new HashSet<>(activeMemberIds);
-        for (UUID userId : userIds) {
-            if (!members.contains(userId)) {
-                loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                        ChatExceptionLogConstant.CHAT_CHANNEL_MEMBER_NOT_ACTIVE, userId, organizationId);
-                throw new ValidationException(
-                        ExceptionDomainKazanError.VAL_CHAT_MENTION_NOT_MEMBER,
-                        Map.of(ChatConstant.FIELD_USER_ID, userId));
-            }
-        }
-    }
-
-    /**
      * Ensures a message may stand for a daily update: the update is live and
      * belongs to the request's organization, the sender wrote it, the channel
      * is the daily updates channel, and the update has no chat entry yet, a

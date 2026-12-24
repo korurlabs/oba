@@ -17,6 +17,7 @@ import java.util.UUID;
 import com.korur.oba.connect.cloudflare.constant.CloudflareConnectionConstant;
 import com.korur.oba.connect.cloudflare.constant.service.CloudflareConnectionServiceLogConstant;
 import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionCreateRequest;
+import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionUpdateRequest;
 import com.korur.oba.connect.cloudflare.dto.response.CloudflareConnectionResponse;
 import com.korur.oba.connect.cloudflare.entity.CloudflareConnection;
 import com.korur.oba.connect.cloudflare.exception.ExceptionDomainCloudflareError;
@@ -84,6 +85,38 @@ public class CloudflareConnectionServiceImpl implements CloudflareConnectionServ
         // Record the business event with ids only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CloudflareConnectionServiceLogConstant.CONNECTION_CREATED,
                 connection.getId());
+        return cloudflareConnectionMapper.toResponse(connection);
+    }
+
+    @Override
+    @Transactional
+    public CloudflareConnectionResponse updateConnection(User actor, UUID organizationId, UUID connectionId,
+                                                         CloudflareConnectionUpdateRequest request) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, CloudflareConnectionServiceLogConstant.CONNECTION_UPDATING,
+                connectionId, request.version());
+        // A connection of another organization answers like a missing one; the row lock makes a second
+        // write of the same connection wait for this one.
+        CloudflareConnection connection = cloudflareConnectionValidator.ensureConnectionExistsForUpdate(
+                organizationId, connectionId);
+        // An admin who edited an older version would overwrite a newer change.
+        cloudflareConnectionValidator.ensureVersion(connection, request.version());
+        // The new Access application may not be held by another connection.
+        cloudflareConnectionValidator.ensureAccessApplicationFree(request.audTag(), connectionId);
+        // What the connection trusted before, for the audit row.
+        Map<String, Object> oldValues = cloudflareConnectionMapper.toAuditValues(connection);
+        // Replace both values.
+        cloudflareConnectionMapper.updateEntity(connection, request);
+        // Write at once, which raises the version.
+        connection = saveConnection(connection);
+        // One audit row with the values before and after, committed with the change.
+        auditService.logInCurrentTransaction(auditLogMapper.toRequest(organizationId, actor.getId(),
+                CloudflareConnectionConstant.AUDIT_ACTION_CONNECTION_UPDATED,
+                CloudflareConnectionConstant.AUDIT_ENTITY_TYPE, connectionId, oldValues,
+                cloudflareConnectionMapper.toAuditValues(connection)));
+        // Record the business event with ids only.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CloudflareConnectionServiceLogConstant.CONNECTION_UPDATED,
+                connectionId, connection.getVersion());
         return cloudflareConnectionMapper.toResponse(connection);
     }
 

@@ -14,7 +14,8 @@ import jakarta.validation.constraints.Size;
 import com.korur.oba.apps.kalkan.page.enums.KalkanLocale;
 
 /**
- * The title and Markdown body of a page in one locale.
+ * The title and Markdown body of a page in one locale. A title is short enough to show in full in
+ * the menu, so the limit is lower than the stored column: older versions keep their longer titles.
  */
 @Schema(description = "A page's title and body in one locale")
 public record KalkanPageTranslationRequest(
@@ -23,7 +24,7 @@ public record KalkanPageTranslationRequest(
         KalkanLocale locale,
 
         @NotBlank(message = "Title is required")
-        @Size(max = 200, message = "Title must be at most 200 characters")
+        @Size(max = 50, message = "Title must be at most 50 characters")
         @Schema(description = "Page title", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "Bilgi Güvenliği Politikası")
         String title,

@@ -76,7 +76,8 @@ public interface ChatChannelQueryService {
      * @return the channel
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         NOT_CHAT_CHANNEL_FOUND (KAZ_NOT_015) when the channel is absent, deleted, of another
-     *         organization, unreachable for the user, or of an app the user may not open
+     *         organization, a direct message or group chat without the user on its list, a space channel
+     *         whose space the user neither reads nor administers, or of an app the user may not open
      */
     ChatChannel verifyChannelAccess(UUID organizationId, UUID userId, UUID channelId);
 
