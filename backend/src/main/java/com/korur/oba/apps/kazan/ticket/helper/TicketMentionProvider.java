@@ -2,11 +2,13 @@ package com.korur.oba.apps.kazan.ticket.helper;
 
 // 1. Framework-level
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.UriUtils;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -62,7 +64,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -299,9 +301,9 @@ public class TicketMentionProvider implements MentionProvider {
         // Describe every ticket, keeping the order of the query.
         for (Ticket ticket : tickets) {
             String label = ticket.getKey() + TicketConstant.TICKET_LABEL_SEPARATOR + ticket.getTitle();
-            // The key is still linked as it is here. An ordinary key needs no encoding, but a board prefix
-            // with unusual characters can therefore break the link of a mention or lead it to another page.
-            String path = TicketConstant.TICKET_PATH_PREFIX + ticket.getKey();
+            // The key becomes one part of the link, so no character in it can lead to another page.
+            String path = TicketConstant.TICKET_PATH_PREFIX
+                    + UriUtils.encodePathSegment(ticket.getKey(), StandardCharsets.UTF_8);
             ticketTargets.add(new MentionTargetSummary(MentionEntityType.TICKET, ticket.getId(), label, path));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, TicketMentionProviderLogConstant.TICKET_TARGETS_BUILT,

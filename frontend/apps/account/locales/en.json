@@ -54,10 +54,30 @@
   },
   "notifications": {
     "title": "Notifications",
-    "subtitle": "Choose which updates reach you and where",
-    "panelSubtitle": "Configure notification preferences",
-    "panelDescription": "Email and in-app notification preferences will be available here.",
-    "comingSoon": "Coming soon..."
+    "subtitle": "Your notifications in the current organization",
+    "filter": {
+      "label": "Show",
+      "all": "All",
+      "unread": "Unread"
+    },
+    "empty": {
+      "title": "No notifications yet",
+      "description": "When someone assigns you work or mentions you, it appears here."
+    },
+    "emptyUnread": {
+      "title": "No unread notifications",
+      "description": "You have read every notification in this organization."
+    },
+    "noOrganization": {
+      "title": "No organization selected",
+      "description": "Notifications belong to an organization. Select one at the top of the page to see yours."
+    },
+    "pagination": {
+      "label": "Pages",
+      "previous": "Previous",
+      "next": "Next",
+      "summary": "Page {page} of {pages} · {total, plural, one {# notification} other {# notifications}}"
+    }
   },
   "settings": {
     "subtitle": "Configure your application preferences",

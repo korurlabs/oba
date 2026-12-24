@@ -29,7 +29,7 @@ import com.korur.oba.support.ScratchDatabases;
 
 /**
  * Purpose:
- * Proves V1_2_281 on a scratch database: every organization gets one space with its Everyone group and its
+ * Proves V1_2_292 on a scratch database: every organization gets one space with its Everyone group and its
  * agents, its general channels move into it in creation order, purpose channels and direct conversations stay
  * outside, and a second run changes nothing.
  *
@@ -42,16 +42,16 @@ import com.korur.oba.support.ScratchDatabases;
  * @since 2026-12-22
  * @updated 2026-12-22
  */
-@DisplayName("V1_2_281 default chat space backfill")
+@DisplayName("V1_2_292 default chat space backfill")
 class ChatDefaultSpaceBackfillMigrationIT extends ObaIntegrationTest {
 
     // The schema before the backfill.
-    private static final String BEFORE = "1.2.280";
+    private static final String BEFORE = "1.2.291";
 
     // The migration under test.
-    private static final String AFTER = "1.2.281";
+    private static final String AFTER = "1.2.292";
 
-    private static final String MIGRATION = "db/migration/V1_2_281__Kazan_Backfill_Chat_Spaces.sql";
+    private static final String MIGRATION = "db/migration/V1_2_292__Kazan_Backfill_Chat_Spaces.sql";
 
     // The template database at BEFORE, copied for every test.
     private static ScratchDatabases databases;

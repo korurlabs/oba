@@ -6,14 +6,15 @@ import shared from "@oba/shared/locales/en.json";
 import en from "@/locales/en.json";
 import type { RiskListResponse } from "../../schemas";
 
-// The risk read, the viewer, the router and the dialogs are replaced, so the
-// page renders the risk it is given to the member signed in.
+// The risk read, the viewer, the router, the text editor and the dialogs are
+// replaced, so the page renders the risk it is given to the member signed in.
 const actualRisks = { ...(await import("../../hooks/use-risks")) };
 const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 const actualRiskDialog = { ...(await import("../risk-dialog")) };
 const actualReviewDialog = { ...(await import("../risk-review-dialog")) };
 const actualApprovalDialog = { ...(await import("../risk-approval-dialog")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
+const actualEditor = { ...(await import("@oba/shared/components/markdown-editor-lazy")) };
 
 function makeRisk(overrides: Partial<RiskListResponse> = {}): RiskListResponse {
   return {
@@ -93,6 +94,12 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
     <a href={String(href)}>{children}</a>
   ),
 }));
+mock.module("@oba/shared/components/markdown-editor-lazy", () => ({
+  ...actualEditor,
+  MarkdownEditor: ({ mentions }: { mentions?: boolean }) => (
+    <div data-editor-mentions={String(mentions ?? false)} />
+  ),
+}));
 afterAll(() => {
   mock.module("../../hooks/use-risks", () => actualRisks);
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
@@ -100,6 +107,7 @@ afterAll(() => {
   mock.module("../risk-review-dialog", () => actualReviewDialog);
   mock.module("../risk-approval-dialog", () => actualApprovalDialog);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
+  mock.module("@oba/shared/components/markdown-editor-lazy", () => actualEditor);
 });
 
 const { RiskDetailView } = await import("./risk-detail-view");
@@ -124,6 +132,20 @@ describe("RiskDetailView ratings", () => {
     expect(html).toContain(`5 ${scales.impact["5"].name}`);
     expect(html).toContain(scales.impact["5"].definition);
     expect(html).toContain("2 × 5 = 10");
+  });
+});
+
+describe("RiskDetailView description", () => {
+  /** Whether mentions are on, for each Markdown editor on the page. */
+  function editorMentions(html: string): string[] {
+    return [...html.matchAll(/data-editor-mentions="([^"]+)"/g)].map((match) => match[1]!);
+  }
+
+  // A risk's mentions are not stored, so a chip here would link to an item
+  // that never lists the risk.
+  test("the description shows without mentions", () => {
+    const html = render(makeRisk({ description: "The key was in a public log." }));
+    expect(editorMentions(html)).toEqual(["false"]);
   });
 });
 

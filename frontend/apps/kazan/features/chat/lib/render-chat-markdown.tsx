@@ -7,10 +7,9 @@
  * links, lists and quotes, plus the chat tokens. It builds elements directly
  * and never an HTML string, so no text of a message is ever parsed as HTML.
  *
- * Code wins first, with the same fence rule as the token parser
- * (`maskChatCode`): nothing inside a fenced block or an inline code span is a
- * mention, a ticket reference or a ticket key, so what renders as a chip is
- * exactly what the server counted.
+ * Code wins first, with the same fence rule as the shared grammar in
+ * `@oba/shared/lib/mention-tokens`: nothing inside a fenced block or an
+ * inline code span is a mention, a ticket reference or a ticket key.
  */
 import type { ReactNode } from "react";
 import { cn } from "@oba/ui/lib/utils";
@@ -69,7 +68,7 @@ export function chatUserDisplayName(user: ChatUserResponse | undefined, unknownL
 // ── Patterns ────────────────────────────────────────────────────────
 
 const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
-/** The same fence rule as `maskChatCode`: an unclosed fence runs to the end of the text. */
+/** The same fence rule as `@oba/shared/lib/mention-tokens`: an unclosed fence runs to the end of the text. */
 const FENCED_CODE_PATTERN = /```[\s\S]*?(?:```|$(?![\s\S]))/g;
 const USER_TOKEN_STICKY = new RegExp(`<@(${CHAT_MENTION_EVERYONE}|${CHAT_MENTION_HERE}|${UUID})>`, "y");
 const TICKET_TOKEN_STICKY = new RegExp(`<#(${UUID})>`, "y");

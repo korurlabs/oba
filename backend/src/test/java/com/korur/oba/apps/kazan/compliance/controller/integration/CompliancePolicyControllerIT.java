@@ -17,10 +17,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+// 2. Third-party
+import org.awaitility.Awaitility;
+
 // 3. Java SDK
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
+
+import static com.korur.oba.shrine.mention.mock_data.MentionMocks.entityToken;
+import static com.korur.oba.shrine.mention.mock_data.MentionMocks.userToken;
 
 /**
  * Purpose:
@@ -36,7 +46,7 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-19
+ * @updated 2026-12-22
  */
 class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
 
@@ -157,6 +167,45 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
         jdbcTemplate.update("INSERT INTO kazan.compliance_policies (organization_id, number, key, title, owner_id, "
                         + "body) VALUES (?, ?, ?, ?, ?, ?)",
                 tenant.organization().getId(), number, key, title, tenant.admin().getUser().getId(), body);
+    }
+
+    // Creates a policy with the given text through the API as the admin and returns its ID.
+    private String createPolicyWithText(Tenant tenant, String text) throws Exception {
+        return createdId(postAsAdmin(tenant, POLICIES,
+                "{\"title\":\"Mentions\",\"ownerId\":\"%s\",\"body\":\"%s\",\"controlIds\":[]}"
+                        .formatted(tenant.admin().getUser().getId(), text)));
+    }
+
+    // Saves the policy again with the given text, based on the given version.
+    private void savePolicyText(Tenant tenant, String policyId, String text, long version) throws Exception {
+        putAsAdmin(tenant, POLICIES + "/" + policyId, policyUpdateBody(tenant, "Mentions", text, "[]", version))
+                .andExpect(status().isOk());
+    }
+
+    // A ticket on the member's board that the admin may read too, so the admin's mention of it is kept.
+    private UUID createTicketTheAdminReads(Tenant tenant) throws Exception {
+        UUID ticketId = createTicketOnTheMembersBoard(tenant);
+        joinBoardOfTicket(ticketId, tenant.admin().getUser().getId());
+        return ticketId;
+    }
+
+    // What the member, who is on the ticket's board, sees under "Mentioned in" of the ticket.
+    private ResultActions mentionedInTicket(Tenant tenant, UUID ticketId) throws Exception {
+        return mockMvc.perform(in(tenant, get("/mentions/mentioned-in?type=TICKET&id=" + ticketId),
+                jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk());
+    }
+
+    // The stored targets of a policy, each as TYPE:id.
+    private List<String> storedTargets(Tenant tenant, String policyId) {
+        return jdbcTemplate.queryForList("SELECT target_type || ':' || target_id FROM shrine.entity_mentions "
+                        + "WHERE organization_id = ? AND source_type = 'COMPLIANCE_POLICY' AND source_id = ?::uuid",
+                String.class, tenant.organization().getId(), policyId);
+    }
+
+    // How many notifications about a mention the user has.
+    private long mentionNotices(Tenant tenant, UUID recipientId) {
+        return count("SELECT count(*) FROM shrine.inbox_notifications WHERE organization_id = ? "
+                + "AND recipient_id = ? AND kind::text = 'MENTIONED'", tenant.organization().getId(), recipientId);
     }
 
     // -------------------------------------------------------------------------
@@ -560,6 +609,97 @@ class CompliancePolicyControllerIT extends AbstractComplianceRegisterIT {
                     .andExpect(jsonPath("$.data.owner.id").value(ada))
                     .andExpect(jsonPath("$.data.owner.firstName").value("Ada"))
                     .andExpect(jsonPath("$.data.ownerPositions[0]").value("CISO"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Mentions in a policy")
+    class Mentions {
+
+        @Test
+        @DisplayName("A ticket mentioned in a new policy lists the policy until an edit removes the mention")
+        void mentionOnCreate_isListedUntilAnEditRemovesIt() throws Exception {
+            // Arrange: a ticket the admin can read.
+            Tenant tenant = newTenant();
+            UUID ticket = createTicketTheAdminReads(tenant);
+
+            // Act: the admin records a policy that mentions it.
+            String policy = createPolicyWithText(tenant, "See " + entityToken(MentionEntityType.TICKET, ticket));
+
+            // Assert: the policy is listed, and no longer after its text loses the token.
+            mentionedInTicket(tenant, ticket).andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].source.id").value(policy));
+            savePolicyText(tenant, policy, "No mention", 0);
+            mentionedInTicket(tenant, ticket).andExpect(jsonPath("$.data.length()").value(0));
+        }
+
+        @Test
+        @DisplayName("A mention added by an edit is listed under the ticket")
+        void mentionAddedByAnEdit_isListed() throws Exception {
+            // Arrange: a policy without a mention.
+            Tenant tenant = newTenant();
+            UUID ticket = createTicketTheAdminReads(tenant);
+            String policy = createPolicyWithText(tenant, "No mention");
+
+            // Act: the admin adds the token.
+            savePolicyText(tenant, policy, "See " + entityToken(MentionEntityType.TICKET, ticket), 0);
+
+            // Assert: the ticket lists the policy.
+            mentionedInTicket(tenant, ticket).andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].source.id").value(policy));
+        }
+
+        @Test
+        @DisplayName("A deleted policy is hidden under its target and its mention rows stay")
+        void deletedPolicy_isHiddenAndKeepsItsRows() throws Exception {
+            // Arrange: a policy that is listed under a ticket.
+            Tenant tenant = newTenant();
+            UUID ticket = createTicketTheAdminReads(tenant);
+            String policy = createPolicyWithText(tenant, entityToken(MentionEntityType.TICKET, ticket));
+            mentionedInTicket(tenant, ticket).andExpect(jsonPath("$.data.length()").value(1));
+
+            // Act: the admin deletes the policy.
+            mockMvc.perform(in(tenant, delete(POLICIES + "/" + policy), jwtOf(tenant.admin().getUser()), null))
+                    .andExpect(status().isOk());
+
+            // Assert: the ticket no longer lists the policy, and the mention is still stored.
+            mentionedInTicket(tenant, ticket).andExpect(jsonPath("$.data.length()").value(0));
+            assertThat(storedTargets(tenant, policy)).containsExactly("TICKET:" + ticket);
+        }
+
+        @Test
+        @DisplayName("A member named in a policy is told once, and saving the same text again tells nobody")
+        void namedMember_isToldOnce() throws Exception {
+            // Arrange: a new organization.
+            Tenant tenant = newTenant();
+            UUID member = tenant.member().getUser().getId();
+            String text = "Ask " + userToken(member);
+
+            // Act: the admin names the member in a new policy.
+            String policy = createPolicyWithText(tenant, text);
+
+            // Assert: one notification arrives, and two seconds after the second save it is still the only one.
+            Awaitility.await().atMost(Duration.ofSeconds(10))
+                    .untilAsserted(() -> assertThat(mentionNotices(tenant, member)).isEqualTo(1));
+            savePolicyText(tenant, policy, text, 0);
+            Awaitility.await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5))
+                    .untilAsserted(() -> assertThat(mentionNotices(tenant, member)).isEqualTo(1));
+        }
+
+        @Test
+        @DisplayName("A ticket the admin cannot read is dropped, the save succeeds and a readable target is stored")
+        void unreadableTicket_isDroppedAndTheRestIsStored() throws Exception {
+            // Arrange: the admin is not on the ticket's board.
+            Tenant tenant = newTenant();
+            UUID ticket = createTicketOnTheMembersBoard(tenant);
+            UUID member = tenant.member().getUser().getId();
+
+            // Act: the create, which answers 201, names the ticket and the member.
+            String policy = createPolicyWithText(tenant,
+                    entityToken(MentionEntityType.TICKET, ticket) + " " + userToken(member));
+
+            // Assert: only the mention of the member is stored.
+            assertThat(storedTargets(tenant, policy)).containsExactly("USER:" + member);
         }
     }
 

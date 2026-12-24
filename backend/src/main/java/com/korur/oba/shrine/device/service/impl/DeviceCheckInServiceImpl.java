@@ -26,6 +26,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.device.constant.DeviceCheckInConstant;
+import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceCheckInServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
@@ -51,6 +52,7 @@ import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceCheckInService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
+import com.korur.oba.shrine.device.service.DeviceFileVaultKeyService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.service.DeviceProfileService;
 import com.korur.oba.shrine.device.service.DeviceRetireService;
@@ -80,9 +82,6 @@ import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 public class DeviceCheckInServiceImpl implements DeviceCheckInService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceCheckInServiceImpl.class);
-    // A command still waiting for the Mac's answer.
-    private static final List<DeviceCommandStatus> OPEN_COMMAND_STATUSES =
-            List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
     // A lock or an erase must reach a stolen Mac even after it enrolls again, so these follow the new enrollment.
     private static final List<DeviceCommandRequestType> COMMANDS_KEPT_ON_REPLACE =
             List.of(DeviceCommandRequestType.DEVICE_LOCK, DeviceCommandRequestType.ERASE_DEVICE);
@@ -114,6 +113,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     private final DeviceDeclarationStatusService deviceDeclarationStatusService;
     private final DeviceProfileService deviceProfileService;
     private final DeviceRetireService deviceRetireService;
+    private final DeviceFileVaultKeyService deviceFileVaultKeyService;
     private final LoggingService loggingService;
 
     @Override
@@ -354,6 +354,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         boolean retirementAcknowledged = isRetirementAcknowledged(reportedCommand, message);
         endManagement(retirementAcknowledged, device, enrollment, DeviceDeactivationReason.REMOVED,
                 DeviceCheckInConstant.AUDIT_ACTION_REMOVED, now);
+        // A rotated FileVault key becomes the device's current key with the acknowledgement that carried it.
+        recordRotatedRecoveryKey(reportedCommand, message, device);
         // Which commands the Mac may be handed depends on what it reported.
         List<DeviceCommandStatus> deliverableStatuses = selectDeliverableStatuses(message);
         // Hand out the oldest command the Mac may run next, now SENT, as the body the Mac receives.
@@ -441,11 +443,11 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         // Without an ended enrollment there is no command to move.
         if (enrollmentToEnd.isPresent() && enrollment.getRenewsEnrollmentId() != null) {
             deviceCommandRepository.moveRenewedCommands(enrollmentToEnd.get().getId(), enrollment.getId(),
-                    OPEN_COMMAND_STATUSES, DeviceCommandStatus.EXPIRED, now);
+                    DeviceConstant.OPEN_COMMAND_STATUSES, DeviceCommandStatus.EXPIRED, now);
         } else if (enrollmentToEnd.isPresent()) {
             deviceCommandRepository.moveOpenCommands(enrollmentToEnd.get().getId(), enrollment.getId(),
-                    OPEN_COMMAND_STATUSES, COMMANDS_KEPT_ON_REPLACE, now);
-            deviceCommandRepository.cancelOpenCommands(enrollmentToEnd.get().getId(), OPEN_COMMAND_STATUSES,
+                    DeviceConstant.OPEN_COMMAND_STATUSES, COMMANDS_KEPT_ON_REPLACE, now);
+            deviceCommandRepository.cancelOpenCommands(enrollmentToEnd.get().getId(), DeviceConstant.OPEN_COMMAND_STATUSES,
                     DeviceCommandStatus.CANCELED, now);
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
@@ -582,6 +584,46 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
                 "recordProfileAnswer", message.commandUuid());
     }
 
+    /**
+     * Purpose:
+     * Escrows the new recovery key of an acknowledged RotateFileVaultKey through the same path as a key the
+     * Mac reports, so it supersedes the key that was revealed. The command always names the escrow
+     * certificate, so an acknowledgement without a new key means Ulak cannot reveal the Mac's key until the
+     * Mac reports it again; that is logged as a warning, with ids only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param reportedCommand the command the message reports on, if Ulak knows it
+     * @param message         the connect message of the Mac
+     * @param device          the Mac that answered
+     */
+    private void recordRotatedRecoveryKey(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message,
+            Device device) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.ROTATED_KEY_RECORDING,
+                message.commandUuid());
+        // Only an acknowledged rotation carries a new key; every other report leaves the escrow as it is.
+        boolean rotationAcknowledged = reportedCommand.isPresent()
+                && message.status() == DeviceConnectStatus.ACKNOWLEDGED
+                && reportedCommand.get().getRequestType() == DeviceCommandRequestType.ROTATE_FILEVAULT_KEY;
+        boolean rotatedKeyEscrowed = false;
+        if (rotationAcknowledged) {
+            Optional<String> rotatedRecoveryKey = appleMdmPlistHelper.readRotatedRecoveryKey(message.resultPlist());
+            // The new key arrives encrypted to the escrow certificate and is stored as received.
+            if (rotatedRecoveryKey.isPresent()) {
+                deviceFileVaultKeyService.escrow(device.getOrganizationId(), device.getId(), rotatedRecoveryKey.get());
+                rotatedKeyEscrowed = true;
+            } else {
+                // The Mac changed its key without returning it, so the escrow keeps the key it replaced.
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.ROTATED_KEY_MISSING,
+                        message.commandUuid(), device.getId());
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.ROTATED_KEY_RECORDED,
+                message.commandUuid(), rotatedKeyEscrowed);
+    }
+
     /** The statuses of the commands the Mac may be handed now; declined ones only on Idle. */
     private List<DeviceCommandStatus> selectDeliverableStatuses(DeviceConnectMessage message) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
@@ -715,8 +757,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
             deviceEnrollmentRequestRepository.expireOpenRequests(device.getOrganizationId(),
                     device.getSerialNumber(), now);
             // Commands of the ended enrollment can never be answered.
-            int canceled = deviceCommandRepository.cancelOpenCommands(enrollment.getId(), OPEN_COMMAND_STATUSES,
-                    DeviceCommandStatus.CANCELED, now);
+            int canceled = deviceCommandRepository.cancelOpenCommands(enrollment.getId(),
+                    DeviceConstant.OPEN_COMMAND_STATUSES, DeviceCommandStatus.CANCELED, now);
             // The device keeps its row and history, no longer managed.
             device.setStatus(DeviceStatus.UNENROLLED);
             device.setLastCheckInAt(now);

@@ -79,6 +79,11 @@ public record DeviceDetailResponse(
 
         @Schema(description = "Whether the reported macOS version is below the organization's minimum; null when "
                 + "the version is unknown or not comparable", nullable = true, example = "false")
-        Boolean belowMinimumMacos
+        Boolean belowMinimumMacos,
+
+        @Schema(description = "Whether FileVault is on while Ulak holds no recovery key for it, as on a Mac encrypted "
+                + "before enrollment; false when FileVault is off or its key is escrowed; null when the Mac has not "
+                + "reported FileVault", nullable = true, example = "false")
+        Boolean fileVaultKeyMissing
 ) {
 }

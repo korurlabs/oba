@@ -128,6 +128,27 @@
     }
   },
   "inbox": {
+    "title": "Meldingen",
+    "bellUnread": "Meldingen, {count, number} ongelezen",
+    "markAllRead": "Alles als gelezen markeren",
+    "viewAll": "Alles bekijken",
+    "loading": "Meldingen laden...",
+    "loadError": "De meldingen konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "empty": "Je hebt geen meldingen.",
+    "unread": "Ongelezen",
+    "someone": "Iemand",
+    "kinds": {
+      "TICKET_ASSIGNED": "{actor} heeft {subject} aan je toegewezen",
+      "CHAT_MENTION": "{actor} heeft je genoemd in {subject}",
+      "REVIEW_REQUESTED": "{actor} heeft je om een review gevraagd in {subject}",
+      "MENTIONED": "{actor} heeft je genoemd in {subject}",
+      "OTHER": "{actor} heeft je een melding gestuurd: {subject}"
+    },
+    "direct": {
+      "CHAT_MENTION": "{actor} heeft je genoemd in een direct bericht",
+      "REVIEW_REQUESTED": "{actor} heeft je om een review gevraagd in een direct bericht"
+    },
     "errors": {
       "markRead": "De melding kon niet als gelezen worden gemarkeerd.",
       "markAllRead": "De meldingen konden niet als gelezen worden gemarkeerd."
@@ -138,6 +159,9 @@
     "empty": "Geen vermeldingen om te tonen.",
     "loadError": "De vermeldingen konden niet worden geladen. Probeer het opnieuw.",
     "retry": "Opnieuw proberen",
+    "restricted": "Afgeschermd item",
+    "loading": "Laden…",
+    "notLoaded": "Niet geladen",
     "types": {
       "USER": "Lid",
       "TICKET": "Ticket",
@@ -146,6 +170,12 @@
       "DOCUMENT": "Document",
       "KALKAN_PAGE": "Pagina",
       "OTHER": "Item"
+    },
+    "suggestions": {
+      "users": "Leden",
+      "items": "Items",
+      "hint": "Typ 2 tot 100 tekens om te zoeken.",
+      "error": "De resultaten konden niet worden geladen."
     }
   },
   "markdownEditor": {

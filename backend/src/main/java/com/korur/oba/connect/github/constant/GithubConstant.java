@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 // 4. Internal
 
 /**
- * GitHub REST API addresses, headers, limits and token lifetimes of the GitHub App, the GraphQL mutation the
+ * GitHub REST API addresses, headers, limits and token lifetimes of the GitHub App, the GraphQL mutations the
  * reviewer account sends, and the headers, signature and events of its webhook.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -60,7 +60,7 @@ public final class GithubConstant {
     public static final String PATH_WORKFLOW_RUN_JOBS = "/repos/{owner}/{repo}/actions/runs/{runId}/jobs";
     // Answers 302 with a Location that serves the plain text log for one minute.
     public static final String PATH_JOB_LOGS = "/repos/{owner}/{repo}/actions/jobs/{jobId}/logs";
-    // GitHub's GraphQL API; auto-merge can be turned on only through it.
+    // GitHub's GraphQL API; auto-merge can be turned on and off only through it.
     public static final String PATH_GRAPHQL = "/graphql";
 
     // ── GraphQL ─────────────────────────────────────────────────────────────
@@ -71,6 +71,10 @@ public final class GithubConstant {
     public static final String ENABLE_AUTO_MERGE_MUTATION = "mutation($pullRequestId: ID!, $expectedHeadOid: "
             + "GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $pullRequestId, "
             + "expectedHeadOid: $expectedHeadOid}) { clientMutationId } }";
+    // Turns off auto-merge for one pull request, whichever head it was turned on for: the mutation takes no
+    // expected head (https://docs.github.com/en/graphql/reference/pulls). Only the errors of the answer are read.
+    public static final String DISABLE_AUTO_MERGE_MUTATION = "mutation($pullRequestId: ID!) { "
+            + "disablePullRequestAutoMerge(input: {pullRequestId: $pullRequestId}) { clientMutationId } }";
 
     // Only a GitHub App may create a check run; it needs Checks write
     // (https://docs.github.com/en/rest/checks/runs#create-a-check-run).

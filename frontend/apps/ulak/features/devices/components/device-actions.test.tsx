@@ -44,17 +44,18 @@ describe("DeviceActions", () => {
   test("offers every action to an enrolled Mac with no dialog open", () => {
     const html = render(device);
 
-    for (const label of ["lock.button", "erase.button", "retire.button"]) {
+    for (const label of ["lock.button", "erase.button", "retire.button", "reveal.button"]) {
       expect(html).toContain(label);
     }
     expect(html).not.toContain(`disabled=""`);
     expect(html).not.toContain("needsEnrollment");
   });
 
-  test("holds back the actions of a Mac without an active enrollment", () => {
+  test("holds back the commands of a Mac without an active enrollment but still reveals", () => {
     const html = render({ ...device, activeEnrollment: null });
 
     expect(html.match(/disabled=""/g)?.length).toBe(3);
     expect(html).toContain("needsEnrollment");
+    expect(html).toContain("reveal.button");
   });
 });
