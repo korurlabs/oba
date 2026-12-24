@@ -2,6 +2,7 @@ package com.korur.oba.apps.mail.constant;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -29,6 +30,8 @@ public final class MailboxConstant {
     public static final Pattern SERVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,255}");
 
     public static final String ROLE_TRASH = "trash";
+    // A new mailbox has no folder with these roles; each gets this name when Oba first needs it.
+    public static final Map<String, String> NEW_FOLDER_NAMES = Map.of("archive", "Archive", "snoozed", "Later");
 
     public static final String TYPE_HTML = "text/html";
     public static final String TYPE_TEXT = "text/plain";
