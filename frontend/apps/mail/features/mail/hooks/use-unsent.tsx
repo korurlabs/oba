@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
-import { ReplyVersion } from "../schemas";
+import { ReplyVersion, type ComposeValues } from "../schemas";
 
 /** The reply to one mail as the user left it. */
 export type UnsentReply = {
@@ -31,6 +31,7 @@ function useTexts<T>(): Texts<T> {
 }
 
 const RepliesContext = createContext<Texts<UnsentReply> | null>(null);
+const MailsContext = createContext<Texts<ComposeValues> | null>(null);
 
 /**
  * Keeps what the user wrote and did not send. It stands above the pages,
@@ -38,7 +39,11 @@ const RepliesContext = createContext<Texts<UnsentReply> | null>(null);
  * page is gone as soon as the user looks something up in another one.
  */
 export function UnsentProvider({ children }: { children: ReactNode }) {
-  return <RepliesContext value={useTexts<UnsentReply>()}>{children}</RepliesContext>;
+  return (
+    <RepliesContext value={useTexts<UnsentReply>()}>
+      <MailsContext value={useTexts<ComposeValues>()}>{children}</MailsContext>
+    </RepliesContext>
+  );
 }
 
 /** The texts of the current organization, so none shows up under another. */
@@ -57,4 +62,10 @@ export function useUnsentReply(mailId: string) {
   const reply = replies.get(mailId) ?? UNTOUCHED;
   const change = (part: Partial<UnsentReply>) => replies.set(mailId, { ...reply, ...part });
   return [reply, change] as const;
+}
+
+/** A mail the user is writing, by the mail it is about or "new"; undefined until the first change. */
+export function useUnsentMail(id: string) {
+  const mails = useOwnTexts(useContext(MailsContext));
+  return [mails.get(id), (values: ComposeValues | undefined) => mails.set(id, values)] as const;
 }

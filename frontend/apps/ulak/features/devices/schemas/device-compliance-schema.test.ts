@@ -19,6 +19,14 @@ describe("DeviceComplianceSchema", () => {
     expect(DeviceComplianceSchema.parse(compliance)).toEqual(compliance);
   });
 
+  test("reads a finding of the installed app vulnerabilities rule", () => {
+    const apps = { ...finding, ticketKey: "OPS-44", ruleKey: "APP_VULNERABILITIES" };
+    const compliance = { deviceId: "dev-1", openFindingCount: 1, openFindings: [apps] };
+
+    expect(DeviceComplianceSchema.parse(compliance)).toEqual(compliance);
+    expect(DeviceRuleKeySchema.safeParse(apps.ruleKey).success).toBe(true);
+  });
+
   test("reads a rule key this app does not know yet as it came", () => {
     const unknown = { ...finding, ticketKey: "OPS-43", ruleKey: "SCREEN_SHARING" };
     const compliance = {

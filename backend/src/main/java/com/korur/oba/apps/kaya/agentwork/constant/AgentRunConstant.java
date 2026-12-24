@@ -405,7 +405,8 @@ public final class AgentRunConstant {
      * A plan version that waits for a person's decision: its number and the absolute link of the AGENT
      * plan's page in Kaya, where a person approves it or requests changes.
      */
-    public static final String COMMENT_PLAN_WAITING = "Plan v%d is waiting for approval: [review the plan in Kaya](%s)";
+    public static final String COMMENT_PLAN_WAITING = "Plan v%d is waiting for approval: "
+            + "[review the plan in the Agents app](%s)";
 
     /**
      * The Kaya page of a ticket's agent runs, after the web app's origin: its board and its ticket. A person
@@ -429,13 +430,13 @@ public final class AgentRunConstant {
      * the other ticket, which may sit on a board the reader cannot open; the ticket comment keeps both.
      */
     public static final String NOTICE_BUILD_WAITS = "The build waits for another ticket's build on the same files: "
-            + "see [the ticket's agent runs in Kaya](%s).";
+            + "see [the ticket's agent runs in the Agents app](%s).";
     public static final String COMMENT_PLAN_REJECTED_TOO_OFTEN = "Plan v%d was rejected. The ticket has %d rejected "
             + "plan versions, so no new plan run is queued. Clarify the ticket, then press Start on "
-            + "[the ticket's agent runs in Kaya](%s).";
+            + "[the ticket's agent runs in the Agents app](%s).";
     public static final String COMMENT_PLAN_RUN_LIMIT_REACHED = "Plan v%d was rejected. No new plan run is queued: the "
-            + "ticket used its %d plan runs of the last 24 hours. Press Start on [the ticket's agent runs in Kaya](%s) "
-            + "later.";
+            + "ticket used its %d plan runs of the last 24 hours. Press Start on "
+            + "[the ticket's agent runs in the Agents app](%s) later.";
     public static final String COMMENT_DECISION_NOT_QUEUED = "Plan v%d was %s, but no run was queued: the agent is no "
             + "longer assigned or cannot be started.";
 
@@ -447,19 +448,19 @@ public final class AgentRunConstant {
      * A plan that still waits for a decision.
      */
     public static final String REMINDER_PLAN_WAITING = "The plan still waits for a decision: approve it or request "
-            + "changes from [the ticket's agent runs in Kaya](%s).";
+            + "changes from [the ticket's agent runs in the Agents app](%s).";
 
     /**
      * A build that still waits for another ticket's build on the same files.
      */
     public static final String REMINDER_BUILD_WAITING = "The build still waits for another ticket's build on the "
-            + "same files: see [the ticket's agent runs in Kaya](%s).";
+            + "same files: see [the ticket's agent runs in the Agents app](%s).";
 
     /**
      * A ticket back in TODO after the agent's last run failed or timed out.
      */
     public static final String REMINDER_RETRY = "The agent's last run did not finish and the ticket is back in TODO: "
-            + "retry it or take the ticket over on [the ticket's agent runs in Kaya](%s).";
+            + "retry it or take the ticket over on [the ticket's agent runs in the Agents app](%s).";
 
     // ── Direct messages from the agent to the person who made an assignment ────
 
@@ -489,14 +490,14 @@ public final class AgentRunConstant {
      * The ticket is in another stage than TODO, with the absolute link of the ticket's agent runs in Kaya.
      */
     public static final String NO_PLAN_RUN_REASON_TICKET_NOT_TODO = "the ticket is not in TODO. Move it to TODO, "
-            + "then press Start on [the ticket's agent runs in Kaya](%s).";
+            + "then press Start on [the ticket's agent runs in the Agents app](%s).";
 
     /**
      * The ticket already has an approved plan, which is built and not planned again, with the absolute link of
      * the ticket's agent runs in Kaya.
      */
     public static final String NO_PLAN_RUN_REASON_PLAN_APPROVED = "the ticket already has an approved plan, which "
-            + "is built and not planned again. See [the ticket's agent runs in Kaya](%s).";
+            + "is built and not planned again. See [the ticket's agent runs in the Agents app](%s).";
 
     /**
      * How the ticket comment of a decision that queued no run names the decision.

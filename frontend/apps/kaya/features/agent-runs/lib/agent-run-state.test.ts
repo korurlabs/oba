@@ -382,7 +382,7 @@ describe("agentRunErrorText", () => {
     [
       "a ticket Kaya does not know on the board",
       refusal(404, "KAY_AGW_039"),
-      "Kaya does not know this ticket on this board.",
+      "The Agents app does not know this ticket on this board.",
     ],
     ["a start outside TODO", refusal(409, "KAY_AGW_031"), "not in TODO"],
     ["a start after an approved plan", refusal(409, "KAY_AGW_032"), "plan is approved"],
