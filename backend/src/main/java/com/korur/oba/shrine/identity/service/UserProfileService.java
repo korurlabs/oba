@@ -49,11 +49,12 @@ public interface UserProfileService {
 
     /**
      * Updates the caller's own account. The request has no roles and no status, so
-     * an account holder cannot change their own platform roles or lifecycle status.
+     * an account holder cannot change their own platform roles or lifecycle status,
+     * and no email, which comes from the sign-in only.
      * Also used by onboarding to store the profile the new user entered.
      *
      * @param userId  the caller's user identifier
-     * @param request the profile, preferences, email and default organization to apply
+     * @param request the profile, preferences and default organization to apply
      * @return the updated account
      */
     UserDetailResponse updateProfile(UUID userId, UserSelfUpdateRequest request);

@@ -186,12 +186,6 @@ public class UserProfileServiceImpl implements UserProfileService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException(ExceptionDomainIdentityError.NOT_USER_FOUND));
 
-        // The email check runs before the mapping, so a taken email is refused before
-        // the change reaches the persistence context.
-        if (Objects.nonNull(request.email())) {
-            userValidator.ensureNoOtherUserHasEmail(request.email(), userId);
-        }
-
         userMapper.updateEntity(user, request);
 
         if (Objects.nonNull(request.defaultOrganizationId())) {

@@ -65,36 +65,6 @@ public class UserValidator {
     }
 
     /**
-     * Ensures that the given email address is not already used by a different user.
-     *
-     * This method is intended for update flows where the current user is allowed to
-     * keep their existing email, but is not allowed to use an email belonging to
-     * someone else.
-     *
-     * Validation logic:
-     * 1) Search for a user by email (case-insensitive).
-     * 2) If no user exists, the check passes.
-     * 3) If a user exists and the found user's ID equals {@code userId}, the check
-     * passes (same user).
-     * 4) If a user exists and the found user's ID differs from {@code userId},
-     * throw a {@link ConflictException}.
-     *
-     * @param email  the email address to validate (case-insensitive)
-     * @param userId the ID of the user currently being updated
-     * @throws ConflictException if another user already has the given email
-     */
-    public void ensureNoOtherUserHasEmail(String email, UUID userId) {
-        Optional<User> optionalUser = userRepository.findByEmailIgnoreCase(email);
-        if (optionalUser.isPresent() && !optionalUser.get().getId().equals(userId)) {
-            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                    UserExceptionLogConstant.USER_EMAIL_TAKEN_BY_OTHER, email, userId);
-            throw new ConflictException(
-                    ExceptionDomainIdentityError.STA_USER_EMAIL_ALREADY_EXISTS,
-                    Map.of(UserConstant.FIELD_USER_EMAIL, email));
-        }
-    }
-
-    /**
      * Ensures that the given Keycloak ID does not belong to a soft-deleted user.
      *
      * Deleting a user leaves the Keycloak account in place, so the person can
