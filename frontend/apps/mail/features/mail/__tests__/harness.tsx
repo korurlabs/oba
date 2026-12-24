@@ -20,7 +20,7 @@ mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () =
   useOrganizationId: () => useContext(OrganizationContext),
 }));
 
-const APPS = ["kazan", "kaya", "kalkan", "otak", "aru", "mail", "ulak", "account"] as const;
+const APPS = ["kazan", "kaya", "kalkan", "otak", "drive", "mail", "ulak", "account"] as const;
 const origin = (app: string) => `https://${app}.example.test`;
 const CONFIG = {
   apiBaseUrl: origin("api"),
