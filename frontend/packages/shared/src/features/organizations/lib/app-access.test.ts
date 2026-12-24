@@ -92,12 +92,12 @@ describe("canOpenApp", () => {
     expect(canOpenApp(null, "otak")).toBe(false);
   });
 
-  test("opens aru only where an ACTIVE organization lists the app", () => {
-    const user = me([organization("Korur", ["ARU"]), organization("Other", ["OTAK"])]);
+  test("opens drive only where an ACTIVE organization lists the app", () => {
+    const user = me([organization("Korur", ["DRIVE"]), organization("Other", ["OTAK"])]);
 
-    expect(canOpenApp(user, "aru")).toBe(true);
-    expect(canOpenApp(me([organization("Korur", ["OTAK"])]), "aru")).toBe(false);
-    expect(canOpenApp(me([organization("Closed", ["ARU"], "DISABLED")]), "aru")).toBe(false);
+    expect(canOpenApp(user, "drive")).toBe(true);
+    expect(canOpenApp(me([organization("Korur", ["OTAK"])]), "drive")).toBe(false);
+    expect(canOpenApp(me([organization("Closed", ["DRIVE"], "DISABLED")]), "drive")).toBe(false);
   });
 
   test("refuses kazan and kaya when no membership has apps", () => {

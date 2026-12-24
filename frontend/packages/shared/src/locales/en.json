@@ -112,8 +112,8 @@
       "name": "Otak",
       "description": "Contracts, SLAs and relations"
     },
-    "aru": {
-      "name": "Aru",
+    "drive": {
+      "name": "Drive",
       "description": "Files, folders and document templates"
     },
     "chat": {

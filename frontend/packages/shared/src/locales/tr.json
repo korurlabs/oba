@@ -112,8 +112,8 @@
       "name": "Otak",
       "description": "Sözleşmeler, SLA'lar ve ilişkiler"
     },
-    "aru": {
-      "name": "Aru",
+    "drive": {
+      "name": "Drive",
       "description": "Dosyalar, klasörler ve belge şablonları"
     },
     "chat": {
