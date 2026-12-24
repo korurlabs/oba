@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { useForm, type UseFormReturn } from "react-hook-form";
+import { FormProvider, useForm, type UseFormReturn } from "react-hook-form";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
@@ -8,14 +9,54 @@ import shared from "@oba/shared/locales/en.json";
 import en from "@/locales/en.json";
 import { ticketEditFormValues, type TicketPickerUser } from "../hooks/use-ticket-form";
 import { toTicketUpdateRequest } from "../lib/ticket-update-payload";
-import type { TicketDetailResponse, TicketFormValues } from "../schemas";
-import {
+import type { TicketDetailResponse, TicketFormValues, TicketUpdateRequest } from "../schemas";
+
+// The dialog's content sits in a portal that the stand-in DOM leaves out, so it
+// renders in place; `requestClose` is what Escape, a click outside and the X do.
+// The update stays open until the test answers it.
+const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
+const actualApi = { ...(await import("../api")) };
+let requestClose: () => void = () => undefined;
+let answerUpdate: () => void = () => undefined;
+
+const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
+mock.module("@oba/ui/sky/dialog", () => ({
+  ...actualDialog,
+  Dialog: (props: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    children?: ReactNode;
+  }) => {
+    requestClose = () => props.onOpenChange(false);
+    return props.open ? <div>{props.children}</div> : null;
+  },
+  DialogContent: passthrough,
+  DialogHeader: passthrough,
+  DialogFooter: passthrough,
+  DialogTitle: passthrough,
+  DialogDescription: passthrough,
+}));
+mock.module("../api", () => ({
+  ...actualApi,
+  updateTicket: (_boardId: string, _ticketId: string, body: TicketUpdateRequest) =>
+    new Promise((resolve) => {
+      answerUpdate = () =>
+        resolve({ success: true, message: "ok", data: { ...DRILL, version: body.version! + 1 } });
+    }),
+}));
+afterAll(() => {
+  mock.module("@oba/ui/sky/dialog", () => actualDialog);
+  mock.module("../api", () => actualApi);
+});
+
+const {
   addAgentToTicketForm,
   DrillAgentChoice,
   DrillAgentForm,
   drillAgentOptions,
   isDrillStartable,
-} from "./ticket-drill-start";
+  TicketDrillStart,
+} = await import("./ticket-drill-start");
 
 afterEach(cleanup);
 
@@ -39,11 +80,10 @@ function form(users: TicketPickerUser[], ticket = DRILL, hasUnsavedChanges = fal
       <NextIntlClientProvider locale="en" messages={{ ...shared, ...en }} timeZone="UTC">
         <DrillAgentForm
           ticket={ticket}
-          boardId="board-1"
           users={users}
           hasUnsavedChanges={hasUnsavedChanges}
-          onVersionConflict={async () => undefined}
-          onStarted={() => undefined}
+          isStarting={false}
+          onStart={() => undefined}
           onClose={() => undefined}
         />
       </NextIntlClientProvider>
@@ -118,6 +158,49 @@ describe("addAgentToTicketForm", () => {
     await screen.act(() => addAgentToTicketForm(form, "person-1"));
 
     expect(form.getValues("assigneeIds")).toEqual(["person-1"]);
+  });
+});
+
+describe("TicketDrillStart", () => {
+  test("cannot be closed while it starts, and the ticket form then holds the agent", async () => {
+    const saved = {
+      ...DRILL,
+      assignees: [{ userId: "person-1" }],
+      version: 3,
+    } as TicketDetailResponse;
+    let form: UseFormReturn<TicketFormValues> | undefined;
+    function Ticket() {
+      form = useForm<TicketFormValues>({ defaultValues: ticketEditFormValues(saved) });
+      return (
+        <FormProvider {...form}>
+          <TicketDrillStart
+            ticket={saved}
+            boardId="board-1"
+            users={[user("Builder", "AGENT")]}
+            members={{ isLoading: false, isError: false, retry: () => undefined }}
+            onVersionConflict={async () => undefined}
+          />
+        </FormProvider>
+      );
+    }
+    const screen = await renderLive(
+      <QueryClientProvider client={new QueryClient()}>
+        <NextIntlClientProvider locale="en" messages={{ ...shared, ...en }} timeZone="UTC">
+          <Ticket />
+        </NextIntlClientProvider>
+      </QueryClientProvider>
+    );
+    await screen.byText(t.button)!.click();
+    await screen.byText(t.confirm)!.click();
+
+    await screen.act(() => requestClose());
+    expect(screen.text()).toContain(t.title);
+    expect(form!.getValues("assigneeIds")).toEqual(["person-1"]);
+
+    await screen.act(() => answerUpdate());
+    await screen.settle();
+    expect(form!.getValues("assigneeIds")).toEqual(["person-1", "Builder"]);
+    expect(screen.text()).not.toContain(t.title);
   });
 });
 

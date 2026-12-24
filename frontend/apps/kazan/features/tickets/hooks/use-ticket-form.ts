@@ -825,17 +825,6 @@ export function useTicketForm({
    * created or moved (a move raises its version), or a sub-ticket of which
    * only the list row is cached. Rejects like the request does.
    */
-  /** Reads a ticket that someone else saved meanwhile and shows it in the form, or says that it could not. */
-  const reloadAfterConflict = async (targetBoardId: string, targetTicketId: string) => {
-    try {
-      const fresh = await fetchTicketDetail(targetBoardId, targetTicketId);
-      reloadTicketFormAfterConflict(form, fresh, prevDescriptionRef);
-    } catch (reloadError) {
-      devError("Reloading the ticket after a version conflict failed:", reloadError);
-      toast.error(t("kazan.tickets.messages.ticketLoadFailed"));
-    }
-  };
-
   const fetchTicketDetail = async (
     detailBoardId: string,
     detailTicketId: string,
@@ -850,6 +839,18 @@ export function useTicketForm({
     }
     return response.data;
   };
+
+  /** Reads a ticket that someone else saved meanwhile and shows it in the form, or says that it could not. */
+  const reloadAfterConflict = async (targetBoardId: string, targetTicketId: string) => {
+    try {
+      const fresh = await fetchTicketDetail(targetBoardId, targetTicketId);
+      reloadTicketFormAfterConflict(form, fresh, prevDescriptionRef);
+    } catch (reloadError) {
+      devError("Reloading the ticket after a version conflict failed:", reloadError);
+      toast.error(t("kazan.tickets.messages.ticketLoadFailed"));
+    }
+  };
+
   // The same mutation the backlog and sprint tables use for a row drag, so a
   // sub-ticket drag gets the same optimistic reorder, rollback and resync.
   const updateTicketOrderMutation = useUpdateTicketOrder();

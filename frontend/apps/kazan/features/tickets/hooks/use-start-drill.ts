@@ -23,16 +23,26 @@ const START_REFUSAL_KEYS: ReadonlyMap<string, string> = new Map([
  * change nothing, so that agent gets a start of its own.
  *
  * The agent first writes a plan, and nothing runs before that is approved, by
- * an admin or by the reviewer agent. An assigned agent that cannot start leaves the ticket assigned; the
- * server then notifies the person who assigned it with the reason.
+ * an admin or by the reviewer agent. An assigned agent that cannot start leaves
+ * the ticket assigned; the server then notifies the person who assigned it with
+ * the reason.
  *
+ * `onStarted` runs after every successful start. It is an option of the hook
+ * and not of one `mutate` call, whose callbacks are skipped once the caller
+ * unmounted: the ticket form must learn of the agent in any case.
  * `onVersionConflict` loads the ticket again when someone else saved it since
  * it was read, so the next start does not send the same outdated version.
  */
 export function useStartDrill(
   boardId: string,
   ticket: TicketDetailResponse,
-  onVersionConflict: (boardId: string, ticketId: string) => Promise<void>
+  {
+    onStarted,
+    onVersionConflict,
+  }: {
+    onStarted: (agentUserId: string) => void;
+    onVersionConflict: (boardId: string, ticketId: string) => Promise<void>;
+  }
 ) {
   const queryClient = useQueryClient();
   const t = useTranslations("ticket.drill.start");
@@ -54,7 +64,10 @@ export function useStartDrill(
       // The answer carries the raised version, which the next save must send.
       if (response.data) queryClient.setQueryData(TICKET_KEYS.detail(boardId, ticket.id), response);
     },
-    onSuccess: () => toast.success(t("requested")),
+    onSuccess: (_result, agentUserId) => {
+      onStarted(agentUserId);
+      toast.success(t("requested"));
+    },
     onError: (error: Error) => {
       const refusal = isApiError(error) ? START_REFUSAL_KEYS.get(error.code ?? "") : undefined;
       toast.error(refusal ? t(`refusals.${refusal}`) : ticketErrorMessage(error, tKazan));

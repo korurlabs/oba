@@ -88,6 +88,13 @@ export function TicketDrillStart({
   const [open, setOpen] = useState(false);
   const ticketForm = useFormContext<TicketFormValues>();
   const { isDirty } = ticketForm.formState;
+  const startDrill = useStartDrill(boardId, ticket, {
+    onStarted: (agentUserId) => {
+      addAgentToTicketForm(ticketForm, agentUserId);
+      setOpen(false);
+    },
+    onVersionConflict,
+  });
 
   return (
     <>
@@ -101,7 +108,7 @@ export function TicketDrillStart({
         <Play className="mr-2 h-3.5 w-3.5" aria-hidden />
         {t("button")}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next) => !startDrill.isPending && setOpen(next)}>
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
             <DialogTitle>{t("title")}</DialogTitle>
@@ -110,14 +117,10 @@ export function TicketDrillStart({
           <DrillAgentChoice members={members}>
             <DrillAgentForm
               ticket={ticket}
-              boardId={boardId}
               users={users}
-              onVersionConflict={onVersionConflict}
               hasUnsavedChanges={isDirty}
-              onStarted={(agentUserId) => {
-                addAgentToTicketForm(ticketForm, agentUserId);
-                setOpen(false);
-              }}
+              isStarting={startDrill.isPending}
+              onStart={(agentUserId) => startDrill.mutate(agentUserId)}
               onClose={() => setOpen(false)}
             />
           </DrillAgentChoice>
@@ -163,9 +166,10 @@ export function DrillAgentChoice({
   return children;
 }
 
-interface DrillAgentFormProps extends Omit<TicketDrillStartProps, "members"> {
+interface DrillAgentFormProps extends Pick<TicketDrillStartProps, "ticket" | "users"> {
   hasUnsavedChanges: boolean;
-  onStarted: (agentUserId: string) => void;
+  isStarting: boolean;
+  onStart: (agentUserId: string) => void;
   onClose: () => void;
 }
 
@@ -176,11 +180,10 @@ interface DrillAgentFormProps extends Omit<TicketDrillStartProps, "members"> {
  */
 export function DrillAgentForm({
   ticket,
-  boardId,
   users,
-  onVersionConflict,
   hasUnsavedChanges,
-  onStarted,
+  isStarting,
+  onStart,
   onClose,
 }: DrillAgentFormProps) {
   const t = useTranslations("ticket.drill.start");
@@ -196,7 +199,6 @@ export function DrillAgentForm({
     defaultValues: { agentUserId: preselected ? String(preselected.value) : "" },
   });
   const agentUserId = useWatch({ control: form.control, name: "agentUserId" });
-  const startDrill = useStartDrill(boardId, ticket, onVersionConflict);
 
   if (options.length === 0) {
     return <InlineAlert variant="warning" icon={<AlertCircle />} description={t("noAgents")} />;
@@ -215,20 +217,18 @@ export function DrillAgentForm({
           options={options}
           placeholder={t("agentPlaceholder")}
           searchPlaceholder={tCommon("search")}
-          disabled={startDrill.isPending}
+          disabled={isStarting}
         />
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={onClose} disabled={startDrill.isPending}>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={isStarting}>
             {tCommon("cancel")}
           </Button>
           <Button
             type="button"
-            disabled={!agentUserId || startDrill.isPending}
-            onClick={() =>
-              startDrill.mutate(agentUserId, { onSuccess: () => onStarted(agentUserId) })
-            }
+            disabled={!agentUserId || isStarting}
+            onClick={() => onStart(agentUserId)}
           >
-            {startDrill.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {isStarting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {t("confirm")}
           </Button>
         </DialogFooter>

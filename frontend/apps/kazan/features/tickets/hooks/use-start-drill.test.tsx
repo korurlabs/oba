@@ -12,6 +12,7 @@ let starts: string[];
 let toasts: string[];
 let failure: Error | null;
 let reloads: string[];
+let started: string[];
 
 const actualApi = { ...(await import("../api")) };
 const actualSonner = { ...(await import("sonner")) };
@@ -62,8 +63,11 @@ const DRILL = {
 function start(queryClient: QueryClient, agentUserId: string): Promise<void> {
   let mutation: ReturnType<typeof useStartDrill> | undefined;
   function Probe() {
-    mutation = useStartDrill("board-1", DRILL, async (boardId, ticketId) => {
-      reloads.push(`${boardId}/${ticketId}`);
+    mutation = useStartDrill("board-1", DRILL, {
+      onStarted: (agentUserId) => started.push(agentUserId),
+      onVersionConflict: async (boardId, ticketId) => {
+        reloads.push(`${boardId}/${ticketId}`);
+      },
     });
     return null;
   }
@@ -87,6 +91,7 @@ beforeEach(() => {
   toasts = [];
   failure = null;
   reloads = [];
+  started = [];
 });
 
 describe("useStartDrill", () => {
@@ -103,6 +108,7 @@ describe("useStartDrill", () => {
       TICKET_KEYS.detail("board-1", "ticket-1")
     );
     expect(cached?.data.version).toBe(4);
+    expect(started).toEqual(["agent-2"]);
     expect(toasts).toEqual([t.requested]);
   });
 
@@ -136,6 +142,7 @@ describe("useStartDrill", () => {
     await expect(start(new QueryClient(), "agent-2")).rejects.toBe(failure);
 
     expect(reloads).toEqual([]);
+    expect(started).toEqual([]);
   });
 
   test.each([
