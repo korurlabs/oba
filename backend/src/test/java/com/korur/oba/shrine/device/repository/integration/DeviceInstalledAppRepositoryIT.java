@@ -72,7 +72,7 @@ class DeviceInstalledAppRepositoryIT extends ObaIntegrationTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-21
+     * @updated 2026-12-24
      */
     @BeforeEach
     void setUp() {
