@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { mailRows, press, renderMail, restore, toasts, undo } from "../__tests__/harness";
 
 const { MailView } = await import("./mail-view");
@@ -23,6 +24,17 @@ describe("a blocked mail", () => {
     expect(screen.text()).toContain("This link wants your Korur password");
     await undo(screen);
     expect(mailRows(screen)).toHaveLength(3);
+  });
+
+  test("is gone after it was deleted, also for the browser's Back button", async () => {
+    const browser = makeQueryClient();
+    const screen = await renderMail(<MailView view="blocked" />, "?mail=fake-atlas", browser);
+    await press(screen, "Delete now");
+    expect(screen.text()).toContain("This link wants your Korur password");
+    await screen.unmount();
+    const back = await renderMail(<MailView view="blocked" />, "?mail=fake-atlas", browser);
+    expect(back.text()).toContain("This mail could not be opened");
+    expect(back.text()).not.toContain("Delete now");
   });
 
   test("moves to the inbox when the user says it is safe", async () => {

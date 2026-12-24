@@ -15,7 +15,7 @@ import {
   saveAttachment,
   undoMailChange,
 } from "../api";
-import type { MailChange, MailFolder } from "../schemas";
+import type { MailChange, MailFolder, MailSummary } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
@@ -39,7 +39,9 @@ function useChangeError() {
  */
 export function useUndoableChange<Request>(
   change: (request: Request) => Promise<ApiResponse<MailChange>>,
-  done: (request: Request) => string
+  done: (request: Request) => string,
+  /** Brings the screen up to date, when loading everything again is not enough. */
+  refresh?: (request: Request) => void
 ) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
@@ -55,7 +57,7 @@ export function useUndoableChange<Request>(
           ? { action: { label: t("undo"), onClick: () => undo.mutate(undoToken) } }
           : undefined
       );
-      return reload();
+      return refresh ? refresh(request) : reload();
     },
     onError,
   });
@@ -74,7 +76,24 @@ export function useMoveMail() {
 
 export function useDeleteMail() {
   const t = useTranslations("mail.changes");
-  return useUndoableChange(deleteMail, () => t("deleted"));
+  const queryClient = useQueryClient();
+  const organizationId = useOrganizationId() ?? "";
+  const reload = useReloadMail();
+  return useUndoableChange(
+    deleteMail,
+    () => t("deleted"),
+    // Loading a deleted mail again fails and keeps its old text, so the browser's Back button
+    // would show it with buttons that only fail. It leaves the lists at once and the reload is
+    // not waited for, so the pane closes before anything asks for the mail again.
+    (mailId) => {
+      queryClient.setQueriesData<ApiResponse<MailSummary[]>>(
+        { queryKey: MAIL_KEYS.lists(organizationId) },
+        (list) => list && { ...list, data: list.data?.filter((mail) => mail.id !== mailId) }
+      );
+      queryClient.removeQueries({ queryKey: MAIL_KEYS.detail(organizationId, mailId) });
+      void reload();
+    }
+  );
 }
 
 export function useCreateTicket() {
