@@ -56,6 +56,7 @@ export function MailView({ view }: { view: View }) {
         onClose={() =>
           void setParams(compose === "forward" ? { compose: null } : { mail: null, compose: null })
         }
+        onReopen={() => void setParams({ mail: pickedId, compose })}
         className={cn("min-w-0 flex-1", !isPaneAsked && "max-lg:hidden")}
       />
     </div>

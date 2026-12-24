@@ -23,11 +23,20 @@ const UNTOUCHED: UnsentReply = {
 type Texts<T> = {
   all: Record<string, T | undefined>;
   set: (key: string, value: T | undefined) => void;
+  putBack: (key: string, value: T) => void;
+  /** How often a text was put back. A form reads its text once, so each time needs a new form. */
+  putBackCount: number;
 };
 
 function useTexts<T>(): Texts<T> {
   const [all, setAll] = useState<Texts<T>["all"]>({});
-  return { all, set: (key, value) => setAll((before) => ({ ...before, [key]: value })) };
+  const [putBackCount, setPutBackCount] = useState(0);
+  const set: Texts<T>["set"] = (key, value) => setAll((before) => ({ ...before, [key]: value }));
+  const putBack: Texts<T>["putBack"] = (key, value) => {
+    set(key, value);
+    setPutBackCount((count) => count + 1);
+  };
+  return { all, set, putBack, putBackCount };
 }
 
 const RepliesContext = createContext<Texts<UnsentReply> | null>(null);
@@ -54,6 +63,8 @@ function useOwnTexts<T>(texts: Texts<T> | null) {
   return {
     get: (id: string) => texts.all[keyOf(id)],
     set: (id: string, value: T | undefined) => texts.set(keyOf(id), value),
+    putBack: (id: string, value: T) => texts.putBack(keyOf(id), value),
+    putBackCount: texts.putBackCount,
   };
 }
 
@@ -67,5 +78,14 @@ export function useUnsentReply(mailId: string) {
 /** A mail the user is writing, by the mail it is about or "new"; undefined until the first change. */
 export function useUnsentMail(id: string) {
   const mails = useOwnTexts(useContext(MailsContext));
-  return [mails.get(id), (values: ComposeValues | undefined) => mails.set(id, values)] as const;
+  return {
+    unsent: mails.get(id),
+    setUnsent: (values: ComposeValues | undefined) => mails.set(id, values),
+    putBack: (values: ComposeValues) => mails.putBack(id, values),
+  };
+}
+
+/** Changes when an Undo put a written mail back, so the open form can take it over. */
+export function usePutBackCount() {
+  return useOwnTexts(useContext(MailsContext)).putBackCount;
 }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Handle, Screen } from "@oba/shared/testing/live-render";
 import {
+  DraftsWithNewMail,
   mailRows,
   press,
   renderMail,
@@ -117,6 +118,97 @@ describe("writing a mail", () => {
     await press(screen, "Forward");
     expect(field(screen, "text").value).toContain("Forwarded mail to Selin Aksoy, Atlas Lojistik:");
     expect(field(screen, "text").value).not.toContain("Forwarded mail from");
+  });
+
+  test("Close saves what was written, and Undo opens it again", async () => {
+    const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
+    await field(screen, "text").change("Half a thought");
+    await press(screen, "Close");
+    expect(toasts.map((toast) => toast.text)).toEqual(["Draft saved"]);
+    expect(mailRows(screen)).toHaveLength(1);
+
+    await undo(screen);
+    expect(mailRows(screen)).toEqual([]);
+    expect(field(screen, "text").value).toBe("Half a thought");
+  });
+
+  test("closing a changed draft keeps the change, and Undo keeps both", async () => {
+    const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
+    await field(screen, "text").change("First");
+    await press(screen, "Close");
+    await field(screen, "text").change("Second");
+    await press(screen, "Close");
+    expect(mailRows(screen)[0]).toContain("Second");
+    await undo(screen);
+    expect(mailRows(screen)[0]).toContain("First");
+    expect(field(screen, "text").value).toBe("Second");
+  });
+
+  test("Undo fills a new mail that was opened in the meantime", async () => {
+    const screen = await renderMail(<DraftsWithNewMail />, "?compose=new");
+    await field(screen, "text").change("Mail A");
+    await press(screen, "Close");
+    await press(screen, "New mail");
+    expect(field(screen, "text").value).toBe("");
+    await undo(screen);
+    expect(field(screen, "text").value).toBe("Mail A");
+    await press(screen, "Close");
+    expect(mailRows(screen)[0]).toContain("Mail A");
+  });
+
+  test("writing another mail takes the Undo away, and both mails are kept", async () => {
+    const screen = await renderMail(<DraftsWithNewMail />, "?compose=new");
+    await field(screen, "text").change("Mail A");
+    await press(screen, "Close");
+    await press(screen, "New mail");
+    await field(screen, "text").change("Mail B");
+    expect(toasts).toEqual([]);
+    await press(screen, "Close");
+    expect(mailRows(screen)).toHaveLength(2);
+  });
+
+  test("writing on in a closed mail takes the Undo away, so it cannot remove the addition", async () => {
+    const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
+    await field(screen, "text").change("First");
+    await press(screen, "Close");
+    await field(screen, "text").change("First and more");
+    expect(toasts).toEqual([]);
+    await press(screen, "Close");
+    expect(mailRows(screen)).toHaveLength(1);
+    expect(mailRows(screen)[0]).toContain("First and more");
+  });
+
+  test("a draft closed twice offers only the newest Undo", async () => {
+    const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
+    await field(screen, "text").change("First");
+    await press(screen, "Close");
+    await field(screen, "text").change("Second");
+    await press(screen, "Close");
+    await field(screen, "text").change("Third");
+    await press(screen, "Close");
+    expect(toasts).toHaveLength(1);
+    await undo(screen);
+    expect(mailRows(screen)[0]).toContain("Second");
+    expect(field(screen, "text").value).toBe("Third");
+  });
+
+  test.each(["Send", "Delete draft"])(
+    "%s takes the Undo of the saved draft away",
+    async (action) => {
+      const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
+      await field(screen, "to").change("mert@korur.example");
+      await press(screen, "Close");
+      await (action === "Send" ? submit(screen, "mail") : press(screen, action));
+      expect(toasts.map((toast) => toast.text)).not.toContain("Draft saved");
+      expect(mailRows(screen)).toEqual([]);
+    }
+  );
+
+  test("Close saves nothing when nothing was written", async () => {
+    const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
+    await press(screen, "Close");
+    expect(toasts).toEqual([]);
+    expect(screen.text()).toContain("Mail you save as a draft appears here.");
   });
 
   test("written text is still there after a look at another folder", async () => {

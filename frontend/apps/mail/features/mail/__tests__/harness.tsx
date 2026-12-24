@@ -32,19 +32,26 @@ const CONFIG = {
 };
 
 /** A message the user saw, with the action it offered. */
-type Toast = { text: string; action?: { label: string; onClick: () => void } };
+type Toast = { id?: string; text: string; action?: { label: string; onClick: () => void } };
 export const toasts: Toast[] = [];
 
 const actualSonner = { ...(await import("sonner")) };
-const record = (text: string, options?: Omit<Toast, "text">) =>
-  toasts.push({ text, action: options?.action });
+const dismiss = (id: string) => {
+  const index = toasts.findIndex((toast) => toast.id === id);
+  if (index > -1) toasts.splice(index, 1);
+};
+const record = (text: string, options?: Omit<Toast, "text">) => {
+  if (options?.id) dismiss(options.id);
+  toasts.push({ id: options?.id, text, action: options?.action });
+};
 mock.module("sonner", () => ({
   ...actualSonner,
-  toast: { success: record, error: record },
+  toast: { success: record, error: record, dismiss },
 }));
 
 const { UnsentProvider } = await import("../hooks/use-unsent");
 const { MailView } = await import("../components/mail-view");
+const { useMailParams } = await import("../hooks/use-mail-params");
 
 /** Two pages of the app, of which one is open; "Go to" opens the other as a new page. */
 export function TwoPages({ views }: { views: readonly [View, View] }) {
@@ -54,6 +61,19 @@ export function TwoPages({ views }: { views: readonly [View, View] }) {
     <>
       <button type="button" onClick={() => setIndex(1 - index)}>{`Go to ${other}`}</button>
       <MailView key={view} view={view} />
+    </>
+  );
+}
+
+/** The drafts with the menu's "New mail" beside them. */
+export function DraftsWithNewMail() {
+  const [, setParams] = useMailParams();
+  return (
+    <>
+      <button type="button" onClick={() => void setParams({ mail: null, compose: "new" })}>
+        New mail
+      </button>
+      <MailView view="drafts" />
     </>
   );
 }

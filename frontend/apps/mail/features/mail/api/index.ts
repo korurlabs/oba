@@ -169,9 +169,9 @@ export async function answerInvitation(request: {
   return changeMail(request.mailId, () => ({ answer: request.answer, needsAnswer: false }));
 }
 
-/** Keeps a written mail in Drafts, in place of the draft it continues. */
-function putInDrafts({ draftId, from, to, subject, text, attachment }: WrittenMail): Mail {
-  const draft: Mail = {
+/** A written mail as a draft, in place of the one it continues. */
+function toDraft({ draftId, from, to, subject, text, attachment }: WrittenMail): Mail {
+  return {
     id: draftId ?? newMailId(),
     folder: MailFolder.drafts,
     mailbox: SharedMailboxSchema.safeParse(from).data ?? null,
@@ -192,17 +192,16 @@ function putInDrafts({ draftId, from, to, subject, text, attachment }: WrittenMa
     block: null,
     hasTicket: false,
   };
-  changeMails([draft]);
-  return draft;
 }
 
-export async function saveDraft(written: WrittenMail): Promise<ApiResponse<{ mailId: string }>> {
-  return answer({ mailId: putInDrafts(written).id });
+export async function saveDraft(written: WrittenMail): Promise<ApiResponse<MailChange>> {
+  return answer({ undoToken: changeMails([toDraft(written)]) });
 }
 
 /** Sends a written mail. It is a draft first, so the undo gives the text back. */
 export async function sendMail(written: WrittenMail): Promise<ApiResponse<MailChange>> {
-  const draft = putInDrafts(written);
+  const draft = toDraft(written);
+  changeMails([draft]);
   return answer({ undoToken: changeMails([{ ...draft, folder: MailFolder.sent }]) });
 }
 
