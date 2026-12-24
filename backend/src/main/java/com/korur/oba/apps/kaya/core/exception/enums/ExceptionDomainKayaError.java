@@ -92,7 +92,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     DELIVERY_PROPOSAL_TARGET_PACK_REFUSED("KAY_CFG_040", "The receiving pack cannot take these files: the release does not deliver it, it does not inherit them from a parent pack, or they lie outside its folder.", ExceptionCategory.VAL),
     // render
     RENDER_INVALID_FILE("KAY_CFG_027", "The file cannot be read: its frontmatter, JSON or YAML is invalid, or a typed field is missing or of the wrong type.", ExceptionCategory.VAL),
-    RENDER_NOT_DELIVERABLE("KAY_CFG_028", "No file kind accepts this path, so Kaya does not deliver it.", ExceptionCategory.VAL),
+    RENDER_NOT_DELIVERABLE("KAY_CFG_028", "No file kind accepts this path, so the Agents app does not deliver it.", ExceptionCategory.VAL),
 
     // ── Plans (KAY_PLN) ──────────────────────────────────────────────────────
     PLN_VERSION_NOT_LATEST("KAY_PLN_001", "Only the latest version of a plan is approved or sent back for changes.", ExceptionCategory.STA),
@@ -141,7 +141,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     AGW_GITHUB_REPOSITORY_NOT_FOUND("KAY_AGW_041", "GitHub repository not found.", ExceptionCategory.NOT),
     AGW_GITHUB_PULL_REQUEST_NOT_FOUND("KAY_AGW_042", "Pull request not found on GitHub.", ExceptionCategory.NOT),
     AGW_PLAN_FILE_SCOPE_REQUIRED("KAY_AGW_043", "A plan names at least one file scope entry, unless its ticket is worked without a pull request: a drill, or an incident with a playbook.", ExceptionCategory.VAL),
-    AGW_RUN_NOT_FIRED_SESSION("KAY_AGW_044", "Only the session Kaya started for this agent run may start it.", ExceptionCategory.STA),
+    AGW_RUN_NOT_FIRED_SESSION("KAY_AGW_044", "Only the session the Agents app started for this agent run may start it.", ExceptionCategory.STA),
     AGW_REVIEW_NOT_REVIEWER_AGENT("KAY_AGW_045", "Only the reviewer agent may review plans, pull requests and config changes.", ExceptionCategory.SEC),
     AGW_REVIEW_REPOSITORY_NOT_ALLOWED("KAY_AGW_046", "The reviewer agent may not review pull requests in this repository.", ExceptionCategory.VAL),
     AGW_REVIEW_PULL_REQUEST_NOT_OPEN("KAY_AGW_047", "The pull request is closed or merged, so it can no longer be reviewed.", ExceptionCategory.STA),
