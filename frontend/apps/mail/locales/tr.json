@@ -73,8 +73,8 @@
     },
     "todayAt": "Bugün, {time}",
     "summary": "Yapay zekâ özeti",
-    "saveToAru": "Drive'a kaydet",
-    "savedToAru": "Drive'a kaydedildi",
+    "saveToDrive": "Drive'a kaydet",
+    "savedToDrive": "Drive'a kaydedildi",
     "actions": {
       "label": "Bu postanın işlemleri",
       "back": "Listeye dön",

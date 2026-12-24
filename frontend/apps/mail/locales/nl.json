@@ -73,8 +73,8 @@
     },
     "todayAt": "Vandaag, {time}",
     "summary": "Samenvatting door AI",
-    "saveToAru": "Bewaren in Drive",
-    "savedToAru": "Bewaard in Drive",
+    "saveToDrive": "Bewaren in Drive",
+    "savedToDrive": "Bewaard in Drive",
     "actions": {
       "label": "Acties voor deze mail",
       "back": "Terug naar de lijst",

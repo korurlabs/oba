@@ -219,7 +219,7 @@ function AttachedFile({ mailId, file }: { mailId: string; file: Attachment }) {
         onClick={() => save.mutate()}
         className="rounded-[9px]"
       >
-        {isSaved ? t("savedToAru") : t("saveToAru")}
+        {isSaved ? t("savedToDrive") : t("saveToDrive")}
       </Button>
     </div>
   );

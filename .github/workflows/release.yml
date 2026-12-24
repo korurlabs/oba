@@ -85,7 +85,7 @@ jobs:
             kind: frontend
           - name: otak
             kind: frontend
-          - name: aru
+          - name: drive
             kind: frontend
           - name: ulak
             kind: frontend
@@ -320,7 +320,7 @@ jobs:
           helm install oba oci://$CHART_OCI_REF --version $VERSION -f my-values.yaml
           \`\`\`
 
-          Images: \`$REGISTRY/oba-<component>:$VERSION\` for \`api\`, \`kazan\`, \`kaya\`, \`kalkan\`, \`otak\`, \`aru\`, \`ulak\`, \`account\`.
+          Images: \`$REGISTRY/oba-<component>:$VERSION\` for \`api\`, \`kazan\`, \`kaya\`, \`kalkan\`, \`otak\`, \`drive\`, \`ulak\`, \`account\`.
           EOF
           args=(--repo "$GITHUB_REPOSITORY" --verify-tag --title "Oba $VERSION"
             --notes-file "$RUNNER_TEMP/notes.md" --generate-notes)
