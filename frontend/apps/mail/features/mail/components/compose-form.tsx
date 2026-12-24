@@ -50,7 +50,7 @@ export function ComposeForm({
   const t = useTranslations("mail.compose");
   const formId = useId();
   const [brief, setBrief] = useState("");
-  const [unsent, setUnsent] = useUnsentMail(unsentId);
+  const { unsent, setUnsent, putBack } = useUnsentMail(unsentId);
   const form = useForm<ComposeValues>({
     resolver: zodResolver(composeFormSchema(t)),
     defaultValues: unsent ?? initial,
@@ -58,8 +58,9 @@ export function ComposeForm({
   const forget = () => setUnsent(undefined);
   const send = useSendMail(forget);
   const save = useSaveDraft(forget, ({ from, to, subject, text }) => {
-    setUnsent({ from, to, subject, text });
-    onReopen();
+    const isPutBack = putBack({ from, to, subject, text });
+    if (isPutBack) onReopen();
+    return isPutBack;
   });
   const remove = useDeleteMail();
   const write = useWriteDraft();

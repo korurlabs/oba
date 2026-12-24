@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Handle, Screen } from "@oba/shared/testing/live-render";
 import {
+  DraftsWithNewMail,
   mailRows,
   press,
   renderMail,
@@ -141,6 +142,32 @@ describe("writing a mail", () => {
     await undo(screen);
     expect(mailRows(screen)[0]).toContain("First");
     expect(field(screen, "text").value).toBe("Second");
+  });
+
+  test("Undo fills a new mail that was opened in the meantime", async () => {
+    const screen = await renderMail(<DraftsWithNewMail />, "?compose=new");
+    await field(screen, "text").change("Mail A");
+    await press(screen, "Close");
+    await press(screen, "New mail");
+    expect(field(screen, "text").value).toBe("");
+    await undo(screen);
+    expect(field(screen, "text").value).toBe("Mail A");
+    await press(screen, "Close");
+    expect(mailRows(screen)[0]).toContain("Mail A");
+  });
+
+  test("Undo keeps the draft when another mail is being written", async () => {
+    const screen = await renderMail(<DraftsWithNewMail />, "?compose=new");
+    await field(screen, "text").change("Mail A");
+    await press(screen, "Close");
+    await press(screen, "New mail");
+    await field(screen, "text").change("Mail B");
+    await undo(screen);
+    expect(toasts.at(-1)?.text).toContain("The draft stays in Drafts");
+    expect(field(screen, "text").value).toBe("Mail B");
+    expect(mailRows(screen)[0]).toContain("Mail A");
+    await press(screen, "Close");
+    expect(mailRows(screen)).toHaveLength(2);
   });
 
   test("Close saves nothing when nothing was written", async () => {
