@@ -331,9 +331,9 @@ public class TicketValidator {
      * Whether the board of a backlog incident oba found solved runs an ACTIVE sprint to close it in.
      *
      * Bigger picture:
-     * A backlog ticket may only be TODO, so without such a sprint the incident stays open. No person or agent asked
-     * for the close, so it is not refused with an exception, which would roll back the rest of the posture check;
-     * it is logged for a person to close the incident instead.
+     * A backlog ticket may only be TODO, so without such a sprint the incident stays open. A board without an ACTIVE
+     * sprint is an expected outcome, not a failure, so it is logged at WARN for a person to close the incident, and
+     * not thrown, which would count it and log it at ERROR as a failed close.
      *
      * @docType STANDARD
      * @author Merthan Tukus

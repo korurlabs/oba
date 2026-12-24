@@ -606,8 +606,7 @@ public class TicketServiceImpl implements TicketService {
         Ticket openTicket = findOpenTicket(lockedTicketId);
         // A top-level backlog ticket may only be TODO, so it is done only once it sits in a sprint; a sprint ticket or
         // a sub-ticket is closed where it is.
-        boolean isTopLevelBacklogTicket = openTicket != null && openTicket.getSprint() == null
-                && openTicket.getParentTicket() == null;
+        boolean isTopLevelBacklogTicket = isTopLevelBacklogTicket(openTicket);
         // A top-level backlog ticket is closed in an ACTIVE sprint of its board, the one that started first.
         List<Sprint> activeSprints = findActiveSprintsForBacklogTicket(openTicket, isTopLevelBacklogTicket);
         Sprint sprintToCloseIn = selectSprintThatStartedFirst(activeSprints);
@@ -651,6 +650,29 @@ public class TicketServiceImpl implements TicketService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_FINISHED, "findOpenTicket");
         return openTicket;
+    }
+
+    /**
+     * Purpose:
+     * Whether the open ticket sits in the backlog without a parent ticket.
+     *
+     * Bigger picture:
+     * A top-level backlog ticket may only be TODO, so it needs an ACTIVE sprint to be closed in; a sprint ticket or a
+     * sub-ticket is closed where it is. No open ticket is no backlog ticket either.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param openTicket the ticket to close, or null when there is none
+     * @return true when the ticket is open, in no sprint and has no parent ticket
+     */
+    private boolean isTopLevelBacklogTicket(Ticket openTicket) {
+        // No open ticket means nothing to place in a sprint.
+        if (openTicket == null) {
+            return false;
+        }
+        return openTicket.getSprint() == null && openTicket.getParentTicket() == null;
     }
 
     /**
