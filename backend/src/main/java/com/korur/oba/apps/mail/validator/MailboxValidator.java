@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
@@ -78,6 +79,19 @@ public class MailboxValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_TOO_LARGE, size,
                     MailboxConstant.FILE_MAX_BYTES);
             throw new ValidationException(ExceptionDomainMailError.VAL_ATTACHMENT_TOO_LARGE);
+        }
+    }
+
+    /**
+     * Ensures a mail may be moved to a folder. Drafts and Sent say what a mail is, so nothing is moved into them.
+     *
+     * @param folder the folder asked for
+     * @throws ValidationException VAL_FOLDER_NOT_ALLOWED for Drafts and Sent
+     */
+    public void ensureMoveTarget(MailboxFolder folder) {
+        if (folder == MailboxFolder.DRAFTS || folder == MailboxFolder.SENT) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FOLDER_NOT_ALLOWED, folder);
+            throw new ValidationException(ExceptionDomainMailError.VAL_FOLDER_NOT_ALLOWED);
         }
     }
 

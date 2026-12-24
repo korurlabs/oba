@@ -1,0 +1,113 @@
+package com.korur.oba.apps.mail.service.impl;
+
+// 1. Framework-level
+import org.springframework.stereotype.Service;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.Map;
+
+// 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.constant.service.MailboxChangeServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailRestore;
+import com.korur.oba.apps.mail.dto.internal.MailUndo;
+import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
+import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.helper.MailChangeHelper;
+import com.korur.oba.apps.mail.helper.MailLocator;
+import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
+import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
+import com.korur.oba.apps.mail.service.MailboxChangeService;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+/**
+ * Changes mail on the mail server. There is no transaction: Oba's database holds nothing of it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+@Service
+@RequiredArgsConstructor
+public class MailboxChangeServiceImpl implements MailboxChangeService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxChangeServiceImpl.class);
+
+    private final MailboxAccessHelper mailboxAccessHelper;
+    private final MailLocator mailLocator;
+    private final MailChangeHelper mailChangeHelper;
+    private final MailUndoTokenHelper mailUndoTokenHelper;
+    private final MailboxValidator mailboxValidator;
+    private final LoggingService loggingService;
+
+    @Override
+    public MailboxChangeResponse moveMail(String mailId, MailboxFolder folder) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVING, mailId,
+                folder);
+        // Drafts and Sent take no mail
+        mailboxValidator.ensureMoveTarget(folder);
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // Move it, and remember where it was
+        MailRestore restore = mailChangeHelper.move(mailboxes, mail, folder.getRole());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
+                folder);
+        return toResponse(restore);
+    }
+
+    @Override
+    public MailboxChangeResponse deleteMail(String mailId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVING, mailId,
+                MailboxConstant.ROLE_TRASH);
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // Only the trash can be undone; the server never brings back a mail it destroyed
+        MailRestore restore = mailChangeHelper.move(mailboxes, mail, MailboxConstant.ROLE_TRASH);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
+                MailboxConstant.ROLE_TRASH);
+        return toResponse(restore);
+    }
+
+    @Override
+    public MailboxChangeResponse markRead(String mailId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MARKING_READ, mailId);
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // Mark it, and remember whether it was read before
+        MailRestore restore = mailChangeHelper.mark(mailboxes, mail, Map.of(MailboxConstant.KEYWORD_SEEN, true));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MARKED_READ, mailId);
+        return toResponse(restore);
+    }
+
+    @Override
+    public void undoChange(String undoToken) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.CHANGE_UNDOING);
+        // What the change was
+        MailUndo undo = mailUndoTokenHelper.read(undoToken);
+        // Undoing needs the same mailboxes open as the change did
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        restoreMails(mailboxes, undo);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.CHANGE_UNDONE,
+                undo.restores().size());
+    }
+
+    private MailboxChangeResponse toResponse(MailRestore restore) {
+        return new MailboxChangeResponse(mailUndoTokenHelper.write(new MailUndo(List.of(restore))));
+    }
+
+    private void restoreMails(OpenMailboxes mailboxes, MailUndo undo) {
+        for (MailRestore restore : undo.restores()) {
+            mailChangeHelper.restore(mailboxes, restore);
+        }
+    }
+}

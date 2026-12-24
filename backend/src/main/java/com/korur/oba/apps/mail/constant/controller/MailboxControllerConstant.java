@@ -19,5 +19,9 @@ public final class MailboxControllerConstant {
 
     public static final String MAILS_RETRIEVED = "Mails retrieved successfully";
     public static final String MAIL_RETRIEVED = "Mail retrieved successfully";
+    public static final String MAIL_MOVED = "Mail moved successfully";
+    public static final String MAIL_DELETED = "Mail deleted successfully";
+    public static final String MAIL_MARKED_READ = "Mail marked as read successfully";
+    public static final String CHANGE_UNDONE = "Change undone successfully";
     public static final String COUNTS_RETRIEVED = "Mail counts retrieved successfully";
 }
