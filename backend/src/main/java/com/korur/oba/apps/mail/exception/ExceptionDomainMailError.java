@@ -30,12 +30,26 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
     VAL_MAIL_NOT_SENT("MAIL_VAL_005", "The mail server did not accept this mail. It was not sent.",
             ExceptionCategory.VAL),
 
+    VAL_RECIPIENT_OUTSIDE("MAIL_VAL_006",
+            "This address is outside your organization. Sending outside is not available yet.",
+            ExceptionCategory.VAL),
+    VAL_RECIPIENT_REFUSED("MAIL_VAL_007", "This address cannot receive mail. The mail was not sent.",
+            ExceptionCategory.VAL),
+    VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
+
     // An API token carries no sign-in the mail server knows, so it can open no mailbox.
     SEC_SIGN_IN_REQUIRED("MAIL_SEC_001",
             "Mail opens only for someone who is signed in themselves.", ExceptionCategory.SEC),
 
+    // The sign-in does not name the mailbox that belongs to this member of the organization.
+    SEC_NO_MAILBOX("MAIL_SEC_002",
+            "Your account has no mailbox yet. Ask an admin for help.", ExceptionCategory.SEC),
+
     UPS_MAIL_UNAVAILABLE("MAIL_UPS_001",
-            "Mail is not available.", ExceptionCategory.UPS);
+            "Mail is not available.", ExceptionCategory.UPS),
+    // Not a failure to send: the mail server may have taken the mail before the connection broke.
+    UPS_SENDING_UNCLEAR("MAIL_UPS_002",
+            "It is not clear whether this mail was sent. Try again: it is not sent twice.", ExceptionCategory.UPS);
 
     private final String code;
     private final String message;

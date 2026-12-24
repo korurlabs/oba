@@ -65,8 +65,8 @@ public class MailboxChangeController {
             description = "To inbox, later, archive or blocked. Moving to or from blocked also teaches the spam filter")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "The mail server refused the sign-in (STW_AUT_001)"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "422", description = "Not a folder to move mail to (MAIL_VAL_002)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
@@ -91,8 +91,8 @@ public class MailboxChangeController {
             description = "Puts the mail in the trash of its mailbox, from where only the undo brings it back")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "The mail server refused the sign-in (STW_AUT_001)"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
@@ -114,8 +114,8 @@ public class MailboxChangeController {
     @Operation(summary = "Mark a mail as read", description = "In a shared mailbox it is then read for everyone")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "The mail server refused the sign-in (STW_AUT_001)"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
@@ -138,8 +138,8 @@ public class MailboxChangeController {
             description = "The organizer is told. An event the calendar does not have yet is put in it")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "The mail server refused the sign-in (STW_AUT_001)"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404",
                     description = "No such mail or no invitation (MAIL_NOT_001, MAIL_NOT_004)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
@@ -166,8 +166,8 @@ public class MailboxChangeController {
     @Operation(summary = "Undo a change", description = "Takes the undoToken a change answered with")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "The mail server refused the sign-in (STW_AUT_001)"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "Too late, or already undone (MAIL_NOT_002)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")

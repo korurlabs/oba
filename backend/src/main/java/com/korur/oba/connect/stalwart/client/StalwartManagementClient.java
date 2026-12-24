@@ -4,8 +4,10 @@ package com.korur.oba.connect.stalwart.client;
 import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -84,18 +86,43 @@ public class StalwartManagementClient {
     }
 
     /**
-     * Finds a person's account.
+     * Finds the accounts of a person by their address. The server keeps an address with a capital letter as an
+     * account of its own, so there can be more than one.
      *
      * @param domainId  the server's id of the domain
      * @param localPart the part of the address before the @
-     * @return the account, or empty when there is none
+     * @return the accounts in every spelling, the one in lower case first
      */
-    public Optional<StalwartUserAccount> findAccount(String domainId, String localPart) {
+    public List<StalwartUserAccount> findAccounts(String domainId, String localPart) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_FINDING, domainId);
-        JsonNode accounts = query("x:Account", Map.of(NAME, localPart, "domainId", domainId));
-        Optional<StalwartUserAccount> account = readAccount(selectByName(accounts, localPart));
-        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_FOUND, domainId, account.isPresent());
-        return account;
+        List<StalwartUserAccount> accounts = new ArrayList<>();
+        // Only the text filter takes no notice of capital letters; it may find other names too
+        for (JsonNode account : query("x:Account", Map.of("text", localPart, "domainId", domainId))) {
+            String name = account.path(NAME).asString("");
+            if (name.equals(localPart.toLowerCase(Locale.ROOT))) {
+                accounts.addFirst(readAccount(account));
+            } else if (name.equalsIgnoreCase(localPart)) {
+                accounts.add(readAccount(account));
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_FOUND, domainId, accounts.size());
+        return accounts;
+    }
+
+    /**
+     * Reads a person's account by the server's id, which stays the same when the address changes.
+     *
+     * @param accountId the server's id
+     * @return the account, or empty when it is gone
+     */
+    public Optional<StalwartUserAccount> readAccount(String accountId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_READING, accountId);
+        JsonNode accounts = call("x:Account/get", Map.of("ids", List.of(accountId))).path("list");
+        if (accounts.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_GONE, accountId);
+            return Optional.empty();
+        }
+        return Optional.of(readAccount(accounts.path(0)));
     }
 
     /**
@@ -104,15 +131,31 @@ public class StalwartManagementClient {
      * @param domainId    the server's id of the domain
      * @param localPart   the part of the address before the @
      * @param displayName the name others see
+     * @return the server's id of it
      * @throws BadGatewayException when the server refuses it
      */
-    public void createAccount(String domainId, String localPart, String displayName) {
+    public String createAccount(String domainId, String localPart, String displayName) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_CREATING, domainId);
         JsonNode answer = call("x:Account/set", Map.of("create",
                 Map.of(NEW_ACCOUNT, buildAccount(domainId, localPart, displayName))));
         String accountId = answer.path("created").path(NEW_ACCOUNT).path("id").asString("");
         ensureAccepted(!accountId.isEmpty(), answer.path("notCreated").path(NEW_ACCOUNT));
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_CREATED, accountId);
+        return accountId;
+    }
+
+    /**
+     * Gives a person's account another address. The mail in it stays.
+     *
+     * @param accountId the server's id
+     * @param localPart the part of the new address before the @
+     * @throws BadGatewayException when the server refuses it, such as for an address somebody else has
+     */
+    public void renameAccount(String accountId, String localPart) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_RENAMING, accountId);
+        JsonNode answer = call("x:Account/set", Map.of("update", Map.of(accountId, Map.of(NAME, localPart))));
+        ensureAccepted(answer.path("updated").has(accountId), answer.path("notUpdated").path(accountId));
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_RENAMED, accountId);
     }
 
     /**
@@ -162,17 +205,15 @@ public class StalwartManagementClient {
         return objects.path("none");
     }
 
-    private Optional<StalwartUserAccount> readAccount(JsonNode account) {
-        if (account.isMissingNode()) {
-            return Optional.empty();
-        }
+    private StalwartUserAccount readAccount(JsonNode account) {
         // A group or a resource with this address is not a person's to block or to open
         ensureAccepted(VARIANT_USER.equals(account.path(VARIANT).asString("")), account);
         JsonNode permissions = account.path(PERMISSIONS);
         boolean hasOwnPermissions = !VARIANT_INHERIT.equals(permissions.path(VARIANT).asString(VARIANT_INHERIT));
         boolean isBlocked = permissions.path(DISABLED_PERMISSIONS).path(BLOCKED_PERMISSIONS.getFirst())
                 .asBoolean(false);
-        return Optional.of(new StalwartUserAccount(account.path("id").asString(""), hasOwnPermissions, isBlocked));
+        return new StalwartUserAccount(account.path("id").asString(""), account.path(NAME).asString(""),
+                hasOwnPermissions, isBlocked);
     }
 
     private Map<String, Object> buildAccount(String domainId, String localPart, String displayName) {
