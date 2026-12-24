@@ -20,15 +20,20 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.embedded.ComplianceDevicePostureRuleEntry;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceFindingInternal;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceDevicePostureSnapshot;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceDeviceFindingMapper;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceDevicePostureSnapshotRepository;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
@@ -37,7 +42,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Pins how the open findings of a set of Macs are read: the key of every rule of every Mac is asked for in one call,
- * each open ticket goes to the Mac its key names, and every Mac asked about gets a list.
+ * each open ticket goes to the Mac its key names, and every Mac asked about gets a list. Also pins how the outcomes
+ * of each Mac's latest check are read: one query, a Mac never checked is absent, and tied snapshots both count.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -55,6 +61,9 @@ class ComplianceDeviceFindingQueryServiceImplUnitTest {
 
     @Mock
     private ComplianceDeviceFindingMapper deviceFindingMapper;
+
+    @Mock
+    private ComplianceDevicePostureSnapshotRepository snapshotRepository;
 
     @Mock
     private LoggingService loggingService;
@@ -137,5 +146,66 @@ class ComplianceDeviceFindingQueryServiceImplUnitTest {
             assertThat(findings).isEmpty();
             verify(ticketQueryService, never()).getOpenIncidentTicketsByKeys(any(), anyCollection());
         }
+    }
+
+    @Nested
+    @DisplayName("Reading the outcomes of each Mac's latest check")
+    class GetLatestRuleOutcomesByDeviceId {
+
+        @Test
+        @DisplayName("Each checked Mac gets the outcomes of its latest snapshot, a Mac never checked is absent, all "
+                + "read in one query of the organization")
+        void latestSnapshots_giveOutcomesOfCheckedMacsOnly() {
+            // Arrange: of two Macs, Kazan has checked one, which failed FileVault and passed the firewall.
+            UUID checkedDeviceId = UUID.randomUUID();
+            List<UUID> deviceIds = List.of(checkedDeviceId, UUID.randomUUID());
+            when(snapshotRepository.findLatestByDeviceIds(ORGANIZATION_ID, deviceIds)).thenReturn(List.of(
+                    aSnapshot(checkedDeviceId, ComplianceDeviceRuleOutcome.FAIL, ComplianceDeviceRuleOutcome.PASS)));
+
+            // Act: read the latest outcomes.
+            Map<UUID, List<ComplianceDeviceRuleOutcome>> outcomes =
+                    service.getLatestRuleOutcomesByDeviceId(ORGANIZATION_ID, deviceIds);
+
+            // Assert: only the checked Mac, with both outcomes in rule order.
+            assertThat(outcomes).containsOnlyKeys(checkedDeviceId);
+            assertThat(outcomes.get(checkedDeviceId)).containsExactly(ComplianceDeviceRuleOutcome.FAIL,
+                    ComplianceDeviceRuleOutcome.PASS);
+            verify(snapshotRepository).findLatestByDeviceIds(ORGANIZATION_ID, deviceIds);
+        }
+
+        @Test
+        @DisplayName("Two latest snapshots of one Mac with the same check time give the outcomes of both")
+        void tiedLatestSnapshots_giveOutcomesOfBoth() {
+            // Arrange: two snapshots of one Mac at the same check time, one passing and one with an UNKNOWN.
+            UUID deviceId = UUID.randomUUID();
+            List<UUID> deviceIds = List.of(deviceId);
+            when(snapshotRepository.findLatestByDeviceIds(ORGANIZATION_ID, deviceIds)).thenReturn(List.of(
+                    aSnapshot(deviceId, ComplianceDeviceRuleOutcome.PASS),
+                    aSnapshot(deviceId, ComplianceDeviceRuleOutcome.UNKNOWN)));
+
+            // Act: read the latest outcomes.
+            Map<UUID, List<ComplianceDeviceRuleOutcome>> outcomes =
+                    service.getLatestRuleOutcomesByDeviceId(ORGANIZATION_ID, deviceIds);
+
+            // Assert: the UNKNOWN is kept beside the PASS, so it still counts.
+            assertThat(outcomes.get(deviceId)).containsExactly(ComplianceDeviceRuleOutcome.PASS,
+                    ComplianceDeviceRuleOutcome.UNKNOWN);
+        }
+    }
+
+    // A snapshot of the given device with one rule result per outcome, in the order given.
+    private static ComplianceDevicePostureSnapshot aSnapshot(UUID deviceId, ComplianceDeviceRuleOutcome... outcomes) {
+        List<ComplianceDevicePostureRuleEntry> results = new ArrayList<>();
+        for (ComplianceDeviceRuleOutcome outcome : outcomes) {
+            results.add(ComplianceDevicePostureRuleEntry.builder()
+                    .ruleKey(ComplianceDeviceRuleKey.values()[results.size()])
+                    .outcome(outcome)
+                    .build());
+        }
+        return ComplianceDevicePostureSnapshot.builder()
+                .organizationId(ORGANIZATION_ID)
+                .deviceId(deviceId)
+                .results(results)
+                .build();
     }
 }
