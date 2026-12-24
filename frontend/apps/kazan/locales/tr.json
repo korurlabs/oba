@@ -1160,7 +1160,9 @@
     },
     "memberAccess": {
       "noAccess": "Kazan erişimi yok",
+      "noChatAccess": "Chat erişimi yok",
       "noAccessHint": "Kazan erişimi yok. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir.",
+      "noChatAccessHint": "Chat erişimi yok. Kuruluşun sahibi veya yöneticisi Chat erişimini Ulak'tan verebilir.",
       "refused": "Bu üyenin Kazan erişimi yok. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir."
     },
     "presence": {
@@ -3182,7 +3184,7 @@
       "send": "Gönder",
       "save": "Kaydet",
       "counter": "{count}/{max}",
-      "mentionWithoutKazanAccess": "Kazan erişimi olmayan bir üyeden bahsettiniz. Bahsetmeyi kaldırın veya kuruluşun sahibi ya da yöneticisinden Kazan erişimi isteyin."
+      "mentionNotMember": "Bu konuşmayı okuyamayan birinden bahsettiniz. Mesajı göndermek için bahsetmeyi kaldırın."
     },
     "mentions": {
       "title": "Üyeler",
@@ -3560,7 +3562,7 @@
         "memberNotActive": "Eklediğiniz herkes kuruluşun aktif bir üyesi olmalıdır.",
         "notFound": "Bu kanal artık yok veya artık erişiminiz yok.",
         "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
-        "noKazanAccess": "Eklediğiniz herkesin Kazan erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir."
+        "noChatAccess": "Eklediğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Ulak'tan verebilir."
       }
     },
     "forward": {
@@ -3659,6 +3661,7 @@
       "left": "Gruptan ayrıldın",
       "deleted": "Grup silindi",
       "start": "Sohbetin başlangıcı",
+      "noChatAccess": "Mesaj gönderdiğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Ulak'tan verebilir.",
       "composerPlaceholderGroup": "{name} grubuna yaz",
       "pin": "Üst çubuğa sabitle",
       "unpin": "Üst çubuktan kaldır",

@@ -496,6 +496,7 @@ export default function PullRequestsScreen() {
           onSaveEdit={onSaveEdit}
           onTyping={publishTyping}
           members={members}
+          channelPurpose={channel.purpose}
           membersError={membersQuery.isError}
           onRetryMembers={() => void membersQuery.refetch()}
           action={{
