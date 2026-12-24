@@ -1,7 +1,15 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { FilePlus, History, MoreHorizontal, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  FilePlus,
+  History,
+  Languages,
+  MoreHorizontal,
+  Settings2,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
 import {
@@ -12,7 +20,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@oba/ui/sky/dropdown-menu";
-import { newPageHref, pageHistoryHref, pagePermissionsHref } from "@/lib/routes";
+import { newPageHref, pageEditHref, pageHistoryHref, pagePermissionsHref } from "@/lib/routes";
+import type { KalkanLocale } from "../schemas";
 
 export type PageActionsMenuProps = {
   pageId: string;
@@ -22,6 +31,9 @@ export type PageActionsMenuProps = {
   canManageAccess: boolean;
   canDelete: boolean;
   isDeleting: boolean;
+  /** The language the page has no text in yet; an editor can start it from here. */
+  missingLocale?: KalkanLocale;
+  onAddLanguage: (locale: KalkanLocale) => void;
   /** Asks for the delete; the page view confirms it first. */
   onDelete: () => void;
 };
@@ -38,6 +50,8 @@ export function PageActionsMenu({
   canManageAccess,
   canDelete,
   isDeleting,
+  missingLocale,
+  onAddLanguage,
   onDelete,
 }: PageActionsMenuProps) {
   const t = useTranslations("pageView");
@@ -62,6 +76,12 @@ export function PageActionsMenu({
                 </Link>
               </DropdownMenuItem>
             )}
+            {canEdit && missingLocale && (
+              <DropdownMenuItem onSelect={() => onAddLanguage(missingLocale)}>
+                <Languages aria-hidden="true" />
+                {t("addLanguage", { language: t(`locales.${missingLocale}`) })}
+              </DropdownMenuItem>
+            )}
             {canSeeHistory && (
               <DropdownMenuItem asChild>
                 <Link href={pageHistoryHref(pageId)}>
@@ -75,6 +95,14 @@ export function PageActionsMenu({
                 <Link href={pagePermissionsHref(pageId)}>
                   <ShieldCheck aria-hidden="true" />
                   {t("permissions")}
+                </Link>
+              </DropdownMenuItem>
+            )}
+            {canEdit && (
+              <DropdownMenuItem asChild>
+                <Link href={pageEditHref(pageId)}>
+                  <Settings2 aria-hidden="true" />
+                  {t("settings")}
                 </Link>
               </DropdownMenuItem>
             )}
