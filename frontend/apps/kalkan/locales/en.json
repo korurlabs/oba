@@ -223,6 +223,7 @@
     "newChild": "New subpage",
     "history": "History",
     "permissions": "Access",
+    "moreActions": "More actions",
     "delete": "Delete",
     "notFound": {
       "title": "Page not found",

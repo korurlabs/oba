@@ -1,10 +1,12 @@
 import type { ApiResponse } from "@oba/shared/schema";
 import { ApiError } from "@oba/shared/api/axios";
-import { findMail, findMails } from "../sample/mail-store";
+import { changeMails, findMail, findMails, newMailId, undoChange } from "../sample/mail-store";
 import {
+  MailAnswer,
   MailFolder,
   mailSummarySchema,
   type Mail,
+  type MailChange,
   type MailCounts,
   type MailListRequest,
   type MailSummary,
@@ -18,6 +20,9 @@ import {
 
 /** The code of a mail that does not exist or is not the user's. */
 export const MAIL_NOT_FOUND = "MAIL_NOT_001";
+
+/** The code of an undo that comes too late or twice. */
+export const CHANGE_NOT_FOUND = "MAIL_NOT_002";
 
 function answer<T>(data: T): ApiResponse<T> {
   return { success: true, message: "", data };
@@ -51,4 +56,97 @@ export async function getMailCounts(): Promise<ApiResponse<MailCounts>> {
     drafts: findMails(MailFolder.drafts, "").length,
     blocked: findMails(MailFolder.blocked, "").length,
   });
+}
+
+/** Changes one mail and answers with the token that undoes it. */
+function changeMail(
+  mailId: string,
+  change: (mail: Mail) => Partial<Mail>
+): ApiResponse<MailChange> {
+  const mail = requireMail(mailId);
+  return answer({ undoToken: changeMails([{ ...mail, ...change(mail) }]) });
+}
+
+/** Moves a mail to another folder. */
+export async function moveMail(request: { mailId: string; folder: MailFolder }) {
+  return changeMail(request.mailId, () => ({ folder: request.folder }));
+}
+
+export async function markMailRead(mailId: string) {
+  return changeMail(mailId, () => ({ isUnread: false }));
+}
+
+/** Creates a Kazan ticket from a mail and links it in the summary. */
+export async function createTicket(mailId: string) {
+  return changeMail(mailId, ({ summary }) => ({
+    hasTicket: true,
+    summary: summary && {
+      ...summary,
+      links: [...summary.links, { label: "New ticket in Kazan", app: "kazan" }],
+    },
+  }));
+}
+
+/** Saves the attachment of a mail in the Aru library. */
+export async function saveAttachment(mailId: string) {
+  return changeMail(mailId, ({ attachment }) => ({
+    attachment: attachment && { ...attachment, isSavedToAru: true },
+  }));
+}
+
+/** Undoes one earlier change by its token. */
+export async function undoMailChange(undoToken: string): Promise<ApiResponse<null>> {
+  if (!undoChange(undoToken)) {
+    throw new ApiError("Nothing to undo", { status: 404, code: CHANGE_NOT_FOUND });
+  }
+  return answer(null);
+}
+
+/** One line for the list: the first line after the greeting, or the only line there is. */
+function previewOf(text: string): string {
+  const lines = text.split("\n").filter((line) => line.trim() !== "");
+  return (lines[1] ?? lines[0] ?? "").slice(0, 80);
+}
+
+/** Sends a reply: it appears in Sent, and the mail no longer asks for an answer. */
+export async function replyToMail({
+  mailId,
+  text,
+  hasAttachment,
+}: {
+  mailId: string;
+  text: string;
+  /** Whether the prepared attachment goes with it. */
+  hasAttachment: boolean;
+}): Promise<ApiResponse<MailChange>> {
+  const mail = requireMail(mailId);
+  const reply: Mail = {
+    ...mail,
+    id: newMailId(),
+    folder: MailFolder.sent,
+    mailbox: null,
+    isOutgoing: true,
+    isUnread: false,
+    needsAnswer: false,
+    date: new Date().toISOString(),
+    subject: mail.subject.startsWith("Re: ") ? mail.subject : `Re: ${mail.subject}`,
+    preview: previewOf(text),
+    text,
+    summary: null,
+    attachment:
+      hasAttachment && mail.preparedReply?.attachment
+        ? { name: mail.preparedReply.attachment, isSavedToAru: true }
+        : null,
+    preparedReply: null,
+  };
+  const answered: Mail = { ...mail, answer: MailAnswer.replied, needsAnswer: false };
+  return answer({ undoToken: changeMails([answered, reply]) });
+}
+
+/** Accepts or declines the invitation in a mail. */
+export async function answerInvitation(request: {
+  mailId: string;
+  answer: Exclude<MailAnswer, "replied">;
+}) {
+  return changeMail(request.mailId, () => ({ answer: request.answer, needsAnswer: false }));
 }

@@ -14,6 +14,7 @@
     "integrations": "Entegrasyonlar",
     "azureIntegration": "Azure",
     "appleIntegration": "Apple",
+    "cloudflareIntegration": "Cloudflare",
     "organizationSettings": "Organizasyon ayarları",
     "language": "Dil"
   },
@@ -199,6 +200,13 @@
       "apple": {
         "name": "Apple",
         "description": "Mac'leriniz Apple Business ve Apple bildirim hizmeti üzerinden Ulak'a kaydolur.",
+        "notSetUp": "Kurulmadı",
+        "open": "Yönet"
+      },
+      "cloudflare": {
+        "name": "Cloudflare Zero Trust",
+        "description": "Cloudflare Access, cihazlarınızı içeri almadan önce Ulak'taki duruş bilgisine göre denetler.",
+        "connected": "Bağlı",
         "notSetUp": "Kurulmadı",
         "open": "Yönet"
       }
@@ -413,6 +421,40 @@
         "confirmDescription": "Cihaz CA'sı, FileVault emanet anahtarı ve Apple kimlik bilgileri kalıcı olarak silinir ve geri getirilemez. Mac'lerin yeni bir bağlantı üzerinden yeniden kaydolması gerekir.",
         "cancel": "İptal"
       }
+    },
+    "cloudflare": {
+      "title": "Cloudflare bağlantısı",
+      "description": "Bağlantı, Ulak'ın cihaz duruşu API'sinin önündeki Cloudflare Access uygulamasını belirtir; böylece Ulak yalnızca Cloudflare'in bu kuruluş için imzaladığı duruş denetimlerini yanıtlar. Her kuruluşun bir bağlantısı vardır.",
+      "loading": "Cloudflare bağlantısı yükleniyor",
+      "loadError": "Cloudflare bağlantısı yüklenemedi",
+      "setup": {
+        "application": "Access > Applications altında Ulak'ın cihaz duruşu API yolu için self-hosted bir uygulama ekleyin.",
+        "policy": "Uygulamaya bir service token'a izin veren bir Service Auth ilkesi verin ve bu token'ı özel cihaz duruşu entegrasyonunda kullanın.",
+        "values": "Ekip alan adınızı ve uygulamanın AUD etiketini Overview sekmesinden kopyalayıp aşağıya yapıştırın."
+      },
+      "teamDomainLabel": "Ekip alan adı",
+      "teamDomainFormat": ".cloudflareaccess.com ile biten bir ana bilgisayar adı girin",
+      "audTagLabel": "AUD etiketi",
+      "audTagFormat": "AUD etiketini 64 onaltılık karakter olarak girin",
+      "connect": "Bağla",
+      "save": "Kaydet",
+      "saving": "Kaydediliyor...",
+      "edit": "Düzenle",
+      "createdAt": "Bağlanma zamanı",
+      "updatedAt": "Son değişiklik",
+      "cancel": "İptal",
+      "createSuccess": "Cloudflare bağlantısı kuruldu",
+      "updateSuccess": "Cloudflare bağlantısı kaydedildi",
+      "deleteSuccess": "Cloudflare bağlantısı silindi",
+      "errors": {
+        "CFL_NOT_001": "Bu Cloudflare bağlantısı artık yok.",
+        "CFL_STA_001": "Bu kuruluşun zaten bir Cloudflare bağlantısı var.",
+        "CFL_STA_002": "Bu Access uygulaması zaten başka bir kuruluşa bağlı. Kendi uygulamanızın AUD etiketini kullanın.",
+        "CFL_STA_003": "Cloudflare bağlantısını başka biri değiştirdi. Sayfa yeni değerleri gösteriyor; yeniden düzenleyin."
+      },
+      "deleteConnection": "Bağlantıyı sil",
+      "deleteConfirmTitle": "Cloudflare bağlantısı silinsin mi?",
+      "deleteConfirmDescription": "Cloudflare üzerinden cihaz duruşu denetimleri, yeniden bağlanana kadar bu kuruluş için çalışmaz."
     }
   },
   "errors": {
@@ -1053,7 +1095,8 @@
         "SIP": "Sistem Bütünlüğü Koruması açık",
         "GATEKEEPER": "Gatekeeper açık",
         "CHECK_IN": "Yakın zamanda bağlantı",
-        "BASELINE_PROFILES": "Temel profiller kurulu"
+        "BASELINE_PROFILES": "Temel profiller kurulu",
+        "MACOS_VULNERABILITIES": "macOS güvenlik güncellemeleri yüklü"
       }
     },
     "profiles": {
