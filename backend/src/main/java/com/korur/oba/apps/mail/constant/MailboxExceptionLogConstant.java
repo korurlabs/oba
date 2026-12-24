@@ -23,4 +23,7 @@ public final class MailboxExceptionLogConstant {
     public static final String CHANGE_NOT_FOUND = "A change of mail {} can no longer be undone";
     public static final String FOLDER_NOT_ALLOWED = "Mail cannot be moved to {}";
     public static final String ATTACHMENT_TOO_LARGE = "A file of {} bytes is over the limit of {}";
+    public static final String MEMBER_UNKNOWN = "Mail was asked for by a request without a checked member";
+    public static final String MAILBOX_NOT_OWN =
+            "The sign-in of user {} does not name their mailbox in organization {}: domainSet={}, claimSet={}";
 }
