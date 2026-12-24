@@ -163,9 +163,12 @@ describe("NewChildPageField", () => {
     expect(cancelled).toBe(0);
   });
 
-  test("a name over 200 characters shows its error, keeps the field and sends nothing", async () => {
+  test("a name over 50 characters warns while typing, and Enter keeps the field and sends nothing", async () => {
     const screen = await open();
-    await type(screen, "a".repeat(201));
+    await type(screen, "a".repeat(50));
+    expect(screen.text()).not.toContain(en.sidebar.newChildNameMax);
+    await type(screen, "a".repeat(51));
+    expect(screen.text()).toContain(en.sidebar.newChildNameMax);
     await submit(screen);
     expect(requests).toEqual([]);
     expect(screen.text()).toContain(en.sidebar.newChildNameMax);
@@ -174,9 +177,9 @@ describe("NewChildPageField", () => {
     expect(input?.attribute("aria-invalid")).toBe("true");
   });
 
-  test("typing again clears the error", async () => {
+  test("a shorter name clears the warning", async () => {
     const screen = await open();
-    await type(screen, "a".repeat(201));
+    await type(screen, "a".repeat(51));
     await submit(screen);
     await type(screen, "a".repeat(20));
     expect(screen.text()).not.toContain(en.sidebar.newChildNameMax);

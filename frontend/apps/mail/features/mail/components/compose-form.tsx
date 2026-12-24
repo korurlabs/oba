@@ -9,7 +9,13 @@ import { Button } from "@oba/ui/sky/button";
 import { Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@oba/ui/components/form";
 import { cn } from "@/lib/utils";
-import { useDeleteMail, useSaveDraft, useSendMail, useWriteDraft } from "../hooks/use-mail-changes";
+import {
+  dropDraftUndo,
+  useDeleteMail,
+  useSaveDraft,
+  useSendMail,
+  useWriteDraft,
+} from "../hooks/use-mail-changes";
 import { useUnsentMail } from "../hooks/use-unsent";
 import { composeFormSchema, MailSenderSchema, type ComposeValues } from "../schemas";
 
@@ -28,40 +34,58 @@ export type ComposeFormProps = {
   draftId: string | null;
   /** The file that goes with the mail. */
   attachment: string | null;
-  /** The mail was sent, saved, deleted or given up, so the form can go. */
+  /** The mail was sent, saved, deleted or left as it was, so the form can go. */
   onClose: () => void;
+  onReopen: () => void;
 };
 
 /**
  * Writes one mail. AI can write a first version from a few words; it fills
  * only what is still empty and keeps what the user already wrote. Sending
- * needs a recipient, saving a draft needs nothing.
+ * needs a recipient, saving a draft needs nothing. Closing a form with changes
+ * saves them as a draft, so no text is lost without the user asking for it.
  */
-export function ComposeForm({ unsentId, initial, draftId, attachment, onClose }: ComposeFormProps) {
+export function ComposeForm({
+  unsentId,
+  initial,
+  draftId,
+  attachment,
+  onClose,
+  onReopen,
+}: ComposeFormProps) {
   const t = useTranslations("mail.compose");
   const formId = useId();
   const [brief, setBrief] = useState("");
-  const [unsent, setUnsent] = useUnsentMail(unsentId);
+  const { unsent, setUnsent, putBack } = useUnsentMail(unsentId);
   const form = useForm<ComposeValues>({
     resolver: zodResolver(composeFormSchema(t)),
     defaultValues: unsent ?? initial,
   });
   const forget = () => setUnsent(undefined);
   const send = useSendMail(forget);
-  const save = useSaveDraft(forget);
+  const save = useSaveDraft(forget, ({ from, to, subject, text }) => {
+    putBack({ from, to, subject, text });
+    onReopen();
+  });
   const remove = useDeleteMail();
   const write = useWriteDraft();
   const isBusy = send.isPending || save.isPending || remove.isPending;
 
   const { watch, getValues } = form;
   useEffect(() => {
-    const subscription = watch(() => setUnsent(getValues()));
+    const subscription = watch(() => {
+      setUnsent(getValues());
+      dropDraftUndo();
+    });
     return () => subscription.unsubscribe();
   }, [watch, getValues, setUnsent]);
 
   const saveAndClose = () =>
     save.mutate({ ...getValues(), draftId, attachment }, { onSuccess: onClose });
   const close = () => {
+    const values = getValues();
+    const names = ["from", "to", "subject", "text"] as const;
+    if (names.some((name) => values[name] !== initial[name])) return saveAndClose();
     forget();
     onClose();
   };
@@ -85,12 +109,15 @@ export function ComposeForm({ unsentId, initial, draftId, attachment, onClose }:
           <Button
             variant="ghost"
             disabled={isBusy}
-            onClick={() => remove.mutate(draftId, { onSuccess: onClose })}
+            onClick={() => {
+              dropDraftUndo();
+              remove.mutate(draftId, { onSuccess: onClose });
+            }}
           >
             {t("delete")}
           </Button>
         )}
-        <Button variant="ghost" onClick={close}>
+        <Button variant="ghost" disabled={isBusy} onClick={close}>
           {t("close")}
         </Button>
       </div>
@@ -98,9 +125,10 @@ export function ComposeForm({ unsentId, initial, draftId, attachment, onClose }:
         id={formId}
         aria-label={t("new")}
         noValidate
-        onSubmit={form.handleSubmit((values) =>
-          send.mutate({ ...values, draftId, attachment }, { onSuccess: onClose })
-        )}
+        onSubmit={form.handleSubmit((values) => {
+          dropDraftUndo();
+          send.mutate({ ...values, draftId, attachment }, { onSuccess: onClose });
+        })}
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className="px-5 sm:px-7">
@@ -131,6 +159,7 @@ export function ComposeForm({ unsentId, initial, draftId, attachment, onClose }:
             )}
           </ComposeRow>
         </div>
+        {/* The shared text area field is a bordered box of fixed height; this text fills the pane. */}
         <FormField
           control={form.control}
           name="text"

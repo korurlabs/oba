@@ -9,6 +9,7 @@ import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { cn } from "@/lib/utils";
 import { useSaveAttachment } from "../hooks/use-mail-changes";
 import { useMail } from "../hooks/use-mails";
+import { usePutBackCount } from "../hooks/use-unsent";
 import { contactLabel } from "../lib/contact";
 import { MailFolder, type ComposeValues, type Mail } from "../schemas";
 import { BlockedMail } from "./blocked-mail";
@@ -27,6 +28,8 @@ export type MailReaderProps = {
   compose: "new" | "forward" | null;
   onForward: (mailId: string) => void;
   onClose: () => void;
+  /** Shows the mail being written again, after its closing was undone. */
+  onReopen: () => void;
   className?: string;
 };
 
@@ -37,10 +40,12 @@ export function MailReader({
   onForward,
   onPick,
   onClose,
+  onReopen,
   className,
 }: MailReaderProps) {
   const t = useTranslations("mail");
   const organizationId = useOrganizationId();
+  const putBackCount = usePutBackCount();
   const { data, isError, refetch } = useMail(mailId);
   const mail = data?.data;
 
@@ -52,13 +57,15 @@ export function MailReader({
     const unsentId = source?.id ?? "new";
     return (
       <ComposeForm
-        // The form reads its text once, so another organization needs a form of its own.
-        key={`compose-${organizationId}-${unsentId}`}
+        // The form reads its text once, so another organization and a text that an Undo put
+        // back each need a form of their own.
+        key={`compose-${organizationId}-${unsentId}-${putBackCount}`}
         unsentId={unsentId}
         initial={initial}
         draftId={source?.folder === MailFolder.drafts ? source.id : null}
         attachment={source?.attachment?.name ?? null}
         onClose={onClose}
+        onReopen={onReopen}
       />
     );
   };

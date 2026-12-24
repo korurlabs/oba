@@ -10,7 +10,7 @@
     "collapse": "Hide the pages of {name}",
     "addChild": "Add a page under {name}",
     "newChildName": "Name of the new page",
-    "newChildNameMax": "The name can be at most 200 characters.",
+    "newChildNameMax": "The name can be at most 50 characters.",
     "spacesLoading": "Loading the spaces",
     "spacesLoadError": "The spaces could not be loaded.",
     "spacesEmpty": "No space to show yet.",
@@ -306,7 +306,7 @@
       "reloading": "Reloading..."
     },
     "errors": {
-      "titleMax": "The title can be at most 200 characters.",
+      "titleMax": "The title can be at most 50 characters.",
       "bodyMax": "The body can be at most 500,000 characters.",
       "slugRequired": "Enter an address.",
       "slugInvalid": "Start with a letter or digit, and use only letters, digits, dots, hyphens and underscores (at most 100).",

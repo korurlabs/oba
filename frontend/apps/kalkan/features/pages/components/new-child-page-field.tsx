@@ -44,24 +44,24 @@ export function NewChildPageField<Parent extends string | null>({
   const router = useRouter();
   const createPage = useCreatePage();
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const isPending = createPage.isPending;
   const isSpace = parentId === null;
+  const parsed = createChildPageNameSchema(t).safeParse(name);
+  // An empty name is no error: Enter on it closes the field.
+  const error =
+    name.trim() === "" || parsed.success
+      ? null
+      : (parsed.error.issues[0]?.message ?? t("newChildNameMax"));
   const fieldLabel = t(isSpace ? "newSpaceName" : "newChildName");
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isPending) return;
-    const typed = name.trim();
-    if (typed === "") {
+    if (name.trim() === "") {
       onCancel();
       return;
     }
-    const parsed = createChildPageNameSchema(t).safeParse(typed);
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? t("newChildNameMax"));
-      return;
-    }
+    if (!parsed.success) return;
     const title = parsed.data;
 
     const request: PageCreateRequest = {
@@ -98,10 +98,7 @@ export function NewChildPageField<Parent extends string | null>({
         // The field opens on a click of "+", so it takes the focus at once.
         autoFocus
         value={name}
-        onChange={(event) => {
-          setName(event.target.value);
-          setError(null);
-        }}
+        onChange={(event) => setName(event.target.value)}
         onKeyDown={handleKeyDown}
         disabled={isPending}
         placeholder={fieldLabel}
