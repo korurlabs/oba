@@ -43,6 +43,7 @@ import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.fixture.AppleCredentialTestData;
 import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
+import com.korur.oba.connect.apple.helper.AppleEnrollmentHelper;
 import com.korur.oba.connect.apple.helper.FileVaultRecoveryKeyDecryptor;
 import com.korur.oba.connect.apple.mdm.helper.ConfigurationProfileSigner;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
@@ -104,7 +105,8 @@ class AppleConnectionQueryServiceImplUnitTest {
         AppleCredentialHelper credentialHelper = new AppleCredentialHelper(credentialValidator, loggingService);
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         return new AppleConnectionQueryServiceImpl(appleConnectionRepository,
-                new AppleConnectionMapper(credentialHelper, clock), validator, credentialHelper,
+                new AppleConnectionMapper(credentialHelper, new AppleEnrollmentHelper(loggingService), clock),
+                validator, credentialHelper,
                 new FileVaultRecoveryKeyDecryptor(credentialValidator, loggingService),
                 new ConfigurationProfileSigner(credentialHelper, aesEncryptionService, loggingService),
                 new EnrollmentProfileValidator(platformSettings, loggingService), platformSettings,

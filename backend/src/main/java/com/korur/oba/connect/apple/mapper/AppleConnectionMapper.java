@@ -40,13 +40,14 @@ import com.korur.oba.connect.apple.helper.AppleEnrollmentHelper;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Component
 @RequiredArgsConstructor
 public class AppleConnectionMapper {
 
     private final AppleCredentialHelper appleCredentialHelper;
+    private final AppleEnrollmentHelper appleEnrollmentHelper;
     private final Clock clock;
 
     /**
@@ -146,7 +147,7 @@ public class AppleConnectionMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param connection the connection, or empty
      * @return the device view, empty when the connection is
      */
@@ -157,7 +158,7 @@ public class AppleConnectionMapper {
         }
         AppleConnection found = connection.get();
         // Decide whether a new Mac may enroll through it today.
-        boolean enrollmentOpen = AppleEnrollmentHelper.isEnrollmentOpen(found, Instant.now(clock));
+        boolean enrollmentOpen = appleEnrollmentHelper.isEnrollmentOpen(found, Instant.now(clock));
         // Read the device CA the Mac's identity must chain to.
         X509Certificate deviceCaCertificate = appleCredentialHelper.readCertificate(AppleCredentialSource.STORED,
                 String.format(AppleConnectionKeyConstant.CERTIFICATE_LABEL_FORMAT,

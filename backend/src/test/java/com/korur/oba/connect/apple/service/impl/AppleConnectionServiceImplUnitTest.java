@@ -65,6 +65,7 @@ import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
 import com.korur.oba.connect.apple.helper.ApnsCsrSigner;
 import com.korur.oba.connect.apple.helper.AppleConnectionKeyGenerator;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
+import com.korur.oba.connect.apple.helper.AppleEnrollmentHelper;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.connect.apple.validator.AppleConnectionValidator;
@@ -159,7 +160,8 @@ class AppleConnectionServiceImplUnitTest {
         AbmServerTokenDecryptor abmServerTokenDecryptor = new AbmServerTokenDecryptor(appleCredentialValidator,
                 objectMapper, loggingService);
         service = new AppleConnectionServiceImpl(appleConnectionRepository,
-                new AppleConnectionMapper(appleCredentialHelper, CLOCK),
+                new AppleConnectionMapper(appleCredentialHelper, new AppleEnrollmentHelper(loggingService),
+                        CLOCK),
                 appleConnectionValidator, appleConnectionKeyGenerator, apnsCsrSigner, appleCredentialHelper,
                 abmServerTokenDecryptor, abmClient, aesEncryptionService, objectMapper,
                 new TransactionTemplate(transactionManager), CLOCK, organizationQueryService, auditService,

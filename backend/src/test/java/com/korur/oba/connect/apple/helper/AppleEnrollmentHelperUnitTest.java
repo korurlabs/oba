@@ -1,9 +1,13 @@
 package com.korur.oba.connect.apple.helper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -14,6 +18,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
@@ -23,12 +28,23 @@ import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
+@ExtendWith(MockitoExtension.class)
 @DisplayName("Deciding whether an Apple connection is open for enrollment")
 class AppleEnrollmentHelperUnitTest {
 
     private static final Instant NOW = Instant.parse("2026-12-20T12:00:00Z");
+
+    @Mock
+    private LoggingService loggingService;
+
+    private AppleEnrollmentHelper helper;
+
+    @BeforeEach
+    void setUp() {
+        helper = new AppleEnrollmentHelper(loggingService);
+    }
 
     // A connected connection whose token and push certificate both outlast NOW by a day.
     private static AppleConnection aConnectedConnection() {
@@ -54,7 +70,7 @@ class AppleEnrollmentHelperUnitTest {
             AppleConnection connection = aConnectedConnection();
 
             // Act: the enrollment state is decided.
-            boolean open = AppleEnrollmentHelper.isEnrollmentOpen(connection, NOW);
+            boolean open = helper.isEnrollmentOpen(connection, NOW);
 
             // Assert: a new Mac may enroll.
             assertThat(open).isTrue();
@@ -68,7 +84,7 @@ class AppleEnrollmentHelperUnitTest {
             connection.setStatus(AppleConnectionStatus.PENDING);
 
             // Act: the enrollment state is decided.
-            boolean open = AppleEnrollmentHelper.isEnrollmentOpen(connection, NOW);
+            boolean open = helper.isEnrollmentOpen(connection, NOW);
 
             // Assert: no new Mac may enroll.
             assertThat(open).isFalse();
@@ -82,7 +98,7 @@ class AppleEnrollmentHelperUnitTest {
             connection.setAbmTokenNotAfter(NOW.minusSeconds(60));
 
             // Act: the enrollment state is decided.
-            boolean open = AppleEnrollmentHelper.isEnrollmentOpen(connection, NOW);
+            boolean open = helper.isEnrollmentOpen(connection, NOW);
 
             // Assert: no new Mac may enroll.
             assertThat(open).isFalse();
@@ -96,7 +112,7 @@ class AppleEnrollmentHelperUnitTest {
             connection.setApnsKeyEncrypted(null);
 
             // Act: the enrollment state is decided.
-            boolean open = AppleEnrollmentHelper.isEnrollmentOpen(connection, NOW);
+            boolean open = helper.isEnrollmentOpen(connection, NOW);
 
             // Assert: no new Mac may enroll.
             assertThat(open).isFalse();

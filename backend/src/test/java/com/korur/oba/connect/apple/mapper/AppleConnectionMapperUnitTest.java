@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Clock;
@@ -28,6 +29,7 @@ import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
 import com.korur.oba.connect.apple.fixture.AppleCredentialTestData;
 import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
+import com.korur.oba.connect.apple.helper.AppleEnrollmentHelper;
 import com.korur.oba.connect.apple.validator.AppleCredentialValidator;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
@@ -39,7 +41,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Mapping an Apple connection")
@@ -51,6 +53,8 @@ class AppleConnectionMapperUnitTest {
 
     @Mock
     private LoggingService loggingService;
+    @Mock
+    private AppleEnrollmentHelper appleEnrollmentHelper;
 
     private AppleConnectionMapper mapper;
 
@@ -58,7 +62,7 @@ class AppleConnectionMapperUnitTest {
     void setUp() {
         AppleCredentialHelper credentialHelper =
                 new AppleCredentialHelper(new AppleCredentialValidator(loggingService), loggingService);
-        mapper = new AppleConnectionMapper(credentialHelper, Clock.fixed(NOW, ZoneOffset.UTC));
+        mapper = new AppleConnectionMapper(credentialHelper, appleEnrollmentHelper, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     // A connection with every field set to a distinct value, a push renewal in progress included.
@@ -241,12 +245,12 @@ class AppleConnectionMapperUnitTest {
         @Test
         @DisplayName("Every field of the device view comes from the connection, its device CA read from the row")
         void storedConnection_mapsEveryField() {
-            // Arrange: a connected connection with an unexpired token and push certificate and a real device CA.
+            // Arrange: a connection with a real device CA that the helper finds open at the fixed time.
             Credential deviceCa = AppleCredentialTestData.ecP384("Ulak Device CA",
                     Instant.parse("2046-12-20T09:30:00Z"));
             AppleConnection connection = aFullConnection();
-            connection.setStatus(AppleConnectionStatus.CONNECTED);
             connection.setDeviceCaCertificate(deviceCa.certificatePem());
+            when(appleEnrollmentHelper.isEnrollmentOpen(connection, NOW)).thenReturn(true);
 
             // Act: the connection is mapped to its device view.
             Optional<AppleDeviceConnection> deviceConnection = mapper.toDeviceConnection(Optional.of(connection));
@@ -260,6 +264,24 @@ class AppleConnectionMapperUnitTest {
             assertThat(deviceConnection.get().apnsTopic()).isEqualTo("com.apple.mgmt.External.topic");
             // Assert: no stored secret appears anywhere in the device view.
             assertThat(deviceConnection.get().toString()).doesNotContain(STORED_SECRET);
+        }
+
+        @Test
+        @DisplayName("The device view is closed for enrollment when the helper finds the connection closed")
+        void closedConnection_isNotOpenForEnrollment() {
+            // Arrange: a connection with a real device CA that the helper finds closed at the fixed time.
+            Credential deviceCa = AppleCredentialTestData.ecP384("Ulak Device CA",
+                    Instant.parse("2046-12-20T09:30:00Z"));
+            AppleConnection connection = aFullConnection();
+            connection.setDeviceCaCertificate(deviceCa.certificatePem());
+            when(appleEnrollmentHelper.isEnrollmentOpen(connection, NOW)).thenReturn(false);
+
+            // Act: the connection is mapped to its device view.
+            Optional<AppleDeviceConnection> deviceConnection = mapper.toDeviceConnection(Optional.of(connection));
+
+            // Assert: no new Mac may enroll through it.
+            assertThat(deviceConnection).isPresent();
+            assertThat(deviceConnection.get().enrollmentOpen()).isFalse();
         }
 
         @Test
