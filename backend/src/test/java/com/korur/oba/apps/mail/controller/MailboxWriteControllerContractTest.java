@@ -29,7 +29,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("The contract of writing mail")
 class MailboxWriteControllerContractTest {
 
-    private static final String MAIL = "{\"from\":\"own\",\"to\":\"%s\",\"subject\":\"Offer\",\"text\":\"Dear Berk\","
+    private static final String MAIL = "{\"sendId\":\"7b1d3c52-7a7e-4c3e-9a55-0d6c3a1f2b10\","
+            + "\"from\":\"own\",\"to\":\"%s\",\"subject\":\"Offer\",\"text\":\"Dear Berk\","
             + "\"draftId\":null,\"attachments\":[]}";
 
     private MailTestBench bench;
@@ -85,6 +86,12 @@ class MailboxWriteControllerContractTest {
             mockMvc.perform(send("/mail/messages", MAIL.formatted("berk")))
                     .andExpect(status().is(422))
                     .andExpect(jsonPath("$.error.code").value("MAIL_VAL_004"));
+            bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"final\","
+                    + "\"deliveryStatus\":{\"bark@example.test\":{\"delivered\":\"no\"}}}]}");
+            mockMvc.perform(send("/mail/messages", MAIL.formatted("bark@example.test")))
+                    .andExpect(status().is(422))
+                    .andExpect(jsonPath("$.error.code").value("MAIL_VAL_007"))
+                    .andExpect(jsonPath("$.error.errorValues.recipients[0]").value("bark@example.test"));
             mockMvc.perform(send("/mail/messages", MAIL.formatted("berk@example.test\\nBcc: eve@example.test")))
                     .andExpect(status().is(422));
         }
@@ -101,9 +108,11 @@ class MailboxWriteControllerContractTest {
             bench.stalwart.answerMethod("Email/get", "{\"list\":[]}");
 
             // Act and Assert: each with its status.
-            mockMvc.perform(send("/mail/messages/own.m1/reply", "{\"text\":\" \",\"attachments\":[]}"))
+            mockMvc.perform(send("/mail/messages/own.m1/reply",
+                            "{\"sendId\":\"7b1d3c52-7a7e-4c3e-9a55-0d6c3a1f2b10\",\"text\":\" \",\"attachments\":[]}"))
                     .andExpect(status().is(422));
-            mockMvc.perform(send("/mail/messages/own.m1/reply", "{\"text\":\"Hi\",\"attachments\":[]}"))
+            mockMvc.perform(send("/mail/messages/own.m1/reply",
+                            "{\"sendId\":\"7b1d3c52-7a7e-4c3e-9a55-0d6c3a1f2b10\",\"text\":\"Hi\",\"attachments\":[]}"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("MAIL_NOT_001"));
         }

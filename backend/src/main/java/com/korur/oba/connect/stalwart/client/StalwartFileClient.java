@@ -4,6 +4,7 @@ package com.korur.oba.connect.stalwart.client;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpResponse;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -18,6 +19,7 @@ import java.io.InputStream;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -79,7 +81,8 @@ public class StalwartFileClient {
      * @param contentType the file's type
      * @param file        the content, sent on as it is read
      * @return the server's id of the file
-     * @throws BadGatewayException when the server does not take the file
+     * @throws TooManyRequestsException when the user has uploaded too much for now
+     * @throws BadGatewayException      when the server does not take the file
      */
     public String uploadFile(String accessToken, String accountId, MediaType contentType, Resource file) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FILE_UPLOADING, accountId);
@@ -99,6 +102,9 @@ public class StalwartFileClient {
                     .body(file)
                     .retrieve()
                     .body(JsonNode.class);
+        } catch (HttpClientErrorException.TooManyRequests exception) {
+            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_LIMIT_REACHED, accountId);
+            throw new TooManyRequestsException(ExceptionDomainStalwartError.API_UPLOAD_LIMIT);
         } catch (RestClientException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_REFUSED, accountId,
                     exception.getClass().getSimpleName());
