@@ -46,9 +46,11 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
+ * Purpose:
  * REST controller for chat channels: list, create, change and delete a
  * channel.
  *
+ * Bigger picture:
  * The organization is the request's X-Organization-ID header, which is
  * required. Listing needs an ACTIVE membership of any role in an ACTIVE
  * organization; every change needs an OWNER or ADMIN. A channel of another
@@ -58,6 +60,11 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * {@link com.korur.oba.apps.kazan.chat.controller.KazanChatChannelController} on /kazan/chat/channels.
  * Creating, changing and deleting a channel also answer on /kazan/chat/channels,
  * because the Kazan web app and the installed Kazan mobile app still manage channels there.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @RestController
 @RequiredArgsConstructor
@@ -79,8 +86,8 @@ public class ChatChannelController {
     @GetMapping(CHAT_CHANNELS_PATH)
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
     @Operation(summary = "List chat channels",
-            description = "Public channels, the private channels the caller is on, and for OWNER and ADMIN every "
-                    + "private channel with member false where they are not on its list; oldest first")
+            description = "The public channels of the apps the caller may open, oldest first; direct messages "
+                    + "and group chats are listed by /chat/direct")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),

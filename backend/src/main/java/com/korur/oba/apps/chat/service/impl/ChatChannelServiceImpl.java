@@ -15,14 +15,12 @@ import org.hibernate.exception.ConstraintViolationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
-import com.korur.oba.apps.chat.dto.projection.ChatChannelMemberCountProjection;
 import com.korur.oba.apps.chat.dto.request.ChatChannelCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatChannelUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
@@ -32,7 +30,6 @@ import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.chat.event.ChatChannelChangedEvent;
 import com.korur.oba.apps.chat.mapper.ChatChannelMapper;
-import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.service.ChatChannelService;
 import com.korur.oba.apps.chat.service.ChatVoiceService;
@@ -49,8 +46,11 @@ import com.korur.oba.shrine.organization.event.OrganizationCreatedEvent;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
- * Implementation of chat channel write operations.
+ * Purpose:
+ * Implements the chat channel writes. The contract is on {@link ChatChannelService}; this class
+ * documents how each write is carried out.
  *
+ * Bigger picture:
  * Owners and admins find a channel by its organization alone. Every channel
  * this service creates or changes is public; direct messages and group chats
  * have their own service.
@@ -69,6 +69,11 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * does not move the channel's URL. The unique index
  * chat_channels_organization_id_slug_uk refuses a slug a concurrent write
  * took after the check.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -77,7 +82,6 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatChannelServiceImpl.class);
 
     private final ChatChannelRepository chatChannelRepository;
-    private final ChatChannelMemberRepository chatChannelMemberRepository;
     private final ChatVoiceService chatVoiceService;
     private final ChatChannelMapper chatChannelMapper;
     private final ChatValidator chatValidator;
@@ -110,7 +114,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_CREATED,
                 channel.getId(), organizationId, channel.getType(), channel.getVisibility(), channel.getPurpose());
 
-        return toResponse(channel, user.getId(), organizationId);
+        return toResponse(channel, organizationId);
     }
 
     @Override
@@ -137,7 +141,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_UPDATED,
                 channelId, channel.getVisibility(), channel.getPurpose());
 
-        return toResponse(channel, user.getId(), organizationId);
+        return toResponse(channel, organizationId);
     }
 
     @Override
@@ -293,21 +297,11 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     }
 
     /**
-     * Maps a channel for the admin or member who changed it: a public
-     * channel counts the organization's active members, a private one its
-     * member list.
+     * Maps a channel for the admin who changed it. Every channel this service writes is public, so the
+     * admin counts as in it and its head count is everyone active in the organization.
      */
-    private ChatChannelResponse toResponse(ChatChannel channel, UUID userId, UUID organizationId) {
-        if (channel.getVisibility() == ChatChannelVisibility.PUBLIC) {
-            int organizationCount = (int) organizationMemberQueryService.countActiveMembers(organizationId);
-            return chatChannelMapper.toResponse(channel, true, organizationCount);
-        }
-        int memberCount = chatChannelMemberRepository.countMembersByChannelIds(List.of(channel.getId())).stream()
-                .map(ChatChannelMemberCountProjection::getMemberCount)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(0);
-        boolean member = chatChannelMemberRepository.existsByChannelIdAndUserId(channel.getId(), userId);
-        return chatChannelMapper.toResponse(channel, member, memberCount);
+    private ChatChannelResponse toResponse(ChatChannel channel, UUID organizationId) {
+        int organizationCount = (int) organizationMemberQueryService.countActiveMembers(organizationId);
+        return chatChannelMapper.toResponse(channel, true, organizationCount);
     }
 }
