@@ -30,19 +30,24 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
+import com.korur.oba.shrine.device.constant.DevicePostureConstant;
 import com.korur.oba.shrine.device.constant.DeviceUpdateDeclarationConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceFindingQueryServiceLogConstant;
+import com.korur.oba.shrine.device.constant.service.DevicePostureQueryServiceLogConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
+import com.korur.oba.shrine.device.dto.DevicePostureVerdict;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceComplianceResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
+import com.korur.oba.shrine.device.dto.response.DevicePostureCheckResponse;
+import com.korur.oba.shrine.device.dto.response.DevicePostureCheckResponse.DevicePostureScoreResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceCommandErrorEmbeddedResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceEnrollmentEmbeddedResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceFindingEmbeddedResponse;
@@ -69,7 +74,8 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 /**
  * Builds the responses and audit values of a managed Mac. Owners are read through
  * {@link UserQueryService} in one lookup per call, inside the caller's transaction, so they match the
- * devices and a page of the list costs one query for its owners however many it shows.
+ * devices and a page of the list costs one query for its owners however many it shows. It also builds the answer to
+ * Cloudflare's posture check from the verdict on each device.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -880,5 +886,64 @@ public class DeviceMapper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceFindingQueryServiceLogConstant.STEP_FINISHED,
                 "buildComplianceRows");
         return rows;
+    }
+
+    /**
+     * Purpose:
+     * Maps the verdicts of Cloudflare's posture check to Cloudflare's answer, one score per device, in the order the
+     * verdicts come.
+     *
+     * Bigger picture:
+     * Cloudflare reads only the two ends of its 0 to 100 scale here, so a passing device scores 100 and every other
+     * scores 0. Cloudflare requires an s2s_id on every score, so a device no Mac matched gets an empty one rather
+     * than null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param verdicts the verdict on each device Cloudflare listed, in the order listed
+     * @return the score of each device by Cloudflare's device id, in the same order
+     */
+    public DevicePostureCheckResponse toPostureCheckResponse(List<DevicePostureVerdict> verdicts) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DevicePostureQueryServiceLogConstant.POSTURE_SCORES_MAPPING,
+                verdicts.size());
+        // One score per device, keyed by Cloudflare's device id
+        Map<String, DevicePostureScoreResponse> scores = buildPostureScores(verdicts);
+        DevicePostureCheckResponse response = DevicePostureCheckResponse.builder()
+                .scores(scores)
+                .build();
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DevicePostureQueryServiceLogConstant.POSTURE_SCORES_MAPPED,
+                scores.size());
+        return response;
+    }
+
+    /**
+     * Turns each verdict into Cloudflare's score, in the order the verdicts come: 100 or 0, and the matched Mac's
+     * device ID or an empty one for a device no Mac matched.
+     */
+    private Map<String, DevicePostureScoreResponse> buildPostureScores(List<DevicePostureVerdict> verdicts) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DevicePostureQueryServiceLogConstant.STEP_STARTING,
+                "buildPostureScores");
+        Map<String, DevicePostureScoreResponse> scores = new LinkedHashMap<>();
+        for (DevicePostureVerdict verdict : verdicts) {
+            // A device no Mac matched answers an empty Ulak device ID, which Cloudflare requires
+            String ulakDeviceId = DevicePostureConstant.UNKNOWN_DEVICE_ID;
+            if (verdict.ulakDeviceId() != null) {
+                ulakDeviceId = verdict.ulakDeviceId().toString();
+            }
+            // Only the two ends of Cloudflare's scale are answered
+            int score = DevicePostureConstant.SCORE_FAILING;
+            if (verdict.passing()) {
+                score = DevicePostureConstant.SCORE_PASSING;
+            }
+            scores.put(verdict.cloudflareDeviceId(), DevicePostureScoreResponse.builder()
+                    .ulakDeviceId(ulakDeviceId)
+                    .score(score)
+                    .build());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DevicePostureQueryServiceLogConstant.STEP_FINISHED,
+                "buildPostureScores");
+        return scores;
     }
 }
