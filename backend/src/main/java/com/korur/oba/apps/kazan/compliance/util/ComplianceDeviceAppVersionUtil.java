@@ -17,8 +17,8 @@ import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceAppCveIn
  * other shape, such as 1.0-beta, cannot be compared and gives null: an installed version that cannot be read
  * leaves the app unjudged. A CVE bound that cannot be read never counts as affecting the app, so it invents no
  * finding, but {@link #hasUnreadableBound(ComplianceDeviceAppCveInternal)} reports it, so the rule leaves the app
- * unjudged instead of calling it safe. The shape check runs first and allows at most nine digits per number, so
- * reading a number can neither fail nor overflow.
+ * unjudged instead of calling it safe. A number is read only after the shape check, which allows at most nine
+ * digits per number, so reading it can neither fail nor overflow.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -59,23 +59,11 @@ public final class ComplianceDeviceAppVersionUtil {
      * @return -1, 0 or 1 as version is below, equal to or above otherVersion, or null when either cannot be read
      */
     public static Integer compareVersions(String version, String otherVersion) {
-        // A version that cannot be read cannot be compared.
-        if (!isReadable(version) || !isReadable(otherVersion)) {
-            return null;
-        }
-        String[] numbers = readNumbers(version);
-        String[] otherNumbers = readNumbers(otherVersion);
-        int positions = Math.max(numbers.length, otherNumbers.length);
+        // Each version as its numbers, or null when it cannot be read.
+        int[] numbers = readNumbers(version);
+        int[] otherNumbers = readNumbers(otherVersion);
         // The first number that differs decides; a missing number counts as zero.
-        for (int position = 0; position < positions; position++) {
-            int number = readNumber(numbers, position);
-            int otherNumber = readNumber(otherNumbers, position);
-            // Two different numbers decide the order.
-            if (number != otherNumber) {
-                return Integer.compare(number, otherNumber);
-            }
-        }
-        return 0;
+        return compareNumbers(numbers, otherNumbers);
     }
 
     /**
@@ -96,16 +84,21 @@ public final class ComplianceDeviceAppVersionUtil {
      * @return true when the CVE affects the version
      */
     public static boolean isAffected(String version, ComplianceDeviceAppCveInternal cve) {
-        // An exact version affects only an equal version.
-        if (cve.exactVersion() != null) {
-            return Integer.valueOf(0).equals(compareVersions(version, cve.exactVersion()));
-        }
-        // A range affects a version at or above an including start, above an excluding start, at or below an
+        boolean exactGiven = cve.exactVersion() != null;
+        // The version compared with each version the CVE names; null where one is missing or cannot be read.
+        Integer toExact = compareVersions(version, cve.exactVersion());
+        Integer toStartIncluding = compareVersions(version, cve.versionStartIncluding());
+        Integer toStartExcluding = compareVersions(version, cve.versionStartExcluding());
+        Integer toEndIncluding = compareVersions(version, cve.versionEndIncluding());
+        Integer toEndExcluding = compareVersions(version, cve.versionEndExcluding());
+        // A range holds a version at or above an including start, above an excluding start, at or below an
         // including end and below an excluding end; a missing bound always holds.
-        return isWithinBound(version, cve.versionStartIncluding(), 0, 1)
-                && isWithinBound(version, cve.versionStartExcluding(), 1, 1)
-                && isWithinBound(version, cve.versionEndIncluding(), -1, 0)
-                && isWithinBound(version, cve.versionEndExcluding(), -1, -1);
+        boolean withinRange = isWithinBound(cve.versionStartIncluding(), toStartIncluding, 0, 1)
+                && isWithinBound(cve.versionStartExcluding(), toStartExcluding, 1, 1)
+                && isWithinBound(cve.versionEndIncluding(), toEndIncluding, -1, 0)
+                && isWithinBound(cve.versionEndExcluding(), toEndExcluding, -1, -1);
+        // An exact version affects only an equal version; without one the range decides.
+        return (exactGiven && Integer.valueOf(0).equals(toExact)) || (!exactGiven && withinRange);
     }
 
     /**
@@ -134,36 +127,60 @@ public final class ComplianceDeviceAppVersionUtil {
 
     private static boolean isUnreadableBound(String bound) {
         // A missing bound limits nothing, so only a given bound can be unreadable.
-        return bound != null && !isReadable(bound);
+        return bound != null && !ComplianceDeviceRuleConstant.APP_VERSION.matcher(bound).matches();
     }
 
-    private static boolean isWithinBound(String version, String bound, int lowest, int highest) {
+    private static boolean isWithinBound(String bound, Integer comparison, int lowest, int highest) {
         // A range without this bound does not limit the version.
         if (bound == null) {
             return true;
         }
-        Integer comparison = compareVersions(version, bound);
+        // A bound that cannot be read holds nothing; otherwise the comparison must fall between the limits.
         return comparison != null && comparison >= lowest && comparison <= highest;
     }
 
-    private static String[] readNumbers(String version) {
+    private static int[] readNumbers(String version) {
+        // A missing version has no numbers.
+        if (version == null) {
+            return null;
+        }
         Matcher matcher = ComplianceDeviceRuleConstant.APP_VERSION.matcher(version);
-        // The callers checked the shape already; matching again fills the group that holds the numbers.
-        matcher.matches();
-        return matcher.group(ComplianceDeviceRuleConstant.APP_VERSION_NUMBERS_GROUP)
+        // A version in another shape cannot be read.
+        if (!matcher.matches()) {
+            return null;
+        }
+        String[] parts = matcher.group(ComplianceDeviceRuleConstant.APP_VERSION_NUMBERS_GROUP)
                 .split(ComplianceDeviceRuleConstant.MACOS_VERSION_SEPARATOR);
+        int[] numbers = new int[parts.length];
+        // The shape allows at most nine digits per number, so each one fits and parses.
+        for (int position = 0; position < parts.length; position++) {
+            numbers[position] = Integer.parseInt(parts[position]);
+        }
+        return numbers;
     }
 
-    private static int readNumber(String[] numbers, int position) {
-        int number = 0;
-        // A version with fewer numbers counts the missing ones as zero.
-        if (position >= numbers.length) {
-            return number;
+    private static Integer compareNumbers(int[] numbers, int[] otherNumbers) {
+        // A version that cannot be read cannot be compared.
+        if (numbers == null || otherNumbers == null) {
+            return null;
         }
-        // Read the digits one by one; the shape check allows at most nine, so the number fits.
-        for (int index = 0; index < numbers[position].length(); index++) {
-            number = number * 10 + Character.digit(numbers[position].charAt(index), 10);
+        int positions = Math.max(numbers.length, otherNumbers.length);
+        // Walk the numbers until two differ.
+        for (int position = 0; position < positions; position++) {
+            int number = 0;
+            int otherNumber = 0;
+            // A version with fewer numbers counts the missing ones as zero.
+            if (position < numbers.length) {
+                number = numbers[position];
+            }
+            if (position < otherNumbers.length) {
+                otherNumber = otherNumbers[position];
+            }
+            // Two different numbers decide the order.
+            if (number != otherNumber) {
+                return Integer.compare(number, otherNumber);
+            }
         }
-        return number;
+        return 0;
     }
 }
