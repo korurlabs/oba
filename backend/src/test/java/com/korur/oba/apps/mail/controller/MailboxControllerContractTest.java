@@ -79,7 +79,7 @@ class MailboxControllerContractTest {
                             {"success":true,"data":{"items":[{"id":"own.m1","folder":"inbox","mailbox":null,
                               "contact":{"name":"Selin","address":"selin@out.test"},"isOutgoing":false,
                               "date":"2026-12-24T09:00:00Z","subject":"Offer","preview":"Hello",
-                              "isUnread":false,"answer":"replied"}],"hasOlder":false}}"""));
+                              "isUnread":false,"blocked":false,"answer":"replied"}],"hasOlder":false}}"""));
         }
 
         @Test
@@ -130,6 +130,19 @@ class MailboxControllerContractTest {
                     .andExpect(content().json("""
                             {"data":{"id":"own.m1","folder":"inbox","subject":"Offer","text":"Hello","html":null,
                               "hasBlockedImages":false,"isCut":false,"isAutomatic":false,"attachments":[]}}"""));
+        }
+
+        @Test
+        @DisplayName("The user's time zone is an IANA name, and anything else is a bad request")
+        void timeZone_isChecked() throws Exception {
+            // Arrange: a mail.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-inbox\":true}}]}");
+
+            // Act and Assert: a zone, and no zone.
+            mockMvc.perform(read("/mail/messages/own.m1").param("timeZone", "Europe/Istanbul"))
+                    .andExpect(status().isOk());
+            mockMvc.perform(read("/mail/messages/own.m1").param("timeZone", "Istanbul"))
+                    .andExpect(status().isBadRequest());
         }
 
         @Test

@@ -28,9 +28,11 @@ public final class MailboxExceptionLogConstant {
     public static final String RECIPIENT_OUTSIDE = "The mail server sends no mail to {}";
     public static final String RECIPIENT_REFUSED = "The mail server refused {} recipients of mail {}";
     public static final String SENDING_UNCLEAR = "It is not known whether the mail server took mail {}";
+    public static final String SENDING_IN_HAND = "Mail {} is being sent by another request";
     public static final String SENDING_UNREAD = "Mail {} was sent, but its sending could not be read: cause={}";
     public static final String SEND_ID_MISSING = "A mail to send came without an id of its own";
     public static final String ALREADY_DELETED = "Mail {} is in the bin already";
+    public static final String FILES_BLOCKED = "A file of the blocked mail {} was asked for";
     public static final String DRAFT_NOT_FOUND = "The user has no draft {}";
     public static final String FOLLOW_UP_FAILED = "A mail was sent, but mail {} was not updated for it: cause={}";
     public static final String SENDING_NOT_CANCELED = "Submission {} had already left";
@@ -40,7 +42,7 @@ public final class MailboxExceptionLogConstant {
             "The events are shown without the mails of their invitations: cause={}";
     public static final String ATTACHMENT_TOO_LARGE = "A file of {} bytes is over the limit of {}";
     public static final String TRANSFERS_BUSY =
-            "Mailbox {} got no turn: uploads={}, mails with files={}";
+            "Mailbox {} got no turn: uploads={}, mails with files={}, waiting={}";
     public static final String MEMBER_UNKNOWN = "Mail was asked for by a request without a checked member";
     public static final String MAILBOX_SHUT = "The mail server knows the sign-in, but the mailbox is shut";
     public static final String MAILBOX_NOT_OWN =

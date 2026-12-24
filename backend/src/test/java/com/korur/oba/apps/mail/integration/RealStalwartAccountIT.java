@@ -20,6 +20,7 @@ import java.util.UUID;
 import com.korur.oba.apps.mail.entity.MailAccount;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.helper.MailAccountQueueHelper;
+import com.korur.oba.apps.mail.helper.MailAccountRecorder;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.repository.MailAccountRepository;
 import com.korur.oba.apps.mail.service.impl.MailAccountServiceImpl;
@@ -86,8 +87,9 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
         when(memberQueryService.findMember(organizationId, userId)).thenReturn(Optional.of(
                 OrganizationMember.builder().status(status).role(OrganizationMemberRole.MEMBER)
                         .organization(Organization.builder().status(OrganizationStatus.ACTIVE).build()).build()));
-        new MailAccountServiceImpl(bench.properties, properties, repository, userQueryService, memberQueryService,
-                bench.managementClient, mock(MailAccountQueueHelper.class), bench.loggingService).syncAccount(organizationId, userId);
+        new MailAccountServiceImpl(bench.properties, properties, repository, new MailAccountRecorder(repository),
+                userQueryService, memberQueryService, bench.managementClient, mock(MailAccountQueueHelper.class),
+                bench.loggingService).syncAccount(organizationId, userId);
     }
 
     private List<StalwartUserAccount> accounts(String name) {

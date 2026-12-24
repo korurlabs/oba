@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.io.InputStream;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -107,7 +108,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     }
 
     @Override
-    public MailboxMessageResponse getMail(String mailId, boolean showRemoteImages) {
+    public MailboxMessageResponse getMail(String mailId, boolean showRemoteImages, ZoneId timeZone) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAIL_READING, mailId);
         // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
@@ -116,7 +117,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         // Its text, and its HTML without anything that could harm the reader
         MailContent content = readContent(mailboxes, mail, showRemoteImages);
         MailboxMessageResponse response = mailboxMessageMapper.toMessageResponse(mail, mailboxes, content,
-                readInvitation(mailboxes, mail));
+                readInvitation(mailboxes, mail, timeZone));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAIL_READ, mailId,
                 response.attachments().size());
         return response;
@@ -128,6 +129,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         // The mail the file belongs to, among the user's own
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         FoundMail mail = mailLocator.find(mailboxes, mailId);
+        mailboxValidator.ensureFilesOpen(mail);
         // Only a file of that mail is opened, so the id cannot reach another one
         StalwartEmailPart file = findAttachment(mail, attachmentId);
         // A file over the limit is refused before a byte of it is fetched
@@ -142,6 +144,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     public MailDriveUpload describeAttachment(String mailId, String attachmentId) {
         // The file, among those of a mail of the user's own
         FoundMail mail = mailLocator.find(mailboxAccessHelper.open(), mailId);
+        mailboxValidator.ensureFilesOpen(mail);
         StalwartEmailPart file = findAttachment(mail, attachmentId);
         mailboxValidator.ensureFileSize(file.size());
         return new MailDriveUpload(this, mailId, attachmentId, MailFileNameHelper.clean(file.name()), file.size());
@@ -166,14 +169,15 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         return counts;
     }
 
-    private MailboxInvitationResponse readInvitation(OpenMailboxes mailboxes, FoundMail mail) {
+    private MailboxInvitationResponse readInvitation(OpenMailboxes mailboxes, FoundMail mail, ZoneId timeZone) {
         try {
             Optional<MailInvitation> invitation = mailInvitationHelper.find(mailboxes, mail);
             if (invitation.isEmpty()) {
                 return null;
             }
             StalwartCalendarEvent event = invitation.get().event();
-            return mailboxMessageMapper.toInvitationResponse(event, mailInvitationHelper.isFree(mailboxes, event));
+            return mailboxMessageMapper.toInvitationResponse(event,
+                    mailInvitationHelper.isFree(mailboxes, event, timeZone));
         } catch (ApplicationException exception) {
             // rule-10-no-op -- reason: a broken invitation must not keep the user from reading the mail it came in
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE, mail);
@@ -187,7 +191,11 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
             texts = stalwartMailClient.readTexts(mailboxes.accessToken(), mail.location().accountId(),
                     mail.location().emailId(), MailboxConstant.TEXT_MAX_BYTES);
         }
-        return mailContentReader.read(mail.email(), texts, showRemoteImages);
+        MailContent content = mailContentReader.read(mail.email(), texts, showRemoteImages);
+        if (mail.isBlocked()) {
+            return content.toTextOnly();
+        }
+        return content;
     }
 
     private StalwartEmailPart findAttachment(FoundMail mail, String attachmentId) {

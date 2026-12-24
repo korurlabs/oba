@@ -18,7 +18,7 @@ import java.util.Map;
  * @updated 2026-12-24
  * @param id            the mail's id within its mailbox
  * @param mailboxIds    the folders it is in
- * @param keywords      its marks, such as $seen
+ * @param keywords      its marks, such as $seen, or null when the server did not say
  * @param from          who sent it
  * @param to            who it was sent to
  * @param replyTo       where answers should go, when the sender named another address
@@ -54,7 +54,6 @@ public record StalwartEmail(
 
     public StalwartEmail {
         mailboxIds = orEmpty(mailboxIds);
-        keywords = orEmpty(keywords);
         from = orEmpty(from);
         to = orEmpty(to);
         replyTo = orEmpty(replyTo);
@@ -63,6 +62,16 @@ public record StalwartEmail(
         textBody = orEmpty(textBody);
         htmlBody = orEmpty(htmlBody);
         attachments = orEmpty(attachments);
+    }
+
+    /**
+     * Tells whether the mail has a mark.
+     *
+     * @param keyword the mark
+     * @return whether it is set; false when the marks are not known
+     */
+    public boolean hasKeyword(String keyword) {
+        return keywords != null && keywords.containsKey(keyword);
     }
 
     private static <T> List<T> orEmpty(List<T> list) {

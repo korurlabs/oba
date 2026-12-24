@@ -7,6 +7,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import java.util.Random;
@@ -76,7 +77,7 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
                 """);
 
         // Act: open it.
-        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false);
+        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
 
         // Assert: both texts, cleaned.
         assertThat(mail.text()).isEqualTo("Plain gr\u00fc\u00df");
@@ -94,7 +95,7 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
                 "List-Id: <news.outside.example>\nContent-Type: text/html\n\n<p>One</p><p>Two</p>\n");
 
         // Act: open it.
-        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false);
+        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
 
         // Assert: the text is made from the HTML, and the list is noticed.
         assertThat(mail.text()).contains("One").contains("Two").doesNotContain("<p>");
@@ -110,7 +111,7 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
                 "\n" + "a line of forty characters, or thereby\n".repeat(20_000));
 
         // Act: open it.
-        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false);
+        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
 
         // Assert: cut, and marked.
         assertThat(mail.isCut()).isTrue();
@@ -139,7 +140,7 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
                 """ + Base64.getMimeEncoder().encodeToString(content) + "\n--b--\n");
 
         // Act: open the mail and then the file.
-        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false);
+        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
         MailboxAttachmentResponse file = mail.attachments().getFirst();
         byte[] downloaded;
         try (java.io.InputStream stream = bench.queryService.openAttachment(row.id(), file.id()).content()) {
@@ -182,7 +183,7 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
                 """);
 
         // Act: open the mail.
-        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false);
+        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
 
         // Assert: the photo can be opened.
         assertThat(mail.attachments()).singleElement()
@@ -196,7 +197,7 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
         MailboxMessageSummaryResponse row = receive(MailboxView.INFO, "info@test.example", "For info", "\nHi\n");
 
         // Act: Ayla opens it.
-        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false);
+        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
 
         // Assert: it is info's mail; sales and a stranger to info get nothing.
         assertThat(row.mailbox()).isEqualTo(MailboxKey.INFO);
@@ -206,7 +207,7 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
         signIn(BERK);
         assertThatThrownBy(() -> bench.list(MailboxView.INFO, null))
                 .isInstanceOf(NotFoundException.class);
-        assertThatThrownBy(() -> bench.queryService.getMail(row.id(), false)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> bench.queryService.getMail(row.id(), false, ZoneOffset.UTC)).isInstanceOf(NotFoundException.class);
     }
 
     @Test

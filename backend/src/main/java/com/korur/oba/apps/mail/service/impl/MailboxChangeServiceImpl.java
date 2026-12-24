@@ -70,10 +70,15 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         mailboxValidator.ensureMoveTarget(folder);
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // A blocked mail leaves the bin for Blocked only, where the user can still decide to let it through
+        MailboxFolder target = folder;
+        if (mail.folder() == MailboxFolder.TRASH && mail.isBlocked()) {
+            target = MailboxFolder.BLOCKED;
+        }
         // Move it, and remember where it was
-        MailRestore restore = mailChangeHelper.move(mailboxes, mail, folder.getRole());
+        MailRestore restore = mailChangeHelper.move(mailboxes, mail, target.getRole());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
-                folder);
+                target);
         return toResponse(restore);
     }
 

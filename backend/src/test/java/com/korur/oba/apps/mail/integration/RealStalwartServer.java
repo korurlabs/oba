@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -130,6 +131,23 @@ final class RealStalwartServer implements AutoCloseable {
         return post("Bearer " + token, List.of("urn:ietf:params:jmap:core", capability), method, arguments);
     }
 
+    /** What the spam filter was taught about mails with a subject. Only the administrator sees that, so it restarts. */
+    List<Boolean> taughtAsSpam(String subject) throws IOException, InterruptedException {
+        stop();
+        process = run(recovery());
+        await("/healthz/live");
+        List<Boolean> lessons = new ArrayList<>();
+        JsonNode samples = admin("x:SpamTrainingSample/get", nullable("ids"));
+        for (JsonNode sample : samples.path("list")) {
+            if (subject.equals(sample.path("subject").asString(""))) {
+                lessons.add(sample.path("isSpam").asBoolean());
+            }
+        }
+        stop();
+        start();
+        return lessons;
+    }
+
     /** Hands the server a mail from outside over SMTP, as another mail server does. */
     void deliver(String from, String to, String source) throws IOException {
         try (Socket socket = new Socket("127.0.0.1", smtpPort)) {
@@ -166,12 +184,16 @@ final class RealStalwartServer implements AutoCloseable {
 
     // Recovery mode is the vendor's way to write settings: no mail service runs and the administrator exists only here.
     private void setUp() throws IOException, InterruptedException {
-        process = run(Map.of("STALWART_RECOVERY_MODE", "1", "STALWART_RECOVERY_MODE_BIND", "127.0.0.1",
-                "STALWART_RECOVERY_MODE_PORT", String.valueOf(httpPort), "STALWART_RECOVERY_ADMIN", ADMIN));
+        process = run(recovery());
         await("/healthz/live");
         writeSettings();
         writeAccounts();
         stop();
+    }
+
+    private Map<String, String> recovery() {
+        return Map.of("STALWART_RECOVERY_MODE", "1", "STALWART_RECOVERY_MODE_BIND", "127.0.0.1",
+                "STALWART_RECOVERY_MODE_PORT", String.valueOf(httpPort), "STALWART_RECOVERY_ADMIN", ADMIN);
     }
 
     private void writeSettings() throws IOException, InterruptedException {

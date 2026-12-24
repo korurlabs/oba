@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -73,7 +74,7 @@ class MailboxQueryServiceImplUnitTest {
                     "attachments":[{"blobId":"b1","name":"../offer.pdf","size":12,"type":"application/pdf"}]""");
 
             // Act: read it.
-            MailboxMessageResponse mail = service.getMail("own.m1", false);
+            MailboxMessageResponse mail = service.getMail("own.m1", false, ZoneOffset.UTC);
 
             // Assert: what is inside, and that nothing on the server changed.
             assertThat(mail.row().id()).isEqualTo("own.m1");
@@ -100,7 +101,7 @@ class MailboxQueryServiceImplUnitTest {
             bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b1", new StoredBlob("image/jpeg", new byte[]{7}));
 
             // Act: read the mail, and open the photo.
-            MailboxMessageResponse mail = service.getMail("own.m1", false);
+            MailboxMessageResponse mail = service.getMail("own.m1", false, ZoneOffset.UTC);
 
             // Assert: listed once, its size does not keep the text away, and its bytes arrive.
             assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "photo.jpg",
@@ -124,7 +125,7 @@ class MailboxQueryServiceImplUnitTest {
             answerMail("\"mailboxIds\":{\"f-inbox\":true},\"preview\":\"Hello\",\"textBody\":" + parts);
 
             // Act: read it.
-            MailboxMessageResponse mail = service.getMail("own.m1", false);
+            MailboxMessageResponse mail = service.getMail("own.m1", false, ZoneOffset.UTC);
 
             // Assert: the server was never asked for the text.
             assertThat(mail.text()).isEqualTo("Hello");
@@ -139,7 +140,7 @@ class MailboxQueryServiceImplUnitTest {
             bench.signIn(MailTestBench.BERK);
 
             // Act and Assert: the same answer as for a mail that does not exist.
-            assertThatThrownBy(() -> service.getMail("info.m1", false)).isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> service.getMail("info.m1", false, ZoneOffset.UTC)).isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
         }
 
@@ -148,7 +149,7 @@ class MailboxQueryServiceImplUnitTest {
         void malformedIds_areNotFound() {
             // Act and Assert: each is refused before a request.
             for (String id : List.of("", "m1", "own.", "own.a/b", "own.a b", "acc-foreign.m1", "own.\u0000")) {
-                assertThatThrownBy(() -> service.getMail(id, false)).isInstanceOf(NotFoundException.class);
+                assertThatThrownBy(() -> service.getMail(id, false, ZoneOffset.UTC)).isInstanceOf(NotFoundException.class);
             }
             assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
         }
@@ -168,13 +169,60 @@ class MailboxQueryServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A blocked mail comes as text only, in Blocked and in the bin, and when its marks are not known")
+        void blockedMail_isTextOnly() {
+            for (String place : List.of("\"mailboxIds\":{\"f-junk\":true},\"keywords\":{}",
+                    "\"mailboxIds\":{\"f-trash\":true},\"keywords\":{\"oba-blocked\":true}",
+                    "\"mailboxIds\":{\"f-trash\":true}")) {
+                // Arrange: with HTML, a picture on another server, a file and an invitation.
+                answerMail(place + """
+                        ,"textBody":[{"partId":"1","size":40,"type":"text/plain"}],
+                        "htmlBody":[{"partId":"2","size":40,"type":"text/html"}],
+                        "bodyValues":{"1":{"value":"Pay"},"2":{"value":"<p>Pay<img src='https://t.test/a'></p>"}},
+                        "attachments":[{"blobId":"b1","name":"a.pdf","size":12,"type":"application/pdf"},
+                          {"blobId":"b2","name":"a.ics","size":12,"type":"text/calendar"}]""");
+
+                // Act
+                MailboxMessageResponse mail = service.getMail("own.m1", true, ZoneOffset.UTC);
+
+                // Assert
+                assertThat(mail.row().blocked()).isTrue();
+                assertThat(mail.text()).isEqualTo("Pay");
+                assertThat(mail.html()).isNull();
+                assertThat(mail.hasBlockedImages()).isFalse();
+                assertThat(mail.attachments()).isEmpty();
+                assertThat(mail.invitation()).isNull();
+                assertThatThrownBy(() -> service.openAttachment("own.m1", "b1"))
+                        .isInstanceOf(ValidationException.class);
+                assertThatThrownBy(() -> service.describeAttachment("own.m1", "b1"))
+                        .isInstanceOf(ValidationException.class);
+            }
+            assertThat(bench.stalwart.requests()).noneMatch(request -> request.path().contains("/download/"));
+        }
+
+        @Test
+        @DisplayName("Another deleted mail opens in the bin as before, also one the server once took for spam")
+        void deletedMail_keepsItsFiles() {
+            // Arrange: the server's own mark says nothing about where the mail was.
+            answerMail("\"mailboxIds\":{\"f-trash\":true},\"keywords\":{\"$junk\":true},"
+                    + "\"attachments\":[{\"blobId\":\"b1\",\"name\":\"a.pdf\",\"size\":12}]");
+
+            // Act
+            MailboxMessageResponse mail = service.getMail("own.m1", false, ZoneOffset.UTC);
+
+            // Assert
+            assertThat(mail.row().blocked()).isFalse();
+            assertThat(mail.attachments()).hasSize(1);
+        }
+
+        @Test
         @DisplayName("A deleted mail can be read in the bin")
         void deletedMail_isInTheBin() {
             // Arrange: the mail is in the trash.
             answerMail("\"mailboxIds\":{\"f-trash\":true}");
 
             // Act and Assert: with the folder it is in.
-            assertThat(service.getMail("own.m1", false).row().folder()).isEqualTo(MailboxFolder.TRASH);
+            assertThat(service.getMail("own.m1", false, ZoneOffset.UTC).row().folder()).isEqualTo(MailboxFolder.TRASH);
         }
     }
 
@@ -244,7 +292,7 @@ class MailboxQueryServiceImplUnitTest {
             // Assert: the whole row.
             assertThat(mails).containsExactly(new MailboxMessageSummaryResponse("own.m1", MailboxFolder.INBOX, null,
                     new MailboxContactResponse("Selin Kaya", "selin@out.test"), false,
-                    Instant.parse("2026-12-24T09:00:00Z"), "Offer", "Hello", true, null));
+                    Instant.parse("2026-12-24T09:00:00Z"), "Offer", "Hello", true, false, null));
         }
 
         @Test
@@ -282,6 +330,22 @@ class MailboxQueryServiceImplUnitTest {
             // Assert: each answer.
             assertThat(mails).extracting(MailboxMessageSummaryResponse::answer)
                     .containsExactly(MailboxAnswer.REPLIED, MailboxAnswer.ACCEPTED, MailboxAnswer.DECLINED);
+        }
+
+        @Test
+        @DisplayName("The bin says which of its mails were blocked")
+        void bin_tellsBlockedMails() {
+            // Arrange: one that was blocked, one that was not.
+            bench.stalwart.answerMethod("Email/query", "{\"ids\":[\"m1\",\"m2\"]}");
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"keywords\":{\"oba-blocked\":true}},"
+                    + "{\"id\":\"m2\",\"keywords\":{}}]}");
+
+            // Act
+            List<MailboxMessageSummaryResponse> mails = service.listMail(MailboxView.TRASH, null,
+                    false, null, 50).items();
+
+            // Assert
+            assertThat(mails).extracting(MailboxMessageSummaryResponse::blocked).containsExactly(true, false);
         }
 
         @Test

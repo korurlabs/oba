@@ -27,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
 import java.util.UUID;
 
 // 4. Internal
@@ -121,9 +122,10 @@ public class MailboxController {
     public ResponseEntity<CustomResponse<MailboxMessageResponse>> getMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable String mailId,
-            @RequestParam(defaultValue = "false") boolean showRemoteImages) {
+            @RequestParam(defaultValue = "false") boolean showRemoteImages,
+            @RequestParam(defaultValue = "UTC") ZoneId timeZone) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "get");
-        MailboxMessageResponse response = mailboxQueryService.getMail(mailId, showRemoteImages);
+        MailboxMessageResponse response = mailboxQueryService.getMail(mailId, showRemoteImages, timeZone);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "get");
         return ResponseUtil.ok(MailboxControllerConstant.MAIL_RETRIEVED, response);
     }
@@ -139,7 +141,8 @@ public class MailboxController {
             @ApiResponse(responseCode = "200", description = "The file"),
             @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "No such mail (MAIL_NOT_001) or file (MAIL_NOT_003)"),
-            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001), or "
+                    + "the mail is blocked (MAIL_VAL_011)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)")
     })
     public ResponseEntity<InputStreamResource> downloadAttachment(

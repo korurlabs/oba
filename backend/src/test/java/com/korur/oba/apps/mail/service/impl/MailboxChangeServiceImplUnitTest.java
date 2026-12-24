@@ -13,8 +13,11 @@ import tools.jackson.databind.JsonNode;
 // 3. Java SDK
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.MailRestore;
+import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -159,6 +162,75 @@ class MailboxChangeServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("A blocked mail and the bin")
+    class BlockedMail {
+
+        private static final String MARK = "\"oba-blocked\":true";
+
+        @Test
+        @DisplayName("It is marked in the change that deletes it, and the undo takes the mark away")
+        void delete_marksIt() {
+            // Arrange: a mail in Blocked, then in the trash.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-junk", ""), mailIn("f-trash", MARK));
+
+            // Act: delete it, then undo that.
+            service.undoChange(service.deleteMail("own.m1").undoToken());
+
+            // Assert: folder and mark change together, both ways.
+            assertThat(changeOfMail(0).path("mailboxIds").toString()).isEqualTo("{\"f-trash\":true}");
+            assertThat(changeOfMail(0).path("keywords/oba-blocked").asBoolean()).isTrue();
+            assertThat(changeOfMail(1).path("mailboxIds").toString()).isEqualTo("{\"f-junk\":true}");
+            assertThat(changeOfMail(1).path("keywords/oba-blocked").isNull()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Out of the bin it goes to Blocked, whichever folder was asked for, and the undo marks it")
+        void moveBack_goesToBlocked() {
+            for (MailboxFolder folder : List.of(MailboxFolder.INBOX, MailboxFolder.LATER, MailboxFolder.ARCHIVE)) {
+                // Arrange: a blocked mail in the trash, then back in Blocked.
+                bench.stalwart.answerMethod("Email/get", mailIn("f-trash", MARK), mailIn("f-junk", ""));
+                int earlier = bench.stalwart.callsOf("Email/set").size();
+
+                // Act: move it, then undo that.
+                service.undoChange(service.moveMail("own.m1", folder).undoToken());
+
+                // Assert
+                assertThat(changeOfMail(earlier).path("mailboxIds").toString()).isEqualTo("{\"f-junk\":true}");
+                assertThat(changeOfMail(earlier).path("keywords/oba-blocked").isNull()).isTrue();
+                assertThat(changeOfMail(earlier + 1).path("mailboxIds").toString()).isEqualTo("{\"f-trash\":true}");
+                assertThat(changeOfMail(earlier + 1).path("keywords/oba-blocked").asBoolean()).isTrue();
+            }
+        }
+
+        @Test
+        @DisplayName("A mail whose marks the server does not tell goes to Blocked as well")
+        void unknownMarks_countAsBlocked() {
+            // Arrange: no marks at all in the answer.
+            bench.stalwart.answerMethod("Email/get",
+                    "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-trash\":true}}]}");
+
+            // Act
+            service.moveMail("own.m1", MailboxFolder.INBOX);
+
+            // Assert
+            assertThat(changeOfMail(0).path("mailboxIds").toString()).isEqualTo("{\"f-junk\":true}");
+        }
+
+        @Test
+        @DisplayName("One that the user let through is an ordinary mail, in the bin too")
+        void letThrough_isOrdinary() {
+            // Arrange: the server marked it as spam itself, and the user moved it to the inbox.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-inbox", "\"$junk\":true"));
+
+            // Act
+            service.deleteMail("own.m1");
+
+            // Assert: no mark.
+            assertThat(changeOfMail(0).toString()).isEqualTo("{\"mailboxIds\":{\"f-trash\":true}}");
+        }
+    }
+
+    @Nested
     @DisplayName("Marking a mail as read")
     class MarkRead {
 
@@ -219,6 +291,43 @@ class MailboxChangeServiceImplUnitTest {
                     .hasMessageContaining("no longer be undone");
             assertThat(bench.stalwart.callsOf("Email/set")).hasSize(1);
             assertThat(bench.stalwart.callsOf("Email/get")).noneMatch(call -> call.has("fetchTextBodyValues"));
+        }
+
+        @Test
+        @DisplayName("A sent mail that was called back but not put back is brought back by a second undo")
+        void undoThatGotStuck_isFinished() {
+            // Arrange: the cancel works once, and the server fails when the mail is to go back to Drafts.
+            String undoToken = bench.undoTokenHelper.write(new MailUndo("s1", null, List.of(new MailRestore("own.m1",
+                    List.of("f-drafts"), "f-sent", Map.of("$draft", true)))));
+            bench.stalwart.answerMethod("Email/get", mailIn("f-sent", ""));
+            bench.stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s1\":null}}",
+                    "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
+            bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"canceled\"}]}");
+            bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"serverFail\"}}}",
+                    "{\"updated\":{\"m1\":null}}");
+
+            // Act: the first undo fails, and the user tries again.
+            assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(BadGatewayException.class);
+            service.undoChange(undoToken);
+
+            // Assert: the mail is a draft again.
+            assertThat(changeOfMail(1).toString()).contains("{\"f-drafts\":true}").contains("$draft\":true");
+        }
+
+        @Test
+        @DisplayName("An undo that put back one of its changes is finished by a second one")
+        void undoneHalf_isFinished() {
+            // Arrange: the mail is back in the inbox already, and still marked.
+            String undoToken = bench.undoTokenHelper.write(new MailUndo(null, null, List.of(
+                    new MailRestore("own.m1", List.of("f-inbox"), "f-trash", Map.of()),
+                    new MailRestore("own.m1", List.of(), null, Map.of("$answered", false)))));
+            bench.stalwart.answerMethod("Email/get", mailIn("f-inbox", ""));
+
+            // Act: undo it again.
+            service.undoChange(undoToken);
+
+            // Assert: the mark is taken away.
+            assertThat(changeOfMail(1).toString()).isEqualTo("{\"keywords/$answered\":null}");
         }
 
         @Test

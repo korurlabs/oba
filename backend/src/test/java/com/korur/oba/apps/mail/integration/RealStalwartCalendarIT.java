@@ -12,6 +12,8 @@ import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -27,8 +29,10 @@ import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartParticipant;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @EnabledIfSystemProperty(named = "stalwart.binary", matches = ".+")
 @DisplayName("Calendar and invitations on a real Stalwart")
@@ -201,7 +205,7 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
         // Arrange: the calendar file of an invitation in a mail.
         MailboxMessageSummaryResponse row = invite("inv-steps", "Steps",
                 "DTSTART:20270315T090000Z\nDTEND:20270315T100000Z");
-        String file = bench.queryService.getMail(row.id(), false).attachments().getFirst().id();
+        String file = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).attachments().getFirst().id();
         String token = server.issuer.token(AYLA);
         String account = accountId(AYLA);
 
@@ -231,7 +235,7 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
         // Arrange: the invitation.
         MailboxMessageSummaryResponse row = invite("inv-accept", "Review",
                 "DTSTART:20270111T090000Z\nDTEND:20270111T100000Z");
-        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false);
+        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
 
         // Act: accept it.
         String undoToken = bench.changeService.answerInvitation(row.id(), MailboxInvitationAnswer.ACCEPTED)
@@ -259,7 +263,7 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
         // Arrange: an invitation in a zone of its own.
         MailboxMessageSummaryResponse row = invite("inv-decline", "Lunch",
                 "DTSTART;TZID=Europe/Amsterdam:20270118T120000\nDTEND;TZID=Europe/Amsterdam:20270118T130000");
-        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false);
+        MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
 
         // Act: decline it.
         bench.changeService.answerInvitation(row.id(), MailboxInvitationAnswer.DECLINED);
@@ -281,8 +285,8 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
                 "DTSTART:20270205T150000Z\nDTEND:20270205T160000Z\nRRULE:FREQ=WEEKLY;COUNT=3");
 
         // Act: open and accept both.
-        MailboxMessageResponse day = bench.queryService.getMail(wholeDay.id(), false);
-        MailboxMessageResponse weekly = bench.queryService.getMail(repeating.id(), false);
+        MailboxMessageResponse day = bench.queryService.getMail(wholeDay.id(), false, ZoneOffset.UTC);
+        MailboxMessageResponse weekly = bench.queryService.getMail(repeating.id(), false, ZoneOffset.UTC);
         bench.changeService.answerInvitation(wholeDay.id(), MailboxInvitationAnswer.ACCEPTED);
         bench.changeService.answerInvitation(repeating.id(), MailboxInvitationAnswer.ACCEPTED);
 
@@ -306,6 +310,38 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
                 "DTSTART:20270302T093000Z\nDTEND:20270302T103000Z");
 
         // Act and Assert: not free.
-        assertThat(bench.queryService.getMail(row.id(), false).invitation().isFree()).isFalse();
+        assertThat(bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).invitation().isFree()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Whether a whole day is free depends on where the person is")
+    void allDayInTheUsersZone() throws IOException, InterruptedException {
+        // Arrange: a meeting at one at night in Istanbul, which is still the evening before in UTC.
+        put("Night call", "2027-02-10T01:00:00", "PT1H", Map.of("timeZone", "Europe/Istanbul"));
+        MailboxMessageSummaryResponse row = invite("inv-day-zone", "Offsite",
+                "DTSTART;VALUE=DATE:20270210\nDTEND;VALUE=DATE:20270211");
+
+        // Act and Assert
+        assertThat(bench.queryService.getMail(row.id(), false, ZoneId.of("Europe/Istanbul")).invitation().isFree())
+                .isFalse();
+        assertThat(bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).invitation().isFree()).isTrue();
+    }
+
+    @Test
+    @DisplayName("An invitation without an id of its own can be read as a mail and not answered")
+    void invitationWithoutUid() throws IOException {
+        // Arrange
+        MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "No id", """
+                MIME-Version: 1.0
+                Content-Type: text/calendar; charset=utf-8; method=REQUEST
+
+                %s
+                """.formatted(invitation("gone", "No id",
+                "DTSTART:20270212T090000Z\nDTEND:20270212T100000Z").replace("UID:gone\n", "")));
+
+        // Act and Assert
+        assertThat(bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).invitation()).isNull();
+        assertThatThrownBy(() -> bench.changeService.answerInvitation(row.id(), MailboxInvitationAnswer.ACCEPTED))
+                .isInstanceOf(NotFoundException.class);
     }
 }

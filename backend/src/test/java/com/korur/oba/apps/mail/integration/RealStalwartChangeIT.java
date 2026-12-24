@@ -9,8 +9,11 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.time.ZoneOffset;
+import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxView;
@@ -39,11 +42,12 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
         int inInbox = find(MailboxView.INBOX, row.subject()).size();
         bench.changeService.undoChange(undoToken);
 
-        // Assert: there, then back, and the undo works once.
+        // Assert: there, then back, and the same undo again changes nothing.
         assertThat(inFolder).isEqualTo(1);
         assertThat(inInbox).isZero();
         assertThat(find(MailboxView.INBOX, row.subject())).hasSize(1);
-        assertThatThrownBy(() -> bench.changeService.undoChange(undoToken)).isInstanceOf(NotFoundException.class);
+        bench.changeService.undoChange(undoToken);
+        assertThat(find(MailboxView.INBOX, row.subject())).hasSize(1);
     }
 
     @Test
@@ -55,7 +59,7 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
         // Act: delete it.
         String undoToken = bench.changeService.deleteMail(row.id()).undoToken();
         assertThat(find(MailboxView.TRASH, "Delete me")).hasSize(1);
-        assertThat(bench.queryService.getMail(row.id(), false).row().folder()).isEqualTo(MailboxFolder.TRASH);
+        assertThat(bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).row().folder()).isEqualTo(MailboxFolder.TRASH);
         assertThatThrownBy(() -> bench.changeService.deleteMail(row.id())).isInstanceOf(ValidationException.class);
         assertThat(find(MailboxView.TRASH, "Delete me")).hasSize(1);
         bench.changeService.undoChange(undoToken);
@@ -120,5 +124,94 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
         // Act and Assert: the first undo is too late.
         assertThatThrownBy(() -> bench.changeService.undoChange(first)).isInstanceOf(NotFoundException.class);
         assertThat(find(MailboxView.BLOCKED, "Stale")).hasSize(1);
+    }
+
+    private static MailboxMessageResponse open(String mailId) {
+        return bench.queryService.getMail(mailId, true, ZoneOffset.UTC);
+    }
+
+    private static void assertTextOnly(String mailId, MailboxFolder folder, String attachmentId) {
+        MailboxMessageResponse mail = open(mailId);
+        assertThat(mail.row().folder()).isEqualTo(folder);
+        assertThat(mail.row().blocked()).isTrue();
+        assertThat(mail.text()).isEqualTo("Pay now");
+        assertThat(mail.html()).isNull();
+        assertThat(mail.attachments()).isEmpty();
+        assertThatThrownBy(() -> bench.queryService.openAttachment(mailId, attachmentId))
+                .isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> bench.queryService.describeAttachment(mailId, attachmentId))
+                .isInstanceOf(ValidationException.class);
+    }
+
+    @Test
+    @DisplayName("A blocked mail stays blocked in the bin, over a restart, and leaves it for Blocked only")
+    void blockedMailInTheBin() throws IOException, InterruptedException {
+        // Arrange: a mail with HTML and a file, put in Blocked.
+        MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Bad invoice", """
+                MIME-Version: 1.0
+                Content-Type: multipart/mixed; boundary=m
+
+                --m
+                Content-Type: multipart/alternative; boundary=a
+
+                --a
+                Content-Type: text/plain
+
+                Pay now
+                --a
+                Content-Type: text/html
+
+                <p>Pay <a href="https://bad.example">now</a></p>
+                --a--
+                --m
+                Content-Type: application/pdf
+                Content-Disposition: attachment; filename=invoice.pdf
+
+                content
+                --m--
+                """);
+        MailboxMessageResponse before = open(row.id());
+        String attachmentId = before.attachments().getFirst().id();
+        assertThat(before.row().blocked()).isFalse();
+        bench.changeService.moveMail(row.id(), MailboxFolder.BLOCKED);
+        assertTextOnly(row.id(), MailboxFolder.BLOCKED, attachmentId);
+
+        // Act and Assert: deleted, it is marked in the list and in the mail; the undo takes the mark away.
+        String undoToken = bench.changeService.deleteMail(row.id()).undoToken();
+        assertThat(find(MailboxView.TRASH, "Bad invoice").getFirst().blocked()).isTrue();
+        assertTextOnly(row.id(), MailboxFolder.TRASH, attachmentId);
+        bench.changeService.undoChange(undoToken);
+        assertThat(find(MailboxView.BLOCKED, "Bad invoice")).hasSize(1);
+        assertThat(stored(AYLA, row.id(), "keywords").path("keywords").has("oba-blocked")).isFalse();
+
+        // Act and Assert: the mark is still there after a restart, and the filter was only taught that it is spam.
+        bench.changeService.deleteMail(row.id());
+        assertThat(server.taughtAsSpam("Bad invoice")).isNotEmpty().containsOnly(true);
+        assertTextOnly(row.id(), MailboxFolder.TRASH, attachmentId);
+
+        // Act and Assert: asked for the inbox, it goes to Blocked; from there the user can let it through.
+        bench.changeService.moveMail(row.id(), MailboxFolder.INBOX);
+        assertThat(find(MailboxView.INBOX, "Bad invoice")).isEmpty();
+        assertTextOnly(row.id(), MailboxFolder.BLOCKED, attachmentId);
+        bench.changeService.moveMail(row.id(), MailboxFolder.INBOX);
+        assertThat(open(row.id()).html()).contains("Pay");
+        bench.changeService.deleteMail(row.id());
+        assertThat(open(row.id()).row().blocked()).isFalse();
+        assertThat(open(row.id()).attachments()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("A mail the server took for spam itself and the user let through is no blocked one in the bin")
+    void letThroughMail() throws IOException, InterruptedException {
+        // Arrange: the server's own mark on a mail in the inbox.
+        MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Fine after all", "\nHi\n");
+        server.jmap(server.issuer.token(AYLA), MAIL, "Email/set", Map.of("accountId", accountId(AYLA), "update",
+                Map.of(row.id().substring(row.id().indexOf('.') + 1), Map.of("keywords/$junk", true))));
+
+        // Act
+        bench.changeService.deleteMail(row.id());
+
+        // Assert
+        assertThat(find(MailboxView.TRASH, "Fine after all").getFirst().blocked()).isFalse();
     }
 }

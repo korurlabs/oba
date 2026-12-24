@@ -20,9 +20,11 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -52,6 +54,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("Writing and sending mail on a real Stalwart")
 class RealStalwartWriteIT extends AbstractRealStalwartIT {
 
+    private static final String SUBMISSION = "urn:ietf:params:jmap:submission";
     private static final ExecutorService POOL = Executors.newCachedThreadPool();
 
     private static final String AYLA = RealStalwartServer.AYLA;
@@ -101,7 +104,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         assertThat(find(MailboxView.DRAFTS, "Draft one")).isEmpty();
         assertThat(find(MailboxView.TRASH, "Draft one")).isEmpty();
         assertThat(find(MailboxView.DRAFTS, "Draft two")).hasSize(1);
-        assertThat(bench.queryService.getMail(second.draftId(), false).text()).isEqualTo("Text of Draft two");
+        assertThat(bench.queryService.getMail(second.draftId(), false, ZoneOffset.UTC).text()).isEqualTo("Text of Draft two");
         bench.changeService.undoChange(second.undoToken());
         assertThat(find(MailboxView.DRAFTS, "Draft one")).hasSize(1);
         assertThat(find(MailboxView.DRAFTS, "Draft two")).isEmpty();
@@ -114,14 +117,14 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         byte[] content = bytes(1000);
         MailboxDraftResponse draft = bench.writeService.saveDraft(written(MailboxKey.OWN, BERK, "Draft with file",
                 null, List.of(upload("a.pdf", content))));
-        MailboxAttachmentResponse file = bench.queryService.getMail(draft.draftId(), false).attachments().getFirst();
+        MailboxAttachmentResponse file = bench.queryService.getMail(draft.draftId(), false, ZoneOffset.UTC).attachments().getFirst();
 
         // Act: save it again with the file as the draft names it.
         MailboxDraftResponse again = bench.writeService.saveDraft(written(MailboxKey.OWN, BERK, "Draft with file",
                 draft.draftId(), List.of(new MailboxFileRequest(file.id(), file.name(), file.contentType()))));
 
         // Assert: the file is still whole.
-        MailboxAttachmentResponse kept = bench.queryService.getMail(again.draftId(), false).attachments().getFirst();
+        MailboxAttachmentResponse kept = bench.queryService.getMail(again.draftId(), false, ZoneOffset.UTC).attachments().getFirst();
         try (InputStream stream = bench.queryService.openAttachment(again.draftId(), kept.id()).content()) {
             assertThat(stream.readAllBytes()).isEqualTo(content);
         }
@@ -262,7 +265,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         // Assert: it arrives as it was.
         signIn(BERK);
         MailboxMessageSummaryResponse row = await(MailboxView.INBOX, "Large");
-        MailboxAttachmentResponse file = bench.queryService.getMail(row.id(), false).attachments().getFirst();
+        MailboxAttachmentResponse file = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).attachments().getFirst();
         try (InputStream stream = bench.queryService.openAttachment(row.id(), file.id()).content()) {
             assertThat(stream.readAllBytes()).isEqualTo(content);
         }
@@ -357,7 +360,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
                 %s
                 --b--
                 """.formatted(Base64.getMimeEncoder().encodeToString(content)));
-        MailboxAttachmentResponse file = bench.queryService.getMail(row.id(), false).attachments().getFirst();
+        MailboxAttachmentResponse file = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).attachments().getFirst();
 
         // Act: send it on.
         bench.writeService.sendMail(written(MailboxKey.OWN, BERK, "Fwd: Large one", null,
@@ -366,18 +369,18 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         // Assert: it arrives whole.
         signIn(BERK);
         MailboxMessageSummaryResponse arrived = await(MailboxView.INBOX, "Fwd: Large one");
-        assertThat(bench.queryService.getMail(arrived.id(), false).attachments().getFirst().size())
+        assertThat(bench.queryService.getMail(arrived.id(), false, ZoneOffset.UTC).attachments().getFirst().size())
                 .isEqualTo(content.length);
     }
 
     @Test
     @DisplayName("Files sent all at once are taken one after the other, where the server itself refuses the second")
     void uploadsAtOnce() throws Exception {
-        // Arrange: eight files.
+        // Arrange: four files, as many as one person may have on their way and waiting.
         SecurityContext ayla = SecurityContextHolder.getContext();
         byte[] content = bytes(8 * 1000 * 1000);
         List<CompletableFuture<Void>> uploads = new ArrayList<>();
-        for (int index = 0; index < 8; index++) {
+        for (int index = 0; index < 4; index++) {
             String name = "at-once-" + index + ".pdf";
             uploads.add(CompletableFuture.runAsync(new DelegatingSecurityContextRunnable(() -> upload(name, content),
                     ayla), POOL));
@@ -404,6 +407,55 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
 
         // Act and Assert: the turn is free again.
         assertThat(upload("after.pdf", content).id()).isNotEmpty();
+    }
+
+    /** Calls a mail back at the server and does nothing else, as when Oba stops between its two steps. */
+    private static void cancelOnly(String subject) throws IOException, InterruptedException {
+        String token = server.issuer.token(AYLA);
+        String account = accountId(AYLA);
+        String mailId = find(MailboxView.SENT, subject).getFirst().id();
+        String submissionId = server.jmap(token, SUBMISSION, "EmailSubmission/query", Map.of("accountId", account,
+                "filter", Map.of("emailIds", List.of(mailId.substring(mailId.indexOf('.') + 1))))).path("ids").path(0)
+                .asString("");
+        JsonNode answer = server.jmap(token, SUBMISSION, "EmailSubmission/set", Map.of("accountId", account,
+                "update", Map.of(submissionId, Map.of("undoStatus", "canceled"))));
+        assertThat(answer.path("updated").has(submissionId)).as(answer.toString()).isTrue();
+    }
+
+    @Test
+    @DisplayName("A mail that was called back but still lies in Sent goes out when the same request comes again")
+    void canceledInSent_isSentAgain() throws IOException, InterruptedException {
+        // Arrange: sent, called back, and left in Sent.
+        MailboxWriteRequest request = written(BERK, "Second try");
+        bench.writeService.sendMail(request);
+        cancelOnly("Second try");
+        assertThat(find(MailboxView.SENT, "Second try")).hasSize(1);
+
+        // Act: the same request again.
+        bench.writeService.sendMail(request);
+
+        // Assert: it is in Sent once, and arrives once.
+        assertThat(find(MailboxView.SENT, "Second try")).hasSize(1);
+        signIn(BERK);
+        await(MailboxView.INBOX, "Second try");
+        RealStalwartBench.pause(3000);
+        assertThat(find(MailboxView.INBOX, "Second try")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("An undo that called the mail back but did not put it back can be sent again")
+    void stuckUndo_isFinished() throws IOException, InterruptedException {
+        // Arrange: only the first half of the undo was done.
+        String undoToken = bench.writeService.sendMail(written(BERK, "Half undone")).undoToken();
+        cancelOnly("Half undone");
+
+        // Act: twice, because an answer can get lost.
+        bench.changeService.undoChange(undoToken);
+        bench.changeService.undoChange(undoToken);
+
+        // Assert: a draft again.
+        assertThat(find(MailboxView.DRAFTS, "Half undone")).hasSize(1);
+        assertThat(find(MailboxView.SENT, "Half undone")).isEmpty();
     }
 
     /** Sends the last byte of four files at the same moment, because the server counts a file once it has all of it. */

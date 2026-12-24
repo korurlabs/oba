@@ -7,6 +7,9 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -62,12 +65,13 @@ public class MailInvitationHelper {
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param mail      the mail
      * @return the invitation; empty when there is none, it was called off, or it does not invite this user. A mail of
-     *         a shared mailbox has none, because the calendar to answer from is a person's
+     *         a shared mailbox has none, because the calendar to answer from is a person's, and neither has a blocked
+     *         mail, whose sender must get no answer
      */
     public Optional<MailInvitation> find(OpenMailboxes mailboxes, FoundMail mail) {
-        // Its calendar file, if it is one of the user's own mails
+        // Its calendar file, if it is one of the user's own mails and not a dangerous one
         Optional<StalwartEmailPart> file = Optional.empty();
-        if (mail.location().mailbox() == MailboxKey.OWN) {
+        if (mail.location().mailbox() == MailboxKey.OWN && !mail.isBlocked()) {
             file = findCalendarFile(mail.email());
         }
         if (file.isEmpty()) {
@@ -77,7 +81,7 @@ public class MailInvitationHelper {
                 mailboxes.ownAccountId(), file.get().blobId());
         // Only what this user can still answer; the answer of a participant to the organizer comes as a file too
         if (event.isEmpty() || !MailboxConstant.EVENT_REQUEST.equalsIgnoreCase(event.get().method())
-                || !isOpen(event.get())
+                || !isOpen(event.get()) || event.get().uid() == null || event.get().uid().isBlank()
                 || findParticipant(event.get(), mailboxes.ownAddress()).isEmpty()) {
             return Optional.empty();
         }
@@ -129,13 +133,19 @@ public class MailInvitationHelper {
      *
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param event     the event
+     * @param zone      the user's time zone, which says when their day begins
      * @return whether they are free
      */
-    public boolean isFree(OpenMailboxes mailboxes, StalwartCalendarEvent event) {
+    public boolean isFree(OpenMailboxes mailboxes, StalwartCalendarEvent event, ZoneId zone) {
+        Instant from = event.startsAt(zone);
+        Instant until = event.endsAt(zone);
+        // The server counts whole days in UTC, so it is asked for a day more on both sides
         for (StalwartCalendarEvent other : stalwartCalendarClient.listEvents(mailboxes.accessToken(),
-                mailboxes.ownAccountId(), event.utcStart(), event.utcEnd(), MailboxConstant.EVENT_LIMIT)) {
+                mailboxes.ownAccountId(), from.minus(1, ChronoUnit.DAYS), until.plus(1, ChronoUnit.DAYS),
+                MailboxConstant.EVENT_LIMIT)) {
             boolean isSame = Objects.equals(other.uid(), event.uid());
             if (!isSame && !MailboxConstant.EVENT_FREE.equals(other.freeBusyStatus()) && isOpen(other)
+                    && other.startsAt(zone).isBefore(until) && other.endsAt(zone).isAfter(from)
                     && !isDeclined(other, mailboxes.ownAddress())) {
                 return false;
             }
