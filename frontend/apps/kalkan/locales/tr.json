@@ -219,7 +219,6 @@
     "body": "Sayfa içeriği",
     "updated": "{date} tarihinde {name} güncelledi",
     "updatedUnknown": "{date} tarihinde güncellendi",
-    "edit": "Düzenle",
     "newChild": "Yeni alt sayfa",
     "history": "Geçmiş",
     "permissions": "Erişim",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { guardLanguageSwitch } from "@oba/shared/libs/i18n/language-switch-guard";
 
 /** Asks the browser to confirm a reload or a closed tab. */
 function guardUnload(event: BeforeUnloadEvent): void {
@@ -18,7 +19,8 @@ export function leavesPage(
 }
 
 /**
- * Asks before a link, a reload or a closed tab drops unsaved text. The click is
+ * Asks before a link, a reload, a closed tab or another interface language drops
+ * unsaved text. The click is
  * caught on the document before the app's links see it, so the menu, the
  * breadcrumb and the top bar are covered without knowing about the draft. The
  * browser's Back button cannot be held back this way.
@@ -36,9 +38,11 @@ export function useLeaveGuard(active: boolean, question: string): void {
     };
     window.addEventListener("beforeunload", guardUnload);
     document.addEventListener("click", guardClick, true);
+    const releaseLanguage = guardLanguageSwitch(() => window.confirm(question));
     return () => {
       window.removeEventListener("beforeunload", guardUnload);
       document.removeEventListener("click", guardClick, true);
+      releaseLanguage();
     };
   }, [active, question]);
 }

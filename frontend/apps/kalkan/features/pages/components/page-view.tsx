@@ -202,10 +202,9 @@ function PageContent({ page, onReload }: { page: PageDetail; onReload: () => Pro
     });
   };
 
-  const switchLocale = (next: KalkanLocale) => {
+  const switchLocale = async (next: KalkanLocale) => {
     if (isDirty && !window.confirm(t("switchQuestion"))) return;
-    discardDraft();
-    setChosen(next);
+    if (await dropDraft()) setChosen(next);
   };
 
   const discardDraft = () => {
@@ -234,19 +233,30 @@ function PageContent({ page, onReload }: { page: PageDetail; onReload: () => Pro
     );
   };
 
-  const reload = async () => {
+  /** Loads the newest version in place of the draft. Tells whether it did. */
+  const reload = async (): Promise<boolean> => {
     setReloading(true);
     setReloadError(null);
     try {
       await onReload();
       discardDraft();
+      return true;
     } catch (error: unknown) {
       // The notice and the text stay, so the user can try the reload again.
       console.warn("[page-view] reload after a version conflict failed", error);
       setReloadError(pageErrorText(error, tPages, "view.loadError"));
+      return false;
     } finally {
       setReloading(false);
     }
+  };
+
+  // After a conflict the stored text on screen is outdated as well, and a new
+  // change to it would be refused again, so dropping the draft loads the page.
+  const dropDraft = async (): Promise<boolean> => {
+    if (conflict) return reload();
+    discardDraft();
+    return true;
   };
 
   return (
@@ -303,7 +313,7 @@ function PageContent({ page, onReload }: { page: PageDetail; onReload: () => Pro
                   value={shownLocale}
                   onValueChange={(value: string) => {
                     const parsed = KalkanLocaleSchema.safeParse(value);
-                    if (parsed.success) switchLocale(parsed.data);
+                    if (parsed.success) void switchLocale(parsed.data);
                   }}
                 >
                   {KalkanLocaleSchema.options.map((option) => (
@@ -321,7 +331,7 @@ function PageContent({ page, onReload }: { page: PageDetail; onReload: () => Pro
                 canDelete={canDelete}
                 isDeleting={deletePage.isPending}
                 missingLocale={missingLocale === shownLocale ? undefined : missingLocale}
-                onAddLanguage={switchLocale}
+                onAddLanguage={(next) => void switchLocale(next)}
                 onDelete={() => setDeleteOpen(true)}
               />
             </>
@@ -373,8 +383,9 @@ function PageContent({ page, onReload }: { page: PageDetail; onReload: () => Pro
             error={conflict ? tForm("conflict.title") : (titleError ?? bodyError)}
             canSave={titleError === null && bodyError === null && !conflict}
             isSaving={updatePage.isPending}
+            isReloading={reloading}
             onSave={save}
-            onDiscard={discardDraft}
+            onDiscard={() => void dropDraft()}
           />
         )}
       </div>
