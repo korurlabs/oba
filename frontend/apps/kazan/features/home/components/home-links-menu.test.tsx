@@ -95,7 +95,9 @@ const organization = (role: string, apps: string[]) => ({
 });
 
 beforeEach(() => {
-  organizations = [organization("OWNER", ["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"])];
+  organizations = [
+    organization("OWNER", ["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"]),
+  ];
 });
 
 describe("HomeLinksMenu", () => {
