@@ -11,11 +11,11 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSession } from "next-auth/react";
+import { getSession, useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
-import { setPageUser } from "@/lib/api/page-user";
+import { setPageUser, USER_CHANGED } from "@/lib/api/page-user";
 import { mailOwner } from "../lib/mail-owner";
 
 const PageUserContext = createContext<string | null>(null);
@@ -41,6 +41,17 @@ export function PageUserProvider({
 
   // Before the effects in which the page's queries send their first request.
   useLayoutEffect(() => setPageUser(userId), [userId]);
+
+  // The account menu saves without Mail's client, so its refusal is noticed here.
+  useEffect(
+    () =>
+      queryClient.getMutationCache().subscribe((event) => {
+        if (event.type !== "updated" || event.action.type !== "error") return;
+        const refusal = event.action.error.cause as { code?: unknown } | undefined;
+        if (refusal?.code === USER_CHANGED) void getSession();
+      }),
+    [queryClient]
+  );
 
   const previous = useRef(userId);
   useEffect(() => {

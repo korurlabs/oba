@@ -70,6 +70,9 @@ beforeEach(() => {
 
 const now = () => Math.floor(Date.now() / 1000);
 
+const idToken = (sub: string) =>
+  `x.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.x`;
+
 async function sessionCookie(token: Record<string, unknown> = {}): Promise<string> {
   const value = await encode({
     secret: SECRET,
@@ -80,6 +83,7 @@ async function sessionCookie(token: Record<string, unknown> = {}): Promise<strin
       expiresAt: now() + 300,
       email: "a@korur.com",
       defaultOrganizationId: "org-1",
+      id_token: idToken("u-1"),
       ...token,
     },
   });
@@ -99,7 +103,11 @@ async function call(
     body?: BodyInit;
   } = {}
 ): Promise<Response> {
-  const sent = new Headers({ "sec-fetch-site": "same-origin", ...headers });
+  const sent = new Headers({
+    "sec-fetch-site": "same-origin",
+    "x-mail-page-user": "u-1",
+    ...headers,
+  });
   const session = cookie === undefined ? await sessionCookie() : cookie;
   if (session) sent.set("cookie", session);
   const method = (init.method ?? "GET") as "GET";
@@ -165,32 +173,48 @@ describe("who may call", () => {
 });
 
 describe("whose page a request comes from", () => {
-  const idToken = (sub: string) =>
-    `x.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.x`;
+  const CHANGES = [
+    ["POST", "/mail/messages"],
+    ["DELETE", "/mail/messages/1"],
+    ["PUT", "/users/me"],
+  ] as const;
 
-  test("a mail of the user who wrote it is sent, and the API does not see the name of the page", async () => {
-    const response = await call("/mail/messages", {
-      method: "POST",
-      cookie: await sessionCookie({ id_token: idToken("u-1") }),
-      headers: { "x-mail-page-user": "u-1" },
-    });
+  test.each(CHANGES)("%s %s of the signed-in user goes through", async (method, path) => {
+    const response = await call(path, { method, headers: { "x-mail-page-user": "u-1" } });
     expect(response.status).toBe(200);
+    // The API does not see the name of the page.
     expect(seen[0]!.headers.has("x-mail-page-user")).toBe(false);
   });
 
-  test.each([{ id_token: idToken("u-2") }, {}])(
-    "a mail written by somebody who is no longer signed in stops here",
-    async (token) => {
-      const response = await call("/mail/messages", {
-        method: "POST",
-        cookie: await sessionCookie(token),
-        headers: { "x-mail-page-user": "u-1" },
-      });
-      expect(response.status).toBe(409);
-      expect(await response.json()).toMatchObject({ error: { code: "USER_CHANGED" } });
-      expect(seen).toEqual([]);
-    }
-  );
+  test.each(
+    CHANGES.flatMap(([method, path]) => [
+      [method, path, "another user", "u-2"] as const,
+      [method, path, "an empty name", ""] as const,
+      [method, path, "no name", null] as const,
+    ])
+  )("%s %s with %s stops here", async (method, path, _name, user) => {
+    const headers = new Headers({ "sec-fetch-site": "same-origin" });
+    headers.set("cookie", await sessionCookie());
+    if (user !== null) headers.set("x-mail-page-user", user);
+    const request = new NextRequest(`${ORIGIN}/api/oba${path}`, { method, headers });
+    const response = await route[method](request);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code: "USER_CHANGED" } });
+    expect(seen).toEqual([]);
+  });
+
+  test("a session that does not say whose it is changes nothing", async () => {
+    const cookie = await sessionCookie({ id_token: undefined });
+    expect((await call("/mail/messages", { method: "POST", cookie })).status).toBe(409);
+    expect(seen).toEqual([]);
+  });
+
+  test("a read needs no name, but a wrong one is refused", async () => {
+    const read = (user: string) => call("/mail/counts", { headers: { "x-mail-page-user": user } });
+    expect((await read("")).status).toBe(200);
+    expect((await read("u-2")).status).toBe(409);
+    expect(seen).toHaveLength(1);
+  });
 });
 
 describe("where a request may go", () => {
