@@ -10,7 +10,7 @@
     "collapse": "{name} sayfalarını gizle",
     "addChild": "Alt sayfa ekle: {name}",
     "newChildName": "Yeni sayfanın adı",
-    "newChildNameMax": "Ad en fazla 200 karakter olabilir.",
+    "newChildNameMax": "Ad en fazla 50 karakter olabilir.",
     "spacesLoading": "Alanlar yükleniyor",
     "spacesLoadError": "Alanlar yüklenemedi.",
     "spacesEmpty": "Henüz gösterilecek alan yok.",
@@ -300,7 +300,7 @@
       "reloading": "Yükleniyor..."
     },
     "errors": {
-      "titleMax": "Başlık en fazla 200 karakter olabilir.",
+      "titleMax": "Başlık en fazla 50 karakter olabilir.",
       "bodyMax": "Metin en fazla 500.000 karakter olabilir.",
       "slugRequired": "Bir adres girin.",
       "slugInvalid": "Harf ya da rakamla başlayın; yalnızca harf, rakam, nokta, tire ve alt çizgi kullanın (en fazla 100).",
