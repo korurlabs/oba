@@ -27,10 +27,14 @@ export function resetMailRoutes(): void {
   pageSize.current = 50;
   closedMailboxes.clear();
   sent.clear();
+  withPictures.clear();
   lateRefusals.length = 0;
 }
 
 const GONE = new Refusal(404, "MAIL_NOT_001");
+
+/** What the layout of a mail is with its pictures, by the id of the mail. */
+export const withPictures = new Map<string, string>();
 
 /** Answers with one mail, or as the server does for one that is gone. */
 function withMail(mailId: string | undefined, answer: (mail: Mail) => unknown): unknown {
@@ -167,7 +171,15 @@ function answerCounts() {
 export const MAIL_ROUTES: Route[] = [
   ["get", /^\/mail\/counts$/, answerCounts],
   ["get", /^\/mail\/messages$/, ({ params }) => answerList(params)],
-  ["get", /^\/mail\/messages\/([^/]+)$/, ({ ids }) => withMail(ids[0], (mail) => mail)],
+  [
+    "get",
+    /^\/mail\/messages\/([^/]+)$/,
+    ({ ids, params }) =>
+      withMail(ids[0], (mail) => {
+        const html = params.showRemoteImages ? withPictures.get(mail.id) : undefined;
+        return html ? { ...mail, html, hasBlockedImages: false } : mail;
+      }),
+  ],
   [
     "delete",
     /^\/mail\/messages\/([^/]+)$/,

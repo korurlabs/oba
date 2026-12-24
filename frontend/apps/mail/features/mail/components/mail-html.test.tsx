@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { failRequests, Refusal, requests } from "../__tests__/fake-api";
+import { withPictures } from "../__tests__/mail-routes";
 import { changeMails, findMail } from "../__tests__/mail-store";
-import { renderMail, restore } from "../__tests__/harness";
+import { press, renderMail, restore, toasts } from "../__tests__/harness";
 import type { Mail } from "../schemas";
 
 const { MailView } = await import("./mail-view");
@@ -29,6 +31,37 @@ describe("a mail with a layout", () => {
   test("says that its pictures are hidden and why", async () => {
     const screen = await open({ html: "<img alt='Logo'>", hasBlockedImages: true });
     expect(screen.text()).toContain("Pictures in this mail are hidden");
+    expect(requests.filter(({ params }) => "showRemoteImages" in params)).toEqual([]);
+  });
+
+  const HIDDEN = { html: "<img alt='Logo'>", hasBlockedImages: true };
+  const show = async (picture: string) => {
+    withPictures.set("atlas-sla", `<img alt="Logo" src="${picture}">`);
+    const screen = await open(HIDDEN);
+    await press(screen, "Show pictures");
+    return screen;
+  };
+
+  test("shows its pictures after a press, once", async () => {
+    const screen = await show("data:image/png;base64,AAAA");
+    expect(screen.byTag("iframe")[0]?.attribute("srcDoc")).toContain("data:image/png;base64,AAAA");
+    expect(requests.filter(({ params }) => "showRemoteImages" in params)).toHaveLength(1);
+    expect(screen.text()).not.toContain("ictures");
+  });
+
+  test("says so when a picture still stands on another server, where the page may not get it", async () => {
+    const screen = await show("https://tracker.example/logo.png");
+    expect(screen.text()).toContain("The pictures cannot be shown.");
+  });
+
+  test("keeps the mail and the button when the pictures do not come", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    const screen = await open(HIDDEN);
+    failRequests("get /mail/messages/atlas-sla", new Refusal(502));
+    await press(screen, "Show pictures");
+    expect(toasts.map(({ text }) => text)).toEqual(["The mail server does not answer"]);
+    expect(screen.byText("Show pictures")?.disabled).toBe(false);
+    log.mockRestore();
   });
 });
 

@@ -183,7 +183,9 @@
     },
     "html": {
       "title": "Tekst van de mail",
-      "picturesHidden": "Afbeeldingen in deze mail zijn verborgen, omdat het laden ervan de afzender vertelt dat je de mail hebt geopend."
+      "picturesHidden": "Afbeeldingen in deze mail zijn verborgen, omdat het laden ervan de afzender vertelt dat je de mail hebt geopend.",
+      "showPictures": "Afbeeldingen tonen",
+      "picturesFailed": "De afbeeldingen kunnen niet worden getoond."
     }
   },
   "calendar": {

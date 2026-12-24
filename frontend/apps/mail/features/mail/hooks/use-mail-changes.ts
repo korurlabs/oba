@@ -16,6 +16,7 @@ import {
   answerInvitation,
   deleteMail,
   downloadFile,
+  getMailWithPictures,
   markMailRead,
   moveMail,
   replyToMail,
@@ -316,6 +317,14 @@ export function useDownloadFile(mailId: string, { id, name }: MailFile) {
       toast.error(t(status === 404 ? "gone" : "tooLargeToOpen", { name }));
     },
   });
+}
+
+/**
+ * Loads a mail again with its pictures. It is a press and not a query, so
+ * nothing but the user's own press ever asks another server for them.
+ */
+export function useShowPictures() {
+  return useMutation({ mutationFn: getMailWithPictures, onError: useChangeError() });
 }
 
 /** Marks a mail read without a message, since opening it is the whole action. */

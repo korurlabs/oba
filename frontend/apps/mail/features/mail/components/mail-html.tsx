@@ -3,7 +3,12 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
+import { useShowPictures } from "../hooks/use-mail-changes";
 import { mailDocument } from "../lib/mail-document";
+import type { Mail } from "../schemas";
+
+/** A picture that is not inside the mail. The page's policy lets no browser load it. */
+const REMOTE_PICTURE = /<img\b[^>]*\ssrc="https?:/i;
 
 const subscribeToNothing = () => () => undefined;
 
@@ -13,7 +18,7 @@ const subscribeToNothing = () => () => undefined;
  * it has no session, storage or page to reach. Because no script can measure
  * it from inside, it fills the pane and scrolls by itself.
  */
-export function MailHtml({ html }: { html: string }) {
+export function MailHtml({ mail, html }: { mail: Mail; html: string }) {
   const t = useTranslations("mail.html");
   const { resolvedTheme } = useTheme();
   // The server does not know the theme, and React does not mend a document it got wrong.
@@ -22,20 +27,43 @@ export function MailHtml({ html }: { html: string }) {
     () => true,
     () => false
   );
+  const pictures = useShowPictures();
+  const shown = pictures.data?.data?.html ?? html;
+  const hasHidden = mail.hasBlockedImages && !pictures.isSuccess;
   const [nonce] = useState(() => crypto.randomUUID());
   const srcDoc = useMemo(
-    () => mailDocument(html, resolvedTheme === "dark", nonce),
-    [html, resolvedTheme, nonce]
+    () => mailDocument(shown, resolvedTheme === "dark", nonce),
+    [shown, resolvedTheme, nonce]
   );
   return (
-    <iframe
-      title={t("title")}
-      sandbox="allow-popups allow-popups-to-escape-sandbox"
-      referrerPolicy="no-referrer"
-      srcDoc={isClient ? srcDoc : undefined}
-      // A frame that scrolls has to be reachable without a mouse.
-      tabIndex={0}
-      className="focus-visible:ring-ring mt-[18px] min-h-80 w-full flex-1 rounded-sm outline-none focus-visible:ring-2"
-    />
+    <>
+      <iframe
+        title={t("title")}
+        sandbox="allow-popups allow-popups-to-escape-sandbox"
+        referrerPolicy="no-referrer"
+        srcDoc={isClient ? srcDoc : undefined}
+        // A frame that scrolls has to be reachable without a mouse.
+        tabIndex={0}
+        className="focus-visible:ring-ring mt-[18px] min-h-80 w-full flex-1 rounded-sm outline-none focus-visible:ring-2"
+      />
+      {hasHidden && (
+        <p className="text-muted-foreground mt-3 text-sm">
+          {t("picturesHidden")}{" "}
+          <button
+            type="button"
+            disabled={pictures.isPending}
+            onClick={() => pictures.mutate(mail.id)}
+            className="text-link underline underline-offset-[3px]"
+          >
+            {t("showPictures")}
+          </button>
+        </p>
+      )}
+      {pictures.isSuccess && REMOTE_PICTURE.test(shown) && (
+        <p role="status" className="text-muted-foreground mt-3 text-sm">
+          {t("picturesFailed")}
+        </p>
+      )}
+    </>
   );
 }

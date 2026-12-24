@@ -183,7 +183,9 @@
     },
     "html": {
       "title": "Postanın metni",
-      "picturesHidden": "Bu postadaki resimler gizlendi, çünkü yüklenmeleri göndericiye postayı açtığınızı bildirir."
+      "picturesHidden": "Bu postadaki resimler gizlendi, çünkü yüklenmeleri göndericiye postayı açtığınızı bildirir.",
+      "showPictures": "Resimleri göster",
+      "picturesFailed": "Resimler gösterilemiyor."
     }
   },
   "calendar": {

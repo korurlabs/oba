@@ -181,7 +181,7 @@ function MailContent({ mail }: { mail: Mail }) {
       </div>
       {mail.summary && <MailSummary summary={mail.summary} />}
       {mail.html ? (
-        <MailHtml html={mail.html} />
+        <MailHtml mail={mail} html={mail.html} />
       ) : (
         <div className="mt-[18px] flex max-w-[670px] flex-col gap-2.5 text-base leading-[1.6]">
           {mail.text.split(/\n{2,}/).map((paragraph, index) => (
@@ -190,9 +190,6 @@ function MailContent({ mail }: { mail: Mail }) {
             </p>
           ))}
         </div>
-      )}
-      {mail.hasBlockedImages && (
-        <p className="text-muted-foreground mt-3 text-sm">{t("html.picturesHidden")}</p>
       )}
       {mail.isCut && <p className="text-muted-foreground mt-3 text-sm">{t("isCut")}</p>}
       {mail.attachments.length > 0 && (
