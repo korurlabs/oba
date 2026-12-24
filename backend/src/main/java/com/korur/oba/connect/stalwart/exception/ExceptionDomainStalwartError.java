@@ -14,9 +14,6 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
  */
 public enum ExceptionDomainStalwartError implements ExceptionDomainError {
 
-    AUT_TOKEN_REFUSED("STW_AUT_001",
-            "The mail server did not accept your sign-in. Sign in again.", ExceptionCategory.AUT),
-
     SEC_ACCESS_REFUSED("STW_SEC_001",
             "The mail server does not let you do this.", ExceptionCategory.SEC),
 
