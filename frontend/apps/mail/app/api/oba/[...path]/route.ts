@@ -17,6 +17,8 @@ import { readRequestUser } from "@/lib/api/request-user";
  * cookie, and the token is added here. Bodies are streamed in both directions.
  */
 
+/** These change nothing, so they may come without the user of their page: a link to a file cannot name one. */
+const READING_METHODS = ["GET", "HEAD"];
 const NO_BODY_STATUSES = [204, 205, 304];
 /** The browser has gone, so nobody reads this answer; nginx names the case the same way. */
 const CLIENT_CLOSED_REQUEST = 499;
@@ -35,7 +37,10 @@ async function forward(request: NextRequest): Promise<Response> {
   const token = await readRequestToken(request);
   if (!token) return refuse(401, "UNAUTHORIZED", "Unauthorized");
   const pageUser = request.headers.get(PAGE_USER_HEADER);
-  if (pageUser && pageUser !== (await readRequestUser(request))) {
+  const isRefused = pageUser
+    ? pageUser !== (await readRequestUser(request))
+    : !READING_METHODS.includes(request.method);
+  if (isRefused) {
     return refuse(409, USER_CHANGED, "Another user is signed in");
   }
 
