@@ -118,7 +118,7 @@ describe("DeviceBaselineForm", () => {
     expect(html).toContain("<button");
   });
 
-  test("says what a change does: re-signed for every Mac, the macOS version only checked, owners emailed", () => {
+  test("says what a change does: re-signed for every Mac, the minimum's major version decides the macOS release, owners emailed", () => {
     const html = render(false);
     expect(html).toContain("policy.effectDelivery");
     expect(html).toContain("policy.effectMacosVersion");
