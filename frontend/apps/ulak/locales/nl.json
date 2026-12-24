@@ -972,7 +972,23 @@
       "saving": "Opslaan...",
       "ownerSuccess": "Eigenaar toegewezen",
       "ownerNotFound": "Deze persoon is geen actief lid van de organisatie",
-      "ownerError": "De eigenaar kon niet worden toegewezen"
+      "ownerError": "De eigenaar kon niet worden toegewezen",
+      "belowMinimumMacos": "Onder het vereiste minimum"
+    },
+    "security": {
+      "title": "Beveiliging",
+      "notReported": "De Mac heeft zijn beveiligingsstatus nog niet gemeld.",
+      "collectedAt": "Uitgelezen",
+      "items": {
+        "fileVault": "FileVault",
+        "firewall": "Firewall",
+        "systemIntegrityProtection": "Systeemintegriteitsbeveiliging"
+      },
+      "states": {
+        "on": "Aan",
+        "off": "Uit",
+        "unknown": "Niet gemeld"
+      }
     },
     "profiles": {
       "title": "Profielen",
@@ -1018,7 +1034,8 @@
         "requestedBy": "Aangevraagd door",
         "createdAt": "In wachtrij",
         "sentAt": "Verstuurd",
-        "completedAt": "Afgerond"
+        "completedAt": "Afgerond",
+        "errorCodes": "Fouten"
       },
       "statuses": {
         "QUEUED": "In wachtrij",
@@ -1047,7 +1064,9 @@
       "pagination": {
         "label": "Pagina's met opdrachten",
         "summary": "Pagina {page} van {pages} · {total} opdrachten"
-      }
+      },
+      "errorList": "Gemelde fouten: {errors}",
+      "moreErrors": "+{count} meer"
     },
     "appleCredentials": {
       "endingTitle": "Een Apple-referentie verloopt binnenkort",

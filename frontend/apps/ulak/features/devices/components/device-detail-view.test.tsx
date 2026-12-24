@@ -83,6 +83,13 @@ const device: DeviceDetail = {
     certificateNotAfter: "2027-12-20T00:00:00Z",
     awaitingConfiguration: false,
   },
+  security: {
+    fileVaultEnabled: true,
+    firewallEnabled: false,
+    systemIntegrityProtectionEnabled: null,
+    collectedAt: "2026-12-20T09:01:05Z",
+  },
+  belowMinimumMacos: false,
   fileVaultKeyMissing: false,
 };
 
@@ -107,6 +114,22 @@ describe("DeviceDetailView", () => {
     expect(html).toContain("on(2027-12-20T00:00:00Z)");
     expect(html).toContain("profiles");
     expect(html).toContain("commands");
+  });
+
+  test("shows the security state the Mac reported", () => {
+    const html = render();
+    expect(html).toContain("items.fileVault");
+    expect(html).toContain("at(2026-12-20T09:01:05Z)");
+  });
+
+  test("flags a macOS version below the minimum, and only then", () => {
+    expect(render()).not.toContain("detail.belowMinimumMacos");
+
+    result.data = { data: { ...device, belowMinimumMacos: true } };
+    expect(render()).toContain("detail.belowMinimumMacos");
+
+    result.data = { data: { ...device, belowMinimumMacos: null } };
+    expect(render()).not.toContain("detail.belowMinimumMacos");
   });
 
   test("names the assigned owner and offers to change it", () => {

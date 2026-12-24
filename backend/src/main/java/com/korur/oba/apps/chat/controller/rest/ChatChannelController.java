@@ -141,7 +141,7 @@ public class ChatChannelController {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "422", description = "A member is no active member of the organization (KAZ_VAL_044) or may not open Kazan (APP_VAL_002), "
+            @ApiResponse(responseCode = "422", description = "A member is no active member of the organization (KAZ_VAL_044) or may not open Chat (APP_VAL_002), "
                     + "memberIds on a public channel (KAZ_VAL_051), or a purpose other than GENERAL on a private "
                     + "channel (KAZ_VAL_053)"),
             @ApiResponse(responseCode = "409", description = "Another live channel holds the requested purpose (KAZ_STA_016), "
@@ -177,7 +177,7 @@ public class ChatChannelController {
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Channel not found (KAZ_NOT_015)"),
-            @ApiResponse(responseCode = "422", description = "A member is no active member of the organization (KAZ_VAL_044) or may not open Kazan (APP_VAL_002), "
+            @ApiResponse(responseCode = "422", description = "A member is no active member of the organization (KAZ_VAL_044) or may not open Chat (APP_VAL_002), "
                     + "memberIds outside a switch to private (KAZ_VAL_051), or a private channel with a purpose "
                     + "other than GENERAL (KAZ_VAL_053)"),
             @ApiResponse(responseCode = "409", description = "Another live channel holds the requested purpose (KAZ_STA_016), "
@@ -237,7 +237,7 @@ public class ChatChannelController {
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Channel not found (KAZ_NOT_015)"),
-            @ApiResponse(responseCode = "422", description = "A user is no active member of the organization (KAZ_VAL_044) or may not open Kazan (APP_VAL_002), "
+            @ApiResponse(responseCode = "422", description = "A user is no active member of the organization (KAZ_VAL_044) or may not open Chat (APP_VAL_002), "
                     + "or the channel is public (KAZ_VAL_052)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

@@ -38,7 +38,7 @@ import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Repository
 public interface DeviceEnrollmentRepository
@@ -61,6 +61,27 @@ public interface DeviceEnrollmentRepository
      * @return the enrollment, empty when the organization has no enrollment with that ID
      */
     Optional<DeviceEnrollment> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Tells whether an enrollment of the organization is in one of the statuses, without loading it.
+     *
+     * Bigger picture:
+     * Called before a check-in takes the device-row lock, only to decide whether it needs the baseline lock
+     * first. It loads no entity, so the read of the enrollment under the device-row lock is the first one of
+     * the transaction and sees what a parallel message committed meanwhile.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param id             the enrollment ID
+     * @param organizationId the organization of the request
+     * @param statuses       the statuses that count
+     * @return true when the organization has an enrollment with that ID in one of the statuses
+     */
+    boolean existsByIdAndOrganizationIdAndStatusIn(UUID id, UUID organizationId,
+            Collection<DeviceEnrollmentStatus> statuses);
 
     /**
      * Purpose:
@@ -137,6 +158,27 @@ public interface DeviceEnrollmentRepository
      * @return true when at least one enrollment of the organization has one of the statuses
      */
     boolean existsByOrganizationIdAndStatusIn(UUID organizationId, Collection<DeviceEnrollmentStatus> statuses);
+
+    /**
+     * Purpose:
+     * Tells whether a Mac other than the given device has an enrollment of the organization in the status.
+     *
+     * Bigger picture:
+     * Called with ACTIVE when a Mac is promoted, under the baseline lock: a baseline change regenerates the
+     * stored payloads only while some Mac is ACTIVE, so without another one they may be outdated. The device
+     * is excluded rather than the enrollment, because a renewal's ended enrollment belongs to the same Mac.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization
+     * @param status         the status to find, ACTIVE
+     * @param deviceId       the device to leave out
+     * @return true when another Mac of the organization has an enrollment in the status
+     */
+    boolean existsByOrganizationIdAndStatusAndDeviceIdNot(UUID organizationId, DeviceEnrollmentStatus status,
+            UUID deviceId);
 
     /**
      * Purpose:

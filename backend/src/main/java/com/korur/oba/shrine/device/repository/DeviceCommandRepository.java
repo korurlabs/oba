@@ -90,6 +90,28 @@ public interface DeviceCommandRepository
 
     /**
      * Purpose:
+     * Tells whether an enrollment has a command of the given kind for one profile in one of the given statuses.
+     *
+     * Bigger picture:
+     * Called with the open statuses before a missing baseline profile is queued, so a Mac that reports the
+     * same profile list again before it ran the install never gets a second one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param enrollmentId      the enrollment
+     * @param requestType       the kind of command, INSTALL_PROFILE
+     * @param profileIdentifier the PayloadIdentifier of the profile
+     * @param statuses          the statuses that count
+     * @return true when the enrollment has such a command
+     */
+    boolean existsByEnrollmentIdAndRequestTypeAndProfileIdentifierAndStatusIn(UUID enrollmentId,
+            DeviceCommandRequestType requestType, String profileIdentifier,
+            Collection<DeviceCommandStatus> statuses);
+
+    /**
+     * Purpose:
      * Cancels every command of an enrollment that is still open.
      *
      * Bigger picture:
@@ -252,6 +274,26 @@ public interface DeviceCommandRepository
      */
     Optional<DeviceCommand> findByCommandUuidAndEnrollmentIdAndOrganizationId(UUID commandUuid, UUID enrollmentId,
             UUID organizationId);
+
+    /**
+     * Purpose:
+     * Tells whether the organization has a command of the given kind with the CommandUUID a Mac reports on.
+     *
+     * Bigger picture:
+     * Read before the device-row lock, only to decide whether a ProfileList answer needs the baseline lock
+     * first; it reads no enrollment, so a report on a command a renewal takes over is recognised as well.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param commandUuid    the CommandUUID the Mac reports on
+     * @param organizationId the organization of the path connection
+     * @param requestType    the kind of command, PROFILE_LIST
+     * @return true when the organization has such a command
+     */
+    boolean existsByCommandUuidAndOrganizationIdAndRequestType(UUID commandUuid, UUID organizationId,
+            DeviceCommandRequestType requestType);
 
     /**
      * Purpose:

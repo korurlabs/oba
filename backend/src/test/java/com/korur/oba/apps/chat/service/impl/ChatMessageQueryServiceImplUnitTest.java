@@ -64,7 +64,6 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
-import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.mention.helper.MentionParser;
@@ -80,8 +79,6 @@ class ChatMessageQueryServiceImplUnitTest {
 
     @Mock
     private ChatMessageRepository chatMessageRepository;
-    @Mock
-    private AppAccessValidator appAccessValidator;
     @Mock
     private ChatThreadRepository chatThreadRepository;
     @Mock
@@ -117,7 +114,7 @@ class ChatMessageQueryServiceImplUnitTest {
         LoggingService loggingService = new LoggingService();
         ChatMessageMapperImpl mapper = new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl());
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
-                dailyUpdateQueryService, null, appAccessValidator, loggingService);
+                dailyUpdateQueryService, null, loggingService);
         ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, new MentionParser(loggingService),
                 new ChatTextHelper(new MentionParser(loggingService), loggingService),
                 resourceAccessQueryService, chatMessageRepository, chatMessageMentionRepository,

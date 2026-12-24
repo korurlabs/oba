@@ -972,7 +972,23 @@
       "saving": "Saving...",
       "ownerSuccess": "Owner assigned",
       "ownerNotFound": "This person is not an active member of the organization",
-      "ownerError": "The owner could not be assigned"
+      "ownerError": "The owner could not be assigned",
+      "belowMinimumMacos": "Below the required minimum"
+    },
+    "security": {
+      "title": "Security",
+      "notReported": "The Mac has not reported its security state yet.",
+      "collectedAt": "Read",
+      "items": {
+        "fileVault": "FileVault",
+        "firewall": "Firewall",
+        "systemIntegrityProtection": "System Integrity Protection"
+      },
+      "states": {
+        "on": "On",
+        "off": "Off",
+        "unknown": "Not reported"
+      }
     },
     "profiles": {
       "title": "Profiles",
@@ -1018,7 +1034,8 @@
         "requestedBy": "Requested by",
         "createdAt": "Queued",
         "sentAt": "Sent",
-        "completedAt": "Completed"
+        "completedAt": "Completed",
+        "errorCodes": "Errors"
       },
       "statuses": {
         "QUEUED": "Queued",
@@ -1047,7 +1064,9 @@
       "pagination": {
         "label": "Command pages",
         "summary": "Page {page} of {pages} · {total} commands"
-      }
+      },
+      "errorList": "Reported errors: {errors}",
+      "moreErrors": "+{count} more"
     },
     "appleCredentials": {
       "endingTitle": "An Apple credential ends soon",
