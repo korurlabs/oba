@@ -92,7 +92,8 @@ class StalwartMailClientUnitTest {
                     + "\"receivedAt\":\"2026-12-24T09:00:00Z\",\"from\":[{\"name\":null,\"email\":\"a@b.test\"}]}]}");
 
             // Act: list the inbox.
-            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", " ", false), null, 50);
+            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT,
+                    new StalwartEmailFilter("f1", " ", false), null, 50);
 
             // Assert: newest first, with what the server said and nothing missing.
             assertThat(emails).extracting(StalwartEmail::id).containsExactly("m2", "m1");
@@ -109,7 +110,8 @@ class StalwartMailClientUnitTest {
             stalwart.answerMethod("Email/get", "{\"list\":[]}");
 
             // Act: search the folder.
-            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", " offer ", false), null, 50);
+            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT,
+                    new StalwartEmailFilter("f1", " offer ", false), null, 50);
 
             // Assert: both conditions were asked, and no mail text was.
             JsonNode query = stalwart.callsOf("Email/query").getFirst();
@@ -156,7 +158,8 @@ class StalwartMailClientUnitTest {
 
             // Act and Assert: the mail was moved elsewhere meanwhile.
             stalwart.refuseMethod("Email/query", "anchorNotFound");
-            assertThatThrownBy(() -> client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, false), "m1", 50))
+            assertThatThrownBy(() -> client.listEmails(TOKEN, ACCOUNT,
+                    new StalwartEmailFilter("f1", null, false), "m1", 50))
                     .isInstanceOf(NotFoundException.class)
                     .hasMessage(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND.getMessage());
         }
