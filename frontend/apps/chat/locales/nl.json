@@ -31,7 +31,7 @@
   },
   "noAppAccess": {
     "title": "Chat is niet voor je open in deze organisatie",
-    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Chat in Ulak.",
+    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Chat in de Admin-app.",
     "openAccount": "Account openen"
   }
 }
