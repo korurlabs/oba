@@ -46,6 +46,10 @@ final class RealStalwartServer implements AutoCloseable {
     private static final Map<String, Object> OPEN = Map.of("@type", "Merge", "enabledPermissions",
             Map.of("authenticate", true, "emailReceive", true, "emailSend", true), "disabledPermissions", Map.of());
 
+    // With the chart's settings a group has no rights of its own, and one without this one gets no mail
+    private static final Map<String, Object> RECEIVING = Map.of("@type", "Merge", "enabledPermissions",
+            Map.of("emailReceive", true), "disabledPermissions", Map.of());
+
     // The chart's files/stalwart-local-only.sieve
     private static final String LOCAL_ONLY = """
             if header :is "Auto-Submitted" "auto-generated" {
@@ -255,8 +259,10 @@ final class RealStalwartServer implements AutoCloseable {
 
     private void writeAccounts() throws IOException, InterruptedException {
         String domainId = admin("x:Domain/query", Map.of()).path("ids").path(0).asString("");
-        String infoId = create("x:Account", Map.of("@type", "Group", "name", "info", "domainId", domainId));
-        create("x:Account", Map.of("@type", "Group", "name", "sales", "domainId", domainId));
+        String infoId = create("x:Account", Map.of("@type", "Group", "name", "info", "domainId", domainId,
+                "permissions", RECEIVING));
+        create("x:Account", Map.of("@type", "Group", "name", "sales", "domainId", domainId,
+                "permissions", RECEIVING));
         create("x:Account", Map.of("@type", "User", "name", "ayla", "domainId", domainId, "description",
                 "Ayla Demir", "memberGroupIds", Map.of(infoId, true), "permissions", OPEN));
         create("x:Account", Map.of("@type", "User", "name", "berk", "domainId", domainId, "description",

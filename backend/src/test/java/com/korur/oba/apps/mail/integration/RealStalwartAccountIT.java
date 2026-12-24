@@ -25,6 +25,7 @@ import com.korur.oba.apps.mail.repository.MailAccountRepository;
 import com.korur.oba.apps.mail.service.impl.MailAccountServiceImpl;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
+import com.korur.oba.dojo.exception.external.InternalProcessException;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.shrine.identity.entity.User;
@@ -42,6 +43,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -61,19 +63,19 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
 
     // The repositories stand in; the service and the management client are the real ones.
     private void sync(String name, OrganizationMemberStatus status) {
-        when(repository.save(any())).thenAnswer(call -> {
+        doAnswer(call -> {
             stored.add(call.getArgument(0));
             return call.getArgument(0);
-        });
+        }).when(repository).save(any());
         when(repository.findAllByUserIdAndMailDomain(userId, RealStalwartServer.DOMAIN)).thenReturn(stored);
-        when(repository.findByAccountId(any())).thenAnswer(call -> {
+        doAnswer(call -> {
             for (MailAccount account : stored) {
                 if (account.getAccountId().equals(call.getArgument(0))) {
                     return Optional.of(account);
                 }
             }
             return Optional.empty();
-        });
+        }).when(repository).findByAccountId(any());
         MailAccountProperties properties = new MailAccountProperties();
         properties.setDomains(List.of(organizationId + ":" + RealStalwartServer.DOMAIN));
         User user = User.builder().id(userId).email(name + "@" + RealStalwartServer.DOMAIN).kind(UserKind.HUMAN)
@@ -84,7 +86,7 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
         when(memberQueryService.findMember(organizationId, userId)).thenReturn(Optional.of(
                 OrganizationMember.builder().status(status).role(OrganizationMemberRole.MEMBER)
                         .organization(Organization.builder().status(OrganizationStatus.ACTIVE).build()).build()));
-        new MailAccountServiceImpl(properties, repository, userQueryService, memberQueryService,
+        new MailAccountServiceImpl(bench.properties, properties, repository, userQueryService, memberQueryService,
                 bench.managementClient, mock(MailAccountQueueHelper.class), bench.loggingService).syncAccount(organizationId, userId);
     }
 
@@ -192,6 +194,42 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
     }
 
     @Test
+    @DisplayName("Making an account that a sign-in just made answers that one, empty and shut")
+    void accountMadeMeanwhile() {
+        // Arrange: a sign-in that was faster.
+        String hana = server.issuer.token("hana@" + RealStalwartServer.DOMAIN);
+        assertThatThrownBy(() -> bench.jmapClient.findSession(hana)).isInstanceOf(ApplicationException.class);
+        String domainId = bench.managementClient.findDomainId(RealStalwartServer.DOMAIN);
+
+        // Act: make it.
+        StalwartUserAccount account = bench.managementClient.createAccount(domainId, "hana", "Hana");
+
+        // Assert: the one that is there; an address of a group is never answered.
+        assertThat(account.id()).isEqualTo(account("hana").id());
+        assertThat(account.isBlocked()).isTrue();
+        assertThat(account.hasContent()).isFalse();
+        assertThatThrownBy(() -> bench.managementClient.createAccount(domainId, "info", "Info"))
+                .isInstanceOf(ApplicationException.class);
+    }
+
+    @Test
+    @DisplayName("A blocked account with mail that Oba does not know is not given to anybody")
+    void unknownAccountWithMail() throws IOException {
+        // Arrange: opened, used and blocked, and then Oba lost its record of it.
+        String ines = "ines@" + RealStalwartServer.DOMAIN;
+        sync("ines", OrganizationMemberStatus.ACTIVE);
+        bench.signIn(server.issuer.token(ines), ines, ines);
+        receive(MailboxView.INBOX, ines, "Private", "\nHi\n");
+        sync("ines", OrganizationMemberStatus.DISABLED);
+        stored.clear();
+
+        // Act and Assert: refused, and still shut.
+        assertThatThrownBy(() -> sync("ines", OrganizationMemberStatus.ACTIVE))
+                .isInstanceOf(InternalProcessException.class);
+        assertThat(account("ines").isBlocked()).isTrue();
+    }
+
+    @Test
     @DisplayName("An account in capitals stays shut and does not keep the right one from being made")
     void capitalsStayShut() {
         // Arrange: a sign-in with a capital letter.
@@ -210,7 +248,8 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
     @Test
     @DisplayName("Somebody in a shared mailbox is blocked and opened like everybody, and stays in it")
     void memberOfSharedMailbox() {
-        // Act: block and open Ayla.
+        // Act: get to know Ayla, then block and open her.
+        sync("ayla", OrganizationMemberStatus.ACTIVE);
         sync("ayla", OrganizationMemberStatus.DISABLED);
         boolean isBlocked = account("ayla").isBlocked();
         sync("ayla", OrganizationMemberStatus.ACTIVE);
