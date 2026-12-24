@@ -3524,6 +3524,7 @@
         "purposeDailyUpdates": "Daily updates",
         "purposePullRequests": "Pull requests",
         "autoPostPrivate": "This purpose needs a public channel. Make the channel public or choose General.",
+        "autoPostPrivateChange": "This purpose needs a public channel. Make the channel public.",
         "dailyUpdatesTaken": "{name} receives the daily updates.",
         "pullRequestsTaken": "{name} is the pull requests channel.",
         "dailyUpdatesTakenDelete": "Delete that channel first to choose Daily updates here.",

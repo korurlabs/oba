@@ -458,7 +458,11 @@ function ChannelFormFields({
         />
       )}
       {isPrivateWithPurpose({ visibility, purpose }) && (
-        <InlineAlert variant="warning" icon={<AlertTriangle />} description={t("autoPostPrivate")} />
+        <InlineAlert
+          variant="warning"
+          icon={<AlertTriangle />}
+          description={channel ? t("autoPostPrivateChange") : t("autoPostPrivate")}
+        />
       )}
       <ChatChannelWriteError error={error} />
     </FormGrid>

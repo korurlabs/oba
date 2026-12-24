@@ -263,6 +263,17 @@ describe("ChatChannelDialog purpose choices", () => {
     expect(screen.text()).not.toContain(t.dailyUpdatesTakenDelete);
     expect(screen.text()).not.toContain(t.dailyUpdatesTaken.replace("{name}", "updates"));
   });
+
+  test("a purpose channel set to private advises only making it public, not choosing General", async () => {
+    channels = [dailyUpdates];
+    const screen = await openChangeDialog(dailyUpdates);
+    await screen.byText(t.visibilityPrivate)?.click();
+    await screen.settle();
+
+    expect(screen.text()).toContain(t.autoPostPrivateChange);
+    expect(screen.text()).not.toContain(t.autoPostPrivate);
+    expect(screen.text()).not.toContain(t.purposeGeneral);
+  });
 });
 
 describe("chatChannelErrorKey", () => {

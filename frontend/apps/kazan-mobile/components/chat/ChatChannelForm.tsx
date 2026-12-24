@@ -72,9 +72,9 @@ export interface ChatChannelFormProps {
  * The fields of a channel (owners and admins): a name, public or private,
  * the members of a channel that becomes private, and its purpose. Daily
  * updates and pull requests each go to one public channel, so a purpose
- * another channel holds is offered disabled, and a private channel offers
- * only General. A change offers only the purposes the server accepts for
- * the channel.
+ * another channel holds is offered disabled, and on a private channel only
+ * General stays open. A change offers only the purposes the server accepts
+ * for the channel.
  */
 export function ChatChannelForm({
   draft,
@@ -105,7 +105,7 @@ export function ChatChannelForm({
     picksMembers && chatChannelMembersOverLimit(draft.memberIds)
       ? t("chatChannelMembersTooMany", { max: CHAT_CHANNEL_MAX_MEMBER_IDS })
       : fieldErrors.memberIds;
-  // Only a change keeps a purpose on a private channel; Save waits until it is General.
+  // Only a change keeps a purpose on a private channel, and a change cannot make it General; Save waits until the channel is public again.
   const purposeWarning: boolean = !!channel && chatChannelPrivateWithPurpose(draft);
 
   React.useEffect(() => {

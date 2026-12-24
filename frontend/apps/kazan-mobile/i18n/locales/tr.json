@@ -460,7 +460,7 @@
   "chatChannelMakesPublicWarning": "Bu kanalın geçmişteki tüm mesajları kuruluşun tamamına görünür olur.",
   "chatChannelMembersAuthorsHint": "Bu kanala yazan herkes seçili. Siz kendiniz üye olarak eklenirsiniz.",
   "chatChannelMembersTooMany": "Çok büyük: en fazla {{max}} öğe içeren bir liste bekleniyordu",
-  "chatChannelPurposePrivateWarning": "Bu amaç yalnızca herkese açık bir kanala verilebilir. Kanalı herkese açık yapın veya Genel'i seçin.",
+  "chatChannelPurposePrivateWarning": "Bu amaç yalnızca herkese açık bir kanala verilebilir. Kanalı herkese açık yapın.",
   "chatChannelSaved": "Kanal kaydedildi.",
   "chatChannelMembersTitle": "{{name}} üyeleri",
   "chatChannelMembersDescription": "Özel bir kanalın mesajlarını yalnızca üyeleri okur.",
