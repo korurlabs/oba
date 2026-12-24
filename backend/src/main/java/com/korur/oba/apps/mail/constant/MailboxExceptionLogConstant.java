@@ -35,6 +35,8 @@ public final class MailboxExceptionLogConstant {
     public static final String SENDING_NOT_CANCELED = "Submission {} had already left";
     public static final String INVITATION_NOT_FOUND = "The mail or the calendar has no invitation to answer";
     public static final String INVITATION_UNREADABLE = "Mail {} is shown without its invitation: the calendar failed";
+    public static final String INVITATION_MAILS_UNREAD =
+            "The events are shown without the mails of their invitations: cause={}";
     public static final String ATTACHMENT_TOO_LARGE = "A file of {} bytes is over the limit of {}";
     public static final String TRANSFERS_BUSY =
             "Mailbox {} got no turn: uploads={}, mails with files={}";

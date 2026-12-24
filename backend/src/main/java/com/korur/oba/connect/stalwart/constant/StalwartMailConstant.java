@@ -29,6 +29,8 @@ public final class StalwartMailConstant {
             "replyTo", "subject", "receivedAt", "preview", "messageId", "references", "textBody", "htmlBody",
             "attachments", "header:Auto-Submitted:asText", "header:List-Id:asText");
 
+    public static final List<String> FILE_PROPERTIES = List.of("id", "attachments");
+
     public static final List<String> TEXT_PROPERTIES = List.of("id", "bodyValues");
 
     // What a mail is recognised by, and how many are looked through for it: more than anyone sends within a retry.

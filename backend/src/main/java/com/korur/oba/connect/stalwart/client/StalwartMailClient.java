@@ -6,6 +6,7 @@ import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -107,6 +108,36 @@ public class StalwartMailClient {
         // The server returns the mails in any order, so they are put in the order they were found
         List<StalwartEmail> emails = selectEmails(answers.find("newest").path("ids"), answers.find("mails"));
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAILS_LISTED, emails.size(), accountId);
+        return emails;
+    }
+
+    /**
+     * Finds the newest mails whose subject has the words of one of these, with their files. The words can be in
+     * another order or among others, so look at what a mail holds before relying on it.
+     *
+     * @param accessToken the signed-in user's own access token
+     * @param accountId   the mailbox
+     * @param subjects    the subjects, at least one
+     * @param limit       the most mails to return
+     * @return the mails with their id and files only, newest first
+     */
+    public List<StalwartEmail> findEmailsBySubject(String accessToken, String accountId, Collection<String> subjects,
+                                                   int limit) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SUBJECTS_FINDING, subjects.size(), accountId);
+        List<Map<String, Object>> conditions = new ArrayList<>();
+        for (String subject : subjects) {
+            conditions.add(Map.of("subject", subject));
+        }
+        StalwartMethodCall findNewest = new StalwartMethodCall("Email/query",
+                buildQuery(accountId, Map.of("operator", "OR", "conditions", conditions), null, limit), "newest");
+        StalwartMethodCall readFound = new StalwartMethodCall("Email/get", Map.of(ACCOUNT_ID, accountId,
+                "#ids", Map.of("resultOf", "newest", "name", "Email/query", "path", "/ids"),
+                PROPERTIES, StalwartMailConstant.FILE_PROPERTIES,
+                "bodyProperties", StalwartMailConstant.PART_PROPERTIES), "mails");
+        StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
+                List.of(findNewest, readFound));
+        List<StalwartEmail> emails = selectEmails(answers.find("newest").path("ids"), answers.find("mails"));
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SUBJECTS_FOUND, emails.size(), accountId);
         return emails;
     }
 

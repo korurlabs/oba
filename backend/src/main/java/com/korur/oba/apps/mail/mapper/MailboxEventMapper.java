@@ -34,9 +34,10 @@ public class MailboxEventMapper {
      *
      * @param event      the event
      * @param ownAddress the user's own address
+     * @param mailId     the mail that invited the user, or null when it was not found
      * @return the event as the user sees it
      */
-    public MailboxEventResponse toResponse(StalwartCalendarEvent event, String ownAddress) {
+    public MailboxEventResponse toResponse(StalwartCalendarEvent event, String ownAddress, String mailId) {
         MailboxEventResponse.MailboxEventResponseBuilder response = MailboxEventResponse.builder()
                 .id(event.id())
                 .title(Objects.requireNonNullElse(event.title(), ""))
@@ -44,7 +45,7 @@ public class MailboxEventMapper {
                 .place(selectPlace(event))
                 .people(selectPeople(event, ownAddress))
                 .notes(Objects.requireNonNullElse(event.description(), ""))
-                .invitation(selectInvitation(event, ownAddress));
+                .invitation(selectInvitation(event, ownAddress, mailId));
         // Whole days have dates, which are the same in every time zone
         if (event.isAllDay()) {
             return response.startDate(event.start().toLocalDate()).endDate(event.lastDay()).build();
@@ -76,12 +77,14 @@ public class MailboxEventMapper {
         return people;
     }
 
-    private MailboxEventInvitationResponse selectInvitation(StalwartCalendarEvent event, String ownAddress) {
+    private MailboxEventInvitationResponse selectInvitation(StalwartCalendarEvent event, String ownAddress,
+                                                            String mailId) {
         for (Map.Entry<String, StalwartParticipant> participant : event.participants().entrySet()) {
             boolean isUser = participant.getValue().address().equalsIgnoreCase(ownAddress);
             // Who organizes an event was not invited to it
             if (isUser && !participant.getValue().roles().containsKey(MailboxConstant.EVENT_ORGANIZER)) {
-                return new MailboxEventInvitationResponse(selectAnswer(participant.getValue().participationStatus()));
+                return new MailboxEventInvitationResponse(
+                        selectAnswer(participant.getValue().participationStatus()), mailId);
             }
         }
         return null;

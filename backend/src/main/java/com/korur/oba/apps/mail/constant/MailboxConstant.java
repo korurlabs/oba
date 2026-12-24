@@ -83,6 +83,8 @@ public final class MailboxConstant {
     public static final String TYPE_CALENDAR = "text/calendar";
     // More events than anybody has in a week.
     public static final int EVENT_LIMIT = 500;
+    // The newest mails that are looked through for the invitations of a week.
+    public static final int INVITATION_MAIL_LIMIT = 50;
     // The words JSCalendar uses.
     public static final String EVENT_FREE = "free";
     public static final String EVENT_CANCELLED = "cancelled";
