@@ -40,12 +40,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Bigger picture:
  * A member who may open Chat but not Kazan reads a general channel on /chat and subscribes to its
  * realtime topic, gets 404 for the purpose channels on /chat, cannot subscribe to their topics, and has
- * no unread count for the Updates channel. Every message endpoint of /kazan/chat refuses that member
- * with 403.
+ * no unread count for the Updates channel. Every message, channel list and thread
+ * endpoint of /kazan/chat refuses that member with 403.
  *
  * A member who may open Kazan but not Chat reads the Updates and Pull Requests channels on /kazan/chat
  * and subscribes to their topics, gets 404 for a general channel on /kazan/chat and cannot subscribe to
- * its topic. Every message endpoint of /chat refuses that member with 403, the Updates channel included.
+ * its topic. Every message, channel list and thread endpoint of /chat refuses that
+ * member with 403, the Updates channel included.
  *
  * A member who may open both apps reads a general channel on both /kazan/chat and /chat.
  *
@@ -110,10 +111,11 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
 
     /**
      * Purpose:
-     * Calls each of the 16 message handlers under the prefix as the member and expects the app refusal.
+     * Calls each of the 16 message handlers and the 10 channel list and thread handlers under the prefix as
+     * the member and expects the app refusal.
      *
      * Bigger picture:
-     * The app check runs before the arguments are bound, so a random message id and no body reach it, and
+     * The app check runs before the arguments are bound, so a random message or thread id and no body reach it, and
      * a handler moved to the wrong app fails here.
      *
      * @docType STANDARD
@@ -140,6 +142,17 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
         expectRefused(get(prefix + "/unread"));
         expectRefused(get(prefix + "/read-receipts"));
         expectRefused(put(prefix + "/read-state"));
+        expectRefused(get(prefix + "/channels"));
+        expectRefused(get(prefix + "/channels/latest-messages"));
+        expectRefused(get(prefix + "/threads"));
+        expectRefused(post(prefix + "/threads"));
+        String thread = prefix + "/threads/" + UUID.randomUUID();
+        expectRefused(get(thread));
+        expectRefused(put(thread));
+        expectRefused(put(thread + "/status"));
+        expectRefused(get(thread + "/messages"));
+        expectRefused(put(thread + "/membership"));
+        expectRefused(delete(thread + "/membership"));
     }
 
     private <B extends AbstractMockHttpServletRequestBuilder<B>> void expectRefused(B request) throws Exception {
@@ -204,6 +217,18 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isNotFound());
 
+        // Assert: the channel list and the thread list of /kazan/chat show the purpose channels only.
+        mockMvc.perform(in(tenant, get("/kazan/chat/channels"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(hasItem(updatesChannelId)))
+                .andExpect(jsonPath("$.data[*].id").value(not(hasItem(generalChannelId))));
+        mockMvc.perform(in(tenant, get("/kazan/chat/threads").param("channelId", updatesChannelId),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, get("/kazan/chat/threads").param("channelId", generalChannelId),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isNotFound());
+
         // Assert: the purpose channel topics are open, the general channel topic is not.
         assertTrue(chatAuthorizer.authorizeSubscribe(member(), channelTopic(updatesChannelId)));
         assertTrue(chatAuthorizer.authorizeSubscribe(member(), channelTopic(pullRequestsChannelId)));
@@ -223,22 +248,22 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("The /kazan/chat message endpoints need Kazan: a member with only Chat is refused there")
+    @DisplayName("The /kazan/chat message, channel list and thread endpoints need Kazan: a member with only Chat is refused there")
     void kazanChatMessageEndpoints_withoutKazan_answer403AppAccessDenied() throws Exception {
         // Arrange: the organization withholds Kazan.
         revokeFromEveryone("KAZAN");
 
-        // Act and Assert: every message endpoint of /kazan/chat refuses before any channel is looked at.
+        // Act and Assert: every message, channel list and thread endpoint of /kazan/chat refuses before any channel is looked at.
         expectAppAccessDenied("/kazan/chat");
     }
 
     @Test
-    @DisplayName("The /chat message endpoints need Chat: a member with only Kazan is refused there")
+    @DisplayName("The /chat message, channel list and thread endpoints need Chat: a member with only Kazan is refused there")
     void chatMessageEndpoints_withoutChat_answer403AppAccessDenied() throws Exception {
         // Arrange: the organization withholds Chat.
         revokeFromEveryone("CHAT");
 
-        // Act and Assert: every message endpoint of /chat refuses, the purpose channels included.
+        // Act and Assert: every message, channel list and thread endpoint of /chat refuses, the purpose channels included.
         expectAppAccessDenied("/chat");
         mockMvc.perform(in(tenant, get("/chat/messages").param("channelId", updatesChannelId),
                         jwtOf(tenant.member().getUser()), null))
