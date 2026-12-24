@@ -47,7 +47,6 @@ import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.chat.event.ChatChannelChangedEvent;
 import com.korur.oba.apps.chat.mapper.ChatChannelMapperImpl;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
-import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.service.ChatVoiceService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
@@ -66,8 +65,6 @@ class ChatChannelServiceImplUnitTest {
     @Mock
     private ChatChannelRepository chatChannelRepository;
     @Mock
-    private ChatChannelMemberRepository chatChannelMemberRepository;
-    @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
@@ -84,8 +81,7 @@ class ChatChannelServiceImplUnitTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         ChatValidator validator = new ChatValidator(null, null, null, null, loggingService);
-        service = new ChatChannelServiceImpl(chatChannelRepository, chatChannelMemberRepository,
-                chatVoiceService, new ChatChannelMapperImpl(), validator, organizationMemberQueryService,
+        service = new ChatChannelServiceImpl(chatChannelRepository, chatVoiceService, new ChatChannelMapperImpl(), validator, organizationMemberQueryService,
                 applicationEventPublisher, loggingService);
 
         // A save gives a new channel its ID, as the database does.
@@ -201,19 +197,6 @@ class ChatChannelServiceImplUnitTest {
             // Assert: the admin counts as in it and sees five people in it.
             assertThat(createdChannel.member()).isTrue();
             assertThat(createdChannel.memberCount()).isEqualTo(5);
-        }
-
-        @Test
-        @DisplayName("A public channel has no member list, so no member row is written")
-        void newChannel_writesNoMemberRow() {
-            // Arrange: the admin asks for a general channel.
-            ChatChannelCreateRequest request = aCreateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
-
-            // Act: the admin creates the channel.
-            service.createChannel(admin, organizationId, request);
-
-            // Assert: the member list is never touched.
-            verifyNoInteractions(chatChannelMemberRepository);
         }
 
         @Test
@@ -539,8 +522,8 @@ class ChatChannelServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("Every update tells the clients once as a plain change and touches no member row")
-        void update_publishesOneUpdatedEventAndTouchesNoMemberRow() {
+        @DisplayName("Every update tells the clients once as a plain change")
+        void update_publishesOneUpdatedEvent() {
             // Arrange: a public channel.
             aStoredPublicChannel(ChatChannelPurpose.GENERAL);
 
@@ -548,10 +531,9 @@ class ChatChannelServiceImplUnitTest {
             service.updateChannel(admin, organizationId, channelId,
                     anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL));
 
-            // Assert: one UPDATED event is published, and the member list is never touched.
+            // Assert: one UPDATED event is published.
             assertThat(publishedEvents()).extracting(ChatChannelChangedEvent::type)
                     .containsExactly(ChatChannelChangedEvent.Type.UPDATED);
-            verifyNoInteractions(chatChannelMemberRepository);
         }
 
         @ParameterizedTest(name = "{0}")
