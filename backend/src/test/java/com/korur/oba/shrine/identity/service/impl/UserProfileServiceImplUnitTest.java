@@ -2,6 +2,7 @@ package com.korur.oba.shrine.identity.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -218,6 +219,48 @@ class UserProfileServiceImplUnitTest {
             assertEquals(EMAIL, existing.getEmail());
             verify(userRepository, never()).findByEmailIgnoreCase(anyString());
             verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("A person created before their first sign-in is linked to the account they sign in with")
+        void userWithoutKeycloakId_linksTheUser() {
+            // Arrange
+            authenticate(KEYCLOAK_ID, EMAIL);
+            User existing = activeUser(UUID.randomUUID());
+            when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.empty());
+            when(userRepository.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(existing));
+            when(userMapper.toDetailResponse(any(User.class), any())).thenReturn(mock(UserDetailResponse.class));
+
+            // Act
+            UserSyncResult result = userProfileServiceImpl.syncUserFromJwt();
+
+            // Assert
+            assertFalse(result.created());
+            assertEquals(KEYCLOAK_ID, existing.getKeycloakId());
+            verify(userRepository).save(existing);
+        }
+
+        @Test
+        @DisplayName("A sign-in with the email of somebody else's user is refused and returns nothing of that user")
+        void emailOfUserOfAnotherAccount_throwsConflictAndSavesNothing() {
+            // Arrange
+            authenticate(KEYCLOAK_ID, EMAIL);
+            User existing = activeUser(UUID.randomUUID());
+            existing.setKeycloakId("kc-other");
+            when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.empty());
+            when(userRepository.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(existing));
+            doThrow(new ConflictException(ExceptionDomainIdentityError.STA_USER_EMAIL_ALREADY_EXISTS))
+                    .when(userValidator).ensureUserBelongsToKeycloakAccount(existing, KEYCLOAK_ID);
+
+            // Act
+            ConflictException exception = assertThrows(ConflictException.class,
+                    () -> userProfileServiceImpl.syncUserFromJwt());
+
+            // Assert
+            assertEquals("IDN_STA_004", exception.getErrorCode());
+            assertEquals("kc-other", existing.getKeycloakId());
+            verify(userRepository, never()).save(any());
+            verifyNoInteractions(userMapper);
         }
 
         @Test
