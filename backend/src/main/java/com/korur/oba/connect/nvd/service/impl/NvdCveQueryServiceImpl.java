@@ -68,7 +68,7 @@ public class NvdCveQueryServiceImpl implements NvdCveQueryService {
      * Every affected version of every application with its CVE id, in one more query.
      *
      * Step 3 - Map:
-     * One entry per application, with its CVEs and whether its import reached the present.
+     * One entry per application, with its CVEs, whether its import reached the present and the time it reaches.
      *
      * @docType GUIDE
      * @author Merthan Tukus

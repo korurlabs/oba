@@ -102,8 +102,8 @@ class NvdCveQueryServiceImplUnitTest {
             when(productRepository.findAllInImportOrder()).thenReturn(products);
             when(affectedVersionRepository.findAllApplicationCves()).thenReturn(applicationCves);
             List<NvdApplicationCvesEntry> mapped = List.of(
-                    new NvdApplicationCvesEntry("com.google.Chrome", false, List.of()),
-                    new NvdApplicationCvesEntry("us.zoom.xos", false, List.of()));
+                    new NvdApplicationCvesEntry("com.google.Chrome", false, null, List.of()),
+                    new NvdApplicationCvesEntry("us.zoom.xos", false, null, List.of()));
             when(cveMapper.toApplicationCvesEntries(products, applicationCves)).thenReturn(mapped);
 
             // Act: the feed is read.

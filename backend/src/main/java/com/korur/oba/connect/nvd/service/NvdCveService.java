@@ -31,6 +31,10 @@ public interface NvdCveService {
      * the present of the run, so a reader knows the stored CVEs are complete. An earlier or equal time
      * than the stored one changes nothing.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-24
      * @param productId        the application
      * @param modifiedThrough  the end of the NVD change window just imported
      * @param complete         whether the window ended at the time the run started, so no newer window

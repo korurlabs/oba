@@ -37,6 +37,11 @@ import static com.korur.oba.connect.nvd.constant.service.NvdCveServiceLogConstan
  * anywhere loses nothing: the next run reads the unfinished window again. The import counts as complete
  * only when the window that ends at the run's start is stored. A failing application is
  * skipped for this run; NVD's rate limit stops the run, because every further call would fail too.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor

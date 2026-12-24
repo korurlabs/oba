@@ -47,6 +47,11 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * year back the first time), every page of a window before its end is recorded, the import complete
  * only once the window that ends at the run's start is stored, a bounded number of
  * requests per run, a failing application skipped and NVD's rate limit ending the run.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Importing CVEs from NVD")

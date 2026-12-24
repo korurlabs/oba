@@ -53,8 +53,9 @@ public class NvdCveMapper {
      * Builds one entry per application with the CVEs that affect it.
      *
      * Bigger picture:
-     * An application counts as imported once its last import read every window up to the time its run started,
-     * even when NVD lists none for it. Until then its list, empty or partial, says nothing.
+     * An application counts as imported once an import read every window up to the time its run started, even
+     * when NVD lists none for it. Until then its list, empty or partial, says nothing. A later import that fails
+     * records nothing, so each entry also carries the time its list reaches, and a reader judges its age.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -120,7 +121,8 @@ public class NvdCveMapper {
      * Bigger picture:
      * An application without stored affected versions gets an empty list; whether that means "no CVE" or "not read
      * yet" is told by its import state. A first import that stopped before its first window was marked already
-     * stored some versions, so the list is kept as stored and only the flag tells it is incomplete.
+     * stored some versions, so the list is kept as stored and only the flag tells it is incomplete. The import
+     * time is passed on as stored, null before the first window.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -143,7 +145,8 @@ public class NvdCveMapper {
             if (cvesByProduct.containsKey(product.getId())) {
                 cves.addAll(cvesByProduct.get(product.getId()));
             }
-            entries.add(new NvdApplicationCvesEntry(product.getBundleId(), imported, cves));
+            entries.add(new NvdApplicationCvesEntry(product.getBundleId(), imported,
+                    product.getCvesModifiedThrough(), cves));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, STEP_FINISHED, "buildApplicationCvesEntries");
         return entries;

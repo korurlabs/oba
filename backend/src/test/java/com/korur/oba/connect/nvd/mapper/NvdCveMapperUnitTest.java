@@ -27,7 +27,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Pins how the stored feed becomes the entries other domains read: every field copied, each affected version under
- * its own application, and an application whose import has not reached the present marked not imported.
+ * its own application, the import time passed on, and an application whose import has not reached the present
+ * marked not imported.
  *
  * Bigger picture:
  * Kazan's device check judges Macs from these entries; a field lost here would hide or invent a CVE.
@@ -141,14 +142,16 @@ class NvdCveMapperUnitTest {
             // Act: the feed is mapped.
             List<NvdApplicationCvesEntry> entries = mapper.toApplicationCvesEntries(List.of(chrome, firefox), rows);
 
-            // Assert: each application keeps its bundle id, its import state and exactly its own versions.
+            // Assert: each application keeps its bundle id, its import state and time, and exactly its own versions.
             assertThat(entries).containsExactly(
-                    new NvdApplicationCvesEntry("com.google.Chrome", true, List.of(
+                    new NvdApplicationCvesEntry("com.google.Chrome", true,
+                            Instant.parse("2026-12-20T00:00:00Z"), List.of(
                             new NvdApplicationCveEntry("CVE-2026-0001",
                                     new NvdAffectedVersion(null, "120.0", null, null, "120.0.6099.71")),
                             new NvdApplicationCveEntry("CVE-2026-0003",
                                     new NvdAffectedVersion("119.0.6045.105", null, null, null, null)))),
-                    new NvdApplicationCvesEntry("org.mozilla.firefox", true, List.of(
+                    new NvdApplicationCvesEntry("org.mozilla.firefox", true,
+                            Instant.parse("2026-12-21T00:00:00Z"), List.of(
                             new NvdApplicationCveEntry("CVE-2026-0002",
                                     new NvdAffectedVersion(null, null, "115.0", "121.0.1", null)))));
         }
@@ -163,9 +166,9 @@ class NvdCveMapperUnitTest {
             // Act: the feed is mapped.
             List<NvdApplicationCvesEntry> entries = mapper.toApplicationCvesEntries(List.of(iterm), List.of());
 
-            // Assert: the entry says the empty list is not a clean bill.
+            // Assert: the entry says the empty list is not a clean bill and has no import time.
             assertThat(entries).containsExactly(new NvdApplicationCvesEntry("com.googlecode.iterm2", false,
-                    List.of()));
+                    null, List.of()));
         }
 
         @Test
@@ -182,7 +185,7 @@ class NvdCveMapperUnitTest {
 
             // Assert: the application is known to have no CVE.
             assertThat(entries).containsExactly(new NvdApplicationCvesEntry("com.1password.1password", true,
-                    List.of()));
+                    Instant.parse("2026-12-22T00:00:00Z"), List.of()));
         }
 
         @Test
@@ -198,7 +201,8 @@ class NvdCveMapperUnitTest {
             List<NvdApplicationCvesEntry> entries = mapper.toApplicationCvesEntries(List.of(chrome), rows);
 
             // Assert: the stored CVE is listed, but the list is not a clean bill for the newer versions.
-            assertThat(entries).containsExactly(new NvdApplicationCvesEntry("com.google.Chrome", false, List.of(
+            assertThat(entries).containsExactly(new NvdApplicationCvesEntry("com.google.Chrome", false,
+                    Instant.parse("2026-04-20T00:00:00Z"), List.of(
                     new NvdApplicationCveEntry("CVE-2026-0001",
                             new NvdAffectedVersion(null, null, null, null, "120.0.6099.71")))));
         }
@@ -215,7 +219,7 @@ class NvdCveMapperUnitTest {
             List<NvdApplicationCvesEntry> entries = mapper.toApplicationCvesEntries(List.of(zoom), rows);
 
             // Assert: the partial list is kept as stored and marked not imported.
-            assertThat(entries).containsExactly(new NvdApplicationCvesEntry("us.zoom.xos", false, List.of(
+            assertThat(entries).containsExactly(new NvdApplicationCvesEntry("us.zoom.xos", false, null, List.of(
                     new NvdApplicationCveEntry("CVE-2026-0004",
                             new NvdAffectedVersion("6.2.11", null, null, null, null)))));
         }
