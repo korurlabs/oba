@@ -3,13 +3,18 @@ package com.korur.oba.shrine.device.repository.integration;
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 
 // 4. Internal
@@ -28,12 +33,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * Bigger picture:
  * The database holds one package per app and organization, an HTTPS address, a lowercase hex SHA-256 and a
- * positive size. Each test makes its own organizations.
+ * positive size. Each test makes its own organizations. The reads of the required apps stay inside the
+ * organization of the request and leave out the apps an OWNER stopped requiring.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 class DevicePackageRepositoryIT extends ObaIntegrationTest {
 
@@ -44,6 +50,9 @@ class DevicePackageRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private DevicePackageRepository devicePackageRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private Organization organization;
     private Organization otherOrganization;
@@ -65,6 +74,13 @@ class DevicePackageRepositoryIT extends ObaIntegrationTest {
                 .packageSizeBytes(1000L)
                 .manifestPlist("<plist/>")
                 .build();
+    }
+
+    private DevicePackage aStoredPackage(Organization owningOrganization, String displayName, boolean required) {
+        DevicePackage devicePackage = aPackage(owningOrganization, "com.example.app" + uniqueSuffix());
+        devicePackage.setDisplayName(displayName);
+        devicePackage.setRequired(required);
+        return devicePackageRepository.saveAndFlush(devicePackage);
     }
 
     private static String refusalReason(DataIntegrityViolationException refusal) {
@@ -148,5 +164,67 @@ class DevicePackageRepositoryIT extends ObaIntegrationTest {
 
         // Assert: the size check refuses it.
         assertTrue(refusalReason(refusal).contains(SIZE_CHECK));
+    }
+
+    @Nested
+    @DisplayName("Listing the apps an organization requires")
+    class ListAppsAnOrganizationRequires {
+
+        @Test
+        @DisplayName("The organization's required apps come by name, without dropped ones or another organization's")
+        void ownRequiredApps_areListedByName() {
+            // Arrange: two required apps out of name order, a dropped one, and one of another organization.
+            DevicePackage second = aStoredPackage(organization, "Zebra", true);
+            DevicePackage first = aStoredPackage(organization, "Alpha", true);
+            aStoredPackage(organization, "Middle", false);
+            aStoredPackage(otherOrganization, "Beta", true);
+
+            // Act: the organization's required apps are read.
+            List<DevicePackage> requiredApps = devicePackageRepository
+                    .findByOrganizationIdAndRequiredTrueOrderByDisplayNameAscIdAsc(organization.getId());
+
+            // Assert: only its two required apps, by name.
+            assertEquals(2, requiredApps.size());
+            assertEquals(first.getId(), requiredApps.get(0).getId());
+            assertEquals(second.getId(), requiredApps.get(1).getId());
+        }
+    }
+
+    @Nested
+    @DisplayName("Locking a required app of the organization")
+    class LockRequiredApp {
+
+        @Test
+        @DisplayName("The lock finds the organization's own required app and not one of another organization")
+        void appOfOtherOrganization_isNotLocked() {
+            // Arrange: the organization requires an app; the lock needs a transaction.
+            DevicePackage required = aStoredPackage(organization, "Korur Login", true);
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+            // Act: the organization and another organization each lock it by its ID.
+            Optional<DevicePackage> own = transaction.execute((TransactionStatus status) ->
+                    devicePackageRepository.findRequiredForUpdate(required.getId(), organization.getId()));
+            Optional<DevicePackage> other = transaction.execute((TransactionStatus status) ->
+                    devicePackageRepository.findRequiredForUpdate(required.getId(), otherOrganization.getId()));
+
+            // Assert: only the owning organization finds it.
+            assertEquals(required.getId(), own.orElseThrow().getId());
+            assertTrue(other.isEmpty());
+        }
+
+        @Test
+        @DisplayName("An app the organization no longer requires is not found")
+        void droppedApp_isNotLocked() {
+            // Arrange: the organization stopped requiring the app.
+            DevicePackage dropped = aStoredPackage(organization, "Korur Login", false);
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+            // Act: the organization locks it by its ID.
+            Optional<DevicePackage> locked = transaction.execute((TransactionStatus status) ->
+                    devicePackageRepository.findRequiredForUpdate(dropped.getId(), organization.getId()));
+
+            // Assert: the dropped app reads as missing.
+            assertTrue(locked.isEmpty());
+        }
     }
 }

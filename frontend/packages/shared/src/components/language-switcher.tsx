@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 
 import { localeCookieString } from "@oba/shared/libs/i18n/locale-cookie";
+import { mayLanguageSwitch } from "@oba/shared/libs/i18n/language-switch-guard";
 import { extractLocale, stripLocale } from "@oba/shared/libs/i18n/locale-prefix";
 
 import {
@@ -79,7 +80,7 @@ export function useLanguageSwitch(supportedLocales?: string[]) {
     availableLanguages.find((lang) => lang.code === locale) || availableLanguages[0];
 
   const handleLanguageChange = (languageCode: string) => {
-    if (languageCode === locale) return;
+    if (languageCode === locale || !mayLanguageSwitch()) return;
     // The page's own origin is the app's public origin, which sets the cookie domain.
     document.cookie = localeCookieString(languageCode, window.location.origin);
     const { pathname, search } = window.location;

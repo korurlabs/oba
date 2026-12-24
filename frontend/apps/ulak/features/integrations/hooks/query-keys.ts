@@ -25,3 +25,10 @@ export const APPLE_CONNECTION_KEYS = {
   organization: (orgId: string) => [...APPLE_CONNECTION_KEYS.all, orgId] as const,
   list: (orgId: string) => [...APPLE_CONNECTION_KEYS.organization(orgId), "list"] as const,
 };
+
+/** The Cloudflare connection of an organization, which has at most one. */
+export const CLOUDFLARE_CONNECTION_KEYS = {
+  all: ["cloudflareConnections"] as const,
+  organization: (orgId: string) => [...CLOUDFLARE_CONNECTION_KEYS.all, orgId] as const,
+  list: (orgId: string) => [...CLOUDFLARE_CONNECTION_KEYS.organization(orgId), "list"] as const,
+};

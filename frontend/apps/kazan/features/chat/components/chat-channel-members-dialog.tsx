@@ -16,7 +16,6 @@ import {
   DialogTitle,
 } from "@oba/ui/sky/dialog";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import { hasKazanAccess } from "@/lib/kazan-member-access";
 import { useAddChatChannelMembers, useRemoveChatChannelMember } from "../hooks/use-chat-channels";
 import { useChatMeId, useChatMembers } from "../hooks/use-chat-messages";
 import {
@@ -87,8 +86,8 @@ function MembersBody({ channel }: { channel: ChatChannelResponse }) {
         member.userId === meId
           ? t("me", { name: memberDisplayName(member) })
           : memberDisplayName(member),
-      disabled: !hasKazanAccess(member),
-      disabledLabel: tAccess("noAccess"),
+      disabled: member.chatAccess !== true,
+      disabledLabel: tAccess("noChatAccess"),
     }));
 
   const add = (userIds: string[]) => {

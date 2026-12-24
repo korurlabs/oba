@@ -17,7 +17,6 @@ import { useOpenChatDirect } from "@/hooks/queries/chatDirect";
 import { useSendChatMessage } from "@/hooks/queries/chatMutations";
 import { useOnlineWriteGuard } from "@/hooks/useOnlineWriteGuard";
 import { useTranslation, type TranslationKey } from "@/i18n";
-import { hasKazanAccess } from "@/lib/kazanAccess";
 import {
   CHAT_MESSAGE_MAX_LENGTH,
   type ChatDirectConversation,
@@ -58,7 +57,7 @@ export default function ChatUserSheet() {
   );
   const name: string = (member && chatMemberName(member)) || t("chatUnknownMember");
   const messageable: boolean =
-    !!member && userId !== meId && member.role !== "GUEST" && hasKazanAccess(member);
+    !!member && userId !== meId && member.role !== "GUEST" && member.chatAccess === true;
 
   const message = (content: string): void => {
     if (!online()) return;

@@ -9,7 +9,6 @@ import { Button } from "@oba/ui/sky/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import { hasKazanAccess } from "@/lib/kazan-member-access";
 import {
   useAddChatGroupMembers,
   useChatDirectConversation,
@@ -28,8 +27,8 @@ export type ChatDirectPickerMode = { kind: "new" } | { kind: "add"; channelId: s
  * Picks people. For a new message: one person opens the direct message with
  * them, two or more create a group (with an optional name) the reader owns.
  * For a group: the owner adds the picked people. A guest or a member without
- * Kazan is listed but cannot be picked, since the server refuses them; a group
- * holds at most 32 people.
+ * Chat access is listed but cannot be picked, since the server refuses them;
+ * a group holds at most 32 people.
  */
 export function ChatDirectPeoplePicker({ mode, onClose }: { mode: ChatDirectPickerMode; onClose: () => void }) {
   const t = useTranslations("chat.direct");
@@ -58,7 +57,7 @@ export function ChatDirectPeoplePicker({ mode, onClose }: { mode: ChatDirectPick
   const full = selected.length >= room;
   const pending = openDirect.isPending || createGroup.isPending || addMembers.isPending;
 
-  const pickable = (member: ChatMemberResponse) => member.role !== "GUEST" && hasKazanAccess(member);
+  const pickable = (member: ChatMemberResponse) => member.role !== "GUEST" && member.chatAccess === true;
   const toggle = (userId: string) =>
     setSelected((current) =>
       current.includes(userId)

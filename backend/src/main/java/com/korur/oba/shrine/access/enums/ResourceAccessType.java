@@ -16,7 +16,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  *
  * Each type belongs to one app and carries the organization role a write needs. A read needs the app's
  * {@link App#getMinimumRole()}, so a guest who may open the app can read what the type's own rules let the
- * guest see, unless the type names a higher read role, as evidence does to keep it from guests. A new
+ * guest see, unless the type names a higher read role, as evidence does to keep it from guests. A type
+ * whose entities belong to different apps one by one names no app, and its type rules check each entity's
+ * app. A new
  * constant does not compile until the switch of
  * {@link com.korur.oba.shrine.access.service.impl.ResourceAccessQueryServiceImpl} handles it, so no type is
  * reachable without access rules.
@@ -26,8 +28,10 @@ public enum ResourceAccessType {
     // A Kazan ticket, reached through the organization of its board.
     TICKET(App.KAZAN, OrganizationMemberRole.MEMBER),
 
-    // A Kazan chat message, reached through its channel.
-    CHAT_MESSAGE(App.KAZAN, OrganizationMemberRole.MEMBER),
+    // A chat message, reached through its channel. The daily updates and pull requests channels belong to
+    // Kazan and every other channel to Chat, so the channel rule checks the app, and every app's minimum role
+    // is GUEST.
+    CHAT_MESSAGE(OrganizationMemberRole.GUEST, OrganizationMemberRole.MEMBER),
 
     // A Kalkan documentation page, reached through its root's level.
     KALKAN_PAGE(App.KALKAN, OrganizationMemberRole.MEMBER),
@@ -99,9 +103,36 @@ public enum ResourceAccessType {
     }
 
     /**
+     * Purpose:
+     * Builds a type whose entities belong to different apps one by one, such as a chat message, which
+     * belongs to Kazan or Chat by its channel.
+     *
+     * Bigger picture:
+     * The type names no app, so its type rules must check each entity's app; the role checks before them
+     * ask only for the role. The write role guard still runs when the enum loads.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param readRole  the lowest organization role that may read
+     * @param writeRole the lowest organization role that may write or delete
+     * @throws IllegalArgumentException if the write role is below the read role
+     */
+    ResourceAccessType(OrganizationMemberRole readRole, OrganizationMemberRole writeRole) {
+        if (!writeRole.isAtLeast(readRole)) {
+            throw new IllegalArgumentException(
+                    AccessExceptionLogConstant.RESOURCE_WRITE_ROLE_BELOW_READ_ROLE.formatted(writeRole, readRole));
+        }
+        this.app = null;
+        this.readRole = readRole;
+        this.writeRole = writeRole;
+    }
+
+    /**
      * Returns the app the entity belongs to.
      *
-     * @return the app
+     * @return the app, or null when the entities belong to different apps and the type rules check it
      */
     public App getApp() {
         return app;

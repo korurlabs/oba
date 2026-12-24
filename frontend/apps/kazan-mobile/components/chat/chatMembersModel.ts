@@ -1,5 +1,4 @@
 import { chatPersonName } from "@/components/chat/chatDisplay";
-import { hasKazanAccess } from "@/lib/kazanAccess";
 import type { ChatMemberResponse, ChatUserResponse } from "@/lib/schemas/chat";
 
 /*
@@ -94,16 +93,16 @@ export function chatChannelAddCandidates(
 }
 
 /**
- * True when a member picker shows this member as a row that cannot be
- * picked: the server refuses to attach a member without Kazan to a channel,
- * a mention or a pull request. A member the field already holds stays
- * pickable, so they can be removed.
+ * True when a channel or direct conversation picker shows this member as a
+ * row that cannot be picked: the server refuses a participant without the
+ * Chat app, and a response without the flag counts as no access. A member
+ * the field already holds stays pickable, so they can be removed.
  */
 export function chatMemberPickBlocked(
-  member: Pick<ChatMemberResponse, "kazanAccess">,
+  member: Pick<ChatMemberResponse, "chatAccess">,
   selected: boolean
 ): boolean {
-  return !hasKazanAccess(member) && !selected;
+  return member.chatAccess !== true && !selected;
 }
 
 /**

@@ -16,7 +16,7 @@ import type {
 import { documentEditorSchema } from "../schemas";
 
 /**
- * One page of the organization's documents, last changed first. Needs Aru
+ * One page of the organization's documents, last changed first. Needs Drive
  * access; a relation filter of another organization answers `APP_SEC_002`.
  */
 export async function listDocuments(params: DocumentQueryRequest) {

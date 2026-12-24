@@ -20,6 +20,9 @@ export type TicketDrillFormValues = Pick<
   | "drillAllowedFaults"
   | "drillAbortConditions"
   | "drillRollback"
+  | "drillScenario"
+  | "drillSuccessCriteria"
+  | "drillOutcome"
 >;
 
 /** The empty chaos experiment fields. Empty strings, so their text areas stay controlled. */
@@ -38,6 +41,9 @@ export const EMPTY_TICKET_DRILL_FORM_VALUES: TicketDrillFormValues = {
   drillPlaybookId: undefined,
   drillIntervalMonths: undefined,
   ...EMPTY_CHAOS_FORM_VALUES,
+  drillScenario: "",
+  drillSuccessCriteria: "",
+  drillOutcome: undefined,
 };
 
 /** The drill fields of a loaded ticket; empty for a ticket that is not a drill. */
@@ -57,6 +63,9 @@ export function ticketDrillFormValues(
     drillAllowedFaults: ticket.drill.allowedFaults ?? "",
     drillAbortConditions: ticket.drill.abortConditions ?? "",
     drillRollback: ticket.drill.rollback ?? "",
+    drillScenario: ticket.drill.scenario ?? "",
+    drillSuccessCriteria: ticket.drill.successCriteria ?? "",
+    drillOutcome: ticket.drill.outcome ?? undefined,
   };
 }
 
@@ -114,7 +123,8 @@ export interface TicketDrillRequestFields {
  * response exercise its playbook, and a chaos experiment its five fields,
  * trimmed, with the playbook under test when one is chosen; each leaves out
  * what the others take, because the server refuses it. The drill's control is the ticket's
- * own `controlId`, sent with the ticket fields.
+ * own `controlId`, sent with the ticket fields. Every type sends its scenario,
+ * success criteria and outcome; an empty one is left out, which clears it.
  *
  * An update passes the stored drill and sends the drill details only when the
  * form changed them, because the server keeps the stored details when they are
@@ -133,14 +143,22 @@ export function ticketDrillRequestFields(
   if (!drill) {
     return {};
   }
-  if (storedDrill && isSameDrill(drill, storedDrill)) {
+  const scenario = values.drillScenario?.trim();
+  const successCriteria = values.drillSuccessCriteria?.trim();
+  const request: TicketDrillRequest = {
+    ...drill,
+    ...(scenario ? { scenario } : {}),
+    ...(successCriteria ? { successCriteria } : {}),
+    ...(values.drillOutcome ? { outcome: values.drillOutcome } : {}),
+  };
+  if (storedDrill && isSameDrill(request, storedDrill)) {
     return {};
   }
-  return { drill };
+  return { drill: request };
 }
 
 /**
- * The drill details of the form, or null while a procedure test has no
+ * The drill details of the form its type decides, or null while a procedure test has no
  * runbook or a response exercise no playbook.
  */
 function drillRequest(values: TicketDrillFormValues): TicketDrillRequest | null {
@@ -182,6 +200,9 @@ function isSameDrill(drill: TicketDrillRequest, stored: TicketDrillResponse): bo
     (drill.scope ?? null) === (stored.scope ?? null) &&
     (drill.allowedFaults ?? null) === (stored.allowedFaults ?? null) &&
     (drill.abortConditions ?? null) === (stored.abortConditions ?? null) &&
-    (drill.rollback ?? null) === (stored.rollback ?? null)
+    (drill.rollback ?? null) === (stored.rollback ?? null) &&
+    (drill.scenario ?? null) === (stored.scenario ?? null) &&
+    (drill.successCriteria ?? null) === (stored.successCriteria ?? null) &&
+    (drill.outcome ?? null) === (stored.outcome ?? null)
   );
 }

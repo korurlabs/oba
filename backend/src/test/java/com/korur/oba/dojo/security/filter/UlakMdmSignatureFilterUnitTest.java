@@ -32,7 +32,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
 import com.korur.oba.connect.apple.validator.AppleMdmRequestValidator;
 import com.korur.oba.connect.apple.validator.AppleMdmSignatureValidator;
@@ -47,7 +47,7 @@ import com.korur.oba.dojo.security.constant.SecurityLogConstant;
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Authenticating a Mac's check-in")
@@ -72,7 +72,7 @@ class UlakMdmSignatureFilterUnitTest {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockFilterChain chain;
-    private AppleMdmConnection connection;
+    private AppleDeviceConnection connection;
 
     @BeforeEach
     void setUp() {
@@ -83,7 +83,7 @@ class UlakMdmSignatureFilterUnitTest {
         request.setContent(BODY);
         response = new MockHttpServletResponse();
         chain = new MockFilterChain();
-        connection = new AppleMdmConnection(connectionId, UUID.randomUUID(), null, null);
+        connection = new AppleDeviceConnection(connectionId, UUID.randomUUID(), false, null, null);
     }
 
     @AfterEach

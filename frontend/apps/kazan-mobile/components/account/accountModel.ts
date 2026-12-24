@@ -35,7 +35,7 @@ export function accountSubtitle(
 
 /**
  * The footer of Account: app name, version, build in parentheses and the
- * active organization, as in "Kazan 1.0 (24) · Korur". A missing part is left out.
+ * active organization, as in "Operate 1.0 (24) · Korur". A missing part is left out.
  */
 export function versionLabel(
   appName: string,

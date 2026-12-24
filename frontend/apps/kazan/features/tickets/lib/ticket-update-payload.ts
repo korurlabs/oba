@@ -80,6 +80,9 @@ function toDrillRequest(drill: TicketDrillResponse | null | undefined): TicketDr
     allowedFaults: drill.allowedFaults ?? undefined,
     abortConditions: drill.abortConditions ?? undefined,
     rollback: drill.rollback ?? undefined,
+    scenario: drill.scenario ?? undefined,
+    successCriteria: drill.successCriteria ?? undefined,
+    outcome: drill.outcome ?? undefined,
   };
 }
 
