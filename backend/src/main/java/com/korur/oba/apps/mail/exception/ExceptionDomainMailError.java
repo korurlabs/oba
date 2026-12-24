@@ -28,6 +28,10 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
     SEC_SIGN_IN_REQUIRED("MAIL_SEC_001",
             "Mail opens only for someone who is signed in themselves.", ExceptionCategory.SEC),
 
+    // The sign-in does not name the mailbox that belongs to this member of the organization.
+    SEC_NO_MAILBOX("MAIL_SEC_002",
+            "Your account has no mailbox yet. Ask an admin for help.", ExceptionCategory.SEC),
+
     UPS_MAIL_UNAVAILABLE("MAIL_UPS_001",
             "Mail is not available.", ExceptionCategory.UPS);
 
