@@ -425,6 +425,9 @@ class AgentChatInputIT extends AbstractAgentRunIT {
             jdbcTemplate.update("INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, "
                     + "organization_id, space_id) VALUES (?, 'General', 'general', 'TEXT', 'GENERAL', 'PUBLIC', ?, ?)",
                     otherChannelId, organizationId, ChatSpaceSeeds.defaultSpace(jdbcTemplate, organizationId));
+            // The General channel belongs to Chat, so the agent may be mentioned there only once it may open Chat.
+            jdbcTemplate.update("INSERT INTO shrine.organization_app_grants (organization_id, app, user_id) "
+                    + "VALUES (?, 'CHAT'::shrine_app_grant_app_enum, ?::uuid)", organizationId, agentId);
             UUID agentMessageId = UUID.randomUUID();
             jdbcTemplate.update("INSERT INTO kazan.chat_messages (id, channel_id, organization_id, author_id, content) "
                     + "VALUES (?, ?, ?, ?::uuid, 'Planning the ticket.')", agentMessageId, otherChannelId,

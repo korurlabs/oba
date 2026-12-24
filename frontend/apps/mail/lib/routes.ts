@@ -1,0 +1,21 @@
+import { MailFolder, MailViewSchema, type MailView } from "@/features/mail/schemas";
+
+export const CALENDAR_PATH = "/calendar";
+
+/** The page of a folder or a shared mailbox. */
+export function mailViewPath(view: MailView): string {
+  return `/${view}`;
+}
+
+/** The folder or shared mailbox shown at this locale-stripped path, or null on any other page. */
+export function mailViewOf(pathname: string): MailView | null {
+  return MailViewSchema.safeParse(pathname.split("/")[1]).data ?? null;
+}
+
+/**
+ * Opens an empty mail beside the list in view, so writing one does not lose
+ * the folder; from a page without a list it opens beside the inbox.
+ */
+export function newMailPath(pathname: string): string {
+  return `${mailViewPath(mailViewOf(pathname) ?? MailFolder.inbox)}?compose=new`;
+}
