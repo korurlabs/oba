@@ -47,6 +47,7 @@ import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailFilter;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailText;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
@@ -82,7 +83,8 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     private final LoggingService loggingService;
 
     @Override
-    public MailboxMessagePageResponse listMail(MailboxView view, String search, String before, int limit) {
+    public MailboxMessagePageResponse listMail(MailboxView view, String search, boolean unreadOnly, String before,
+                                               int limit) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTING, view);
         // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
@@ -92,8 +94,11 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         // The folder the view shows
         StalwartMailbox folder = findFolder(stalwartMailClient.listMailboxes(mailboxes.accessToken(), account.id()),
                 view.getFolder());
+        // Every saved draft puts the one before it in the bin, and those would hide what the user deleted
+        StalwartEmailFilter filter = new StalwartEmailFilter(folder.id(), search, unreadOnly,
+                view == MailboxView.TRASH);
         // One mail more than the page holds tells whether there are older ones
-        List<StalwartEmail> emails = listFolder(mailboxes, account, folder, search, readPageStart(view, before),
+        List<StalwartEmail> emails = listFolder(mailboxes, account, filter, readPageStart(view, before),
                 limit + 1);
         MailboxMessagePageResponse page = toPage(emails, account, view, limit);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTED, view,
@@ -208,13 +213,12 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         return before.substring(prefix.length());
     }
 
-    private List<StalwartEmail> listFolder(OpenMailboxes mailboxes, StalwartAccount account, StalwartMailbox folder,
-                                           String search, String olderThanId, int limit) {
-        if (folder.id().isEmpty()) {
+    private List<StalwartEmail> listFolder(OpenMailboxes mailboxes, StalwartAccount account,
+                                           StalwartEmailFilter filter, String olderThanId, int limit) {
+        if (filter.mailboxId().isEmpty()) {
             return List.of();
         }
-        return stalwartMailClient.listEmails(mailboxes.accessToken(), account.id(), folder.id(), search, olderThanId,
-                limit);
+        return stalwartMailClient.listEmails(mailboxes.accessToken(), account.id(), filter, olderThanId, limit);
     }
 
     private MailboxMessagePageResponse toPage(List<StalwartEmail> emails, StalwartAccount account, MailboxView view,

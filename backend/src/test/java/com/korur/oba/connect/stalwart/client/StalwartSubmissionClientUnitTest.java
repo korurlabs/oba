@@ -263,6 +263,22 @@ class StalwartSubmissionClientUnitTest {
         }
 
         @Test
+        @DisplayName("A second file of the same person at the same time can be tried again soon")
+        void secondFile_canBeTriedAgain() {
+            // Arrange: the server's refusal, and another one with the same status.
+            ByteArrayResource file = new ByteArrayResource(new byte[1]);
+            stalwart.failWith(400, "{\"type\":\"urn:ietf:params:jmap:error:limit\",\"status\":400}");
+
+            // Act and Assert: one says when to come back, the other is a failure.
+            assertThatThrownBy(() -> fileClient.uploadFile("token", "acc", MediaType.APPLICATION_PDF, file))
+                    .isInstanceOfSatisfying(TooManyRequestsException.class,
+                            refusal -> assertThat(refusal.getRetryAfter()).isPositive());
+            stalwart.failWith(400);
+            assertThatThrownBy(() -> fileClient.uploadFile("token", "acc", MediaType.APPLICATION_PDF, file))
+                    .isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
         @DisplayName("A server that is down is a failure")
         void serverDown_fails() {
             // Arrange: it answers 503.

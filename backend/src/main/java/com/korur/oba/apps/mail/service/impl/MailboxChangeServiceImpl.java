@@ -80,13 +80,14 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     @Override
     public MailboxChangeResponse deleteMail(String mailId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVING, mailId,
-                MailboxConstant.ROLE_TRASH);
+                MailboxFolder.TRASH.getRole());
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         FoundMail mail = mailLocator.find(mailboxes, mailId);
+        mailboxValidator.ensureNotDeleted(mail);
         // Only the trash can be undone; the server never brings back a mail it destroyed
-        MailRestore restore = mailChangeHelper.move(mailboxes, mail, MailboxConstant.ROLE_TRASH);
+        MailRestore restore = mailChangeHelper.move(mailboxes, mail, MailboxFolder.TRASH.getRole());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
-                MailboxConstant.ROLE_TRASH);
+                MailboxFolder.TRASH.getRole());
         return toResponse(restore);
     }
 

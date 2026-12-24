@@ -29,6 +29,10 @@ public final class StalwartConstant {
     public static final String DOWNLOAD_PATH = "/jmap/download/";
     public static final String UPLOAD_PATH = "/jmap/upload/";
 
+    // The server's word for one request too many at the same time.
+    public static final String LIMIT_ERROR = "urn:ietf:params:jmap:error:limit";
+    public static final Duration UPLOAD_RETRY_AFTER = Duration.ofSeconds(5);
+
     public static final String CAPABILITY_CORE = "urn:ietf:params:jmap:core";
     public static final String CAPABILITY_MAIL = "urn:ietf:params:jmap:mail";
     public static final String CAPABILITY_SUBMISSION = "urn:ietf:params:jmap:submission";

@@ -11,12 +11,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxCalendarServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxEventResponse;
@@ -27,6 +29,7 @@ import com.korur.oba.apps.mail.service.MailboxCalendarQueryService;
 import com.korur.oba.connect.stalwart.client.StalwartCalendarClient;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartParticipant;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -62,14 +65,16 @@ public class MailboxCalendarQueryServiceImpl implements MailboxCalendarQueryServ
         List<StalwartCalendarEvent> found = stalwartCalendarClient.listEvents(mailboxes.accessToken(),
                 mailboxes.ownAccountId(), from, until, MailboxConstant.EVENT_LIMIT);
         // Those that take place, as far as the user is concerned
-        List<MailboxEventResponse> events = toResponses(found, mailboxes.ownAddress());
+        List<StalwartCalendarEvent> shown = selectShown(found, mailboxes.ownAddress());
+        // With the mails the user answers the invitations in
+        List<MailboxEventResponse> events = toResponses(shown, mailboxes, findMails(mailboxes, shown));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxCalendarServiceLogConstant.EVENTS_LISTED,
                 events.size(), week);
         return events;
     }
 
-    private List<MailboxEventResponse> toResponses(List<StalwartCalendarEvent> found, String ownAddress) {
-        List<MailboxEventResponse> events = new ArrayList<>();
+    private List<StalwartCalendarEvent> selectShown(List<StalwartCalendarEvent> found, String ownAddress) {
+        List<StalwartCalendarEvent> shown = new ArrayList<>();
         for (StalwartCalendarEvent event : found) {
             Optional<Map.Entry<String, StalwartParticipant>> user = mailInvitationHelper.findParticipant(event,
                     ownAddress);
@@ -78,8 +83,34 @@ public class MailboxCalendarQueryServiceImpl implements MailboxCalendarQueryServ
             boolean isTakingPlace = event.utcStart() != null && event.utcEnd() != null
                     && !MailboxConstant.EVENT_CANCELLED.equals(event.status());
             if (isTakingPlace && !isDeclined) {
-                events.add(mailboxEventMapper.toResponse(event, ownAddress));
+                shown.add(event);
             }
+        }
+        return shown;
+    }
+
+    private Map<String, String> findMails(OpenMailboxes mailboxes, List<StalwartCalendarEvent> shown) {
+        List<StalwartCalendarEvent> invited = new ArrayList<>();
+        for (StalwartCalendarEvent event : shown) {
+            if (mailInvitationHelper.findParticipant(event, mailboxes.ownAddress()).isPresent()) {
+                invited.add(event);
+            }
+        }
+        try {
+            return mailInvitationHelper.findMails(mailboxes, invited);
+        } catch (ApplicationException exception) {
+            // rule-10-no-op -- reason: the week is worth showing without the way to the mails
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_MAILS_UNREAD,
+                    exception.getClass().getSimpleName());
+            return new HashMap<>();
+        }
+    }
+
+    private List<MailboxEventResponse> toResponses(List<StalwartCalendarEvent> shown, OpenMailboxes mailboxes,
+                                                   Map<String, String> mailIds) {
+        List<MailboxEventResponse> events = new ArrayList<>();
+        for (StalwartCalendarEvent event : shown) {
+            events.add(mailboxEventMapper.toResponse(event, mailboxes.ownAddress(), mailIds.get(event.uid())));
         }
         return events;
     }

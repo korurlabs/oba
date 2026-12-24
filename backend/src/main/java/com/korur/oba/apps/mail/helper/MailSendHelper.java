@@ -54,6 +54,7 @@ public class MailSendHelper {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailSendHelper.class);
 
     private final MailChangeHelper mailChangeHelper;
+    private final MailTransferLimiter mailTransferLimiter;
     private final MailboxValidator mailboxValidator;
     private final StalwartSubmissionClient stalwartSubmissionClient;
     private final LoggingService loggingService;
@@ -80,8 +81,7 @@ public class MailSendHelper {
             if (earlier.isPresent()) {
                 sent = earlier.get();
             } else {
-                sent = stalwartSubmissionClient.sendEmail(mailboxes.accessToken(), mailboxes.ownAccountId(), email,
-                        sender, sentId, MailboxConstant.SEND_HOLD_SECONDS);
+                sent = handOver(mailboxes, email, sender, sentId);
             }
         } catch (StalwartOutcomeUnknownException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.SENDING_UNCLEAR,
@@ -99,6 +99,14 @@ public class MailSendHelper {
                     Map.of(MailboxConstant.ERROR_RECIPIENTS, refused));
         }
         return new SentMail(sent.emailId(), sent.submissionId(), refused);
+    }
+
+    private StalwartSentEmail handOver(OpenMailboxes mailboxes, StalwartNewEmail email, StalwartIdentity sender,
+                                       String sentId) {
+        try (MailTransferLimiter.Turn turn = mailTransferLimiter.enterMail(mailboxes.ownAccountId(), email)) {
+            return stalwartSubmissionClient.sendEmail(mailboxes.accessToken(), mailboxes.ownAccountId(), email, sender,
+                    sentId, MailboxConstant.SEND_HOLD_SECONDS);
+        }
     }
 
     private Optional<StalwartSentEmail> findEarlier(OpenMailboxes mailboxes, StalwartNewEmail email, String sentId) {

@@ -7,9 +7,15 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
@@ -17,11 +23,14 @@ import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.dto.internal.EventAnswer;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailInvitation;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.connect.stalwart.client.StalwartCalendarClient;
+import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
+import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartParticipant;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -43,6 +52,7 @@ public class MailInvitationHelper {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailInvitationHelper.class);
 
+    private final StalwartMailClient stalwartMailClient;
     private final StalwartCalendarClient stalwartCalendarClient;
     private final LoggingService loggingService;
 
@@ -56,7 +66,10 @@ public class MailInvitationHelper {
      */
     public Optional<MailInvitation> find(OpenMailboxes mailboxes, FoundMail mail) {
         // Its calendar file, if it is one of the user's own mails
-        Optional<StalwartEmailPart> file = findCalendarFile(mail);
+        Optional<StalwartEmailPart> file = Optional.empty();
+        if (mail.location().mailbox() == MailboxKey.OWN) {
+            file = findCalendarFile(mail.email());
+        }
         if (file.isEmpty()) {
             return Optional.empty();
         }
@@ -69,6 +82,46 @@ public class MailInvitationHelper {
             return Optional.empty();
         }
         return Optional.of(new MailInvitation(file.get().blobId(), event.get()));
+    }
+
+    /**
+     * Finds the mails in the user's own mailbox that invited them to events. The server cannot search calendar files,
+     * so it looks for the title, which the programs that send invitations put in the subject, and reads the files.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param events    the events they were invited to
+     * @return the web app's id of the newest such mail by the uid of the event; without those that are not found
+     */
+    public Map<String, String> findMails(OpenMailboxes mailboxes, List<StalwartCalendarEvent> events) {
+        Set<String> titles = new LinkedHashSet<>();
+        for (StalwartCalendarEvent event : events) {
+            if (event.title() != null && !event.title().isBlank()) {
+                titles.add(event.title().trim());
+            }
+        }
+        Map<String, String> mailIds = new HashMap<>();
+        if (titles.isEmpty()) {
+            return mailIds;
+        }
+        Map<String, String> emailIdsByFile = new LinkedHashMap<>();
+        for (StalwartEmail email : stalwartMailClient.findEmailsBySubject(mailboxes.accessToken(),
+                mailboxes.ownAccountId(), titles, MailboxConstant.INVITATION_MAIL_LIMIT)) {
+            Optional<StalwartEmailPart> file = findCalendarFile(email);
+            // The same file in two mails has one id, and the newest mail comes first
+            if (file.isPresent()) {
+                emailIdsByFile.putIfAbsent(file.get().blobId(), email.id());
+            }
+        }
+        List<String> files = new ArrayList<>(emailIdsByFile.keySet());
+        Map<String, String> uids = stalwartCalendarClient.readInvitedEvents(mailboxes.accessToken(),
+                mailboxes.ownAccountId(), files);
+        for (String file : files) {
+            if (uids.containsKey(file)) {
+                mailIds.putIfAbsent(uids.get(file), new MailLocation(MailboxKey.OWN, mailboxes.ownAccountId(),
+                        emailIdsByFile.get(file)).toMailId());
+            }
+        }
+        return mailIds;
     }
 
     /**
@@ -158,11 +211,8 @@ public class MailInvitationHelper {
         }
     }
 
-    private Optional<StalwartEmailPart> findCalendarFile(FoundMail mail) {
-        if (mail.location().mailbox() != MailboxKey.OWN) {
-            return Optional.empty();
-        }
-        for (StalwartEmailPart file : mail.email().attachments()) {
+    private Optional<StalwartEmailPart> findCalendarFile(StalwartEmail email) {
+        for (StalwartEmailPart file : email.attachments()) {
             if (MailboxConstant.TYPE_CALENDAR.equalsIgnoreCase(file.type())
                     && file.size() <= MailboxConstant.TEXT_MAX_BYTES) {
                 return Optional.of(file);

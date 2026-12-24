@@ -26,6 +26,7 @@ import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 
@@ -289,6 +290,23 @@ class MailboxWriteServiceImplUnitTest {
             assertThat(file.contentType()).isEqualTo("application/octet-stream");
             assertThat(file.name()).doesNotContain("/");
             assertThat(bench.stalwart.requests().getLast().body()).containsExactly(1, 2, 3);
+        }
+
+        @Test
+        @DisplayName("Uploads that fail take nobody's turn")
+        void failedUploads_leaveRoom() {
+            // Arrange: more failures than there are turns.
+            MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[]{1});
+            bench.stalwart.failWith(500);
+            for (int failure = 0; failure < MailboxConstant.UPLOADS_MAX + 1; failure++) {
+                assertThatThrownBy(() -> service.uploadFile(file)).isInstanceOf(BadGatewayException.class);
+            }
+
+            // Act: the mail server is back.
+            bench.stalwart.failWith(0);
+
+            // Assert: there is a turn at once.
+            assertThat(service.uploadFile(file).id()).isEqualTo("blob-new");
         }
     }
 }

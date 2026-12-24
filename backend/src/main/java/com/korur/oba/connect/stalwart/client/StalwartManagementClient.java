@@ -212,11 +212,9 @@ public class StalwartManagementClient {
         ensureAccepted(VARIANT_USER.equals(account.path(VARIANT).asString("")), account);
         JsonNode permissions = account.path(PERMISSIONS);
         boolean hasOwnPermissions = !VARIANT_INHERIT.equals(permissions.path(VARIANT).asString(VARIANT_INHERIT));
-        boolean isBlocked = false;
-        for (String permission : OPENING_PERMISSIONS) {
-            isBlocked = isBlocked || !permissions.path(ENABLED_PERMISSIONS).path(permission).asBoolean(false)
-                    || permissions.path(DISABLED_PERMISSIONS).path(permission).asBoolean(false);
-        }
+        // Nobody can sign in to it, whatever else it may do
+        boolean isBlocked = !permissions.path(ENABLED_PERMISSIONS).path(SIGN_IN).asBoolean(false)
+                || permissions.path(DISABLED_PERMISSIONS).path(SIGN_IN).asBoolean(false);
         return new StalwartUserAccount(account.path("id").asString(""), account.path(NAME).asString(""),
                 hasOwnPermissions, isBlocked, account.path("usedDiskQuota").asLong(0) > 0);
     }
@@ -242,30 +240,36 @@ public class StalwartManagementClient {
             return Map.of(PERMISSIONS, buildPermissions(isBlocked));
         }
         // Whatever else an administrator set for this account stays as it is
-        String given = ENABLED_PERMISSIONS;
-        String taken = DISABLED_PERMISSIONS;
-        if (isBlocked) {
-            given = DISABLED_PERMISSIONS;
-            taken = ENABLED_PERMISSIONS;
-        }
         Map<String, Object> patch = new HashMap<>();
         for (String permission : OPENING_PERMISSIONS) {
+            String given = ENABLED_PERMISSIONS;
+            String taken = DISABLED_PERMISSIONS;
+            if (isBlocked && BLOCKING_PERMISSIONS.contains(permission)) {
+                given = DISABLED_PERMISSIONS;
+                taken = ENABLED_PERMISSIONS;
+            }
             patch.put(PERMISSIONS + "/" + given + "/" + permission, true);
             patch.put(PERMISSIONS + "/" + taken + "/" + permission, null);
         }
         return patch;
     }
 
-    // A blocked account is also denied them outright, whatever its role gives
     private Map<String, Object> buildPermissions(boolean isBlocked) {
-        Map<String, Boolean> opening = new HashMap<>();
-        for (String permission : OPENING_PERMISSIONS) {
-            opening.put(permission, true);
-        }
         if (isBlocked) {
-            return Map.of(VARIANT, VARIANT_MERGE, ENABLED_PERMISSIONS, Map.of(), DISABLED_PERMISSIONS, opening);
+            // Denied outright, whatever its role gives
+            return Map.of(VARIANT, VARIANT_MERGE, ENABLED_PERMISSIONS, Map.of(RECEIVE, true),
+                    DISABLED_PERMISSIONS, allow(BLOCKING_PERMISSIONS));
         }
-        return Map.of(VARIANT, VARIANT_MERGE, ENABLED_PERMISSIONS, opening, DISABLED_PERMISSIONS, Map.of());
+        return Map.of(VARIANT, VARIANT_MERGE, ENABLED_PERMISSIONS, allow(OPENING_PERMISSIONS),
+                DISABLED_PERMISSIONS, Map.of());
+    }
+
+    private Map<String, Boolean> allow(List<String> permissions) {
+        Map<String, Boolean> allowed = new HashMap<>();
+        for (String permission : permissions) {
+            allowed.put(permission, true);
+        }
+        return allowed;
     }
 
     private void ensureAccepted(boolean isAccepted, JsonNode refusal) {

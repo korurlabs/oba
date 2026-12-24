@@ -88,12 +88,14 @@ public class MailboxChangeController {
     @DeleteMapping("/messages/{mailId}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Delete a mail",
-            description = "Puts the mail in the trash of its mailbox, from where only the undo brings it back")
+            description = "Puts the mail in the trash of its mailbox, from where the undo or a move brings it back. "
+                    + "The mail server destroys it there after 30 days")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
             @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001)"),
+            @ApiResponse(responseCode = "422", description = "In the trash already; it stays there (MAIL_VAL_010)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })

@@ -37,7 +37,12 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
             ExceptionCategory.VAL),
     VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
 
+    VAL_ALREADY_DELETED("MAIL_VAL_010", "This mail is already in the bin.", ExceptionCategory.VAL),
     VAL_NO_MAIL_DOMAIN("MAIL_VAL_009", "Your organization has no mail domain yet.", ExceptionCategory.VAL),
+
+    // Nothing was passed on yet, so the same request can be sent again.
+    API_TRANSFERS_BUSY("MAIL_API_001", "Many files are being sent right now. Try again in a few seconds.",
+            ExceptionCategory.API),
 
     // An address that was somebody else's before; an administrator decides what happens to the mail in it.
     INT_ACCOUNT_TAKEN("MAIL_INT_001", "The mailbox of this address belongs to somebody else.", ExceptionCategory.INT),

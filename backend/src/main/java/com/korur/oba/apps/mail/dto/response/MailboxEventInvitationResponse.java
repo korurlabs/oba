@@ -19,6 +19,10 @@ public record MailboxEventInvitationResponse(
 
         @Schema(description = "The answer; null while the user has not given one", example = "accepted",
                 nullable = true)
-        MailboxInvitationAnswer answer
+        MailboxInvitationAnswer answer,
+
+        @Schema(description = "The mail the user can answer it in; null when it is gone or was not found",
+                example = "own.M1", nullable = true)
+        String mailId
 ) {
 }

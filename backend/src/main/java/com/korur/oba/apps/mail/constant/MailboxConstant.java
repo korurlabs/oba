@@ -1,6 +1,7 @@
 package com.korur.oba.apps.mail.constant;
 
 // 3. Java SDK
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,7 +36,6 @@ public final class MailboxConstant {
     // What the mail server's ids are made of; anything else is not sent to it.
     public static final Pattern SERVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,255}");
 
-    public static final String ROLE_TRASH = "trash";
     // A new mailbox has no folder with these roles; each gets this name when Oba first needs it.
     public static final Map<String, String> NEW_FOLDER_NAMES = Map.of("archive", "Archive", "snoozed", "Later");
 
@@ -48,6 +48,18 @@ public final class MailboxConstant {
     public static final int FILE_NAME_MAX_LENGTH = 200;
     // The largest file that is passed on (25 MiB), which is also about the most other mail servers accept.
     public static final long FILE_MAX_BYTES = 25L * 1024 * 1024;
+
+    // The mail server holds a file three times in its memory while it takes it in, and a mail with files again when it
+    // builds and sends it. Measured with these limits, it stays well within its 1 GiB; with 40 files at once it is
+    // killed, and mail stops for everybody. They count for this instance: while a new version of Oba replaces the old
+    // one, two run and the mail server can get twice as much.
+    public static final int UPLOADS_MAX = 4;
+    // The mail server refuses a second file of the same person, and the web app sends all of them at once.
+    public static final int UPLOADS_PER_PERSON_MAX = 1;
+    public static final int MAILS_WITH_FILES_MAX = 1;
+    // Long enough for the files of one mail to go one after the other, and short enough for a page to wait.
+    public static final Duration TRANSFER_WAIT = Duration.ofSeconds(20);
+    public static final Duration TRANSFER_RETRY_AFTER = Duration.ofSeconds(5);
 
     // The value of the Auto-Submitted header that means a person wrote the mail.
     public static final String WRITTEN_BY_A_PERSON = "no";
@@ -70,6 +82,8 @@ public final class MailboxConstant {
     public static final String TYPE_CALENDAR = "text/calendar";
     // More events than anybody has in a week.
     public static final int EVENT_LIMIT = 500;
+    // The newest mails that are looked through for the invitations of a week.
+    public static final int INVITATION_MAIL_LIMIT = 50;
     // The words JSCalendar uses.
     public static final String EVENT_FREE = "free";
     public static final String EVENT_CANCELLED = "cancelled";

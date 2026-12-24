@@ -24,12 +24,14 @@ public interface MailboxQueryService {
      *
      * @param view   what to show
      * @param search words to find in names and text, or null for every mail
+     * @param unreadOnly whether to leave out what was read
      * @param before the mail the page goes on after, or null for the newest mails
      * @param limit  the most mails of the page
      * @return the page, newest first; empty when the mailbox has no such folder
      * @throws NotFoundException NOT_PAGE_START_FOUND when the list no longer has the mail it should go on after
      */
-    MailboxMessagePageResponse listMail(MailboxView view, String search, String before, int limit);
+    MailboxMessagePageResponse listMail(MailboxView view, String search, boolean unreadOnly, String before,
+                                        int limit);
 
     /**
      * Reads one mail. It stays unread until it is marked as read.

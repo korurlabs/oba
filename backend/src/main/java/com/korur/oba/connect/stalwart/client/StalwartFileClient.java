@@ -106,6 +106,12 @@ public class StalwartFileClient {
             loggingService.info(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_LIMIT_REACHED, accountId);
             throw new TooManyRequestsException(ExceptionDomainStalwartError.API_UPLOAD_LIMIT);
         } catch (RestClientException exception) {
+            if (exception instanceof HttpClientErrorException.BadRequest refusal
+                    && refusal.getResponseBodyAsString().contains(StalwartConstant.LIMIT_ERROR)) {
+                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_RUNNING, accountId);
+                throw new TooManyRequestsException(ExceptionDomainStalwartError.API_UPLOAD_RUNNING,
+                        StalwartConstant.UPLOAD_RETRY_AFTER);
+            }
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_REFUSED, accountId,
                     exception.getClass().getSimpleName());
             throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);

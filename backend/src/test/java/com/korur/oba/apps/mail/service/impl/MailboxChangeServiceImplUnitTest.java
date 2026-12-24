@@ -89,10 +89,10 @@ class MailboxChangeServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("Nothing is moved into Drafts or Sent")
-        void draftsAndSent_areRefused() {
+        @DisplayName("Nothing is moved into Drafts, Sent or the bin")
+        void foldersWithAMeaning_areRefused() {
             // Act and Assert: refused before the server is asked.
-            for (MailboxFolder folder : List.of(MailboxFolder.DRAFTS, MailboxFolder.SENT)) {
+            for (MailboxFolder folder : List.of(MailboxFolder.DRAFTS, MailboxFolder.SENT, MailboxFolder.TRASH)) {
                 assertThatThrownBy(() -> service.moveMail("own.m1", folder)).isInstanceOf(ValidationException.class);
             }
             assertThat(bench.stalwart.requests()).isEmpty();
@@ -140,6 +140,21 @@ class MailboxChangeServiceImplUnitTest {
             assertThat(changeOfMail(0).toString()).isEqualTo("{\"mailboxIds\":{\"f-trash\":true}}");
             assertThat(changeOfMail(1).toString()).isEqualTo("{\"mailboxIds\":{\"f-inbox\":true}}");
             assertThat(bench.stalwart.callsOf("Email/set")).noneMatch(call -> call.has("destroy"));
+        }
+
+        @Test
+        @DisplayName("A mail in the bin stays there when it is deleted again, and can be moved to the inbox")
+        void mailInTheBin_isNeverDestroyed() {
+            // Arrange: a mail that was deleted before.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-trash", ""));
+
+            // Act and Assert: refused, and nothing changed.
+            assertThatThrownBy(() -> service.deleteMail("own.m1")).isInstanceOf(ValidationException.class);
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+
+            // Act and Assert: moved back.
+            service.moveMail("own.m1", MailboxFolder.INBOX);
+            assertThat(changeOfMail(0).toString()).isEqualTo("{\"mailboxIds\":{\"f-inbox\":true}}");
         }
     }
 

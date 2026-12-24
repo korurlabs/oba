@@ -92,15 +92,30 @@ public class MailboxValidator {
     }
 
     /**
-     * Ensures a mail may be moved to a folder. Drafts and Sent say what a mail is, so nothing is moved into them.
+     * Ensures a mail may be moved to a folder. Drafts and Sent say what a mail is, so nothing is moved into
+     * them, and a mail gets into the bin by deleting it.
      *
      * @param folder the folder asked for
-     * @throws ValidationException VAL_FOLDER_NOT_ALLOWED for Drafts and Sent
+     * @throws ValidationException VAL_FOLDER_NOT_ALLOWED for Drafts, Sent and the bin
      */
     public void ensureMoveTarget(MailboxFolder folder) {
-        if (folder == MailboxFolder.DRAFTS || folder == MailboxFolder.SENT) {
+        if (folder == MailboxFolder.DRAFTS || folder == MailboxFolder.SENT || folder == MailboxFolder.TRASH) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FOLDER_NOT_ALLOWED, folder);
             throw new ValidationException(ExceptionDomainMailError.VAL_FOLDER_NOT_ALLOWED);
+        }
+    }
+
+    /**
+     * Ensures a mail is not in the bin already. Deleting it once more would have to destroy it, which nothing brings
+     * back; the mail server does that by itself after its own period.
+     *
+     * @param mail the mail to delete
+     * @throws ValidationException VAL_ALREADY_DELETED when it is
+     */
+    public void ensureNotDeleted(FoundMail mail) {
+        if (mail.folder() == MailboxFolder.TRASH) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ALREADY_DELETED, mail);
+            throw new ValidationException(ExceptionDomainMailError.VAL_ALREADY_DELETED);
         }
     }
 

@@ -16,6 +16,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,6 +53,8 @@ public class StalwartCalendarClient {
     private static final String FOUND = "found";
     private static final String EVENTS = "events";
     private static final String NEW_EVENT = "event";
+    // The most files the server reads in one call
+    private static final int PARSE_LIMIT = 10;
     private static final List<String> EVENT_PROPERTIES = List.of("id", "uid", "title", "description", "method",
             UTC_START, UTC_END, "start", "duration", "timeZone", "showWithoutTime", "status", "freeBusyStatus",
             "locations", "virtualLocations", "participants");
@@ -118,6 +121,33 @@ public class StalwartCalendarClient {
         Optional<StalwartCalendarEvent> event = readEvent(blobId, parsed);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, INVITATION_READ, blobId, event.isPresent());
         return event;
+    }
+
+    /**
+     * Tells which events a number of calendar files invite to.
+     *
+     * @param accessToken the signed-in user's own access token
+     * @param accountId   the mailbox
+     * @param blobIds     the calendar files of its mails
+     * @return the uid of the event by file; a file that is no invitation or cannot be read is left out
+     */
+    public Map<String, String> readInvitedEvents(String accessToken, String accountId, List<String> blobIds) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, INVITATIONS_READING, blobIds.size(), accountId);
+        Map<String, String> uids = new HashMap<>();
+        for (int start = 0; start < blobIds.size(); start += PARSE_LIMIT) {
+            List<String> some = blobIds.subList(start, Math.min(start + PARSE_LIMIT, blobIds.size()));
+            JsonNode parsed = call(accessToken, "CalendarEvent/parse", Map.of(ACCOUNT_ID, accountId, "blobIds", some,
+                    PROPERTIES, List.of("uid", "method"))).path("parsed");
+            for (String blobId : some) {
+                JsonNode event = selectMeeting(parsed.path(blobId));
+                String uid = event.path("uid").asString("");
+                if (!uid.isEmpty() && "request".equalsIgnoreCase(event.path("method").asString(""))) {
+                    uids.put(blobId, uid);
+                }
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, INVITATIONS_READ, uids.size(), accountId);
+        return uids;
     }
 
     /**
@@ -217,8 +247,11 @@ public class StalwartCalendarClient {
         if (properties != null) {
             arguments = Map.of(ACCOUNT_ID, accountId, "blobIds", List.of(blobId), PROPERTIES, properties);
         }
-        JsonNode parsed = call(accessToken, "CalendarEvent/parse", arguments).path("parsed").path(blobId);
-        // A file can hold several events; an invitation's first one is the meeting itself
+        return selectMeeting(call(accessToken, "CalendarEvent/parse", arguments).path("parsed").path(blobId));
+    }
+
+    // A file can hold several events; an invitation's first one is the meeting itself
+    private JsonNode selectMeeting(JsonNode parsed) {
         if (parsed.isArray()) {
             return parsed.path(0);
         }

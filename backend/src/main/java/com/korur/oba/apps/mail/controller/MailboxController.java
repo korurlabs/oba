@@ -75,8 +75,8 @@ public class MailboxController {
     @GetMapping("/messages")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List mail", description = "Keyset page, newest first: the newest mails, or those older than the mail "
-            + "in before; view is inbox, later, drafts, sent, archive or blocked of the caller's own mailbox, or info or "
-            + "sales for that shared inbox")
+            + "in before; view is inbox, later, drafts, sent, archive, blocked or trash of the caller's own mailbox, "
+            + "or info or sales for that shared inbox. With unreadOnly, before has to be a mail that is still unread")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Unknown view"),
@@ -93,11 +93,12 @@ public class MailboxController {
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @RequestParam MailboxView view,
             @RequestParam(required = false) @Size(max = MailboxConstant.SEARCH_MAX_LENGTH) String search,
+            @RequestParam(defaultValue = "false") boolean unreadOnly,
             @RequestParam(required = false) @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN) String before,
             @RequestParam(defaultValue = MailboxConstant.PAGE_DEFAULT_SIZE) @Min(1)
             @Max(MailboxConstant.PAGE_MAX_SIZE) int limit) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "list");
-        MailboxMessagePageResponse response = mailboxQueryService.listMail(view, search, before, limit);
+        MailboxMessagePageResponse response = mailboxQueryService.listMail(view, search, unreadOnly, before, limit);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "list");
         return ResponseUtil.ok(MailboxControllerConstant.MAILS_RETRIEVED, response);
     }

@@ -83,6 +83,40 @@ class MailboxCalendarQueryServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("An invitation names the newest mail that holds it")
+        void invitation_namesItsMail() {
+            // Arrange: an event, a mail that only has the same title, and two with its invitation.
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(event("e1", "2026-12-28", "accepted", "")));
+            bench.stalwart.answerMethod("Email/query", "{\"ids\":[\"m4\",\"m3\",\"m2\",\"m1\"]}");
+            String file = "{\"id\":\"%s\",\"attachments\":[{\"blobId\":\"%s\",\"type\":\"text/calendar\",\"size\":9}]}";
+            bench.stalwart.answerMethod("Email/get", listed("{\"id\":\"m4\"}", file.formatted("m3", "b3"),
+                    file.formatted("m2", "b2"), file.formatted("m1", "b1")));
+            bench.stalwart.answerMethod("CalendarEvent/parse", """
+                    {"parsed":{"b3":{"uid":"uid-e1","method":"reply"},"b2":[{"uid":"uid-e1","method":"REQUEST"}],
+                     "b1":{"uid":"uid-e1","method":"request"}}}""");
+
+            // Act and Assert: not the answer of somebody else.
+            assertThat(bench.calendarService.listEvents(WEEK).getFirst().invitation().mailId()).isEqualTo("own.m2");
+            assertThat(bench.stalwart.callsOf("Email/query").getFirst().path("filter").toString())
+                    .contains("{\"subject\":\"Planning\"}");
+        }
+
+        @Test
+        @DisplayName("The week is shown when the mails cannot be searched")
+        void failedSearch_keepsTheWeek() {
+            // Arrange: an invitation, and a server that finds no mail.
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(event("e1", "2026-12-28", "accepted", "")));
+            bench.stalwart.refuseMethod("Email/query", "serverFail");
+
+            // Act: read the week.
+            MailboxEventResponse event = bench.calendarService.listEvents(WEEK).getFirst();
+
+            // Assert: without the mail.
+            assertThat(event.invitation().answer()).isEqualTo(MailboxInvitationAnswer.ACCEPTED);
+            assertThat(event.invitation().mailId()).isNull();
+        }
+
+        @Test
         @DisplayName("An event of whole days has its first and last date, and no time")
         void allDayEvent_hasDates() {
             // Arrange: three days off.

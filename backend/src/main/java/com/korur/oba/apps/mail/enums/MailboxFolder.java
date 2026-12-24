@@ -20,7 +20,9 @@ public enum MailboxFolder {
     SENT("sent", "sent"),
     ARCHIVE("archive", "archive"),
     // Mail kept out of the inbox. Moving mail in or out also teaches the server's spam filter.
-    BLOCKED("blocked", "junk");
+    BLOCKED("blocked", "junk"),
+    // Deleted mail, until the mail server empties it.
+    TRASH("trash", "trash");
 
     private final String value;
     private final String role;
