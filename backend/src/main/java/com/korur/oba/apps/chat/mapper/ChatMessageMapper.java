@@ -359,8 +359,8 @@ public interface ChatMessageMapper {
     ChatUserResponse toMemberUserResponse(OrganizationMemberSummaryProjection summary);
 
     /**
-     * Maps an entry of the channel member list with the member's online state and whether the
-     * member may open the channel's app in the organization.
+     * Maps an entry of the channel member list with the member's online state, whether the
+     * member may open the channel's app in the organization and whether the member may open Chat.
      */
     @Mapping(target = "userId", source = "member.userId")
     @Mapping(target = "firstName", source = "member.firstName")
@@ -369,8 +369,9 @@ public interface ChatMessageMapper {
     @Mapping(target = "role", source = "member.role", qualifiedByName = "organizationRole")
     @Mapping(target = "online", source = "online")
     @Mapping(target = "kazanAccess", source = "kazanAccess")
+    @Mapping(target = "chatAccess", source = "chatAccess")
     ChatMemberResponse toMemberResponse(OrganizationMemberSummaryProjection member, boolean online,
-                                        boolean kazanAccess);
+                                        boolean kazanAccess, boolean chatAccess);
 
     /**
      * Maps a user whose account no longer exists: only the ID is known, and

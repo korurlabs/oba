@@ -54,7 +54,8 @@ class AppleAcmeRequestValidatorUnitTest {
         @DisplayName("A known connection in the path resolves with its organization")
         void knownConnection_resolves() {
             // Arrange
-            AppleDeviceConnection connection = new AppleDeviceConnection(connectionId, UUID.randomUUID(), true);
+            AppleDeviceConnection connection =
+                    new AppleDeviceConnection(connectionId, UUID.randomUUID(), true, null, null);
             when(appleConnectionQueryService.findDeviceConnection(connectionId)).thenReturn(Optional.of(connection));
             AppleAcmeRequestValidator validator =
                     new AppleAcmeRequestValidator(CONFIGURED, appleConnectionQueryService, loggingService);

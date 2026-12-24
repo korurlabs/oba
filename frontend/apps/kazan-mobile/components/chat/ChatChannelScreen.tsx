@@ -476,6 +476,7 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
           onSaveEdit={onSaveEdit}
           onTyping={publishTyping}
           members={members}
+          channelPurpose={channel?.purpose ?? null}
           membersError={membersQuery.isError}
           onRetryMembers={() => void membersQuery.refetch()}
           initialDraft={shareDraft}

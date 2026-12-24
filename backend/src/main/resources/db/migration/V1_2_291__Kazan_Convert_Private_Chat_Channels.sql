@@ -4,8 +4,9 @@
 -- Channels are no longer public or private: a channel is read by the readers of
 -- the place it is in, and a closed conversation is a group chat. PostgreSQL
 -- cannot drop an enum value, so kazan_chat_channel_visibility_enum keeps
--- PRIVATE and chat_channels_visibility_ck refuses it. The file may run again
--- over its own result without changing anything.
+-- PRIVATE; this file converts the existing PRIVATE channels and does not yet
+-- refuse the value, because the application still writes it. The file may run
+-- again over its own result without changing anything.
 --
 --   1. A PRIVATE text channel, soft-deleted ones included, becomes a group chat
 --      (DIRECT, GROUP, no direct_key). Name, slug, members, messages, threads
@@ -66,11 +67,3 @@ DELETE FROM kazan.chat_channel_members m
 USING kazan.chat_channels c
 WHERE c.id = m.channel_id
   AND c.visibility = 'PUBLIC';
-
--- =====================================================
--- 4. Refuse PRIVATE
--- =====================================================
-
-ALTER TABLE kazan.chat_channels
-    DROP CONSTRAINT IF EXISTS chat_channels_visibility_ck,
-    ADD CONSTRAINT chat_channels_visibility_ck CHECK (visibility <> 'PRIVATE');

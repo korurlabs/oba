@@ -21,8 +21,9 @@ import com.korur.oba.apps.kazan.ticket.service.TicketDrillService;
  * An event is a small record that says "this just happened", with no knowledge of who cares about it.
  * {@link com.korur.oba.apps.kazan.ticket.service.impl.TicketServiceImpl} publishes
  * {@link TicketMovedToDoneEvent}(organizationId, ticketId, actorId) through Spring's
- * {@link org.springframework.context.ApplicationEventPublisher} from both paths to DONE, a person's update
- * ({@code updateTicket}) and the agent flow's move ({@code moveForAgentRun}), inside the move's transaction.
+ * {@link org.springframework.context.ApplicationEventPublisher} from every path to DONE, a person's update
+ * ({@code updateTicket}), the agent flow's move ({@code moveForAgentRun}) and oba's own close of a resolved
+ * incident ({@code closeResolvedIncident}, with no actorId), inside the move's transaction.
  *
  * A listener is a Spring bean with an {@link EventListener} method that takes that event type. Spring calls it
  * on every publish; the ticket service never calls it directly and does not know it exists. It runs
@@ -42,7 +43,7 @@ import com.korur.oba.apps.kazan.ticket.service.TicketDrillService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-09
+ * @updated 2026-12-24
  */
 @Component
 @RequiredArgsConstructor

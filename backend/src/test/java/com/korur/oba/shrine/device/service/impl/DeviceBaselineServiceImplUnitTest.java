@@ -52,6 +52,7 @@ import com.korur.oba.shrine.device.entity.DeviceBaseline;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.mapper.DeviceBaselineMapper;
 import com.korur.oba.shrine.device.repository.DeviceBaselineRepository;
+import com.korur.oba.shrine.device.service.DeviceBaselineDeliveryService;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
 import com.korur.oba.shrine.device.validator.DeviceBaselineValidator;
 import com.korur.oba.shrine.identity.entity.User;
@@ -86,6 +87,9 @@ class DeviceBaselineServiceImplUnitTest {
     private DeviceBaselineQueryService deviceBaselineQueryService;
 
     @Mock
+    private DeviceBaselineDeliveryService deviceBaselineDeliveryService;
+
+    @Mock
     private AuditService auditService;
 
     @Mock
@@ -116,8 +120,8 @@ class DeviceBaselineServiceImplUnitTest {
     void setUp() {
         DeviceBaselineMapper mapper = new DeviceBaselineMapper(userQueryService, loggingService);
         service = new DeviceBaselineServiceImpl(deviceBaselineRepository, deviceBaselineQueryService, mapper,
-                new DeviceBaselineValidator(loggingService), auditService, auditLogMapper, organizationMemberQueryService,
-                userQueryService, outboxEventService, loggingService);
+                new DeviceBaselineValidator(loggingService), deviceBaselineDeliveryService, auditService, auditLogMapper,
+                organizationMemberQueryService, userQueryService, outboxEventService, loggingService);
         actor = aUser("owner@example.com");
     }
 
@@ -271,7 +275,8 @@ class DeviceBaselineServiceImplUnitTest {
 
             // Assert: no row, no audit row and no email; the organization still follows the defaults.
             verify(deviceBaselineRepository, never()).save(any());
-            verifyNoInteractions(auditService, auditLogMapper, organizationMemberQueryService, outboxEventService);
+            verifyNoInteractions(deviceBaselineDeliveryService, auditService, auditLogMapper,
+                    organizationMemberQueryService, outboxEventService);
             assertThat(baseline).isEqualTo(DEFAULT_RESPONSE);
         }
 
@@ -312,6 +317,23 @@ class DeviceBaselineServiceImplUnitTest {
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainDeviceError.STA_DEVICE_BASELINE_VERSION_OUTDATED.getCode());
             verify(deviceBaselineRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("A change is delivered to the Macs after the row is stored, under the baseline lock")
+        void change_isDeliveredAfterTheSave() {
+            // Arrange: the organization follows the defaults.
+            DeviceBaselineUpdateRequest request = aStricterRequest();
+            anOrganizationOnTheDefaultsWhoseRowIsSavedAs(UUID.randomUUID());
+
+            // Act: the OWNER saves a stricter baseline.
+            service.updateBaseline(actor, organizationId, request);
+
+            // Assert: lock, save, then delivery for the organization.
+            InOrder order = inOrder(deviceBaselineRepository, deviceBaselineDeliveryService);
+            order.verify(deviceBaselineRepository).lockBaseline("ulak-baseline:" + organizationId);
+            order.verify(deviceBaselineRepository).save(any(DeviceBaseline.class));
+            order.verify(deviceBaselineDeliveryService).deliverBaseline(organizationId);
         }
 
         @Test

@@ -56,12 +56,20 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the chat threads of the Kazan web and mobile clients on /kazan/chat/threads. Its
- * package makes the access check ask for Kazan; {@link com.korur.oba.apps.chat.controller.rest.ChatThreadController}
+ * Purpose:
+ * Serves the chat threads of the Kazan web and mobile clients on /kazan/chat/threads.
+ *
+ * Bigger picture:
+ * Its package makes the access check ask for Kazan; {@link com.korur.oba.apps.chat.controller.rest.ChatThreadController}
  * serves the same actions on /chat/threads for Chat. The services still apply each channel's rule (Updates
  * and Pull Requests need Kazan, every other channel or direct message Chat). The X-Organization-ID header is
  * required; reading needs any ACTIVE role, every write needs MEMBER or higher, renaming and changing the
  * status need the thread's creator or an OWNER or ADMIN, and another organization's thread is not found.
+     *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @RestController
 @RequiredArgsConstructor
@@ -77,7 +85,16 @@ public class KazanChatThreadController {
     private final LoggingService loggingService;
 
     /**
+     * Purpose:
      * Starts a thread on a live channel message.
+     *
+     * Bigger picture:
+     * The body is validated here, and the service checks that the caller can read the root message's channel.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -107,7 +124,16 @@ public class KazanChatThreadController {
     }
 
     /**
-     * Lists the threads with one effective status, most recently active first.
+     * Purpose:
+     * Lists the threads of a channel with one effective status, most recently active first.
+     *
+     * Bigger picture:
+     * Feeds the thread list of a channel, one keyset page at a time.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -144,7 +170,16 @@ public class KazanChatThreadController {
     }
 
     /**
+     * Purpose:
      * Reads one thread for its panel.
+     *
+     * Bigger picture:
+     * Gives the panel the root message, the members and whether the caller follows and may manage the thread.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @GetMapping("/{threadId}")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -171,7 +206,16 @@ public class KazanChatThreadController {
     }
 
     /**
+     * Purpose:
      * Renames a thread and sets its auto-archive window.
+     *
+     * Bigger picture:
+     * The service allows it only to the thread's creator or an OWNER or ADMIN.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @PutMapping("/{threadId}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -200,7 +244,16 @@ public class KazanChatThreadController {
     }
 
     /**
+     * Purpose:
      * Closes, reopens, archives or unarchives a thread.
+     *
+     * Bigger picture:
+     * The service allows it only to the thread's creator or an OWNER or ADMIN.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @PutMapping("/{threadId}/status")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -234,7 +287,16 @@ public class KazanChatThreadController {
     }
 
     /**
+     * Purpose:
      * Lists a keyset page of a thread's messages.
+     *
+     * Bigger picture:
+     * Uses the same cursors and order as the channel message list, so a client pages both the same way.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @GetMapping("/{threadId}/messages")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -266,7 +328,16 @@ public class KazanChatThreadController {
     }
 
     /**
+     * Purpose:
      * Makes the caller a member of a thread; joining twice changes nothing.
+     *
+     * Bigger picture:
+     * The thread's replies then count as unread for the caller.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @PutMapping("/{threadId}/membership")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -292,8 +363,17 @@ public class KazanChatThreadController {
     }
 
     /**
+     * Purpose:
      * Removes the caller from a thread with their read position in it;
      * leaving a thread the caller does not follow changes nothing.
+     *
+     * Bigger picture:
+     * The thread drops out of the caller's unread count; a later mention adds them again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @DeleteMapping("/{threadId}/membership")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)

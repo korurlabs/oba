@@ -6,24 +6,43 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Badge } from "@oba/ui/sky/badge";
 import { Link } from "@oba/shared/libs/i18n/navigation";
+import { DeviceComplianceBadge } from "../components/device-compliance";
 import { DeviceSortHeader } from "../components/device-sort-header";
+import { DeviceUpdateBadge } from "../components/device-update";
 import { ownerName } from "../lib/device-owner";
 import { DEVICE_STATUS_VARIANTS } from "../lib/device-status";
-import type { DeviceListItem, DeviceSortBy, SortDirection } from "../schemas";
+import type { DeviceCompliance, DeviceListItem, DeviceSortBy, SortDirection } from "../schemas";
+
+/** The compliance of the page's Macs, read in one request for the page. */
+export interface DeviceComplianceState {
+  byDevice: Map<string, DeviceCompliance> | undefined;
+  isLoading: boolean;
+  isError: boolean;
+}
 
 interface DeviceColumnsOptions {
   sortBy: DeviceSortBy;
   sortDirection: SortDirection;
   onSort: (field: DeviceSortBy) => void;
+  compliance: DeviceComplianceState;
 }
 
 /**
  * The device table. Every column but the owner sorts on the server. A Mac
  * without an assigned owner shows the owner it reports as a suggestion, so an
  * admin sees whom to assign, and a value the Mac has not reported yet reads
- * as missing rather than empty.
+ * as missing rather than empty. A Mac encrypted without a recovery key in
+ * Ulak is marked beside its status, because its key can be neither revealed
+ * nor rotated. The update column gives one verdict on the Mac's software
+ * update, and the compliance column the Mac's open Kazan findings; the API
+ * sorts by neither.
  */
-export function useDeviceColumns({ sortBy, sortDirection, onSort }: DeviceColumnsOptions) {
+export function useDeviceColumns({
+  sortBy,
+  sortDirection,
+  onSort,
+  compliance,
+}: DeviceColumnsOptions) {
   const t = useTranslations("devices");
   const { formatDateTime } = useDateFormat();
 
@@ -115,9 +134,37 @@ export function useDeviceColumns({ sortBy, sortDirection, onSort }: DeviceColumn
         id: "status",
         header: () => header("status", t("columns.status")),
         cell: ({ row }) => (
-          <Badge variant={DEVICE_STATUS_VARIANTS[row.original.status]}>
-            {t(`statuses.${row.original.status}`)}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant={DEVICE_STATUS_VARIANTS[row.original.status]}>
+              {t(`statuses.${row.original.status}`)}
+            </Badge>
+            {row.original.fileVaultKeyMissing === true && (
+              <Badge variant="warning">{t("fileVaultKeyMissing.badge")}</Badge>
+            )}
+          </div>
+        ),
+      },
+      {
+        id: "update",
+        header: t("columns.update"),
+        cell: ({ row }) => (
+          <DeviceUpdateBadge
+            update={row.original.update}
+            osVersion={row.original.osVersion}
+            status={row.original.status}
+          />
+        ),
+      },
+      {
+        id: "compliance",
+        header: t("columns.compliance"),
+        cell: ({ row }) => (
+          <DeviceComplianceBadge
+            status={row.original.status}
+            compliance={compliance.byDevice?.get(row.original.id)}
+            isLoading={compliance.isLoading}
+            isError={compliance.isError}
+          />
         ),
       },
       {
@@ -133,5 +180,5 @@ export function useDeviceColumns({ sortBy, sortDirection, onSort }: DeviceColumn
           ),
       },
     ];
-  }, [t, formatDateTime, sortBy, sortDirection, onSort]);
+  }, [t, formatDateTime, sortBy, sortDirection, onSort, compliance]);
 }

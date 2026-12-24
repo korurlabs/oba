@@ -8,7 +8,6 @@ import { Button } from "@oba/ui/sky/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import { hasKazanAccess } from "@/lib/kazan-member-access";
 import { useQuickChatDirectMessage } from "../hooks/use-chat-direct";
 import { useChatMeId, useChatMembers } from "../hooks/use-chat-messages";
 import { chatUserName } from "../lib/chat-direct";
@@ -31,7 +30,7 @@ interface ChatUserCardProps {
  * online, their role and email, and a quick message. Sending it, or Message,
  * opens the direct message with them in the panel at its newest message.
  * Nobody can message themself, an agent or a guest, or a member without
- * Kazan, so the card leaves the message out for them.
+ * Chat, so the card leaves the message out for them.
  */
 export function ChatUserCard({ userId, children, fallbackName, className, side = "bottom" }: ChatUserCardProps) {
   const [open, setOpen] = useState(false);
@@ -81,7 +80,7 @@ function CardBody({
   const name = chatUserName(member ?? undefined) || fallbackName || t("unknown");
   const me = userId === meId;
   // The member list holds people only, so an agent is never in it.
-  const messageable = !!member && !me && member.role !== "GUEST" && hasKazanAccess(member);
+  const messageable = !!member && !me && member.role !== "GUEST" && member.chatAccess === true;
   const send = () => quick.mutate({ userId, text }, { onSuccess: () => onDone() });
 
   return (

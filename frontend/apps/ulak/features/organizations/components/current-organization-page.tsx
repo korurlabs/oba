@@ -17,6 +17,8 @@ import { AccessTab } from "@/features/organizations/components/organization-acce
 import { AgentsTab } from "@/features/agents/components/organization-agents-tab";
 import { DevicesTab } from "@/features/devices/components/devices-tab";
 import { DeviceDetailView } from "@/features/devices/components/device-detail-view";
+import { DeviceBaselineForm } from "@/features/devices/components/device-baseline-form";
+import { DevicesTabs } from "@/features/devices/components/devices-tabs";
 import { IntegrationsTab } from "@/features/integrations/components/integrations-tab";
 import { AzureConnectionsTab } from "@/features/integrations/components/azure-connections-tab";
 import { AppleConnectionTab } from "@/features/integrations/components/apple-connection-tab";
@@ -34,6 +36,7 @@ export type OrganizationSection =
   | "legalEntities"
   | "devices"
   | "device"
+  | "devicePolicy"
   | "access"
   | "invitations"
   | "integrations"
@@ -51,6 +54,7 @@ const SECTION_TITLE_KEYS = {
   legalEntities: "legalEntities",
   devices: "devices",
   device: "devices",
+  devicePolicy: "devices",
   access: "access",
   invitations: "invitations",
   integrations: "integrations",
@@ -67,6 +71,7 @@ const ADMIN_ONLY_SECTIONS: readonly OrganizationSection[] = [
   "groups",
   "devices",
   "device",
+  "devicePolicy",
   "access",
   "appSettings",
   "integrations",
@@ -114,12 +119,19 @@ const SECTION_BACK: Partial<
 /** The sections under the Organization settings tab row, one tab each. */
 const TABBED_SECTIONS: ReadonlySet<OrganizationSection> = new Set(["settings", "appSettings"]);
 
+/** The sections under the Devices tab row, one tab each. */
+const DEVICES_TABBED_SECTIONS: ReadonlySet<OrganizationSection> = new Set([
+  "devices",
+  "devicePolicy",
+]);
+
 /**
  * One section of the organization chosen in the header, under a heading with
  * the page's name, the organization's name, and for some sections a line on
  * what the section holds.
  *
- * OWNER and ADMIN get edit controls. Agents, Groups, Devices, a device, Access, App settings and the integrations
+ * OWNER and ADMIN get edit controls. Agents, Groups, Devices, a device, the device policy, Access,
+ * App settings and the integrations
  * answer not found to anyone else, and Legal entities to a GUEST, because the API lets only those
  * roles read them. The role comes from the current-user ("me") query: while it
  * loads the skeleton shows, and when no user could be loaded an error with a
@@ -200,6 +212,7 @@ export function CurrentOrganizationPage({
       />
 
       {TABBED_SECTIONS.has(section) && <SettingsTabs />}
+      {DEVICES_TABBED_SECTIONS.has(section) && <DevicesTabs />}
 
       {hasNoUser ? (
         <OrganizationLoadError onRetry={() => void refetchMe()} />
@@ -252,6 +265,8 @@ function SectionBody({
       return deviceId ? (
         <DeviceDetailView organizationId={organizationId} deviceId={deviceId} isOwner={isOwner} />
       ) : null;
+    case "devicePolicy":
+      return <DeviceBaselineForm organizationId={organizationId} isOwner={isOwner} />;
     case "access":
       return <AccessTab organizationId={organizationId} />;
     case "invitations":

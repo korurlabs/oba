@@ -215,6 +215,7 @@ class ChatValidatorUnitTest {
         }
 
         @Test
+        @DisplayName("Mentioning users who can read the conversation is accepted")
         void mentionOfReaders_passes() {
             UUID reader = UUID.randomUUID();
 
