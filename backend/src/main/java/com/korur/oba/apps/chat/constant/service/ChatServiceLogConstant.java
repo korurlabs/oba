@@ -88,12 +88,10 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_MEMBERS_SELECTED = "Chat members selected: members={}";
     public static final String CHAT_MEMBER_RESPONSES_BUILDING = "Chat member responses building: members={}";
     public static final String CHAT_MEMBER_RESPONSES_BUILT = "Chat member responses built: responses={}";
-    public static final String CHAT_MEMBERS_NARROWING = "Chat member list narrowing: channelId={}, spaceId={}, authorsOnly={}";
-    public static final String CHAT_MEMBERS_NARROWED = "Chat member list narrowed: channelId={}, spaceId={}, narrowed={}";
     public static final String CHAT_CHANNEL_MEMBERS_SELECTING = "Chat channel member list selecting: channelId={}, authorsOnly={}";
     public static final String CHAT_CHANNEL_MEMBERS_SELECTED = "Chat channel member list selected: channelId={}, narrowed={}";
     public static final String CHAT_MEMBERS_SPACE_READERS_FINDING = "Chat member list space readers finding: spaceId={}, userId={}";
-    public static final String CHAT_MEMBERS_SPACE_READERS_FOUND = "Chat member list space readers found: spaceId={}, userId={}, readers={}";
+    public static final String CHAT_MEMBERS_SPACE_READERS_FOUND = "Chat member list space readers found: spaceId={}, userId={}, narrowed={}";
     public static final String CHAT_CHANNEL_PURPOSE_FINDING = "Chat channel purpose finding: channelId={}";
     public static final String CHAT_CHANNEL_PURPOSE_FOUND = "Chat channel purpose found: channelId={}, purpose={}";
     public static final String CHAT_READER_APP_CHANNEL_MISSING = "Chat channel {} not found: its readers count as Chat readers";

@@ -27,6 +27,7 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.dto.response.ChatMemberResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatMessageMapperImpl;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
@@ -78,8 +79,9 @@ class ChatMemberQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ChatMemberQueryServiceImpl(chatChannelMemberRepository, chatMessageRepository,
-                chatSpaceRepository, chatChannelQueryService, chatSpaceQueryService, organizationMemberQueryService,
-                appAccessQueryService, realtimeSessionRegistry, new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl()),
+                chatSpaceRepository, chatChannelQueryService, chatSpaceQueryService,
+                new ChatSpaceAccessHelper(organizationMemberQueryService, chatSpaceQueryService, loggingService),
+                organizationMemberQueryService, appAccessQueryService, realtimeSessionRegistry, new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl()),
                 loggingService);
     }
 
