@@ -178,6 +178,13 @@ expire Account {{ include "oba.stalwart.accountsSecret" $ | default "-" }} {"nam
 {{- if not .domains }}
 {{- fail "stalwart.accounts.domains needs stalwart.domains" }}
 {{- end }}
+{{- range .accounts.domains }}
+{{- if not (regexMatch "^[^:\\s,]+(:[^:\\s,]+){1,2}$" .) }}
+{{- fail (printf "stalwart.accounts.domains: %q is not organizationId:emailDomain or organizationId:emailDomain:mailDomain" .) }}
+{{- else if not (has (splitList ":" . | last) $.Values.stalwart.domains) }}
+{{- fail (printf "stalwart.accounts.domains: the mail domain of %q is not in stalwart.domains" .) }}
+{{- end }}
+{{- end }}
 {{- /*
 Stalwart lets a key change an account only when the key holds every right of that
 account. So the account has the role of a person, or it could not change people,

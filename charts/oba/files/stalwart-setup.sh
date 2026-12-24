@@ -103,8 +103,12 @@ while read -r verb object reference filter value; do
       if [ "$reference" != - ]; then
         held="$(secret "$reference")" || { echo "The Secret $reference could not be read." >&2; exit 1; }
         key="$(printf '%s' "$held" | tr -d ' \n' | sed -n 's/.*"api-key":"\([^"]*\)".*/\1/p' | base64 -d)"
-        session="$(printf 'Authorization: Bearer %s' "$key" | curl -s -H @- "http://127.0.0.1:$port/jmap/session")" || session=""
-        case "$session" in *"\"username\":\"$value@"*) continue ;; esac
+        session="$(printf 'Authorization: Bearer %s' "$key" | curl -s --max-time 30 -w '%{http_code}' -H @- "http://127.0.0.1:$port/jmap/session")" || session=500
+        case "$session" in
+          *"\"username\":\"$value@"*) continue ;;
+          # No verdict on the key, which may well be good.
+          *429 | *5??) echo "Stalwart could not check the key in the Secret $reference: $session" >&2; exit 1 ;;
+        esac
       fi
       call "[\"x:$object/query\",{\"filter\":$filter},\"0\"],[\"x:$object/set\",{\"#destroy\":{\"resultOf\":\"0\",\"name\":\"x:$object/query\",\"path\":\"/ids\"}},\"1\"]"
       ;;
