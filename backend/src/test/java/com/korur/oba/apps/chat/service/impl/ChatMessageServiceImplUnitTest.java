@@ -45,6 +45,7 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -101,8 +102,8 @@ import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
-import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.mention.helper.MentionParser;
@@ -123,8 +124,6 @@ class ChatMessageServiceImplUnitTest {
     @Mock
     private ChatMessageRepository chatMessageRepository;
     @Mock
-    private AppAccessValidator appAccessValidator;
-    @Mock
     private ChatThreadRepository chatThreadRepository;
     @Mock
     private ChatThreadMemberRepository chatThreadMemberRepository;
@@ -136,6 +135,8 @@ class ChatMessageServiceImplUnitTest {
     private ResourceAccessQueryService resourceAccessQueryService;
     @Mock
     private ChatChannelQueryService chatChannelQueryService;
+    @Mock
+    private AppAccessQueryService appAccessQueryService;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
@@ -172,7 +173,7 @@ class ChatMessageServiceImplUnitTest {
         MentionParser mentionParser = new MentionParser(loggingService);
         ChatTextHelper textHelper = new ChatTextHelper(mentionParser, loggingService);
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
-                dailyUpdateQueryService, null, appAccessValidator, loggingService);
+                dailyUpdateQueryService, null, loggingService);
         ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, mentionParser, textHelper,
                 resourceAccessQueryService, chatMessageRepository, chatMessageMentionRepository,
                 chatThreadMemberRepository, ticketQueryService, userQueryService, organizationMemberQueryService,
@@ -181,9 +182,13 @@ class ChatMessageServiceImplUnitTest {
         service = new ChatMessageServiceImpl(chatMessageRepository, chatThreadRepository, chatThreadMemberRepository,
                 chatChannelMemberRepository, validator, mapper, mapperHelper, mentionParser, textHelper,
                 new ChatThreadStatusResolver(), rateLimiter,
-                chatChannelQueryService, organizationMemberQueryService, ticketQueryService, attachmentService,
+                chatChannelQueryService, appAccessQueryService, organizationMemberQueryService, ticketQueryService,
+                attachmentService,
                 attachmentQueryService, resourceAccessQueryService, realtimeSessionRegistry, realtimeSignalBus, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), loggingService);
+        // Every reader may open the channel's app unless a test says otherwise.
+        lenient().when(appAccessQueryService.findUserIdsWithAppAccess(any(), any(), anyCollection()))
+                .thenAnswer(invocation -> new HashSet<UUID>(invocation.getArgument(2)));
 
         lenient().when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any()))
                 .thenReturn(List.of(ChatMocks.member(author), ChatMocks.member(colleague)));
