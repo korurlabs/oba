@@ -1,5 +1,10 @@
-import { describe, expect, test } from "bun:test";
-import { addMonthsToDateOnly, endOfLocalDayIso, toDateOnly } from "./date-only";
+import { describe, expect, spyOn, test } from "bun:test";
+import {
+  addMonthsToDateOnly,
+  endOfLocalDayIso,
+  formatDateOnlyRange,
+  toDateOnly,
+} from "./date-only";
 
 /**
  * The expected end of a `YYYY-MM-DD` day, built from local-time fields, so the
@@ -61,5 +66,31 @@ describe("endOfLocalDayIso", () => {
   test("a value that is not a day gives an empty string", () => {
     expect(endOfLocalDayIso("")).toBe("");
     expect(endOfLocalDayIso("2027-02-30")).toBe("");
+  });
+});
+
+describe("formatDateOnlyRange", () => {
+  test("names what both days share once, in the order of the language", () => {
+    expect(formatDateOnlyRange("2026-12-21", "2026-12-25", "en")).toBe("December 21 – 25, 2026");
+    expect(formatDateOnlyRange("2026-12-21", "2026-12-25", "nl")).toBe("21–25 december 2026");
+    expect(formatDateOnlyRange("2026-12-28", "2027-01-01", "tr")).toBe(
+      "28 Aralık 2026 – 1 Ocak 2027"
+    );
+  });
+
+  test("gives the same text on a runtime that puts thin spaces around the dash", () => {
+    const thin = spyOn(Intl.DateTimeFormat.prototype, "formatRange").mockReturnValue(
+      "December 21\u2009–\u200925, 2026"
+    );
+    const text: string = formatDateOnlyRange("2026-12-21", "2026-12-25", "en");
+    thin.mockRestore();
+    expect(text).toBe("December 21 – 25, 2026");
+  });
+
+  test("a value that is not a day stays visible", () => {
+    const warning = spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(formatDateOnlyRange("soon", "2026-12-25", "en")).toBe("soon - 2026-12-25");
+    expect(warning).toHaveBeenCalledTimes(1);
+    warning.mockRestore();
   });
 });
