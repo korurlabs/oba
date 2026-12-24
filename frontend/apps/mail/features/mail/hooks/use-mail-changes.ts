@@ -23,7 +23,13 @@ import {
   sendMail,
   undoMailChange,
 } from "../api";
-import { changeErrorKey, isMailGone, isSendUnclear, refusedAddresses } from "../lib/change-error";
+import {
+  changeErrorKey,
+  isMailElsewhere,
+  isMailGone,
+  isSendUnclear,
+  refusedAddresses,
+} from "../lib/change-error";
 import { mailProblemOf } from "../lib/mail-problem";
 import { saveFile } from "../lib/save-file";
 import type { Mail, MailChange, MailFile, MailFolder, MailPage, WrittenMail } from "../schemas";
@@ -58,7 +64,7 @@ function useMailCache() {
     /** The mail left the list it stood in; a list it moved to shows it after the reload. */
     leaveLists: (mailId: string) =>
       changeLists((items) => items.filter((mail) => mail.id !== mailId)),
-    /** The mail is gone. Its old text must not come back with the browser's Back button. */
+    /** The mail is not where it was. What the page knew of it must not come back with the browser's Back button. */
     forget: (mailId: string) =>
       queryClient.removeQueries({ queryKey: MAIL_KEYS.detail(owner, mailId) }),
     markRead: (mailId: string) => {
@@ -85,7 +91,7 @@ function useChangeError() {
     toast.error(
       key ? t(`errors.${key}`) : problem === "failed" ? t("error") : tProblem(`${problem}.title`)
     );
-    if (isMailGone(error)) void reload();
+    if (isMailElsewhere(error)) void reload();
   };
 }
 

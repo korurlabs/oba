@@ -10,6 +10,7 @@ import {
   Pencil,
   Send,
   ShieldX,
+  Trash2,
   Users,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -38,6 +39,7 @@ const FOLDER_ICONS: Record<MailFolder, Icon> = {
   sent: Send,
   archive: Archive,
   blocked: ShieldX,
+  trash: Trash2,
 };
 
 export type MailMenuProps = {

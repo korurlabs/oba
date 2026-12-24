@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ArrowLeft, FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
@@ -57,10 +58,12 @@ export function MailReader({
   const textOwner = useTextOwner();
   const putBackCount = usePutBackCount();
   const { data, error, refetch } = useMail(mailId);
-  // A mail that was moved or deleted elsewhere is not shown any longer, except a draft: its text
-  // is on the screen to be written on and is saved as a new one.
-  const isGone = isMailGone(error) && data?.data?.folder !== MailFolder.drafts;
-  const mail = isGone ? undefined : data?.data;
+  // A draft stays open to be written on when it is sent, deleted or, by saving it, replaced
+  // elsewhere: its text is on the screen, and is saved as a new one.
+  const [draftId, setDraftId] = useState<string | null>(null);
+  if (data?.data?.folder === MailFolder.drafts && draftId !== mailId) setDraftId(mailId);
+  const isWrittenOn = mailId !== null && draftId === mailId;
+  const mail = isMailGone(error) && !isWrittenOn ? undefined : data?.data;
 
   // The contact of a sent mail is who received it, not who wrote it.
   const forwardedLine = ({ isOutgoing, contact }: Mail) =>
@@ -94,7 +97,7 @@ export function MailReader({
         <p className="text-muted-foreground m-auto text-sm">{t("chooseMail")}</p>
       ) : mail && mail.folder === MailFolder.blocked ? (
         <BlockedMail key={mail.id} mail={mail} onClose={onClose} />
-      ) : mail?.folder === MailFolder.drafts ? (
+      ) : mail && isWrittenOn ? (
         composeForm(
           {
             from: mail.from,
@@ -147,13 +150,15 @@ function MailContent({ mail }: { mail: Mail }) {
   const t = useTranslations("mail");
   const { dayKey, relativeDay, formatDateTime, formatTime } = useDateFormat();
   const name = contactLabel(mail.contact);
+  // The server does not say whether a deleted mail was a blocked one, which is only shown as text.
+  const inBin = mail.folder === MailFolder.trash;
   const isToday = relativeDay(dayKey(mail.date)) === "today";
 
   return (
     <article
       className={cn(
         "min-h-0 flex-1 overflow-auto px-5 pt-[18px] pb-4 sm:px-7",
-        mail.html && "flex flex-col"
+        mail.html && !inBin && "flex flex-col"
       )}
     >
       <h2 className="text-[23px] leading-[1.3]">{mail.subject || t("noSubject")}</h2>
@@ -171,7 +176,7 @@ function MailContent({ mail }: { mail: Mail }) {
         </time>
       </div>
       {mail.summary && <MailSummary summary={mail.summary} />}
-      {mail.html ? (
+      {mail.html && !inBin ? (
         <MailHtml html={mail.html} />
       ) : (
         <div className="mt-[18px] flex max-w-[670px] flex-col gap-2.5 text-base leading-[1.6]">
@@ -182,7 +187,10 @@ function MailContent({ mail }: { mail: Mail }) {
           ))}
         </div>
       )}
-      {mail.hasBlockedImages && (
+      {mail.html && inBin && (
+        <p className="text-muted-foreground mt-3 text-sm">{t("html.textInBin")}</p>
+      )}
+      {mail.hasBlockedImages && !inBin && (
         <p className="text-muted-foreground mt-3 text-sm">{t("html.picturesHidden")}</p>
       )}
       {mail.isCut && <p className="text-muted-foreground mt-3 text-sm">{t("isCut")}</p>}

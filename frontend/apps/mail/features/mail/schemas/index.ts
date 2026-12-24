@@ -3,7 +3,15 @@ import { instantSchema } from "@oba/shared/lib/date-schemas";
 import { eventTimeSchema } from "@/lib/event-time";
 
 /** The folders of every mailbox, in the order of the menu. */
-export const MailFolderSchema = z.enum(["inbox", "later", "drafts", "sent", "archive", "blocked"]);
+export const MailFolderSchema = z.enum([
+  "inbox",
+  "later",
+  "drafts",
+  "sent",
+  "archive",
+  "blocked",
+  "trash",
+]);
 export type MailFolder = z.infer<typeof MailFolderSchema>;
 export const MailFolder = MailFolderSchema.enum;
 
@@ -186,6 +194,7 @@ export type MailChange = {
 export type MailListRequest = {
   view: MailView;
   search?: string;
+  unreadOnly?: boolean;
   /** The mail after which the page starts; the newest mail when left out. */
   before?: string;
   limit?: number;

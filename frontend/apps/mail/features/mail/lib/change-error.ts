@@ -4,6 +4,7 @@ import { mailProblemOf } from "./mail-problem";
 /** The texts under `mail.changes.errors`. */
 export type ChangeErrorKey =
   | "undoTooLate"
+  | "alreadyInBin"
   | "senderRefused"
   | "recipientInvalid"
   | "recipientOutside"
@@ -15,8 +16,12 @@ export type ChangeErrorKey =
 /** The API's own word for a send of which nobody knows whether it happened. */
 const SEND_UNCLEAR = "MAIL_UPS_002";
 
+/** Deleting a mail that was deleted elsewhere before. */
+const ALREADY_IN_BIN = "MAIL_VAL_010";
+
 const KEY_OF_CODE: Partial<Record<string, ChangeErrorKey>> = {
   MAIL_NOT_002: "undoTooLate",
+  [ALREADY_IN_BIN]: "alreadyInBin",
   MAIL_VAL_003: "senderRefused",
   MAIL_VAL_004: "recipientInvalid",
   MAIL_VAL_005: "notSent",
@@ -49,6 +54,11 @@ export function changeErrorKey(error: unknown): ChangeErrorKey | null {
 export function isSendUnclear(error: unknown): boolean {
   if (!isApiError(error) || SURELY_NOT_SENT.includes(error.code ?? "")) return false;
   return error.status === undefined || error.status >= 500;
+}
+
+/** Whether a change failed because the mail was moved or deleted elsewhere, so the page is old. */
+export function isMailElsewhere(error: unknown): boolean {
+  return isMailGone(error) || isApiError(error, ALREADY_IN_BIN);
 }
 
 /** Whether the mail a change is about is gone. */

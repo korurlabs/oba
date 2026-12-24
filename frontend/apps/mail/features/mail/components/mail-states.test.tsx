@@ -81,10 +81,40 @@ describe("older mail", () => {
     expect(mailRows(screen)).toHaveLength(6);
   });
 
-  test("an empty unread list says that only the loaded mail was looked at", async () => {
+  test("an unread list finds mail that stands behind read mail, page by page", async () => {
     setPageSize(1);
     const screen = await renderMail(<MailView view="inbox" />, "?filter=unread");
-    expect(screen.text()).toContain("None of the mail loaded so far is unread.");
+    expect(mailRows(screen)).toHaveLength(1);
+    await more(screen);
+    expect(mailRows(screen).map((row) => row.includes("Unread"))).toEqual([true, true]);
+    expect(screen.text()).not.toContain("Show older mail");
+  });
+
+  test("an unread list continues after the last mail that is still unread", async () => {
+    setPageSize(2);
+    for (const id of ["atlas-sla", "ege-call"]) {
+      const mail = findMail(id);
+      if (mail) changeMails([{ ...mail, isUnread: true }]);
+    }
+    const screen = await renderMail(<MailView view="inbox" />, "?filter=unread");
+    const last = mailRows(screen)[1]!;
+    await press(screen, last);
+    await more(screen);
+    const asked = requests.filter(({ line }) => line === "get /mail/messages");
+    expect(asked).toHaveLength(2);
+    expect(mailRows(screen)).toHaveLength(4);
+  });
+
+  test("a mail that was opened stays in the unread list until another one is", async () => {
+    const client = makeQueryClient();
+    const screen = await renderMail(<MailView view="inbox" />, "?filter=unread", client);
+    const [first, second] = mailRows(screen);
+    await press(screen, first!);
+    await screen.act(() => void client.invalidateQueries());
+    await screen.settle();
+    expect(mailRows(screen)).toHaveLength(2);
+    await press(screen, second!);
+    expect(mailRows(screen)).toHaveLength(1);
   });
 });
 

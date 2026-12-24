@@ -27,7 +27,8 @@
       "drafts": "Drafts",
       "sent": "Sent",
       "archive": "Archive",
-      "blocked": "Blocked"
+      "blocked": "Blocked",
+      "trash": "Bin"
     },
     "shared": "Shared mailboxes",
     "planning": "Planning",
@@ -69,7 +70,8 @@
       "blocked": "No dangerous mail has been blocked.",
       "unread": "You have no unread mail.",
       "search": "No mail matches your search.",
-      "unreadSoFar": "None of the mail loaded so far is unread."
+      "unreadSoFar": "None of the mail loaded so far is unread.",
+      "trash": "Mail you delete appears here."
     },
     "todayAt": "Today, {time}",
     "summary": "Summary by AI",
@@ -111,7 +113,8 @@
         "recipientOutside": "This mail was not sent. Mail to addresses outside Korur cannot be sent yet: {addresses}",
         "recipientRefused": "This mail was not sent to anybody. These addresses cannot receive mail: {addresses}",
         "partlyRefused": "The mail was sent, but these addresses did not get it: {addresses}",
-        "filesTooLarge": "The files are larger than 25 MB together. Remove one and try again."
+        "filesTooLarge": "The files are larger than 25 MB together. Remove one and try again.",
+        "alreadyInBin": "This mail is in the bin already."
       }
     },
     "response": {
@@ -188,7 +191,8 @@
     },
     "html": {
       "title": "Text of the mail",
-      "picturesHidden": "Pictures in this mail are hidden, because loading them tells the sender that you opened it."
+      "picturesHidden": "Pictures in this mail are hidden, because loading them tells the sender that you opened it.",
+      "textInBin": "Mail in the bin is shown as plain text."
     }
   },
   "calendar": {

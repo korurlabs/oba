@@ -44,7 +44,9 @@ const changeMail = (mailId: string | undefined, change: Partial<Mail>) =>
 function answerList(params: Record<string, string>) {
   const view = params.view as MailView;
   if (closedMailboxes.has(view)) return new Refusal(404, "STW_NOT_001");
-  const all = findMails(view, params.search ?? "");
+  const all = findMails(view, params.search ?? "").filter(
+    ({ isUnread }) => !params.unreadOnly || isUnread
+  );
   const last = params.before ? all.findIndex(({ id }) => id === params.before) : -1;
   if (params.before && last < 0) return new Refusal(404, "STW_NOT_002");
   const rest = all.slice(last + 1);
@@ -171,7 +173,12 @@ export const MAIL_ROUTES: Route[] = [
   [
     "delete",
     /^\/mail\/messages\/([^/]+)$/,
-    ({ ids }) => withMail(ids[0], ({ id }) => ({ undoToken: changeMails([], [id]) })),
+    ({ ids }) =>
+      withMail(ids[0], ({ folder }) =>
+        folder === MailFolder.trash
+          ? new Refusal(422, "MAIL_VAL_010")
+          : changeMail(ids[0], { folder: MailFolder.trash })
+      ),
   ],
   [
     "post",

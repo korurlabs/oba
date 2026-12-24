@@ -19,7 +19,7 @@ const OWNER = "u-1/org-1";
 async function serverState(view: View): Promise<DehydratedState> {
   const queryClient = makeQueryClient();
   await prefetchMailMenu(queryClient, OWNER);
-  await prefetchMails(queryClient, OWNER, { view, search: undefined }, null);
+  await prefetchMails(queryClient, OWNER, { view, search: undefined, unreadOnly: false }, null);
   return dehydrate(queryClient);
 }
 

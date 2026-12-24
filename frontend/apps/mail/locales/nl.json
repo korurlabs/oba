@@ -27,7 +27,8 @@
       "drafts": "Concepten",
       "sent": "Verzonden",
       "archive": "Archief",
-      "blocked": "Geblokkeerd"
+      "blocked": "Geblokkeerd",
+      "trash": "Prullenbak"
     },
     "shared": "Gedeelde postbussen",
     "planning": "Planning",
@@ -69,7 +70,8 @@
       "blocked": "Er is geen gevaarlijke mail geblokkeerd.",
       "unread": "Je hebt geen ongelezen mail.",
       "search": "Geen mail gevonden voor deze zoekopdracht.",
-      "unreadSoFar": "Van de mail die tot nu toe is geladen, is niets ongelezen."
+      "unreadSoFar": "Van de mail die tot nu toe is geladen, is niets ongelezen.",
+      "trash": "Mail die je verwijdert, verschijnt hier."
     },
     "todayAt": "Vandaag, {time}",
     "summary": "Samenvatting door AI",
@@ -111,7 +113,8 @@
         "recipientOutside": "Deze mail is niet verzonden. Mail naar adressen buiten Korur kan nog niet worden verstuurd: {addresses}",
         "recipientRefused": "Deze mail is naar niemand verzonden. Deze adressen kunnen geen mail ontvangen: {addresses}",
         "partlyRefused": "De mail is verzonden, maar deze adressen hebben hem niet gekregen: {addresses}",
-        "filesTooLarge": "De bestanden zijn samen groter dan 25 MB. Verwijder er een en probeer het opnieuw."
+        "filesTooLarge": "De bestanden zijn samen groter dan 25 MB. Verwijder er een en probeer het opnieuw.",
+        "alreadyInBin": "Deze mail ligt al in de prullenbak."
       }
     },
     "response": {
@@ -188,7 +191,8 @@
     },
     "html": {
       "title": "Tekst van de mail",
-      "picturesHidden": "Afbeeldingen in deze mail zijn verborgen, omdat het laden ervan de afzender vertelt dat je de mail hebt geopend."
+      "picturesHidden": "Afbeeldingen in deze mail zijn verborgen, omdat het laden ervan de afzender vertelt dat je de mail hebt geopend.",
+      "textInBin": "Mail in de prullenbak wordt als gewone tekst getoond."
     }
   },
   "calendar": {

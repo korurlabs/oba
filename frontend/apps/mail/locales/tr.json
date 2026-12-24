@@ -27,7 +27,8 @@
       "drafts": "Taslaklar",
       "sent": "Gönderilenler",
       "archive": "Arşiv",
-      "blocked": "Engellenenler"
+      "blocked": "Engellenenler",
+      "trash": "Çöp kutusu"
     },
     "shared": "Ortak posta kutuları",
     "planning": "Planlama",
@@ -69,7 +70,8 @@
       "blocked": "Tehlikeli posta engellenmedi.",
       "unread": "Okunmamış postanız yok.",
       "search": "Aramanızla eşleşen posta yok.",
-      "unreadSoFar": "Şimdiye kadar yüklenen postalar arasında okunmamış yok."
+      "unreadSoFar": "Şimdiye kadar yüklenen postalar arasında okunmamış yok.",
+      "trash": "Sildiğiniz postalar burada görünür."
     },
     "todayAt": "Bugün, {time}",
     "summary": "Yapay zekâ özeti",
@@ -111,7 +113,8 @@
         "recipientOutside": "Bu posta gönderilmedi. Korur dışındaki adreslere henüz posta gönderilemiyor: {addresses}",
         "recipientRefused": "Bu posta kimseye gönderilmedi. Şu adresler posta alamıyor: {addresses}",
         "partlyRefused": "Posta gönderildi, ancak şu adreslere ulaşmadı: {addresses}",
-        "filesTooLarge": "Dosyalar toplam 25 MB'den büyük. Birini kaldırıp tekrar deneyin."
+        "filesTooLarge": "Dosyalar toplam 25 MB'den büyük. Birini kaldırıp tekrar deneyin.",
+        "alreadyInBin": "Bu posta zaten çöp kutusunda."
       }
     },
     "response": {
@@ -188,7 +191,8 @@
     },
     "html": {
       "title": "Postanın metni",
-      "picturesHidden": "Bu postadaki resimler gizlendi, çünkü yüklenmeleri göndericiye postayı açtığınızı bildirir."
+      "picturesHidden": "Bu postadaki resimler gizlendi, çünkü yüklenmeleri göndericiye postayı açtığınızı bildirir.",
+      "textInBin": "Çöp kutusundaki postalar düz metin olarak gösterilir."
     }
   },
   "calendar": {
