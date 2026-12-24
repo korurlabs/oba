@@ -79,9 +79,9 @@ First host of a component's Ingress, or empty without one. A wildcard names no
 address a browser can open. Takes "root" and "name".
 */}}
 {{- define "oba.ingressHost" -}}
-{{- $ingress := (index .root.Values .name).ingress }}
-{{- if and $ingress.enabled $ingress.hosts }}
-{{- $host := (first $ingress.hosts).host | default "" }}
+{{- $c := index .root.Values .name }}
+{{- if and $c.enabled $c.ingress.enabled $c.ingress.hosts }}
+{{- $host := (first $c.ingress.hosts).host | default "" }}
 {{- if not (contains "*" $host) }}{{ $host }}{{ end }}
 {{- end }}
 {{- end }}
@@ -110,11 +110,38 @@ which carries /rtc. Empty when neither is set.
 {{- end }}
 
 {{/*
+"true" when Euro Office renders. It opens and saves documents only through the
+API, so it follows the API.
+*/}}
+{{- define "oba.euroOffice.enabled" -}}
+{{- if and .Values.euroOffice.enabled .Values.api.enabled }}true{{ end }}
+{{- end }}
+
+{{- define "oba.euroOffice.secretName" -}}
+{{- default (printf "%s-jwt" (include "oba.componentName" (dict "root" . "name" "euro-office"))) .Values.euroOffice.existingSecret }}
+{{- end }}
+
+{{/*
+Address browsers load the editor from: the value, or /office on the host of
+Otak's Ingress. Empty when neither is set.
+*/}}
+{{- define "oba.euroOffice.publicUrl" -}}
+{{- if .Values.euroOffice.publicUrl }}
+{{- .Values.euroOffice.publicUrl }}
+{{- else }}
+{{- with include "oba.ingressHost" (dict "root" . "name" "otak") }}https://{{ . }}/office{{ end }}
+{{- end }}
+{{- end }}
+
+{{/*
 The Secrets the chart generates, as a map of name to keys.
 */}}
 {{- define "oba.generatedSecrets" -}}
 {{- if and (include "oba.livekit.enabled" .) (not .Values.livekit.existingSecret) }}
 {{ include "oba.livekit.secretName" . }}: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET]
+{{- end }}
+{{- if and (include "oba.euroOffice.enabled" .) (not .Values.euroOffice.existingSecret) }}
+{{ include "oba.euroOffice.secretName" . }}: [JWT_SECRET]
 {{- end }}
 {{- end }}
 
@@ -132,6 +159,15 @@ sets is left out, since a duplicate name is an error under server-side apply.
 {{- $env = append $env (dict "name" "LIVEKIT_INTERNAL_URL" "value" (printf "http://%s-service.%s.svc:7880" (include "oba.componentName" (dict "root" . "name" "livekit")) .Release.Namespace)) }}
 {{- with include "oba.livekit.publicUrl" . }}
 {{- $env = append $env (dict "name" "LIVEKIT_PUBLIC_URL" "value" .) }}
+{{- end }}
+{{- end }}
+{{- if include "oba.euroOffice.enabled" . }}
+{{- $secret := include "oba.euroOffice.secretName" . }}
+{{- $env = append $env (dict "name" "EURO_OFFICE_JWT_SECRET" "valueFrom" (dict "secretKeyRef" (dict "name" $secret "key" "JWT_SECRET"))) }}
+{{- $env = append $env (dict "name" "EURO_OFFICE_INTERNAL_URL" "value" (printf "http://%s-service.%s.svc" (include "oba.componentName" (dict "root" . "name" "euro-office")) .Release.Namespace)) }}
+{{- $env = append $env (dict "name" "EURO_OFFICE_BACKEND_URL" "value" (include "oba.apiInternalUrl" .)) }}
+{{- with include "oba.euroOffice.publicUrl" . }}
+{{- $env = append $env (dict "name" "EURO_OFFICE_PUBLIC_URL" "value" .) }}
 {{- end }}
 {{- end }}
 {{- $set := list }}
@@ -152,5 +188,9 @@ give every Ingress a load balancer of its own. Takes "root" and "name".
 path: /rtc
 service: {{ include "oba.componentName" (dict "root" .root "name" "livekit") }}-service
 port: http
+{{- else if and (eq .name "otak") (include "oba.euroOffice.enabled" .root) }}
+path: /office
+service: {{ include "oba.componentName" (dict "root" .root "name" "euro-office") }}-service
+port: office
 {{- end }}
 {{- end }}

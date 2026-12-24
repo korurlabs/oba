@@ -1,6 +1,6 @@
 # Oba Helm chart
 
-Runs Oba on Kubernetes: the Spring Boot API (`api`), the seven Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `aru`, `ulak` and `account`, and LiveKit, the media server of the voice and video calls. Each component is one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget.
+Runs Oba on Kubernetes: the Spring Boot API (`api`), the seven Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `aru`, `ulak` and `account`, LiveKit, the media server of the voice and video calls, and Euro Office, the document editor. Each component is one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget.
 
 The chart creates no database or identity provider, and no Secret but the keys of the [bundled servers](#secrets-of-the-bundled-servers). You bring PostgreSQL, an OpenID Connect issuer (Oba is developed against Keycloak) and the environment of each component.
 
@@ -38,7 +38,7 @@ Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`
 | `nodeSelector`, `tolerations`, `affinity` | empty | Scheduling. |
 | `serviceAccount.create`, `serviceAccount.annotations` | `true`, `{}` | ServiceAccount. Its token for the Kubernetes API is never mounted; the workload identity webhook can still mount its Azure token. |
 | `service.type`, `service.port`, `service.annotations` | `ClusterIP`, `80`, `{}` | Service. The container listens on 8080. |
-| `ingress.enabled`, `className`, `annotations`, `hosts`, `tls` | off | A standard Ingress. `hosts` is a list of `{host, paths: [{path, pathType}]}`; `paths` defaults to `/` with `Prefix`. The Ingress of `api` also carries `/rtc` for LiveKit. |
+| `ingress.enabled`, `className`, `annotations`, `hosts`, `tls` | off | A standard Ingress. `hosts` is a list of `{host, paths: [{path, pathType}]}`; `paths` defaults to `/` with `Prefix`. The Ingress of `api` also carries `/rtc` for LiveKit, and that of `otak` `/office` for Euro Office. |
 | `pdb.enabled`, `pdb.maxUnavailable` | `false`, `1` | PodDisruptionBudget. |
 
 Top level: `nameOverride`, `fullnameOverride`, `imagePullSecrets` and `commonLabels`.
@@ -74,11 +74,41 @@ There is one LiveKit pod, without Redis, so a restart waits up to ten minutes fo
 
 To use a LiveKit server of your own, set `livekit.enabled: false` and give `api` the keys `LIVEKIT_PUBLIC_URL`, `LIVEKIT_INTERNAL_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`. Its webhook goes to `/kazan/integrations/livekit/webhook` of the API.
 
+## Document editing (Euro Office)
+
+The chart runs one [Euro Office](https://github.com/Euro-Office/DocumentServer) document server (AGPL-3.0, `ghcr.io/euro-office/documentserver`), in which Oba opens Word and Excel documents, and points the API at it: internal addresses and JWT secret need nothing from you. It is on by default and renders only while `api` does.
+
+Browsers load the editor under `/office` on the Otak host. With `otak.ingress` on, that is already done: the Ingress of Otak also sends `/office` to the editor. Otherwise set `euroOffice.publicUrl` and route its host yourself, with WebSocket support, to the Service `<fullname>-euro-office-service`:
+
+- `https://<host>/office`: port 8080, with the path unchanged. No prefix has to be removed.
+- `https://<host>` without a path: port 80.
+
+The editor serves only from its root, and an Ingress has no standard way to remove a path prefix, so a small nginx in the editor's pod does it. The Ingress therefore needs no rewrite annotation and no controller of a certain kind. What still depends on the controller, through `otak.ingress.annotations`:
+
+- **ingress-nginx** refuses a request body above 1 MB, such as a pasted picture, unless you set `nginx.ingress.kubernetes.io/proxy-body-size: 100m`.
+- **AWS Load Balancer Controller** reaches the `ClusterIP` Services of this chart only with `alb.ingress.kubernetes.io/target-type: ip`.
+- **GKE Ingress** needs container-native load balancing for them, and closes a WebSocket after 30 seconds unless a BackendConfig raises `timeoutSec` on the editor's Service, for which the chart has no value. Use another controller there, or route the editor yourself.
+- A rewrite or login annotation on Otak's Ingress also applies to `/office`; a rewrite breaks the editor.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `euroOffice.enabled` | `true` | Render the editor and connect the API to it. |
+| `euroOffice.publicUrl` | `https://<first Otak host>/office` | Address browsers load the editor from. |
+| `euroOffice.existingSecret` | empty: generated | Secret with `JWT_SECRET` (at least 32 bytes). |
+| `euroOffice.persistence.size`, `euroOffice.persistence.storageClass` | `10Gi`, the cluster's default | Volume of the editor's database and working files. |
+| `euroOffice.persistence.existingClaim` | empty | A claim you manage. The chart uses its folders `postgresql`, `data` and `lib`. |
+| `euroOffice.resources` | 1 GiB requested, 3 GiB at most | The editor uses about 1 GB. |
+| `euroOffice.image`, `podLabels`, `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | see `values.yaml` | As for the components. |
+
+The pod starts as root, because the image runs its own PostgreSQL, Redis, RabbitMQ and nginx, each under its own user. A namespace that enforces the restricted Pod Security Standard refuses it. There is one pod and an update stops it before the new one starts, so the editor is away for a few minutes. Close open documents before you turn the editor off: Helm then deletes the volume the chart created, and with it edits that are not saved to Oba yet.
+
+To use a Euro Office server of your own, set `euroOffice.enabled: false` and give `api` the keys `EURO_OFFICE_PUBLIC_URL`, `EURO_OFFICE_INTERNAL_URL`, `EURO_OFFICE_BACKEND_URL` (where that server reaches the API) and `EURO_OFFICE_JWT_SECRET`.
+
 ## Secrets of the bundled servers
 
-Without an `existingSecret`, the chart creates the Secret `<fullname>-livekit-keys` with random values. A Job, `<fullname>-create-secrets`, does this in the cluster before each install and upgrade, with the image of `kazan` and a ServiceAccount that may only create Secrets. It leaves a Secret that exists alone, so the values stay the same on every upgrade, also under Argo CD, which runs the Job before each sync. Values made while the chart renders would change there on every render.
+Without an `existingSecret`, the chart creates the Secrets `<fullname>-livekit-keys` and `<fullname>-euro-office-jwt` with random values. A Job, `<fullname>-create-secrets`, does this in the cluster before each install and upgrade, with the image of `kazan` and a ServiceAccount that may only create Secrets. It leaves a Secret that exists alone, so the values stay the same on every upgrade, also under Argo CD, which runs the Job before each sync. Values made while the chart renders would change there on every render.
 
-- `helm uninstall` keeps the Secret. Delete it yourself.
+- `helm uninstall` keeps the Secrets. Delete them yourself.
 - To rotate, delete the Secret, upgrade (or sync), then restart the API and the server.
 - Where the deployer may not create a Role, or a network policy keeps the Job from the Kubernetes API, create the Secret yourself and set `existingSecret`. The Job then does not render.
 
@@ -165,7 +195,12 @@ otak:
 
 ## Upgrades
 
-The first release with LiveKit starts it in existing installs too: one more pod (256 MiB of memory requested, 2 GiB at most) and a `LoadBalancer` Service, which many clouds bill. Set `livekit.enabled: false` before the upgrade to keep an install as it was. Do so too if `api` already reads the `LIVEKIT_*` keys of another server through `envFrom`: the chart's values win over those. A key set in `api.env` wins over the chart's.
+The first release with LiveKit and Euro Office starts both in existing installs too:
+
+- LiveKit: one pod (256 MiB of memory requested, 2 GiB at most) and a `LoadBalancer` Service, which many clouds bill.
+- Euro Office: one pod that uses about 1 GB of memory (1 GiB requested, 3 GiB at most) and a 10 GiB volume.
+
+Set `livekit.enabled: false` and `euroOffice.enabled: false` before the upgrade to keep an install as it was. Do so too if `api` already reads the `LIVEKIT_*` or `EURO_OFFICE_*` keys of another server through `envFrom`: the chart's values win over those. A key set in `api.env` wins over the chart's.
 
 The API migrates the database when it starts, and a rolling update starts the new pod before the old one stops, so for a short time the previous release runs on the new schema. Every Oba release keeps its migrations compatible with the release before it. Flyway never rolls back: to go back a release, the schema must still suit it.
 
@@ -173,4 +208,4 @@ The API migrates the database when it starts, and a rolling update starts the ne
 
 AGPL-3.0-only. Source: https://github.com/korurlabs/oba
 
-LiveKit is a separate program under Apache-2.0. The chart names its image and does not contain it.
+LiveKit (Apache-2.0) and Euro Office (AGPL-3.0) are separate programs. The chart names their images and does not contain them.
