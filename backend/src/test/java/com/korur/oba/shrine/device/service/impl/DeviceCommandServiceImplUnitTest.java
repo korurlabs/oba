@@ -398,7 +398,7 @@ class DeviceCommandServiceImplUnitTest {
 
             // Act
             DeviceCommand queuedCommand = service.enqueueProfileCommand(organizationId, deviceId,
-                    DeviceCommandRequestType.INSTALL_PROFILE, PAYLOAD, "com.korur.ulak.passcode");
+                    DeviceCommandRequestType.INSTALL_PROFILE, PAYLOAD, "com.korur.ulak.passcode", true);
 
             // Assert: the history tells which profile the command acts on, and the push is requested.
             assertThat(queuedCommand.getProfileIdentifier()).isEqualTo("com.korur.ulak.passcode");
@@ -423,6 +423,47 @@ class DeviceCommandServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Queueing a command without its own push, and pushing once")
+    class EnqueueProfileCommandWithoutPushAndRequestPush {
+
+        @Test
+        @DisplayName("A command queued without a push is stored QUEUED and creates no outbox event")
+        void noPushAfterCommit_storesTheCommandAndCreatesNoPush() {
+            // Arrange: the Mac is managed under an ACTIVE enrollment.
+            DeviceEnrollment activeEnrollment = anActiveEnrollment();
+            aManagedMacWith(activeEnrollment);
+
+            // Act
+            DeviceCommand queuedCommand = service.enqueueProfileCommand(organizationId, deviceId,
+                    DeviceCommandRequestType.INSTALL_PROFILE, PAYLOAD, "com.korur.ulak.passcode", false);
+
+            // Assert: the command waits for the enrollment and names its profile, and no push was asked for.
+            assertThat(queuedCommand.getStatus()).isEqualTo(DeviceCommandStatus.QUEUED);
+            assertThat(queuedCommand.getEnrollmentId()).isEqualTo(activeEnrollment.getId());
+            assertThat(queuedCommand.getProfileIdentifier()).isEqualTo("com.korur.ulak.passcode");
+            verify(deviceCommandRepository).save(queuedCommand);
+            verifyNoInteractions(outboxEventService);
+        }
+
+        @Test
+        @DisplayName("A push request creates one Apple push event naming the organization and the enrollment")
+        void requestPush_createsOnePushEvent() {
+            // Arrange
+            UUID enrollmentId = UUID.randomUUID();
+
+            // Act
+            service.requestPush(organizationId, enrollmentId);
+
+            // Assert: one event with ids only.
+            ArgumentCaptor<OutboxCreateDTO> event = ArgumentCaptor.forClass(OutboxCreateDTO.class);
+            verify(outboxEventService).create(event.capture());
+            assertThat(event.getValue().outboxEventType()).isEqualTo(OutboxEventType.ULAK_DEVICE_PUSH);
+            assertThat(event.getValue().connectOutboxSystem()).isEqualTo(ConnectOutboxSystem.APPLE);
+            assertThat(event.getValue().payload()).isEqualTo(new UlakDevicePushPayload(organizationId, enrollmentId));
+        }
+    }
+
+    @Nested
     @DisplayName("Queueing an OWNER's profile command for a Mac")
     class EnqueueRequestedProfileCommand {
 
@@ -437,7 +478,7 @@ class DeviceCommandServiceImplUnitTest {
 
             // Act: an OWNER asks for the removal of the enrollment profile.
             service.enqueueRequestedProfileCommand(organizationId, deviceId, DeviceCommandRequestType.REMOVE_PROFILE,
-                    PAYLOAD, "com.korur.ulak.enrollment", ownerId, deadlineAt);
+                    PAYLOAD, "com.korur.ulak.enrollment", ownerId, deadlineAt, true);
 
             // Assert: the command handed to the store already names the profile, the requester and the deadline.
             ArgumentCaptor<DeviceCommand> saved = ArgumentCaptor.forClass(DeviceCommand.class);
@@ -461,7 +502,7 @@ class DeviceCommandServiceImplUnitTest {
             // Act and Assert: the request is refused before anything is stored or pushed.
             assertThatThrownBy(() -> service.enqueueRequestedProfileCommand(organizationId, deviceId,
                     DeviceCommandRequestType.REMOVE_PROFILE, PAYLOAD, "com.korur.ulak.enrollment",
-                    UUID.randomUUID(), Instant.parse("2026-12-29T10:00:00Z")))
+                    UUID.randomUUID(), Instant.parse("2026-12-29T10:00:00Z"), true))
                     .isInstanceOf(ConflictException.class);
             verify(deviceCommandRepository, never()).save(any(DeviceCommand.class));
             verify(outboxEventService, never()).create(any(OutboxCreateDTO.class));

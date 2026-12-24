@@ -38,7 +38,7 @@ import java.util.Set;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.validator.AppleMdmSignatureValidatorLogConstant;
-import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -65,7 +65,7 @@ import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -108,13 +108,13 @@ public class AppleMdmSignatureValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      * @param connection the connection of the path
      * @param signature  the Mdm-Signature header, already bounded in length by the caller
      * @param body       the exact body the signature covers
      * @return the principal, empty when any rule refuses the request
      */
-    public Optional<UlakDevicePrincipal> authenticate(AppleMdmConnection connection, String signature, byte[] body) {
+    public Optional<UlakDevicePrincipal> authenticate(AppleDeviceConnection connection, String signature, byte[] body) {
         // Record what was asked.
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AppleMdmSignatureValidatorLogConstant.SIGNATURE_CHECKING,
                 connection.id());
@@ -141,7 +141,7 @@ public class AppleMdmSignatureValidator {
         return principal;
     }
 
-    private CMSSignedData readSignedData(AppleMdmConnection connection, String signature, byte[] body) {
+    private CMSSignedData readSignedData(AppleDeviceConnection connection, String signature, byte[] body) {
         try {
             byte[] encoded = Base64.getDecoder().decode(signature.replaceAll("\\s", ""));
             CMSSignedData signedData = new CMSSignedData(new CMSProcessableByteArray(body), encoded);
@@ -158,7 +158,7 @@ public class AppleMdmSignatureValidator {
         }
     }
 
-    private SignerInformation selectSingleSigner(AppleMdmConnection connection, CMSSignedData signedData) {
+    private SignerInformation selectSingleSigner(AppleDeviceConnection connection, CMSSignedData signedData) {
         if (signedData == null) {
             return null;
         }
@@ -171,7 +171,7 @@ public class AppleMdmSignatureValidator {
         return signers.iterator().next();
     }
 
-    private SignerInformation selectSignerWithAllowedAlgorithms(AppleMdmConnection connection,
+    private SignerInformation selectSignerWithAllowedAlgorithms(AppleDeviceConnection connection,
                                                                 SignerInformation signer) {
         if (signer == null) {
             return null;
@@ -188,7 +188,7 @@ public class AppleMdmSignatureValidator {
     }
 
     @SuppressWarnings("unchecked")
-    private X509Certificate findSignerCertificate(AppleMdmConnection connection, CMSSignedData signedData,
+    private X509Certificate findSignerCertificate(AppleDeviceConnection connection, CMSSignedData signedData,
                                                   SignerInformation signer) {
         if (signer == null) {
             return null;
@@ -212,7 +212,7 @@ public class AppleMdmSignatureValidator {
         }
     }
 
-    private boolean isIssuedByConnection(AppleMdmConnection connection, X509Certificate signerCertificate) {
+    private boolean isIssuedByConnection(AppleDeviceConnection connection, X509Certificate signerCertificate) {
         if (signerCertificate == null) {
             return false;
         }
@@ -238,7 +238,7 @@ public class AppleMdmSignatureValidator {
         return true;
     }
 
-    private boolean isSignatureMatching(AppleMdmConnection connection, SignerInformation signer,
+    private boolean isSignatureMatching(AppleDeviceConnection connection, SignerInformation signer,
                                         X509Certificate signerCertificate, boolean issuedByConnection) {
         if (!issuedByConnection) {
             return false;
@@ -274,7 +274,7 @@ public class AppleMdmSignatureValidator {
         }
     }
 
-    private Optional<UlakDevicePrincipal> selectPrincipal(AppleMdmConnection connection,
+    private Optional<UlakDevicePrincipal> selectPrincipal(AppleDeviceConnection connection,
                                                           Optional<DeviceSignerEnrollment> enrollment) {
         if (enrollment.isEmpty()) {
             return Optional.empty();

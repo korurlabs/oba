@@ -46,8 +46,11 @@ import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Implementation of joining voice channels and of the participants LiveKit reports.
+ * Purpose:
+ * Implements joining voice channels and keeping the participants LiveKit reports. The contract is
+ * on {@link ChatVoiceService}.
  *
+ * Bigger picture:
  * A token names the caller's user id as identity and the channel's room, so it lets only this caller into
  * only this channel, and the room name leads a webhook back to the channel. The channel is checked against
  * the request's organization before anything is signed, so a token never opens another organization's room.
@@ -55,6 +58,11 @@ import com.korur.oba.shrine.identity.entity.User;
  * issued still ends the connection. Each webhook write is its own transaction, and LiveKit is called outside
  * of it, so a slow media server never holds a database connection. Every change publishes a
  * {@link ChatVoiceChangedEvent} inside its transaction, so the channel's readers hear of it only once it commits.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-19
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -205,8 +213,8 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
                 chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId);
         // Who LiveKit has connected; when LiveKit cannot be asked this throws and nothing is removed
         List<LiveKitParticipant> connected = findConnectedParticipants(channel, roomName);
-        // Whoever is in the channel but can no longer read it: deactivated, out of the organization, or off a
-        // private channel's list
+        // Whoever is in the channel but can no longer read it: deactivated, out of the organization, or no longer
+        // allowed to open the channel's app
         Set<String> lostReaders = selectLostReaders(channel, recorded, connected);
         // A session LiveKit no longer has is a ghost whose leave was lost; a lost reader's session goes as well
         List<String> staleSessions = selectStaleSessions(recorded, connected, lostReaders);
@@ -479,7 +487,7 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
             // from the room and logs the refusal.
             return null;
         }
-        // The same check as reading the channel: an ACTIVE member, and on the list of a private channel
+        // The same check as reading the channel: an ACTIVE member who may open the channel's app
         if (!chatChannelQueryService.canRead(channel.getOrganizationId(), userId, channel.getId())) {
             return null;
         }

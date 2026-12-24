@@ -64,16 +64,15 @@ function isThreadClosedError(error: unknown): boolean {
 /**
  * The message a refused write shows: the server's, except for a closed
  * thread, which says in the reader's language that it must be reopened, and
- * for a mention of a member without Kazan access, which says to remove it.
+ * for a mention of someone who cannot read the conversation, which says to
+ * remove it.
  */
 function useChatErrorMessage(): (error: Error) => string {
   const t = useTranslations("chat.thread.status");
   const tComposer = useTranslations("chat.composer");
   return (error) => {
     if (isThreadClosedError(error)) return t("closedError");
-    if (isApiError(error, CHAT_ERROR_CODES.memberWithoutKazanAccess)) {
-      return tComposer("mentionWithoutKazanAccess");
-    }
+    if (isApiError(error, CHAT_ERROR_CODES.mentionNotMember)) return tComposer("mentionNotMember");
     return error.message;
   };
 }

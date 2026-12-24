@@ -881,8 +881,8 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
      * tie. Without a read state the position is the join time. For a channel
      * it is the later of the organization membership's created_at and the
      * user's join of the channel's place: the conversation membership's
-     * created_at for a direct conversation, none for a channel without a
-     * space, and for a space the earliest path into it (the organization
+     * created_at for a direct message or group chat, none for a channel
+     * without a space, and for a space the earliest path into it (the organization
      * join for an owner or admin, the member row's created_at, the group
      * link's created_at for Everyone, the later of the link's and the group
      * member row's created_at for a custom group), so a user who reaches a

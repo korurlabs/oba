@@ -57,7 +57,8 @@ class UlakAcmeDirectoryFilterUnitTest {
             UUID connectionId = UUID.randomUUID();
             UUID organizationId = UUID.randomUUID();
             when(appleAcmeRequestValidator.resolveConnection(PATH))
-                    .thenReturn(Optional.of(new AppleDeviceConnection(connectionId, organizationId, false)));
+                    .thenReturn(Optional.of(
+                            new AppleDeviceConnection(connectionId, organizationId, false, null, null)));
             UlakAcmeDirectoryFilter filter = new UlakAcmeDirectoryFilter(appleAcmeRequestValidator, loggingService);
             MockFilterChain chain = new MockFilterChain();
 

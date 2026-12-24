@@ -202,4 +202,29 @@ public interface TicketService {
      */
     boolean moveForAgentRun(UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStages,
                             AgentTicketStage targetStage);
+
+    /**
+     * Purpose:
+     * Closes an open incident that oba itself found solved, such as a Mac that passes its device rule again.
+     *
+     * Bigger picture:
+     * No person decides this close, so the incident review records why it closed: the given texts fill the RCA and
+     * the lessons learned that a person left blank, and a text a person wrote is kept. A top-level backlog ticket may
+     * only be TODO, so it is first moved, without its sub-tickets, into the ACTIVE sprint of its board that started
+     * first, as a merged agent pull request does; a board without an ACTIVE sprint keeps it open, which is logged.
+     * The ticket's row is locked as a person's status change locks it, so no concurrent write moves it before the
+     * commit. The DONE event names no actor, since no person or agent closed it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization of the ticket's board
+     * @param ticketId       the incident ticket
+     * @param rca            the root cause analysis to write when the ticket has none
+     * @param lessonsLearned the lessons learned to write when the ticket has none
+     * @return true when the ticket moved to DONE; false when it is gone, already DONE, carries no incident, or is
+     *         left in the backlog
+     */
+    boolean closeResolvedIncident(UUID organizationId, UUID ticketId, String rca, String lessonsLearned);
 }
