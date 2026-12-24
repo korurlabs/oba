@@ -9,10 +9,12 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
 
 /**
@@ -61,4 +63,30 @@ public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<Chat
             """, nativeQuery = true)
     List<UUID> findSpaceIdsByOrganizationIdAndGroupId(@Param("organizationId") UUID organizationId,
                                                       @Param("groupId") UUID groupId);
+
+    /**
+     * Finds the live groups of the spaces' organization assigned to the
+     * given spaces, with their names, for owners and admins.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param spaceIds IDs of the spaces
+     * @return one row per assignment, by group name, the ID breaking ties
+     */
+    @Query(value = """
+            SELECT sog.space_id AS spaceId, g.id AS groupId, g.name AS name, CAST(g.type AS VARCHAR) AS type
+            FROM kazan.chat_space_organization_groups sog
+            JOIN kazan.chat_spaces s
+              ON s.id = sog.space_id
+            JOIN shrine.organization_groups g
+              ON g.id = sog.group_id
+             AND g.organization_id = s.organization_id
+             AND g.deleted = false
+            WHERE sog.space_id IN (:spaceIds)
+            ORDER BY lower(g.name), g.id
+            """, nativeQuery = true)
+    List<ChatSpaceOrganizationGroupProjection> findOrganizationGroupsBySpaceIds(
+            @Param("spaceIds") Collection<UUID> spaceIds);
 }
