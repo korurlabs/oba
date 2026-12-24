@@ -148,7 +148,7 @@ public class StalwartManagementClient {
         }
         ensureAccepted(!accountId.isEmpty(), refusal);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_CREATED, accountId);
-        return new StalwartUserAccount(accountId, localPart, true, false, false);
+        return new StalwartUserAccount(accountId, localPart, true, false);
     }
 
     /**
@@ -216,7 +216,7 @@ public class StalwartManagementClient {
         boolean isBlocked = !permissions.path(ENABLED_PERMISSIONS).path(SIGN_IN).asBoolean(false)
                 || permissions.path(DISABLED_PERMISSIONS).path(SIGN_IN).asBoolean(false);
         return new StalwartUserAccount(account.path("id").asString(""), account.path(NAME).asString(""),
-                hasOwnPermissions, isBlocked, account.path("usedDiskQuota").asLong(0) > 0);
+                hasOwnPermissions, isBlocked);
     }
 
     private Map<String, Object> buildAccount(String domainId, String localPart, String displayName) {

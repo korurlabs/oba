@@ -39,6 +39,7 @@ public final class MailboxExceptionLogConstant {
     public static final String TRANSFERS_BUSY =
             "Mailbox {} got no turn: uploads={}, mails with files={}";
     public static final String MEMBER_UNKNOWN = "Mail was asked for by a request without a checked member";
+    public static final String MAILBOX_SHUT = "The mail server knows the sign-in, but the mailbox is shut";
     public static final String MAILBOX_NOT_OWN =
             "The sign-in of user {} does not name their mailbox in organization {}: domainSet={}, claimSet={}";
 }
