@@ -156,3 +156,41 @@ export const appleConnectionSchema = z.object({
 });
 
 export type AppleConnection = z.infer<typeof appleConnectionSchema>;
+
+// ── Cloudflare connection ───────────────────────────────────────────
+
+/** The organization's one Cloudflare connection, the Access application in front of Ulak's posture API. */
+export const cloudflareConnectionSchema = z.object({
+  id: z.guid(),
+  teamDomain: z.string(),
+  audTag: z.string(),
+  version: z.number().int(),
+  createdAt: instantSchema,
+  updatedAt: instantSchema,
+});
+
+/** The API's formats, lower case only, so values are trimmed and lowered before the check. */
+export const cloudflareConnectionFormSchema = (t: (key: string) => string) =>
+  z.object({
+    teamDomain: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.cloudflareaccess\.com$/,
+        t("teamDomainFormat")
+      ),
+    audTag: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[0-9a-f]{64}$/, t("audTagFormat")),
+  });
+
+export type CloudflareConnection = z.infer<typeof cloudflareConnectionSchema>;
+/** Body of POST /cloudflare/connections; PUT adds the version it is based on. */
+export type CloudflareConnectionRequest = Pick<CloudflareConnection, "teamDomain" | "audTag">;
+export type CloudflareConnectionUpdate = CloudflareConnectionRequest & { version: number };
+export type CloudflareConnectionFormValues = z.infer<
+  ReturnType<typeof cloudflareConnectionFormSchema>
+>;

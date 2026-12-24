@@ -1,12 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Apple, ArrowRight, Cloud } from "lucide-react";
+import { Apple, ArrowRight, Cloud, ShieldCheck } from "lucide-react";
 import { Button } from "@oba/ui/sky/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@oba/ui/sky/card";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { useAzureConnections } from "../hooks/use-azure-connections";
 import { useAppleConnections } from "../hooks/use-apple-connections";
+import { useCloudflareConnections } from "../hooks/use-cloudflare-connections";
 
 interface IntegrationsTabProps {
   organizationId: string;
@@ -59,6 +60,7 @@ export function IntegrationsTab({ organizationId }: IntegrationsTabProps) {
           </CardContent>
         </Card>
         <AppleCard organizationId={organizationId} />
+        <CloudflareCard organizationId={organizationId} />
       </div>
     </section>
   );
@@ -99,6 +101,41 @@ function AppleCard({ organizationId }: { organizationId: string }) {
         <Button size="sm" variant="outline" asChild>
           <Link href="/integrations/apple">
             {t("providers.apple.open")}
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+function CloudflareCard({ organizationId }: { organizationId: string }) {
+  const t = useTranslations("integrations");
+  const { data: response, isLoading, isError } = useCloudflareConnections(organizationId);
+  const state = response?.data?.[0] ? "connected" : "notSetUp";
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <ShieldCheck className="text-primary size-5" aria-hidden />
+          {t("providers.cloudflare.name")}
+        </CardTitle>
+        <CardDescription>{t("providers.cloudflare.description")}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap items-center justify-between gap-3">
+        {isError && !response ? (
+          <span className="text-error text-sm" role="alert">
+            {t("cloudflare.loadError")}
+          </span>
+        ) : (
+          <span className="text-muted-foreground text-sm" aria-busy={isLoading}>
+            {response ? t(`providers.cloudflare.${state}`) : null}
+          </span>
+        )}
+        <Button size="sm" variant="outline" asChild>
+          <Link href="/integrations/cloudflare">
+            {t("providers.cloudflare.open")}
             <ArrowRight aria-hidden="true" />
           </Link>
         </Button>
