@@ -143,7 +143,11 @@ function RelationPicker({
           }}
           options={options}
           onSearchChange={setSearch}
-          isLoading={relations.data === undefined && relations.isFetching}
+          // The rows of the previous type or search stay until the new ones
+          // arrive; they do not match the choice, so they cannot be picked.
+          isLoading={
+            relations.isPlaceholderData || (relations.data === undefined && relations.isFetching)
+          }
           required
         />
         {relations.isError && (
