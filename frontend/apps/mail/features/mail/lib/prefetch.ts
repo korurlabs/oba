@@ -23,14 +23,11 @@ async function attempt(what: string, load: Promise<unknown>): Promise<void> {
 }
 
 /** Server-side prefetch of what the menu shows: its numbers and the shared mailboxes of the user. */
-export async function prefetchMailMenu(
-  queryClient: QueryClient,
-  organizationId: string
-): Promise<void> {
+export async function prefetchMailMenu(queryClient: QueryClient, owner: string): Promise<void> {
   await Promise.all([
-    attempt("counts", queryClient.fetchQuery(mailCountsQuery(organizationId))),
+    attempt("counts", queryClient.fetchQuery(mailCountsQuery(owner))),
     ...SharedMailboxSchema.options.map((mailbox) =>
-      attempt(mailbox, queryClient.fetchQuery(membershipQuery(organizationId, mailbox)))
+      attempt(mailbox, queryClient.fetchQuery(membershipQuery(owner, mailbox)))
     ),
   ]);
 }
@@ -41,19 +38,19 @@ export async function prefetchMailMenu(
  */
 export async function prefetchMails(
   queryClient: QueryClient,
-  organizationId: string,
+  owner: string,
   filter: MailListFilter,
   pickedId: string | null
 ): Promise<void> {
   const open = (mailId: string) =>
-    attempt("mail", queryClient.fetchQuery(mailQuery(organizationId, mailId)));
-  const list = queryClient.fetchInfiniteQuery(mailListQuery(organizationId, filter));
+    attempt("mail", queryClient.fetchQuery(mailQuery(owner, mailId)));
+  const list = queryClient.fetchInfiniteQuery(mailListQuery(owner, filter));
   if (pickedId) {
     await Promise.all([attempt("list", list), open(pickedId)]);
     return;
   }
   await attempt("list", list);
-  const cached = queryClient.getQueryData(mailListQuery(organizationId, filter).queryKey);
+  const cached = queryClient.getQueryData(mailListQuery(owner, filter).queryKey);
   const first = cached?.pages[0]?.data?.items[0];
   if (first) await open(first.id);
 }

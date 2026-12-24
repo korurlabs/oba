@@ -189,6 +189,10 @@
       "title": "Oturumunuz sona erdi",
       "hint": "Postalarınızı ve takviminizi görmek için tekrar giriş yapın."
     },
+    "userChanged": {
+      "title": "Şu anda başka biri oturum açtı",
+      "hint": "Mail artık o kişinin posta kutusunu açıyor."
+    },
     "noAccess": {
       "title": "Mail bu organizasyonda size açık değil",
       "hint": "Mail erişimini organizasyonun sahibi veya yöneticisi Admin uygulamasından verir."

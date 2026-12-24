@@ -164,6 +164,35 @@ describe("who may call", () => {
   });
 });
 
+describe("whose page a request comes from", () => {
+  const idToken = (sub: string) =>
+    `x.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.x`;
+
+  test("a mail of the user who wrote it is sent, and the API does not see the name of the page", async () => {
+    const response = await call("/mail/messages", {
+      method: "POST",
+      cookie: await sessionCookie({ id_token: idToken("u-1") }),
+      headers: { "x-mail-page-user": "u-1" },
+    });
+    expect(response.status).toBe(200);
+    expect(seen[0]!.headers.has("x-mail-page-user")).toBe(false);
+  });
+
+  test.each([{ id_token: idToken("u-2") }, {}])(
+    "a mail written by somebody who is no longer signed in stops here",
+    async (token) => {
+      const response = await call("/mail/messages", {
+        method: "POST",
+        cookie: await sessionCookie(token),
+        headers: { "x-mail-page-user": "u-1" },
+      });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { code: "USER_CHANGED" } });
+      expect(seen).toEqual([]);
+    }
+  );
+});
+
 describe("where a request may go", () => {
   test("keeps the API's base path, the encoded path and the query", async () => {
     await call("/mail/messages/a%20b=/attachments/1?folder=inbox&q=a%2Fb");

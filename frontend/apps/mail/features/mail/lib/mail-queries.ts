@@ -16,9 +16,9 @@ export type MailListFilter = { view: MailView; search: string | undefined };
 const REFRESH = { refetchInterval: 60_000, refetchOnWindowFocus: true } as const;
 
 /** A mail list, page by page. */
-export function mailListQuery(organizationId: string, filter: MailListFilter) {
+export function mailListQuery(owner: string, filter: MailListFilter) {
   return infiniteQueryOptions({
-    queryKey: MAIL_KEYS.list(organizationId, filter),
+    queryKey: MAIL_KEYS.list(owner, filter),
     queryFn: ({ pageParam }) => listMails({ ...filter, before: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: ({ data }) => (data?.hasOlder ? data.items.at(-1)?.id : undefined),
@@ -26,25 +26,25 @@ export function mailListQuery(organizationId: string, filter: MailListFilter) {
   });
 }
 
-export function mailQuery(organizationId: string, mailId: string) {
+export function mailQuery(owner: string, mailId: string) {
   return queryOptions({
-    queryKey: MAIL_KEYS.detail(organizationId, mailId),
+    queryKey: MAIL_KEYS.detail(owner, mailId),
     queryFn: () => getMail(mailId),
   });
 }
 
-export function mailCountsQuery(organizationId: string) {
+export function mailCountsQuery(owner: string) {
   return queryOptions({
-    queryKey: MAIL_KEYS.counts(organizationId),
+    queryKey: MAIL_KEYS.counts(owner),
     queryFn: getMailCounts,
     ...REFRESH,
   });
 }
 
 /** Whether the user is in a shared mailbox, which the API tells only by refusing its list. */
-export function membershipQuery(organizationId: string, mailbox: SharedMailbox) {
+export function membershipQuery(owner: string, mailbox: SharedMailbox) {
   return queryOptions({
-    queryKey: MAIL_KEYS.membership(organizationId, mailbox),
+    queryKey: MAIL_KEYS.membership(owner, mailbox),
     queryFn: async () => {
       try {
         await listMails({ view: mailbox, limit: 1 });

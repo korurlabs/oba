@@ -3,7 +3,6 @@
 import { useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import type { ApiResponse } from "@oba/shared/schema";
 import {
   answerInvitation,
@@ -18,12 +17,13 @@ import {
 } from "../api";
 import type { MailChange, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
+import { useMailOwner } from "./use-mail-owner";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
 function useReloadMail() {
   const queryClient = useQueryClient();
-  const organizationId = useOrganizationId();
-  return () => queryClient.invalidateQueries({ queryKey: MAIL_KEYS.all(organizationId ?? "") });
+  const owner = useMailOwner();
+  return () => queryClient.invalidateQueries({ queryKey: MAIL_KEYS.all(owner ?? "") });
 }
 
 function useChangeError() {
@@ -91,7 +91,7 @@ export function useMoveMail() {
 export function useDeleteMail() {
   const t = useTranslations("mail.changes");
   const queryClient = useQueryClient();
-  const organizationId = useOrganizationId() ?? "";
+  const owner = useMailOwner() ?? "";
   const reload = useReloadMail();
   return useUndoableChange(deleteMail, () => t("deleted"), {
     // Loading a deleted mail again fails and keeps its old text, so the browser's Back button
@@ -99,7 +99,7 @@ export function useDeleteMail() {
     // not waited for, so the pane closes before anything asks for the mail again.
     refresh: (mailId) => {
       queryClient.setQueriesData<InfiniteData<ApiResponse<MailPage>>>(
-        { queryKey: MAIL_KEYS.lists(organizationId) },
+        { queryKey: MAIL_KEYS.lists(owner) },
         (list) =>
           list && {
             ...list,
@@ -109,7 +109,7 @@ export function useDeleteMail() {
             })),
           }
       );
-      queryClient.removeQueries({ queryKey: MAIL_KEYS.detail(organizationId, mailId) });
+      queryClient.removeQueries({ queryKey: MAIL_KEYS.detail(owner, mailId) });
       void reload();
     },
   });
