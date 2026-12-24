@@ -89,6 +89,14 @@ describe("device queries", () => {
     });
     expect(build<QueryOptions>(() => hooks.useDevice(null, ID)).enabled).toBe(false);
   });
+
+  test("the profile status of a Mac is keyed by the organization and waits for it", () => {
+    expect(build<QueryOptions>(() => hooks.useDeviceProfiles(ORG, ID))).toMatchObject({
+      queryKey: DEVICE_KEYS.profiles(ORG, ID),
+      enabled: true,
+    });
+    expect(build<QueryOptions>(() => hooks.useDeviceProfiles(undefined, ID)).enabled).toBe(false);
+  });
 });
 
 describe("useAssignDeviceOwner", () => {

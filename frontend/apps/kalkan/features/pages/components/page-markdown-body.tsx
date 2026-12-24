@@ -14,7 +14,13 @@ const ignoreChange = (): undefined => undefined;
 export function PageMarkdownBody({ markdown, label }: { markdown: string; label: string }) {
   return (
     <section aria-label={label}>
-      <MarkdownEditor value={markdown} onChange={ignoreChange} readOnly className="page-reading" />
+      <MarkdownEditor
+        value={markdown}
+        onChange={ignoreChange}
+        readOnly
+        mentions
+        className="page-reading"
+      />
     </section>
   );
 }

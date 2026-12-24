@@ -7,11 +7,14 @@ import type {
   DeviceCommand,
   DeviceCommandQueryRequest,
   DeviceDetail,
+  DeviceFileVaultKey,
   DeviceListItem,
   DeviceLockRequest,
   DeviceOwnerResult,
   DeviceOwnerUpdateRequest,
+  DeviceProfileStatus,
   DeviceQueryRequest,
+  DeviceSecretRevealRequest,
 } from "../schemas";
 
 /** One page of the organization's Macs, with the page block in `pagination`. */
@@ -44,6 +47,17 @@ export async function listDeviceCommands(
   return res.data;
 }
 
+/** Where each of the organization's profiles stands on a Mac, ordered by name. */
+export async function listDeviceProfiles(organizationId: string, deviceId: string) {
+  const res = await api.get<ApiResponse<DeviceProfileStatus[]>>(
+    API_ROUTES.devices.profiles(deviceId),
+    {
+      headers: { "X-Organization-ID": organizationId },
+    }
+  );
+  return res.data;
+}
+
 /** Sets or changes the person who uses a Mac. */
 export async function assignDeviceOwner(
   organizationId: string,
@@ -72,6 +86,37 @@ export async function runDeviceAction(
 ) {
   const res = await api.post<ApiResponse<DeviceActionResult>>(
     API_ROUTES.devices[action](deviceId),
+    data,
+    {
+      headers: { "X-Organization-ID": organizationId },
+    }
+  );
+  return res.data;
+}
+
+/**
+ * Asks the Mac for fresh inventory now; answers 202 with the commands it
+ * queued, none when each kind was still waiting for the Mac.
+ */
+export async function syncDevice(organizationId: string, deviceId: string) {
+  const res = await api.post<ApiResponse<DeviceCommand[]>>(
+    API_ROUTES.devices.commandsRefresh(deviceId),
+    undefined,
+    {
+      headers: { "X-Organization-ID": organizationId },
+    }
+  );
+  return res.data;
+}
+
+/** Reveals the Mac's current FileVault recovery key; the API marks the answer not to be cached. */
+export async function revealFileVaultKey(
+  organizationId: string,
+  deviceId: string,
+  data: DeviceSecretRevealRequest
+) {
+  const res = await api.post<ApiResponse<DeviceFileVaultKey>>(
+    API_ROUTES.devices.fileVaultKeyReveal(deviceId),
     data,
     {
       headers: { "X-Organization-ID": organizationId },

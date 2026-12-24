@@ -130,7 +130,7 @@ class DeviceRetireServiceImplUnitTest {
                 deviceEnrollmentRequestRepository, mock(DeviceProfileRepository.class), loggingService);
         service = new DeviceRetireServiceImpl(deviceRepository, deviceCommandRepository, deviceEnrollmentRepository,
                 deviceCommandService, deviceValidator, new DeviceActionValidator(loggingService),
-                new DeviceRetireValidator(loggingService), new DeviceActionMapper(new DeviceHelper()),
+                new DeviceRetireValidator(loggingService), new DeviceActionMapper(new DeviceHelper(loggingService)),
                 new DeviceActionCommandBuilder(loggingService), auditService, auditLogMapper, organizationMemberQueryService,
                 userQueryService, outboxEventService, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
         device = Device.builder().id(deviceId).organizationId(organizationId).serialNumber(SERIAL_NUMBER)
