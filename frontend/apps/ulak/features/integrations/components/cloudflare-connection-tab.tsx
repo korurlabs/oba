@@ -27,7 +27,7 @@ import {
 /**
  * The organization's Cloudflare connection: without one, the setup in
  * Cloudflare Zero Trust and the connect form; with one, its values, edit and
- * delete. Shown only to an ADMIN, the only role the API lets read it.
+ * delete. Shown only to an OWNER or ADMIN, the only roles the API lets read it.
  */
 export function CloudflareConnectionTab({ organizationId }: { organizationId: string }) {
   const t = useTranslations("integrations.cloudflare");

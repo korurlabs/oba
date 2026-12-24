@@ -187,10 +187,20 @@ export const cloudflareConnectionFormSchema = (t: (key: string) => string) =>
       .regex(/^[0-9a-f]{64}$/, t("audTagFormat")),
   });
 
+/** Body of POST /cloudflare/connections. */
+export const cloudflareConnectionRequestSchema = z.object({
+  teamDomain: z.string(),
+  audTag: z.string(),
+});
+
+/** Body of PUT /cloudflare/connections/{connectionId}: the version it is based on rides along. */
+export const cloudflareConnectionUpdateSchema = cloudflareConnectionRequestSchema.extend({
+  version: z.number().int().min(0),
+});
+
 export type CloudflareConnection = z.infer<typeof cloudflareConnectionSchema>;
-/** Body of POST /cloudflare/connections; PUT adds the version it is based on. */
-export type CloudflareConnectionRequest = Pick<CloudflareConnection, "teamDomain" | "audTag">;
-export type CloudflareConnectionUpdate = CloudflareConnectionRequest & { version: number };
+export type CloudflareConnectionRequest = z.infer<typeof cloudflareConnectionRequestSchema>;
+export type CloudflareConnectionUpdate = z.infer<typeof cloudflareConnectionUpdateSchema>;
 export type CloudflareConnectionFormValues = z.infer<
   ReturnType<typeof cloudflareConnectionFormSchema>
 >;

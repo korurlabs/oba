@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { cloudflareConnectionFormSchema, cloudflareConnectionSchema } from "./index";
+import {
+  cloudflareConnectionFormSchema,
+  cloudflareConnectionRequestSchema,
+  cloudflareConnectionSchema,
+  cloudflareConnectionUpdateSchema,
+} from "./index";
 
 const schema = cloudflareConnectionFormSchema((key) => key);
 
@@ -65,5 +70,25 @@ describe("cloudflareConnectionSchema", () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe("cloudflareConnectionRequestSchema and cloudflareConnectionUpdateSchema", () => {
+  test("the create body holds the two values", () => {
+    expect(cloudflareConnectionRequestSchema.parse(valid)).toEqual(valid);
+  });
+
+  test("the update body also carries the version it is based on", () => {
+    expect(cloudflareConnectionUpdateSchema.parse({ ...valid, version: 3 })).toEqual({
+      ...valid,
+      version: 3,
+    });
+    expect(cloudflareConnectionUpdateSchema.safeParse(valid).success).toBe(false);
+  });
+
+  test("refuses a negative or fractional version", () => {
+    for (const version of [-1, 1.5]) {
+      expect(cloudflareConnectionUpdateSchema.safeParse({ ...valid, version }).success).toBe(false);
+    }
   });
 });
