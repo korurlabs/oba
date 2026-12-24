@@ -29,8 +29,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Reads the NVD application CVE feed; see {@link NvdCveQueryService}.
  *
  * Bigger picture:
- * The import is the only writer of the feed; this service reads it in a read-only transaction, so the
- * applications and their affected versions come from one consistent view.
+ * The import is the only writer of the feed. The two queries can see different commits of a running import, so
+ * the applications and their import state are read first: each page an import stores commits whole, so the
+ * affected versions read after them are never older than the import state they are marked with.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -61,13 +62,13 @@ public class NvdCveQueryServiceImpl implements NvdCveQueryService {
      * Lists every application of the feed with its CVEs.
      *
      * Step 1 - Read the applications:
-     * Every application with its bundle id and import time, in one query.
+     * Every application with its bundle id and import state, in one query, before its affected versions.
      *
      * Step 2 - Read the affected versions:
      * Every affected version of every application with its CVE id, in one more query.
      *
      * Step 3 - Map:
-     * One entry per application, with its CVEs and whether they were imported.
+     * One entry per application, with its CVEs and whether its import reached the present.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -78,15 +79,15 @@ public class NvdCveQueryServiceImpl implements NvdCveQueryService {
     @Override
     public List<NvdApplicationCvesEntry> listApplicationCves() {
         // Record that the feed is asked for.
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, APPLICATION_CVES_LISTING);
-        // Every application of the feed, the never imported first.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, APPLICATION_CVES_LISTING);
+        // Every application of the feed with its import state, read before the versions so none is newer.
         List<NvdCpeProduct> products = productRepository.findAllInImportOrder();
         // Every affected version of those applications with the CVE that affects it.
         List<NvdApplicationCveProjection> applicationCves = affectedVersionRepository.findAllApplicationCves();
         // One entry per application with its CVEs.
         List<NvdApplicationCvesEntry> entries = cveMapper.toApplicationCvesEntries(products, applicationCves);
         // Record how many applications and affected versions were read.
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, APPLICATION_CVES_LISTED, entries.size(),
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, APPLICATION_CVES_LISTED, entries.size(),
                 applicationCves.size());
         return entries;
     }

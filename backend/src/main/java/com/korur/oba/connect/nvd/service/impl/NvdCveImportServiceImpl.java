@@ -34,7 +34,8 @@ import static com.korur.oba.connect.nvd.constant.service.NvdCveServiceLogConstan
  * Imports the CVEs of the mapped applications from NVD. Calls to NVD run outside any transaction; each
  * page is stored in its own short transaction in {@link NvdCveService}, and an application's import
  * time moves to the end of a window only once every page of the window is stored, so a run that stops
- * anywhere loses nothing: the next run reads the unfinished window again. A failing application is
+ * anywhere loses nothing: the next run reads the unfinished window again. The import counts as complete
+ * only when the window that ends at the run's start is stored. A failing application is
  * skipped for this run; NVD's rate limit stops the run, because every further call would fail too.
  */
 @Service
@@ -94,7 +95,8 @@ public class NvdCveImportServiceImpl implements NvdCveImportService {
                         // An empty page ends the window even when NVD's total says more, so paging always ends.
                         morePages = page.resultCount() > 0 && startIndex < page.totalResults();
                     }
-                    cveService.markProductImported(product.getId(), windowEnd);
+                    // Only the window that ends at the run's start completes the import.
+                    cveService.markProductImported(product.getId(), windowEnd, windowEnd.equals(now));
                     windowStart = windowEnd;
                 }
             } catch (ApplicationException exception) {

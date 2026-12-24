@@ -53,8 +53,8 @@ public class NvdCveMapper {
      * Builds one entry per application with the CVEs that affect it.
      *
      * Bigger picture:
-     * An application counts as imported once its CVEs were imported at least once, even when NVD lists none for
-     * it; until then its empty list says nothing.
+     * An application counts as imported once its last import read every window up to the time its run started,
+     * even when NVD lists none for it. Until then its list, empty or partial, says nothing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -71,7 +71,7 @@ public class NvdCveMapper {
                 applicationCves.size());
         // Put each affected version under the application it belongs to.
         Map<UUID, List<NvdApplicationCveEntry>> cvesByProduct = groupCvesByProduct(applicationCves);
-        // One entry per application, with its CVEs and whether they were imported.
+        // One entry per application, with its CVEs and whether its import reached the present.
         List<NvdApplicationCvesEntry> entries = buildApplicationCvesEntries(products, cvesByProduct);
         // Record how many entries were built.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, APPLICATION_CVES_MAPPED, entries.size());
@@ -119,7 +119,8 @@ public class NvdCveMapper {
      *
      * Bigger picture:
      * An application without stored affected versions gets an empty list; whether that means "no CVE" or "not read
-     * yet" is told by the import time it carries.
+     * yet" is told by its import state. A first import that stopped before its first window was marked already
+     * stored some versions, so the list is kept as stored and only the flag tells it is incomplete.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -135,7 +136,8 @@ public class NvdCveMapper {
         List<NvdApplicationCvesEntry> entries = new ArrayList<>();
         // Every application gives one entry, with or without CVEs.
         for (NvdCpeProduct product : products) {
-            boolean imported = product.getCvesModifiedThrough() != null;
+            // An import that stopped before the present leaves a time but not a complete list.
+            boolean imported = product.getCvesModifiedThrough() != null && product.isCvesImportComplete();
             List<NvdApplicationCveEntry> cves = new ArrayList<>();
             // An application with stored affected versions lists them.
             if (cvesByProduct.containsKey(product.getId())) {

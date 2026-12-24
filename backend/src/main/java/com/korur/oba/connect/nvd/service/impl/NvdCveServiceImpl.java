@@ -72,15 +72,15 @@ public class NvdCveServiceImpl implements NvdCveService {
 
     @Override
     @Transactional
-    public void markProductImported(UUID productId, Instant modifiedThrough) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, MARKING_PRODUCT, productId, modifiedThrough);
+    public void markProductImported(UUID productId, Instant modifiedThrough, boolean complete) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MARKING_PRODUCT, productId, modifiedThrough, complete);
         // Wait for an import of another pod to finish its write.
         cveRepository.lockImport(NvdConstant.IMPORT_LOCK_KEY);
         // Read the application again under the lock; another pod may have moved it further.
         NvdCpeProduct product = productRepository.findById(productId).orElse(null);
-        // Move the application's import time forward, never back.
-        moveImportTimeForward(product, modifiedThrough);
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PRODUCT_MARKED, productId, modifiedThrough);
+        // Move the application's import time forward, never back, with whether it reached the present.
+        moveImportTimeForward(product, modifiedThrough, complete);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, PRODUCT_MARKED, productId, modifiedThrough, complete);
     }
 
     private Map<String, NvdCve> findKnownCves(List<NvdCveEntry> cves) {
@@ -173,13 +173,14 @@ public class NvdCveServiceImpl implements NvdCveService {
         affectedVersionRepository.saveAll(affectedVersions);
     }
 
-    private void moveImportTimeForward(NvdCpeProduct product, Instant modifiedThrough) {
+    private void moveImportTimeForward(NvdCpeProduct product, Instant modifiedThrough, boolean complete) {
         if (product == null) {
             return;
         }
         Instant importedThrough = product.getCvesModifiedThrough();
         if (importedThrough == null || modifiedThrough.isAfter(importedThrough)) {
             product.setCvesModifiedThrough(modifiedThrough);
+            product.setCvesImportComplete(complete);
         }
     }
 }

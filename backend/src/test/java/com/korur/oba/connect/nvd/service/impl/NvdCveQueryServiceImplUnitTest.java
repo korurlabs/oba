@@ -6,11 +6,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -89,7 +92,7 @@ class NvdCveQueryServiceImplUnitTest {
     class ListApplicationCves {
 
         @Test
-        @DisplayName("The applications in import order and all affected versions are mapped together")
+        @DisplayName("The applications, then all affected versions, are read in two queries and mapped together")
         void wholeFeed_isMappedFromTwoReads() {
             // Arrange: two applications in import order and one affected version.
             List<NvdCpeProduct> products = List.of(
@@ -106,7 +109,12 @@ class NvdCveQueryServiceImplUnitTest {
             // Act: the feed is read.
             List<NvdApplicationCvesEntry> entries = service.listApplicationCves();
 
-            // Assert: the mapper's entries come back as they are.
+            // Assert: the applications are read before their versions, nothing else is queried, and the mapper's
+            // entries come back as they are.
+            InOrder order = inOrder(productRepository, affectedVersionRepository);
+            order.verify(productRepository).findAllInImportOrder();
+            order.verify(affectedVersionRepository).findAllApplicationCves();
+            verifyNoMoreInteractions(productRepository, affectedVersionRepository);
             assertThat(entries).containsExactlyElementsOf(mapped);
         }
     }

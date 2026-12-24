@@ -28,7 +28,8 @@ public interface NvdCveQueryService {
      *
      * Bigger picture:
      * Two queries for the whole feed, whatever its size, so a check of many Macs reads it once. An application
-     * never imported is marked so, and its empty list is not a clean bill.
+     * whose import has not reached the present is marked not imported, and its list, empty or partial, is not a
+     * clean bill.
      *
      * @docType STANDARD
      * @author Merthan Tukus

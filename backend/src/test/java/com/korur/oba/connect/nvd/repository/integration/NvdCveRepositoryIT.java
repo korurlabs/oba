@@ -251,6 +251,29 @@ class NvdCveRepositoryIT extends ObaIntegrationTest {
     }
 
     @Nested
+    @DisplayName("Marking an application imported")
+    class MarkProductImported {
+
+        @Test
+        @DisplayName("An import is stored as complete only by the window that reaches the present")
+        void completeImport_isStoredOnlyAtThePresent() {
+            // Arrange: an application stored its oldest window, which ends before the present.
+            NvdCpeProduct product = aProduct(null);
+            Instant oldestWindowEnd = Instant.parse("2026-04-20T00:00:00Z");
+            cveService.markProductImported(product.getId(), oldestWindowEnd, false);
+            boolean completeAfterOldestWindow =
+                    productRepository.findById(product.getId()).orElseThrow().isCvesImportComplete();
+
+            // Act: the window that ends at the run's start is stored.
+            cveService.markProductImported(product.getId(), Instant.parse("2026-12-20T06:30:00Z"), true);
+
+            // Assert: the column says incomplete after the oldest window and complete at the present.
+            assertThat(completeAfterOldestWindow).isFalse();
+            assertThat(productRepository.findById(product.getId()).orElseThrow().isCvesImportComplete()).isTrue();
+        }
+    }
+
+    @Nested
     @DisplayName("Storing CVEs again")
     class StoreCves {
 

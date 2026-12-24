@@ -27,11 +27,14 @@ public interface NvdCveService {
     int storeCves(UUID productId, List<NvdCveEntry> cves);
 
     /**
-     * Records that the application's CVEs are imported up to the given time; an earlier time than the
-     * stored one changes nothing.
+     * Records that the application's CVEs are imported up to the given time, and whether that time is
+     * the present of the run, so a reader knows the stored CVEs are complete. An earlier or equal time
+     * than the stored one changes nothing.
      *
      * @param productId        the application
      * @param modifiedThrough  the end of the NVD change window just imported
+     * @param complete         whether the window ended at the time the run started, so no newer window
+     *                         is left to read
      */
-    void markProductImported(UUID productId, Instant modifiedThrough);
+    void markProductImported(UUID productId, Instant modifiedThrough, boolean complete);
 }

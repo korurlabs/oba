@@ -27,7 +27,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Pins how the stored feed becomes the entries other domains read: every field copied, each affected version under
- * its own application, and an application never imported marked so.
+ * its own application, and an application whose import has not reached the present marked not imported.
  *
  * Bigger picture:
  * Kazan's device check judges Macs from these entries; a field lost here would hide or invent a CVE.
@@ -130,9 +130,9 @@ class NvdCveMapperUnitTest {
         void affectedVersions_areCopiedUnderTheirApplication() {
             // Arrange: Chrome has a range and an exact version, Firefox one range with the other two bounds.
             NvdCpeProduct chrome = NvdCpeProduct.builder().id(UUID.randomUUID()).bundleId("com.google.Chrome")
-                    .cvesModifiedThrough(Instant.parse("2026-12-20T00:00:00Z")).build();
+                    .cvesModifiedThrough(Instant.parse("2026-12-20T00:00:00Z")).cvesImportComplete(true).build();
             NvdCpeProduct firefox = NvdCpeProduct.builder().id(UUID.randomUUID()).bundleId("org.mozilla.firefox")
-                    .cvesModifiedThrough(Instant.parse("2026-12-21T00:00:00Z")).build();
+                    .cvesModifiedThrough(Instant.parse("2026-12-21T00:00:00Z")).cvesImportComplete(true).build();
             List<NvdApplicationCveProjection> rows = List.of(
                     aRow(chrome.getId(), "CVE-2026-0001", null, "120.0", null, null, "120.0.6099.71"),
                     aRow(firefox.getId(), "CVE-2026-0002", null, null, "115.0", "121.0.1", null),
@@ -174,7 +174,7 @@ class NvdCveMapperUnitTest {
             // Arrange: 1Password was imported and NVD lists no CVE for it.
             NvdCpeProduct onePassword = NvdCpeProduct.builder().id(UUID.randomUUID())
                     .bundleId("com.1password.1password").cvesModifiedThrough(Instant.parse("2026-12-22T00:00:00Z"))
-                    .build();
+                    .cvesImportComplete(true).build();
 
             // Act: the feed is mapped.
             List<NvdApplicationCvesEntry> entries = mapper.toApplicationCvesEntries(List.of(onePassword),
@@ -183,6 +183,41 @@ class NvdCveMapperUnitTest {
             // Assert: the application is known to have no CVE.
             assertThat(entries).containsExactly(new NvdApplicationCvesEntry("com.1password.1password", true,
                     List.of()));
+        }
+
+        @Test
+        @DisplayName("An application imported only through its first window is not imported, with what it stored")
+        void importStoppedBeforeThePresent_isNotImported() {
+            // Arrange: Chrome's first import stored its oldest window and stopped before the newer ones.
+            NvdCpeProduct chrome = NvdCpeProduct.builder().id(UUID.randomUUID()).bundleId("com.google.Chrome")
+                    .cvesModifiedThrough(Instant.parse("2026-04-20T00:00:00Z")).cvesImportComplete(false).build();
+            List<NvdApplicationCveProjection> rows = List.of(
+                    aRow(chrome.getId(), "CVE-2026-0001", null, null, null, null, "120.0.6099.71"));
+
+            // Act: the feed is mapped.
+            List<NvdApplicationCvesEntry> entries = mapper.toApplicationCvesEntries(List.of(chrome), rows);
+
+            // Assert: the stored CVE is listed, but the list is not a clean bill for the newer versions.
+            assertThat(entries).containsExactly(new NvdApplicationCvesEntry("com.google.Chrome", false, List.of(
+                    new NvdApplicationCveEntry("CVE-2026-0001",
+                            new NvdAffectedVersion(null, null, null, null, "120.0.6099.71")))));
+        }
+
+        @Test
+        @DisplayName("An application whose first window stopped halfway is not imported, with the pages it stored")
+        void firstWindowStoppedHalfway_isNotImportedWithStoredCves() {
+            // Arrange: Zoom has no import time, but one page of its first window was stored.
+            NvdCpeProduct zoom = NvdCpeProduct.builder().id(UUID.randomUUID()).bundleId("us.zoom.xos").build();
+            List<NvdApplicationCveProjection> rows = List.of(
+                    aRow(zoom.getId(), "CVE-2026-0004", "6.2.11", null, null, null, null));
+
+            // Act: the feed is mapped.
+            List<NvdApplicationCvesEntry> entries = mapper.toApplicationCvesEntries(List.of(zoom), rows);
+
+            // Assert: the partial list is kept as stored and marked not imported.
+            assertThat(entries).containsExactly(new NvdApplicationCvesEntry("us.zoom.xos", false, List.of(
+                    new NvdApplicationCveEntry("CVE-2026-0004",
+                            new NvdAffectedVersion("6.2.11", null, null, null, null)))));
         }
     }
 }

@@ -50,4 +50,11 @@ public class NvdCpeProduct extends BaseEntity {
      */
     @Column(name = "cves_modified_through", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = true)
     private Instant cvesModifiedThrough;
+
+    /**
+     * Whether the import that set {@link #cvesModifiedThrough} read every window up to the time its run started;
+     * false while an import stopped before the present, so the stored CVEs miss NVD's newer changes.
+     */
+    @Column(name = "cves_import_complete", nullable = false)
+    private boolean cvesImportComplete;
 }
