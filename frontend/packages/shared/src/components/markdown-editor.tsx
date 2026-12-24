@@ -51,9 +51,10 @@ import Placeholder from "@tiptap/extension-placeholder";
 import Image from "@tiptap/extension-image";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
-import { Extension } from "@tiptap/core";
+import { Extension, type Attributes } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Markdown } from "tiptap-markdown";
+import { UnknownTagsAsText } from "./markdown-editor-unknown-tags";
 import { common, createLowlight } from "lowlight";
 import { ImageNodeView } from "./markdown-editor-image-node-view";
 import {
@@ -445,18 +446,20 @@ function editorMarkdown(editor: Pick<Editor, "storage">): string {
  * editor also reports updates that leave the value unchanged (`setEditable`
  * emits one), and those must not swallow the next outside change. The
  * content is set without an update event, so a sync never reports a change
- * back to the form.
+ * back to the form. Returns whether the content was replaced.
  */
 export function syncExternalValue(
   editor: Pick<Editor, "storage" | "commands">,
   value: string,
   syncedValue: { current: string | null }
-): void {
-  if (value === syncedValue.current) return;
-  if (editorMarkdown(editor) !== value) {
+): boolean {
+  if (value === syncedValue.current) return false;
+  const isOutdated = editorMarkdown(editor) !== value;
+  if (isOutdated) {
     editor.commands.setContent(value || "", { emitUpdate: false });
   }
   syncedValue.current = value;
+  return isOutdated;
 }
 
 interface UploadResult {
@@ -510,6 +513,12 @@ interface MarkdownEditorBaseProps {
    * editor's look and dims it.
    */
   readOnly?: boolean;
+  /**
+   * Edits the content where it is read: it looks as `readOnly` shows it, the
+   * toolbar floats above it only while it holds the focus, and a click on a
+   * link opens the link in a new tab, as it does for a reader.
+   */
+  inPlace?: boolean;
   /**
    * Optional. The app's own `Button` and `Input`, so the toolbar, link
    * popover and image delete button match the rest of that app. Defaults
@@ -990,6 +999,33 @@ function Toolbar({
   );
 }
 
+// ── Editing in place ───────────────────────────────────────────────
+
+/**
+ * The toolbar of an editor in place takes no height, so the text does not move
+ * when it appears. It stays below the app's top bar while a long text scrolls.
+ * `held` keeps it while its own popover or an upload has the focus.
+ */
+function inPlaceToolbarClass(held: boolean): string {
+  return cn(
+    "sticky top-28 z-20 h-0 [&>div]:bg-card [&>div]:w-fit [&>div]:-translate-y-full [&>div]:rounded-md [&>div]:border [&>div]:shadow-md",
+    !held && "invisible group-focus-within/in-place:visible"
+  );
+}
+
+/**
+ * Opens a clicked link of an editable text, which the browser itself leaves
+ * alone. Selecting text that ends on a link opens nothing. The new tab gets no
+ * handle on this one, as the link can lead anywhere.
+ */
+function openClickedLink(event: React.MouseEvent): void {
+  const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+  if (!(link instanceof HTMLAnchorElement) || !link.isContentEditable) return;
+  if (window.getSelection()?.isCollapsed === false) return;
+  event.preventDefault();
+  window.open(link.href, "_blank", "noopener,noreferrer");
+}
+
 // ── Inner editor (standalone, always receives value + onChange) ──────
 
 interface MarkdownEditorInnerProps extends MarkdownEditorBaseProps {
@@ -1008,6 +1044,7 @@ function MarkdownEditorInner({
   onImageDelete,
   disabled = false,
   readOnly = false,
+  inPlace = false,
   error = false,
   components,
   mentions = false,
@@ -1037,6 +1074,9 @@ function MarkdownEditorInner({
   const dragCounterRef = useRef(0);
   // The value the editor was created with, then the last one editor and form agreed on.
   const syncedValue = useRef<string | null>(value);
+  // The document as last reported. A click can make the editor update without
+  // changing the text, and that must not count as a change by the user.
+  const reportedMarkdown = useRef<string | null>(null);
   const linkTriggerRef = useRef<HTMLButtonElement>(null);
 
   const handleOpenLinkPopover = useCallback(() => {
@@ -1047,6 +1087,18 @@ function MarkdownEditorInner({
     extensions: [
       hasMentions ? mentionStarterKit : markdownStarterKit,
       CodeBlockLowlight.extend({
+        addAttributes() {
+          const attributes: Attributes = this.parent?.() ?? {};
+          return {
+            ...attributes,
+            language: {
+              ...attributes.language,
+              // The default language is for a new block. A stored block without
+              // one stays without, or a save would label every such block.
+              parseHTML: (element) => attributes.language?.parseHTML?.(element) ?? "",
+            },
+          };
+        },
         addNodeView() {
           return ReactNodeViewRenderer(CodeBlockNodeView);
         },
@@ -1143,6 +1195,7 @@ function MarkdownEditorInner({
         transformPastedText: true,
         transformCopiedText: true,
       }),
+      UnknownTagsAsText,
       createSlashLinkExtension(handleOpenLinkPopover),
       ...(mentionSetup ? [mentionSetup.extension] : []),
     ],
@@ -1151,6 +1204,8 @@ function MarkdownEditorInner({
     immediatelyRender: false,
     onUpdate: ({ editor: updatedEditor }) => {
       const markdown = editorMarkdown(updatedEditor);
+      if (markdown === reportedMarkdown.current) return;
+      reportedMarkdown.current = markdown;
       syncedValue.current = markdown;
       onChange(markdown);
     },
@@ -1159,7 +1214,10 @@ function MarkdownEditorInner({
   // Sync external value changes (e.g. form reset, inserted link) into the editor
   useEffect(() => {
     if (!editor) return;
-    syncExternalValue(editor, value, syncedValue);
+    const isReplaced = syncExternalValue(editor, value, syncedValue);
+    if (isReplaced || reportedMarkdown.current === null) {
+      reportedMarkdown.current = editorMarkdown(editor);
+    }
   }, [editor, value]);
 
   // Sync disabled/editable state. No update event: the content is unchanged.
@@ -1439,11 +1497,15 @@ function MarkdownEditorInner({
     <MarkdownEditorComponentsProvider components={components}>
       <div
         className={cn(
-          "border-input focus-within:border-primary relative flex flex-col rounded-md border focus-within:ring-0",
+          "relative flex flex-col",
+          inPlace
+            ? "group/in-place"
+            : "border-input focus-within:border-primary rounded-md border focus-within:ring-0",
           error && "border-error focus-within:border-error focus-within:ring-error-light",
           isDragging && "border-primary bg-korur-blue-accent dark:bg-korur-slate border-2",
-          className
+          !inPlace && className
         )}
+        onClick={inPlace ? openClickedLink : undefined}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
         onDragOver={handleDragOver}
@@ -1462,22 +1524,25 @@ function MarkdownEditorInner({
 
         {/* Toolbar */}
         {editor && (
-          <Toolbar
-            editor={editor}
-            onFileClick={onFileUpload || onImageDrop ? handleFileClick : undefined}
-            isUploading={isUploading}
-            disabled={disabled}
-            linkPopoverOpen={linkPopoverOpen}
-            onLinkPopoverChange={setLinkPopoverOpen}
-            linkTriggerRef={linkTriggerRef}
-          />
+          <div className={cn(inPlace && inPlaceToolbarClass(linkPopoverOpen || isUploading))}>
+            <Toolbar
+              editor={editor}
+              onFileClick={onFileUpload || onImageDrop ? handleFileClick : undefined}
+              isUploading={isUploading}
+              disabled={disabled}
+              linkPopoverOpen={linkPopoverOpen}
+              onLinkPopoverChange={setLinkPopoverOpen}
+              linkTriggerRef={linkTriggerRef}
+            />
+          </div>
         )}
 
         {/* WYSIWYG Editor */}
         {renderContent(
           cn(
             "wysiwyg-editor min-h-0 flex-1 overflow-auto border-0",
-            disabled && "cursor-not-allowed opacity-50"
+            disabled && !inPlace && "cursor-not-allowed opacity-50",
+            inPlace && className
           )
         )}
 
