@@ -1033,9 +1033,11 @@ function keepFocusInText(event: React.MouseEvent<HTMLDivElement>): void {
  * handle on this one, as the link can lead anywhere.
  */
 function openClickedLink(event: React.MouseEvent): void {
-  // A mention chip inside a link has already refused to open that link.
-  if (event.defaultPrevented) return;
-  const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+  if (!(event.target instanceof Element)) return;
+  // A mention chip opens its own page or nothing, never the link an author put
+  // around it. A cancelled click does not tell: the editor cancels every link's.
+  if (event.target.closest(".node-entityMention")) return;
+  const link = event.target.closest("a[href]");
   if (!(link instanceof HTMLAnchorElement) || !link.isContentEditable) return;
   if (window.getSelection()?.isCollapsed === false) return;
   event.preventDefault();
