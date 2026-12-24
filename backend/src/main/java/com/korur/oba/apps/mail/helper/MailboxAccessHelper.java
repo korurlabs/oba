@@ -66,7 +66,7 @@ public class MailboxAccessHelper {
      * Opens the user's own mailbox and the shared ones they are in.
      *
      * @return the mailboxes, with the token that opens them
-     * @throws ForbiddenException SEC_NO_MAILBOX when the sign-in does not name the user's own mailbox
+     * @throws ForbiddenException SEC_NO_MAILBOX when the sign-in does not name the user's own mailbox, or it is shut
      */
     public OpenMailboxes open() {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAILBOXES_OPENING);
@@ -80,12 +80,22 @@ public class MailboxAccessHelper {
         ensureOwnMailbox(token);
         String accessToken = token.getTokenValue();
         // The mail server says what this sign-in opens
-        StalwartSession session = stalwartJmapClient.findSession(accessToken);
+        StalwartSession session = findSession(accessToken);
         // The user's own mailbox, and the shared ones by their name
         Map<MailboxKey, StalwartAccount> accounts = selectMailboxes(session);
         OpenMailboxes mailboxes = new OpenMailboxes(accessToken, accounts);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAILBOXES_OPENED, mailboxes);
         return mailboxes;
+    }
+
+    private StalwartSession findSession(String accessToken) {
+        try {
+            return stalwartJmapClient.findSession(accessToken);
+        } catch (ForbiddenException exception) {
+            // Signed in, but the mailbox is shut: Oba has not opened it yet, or it belonged to somebody else
+            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.MAILBOX_SHUT);
+            throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
+        }
     }
 
     private void ensureOwnMailbox(Jwt token) {

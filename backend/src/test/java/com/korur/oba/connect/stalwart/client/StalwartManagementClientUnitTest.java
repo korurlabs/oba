@@ -99,12 +99,12 @@ class StalwartManagementClientUnitTest {
 
             // Act and Assert: each as it is.
             assertThat(read(MERGE + granted + "true}}"))
-                    .isEqualTo(new StalwartUserAccount("a1", "ayla", true, false, false));
+                    .isEqualTo(new StalwartUserAccount("a1", "ayla", true, false));
             assertThat(read(MERGE + granted + "true},\"disabledPermissions\":{\"authenticate\":true}}").isBlocked())
                     .isTrue();
             assertThat(read(MERGE + granted + "false}}").isBlocked()).isTrue();
             assertThat(read("{\"@type\":\"Inherit\"}"))
-                    .isEqualTo(new StalwartUserAccount("a1", "ayla", false, true, false));
+                    .isEqualTo(new StalwartUserAccount("a1", "ayla", false, true));
         }
 
         private StalwartUserAccount read(String permissions) {
@@ -133,7 +133,7 @@ class StalwartManagementClientUnitTest {
         void accountById_isRead() {
             // Arrange, Act and Assert: there, then gone.
             answerAccount("\"@type\":\"User\"");
-            assertThat(client.readAccount("a1")).contains(new StalwartUserAccount("a1", "ayla", false, true, false));
+            assertThat(client.readAccount("a1")).contains(new StalwartUserAccount("a1", "ayla", false, true));
             stalwart.answerMethod("x:Account/get", "{\"list\":[],\"notFound\":[\"a1\"]}");
             assertThat(client.readAccount("a1")).isEmpty();
         }
@@ -178,16 +178,14 @@ class StalwartManagementClientUnitTest {
             // Arrange: a sign-in was faster.
             stalwart.answerMethod("x:Account/set", "{\"notCreated\":{\"account\":{\"type\":\"primaryKeyViolation\","
                     + "\"properties\":[\"email\"],\"objectId\":{\"object\":\"Account\",\"id\":\"a7\"}}}}");
-            String account = "{\"list\":[{\"id\":\"a7\",\"@type\":\"%s\",\"name\":\"%s\",\"domainId\":\"%s\","
-                    + "\"usedDiskQuota\":%d}]}";
-            stalwart.answerMethod("x:Account/get", account.formatted("User", "ayla", "d1", 0),
-                    account.formatted("User", "ayla", "d1", 900), account.formatted("User", "berk", "d1", 0),
-                    account.formatted("User", "ayla", "d2", 0), account.formatted("Group", "ayla", "d1", 0));
+            String account = "{\"list\":[{\"id\":\"a7\",\"@type\":\"%s\",\"name\":\"%s\",\"domainId\":\"%s\"}]}";
+            stalwart.answerMethod("x:Account/get", account.formatted("User", "ayla", "d1"),
+                    account.formatted("User", "berk", "d1"), account.formatted("User", "ayla", "d2"),
+                    account.formatted("Group", "ayla", "d1"));
 
-            // Act and Assert: shut, empty or not; and never an alias, another domain or a group.
+            // Act and Assert: shut; and never an alias, another domain or a group.
             assertThat(client.createAccount("d1", "ayla", "Ayla"))
-                    .isEqualTo(new StalwartUserAccount("a7", "ayla", false, true, false));
-            assertThat(client.createAccount("d1", "ayla", "Ayla").hasContent()).isTrue();
+                    .isEqualTo(new StalwartUserAccount("a7", "ayla", false, true));
             for (int other = 0; other < 3; other++) {
                 assertThatThrownBy(() -> client.createAccount("d1", "ayla", "Ayla"))
                         .isInstanceOf(BadGatewayException.class);
@@ -217,9 +215,9 @@ class StalwartManagementClientUnitTest {
             stalwart.answerMethod("x:Account/set", "{\"updated\":{\"a1\":null}}");
 
             // Act: block an account of plain rights, block one with rights of its own, then open it.
-            client.changeAccess(new StalwartUserAccount("a1", "ayla", false, false, false), true);
-            client.changeAccess(new StalwartUserAccount("a1", "ayla", true, false, false), true);
-            client.changeAccess(new StalwartUserAccount("a1", "ayla", true, true, false), false);
+            client.changeAccess(new StalwartUserAccount("a1", "ayla", false, false), true);
+            client.changeAccess(new StalwartUserAccount("a1", "ayla", true, false), true);
+            client.changeAccess(new StalwartUserAccount("a1", "ayla", true, true), false);
 
             // Assert: the whole object first, then only Oba's own entries; nothing is ever destroyed.
             JsonNode block = stalwart.callsOf("x:Account/set").getFirst().path("update").path("a1");

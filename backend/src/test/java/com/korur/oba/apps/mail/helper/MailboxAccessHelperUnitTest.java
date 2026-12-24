@@ -155,6 +155,17 @@ class MailboxAccessHelperUnitTest {
         }
 
         @Test
+        @DisplayName("A mailbox that is shut on the mail server is told as no mailbox yet")
+        void shutMailbox_isRefused() {
+            // Arrange: the right sign-in, but nobody opened the mailbox.
+            bench.signIn(MailTestBench.AYLA);
+            bench.stalwart.failWith(403);
+
+            // Act and Assert: the same words as without one.
+            assertRefused();
+        }
+
+        @Test
         @DisplayName("A token the mail server finds expired asks the user to sign in again")
         void expiredToken_throwsUnauthorized() {
             // Arrange: the token ended between Oba's check and the mail server's.
