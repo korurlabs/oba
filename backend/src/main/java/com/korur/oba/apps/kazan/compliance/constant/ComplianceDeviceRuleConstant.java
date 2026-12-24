@@ -63,4 +63,8 @@ public final class ComplianceDeviceRuleConstant {
 
     // How long ago a Mac may have last checked in and still count as reporting its current state.
     public static final Duration CHECK_IN_MAX_AGE = Duration.ofDays(7);
+
+    // How old an app's stored CVE list may be and still count as current: the NVD import runs every six hours, so
+    // two days allow a run of failed imports, while a list that stopped moving can no longer clear a Mac.
+    public static final Duration APP_CVES_MAX_AGE = Duration.ofHours(48);
 }
