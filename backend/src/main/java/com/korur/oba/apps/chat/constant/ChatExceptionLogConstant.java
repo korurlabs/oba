@@ -261,11 +261,6 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_CHANNEL_SLUG_RACE_LOST = "Chat channel slug {} taken by a concurrent write: channelId={}, organizationId={}, cause={}";
 
     /**
-     * Log message for when a user put on a channel's member list is no active member of the organization.
-     */
-    public static final String CHAT_CHANNEL_MEMBER_NOT_ACTIVE = "Chat channel member is no active member of the organization: userId={}, organizationId={}";
-
-    /**
      * Log message for when a thread named with a channel belongs to another channel.
      */
     public static final String CHAT_THREAD_OUTSIDE_CHANNEL = "Chat thread is not in the channel: threadId={}, channelId={}";

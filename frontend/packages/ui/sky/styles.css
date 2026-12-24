@@ -71,6 +71,7 @@
   --color-korur-blue-deep: var(--korur-blue-deep);
   --color-korur-blue-light: var(--korur-blue-light);
   --color-korur-blue-accent: var(--korur-blue-accent);
+  --color-app-mark: var(--app-mark);
 
   --font-sans:
     var(--font-alexandria), "Alexandria", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -94,6 +95,9 @@
   --korur-blue-deep: #2f4f6a;
   --korur-blue-light: #eaf5ff;
   --korur-blue-accent: #edf6ff;
+
+  /* Darker than the brand blue, so an app mark keeps at least 3:1 on a light surface */
+  --app-mark: #1f7fd9;
 
   --success: #22a84b;
   --success-light: #edfaf2;
@@ -231,8 +235,9 @@
 
 /*
  * The menu panel: a HUD panel of sky-blue glass that floats beside the page,
- * the same eternal blue sky as the page background but deeper at the top and
- * fading to a pale haze at the foot, so it reads as a panel above the page.
+ * the same eternal blue sky as the page background but a shade deeper at the
+ * top and fading to a pale haze at the foot, so it reads as a panel above the
+ * page.
  * The tokens are scoped to the menu (desktop panel and mobile sheet alike).
  * The shadcn sidebar draws its surface on inner elements its props do not
  * reach, so the panel is styled here on its data attributes. These rules sit
@@ -337,21 +342,20 @@
 }
 
 /*
- * The panel: sky glass over a faint 16px grid, deep sky at the top fading to
- * a near-white haze, with a soft light glow in the top corner.
+ * The panel: plain sky glass, pale at the top fading to a near-white haze,
+ * with a soft light glow in the top corner. Nothing is drawn behind the links:
+ * a pattern there runs through the small text and makes it tiring to read.
  */
 [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
   position: relative;
   border: 1px solid rgb(47 143 233 / 0.35);
   border-radius: 6px;
   background:
-    linear-gradient(rgb(47 143 233 / 0.08) 1px, transparent 1px) 0 0 / 16px 16px,
-    linear-gradient(90deg, rgb(47 143 233 / 0.08) 1px, transparent 1px) 0 0 / 16px 16px,
     radial-gradient(120% 45% at 0% 0%, rgb(255 255 255 / 0.45), transparent 70%),
     linear-gradient(
       180deg,
-      rgb(160 206 252 / 0.88) 0%,
-      rgb(196 226 255 / 0.84) 45%,
+      rgb(214 234 255 / 0.88) 0%,
+      rgb(228 242 255 / 0.86) 45%,
       rgb(243 249 255 / 0.9) 100%
     );
   box-shadow:
@@ -365,7 +369,7 @@
 
 /* The mobile sheet gets the same sky, without the floating chrome. */
 [data-slot="sidebar"][data-mobile="true"] {
-  background: linear-gradient(180deg, #b4d9ff 0%, #d6ecff 45%, #f4faff 100%);
+  background: linear-gradient(180deg, #d9ebff 0%, #e7f3ff 45%, #f4faff 100%);
 }
 
 /* HUD corner brackets, drawn just outside the four corners. */
@@ -496,6 +500,13 @@
   [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"]::before {
     animation: none;
   }
+}
+
+/* The page in view in a tree below a menu link: a clear fill and a heavier title. */
+[data-slot="sidebar"] [data-slot="sidebar-menu-sub-button"][data-active="true"] {
+  background: rgb(47 143 233 / 0.24);
+  color: var(--sidebar-accent-foreground);
+  font-weight: 600;
 }
 
 /* The Korur horse archer as a faint mark at the foot of the panel. */
@@ -634,6 +645,7 @@
   --korur-blue-deep: #beddff;
   --korur-blue-light: #16273a;
   --korur-blue-accent: #132a40;
+  --app-mark: #4aa3ff;
   --color-korur-blue-strong: #7abeff;
   --color-korur-blue-medium: #274158;
 
@@ -671,7 +683,7 @@
 
 /*
  * The menu panel in dark mode, set on the same data attributes as the light
- * panel above: a night sky over the same faint grid.
+ * panel above: a plain night sky.
  */
 .dark [data-slot="sidebar"] {
   --sidebar: #0f2133;
@@ -691,8 +703,6 @@
 .dark [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
   border-color: rgb(74 163 255 / 0.3);
   background:
-    linear-gradient(rgb(74 163 255 / 0.06) 1px, transparent 1px) 0 0 / 16px 16px,
-    linear-gradient(90deg, rgb(74 163 255 / 0.06) 1px, transparent 1px) 0 0 / 16px 16px,
     radial-gradient(120% 45% at 0% 0%, rgb(74 163 255 / 0.12), transparent 70%),
     linear-gradient(
       180deg,
@@ -714,6 +724,10 @@
 .dark [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
   background: rgb(74 163 255 / 0.14);
   color: #ffffff;
+}
+
+.dark [data-slot="sidebar"] [data-slot="sidebar-menu-sub-button"][data-active="true"] {
+  background: rgb(74 163 255 / 0.28);
 }
 
 /* The glass panel in dark mode: night glass with the same azure halo, and rows that light up in azure instead of white. */
