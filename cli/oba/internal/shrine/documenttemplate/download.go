@@ -14,7 +14,7 @@ func Download(c *client.Client, id, output string, overwrite bool) (string, erro
 		return "", err
 	}
 	html, err := docfile.DownloadHTML(t.HTMLURL, "document template "+t.ID,
-		"oba document template upload "+t.ID+" <file.html>")
+		"oba drive template upload "+t.ID+" <file.html>")
 	if err != nil {
 		return "", err
 	}

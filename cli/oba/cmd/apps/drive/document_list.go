@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"github.com/spf13/cobra"
@@ -17,9 +17,9 @@ REPORT, SERVICE_SHEET, PRESENTATION, OTHER; case ignored, service-sheet works to
 documents filed directly in that folder, or with root those in no folder; without it the list
 holds every document, whatever its folder).
 
-  oba document list --relation <relationId>
-  oba document list --folder root
-  oba document list --type contract --language nl`
+  oba drive list --relation <relationId>
+  oba drive list --folder root
+  oba drive list --type contract --language nl`
 
 func newDocumentListCmd() *cobra.Command {
 	var query document.ListQuery

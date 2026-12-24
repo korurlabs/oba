@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"errors"
@@ -20,8 +20,8 @@ file and the PDF rendered from it. Its local images are inlined as data URIs and
 with WeasyPrint before anything is sent. Mails the document was attached to keep the PDF they
 got.
 
-  oba document upload "Offerte Fabrikam.docx" --folder <folderId>
-  oba document upload <documentId> work/nda-acme.html`
+  oba drive upload "Offerte Fabrikam.docx" --folder <folderId>
+  oba drive upload <documentId> work/nda-acme.html`
 
 func newDocumentUploadCmd() *cobra.Command {
 	var folder, title string

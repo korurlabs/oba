@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"fmt"
@@ -10,12 +10,12 @@ import (
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
 
-const documentMoveHelp = `Files a document in the folder that --folder names by its ID ('oba document folder list'), or
+const documentMoveHelp = `Files a document in the folder that --folder names by its ID ('oba drive folder list'), or
 at the root with --folder root. A document sits in one folder at a time. It needs the right to
 change the document's relation.
 
-  oba document move <documentId> --folder <folderId>
-  oba document move <documentId> --folder root`
+  oba drive move <documentId> --folder <folderId>
+  oba drive move <documentId> --folder root`
 
 func newDocumentMoveCmd() *cobra.Command {
 	var folder string

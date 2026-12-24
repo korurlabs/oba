@@ -12,7 +12,7 @@ func TestParseID(t *testing.T) {
 	if got, err := ParseID(" " + id + " "); err != nil || got != id {
 		t.Errorf("ParseID = %q, %v", got, err)
 	}
-	if _, err := ParseID("nda"); err == nil || !strings.Contains(err.Error(), "oba document list") {
+	if _, err := ParseID("nda"); err == nil || !strings.Contains(err.Error(), "oba drive list") {
 		t.Errorf("err = %v", err)
 	}
 }

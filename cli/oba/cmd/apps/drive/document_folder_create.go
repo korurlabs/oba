@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"fmt"
@@ -13,8 +13,8 @@ const documentFolderCreateHelp = `Creates a folder at the root, or under the fol
 trimmed, holds 1 to 255 characters and no / or \, and must be free among the new folder's
 siblings, case ignored.
 
-  oba document folder create Legal
-  oba document folder create NDA --parent <folderId>`
+  oba drive folder create Legal
+  oba drive folder create NDA --parent <folderId>`
 
 func newDocumentFolderCreateCmd() *cobra.Command {
 	var parent string

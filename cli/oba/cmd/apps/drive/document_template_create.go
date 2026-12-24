@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"fmt"
@@ -23,10 +23,10 @@ uses it with 'oba otak outreach create --signature <templateId>' when the langua
 --file, --type and --language are required. The name is the file name without its extension
 unless --name gives one; it is unique per language in the organization (DOC_STA_001).
 --legal-entity binds the template to one legal entity; without it every legal entity may use it.
-To change the content later, use 'oba document template upload <id> <file.html>'.
+To change the content later, use 'oba drive template upload <id> <file.html>'.
 
-  oba document template create --file legal/nda/nda_nl.html --type nda --language nl --name "NDA"
-  oba document template create --file mail/signature_nl.html --type signature --language nl`
+  oba drive template create --file legal/nda/nda_nl.html --type nda --language nl --name "NDA"
+  oba drive template create --file mail/signature_nl.html --type signature --language nl`
 
 func newDocumentTemplateCreateCmd() *cobra.Command {
 	var in documenttemplate.CreateInput

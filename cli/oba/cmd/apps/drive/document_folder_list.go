@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"github.com/spf13/cobra"
@@ -11,7 +11,7 @@ const documentFolderListHelp = `Lists every folder of the organization as a tree
 DOCUMENTS, the number of documents filed directly in the folder (not in its subfolders), and ID.
 Subfolders follow their folder, sorted by name with case ignored.
 
-  oba document folder list`
+  oba drive folder list`
 
 func newDocumentFolderListCmd() *cobra.Command {
 	return &cobra.Command{

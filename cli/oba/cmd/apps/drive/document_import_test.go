@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"encoding/json"
@@ -84,7 +84,7 @@ func TestDocumentImportCopiesTheTree(t *testing.T) {
 	api, writes := importAPI(t)
 	dir := importTree(t)
 
-	out, _, err := runCLI(t, "", "document", "import", dir, "--folder", idFolderLegal)
+	out, _, err := runCLI(t, "", "drive", "import", dir, "--folder", idFolderLegal)
 	if err == nil || err.Error() != "1 of the paths failed" {
 		t.Fatalf("err = %v", err)
 	}
@@ -122,7 +122,7 @@ func TestDocumentImportDryRunChangesNothing(t *testing.T) {
 	api, writes := importAPI(t)
 	dir := importTree(t)
 
-	out, _, err := runCLI(t, "", "document", "import", dir, "--folder", idFolderLegal, "--dry-run")
+	out, _, err := runCLI(t, "", "drive", "import", dir, "--folder", idFolderLegal, "--dry-run")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestDocumentImportDryRunChangesNothing(t *testing.T) {
 func TestDocumentImportRefusesAMissingTargetFolder(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("GET "+foldersURL, http.StatusOK, `{"data":[]}`)
-	_, _, err := runCLI(t, "", "document", "import", t.TempDir(), "--folder", idFolderLegal)
+	_, _, err := runCLI(t, "", "drive", "import", t.TempDir(), "--folder", idFolderLegal)
 	if err == nil || !strings.Contains(err.Error(), "not found in this organization") {
 		t.Fatalf("err = %v", err)
 	}
@@ -172,7 +172,7 @@ func TestDocumentImportRefusesSymbolicLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, _, err := runCLI(t, "", "document", "import", dir, "--folder", idFolderLegal)
+	out, _, err := runCLI(t, "", "drive", "import", dir, "--folder", idFolderLegal)
 	if err == nil || err.Error() != "2 of the paths failed" {
 		t.Fatalf("err = %v", err)
 	}

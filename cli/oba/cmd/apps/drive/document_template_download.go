@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"fmt"
@@ -12,7 +12,7 @@ import (
 const documentTemplateDownloadHelp = `Writes the HTML of a document template to --output, or to <name>.html in the current directory.
 An existing file is not overwritten unless --force is given.
 
-  oba document template download <templateId> --output legal/nda/nda_nl.html --force`
+  oba drive template download <templateId> --output legal/nda/nda_nl.html --force`
 
 func newDocumentTemplateDownloadCmd() *cobra.Command {
 	var output string

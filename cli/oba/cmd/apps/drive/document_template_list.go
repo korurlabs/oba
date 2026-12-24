@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"github.com/spf13/cobra"
@@ -16,7 +16,7 @@ Every filter is optional: --type (case ignored, service-sheet works too), --lang
 en, or us for English), --legal-entity (its own templates and those of every legal entity) and
 --search (part of the name, case ignored).
 
-  oba document template list --type nda --language nl`
+  oba drive template list --type nda --language nl`
 
 func newDocumentTemplateListCmd() *cobra.Command {
 	var query documenttemplate.ListQuery

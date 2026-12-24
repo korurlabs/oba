@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"fmt"
@@ -13,8 +13,8 @@ const documentFolderMoveHelp = `Moves a folder, with its subfolders and document
 ID, or to the root with --parent root. A folder can not move into itself or its own subfolders
 (DOC_VAL_006), and its name must be free among its new siblings, case ignored (DOC_STA_003).
 
-  oba document folder move <folderId> --parent <folderId>
-  oba document folder move <folderId> --parent root`
+  oba drive folder move <folderId> --parent <folderId>
+  oba drive folder move <folderId> --parent root`
 
 func newDocumentFolderMoveCmd() *cobra.Command {
 	var parent string

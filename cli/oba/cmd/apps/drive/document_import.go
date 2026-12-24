@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"errors"
@@ -25,7 +25,7 @@ and files uploaded, skipped and failed, the failed paths, and a non-zero exit co
 failed. --dry-run creates and uploads nothing and prints what it would do. With --json the
 result is every folder created and document uploaded.
 
-  oba document import ./Sensey --folder <folderId> --dry-run`
+  oba drive import ./Sensey --folder <folderId> --dry-run`
 
 func newDocumentImportCmd() *cobra.Command {
 	var folder string

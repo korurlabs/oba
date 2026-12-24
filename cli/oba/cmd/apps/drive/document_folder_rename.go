@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"fmt"
@@ -10,9 +10,9 @@ import (
 )
 
 const documentFolderRenameHelp = `Renames a folder, named by its ID; its parent and its contents stay. The new name follows the
-rules of 'oba document folder create'. Keeping the name or changing only its case is allowed.
+rules of 'oba drive folder create'. Keeping the name or changing only its case is allowed.
 
-  oba document folder rename <folderId> Contracts`
+  oba drive folder rename <folderId> Contracts`
 
 func newDocumentFolderRenameCmd() *cobra.Command {
 	return &cobra.Command{

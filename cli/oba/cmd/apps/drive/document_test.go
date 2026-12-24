@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"bytes"
@@ -77,7 +77,7 @@ func decodeObject(t *testing.T, body string) map[string]any {
 
 // createArgs are the required flags of document create, without a source.
 func createArgs() []string {
-	return []string{"document", "create", "--relation", clitest.RelationID, "--legal-entity", idKorur,
+	return []string{"drive", "create", "--relation", clitest.RelationID, "--legal-entity", idKorur,
 		"--title", "NDA Acme", "--type", "nda", "--language", "nl"}
 }
 
@@ -88,7 +88,7 @@ func TestDocumentListFiltersAndTable(t *testing.T) {
 		query = r.URL.RawQuery
 		clitest.WriteJSON(w, `{"data":[`+documentJSON("NDA Acme", true, "")+`],"pagination":{"currentPage":1,"last":true}}`)
 	})
-	out, _, err := runCLI(t, "", "document", "list", "--relation", clitest.RelationID, "--legal-entity", idKorur,
+	out, _, err := runCLI(t, "", "drive", "list", "--relation", clitest.RelationID, "--legal-entity", idKorur,
 		"--type", "service-sheet", "--language", "us", "--search", "acme")
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +112,7 @@ func TestDocumentListFiltersAndTable(t *testing.T) {
 func TestDocumentListEmpty(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("GET "+documentsURL, http.StatusOK, `{"data":[],"pagination":{"currentPage":1,"last":true}}`)
-	out, _, err := runCLI(t, "", "document", "list")
+	out, _, err := runCLI(t, "", "drive", "list")
 	if err != nil || out != "No documents.\n" {
 		t.Errorf("out %q err %v", out, err)
 	}
@@ -129,7 +129,7 @@ func TestDocumentListRefusesBadFilterBeforeAnyCall(t *testing.T) {
 		{[]string{"--language", "de"}, "unknown language"},
 		{[]string{"--type", "mail"}, "oba otak mail-template"},
 	} {
-		_, _, err := runCLI(t, "", append([]string{"document", "list"}, tt.args...)...)
+		_, _, err := runCLI(t, "", append([]string{"drive", "list"}, tt.args...)...)
 		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 			t.Errorf("%v: err = %v, want %q", tt.args, err, tt.wantErr)
 		}
@@ -163,7 +163,7 @@ func TestDocumentCreateFromTemplateWithoutFilesNamesTheUpload(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("POST "+documentsURL, http.StatusCreated, `{"data":`+documentJSON("NDA Acme", false, "")+`}`)
 	out, _, err := runCLI(t, "", append(createArgs(), "--template", idDocTemplate)...)
-	if err != nil || !strings.Contains(out, "'oba document upload "+idDocument+" <file.html>'") {
+	if err != nil || !strings.Contains(out, "'oba drive upload "+idDocument+" <file.html>'") {
 		t.Errorf("out %q err %v", out, err)
 	}
 }
@@ -226,7 +226,7 @@ func TestDocumentCreateFilesFailureNamesTheUpload(t *testing.T) {
 	api.Respond("POST "+documentsURL, http.StatusCreated, `{"data":`+documentJSON("NDA Acme", false, "")+`}`)
 	api.Respond("PUT "+documentFiles, http.StatusUnprocessableEntity, `{"error":{"code":"DOC_VAL_001","message":"file not HTML or PDF"}}`)
 	_, _, err := runCLI(t, "", append(createArgs(), "--file", file)...)
-	if err == nil || !strings.Contains(err.Error(), "'oba document upload "+idDocument+" "+file+"'") ||
+	if err == nil || !strings.Contains(err.Error(), "'oba drive upload "+idDocument+" "+file+"'") ||
 		!strings.Contains(err.Error(), "DOC_VAL_001") {
 		t.Fatalf("err = %v", err)
 	}
@@ -296,7 +296,7 @@ func TestDocumentDownloadWritesTheHTML(t *testing.T) {
 	api.Respond("GET /blob/d.html", http.StatusOK, "<p>nda</p>")
 	path := filepath.Join(t.TempDir(), "work", "nda.html")
 
-	out, _, err := runCLI(t, "", "document", "download", idDocument, "--output", path)
+	out, _, err := runCLI(t, "", "drive", "download", idDocument, "--output", path)
 	if err != nil || out != "Wrote "+path+"\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
@@ -308,10 +308,10 @@ func TestDocumentDownloadWritesTheHTML(t *testing.T) {
 			t.Errorf("token sent to the blob URL %s", r.Path)
 		}
 	}
-	if _, _, err := runCLI(t, "", "document", "download", idDocument, "-o", path); err == nil || !strings.Contains(err.Error(), "--force") {
+	if _, _, err := runCLI(t, "", "drive", "download", idDocument, "-o", path); err == nil || !strings.Contains(err.Error(), "--force") {
 		t.Errorf("second download: err = %v", err)
 	}
-	if _, _, err := runCLI(t, "", "document", "download", idDocument, "-o", path, "--force"); err != nil {
+	if _, _, err := runCLI(t, "", "drive", "download", idDocument, "-o", path, "--force"); err != nil {
 		t.Errorf("forced download: %v", err)
 	}
 }
@@ -323,7 +323,7 @@ func TestDocumentDownloadDefaultsToTheTitle(t *testing.T) {
 	api.Respond("GET /blob/d.html", http.StatusOK, "<p>nda</p>")
 	dir := t.TempDir()
 	t.Chdir(dir)
-	out, _, err := runCLI(t, "", "document", "download", idDocument)
+	out, _, err := runCLI(t, "", "drive", "download", idDocument)
 	if err != nil || out != "Wrote NDA-Acme-B.V.html\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
@@ -335,7 +335,7 @@ func TestDocumentDownloadDefaultsToTheTitle(t *testing.T) {
 func TestDocumentDownloadWithoutFiles(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("GET "+documentURL, http.StatusOK, `{"data":`+documentJSON("NDA Acme", false, `,"htmlUrl":null,"pdfUrl":null`)+`}`)
-	_, _, err := runCLI(t, "", "document", "download", idDocument, "-o", filepath.Join(t.TempDir(), "x.html"))
+	_, _, err := runCLI(t, "", "drive", "download", idDocument, "-o", filepath.Join(t.TempDir(), "x.html"))
 	if err == nil || !strings.Contains(err.Error(), "has no files yet") {
 		t.Fatalf("err = %v", err)
 	}
@@ -349,7 +349,7 @@ func TestDocumentUploadReplacesTheFiles(t *testing.T) {
 		parts = clitest.ReadMultipart(t, r)
 		clitest.WriteJSON(w, `{"data":`+documentJSON("NDA Acme", true, "")+`}`)
 	})
-	out, _, err := runCLI(t, "", "document", "upload", idDocument, writeHTML(t))
+	out, _, err := runCLI(t, "", "drive", "upload", idDocument, writeHTML(t))
 	if err != nil || out != `Uploaded the HTML and its PDF to document "NDA Acme" (`+idDocument+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
@@ -378,7 +378,7 @@ func TestDocumentRefusesBadInputBeforeAnyCall(t *testing.T) {
 		{[]string{"attach-to-mail", idDocument}, "--mail is required"},
 		{[]string{"attach-to-mail", idDocument, "--mail", "first"}, `invalid --mail "first"`},
 	} {
-		_, _, err := runCLI(t, "", append([]string{"document"}, tt.args...)...)
+		_, _, err := runCLI(t, "", append([]string{"drive"}, tt.args...)...)
 		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 			t.Errorf("%v: err = %v, want %q", tt.args, err, tt.wantErr)
 		}
@@ -393,7 +393,7 @@ func TestDocumentAttachToMail(t *testing.T) {
 	api.Respond("POST "+documentAttach, http.StatusCreated, `{"data":{"id":"`+idAttachment+`","url":"https://blob/x?sig=s",`+
 		`"fileName":"NDA Acme.pdf","contentType":"application/pdf","fileSize":1234,"entityType":"MAIL","entityId":"`+idMail+`",`+
 		`"createdAt":"2026-11-21T09:00:00Z","width":null,"height":null,"documentId":"`+idDocument+`"}}`)
-	out, _, err := runCLI(t, "", "document", "attach-to-mail", idDocument, "--mail", idMail)
+	out, _, err := runCLI(t, "", "drive", "attach-to-mail", idDocument, "--mail", idMail)
 	if err != nil || out != "Attached NDA Acme.pdf (attachment "+idAttachment+") to mail "+idMail+"\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
@@ -406,7 +406,7 @@ func TestDocumentAttachToSentMailShowsAPIError(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("POST "+documentAttach, http.StatusConflict,
 		`{"error":{"code":"OTK_STA_011","message":"The outreach can no longer be changed."}}`)
-	_, _, err := runCLI(t, "", "document", "attach-to-mail", idDocument, "--mail", idMail)
+	_, _, err := runCLI(t, "", "drive", "attach-to-mail", idDocument, "--mail", idMail)
 	if err == nil || err.Error() != "OTK_STA_011: The outreach can no longer be changed." {
 		t.Fatalf("err = %v", err)
 	}
@@ -423,7 +423,7 @@ func TestDocumentMoveToAFolderAndToTheRoot(t *testing.T) {
 		api := documentAPI(t)
 		moveURL := documentURL + "/folder"
 		api.Respond("PATCH "+moveURL, http.StatusOK, `{"data":`+documentJSON("NDA Acme", true, `,"folderId":`+tt.folderJSON)+`}`)
-		out, _, err := runCLI(t, "", "document", "move", idDocument, "--folder", tt.folder)
+		out, _, err := runCLI(t, "", "drive", "move", idDocument, "--folder", tt.folder)
 		if err != nil || out != `Moved document "NDA Acme" (`+idDocument+") "+tt.wantOut+"\n" {
 			t.Fatalf("%s: out %q err %v", tt.folder, out, err)
 		}
@@ -443,7 +443,7 @@ func TestDocumentMoveReportsAMissingFolder(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("PATCH "+documentURL+"/folder", http.StatusNotFound,
 		`{"error":{"code":"DOC_NOT_003","message":"Document folder not found"}}`)
-	_, _, err := runCLI(t, "", "document", "move", idDocument, "--folder", "f0000000-0000-4000-8000-000000000009")
+	_, _, err := runCLI(t, "", "drive", "move", idDocument, "--folder", "f0000000-0000-4000-8000-000000000009")
 	if err == nil || !strings.Contains(err.Error(), "DOC_NOT_003") {
 		t.Errorf("err = %v", err)
 	}
@@ -461,7 +461,7 @@ func TestDocumentFolderFlagsRefuseBadInputBeforeAnyCall(t *testing.T) {
 		{[]string{"list", "--folder", "Legal"}, `--folder: invalid document folder ID "Legal"`},
 		{append(createArgs()[1:], "--template", idDocTemplate, "--folder", "Legal"), `--folder: invalid document folder ID "Legal"`},
 	} {
-		_, _, err := runCLI(t, "", append([]string{"document"}, tt.args...)...)
+		_, _, err := runCLI(t, "", append([]string{"drive"}, tt.args...)...)
 		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 			t.Errorf("%v: err = %v, want %q", tt.args, err, tt.wantErr)
 		}
@@ -480,7 +480,7 @@ func TestDocumentListByFolder(t *testing.T) {
 			query = r.URL.RawQuery
 			clitest.WriteJSON(w, `{"data":[],"pagination":{"currentPage":1,"last":true}}`)
 		})
-		if _, _, err := runCLI(t, "", "document", "list", "--folder", folder); err != nil {
+		if _, _, err := runCLI(t, "", "drive", "list", "--folder", folder); err != nil {
 			t.Fatal(err)
 		}
 		if !strings.Contains(query, want) || strings.Contains(query, "rootOnly") == strings.Contains(query, "folderId") {

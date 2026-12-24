@@ -13,7 +13,7 @@ func TestParseIDTrimsAndRefusesANonID(t *testing.T) {
 	if id, err := ParseID(" " + folderID + " "); err != nil || id != folderID {
 		t.Errorf("id %q err %v", id, err)
 	}
-	if _, err := ParseID("Legal"); err == nil || !strings.Contains(err.Error(), "oba document folder list") {
+	if _, err := ParseID("Legal"); err == nil || !strings.Contains(err.Error(), "oba drive folder list") {
 		t.Errorf("err = %v", err)
 	}
 }

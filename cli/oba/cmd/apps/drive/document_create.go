@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"fmt"
@@ -10,7 +10,7 @@ import (
 )
 
 const documentCreateHelp = `Creates a document of a relation from exactly one of:
-  --template <id>       a document template ('oba document template list'); the API copies its
+  --template <id>       a document template ('oba drive template list'); the API copies its
                         HTML and PDF to the new document
   --file <file.html>    a local .html file; its local images are inlined as data URIs, it is
                         rendered to PDF with WeasyPrint, and both are uploaded after the create
@@ -19,14 +19,14 @@ const documentCreateHelp = `Creates a document of a relation from exactly one of
 NDA, TERMS, CONTRACT, REPORT, SERVICE_SHEET, PRESENTATION or OTHER; --language is nl, tr, en,
 or us (English). A file is read and rendered before anything is sent. A template bound to
 another legal entity is refused (DOC_VAL_002). --folder files the new document in a folder by its
-ID ('oba document folder list'); without it, or with root, it sits at the root.
+ID ('oba drive folder list'); without it, or with root, it sits at the root.
 
 A document is never created again by a retry: to change its content later, use
-'oba document upload <id> <file.html>'.
+'oba drive upload <id> <file.html>'.
 
-  oba document create --relation <relationId> --legal-entity <legalEntityId> --title "NDA Acme" \
+  oba drive create --relation <relationId> --legal-entity <legalEntityId> --title "NDA Acme" \
     --type nda --language nl --template <templateId>
-  oba document create --relation <relationId> --legal-entity <legalEntityId> --title "Proposal Acme" \
+  oba drive create --relation <relationId> --legal-entity <legalEntityId> --title "Proposal Acme" \
     --type proposal --language en --file proposal.html`
 
 func newDocumentCreateCmd() *cobra.Command {
@@ -58,7 +58,7 @@ func newDocumentCreateCmd() *cobra.Command {
 				_, _ = fmt.Fprintln(out, "Copied the HTML and the PDF of the template.")
 			default:
 				_, _ = fmt.Fprintf(out, "The template has no files yet, so neither has the document; upload its HTML with "+
-					"'oba document upload %s <file.html>'.\n", d.ID)
+					"'oba drive upload %s <file.html>'.\n", d.ID)
 			}
 			return nil
 		},

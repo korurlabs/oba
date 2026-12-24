@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"fmt"
@@ -11,10 +11,10 @@ import (
 
 const documentDownloadHelp = `Writes a document to --output. A document of kind FILE is written as its stored file, by
 default under its original name in the current directory. Any other document is written as its
-HTML, by default <title>.html; edit it and send it back with 'oba document upload <id>
+HTML, by default <title>.html; edit it and send it back with 'oba drive upload <id>
 <file.html>'. An existing file is not overwritten unless --force is given.
 
-  oba document download <documentId> --output work/nda-acme.html`
+  oba drive download <documentId> --output work/nda-acme.html`
 
 func newDocumentDownloadCmd() *cobra.Command {
 	var output string

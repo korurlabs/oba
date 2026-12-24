@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"github.com/spf13/cobra"

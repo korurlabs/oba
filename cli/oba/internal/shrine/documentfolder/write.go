@@ -21,7 +21,7 @@ const maxNameLength = 255
 func ParseID(arg string) (string, error) {
 	id := strings.TrimSpace(arg)
 	if !userinput.IsID(id) {
-		return "", fmt.Errorf("invalid document folder ID %q: use the ID that 'oba document folder list' prints", arg)
+		return "", fmt.Errorf("invalid document folder ID %q: use the ID that 'oba drive folder list' prints", arg)
 	}
 	return id, nil
 }

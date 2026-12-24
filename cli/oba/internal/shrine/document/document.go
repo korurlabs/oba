@@ -19,7 +19,7 @@ import (
 func ParseID(arg string) (string, error) {
 	id := strings.TrimSpace(arg)
 	if !userinput.IsID(id) {
-		return "", fmt.Errorf("invalid document ID %q: use the ID that 'oba document list' prints", arg)
+		return "", fmt.Errorf("invalid document ID %q: use the ID that 'oba drive list' prints", arg)
 	}
 	return id, nil
 }

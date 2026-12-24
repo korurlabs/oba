@@ -80,7 +80,7 @@ func Create(ctx context.Context, c *client.Client, in CreateInput) (client.Docum
 	withFiles, err := c.ReplaceDocumentTemplateFiles(created.ID, files)
 	if err != nil {
 		return created, fmt.Errorf("created document template %s, but its files were not uploaded, so it cannot be used yet; "+
-			"finish it with 'oba document template upload %s %s': %w", created.ID, created.ID, in.File, err)
+			"finish it with 'oba drive template upload %s %s': %w", created.ID, created.ID, in.File, err)
 	}
 	return withFiles, nil
 }

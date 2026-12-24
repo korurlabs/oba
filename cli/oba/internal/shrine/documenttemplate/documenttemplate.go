@@ -1,6 +1,6 @@
 // Package documenttemplate lists, creates, downloads and uploads the document templates of the
 // current organization: reusable HTML documents with their PDF, rendered locally on every upload,
-// from which documents start ('oba document create --template'). A template bound to a legal
+// from which documents start ('oba drive create --template'). A template bound to a legal
 // entity serves that legal entity only; one without serves every legal entity.
 package documenttemplate
 
@@ -18,7 +18,7 @@ import (
 func ParseID(arg string) (string, error) {
 	id := strings.TrimSpace(arg)
 	if !userinput.IsID(id) {
-		return "", fmt.Errorf("invalid document template ID %q: use the ID that 'oba document template list' prints", arg)
+		return "", fmt.Errorf("invalid document template ID %q: use the ID that 'oba drive template list' prints", arg)
 	}
 	return id, nil
 }

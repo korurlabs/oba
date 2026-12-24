@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"errors"
@@ -30,7 +30,7 @@ func TestDocumentFolderListPrintsTheTree(t *testing.T) {
 		folderJSON(idFolderLegal, "null", "Legal", "2")+`,`+
 		folderJSON(idFolderNDA, `"`+idFolderLegal+`"`, "NDA", "5")+`]}`)
 
-	out, _, err := runCLI(t, "", "document", "folder", "list")
+	out, _, err := runCLI(t, "", "drive", "folder", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestDocumentFolderListPrintsTheTree(t *testing.T) {
 func TestDocumentFolderListEmpty(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("GET "+foldersURL, http.StatusOK, `{"data":[]}`)
-	out, _, err := runCLI(t, "", "document", "folder", "list")
+	out, _, err := runCLI(t, "", "drive", "folder", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestDocumentFolderListEmpty(t *testing.T) {
 func TestDocumentFolderListReportsRefusal(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("GET "+foldersURL, http.StatusForbidden, `{"error":{"code":"ORG_SEC_003","message":"Insufficient role"}}`)
-	_, _, err := runCLI(t, "", "document", "folder", "list")
+	_, _, err := runCLI(t, "", "drive", "folder", "list")
 	if err == nil || !strings.Contains(err.Error(), "ORG_SEC_003") {
 		t.Errorf("err = %v", err)
 	}
@@ -72,7 +72,7 @@ func TestDocumentFolderListReportsRefusal(t *testing.T) {
 
 func TestDocumentFolderListTakesNoArguments(t *testing.T) {
 	api := documentAPI(t)
-	if _, _, err := runCLI(t, "", "document", "folder", "list", "Legal"); err == nil {
+	if _, _, err := runCLI(t, "", "drive", "folder", "list", "Legal"); err == nil {
 		t.Error("want an error for an argument")
 	}
 	if calls := api.Calls(); len(calls) != 0 {
@@ -85,7 +85,7 @@ func folderURL(id string) string { return foldersURL + "/" + id }
 func TestDocumentFolderCreateAtTheRoot(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("POST "+foldersURL, http.StatusCreated, `{"data":`+folderJSON(idFolderLegal, "null", "Legal", "0")+`}`)
-	out, _, err := runCLI(t, "", "document", "folder", "create", "  Legal ")
+	out, _, err := runCLI(t, "", "drive", "folder", "create", "  Legal ")
 	if err != nil || out != `Created document folder "Legal" (`+idFolderLegal+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
@@ -101,7 +101,7 @@ func TestDocumentFolderCreateUnderAParent(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("POST "+foldersURL, http.StatusCreated,
 		`{"data":`+folderJSON(idFolderNDA, `"`+idFolderLegal+`"`, "NDA", "0")+`}`)
-	if _, _, err := runCLI(t, "", "document", "folder", "create", "NDA", "--parent", idFolderLegal); err != nil {
+	if _, _, err := runCLI(t, "", "drive", "folder", "create", "NDA", "--parent", idFolderLegal); err != nil {
 		t.Fatal(err)
 	}
 	want := `{"name":"NDA","parentId":"` + idFolderLegal + `"}`
@@ -121,7 +121,7 @@ func TestDocumentFolderWritesRefuseBadInputWithoutACall(t *testing.T) {
 	}
 	for _, args := range cases {
 		api := documentAPI(t)
-		if _, _, err := runCLI(t, "", append([]string{"document", "folder"}, args...)...); err == nil {
+		if _, _, err := runCLI(t, "", append([]string{"drive", "folder"}, args...)...); err == nil {
 			t.Errorf("%v: want an error", args)
 		}
 		if calls := api.Calls(); len(calls) != 0 {
@@ -133,7 +133,7 @@ func TestDocumentFolderWritesRefuseBadInputWithoutACall(t *testing.T) {
 func TestDocumentFolderCreateReportsNameTaken(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("POST "+foldersURL, http.StatusConflict, `{"error":{"code":"DOC_STA_003","message":"Folder name taken"}}`)
-	_, _, err := runCLI(t, "", "document", "folder", "create", "Legal")
+	_, _, err := runCLI(t, "", "drive", "folder", "create", "Legal")
 	if err == nil || !strings.Contains(err.Error(), "DOC_STA_003") {
 		t.Errorf("err = %v", err)
 	}
@@ -142,7 +142,7 @@ func TestDocumentFolderCreateReportsNameTaken(t *testing.T) {
 func TestDocumentFolderRename(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("PUT "+folderURL(idFolderLegal), http.StatusOK, `{"data":`+folderJSON(idFolderLegal, "null", "Contracts", "2")+`}`)
-	out, _, err := runCLI(t, "", "document", "folder", "rename", idFolderLegal, " Contracts ")
+	out, _, err := runCLI(t, "", "drive", "folder", "rename", idFolderLegal, " Contracts ")
 	if err != nil || out != `Renamed document folder "Contracts" (`+idFolderLegal+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
@@ -158,7 +158,7 @@ func TestDocumentFolderDeleteWithoutTerminalDoesNotAsk(t *testing.T) {
 	api := documentAPI(t)
 	clitest.FakeTerminal(t, &stdinIsTerminal, false)
 	api.Respond("DELETE "+folderURL(idFolderNDA), http.StatusNoContent, ``)
-	out, _, err := runCLI(t, "", "document", "folder", "delete", idFolderNDA)
+	out, _, err := runCLI(t, "", "drive", "folder", "delete", idFolderNDA)
 	if err != nil || out != "Deleted document folder "+idFolderNDA+"\n" {
 		t.Errorf("out %q err %v", out, err)
 	}
@@ -172,7 +172,7 @@ func TestDocumentFolderDeleteAsksAndDeletes(t *testing.T) {
 	clitest.FakeTerminal(t, &stdinIsTerminal, true)
 	api.Respond("GET "+foldersURL, http.StatusOK, `{"data":[`+folderJSON(idFolderNDA, "null", "NDA", "0")+`]}`)
 	api.Respond("DELETE "+folderURL(idFolderNDA), http.StatusNoContent, ``)
-	out, _, err := runCLI(t, "y\n", "document", "folder", "delete", idFolderNDA)
+	out, _, err := runCLI(t, "y\n", "drive", "folder", "delete", idFolderNDA)
 	label := `"NDA" (` + idFolderNDA + ")"
 	if err != nil || !strings.Contains(out, "Delete document folder "+label+"?") ||
 		!strings.HasSuffix(out, "Deleted document folder "+label+"\n") {
@@ -188,7 +188,7 @@ func TestDocumentFolderDeleteAsksForAnUpperCaseID(t *testing.T) {
 	upper := strings.ToUpper(idFolderNDA)
 	api.Respond("GET "+foldersURL, http.StatusOK, `{"data":[`+folderJSON(idFolderNDA, "null", "NDA", "0")+`]}`)
 	api.Respond("DELETE "+folderURL(upper), http.StatusNoContent, ``)
-	out, _, err := runCLI(t, "y\n", "document", "folder", "delete", upper)
+	out, _, err := runCLI(t, "y\n", "drive", "folder", "delete", upper)
 	label := `"NDA" (` + idFolderNDA + ")"
 	if err != nil || !strings.Contains(out, "Delete document folder "+label+"?") ||
 		!strings.HasSuffix(out, "Deleted document folder "+label+"\n") {
@@ -201,7 +201,7 @@ func TestDocumentFolderDeleteAsksAndCancels(t *testing.T) {
 	api := documentAPI(t)
 	clitest.FakeTerminal(t, &stdinIsTerminal, true)
 	api.Respond("GET "+foldersURL, http.StatusOK, `{"data":[`+folderJSON(idFolderNDA, "null", "NDA", "0")+`]}`)
-	out, _, err := runCLI(t, "n\n", "document", "folder", "delete", idFolderNDA)
+	out, _, err := runCLI(t, "n\n", "drive", "folder", "delete", idFolderNDA)
 	if err != nil || !strings.HasSuffix(out, "Cancelled.\n") {
 		t.Errorf("out %q err %v", out, err)
 	}
@@ -214,7 +214,7 @@ func TestDocumentFolderDeleteUnknownFolderIsNotFound(t *testing.T) {
 	api := documentAPI(t)
 	clitest.FakeTerminal(t, &stdinIsTerminal, true)
 	api.Respond("GET "+foldersURL, http.StatusOK, `{"data":[`+folderJSON(idFolderLegal, "null", "Legal", "0")+`]}`)
-	_, _, err := runCLI(t, "y\n", "document", "folder", "delete", idFolderNDA)
+	_, _, err := runCLI(t, "y\n", "drive", "folder", "delete", idFolderNDA)
 	var apiErr *client.APIError
 	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound ||
 		apiErr.Message != "document folder "+idFolderNDA+" not found in this organization" {
@@ -229,7 +229,7 @@ func TestDocumentFolderDeleteReportsNotEmpty(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("DELETE "+folderURL(idFolderLegal), http.StatusConflict,
 		`{"error":{"code":"DOC_STA_004","message":"Folder is not empty"}}`)
-	_, _, err := runCLI(t, "", "document", "folder", "delete", idFolderLegal, "--yes")
+	_, _, err := runCLI(t, "", "drive", "folder", "delete", idFolderLegal, "--yes")
 	if err == nil || !strings.Contains(err.Error(), "DOC_STA_004") {
 		t.Errorf("err = %v", err)
 	}
@@ -245,7 +245,7 @@ func TestDocumentFolderMoveUnderAParentAndToTheRoot(t *testing.T) {
 		api := documentAPI(t)
 		moveURL := folderURL(idFolderNDA) + "/parent"
 		api.Respond("PATCH "+moveURL, http.StatusOK, `{"data":`+folderJSON(idFolderNDA, tt.parentJSON, "NDA", "1")+`}`)
-		out, _, err := runCLI(t, "", "document", "folder", "move", idFolderNDA, "--parent", tt.parent)
+		out, _, err := runCLI(t, "", "drive", "folder", "move", idFolderNDA, "--parent", tt.parent)
 		if err != nil || out != `Moved document folder "NDA" (`+idFolderNDA+") "+tt.wantOut+"\n" {
 			t.Fatalf("%s: out %q err %v", tt.parent, out, err)
 		}
@@ -271,7 +271,7 @@ func TestDocumentFolderMoveRefusesBadInputWithoutACall(t *testing.T) {
 		{[]string{idFolderNDA, "--parent", "Legal"}, `--parent: invalid document folder ID "Legal"`},
 	} {
 		api := documentAPI(t)
-		_, _, err := runCLI(t, "", append([]string{"document", "folder", "move"}, tt.args...)...)
+		_, _, err := runCLI(t, "", append([]string{"drive", "folder", "move"}, tt.args...)...)
 		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 			t.Errorf("%v: err = %v, want %q", tt.args, err, tt.wantErr)
 		}
@@ -285,7 +285,7 @@ func TestDocumentFolderMoveIntoItsOwnSubtreeIsRefused(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("PATCH "+folderURL(idFolderLegal)+"/parent", http.StatusUnprocessableEntity,
 		`{"error":{"code":"DOC_VAL_006","message":"A folder can not move into its own subtree"}}`)
-	_, _, err := runCLI(t, "", "document", "folder", "move", idFolderLegal, "--parent", idFolderNDA)
+	_, _, err := runCLI(t, "", "drive", "folder", "move", idFolderLegal, "--parent", idFolderNDA)
 	if err == nil || !strings.Contains(err.Error(), "DOC_VAL_006") {
 		t.Errorf("err = %v", err)
 	}

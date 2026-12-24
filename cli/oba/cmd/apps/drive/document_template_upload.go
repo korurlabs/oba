@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"fmt"
@@ -17,7 +17,7 @@ A SIGNATURE template is read first to learn its type, and then gets the HTML onl
 PDF or WeasyPrint: a <table id="signature"> with its local images inlined. The API keeps only
 that table and refuses one without it or with forbidden content with DOC_VAL_005.
 
-  oba document template upload <templateId> legal/nda/nda_nl.html`
+  oba drive template upload <templateId> legal/nda/nda_nl.html`
 
 func newDocumentTemplateUploadCmd() *cobra.Command {
 	return &cobra.Command{

@@ -12,7 +12,7 @@ import (
 
 // PrintDetails writes one document, one field per line: what every document has, then the HTML
 // fields or the stored file's name, type and size. The signed URLs are left out: they expire
-// soon, and 'oba document download' fetches them itself.
+// soon, and 'oba drive download' fetches them itself.
 func PrintDetails(out io.Writer, d client.Document) {
 	line := func(label, value string) {
 		_, _ = fmt.Fprintf(out, "%-14s %s\n", label, value)

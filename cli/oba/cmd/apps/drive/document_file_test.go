@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"net/http"
@@ -46,7 +46,7 @@ func TestDocumentListAndGetShowTheStoredFile(t *testing.T) {
 	api.Respond("GET "+documentURL, http.StatusOK, `{"data":`+fileDocumentJSON("Offerte", "Offerte Fabrikam.pdf",
 		`"`+idFolderLegal+`"`, `,"fileUrl":"https://blob/x?sig=s"`)+`}`)
 
-	out, _, err := runCLI(t, "", "document", "list")
+	out, _, err := runCLI(t, "", "drive", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestDocumentListAndGetShowTheStoredFile(t *testing.T) {
 		!strings.Contains(lines[1], "Offerte Fabrikam.pdf") || !strings.Contains(lines[1], "47.1 KB") {
 		t.Errorf("out =\n%s", out)
 	}
-	out, _, err = runCLI(t, "", "document", "get", idDocument)
+	out, _, err = runCLI(t, "", "drive", "get", idDocument)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestDocumentUploadStreamsANewFile(t *testing.T) {
 	})
 	path := filepath.Join(writeTree(t, map[string]string{"offerte.docx": "word bytes"}), "offerte.docx")
 
-	out, _, err := runCLI(t, "", "document", "upload", path, "--folder", idFolderLegal, "--title", " Offerte ")
+	out, _, err := runCLI(t, "", "drive", "upload", path, "--folder", idFolderLegal, "--title", " Offerte ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,10 +102,10 @@ func TestDocumentUploadRefusesBadInputBeforeAnyCall(t *testing.T) {
 	api := documentAPI(t)
 	dir := writeTree(t, map[string]string{"a.txt": "a"})
 	for _, args := range [][]string{
-		{"document", "upload", filepath.Join(dir, "a.txt"), "--folder", "Legal"},
-		{"document", "upload", idDocument, "x.html", "--folder", idFolderLegal},
-		{"document", "upload", dir},
-		{"document", "upload", filepath.Join(dir, "missing.txt")},
+		{"drive", "upload", filepath.Join(dir, "a.txt"), "--folder", "Legal"},
+		{"drive", "upload", idDocument, "x.html", "--folder", idFolderLegal},
+		{"drive", "upload", dir},
+		{"drive", "upload", filepath.Join(dir, "missing.txt")},
 	} {
 		if _, _, err := runCLI(t, "", args...); err == nil {
 			t.Errorf("%v: want an error", args)
@@ -124,17 +124,17 @@ func TestDocumentDownloadWritesTheStoredFile(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	out, _, err := runCLI(t, "", "document", "download", idDocument)
+	out, _, err := runCLI(t, "", "drive", "download", idDocument)
 	if err != nil || out != "Wrote -Offerte Fabrikam.pdf\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(dir, "-Offerte Fabrikam.pdf")); string(data) != "%PDF file" {
 		t.Errorf("file = %q", data)
 	}
-	if _, _, err := runCLI(t, "", "document", "download", idDocument); err == nil || !strings.Contains(err.Error(), "--force") {
+	if _, _, err := runCLI(t, "", "drive", "download", idDocument); err == nil || !strings.Contains(err.Error(), "--force") {
 		t.Errorf("second download: err = %v", err)
 	}
-	if _, _, err := runCLI(t, "", "document", "download", idDocument, "--force", "-o", "out/copy.pdf"); err != nil {
+	if _, _, err := runCLI(t, "", "drive", "download", idDocument, "--force", "-o", "out/copy.pdf"); err != nil {
 		t.Errorf("download to a path: %v", err)
 	}
 	for _, r := range api.Requests() {
@@ -155,7 +155,7 @@ func TestDocumentDownloadFailureLeavesNoFile(t *testing.T) {
 	api.Respond("GET /blob/f.pdf", http.StatusForbidden, "denied")
 	dir := t.TempDir()
 	t.Chdir(dir)
-	_, _, err := runCLI(t, "", "document", "download", idDocument)
+	_, _, err := runCLI(t, "", "drive", "download", idDocument)
 	if err == nil || strings.Contains(err.Error(), "sig=") {
 		t.Fatalf("err = %v", err)
 	}

@@ -72,7 +72,7 @@ func (in CreateInput) request() (client.DocumentCreateRequest, error) {
 		Language:      language,
 	}
 	if strings.TrimSpace(in.TemplateID) != "" {
-		templateID, err := flagID("--template", in.TemplateID, "oba document template list")
+		templateID, err := flagID("--template", in.TemplateID, "oba drive template list")
 		if err != nil {
 			return client.DocumentCreateRequest{}, err
 		}
@@ -119,7 +119,7 @@ func Create(ctx context.Context, c *client.Client, in CreateInput) (CreateResult
 	withFiles, err := c.ReplaceDocumentFiles(created.ID, files)
 	if err != nil {
 		return result, fmt.Errorf("created document %s, but its files were not uploaded; finish it with "+
-			"'oba document upload %s %s': %w", created.ID, created.ID, in.File, err)
+			"'oba drive upload %s %s': %w", created.ID, created.ID, in.File, err)
 	}
 	result.Document = withFiles
 	result.Uploaded = true

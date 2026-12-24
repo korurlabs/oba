@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"fmt"
@@ -15,7 +15,7 @@ must belong to the document's relation and not be sent yet; the copy stays as it
 document changes later. --mail is the mail id that 'oba otak outreach create' prints. It needs
 the ADMIN role.
 
-  oba document attach-to-mail <documentId> --mail <mailId>`
+  oba drive attach-to-mail <documentId> --mail <mailId>`
 
 func newDocumentAttachCmd() *cobra.Command {
 	var mailID string

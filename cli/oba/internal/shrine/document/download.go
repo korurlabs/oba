@@ -17,7 +17,7 @@ func Download(c *client.Client, id, output string, overwrite bool) (string, erro
 	if d.Kind == client.DocumentKindFile {
 		return downloadFile(d, output, overwrite)
 	}
-	html, err := docfile.DownloadHTML(d.HTMLURL, "document "+d.ID, "oba document upload "+d.ID+" <file.html>")
+	html, err := docfile.DownloadHTML(d.HTMLURL, "document "+d.ID, "oba drive upload "+d.ID+" <file.html>")
 	if err != nil {
 		return "", err
 	}

@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"net/http"
@@ -40,7 +40,7 @@ func TestDocumentTemplateListFiltersAndTable(t *testing.T) {
 		clitest.WriteJSON(w, `{"data":[`+templateJSON("NDA", true, everyLegalEntity, "")+`,`+
 			templateJSON("NDA Korur", false, korurOnly, "")+`],"pagination":{"currentPage":1,"last":true}}`)
 	})
-	out, _, err := runCLI(t, "", "document", "template", "list", "--type", "nda", "--language", "nl",
+	out, _, err := runCLI(t, "", "drive", "template", "list", "--type", "nda", "--language", "nl",
 		"--legal-entity", idKorur, "--search", "nda")
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestDocumentTemplateListRefusesBadFilterBeforeAnyCall(t *testing.T) {
 		{[]string{"--language", "de"}, "unknown language"},
 		{[]string{"--legal-entity", "korur"}, `invalid --legal-entity "korur"`},
 	} {
-		_, _, err := runCLI(t, "", append([]string{"document", "template", "list"}, tt.args...)...)
+		_, _, err := runCLI(t, "", append([]string{"drive", "template", "list"}, tt.args...)...)
 		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 			t.Errorf("%v: err = %v, want %q", tt.args, err, tt.wantErr)
 		}
@@ -87,7 +87,7 @@ func TestDocumentTemplateCreateThenUploads(t *testing.T) {
 		clitest.WriteJSON(w, `{"data":`+templateJSON("nda", true, everyLegalEntity, "")+`}`)
 	})
 
-	out, _, err := runCLI(t, "", "document", "template", "create", "--file", file, "--type", "nda", "--language", "nl")
+	out, _, err := runCLI(t, "", "drive", "template", "create", "--file", file, "--type", "nda", "--language", "nl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestDocumentTemplateCreateForOneLegalEntity(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("POST "+documentTemplatesURL, http.StatusCreated, `{"data":`+templateJSON("NDA", false, korurOnly, "")+`}`)
 	api.Respond("PUT "+documentTemplateFiles, http.StatusOK, `{"data":`+templateJSON("NDA", true, korurOnly, "")+`}`)
-	if _, _, err := runCLI(t, "", "document", "template", "create", "--file", writeHTML(t), "--type", "nda", "--language", "nl",
+	if _, _, err := runCLI(t, "", "drive", "template", "create", "--file", writeHTML(t), "--type", "nda", "--language", "nl",
 		"--name", "NDA", "--legal-entity", idKorur); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestDocumentTemplateCreateChecksBeforeAnyCall(t *testing.T) {
 		{[]string{"--file", md, "--type", "nda", "--language", "nl"}, "use 'oba otak mail-template upload'"},
 		{[]string{"--file", html, "--type", "nda", "--language", "nl", "--legal-entity", "korur"}, `invalid --legal-entity "korur"`},
 	} {
-		_, _, err := runCLI(t, "", append([]string{"document", "template", "create"}, tt.args...)...)
+		_, _, err := runCLI(t, "", append([]string{"drive", "template", "create"}, tt.args...)...)
 		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 			t.Errorf("%v: err = %v, want %q", tt.args, err, tt.wantErr)
 		}
@@ -152,8 +152,8 @@ func TestDocumentTemplateCreateFilesFailureNamesTheUpload(t *testing.T) {
 	file := writeHTML(t)
 	api.Respond("POST "+documentTemplatesURL, http.StatusCreated, `{"data":`+templateJSON("nda", false, everyLegalEntity, "")+`}`)
 	api.Respond("PUT "+documentTemplateFiles, http.StatusUnprocessableEntity, `{"error":{"code":"DOC_VAL_001","message":"file not HTML or PDF"}}`)
-	_, _, err := runCLI(t, "", "document", "template", "create", "--file", file, "--type", "nda", "--language", "nl")
-	if err == nil || !strings.Contains(err.Error(), "'oba document template upload "+idDocTemplate+" "+file+"'") ||
+	_, _, err := runCLI(t, "", "drive", "template", "create", "--file", file, "--type", "nda", "--language", "nl")
+	if err == nil || !strings.Contains(err.Error(), "'oba drive template upload "+idDocTemplate+" "+file+"'") ||
 		!strings.Contains(err.Error(), "DOC_VAL_001") {
 		t.Fatalf("err = %v", err)
 	}
@@ -165,7 +165,7 @@ func TestDocumentTemplateDownloadWritesTheHTML(t *testing.T) {
 	api.Respond("GET "+documentTemplateURL, http.StatusOK, `{"data":`+templateJSON("NDA", true, everyLegalEntity, urls)+`}`)
 	api.Respond("GET /blob/t.html", http.StatusOK, "<p>nda</p>")
 	path := filepath.Join(t.TempDir(), "nda_nl.html")
-	out, _, err := runCLI(t, "", "document", "template", "download", idDocTemplate, "--output", path)
+	out, _, err := runCLI(t, "", "drive", "template", "download", idDocTemplate, "--output", path)
 	if err != nil || out != "Wrote "+path+"\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
@@ -182,8 +182,8 @@ func TestDocumentTemplateDownloadWritesTheHTML(t *testing.T) {
 func TestDocumentTemplateDownloadWithoutFiles(t *testing.T) {
 	api := documentAPI(t)
 	api.Respond("GET "+documentTemplateURL, http.StatusOK, `{"data":`+templateJSON("NDA", false, everyLegalEntity, `,"htmlUrl":null`)+`}`)
-	_, _, err := runCLI(t, "", "document", "template", "download", idDocTemplate, "-o", filepath.Join(t.TempDir(), "x.html"))
-	if err == nil || !strings.Contains(err.Error(), "'oba document template upload "+idDocTemplate+" <file.html>'") {
+	_, _, err := runCLI(t, "", "drive", "template", "download", idDocTemplate, "-o", filepath.Join(t.TempDir(), "x.html"))
+	if err == nil || !strings.Contains(err.Error(), "'oba drive template upload "+idDocTemplate+" <file.html>'") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -197,7 +197,7 @@ func TestDocumentTemplateUploadReplacesTheFiles(t *testing.T) {
 		parts = clitest.ReadMultipart(t, r)
 		clitest.WriteJSON(w, `{"data":`+templateJSON("NDA", true, everyLegalEntity, "")+`}`)
 	})
-	out, _, err := runCLI(t, "", "document", "template", "upload", idDocTemplate, writeHTML(t))
+	out, _, err := runCLI(t, "", "drive", "template", "upload", idDocTemplate, writeHTML(t))
 	if err != nil || out != `Uploaded the HTML and its PDF to document template "NDA" (`+idDocTemplate+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
@@ -242,7 +242,7 @@ func TestDocumentTemplateCreateSignatureSendsHTMLOnly(t *testing.T) {
 		parts = clitest.ReadMultipart(t, r)
 		clitest.WriteJSON(w, `{"data":`+signatureJSON(true)+`}`)
 	})
-	out, _, err := runCLI(t, "", "document", "template", "create", "--file", writeSignature(t), "--type", "signature",
+	out, _, err := runCLI(t, "", "drive", "template", "create", "--file", writeSignature(t), "--type", "signature",
 		"--language", "nl", "--name", "Signature")
 	if err != nil {
 		t.Fatal(err)
@@ -267,7 +267,7 @@ func TestDocumentTemplateUploadSignatureSendsHTMLOnly(t *testing.T) {
 		parts = clitest.ReadMultipart(t, r)
 		clitest.WriteJSON(w, `{"data":`+signatureJSON(true)+`}`)
 	})
-	out, _, err := runCLI(t, "", "document", "template", "upload", idDocTemplate, writeSignature(t))
+	out, _, err := runCLI(t, "", "drive", "template", "upload", idDocTemplate, writeSignature(t))
 	if err != nil || out != `Uploaded the signature HTML to document template "Signature" (`+idDocTemplate+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
@@ -282,7 +282,7 @@ func TestDocumentTemplateUploadSignatureShowsRefusal(t *testing.T) {
 	api.Respond("GET "+documentTemplateURL, http.StatusOK, `{"data":`+signatureJSON(false)+`}`)
 	api.Respond("PUT "+documentTemplateFiles, http.StatusUnprocessableEntity,
 		`{"error":{"code":"DOC_VAL_005","message":"The signature HTML is refused.","errorValues":{"html":"no table with id signature"}}}`)
-	_, _, err := runCLI(t, "", "document", "template", "upload", idDocTemplate, writeSignature(t))
+	_, _, err := runCLI(t, "", "drive", "template", "upload", idDocTemplate, writeSignature(t))
 	if err == nil || !strings.Contains(err.Error(), "DOC_VAL_005: The signature HTML is refused.") ||
 		!strings.Contains(err.Error(), "html: no table with id signature") {
 		t.Fatalf("err = %v", err)
@@ -292,7 +292,7 @@ func TestDocumentTemplateUploadSignatureShowsRefusal(t *testing.T) {
 func TestDocumentTemplateRefusesInvalidIDBeforeAnyCall(t *testing.T) {
 	api := documentAPI(t)
 	for _, args := range [][]string{{"download", "nda"}, {"upload", "nda", "nda.html"}} {
-		_, _, err := runCLI(t, "", append([]string{"document", "template"}, args...)...)
+		_, _, err := runCLI(t, "", append([]string{"drive", "template"}, args...)...)
 		if err == nil || !strings.Contains(err.Error(), `invalid document template ID "nda"`) {
 			t.Errorf("%v: err = %v", args, err)
 		}

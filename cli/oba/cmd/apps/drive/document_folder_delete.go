@@ -1,4 +1,4 @@
-package shrine
+package drive
 
 import (
 	"fmt"
@@ -13,7 +13,7 @@ const documentFolderDeleteHelp = `Deletes an empty folder, named by its ID. A fo
 is refused (DOC_STA_004): move or delete its contents first. On a terminal it asks first,
 unless --yes is given.
 
-  oba document folder delete <folderId> --yes`
+  oba drive folder delete <folderId> --yes`
 
 func newDocumentFolderDeleteCmd() *cobra.Command {
 	var yes bool
