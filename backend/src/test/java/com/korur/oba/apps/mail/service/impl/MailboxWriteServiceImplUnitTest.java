@@ -14,6 +14,7 @@ import tools.jackson.databind.JsonNode;
 // 3. Java SDK
 import java.io.IOException;
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
@@ -21,6 +22,7 @@ import com.korur.oba.apps.mail.dto.request.MailboxFileRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
@@ -54,7 +56,7 @@ class MailboxWriteServiceImplUnitTest {
     }
 
     private static MailboxWriteRequest mailTo(MailboxKey from, String recipient, String draftId) {
-        return new MailboxWriteRequest(from, recipient, "Offer", "Dear Berk", draftId, List.of());
+        return new MailboxWriteRequest(UUID.randomUUID(), from, recipient, "Offer", "Dear Berk", draftId, List.of());
     }
 
     private static String mailIn(String id, String folderId, String fields) {
@@ -195,6 +197,40 @@ class MailboxWriteServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A second request with the same id answers for the mail that was sent, although its draft is gone")
+        void sameSendId_isNotSentTwice() {
+            // Arrange: a mail that continues a draft.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[]}", mailIn("m1", "f-drafts", ""));
+            MailboxWriteRequest request = mailTo(MailboxKey.OWN, "berk@example.test", "own.m1");
+            service.sendMail(request);
+
+            // Arrange: the mail is in Sent, and the draft in the trash.
+            bench.stalwart.answerMethod("Email/query", "{\"ids\":[\"m9\"]}");
+            bench.stalwart.answerMethod("Email/get", mailIn("m9", "f-sent", ",\"messageId\":[\"" + request.sendId()
+                    + "@example.test\"]"), mailIn("m1", "f-trash", ""));
+            bench.stalwart.answerMethod("EmailSubmission/get",
+                    "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"pending\"}]}");
+
+            // Act: the user tries again.
+            MailboxChangeResponse again = service.sendMail(request);
+
+            // Assert: one mail, with the id the client made, and the undo still works.
+            assertThat(again.undoToken()).isNotEmpty();
+            assertThat(createdMail().path("messageId").path(0).asString()).isEqualTo(request.sendId() + "@example.test");
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set")).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("A mail without an id of its own is refused")
+        void missingSendId_isRefused() {
+            // Act and Assert: refused before the server is asked.
+            assertThatThrownBy(() -> service.sendMail(new MailboxWriteRequest(null, MailboxKey.OWN,
+                    "berk@example.test", "Offer", "Dear Berk", null, List.of())))
+                    .isInstanceOf(ValidationException.class);
+            assertThat(bench.stalwart.requests()).isEmpty();
+        }
+
+        @Test
         @DisplayName("A draft that cannot be removed does not make a sent mail look unsent")
         void draftLeftBehind_isStillSent() {
             // Arrange: the draft it came from is gone by the time it is to be removed.
@@ -220,7 +256,7 @@ class MailboxWriteServiceImplUnitTest {
                     + "\"from\":[{\"email\":\"no-reply@shop.test\"}],\"replyTo\":[{\"email\":\"help@shop.test\"}]"));
 
             // Act: reply with a file.
-            service.replyToMail("info.m1", new MailboxReplyRequest("Here it is.",
+            service.replyToMail("info.m1", new MailboxReplyRequest(UUID.randomUUID(), "Here it is.",
                     List.of(new MailboxFileRequest("b1", "../offer.pdf", "application/pdf"))));
 
             // Assert: the headers other programs need, and the mail marked as answered.

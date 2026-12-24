@@ -76,10 +76,10 @@ class MailboxControllerContractTest {
             mockMvc.perform(read("/mail/messages").param("view", "inbox").param("search", "offer"))
                     .andExpect(status().isOk())
                     .andExpect(content().json("""
-                            {"success":true,"data":[{"id":"own.m1","folder":"inbox","mailbox":null,
+                            {"success":true,"data":{"items":[{"id":"own.m1","folder":"inbox","mailbox":null,
                               "contact":{"name":"Selin","address":"selin@out.test"},"isOutgoing":false,
                               "date":"2026-12-24T09:00:00Z","subject":"Offer","preview":"Hello",
-                              "isUnread":false,"answer":"replied"}]}"""));
+                              "isUnread":false,"answer":"replied"}],"hasOlder":false}}"""));
         }
 
         @Test
@@ -87,6 +87,16 @@ class MailboxControllerContractTest {
         void unknownView_answers400() throws Exception {
             // Act and Assert: 400, and no mail is asked for.
             mockMvc.perform(read("/mail/messages").param("view", "trash")).andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("A page over 100 mails, and a start that is no mail id, are refused")
+        void wrongPage_answers422() throws Exception {
+            // Act and Assert: 422 for each.
+            mockMvc.perform(read("/mail/messages").param("view", "inbox").param("limit", "101"))
+                    .andExpect(status().isUnprocessableContent());
+            mockMvc.perform(read("/mail/messages").param("view", "inbox").param("before", "own.m1 x"))
+                    .andExpect(status().isUnprocessableContent());
         }
 
         @Test
@@ -192,7 +202,7 @@ class MailboxControllerContractTest {
             // Act and Assert: 401, so the web app renews the sign-in.
             mockMvc.perform(read("/mail/counts"))
                     .andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.error.code").value("STW_AUT_001"));
+                    .andExpect(jsonPath("$.error.code").value("GEN_AUT_001"));
         }
     }
 }

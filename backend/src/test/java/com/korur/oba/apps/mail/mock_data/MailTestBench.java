@@ -20,6 +20,7 @@ import com.korur.oba.apps.mail.helper.MailContentReader;
 import com.korur.oba.apps.mail.helper.MailHtmlFilter;
 import com.korur.oba.apps.mail.helper.MailInvitationHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
+import com.korur.oba.apps.mail.helper.MailSendHelper;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
@@ -84,6 +85,7 @@ public final class MailTestBench implements AutoCloseable {
     public final MailboxChangeServiceImpl changeService;
     public final StalwartSubmissionClient submissionClient;
     public final MailboxWriteServiceImpl writeService;
+    public final MailSendHelper sendHelper;
     public final MailboxQueryServiceImpl queryService;
 
     public MailTestBench() throws IOException {
@@ -93,6 +95,10 @@ public final class MailTestBench implements AutoCloseable {
         stalwart.allow(BERK, Map.entry("acc-berk", "berk@example.test"), Map.of());
         stalwart.answerMethod("Mailbox/get", FOLDERS);
         stalwart.answerMethod("Identity/get", IDENTITIES);
+        stalwart.answerMethod("Email/query", "{\"ids\":[]}");
+        stalwart.answerMethod("Email/get", "{\"list\":[]}");
+        stalwart.answerMethod("EmailSubmission/query", "{\"ids\":[]}");
+        stalwart.answerMethod("EmailSubmission/get", "{\"list\":[]}");
         properties.setInternalUrl(stalwart.url());
         StalwartConfig config = new StalwartConfig(loggingService);
         jmapClient = config.stalwartJmapClient(RestClient.builder(), properties);
@@ -111,9 +117,10 @@ public final class MailTestBench implements AutoCloseable {
         submissionClient = config.stalwartSubmissionClient(jmapClient, JsonMapper.builder().build());
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
                 submissionClient, invitationHelper, validator, loggingService);
+        sendHelper = new MailSendHelper(changeHelper, validator, submissionClient, loggingService);
         writeService = new MailboxWriteServiceImpl(accessHelper, mailLocator, changeHelper,
-                new MailComposeHelper(submissionClient, loggingService), undoTokenHelper, validator, mailClient,
-                submissionClient, fileClient, loggingService);
+                new MailComposeHelper(submissionClient, loggingService), sendHelper, undoTokenHelper, validator,
+                mailClient, submissionClient, fileClient, loggingService);
         signIn(AYLA);
     }
 
@@ -121,10 +128,11 @@ public final class MailTestBench implements AutoCloseable {
     public static String event(String id, String day, String answer, String more) {
         return """
                 {"id":"%s","uid":"uid-%s","title":"Planning","utcStart":"%sT08:00:00Z","utcEnd":"%sT09:00:00Z",
+                 "start":"%sT09:00:00","duration":"PT1H","timeZone":"Europe/Amsterdam","method":"request",
                  "participants":{"p/1":{"name":"Berk","calendarAddress":"mailto:berk@example.test",
                  "roles":{"owner":true}},
                  "p/2":{"calendarAddress":"MAILTO:Ayla@example.test","participationStatus":"%s",
-                 "roles":{"attendee":true}}}%s}""".formatted(id, id, day, day, answer, more);
+                 "roles":{"attendee":true}}}%s}""".formatted(id, id, day, day, day, answer, more);
     }
 
     /** What the mail server answers for a list of events. */

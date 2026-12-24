@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 // 4. Internal
@@ -21,15 +22,18 @@ import com.korur.oba.apps.mail.dto.internal.MailContent;
 import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailInvitation;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxInvitationResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.helper.MailContentReader;
+import com.korur.oba.apps.mail.helper.MailFileListHelper;
 import com.korur.oba.apps.mail.helper.MailFileNameHelper;
 import com.korur.oba.apps.mail.helper.MailInvitationHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
@@ -43,9 +47,11 @@ import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailText;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
-import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -75,7 +81,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     private final LoggingService loggingService;
 
     @Override
-    public List<MailboxMessageSummaryResponse> listMail(MailboxView view, String search) {
+    public MailboxMessagePageResponse listMail(MailboxView view, String search, String before, int limit) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTING, view);
         // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
@@ -85,10 +91,13 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         // The folder the view shows
         StalwartMailbox folder = findFolder(stalwartMailClient.listMailboxes(mailboxes.accessToken(), account.id()),
                 view.getFolder());
-        // Its newest mails
-        List<MailboxMessageSummaryResponse> mails = listFolder(mailboxes, account, folder, view, search);
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTED, view, mails.size());
-        return mails;
+        // One mail more than the page holds tells whether there are older ones
+        List<StalwartEmail> emails = listFolder(mailboxes, account, folder, search, readPageStart(view, before),
+                limit + 1);
+        MailboxMessagePageResponse page = toPage(emails, account, view, limit);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTED, view,
+                page.items().size());
+        return page;
     }
 
     @Override
@@ -99,7 +108,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         // The mail, in one of them
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Its text, and its HTML without anything that could harm the reader
-        MailContent content = mailContentReader.read(mail.email(), showRemoteImages);
+        MailContent content = readContent(mailboxes, mail, showRemoteImages);
         MailboxMessageResponse response = mailboxMessageMapper.toMessageResponse(mail, mailboxes, content,
                 readInvitation(mailboxes, mail));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAIL_READ, mailId,
@@ -149,17 +158,25 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
                 return null;
             }
             StalwartCalendarEvent event = invitation.get().event();
-            return new MailboxInvitationResponse(event.utcStart(), event.utcEnd(),
-                    mailInvitationHelper.isFree(mailboxes, event));
-        } catch (BadGatewayException exception) {
+            return mailboxMessageMapper.toInvitationResponse(event, mailInvitationHelper.isFree(mailboxes, event));
+        } catch (ApplicationException exception) {
             // rule-10-no-op -- reason: a broken invitation must not keep the user from reading the mail it came in
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE, mail);
             return null;
         }
     }
 
+    private MailContent readContent(OpenMailboxes mailboxes, FoundMail mail, boolean showRemoteImages) {
+        Map<String, StalwartEmailText> texts = Map.of();
+        if (mailContentReader.isReadable(mail.email())) {
+            texts = stalwartMailClient.readTexts(mailboxes.accessToken(), mail.location().accountId(),
+                    mail.location().emailId(), MailboxConstant.TEXT_MAX_BYTES);
+        }
+        return mailContentReader.read(mail.email(), texts, showRemoteImages);
+    }
+
     private StalwartEmailPart findAttachment(FoundMail mail, String attachmentId) {
-        for (StalwartEmailPart attachment : mail.email().attachments()) {
+        for (StalwartEmailPart attachment : MailFileListHelper.list(mail.email())) {
             if (attachmentId.equals(attachment.blobId())) {
                 return attachment;
             }
@@ -168,18 +185,35 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         throw new NotFoundException(ExceptionDomainMailError.NOT_ATTACHMENT_FOUND);
     }
 
-    private List<MailboxMessageSummaryResponse> listFolder(OpenMailboxes mailboxes, StalwartAccount account,
-                                                           StalwartMailbox folder, MailboxView view, String search) {
-        List<MailboxMessageSummaryResponse> mails = new ArrayList<>();
-        if (folder.id().isEmpty()) {
-            return mails;
+    private String readPageStart(MailboxView view, String before) {
+        if (before == null) {
+            return null;
         }
-        List<StalwartEmail> emails = stalwartMailClient.listEmails(mailboxes.accessToken(), account.id(), folder.id(),
-                search, MailboxConstant.LIST_LIMIT);
-        for (StalwartEmail email : emails) {
+        String prefix = view.getMailbox().getValue() + MailLocation.SEPARATOR;
+        if (!before.startsWith(prefix)) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.PAGE_START_ELSEWHERE, before,
+                    view);
+            throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
+        }
+        return before.substring(prefix.length());
+    }
+
+    private List<StalwartEmail> listFolder(OpenMailboxes mailboxes, StalwartAccount account, StalwartMailbox folder,
+                                           String search, String olderThanId, int limit) {
+        if (folder.id().isEmpty()) {
+            return List.of();
+        }
+        return stalwartMailClient.listEmails(mailboxes.accessToken(), account.id(), folder.id(), search, olderThanId,
+                limit);
+    }
+
+    private MailboxMessagePageResponse toPage(List<StalwartEmail> emails, StalwartAccount account, MailboxView view,
+                                              int limit) {
+        List<MailboxMessageSummaryResponse> mails = new ArrayList<>();
+        for (StalwartEmail email : emails.subList(0, Math.min(limit, emails.size()))) {
             mails.add(mailboxMessageMapper.toSummaryResponse(view.getMailbox(), account, view.getFolder(), email));
         }
-        return mails;
+        return new MailboxMessagePageResponse(mails, emails.size() > limit);
     }
 
     private StalwartMailbox findFolder(List<StalwartMailbox> folders, MailboxFolder wanted) {

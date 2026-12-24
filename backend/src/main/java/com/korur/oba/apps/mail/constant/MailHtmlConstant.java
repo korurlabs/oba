@@ -37,6 +37,10 @@ public final class MailHtmlConstant {
     public static final List<String> EMBEDDED_IMAGES = List.of("data:image/png;base64,", "data:image/jpeg;base64,",
             "data:image/gif;base64,");
 
+    // More tags than any letter has. A browser, and so jsoup, repeats tags that were left open in every paragraph after
+    // them, so the memory a mail takes grows much faster than its size.
+    public static final int TAGS_MAX = 20_000;
+
     public static final String TAG_LINE_BREAK = "br";
     // The tags that end a line when a mail that has only HTML is read as plain text.
     public static final Set<String> LINE_ENDING_TAGS = Set.of("p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5",

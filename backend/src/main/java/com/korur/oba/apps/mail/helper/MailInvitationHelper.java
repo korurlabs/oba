@@ -62,8 +62,9 @@ public class MailInvitationHelper {
         }
         Optional<StalwartCalendarEvent> event = stalwartCalendarClient.readInvitation(mailboxes.accessToken(),
                 mailboxes.ownAccountId(), file.get().blobId());
-        // Only what this user can still answer
-        if (event.isEmpty() || !isOpen(event.get())
+        // Only what this user can still answer; the answer of a participant to the organizer comes as a file too
+        if (event.isEmpty() || !MailboxConstant.EVENT_REQUEST.equalsIgnoreCase(event.get().method())
+                || !isOpen(event.get())
                 || findParticipant(event.get(), mailboxes.ownAddress()).isEmpty()) {
             return Optional.empty();
         }
@@ -104,30 +105,34 @@ public class MailInvitationHelper {
         // The user among its participants, with the answer so far
         Map.Entry<String, StalwartParticipant> user = findParticipant(event, mailboxes.ownAddress())
                 .orElseThrow(this::refuse);
-        EventAnswer earlier = new EventAnswer(event.id(), user.getKey(), Objects.requireNonNullElse(
+        EventAnswer earlier = new EventAnswer(event.uid(), Objects.requireNonNullElse(
                 user.getValue().participationStatus(), MailboxConstant.EVENT_UNANSWERED));
         // Answer it; the mail server tells the organizer
-        give(mailboxes, new EventAnswer(event.id(), user.getKey(), status));
+        give(mailboxes, event.id(), user.getKey(), status);
         return earlier;
     }
 
     /**
-     * Gives an answer to an event of the user's calendar.
+     * Gives an earlier answer again. It comes back from the client, so it is only ever the user's own answer.
      *
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param answer    the event and the answer
-     * @throws NotFoundException NOT_INVITATION_FOUND when the calendar no longer has the event
+     * @throws NotFoundException NOT_INVITATION_FOUND when the calendar no longer has the event with the user in it
      */
-    public void give(OpenMailboxes mailboxes, EventAnswer answer) {
-        boolean isFound = stalwartCalendarClient.answerEvent(mailboxes.accessToken(), mailboxes.ownAccountId(),
-                answer.eventId(), answer.participantId(), answer.status());
-        if (!isFound) {
+    public void restore(OpenMailboxes mailboxes, EventAnswer answer) {
+        if (answer.uid() == null || answer.status() == null
+                || !MailboxConstant.EVENT_ANSWERS.contains(answer.status())) {
             throw refuse();
         }
+        StalwartCalendarEvent event = stalwartCalendarClient.findEvent(mailboxes.accessToken(),
+                mailboxes.ownAccountId(), answer.uid()).orElseThrow(this::refuse);
+        Map.Entry<String, StalwartParticipant> user = findParticipant(event, mailboxes.ownAddress())
+                .orElseThrow(this::refuse);
+        give(mailboxes, event.id(), user.getKey(), answer.status());
     }
 
     /**
-     * Finds the user among the participants of an event.
+     * Finds the user among those who were invited to an event, which its organizer was not.
      *
      * @param event   the event
      * @param address the user's own address
@@ -136,11 +141,21 @@ public class MailInvitationHelper {
     public Optional<Map.Entry<String, StalwartParticipant>> findParticipant(StalwartCalendarEvent event,
                                                                             String address) {
         for (Map.Entry<String, StalwartParticipant> participant : event.participants().entrySet()) {
-            if (participant.getValue().address().equalsIgnoreCase(address)) {
+            boolean isOrganizer = Boolean.TRUE.equals(participant.getValue().roles()
+                    .get(MailboxConstant.EVENT_ORGANIZER));
+            if (!isOrganizer && participant.getValue().address().equalsIgnoreCase(address)) {
                 return Optional.of(participant);
             }
         }
         return Optional.empty();
+    }
+
+    private void give(OpenMailboxes mailboxes, String eventId, String participantId, String status) {
+        boolean isFound = stalwartCalendarClient.answerEvent(mailboxes.accessToken(), mailboxes.ownAccountId(),
+                eventId, participantId, status);
+        if (!isFound) {
+            throw refuse();
+        }
     }
 
     private Optional<StalwartEmailPart> findCalendarFile(FoundMail mail) {
