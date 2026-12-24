@@ -81,7 +81,7 @@ public class MailboxController {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Unknown view"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller is not in that mailbox (STW_NOT_001), or the "
                     + "list no longer has the mail in before (STW_NOT_002)"),
             @ApiResponse(responseCode = "422", description = "A search over 200 characters, a before that is no mail "
@@ -112,7 +112,7 @@ public class MailboxController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
@@ -136,7 +136,7 @@ public class MailboxController {
     @Operation(summary = "Download a file of a mail", description = "The file as a download, at most 25 MB")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The file"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "No such mail (MAIL_NOT_001) or file (MAIL_NOT_003)"),
             @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)")
@@ -168,7 +168,7 @@ public class MailboxController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller has no mailbox (STW_NOT_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")

@@ -63,7 +63,7 @@ public class MailboxCalendarController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })

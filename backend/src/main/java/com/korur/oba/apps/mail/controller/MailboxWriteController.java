@@ -69,7 +69,7 @@ public class MailboxWriteController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail or draft (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "422", description = "Not an address the caller sends from (MAIL_VAL_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
@@ -95,7 +95,7 @@ public class MailboxWriteController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "422",
                     description = "Not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an "
                             + "address outside the organization (MAIL_VAL_006) or without a mailbox (MAIL_VAL_007)"),
@@ -122,7 +122,7 @@ public class MailboxWriteController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail or draft (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "422",
                     description = "Not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an "
@@ -151,7 +151,7 @@ public class MailboxWriteController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail, or an API token (MAIL_SEC_001)"),
+            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
             @ApiResponse(responseCode = "413", description = "The file is too large"),
             @ApiResponse(responseCode = "429", description = "The caller uploaded too much for now (STW_API_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
