@@ -28,18 +28,18 @@ afterAll(() => {
 });
 beforeEach(() => {
   getMe.mockReset();
-  getMe.mockResolvedValue({ success: true, data: { firstName: "Ada" } } as never);
+  getMe.mockResolvedValue({ success: true, data: { email: "ada@example.test" } } as never);
 });
 afterEach(cleanup);
 
-function Name() {
-  return <p>{useGetMe().data?.data?.firstName ?? "unknown"}</p>;
+function User() {
+  return <p>{useGetMe().data?.data?.email ?? "unknown"}</p>;
 }
 
-async function shownName(): Promise<string> {
+async function shownUser(): Promise<string> {
   const screen = await renderLive(
     <QueryClientProvider client={new QueryClient()}>
-      <Name />
+      <User />
     </QueryClientProvider>
   );
   await screen.settle();
@@ -48,18 +48,18 @@ async function shownName(): Promise<string> {
 
 test("reads the user when the app keeps the access token on its server", async () => {
   session = { user: {}, tokenOnServer: true };
-  expect(await shownName()).toBe("Ada");
+  expect(await shownUser()).toBe("ada@example.test");
   expect(getMe.mock.calls).toEqual([[undefined]]);
 });
 
 test("sends the token when the browser holds it", async () => {
   session = { user: {}, accessToken: "token" };
-  expect(await shownName()).toBe("Ada");
+  expect(await shownUser()).toBe("ada@example.test");
   expect(getMe.mock.calls).toEqual([["token"]]);
 });
 
 test("asks nothing while there is no token anywhere", async () => {
   session = { user: {}, tokenOnServer: false };
-  expect(await shownName()).toBe("unknown");
+  expect(await shownUser()).toBe("unknown");
   expect(getMe).not.toHaveBeenCalled();
 });
