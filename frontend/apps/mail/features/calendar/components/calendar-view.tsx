@@ -1,9 +1,9 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useQueryStates } from "nuqs";
-import { addDaysToDateOnly } from "@oba/shared/lib/date-only";
+import { addDaysToDateOnly, formatDateOnlyRange } from "@oba/shared/lib/date-only";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { Button } from "@oba/ui/sky/button";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
@@ -19,7 +19,7 @@ import { WeekGrid } from "./week-grid";
  */
 export function CalendarView({ today }: { today: string }) {
   const t = useTranslations("calendar");
-  const format = useFormatter();
+  const locale = useLocale();
   const { dayKey } = useDateFormat();
   const [{ week, event: pickedId }, setParams] = useQueryStates(calendarParams);
   const monday = week ?? mondayOf(today);
@@ -44,12 +44,7 @@ export function CalendarView({ today }: { today: string }) {
       >
         <div className="flex min-h-16 shrink-0 flex-wrap items-center gap-1 px-5 py-2">
           <h1 id="calendar-title" className="min-w-0 flex-1 text-xl">
-            {format.dateTimeRange(new Date(monday), new Date(addDaysToDateOnly(monday, 4)), {
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-              timeZone: "UTC",
-            })}
+            {formatDateOnlyRange(monday, days[days.length - 1] ?? monday, locale)}
           </h1>
           <span className="text-muted-foreground mr-2 text-[13.5px]">
             {t("week", { number: weekNumberOf(monday) })}

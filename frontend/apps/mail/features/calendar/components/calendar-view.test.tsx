@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { NextIntlClientProvider } from "next-intl";
 import type { Screen } from "@oba/shared/testing/live-render";
 import { press, renderMail, restore, toasts, undo } from "@/features/mail/__tests__/harness";
 
@@ -23,6 +24,18 @@ describe("CalendarView", () => {
     expect(events(screen)).toHaveLength(7);
     expect(panel(screen)).toContain("Release notes");
     expect(panel(screen)).toContain("13:00 to 15:00");
+  });
+
+  test("names the days it shows, also when the viewer's week reaches into the weekend", async () => {
+    const screen = await calendar();
+    expect(screen.byTag("h1")[0]?.text).toBe("December 21 – 25, 2026");
+    await screen.unmount();
+    const auckland = await renderMail(
+      <NextIntlClientProvider locale="en" timeZone="Pacific/Auckland">
+        <CalendarView today="2026-12-22" />
+      </NextIntlClientProvider>
+    );
+    expect(auckland.byTag("h1")[0]?.text).toBe("December 21 – 26, 2026");
   });
 
   test("opens the event that is pressed", async () => {

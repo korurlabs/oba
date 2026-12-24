@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { daysOfWeek, hoursOf, mondayOf, weekNumberOf } from "./week";
+import { daysOfWeek, mondayOf, weekNumberOf } from "./week";
 
 describe("the calendar's week", () => {
   test("starts on Monday, also for a Sunday and across the year", () => {
@@ -19,9 +19,5 @@ describe("the calendar's week", () => {
     expect(daysOfWeek("2026-12-21", ["2026-12-22"])).toHaveLength(5);
     expect(daysOfWeek("2026-12-21", ["2026-12-26"])).toHaveLength(6);
     expect(daysOfWeek("2026-12-21", ["2026-12-27"])).toHaveLength(7);
-  });
-
-  test("reads a time of day as hours", () => {
-    expect(hoursOf("15:30")).toBe(15.5);
   });
 });

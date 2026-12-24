@@ -3,7 +3,6 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { cn } from "@/lib/utils";
-import { hoursOf } from "../lib/week";
 import type { CalendarEvent } from "../schemas";
 
 const HOUR_HEIGHT = 71;
@@ -23,13 +22,13 @@ export type WeekGridProps = {
 export function WeekGrid({ days, today, events, pickedId, onPick }: WeekGridProps) {
   const t = useTranslations("calendar");
   const format = useFormatter();
-  const { dayKey, formatTime } = useDateFormat();
+  const { dayKey, formatTime, hoursOfDay } = useDateFormat();
 
   const placed = events.map((event) => {
     const day = dayKey(event.startsAt);
-    const start = hoursOf(formatTime(event.startsAt));
+    const start = hoursOfDay(event.startsAt);
     // An event that runs past midnight is drawn to the end of its first day.
-    const end = dayKey(event.endsAt) === day ? hoursOf(formatTime(event.endsAt)) : 24;
+    const end = dayKey(event.endsAt) === day ? hoursOfDay(event.endsAt) : 24;
     return { event, day, start, end };
   });
   const first = Math.floor(Math.min(8, ...placed.map(({ start }) => start)));

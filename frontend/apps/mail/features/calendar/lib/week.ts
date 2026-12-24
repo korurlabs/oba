@@ -21,9 +21,3 @@ export function daysOfWeek(monday: string, eventDays: readonly string[]): string
   const last = Math.max(4, ...eventDays.map((day) => days.indexOf(day)));
   return days.slice(0, last + 1);
 }
-
-/** A time of day such as "15:30" in hours, 15.5. */
-export function hoursOf(time: string): number {
-  const [hours = 0, minutes = 0] = time.split(":").map(Number);
-  return hours + minutes / 60;
-}
