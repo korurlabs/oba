@@ -288,10 +288,10 @@ export type DeviceProfileStatus = z.infer<typeof DeviceProfileStatusSchema>;
 
 /**
  * One open finding of a Mac: the Kazan ticket opened for a device rule it
- * fails. The ticket key addresses the ticket's page in Kazan. The rule key
- * also accepts a key this app does not know yet, so a rule Kazan adds later
- * never makes the whole compliance answer unreadable; the panel shows such a
- * key as it came.
+ * fails. The ticket key addresses the ticket's page in Kazan. The rule key's
+ * type also admits a key this app does not know yet, because Kazan can add a
+ * rule before this app has a label for it; the panel then shows that key as
+ * it arrives instead of a missing-translation fallback.
  */
 export const DeviceFindingSchema = z.object({
   ticketKey: z.string(),

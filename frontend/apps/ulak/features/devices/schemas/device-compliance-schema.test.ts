@@ -19,7 +19,7 @@ describe("DeviceComplianceSchema", () => {
     expect(DeviceComplianceSchema.parse(compliance)).toEqual(compliance);
   });
 
-  test("a rule key this app does not know yet keeps the other findings readable", () => {
+  test("reads a rule key this app does not know yet as it came", () => {
     const unknown = { ...finding, ticketKey: "OPS-43", ruleKey: "SCREEN_SHARING" };
     const compliance = {
       deviceId: "dev-1",
