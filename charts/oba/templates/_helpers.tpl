@@ -170,6 +170,9 @@ sets is left out, since a duplicate name is an error under server-side apply.
 {{- $env = append $env (dict "name" "EURO_OFFICE_PUBLIC_URL" "value" .) }}
 {{- end }}
 {{- end }}
+{{- if include "oba.stalwart.enabled" . }}
+{{- $env = append $env (dict "name" "STALWART_INTERNAL_URL" "value" (printf "http://%s-service.%s.svc:8080" (include "oba.componentName" (dict "root" . "name" "stalwart")) .Release.Namespace)) }}
+{{- end }}
 {{- $set := list }}
 {{- range .Values.api.env }}{{ $set = append $set .name }}{{ end }}
 {{- $missing := list }}

@@ -1018,3 +1018,86 @@ euroOffice:
   nodeSelector: {}
   tolerations: []
   affinity: {}
+
+# Stalwart, the mail server behind the Mail app. It renders only while `mail` and
+# `api` do, and the chart points the API at it. A third-party image (AGPL-3.0).
+stalwart:
+  enabled: true
+  image:
+    repository: docker.io/stalwartlabs/stalwart
+    # Pinned by tag and digest; set both when you change the version.
+    tag: v1.3.2@sha256:387e8b7a1ff8b51356c67b7f9df2e4832d6f9015ed17237324a5d0207619028a
+    pullPolicy: IfNotPresent
+  # Public name of the server, such as mx.example.com, which the MX records name.
+  hostname: ""
+  # Domains it receives mail for, such as [example.com].
+  domains: []
+  # Who may open a mailbox: a person with a token of this issuer for the audience.
+  oidc:
+    # Exactly as the issuer writes it in its tokens.
+    issuer: ""
+    audience: stalwart
+    # The claim with the mailbox address. People must not be able to choose it.
+    usernameClaim: email
+  # A kubernetes.io/tls Secret for the hostname. Empty offers a self-signed one.
+  tls:
+    existingSecret: ""
+  # Where mail for other domains goes. Without a host, straight to their servers.
+  relay:
+    host: ""
+    # 587 with STARTTLS, or 465 with TLS from the start.
+    port: 587
+    username: ""
+    # A Secret with the key password. Empty sends without signing in.
+    existingSecret: ""
+  smtp:
+    service:
+      # LoadBalancer, NodePort or ClusterIP, which only the cluster reaches.
+      type: LoadBalancer
+      externalTrafficPolicy: Local
+      # For example those of your cloud that attach a static address.
+      annotations: {}
+  # The volume with all mail. Helm never deletes it.
+  persistence:
+    size: 20Gi
+    # Empty uses the cluster's default class.
+    storageClass: ""
+    # A claim you manage. The chart then creates none.
+    existingClaim: ""
+  # Stalwart sizes its database cache from the memory limit.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 512Mi
+      ephemeral-storage: 100Mi
+    limits:
+      memory: 1Gi
+      ephemeral-storage: 1Gi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 2000
+    runAsGroup: 2000
+    fsGroup: 2000
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+    # For port 25, by which Stalwart tells mail from other servers.
+    sysctls:
+      - name: net.ipv4.ip_unprivileged_port_start
+        value: "25"
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+      # The binary carries this file capability and does not start without it.
+      add: [NET_BIND_SERVICE]
+  # For example azure.workload.identity/client-id.
+  serviceAccount:
+    annotations: {}
+  # For example azure.workload.identity/use: "true".
+  podLabels: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

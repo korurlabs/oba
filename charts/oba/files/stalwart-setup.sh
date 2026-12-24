@@ -1,0 +1,85 @@
+#!/bin/sh
+# Writes the chart's settings into Stalwart's data store before the server
+# starts. Stalwart keeps every setting there and has no settings file, and it
+# accepts changes only from an administrator. Recovery mode is the vendor's way
+# in: no mail service runs, the one listener is on loopback, and the
+# administrator below exists only for the seconds this script takes.
+#
+# The plan has one step per line: a verb, an object type, a reference, a filter
+# and a JSON value.
+#   set      changes the one object of a type
+#   upsert   changes the object the filter finds, or creates it; later steps can
+#            name it as "#reference"
+#   replace  removes every object of a type and creates those of the value
+set -eu
+
+port=8081
+password="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+created=""
+
+STALWART_RECOVERY_MODE=1 STALWART_RECOVERY_MODE_BIND=127.0.0.1 \
+  STALWART_RECOVERY_MODE_PORT="$port" STALWART_RECOVERY_ADMIN="setup:$password" \
+  stalwart --config "$CONFIG_PATH" &
+server=$!
+trap 'kill "$server" 2>/dev/null || true' EXIT
+
+until curl -sf -o /dev/null "http://127.0.0.1:$port/healthz/live"; do
+  kill -0 "$server" || { echo "Stalwart stopped before it could be set up." >&2; exit 1; }
+  sleep 1
+done
+
+# Runs JMAP method calls and leaves the answer in $answer. JMAP reports a refused
+# change inside a successful response, so the answer is searched for one.
+call() {
+  answer="$(curl -sS --fail-with-body --max-time 120 -u "setup:$password" \
+    -H 'Content-Type: application/json' "http://127.0.0.1:$port/jmap/" --data-binary @- <<EOF
+{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"createdIds":{$created},"methodCalls":[$1]}
+EOF
+  )" || { echo "Stalwart refused $object: $answer" >&2; exit 1; }
+  case "$answer" in
+    *'"notCreated"'* | *'"notUpdated"'* | *'"notDestroyed"'* | *'["error"'*)
+      echo "Stalwart refused $object: $answer" >&2
+      exit 1
+      ;;
+  esac
+}
+
+while read -r verb object reference filter value; do
+  echo "Setting $object"
+  case "$verb" in
+    set)
+      call "[\"x:$object/set\",{\"update\":{\"singleton\":$value}},\"0\"]"
+      ;;
+    upsert)
+      call "[\"x:$object/query\",{\"filter\":$filter},\"0\"]"
+      id="$(printf '%s' "$answer" | sed -n 's/.*"ids":\["\([^"]*\)".*/\1/p')"
+      if [ -n "$id" ]; then
+        call "[\"x:$object/set\",{\"update\":{\"$id\":$value}},\"0\"]"
+      else
+        call "[\"x:$object/set\",{\"create\":{\"new\":$value}},\"0\"]"
+        id="$(printf '%s' "$answer" | sed -n 's/.*"id":"\([^"]*\)"}}}.*/\1/p')"
+      fi
+      created="$created${created:+,}\"$reference\":\"$id\""
+      ;;
+    replace)
+      call "[\"x:$object/query\",{},\"0\"],[\"x:$object/set\",{\"#destroy\":{\"resultOf\":\"0\",\"name\":\"x:$object/query\",\"path\":\"/ids\"}},\"1\"],[\"x:$object/set\",{\"create\":$value},\"2\"]"
+      ;;
+    *)
+      echo "Unknown step: $verb" >&2
+      exit 1
+      ;;
+  esac
+done < "${CONFIG_PATH%/*}/plan"
+
+# There is no management page to read the DKIM records on, so they go to the log.
+# Stalwart makes the keys when it first runs: they show from the second start on.
+object=Domain
+call '["x:Domain/get",{"ids":null,"properties":["dnsZoneFile"]},"0"]'
+echo "DKIM records to publish:"
+printf '%s\n' "$answer" | sed 's/"dnsZoneFile":"/\n/g; s/\\n/\n/g; s/\\"/"/g' \
+  | sed -n '/_domainkey.*($/,/)/p; /_domainkey.*"$/p' | grep . || echo "None yet. Restart once Stalwart has run."
+
+trap - EXIT
+kill "$server"
+wait "$server"
+echo "Stalwart is set up."

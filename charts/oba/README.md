@@ -1,6 +1,6 @@
 # Oba Helm chart
 
-Runs Oba on Kubernetes: the Spring Boot API (`api`), the eight Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `aru`, `ulak`, `account` and `mail`, LiveKit, the media server of the voice and video calls, and Euro Office, the document editor. Each component is one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget.
+Runs Oba on Kubernetes: the Spring Boot API (`api`), the eight Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `aru`, `ulak`, `account` and `mail`, LiveKit, the media server of the voice and video calls, Euro Office, the document editor, and Stalwart, the mail server. Each component is one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget.
 
 The chart creates no database or identity provider, and no Secret but the keys of the [bundled servers](#secrets-of-the-bundled-servers). You bring PostgreSQL, an OpenID Connect issuer (Oba is developed against Keycloak) and the environment of each component.
 
@@ -104,6 +104,38 @@ The pod starts as root, because the image runs its own PostgreSQL, Redis, Rabbit
 
 To use a Euro Office server of your own, set `euroOffice.enabled: false` and give `api` the keys `EURO_OFFICE_PUBLIC_URL`, `EURO_OFFICE_INTERNAL_URL`, `EURO_OFFICE_BACKEND_URL` (where that server reaches the API) and `EURO_OFFICE_JWT_SECRET`.
 
+## Mail (Stalwart)
+
+The chart runs one [Stalwart](https://stalw.art) mail server (AGPL-3.0, `docker.io/stalwartlabs/stalwart`) and gives the API its internal address. It is on by default and renders only while `mail` and `api` do, so today it is off together with `mail`. The chart configures it: there is no setup wizard, and the management pages stay closed. Four things only you can provide:
+
+1. **Names.** `stalwart.hostname`, such as `mx.example.com`, and `stalwart.domains`, such as `[example.com]`.
+2. **Sign-in.** `stalwart.oidc.issuer`, the issuer of the tokens the API forwards. A token opens the mailbox of its `email` claim when it names the audience `stalwart` and carries the scopes `urn:ietf:params:oauth:scope:mail`, `:contacts` and `:calendars`; add both to the client of the Mail app. Make sure that nobody can change their email address in the identity provider without proving that it is theirs. There are no mailbox passwords and no app passwords.
+3. **DNS and port 25.** Point the hostname at the Service `<fullname>-stalwart-smtp` and the MX record of each domain at the hostname. Publish SPF (`v=spf1 mx -all`, or what your relay asks for), DMARC and DKIM records. Stalwart makes the DKIM keys when it first runs: restart the Deployment once, and `kubectl logs deployment/<fullname>-stalwart -c setup` prints the records. Give the outgoing address a reverse DNS name equal to the hostname. Your firewall must let port 25 in, and out unless you use a relay: many clouds block it.
+4. **A certificate** for the hostname, in a Secret of type `kubernetes.io/tls` named in `stalwart.tls.existingSecret`, for example from cert-manager. Without one, Stalwart offers a self-signed certificate: most servers still encrypt and deliver, but one that checks (MTA-STS or DANE) does not. Stalwart reads the files at start, so restart it after a renewal.
+
+The install succeeds without them, and the notes Helm prints say what is missing.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `stalwart.enabled` | `true` | Render the server and point the API at it, while `mail` is on. |
+| `stalwart.hostname`, `stalwart.domains` | empty | Public name, and the domains it receives mail for. The first domain is the default. |
+| `stalwart.oidc.issuer`, `audience`, `usernameClaim` | empty, `stalwart`, `email` | Who signs people in. |
+| `stalwart.tls.existingSecret` | empty | Certificate for port 25. |
+| `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587` | Server that takes all outgoing mail, with a Secret that holds `password`. Its certificate must be valid. Empty sends directly to each domain. |
+| `stalwart.smtp.service.type`, `externalTrafficPolicy`, `annotations` | `LoadBalancer`, `Local`, `{}` | Service for port 25. `Local` keeps the sender's address, which the spam checks need. |
+| `stalwart.persistence.size`, `storageClass`, `existingClaim` | `20Gi`, the cluster's default | Volume with all mail. |
+| `stalwart.serviceAccount.annotations` | `{}` | For the ServiceAccount `<fullname>-stalwart`. |
+| `stalwart.resources` | 512 MiB requested, 1 GiB at most | Stalwart sizes its caches from the limit. |
+| `stalwart.image`, `podSecurityContext`, `securityContext`, `podLabels`, `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | see `values.yaml` | As for the components. |
+
+- **Ports.** The server listens on 25 and 8080 only: no IMAP, POP3, ManageSieve or submission. Port 8080 has a `ClusterIP` Service for the API, answers only `/jmap` and the probes, and refuses passwords. Never give it an Ingress.
+- **No open relay.** Only a signed-in sender may write to other domains (`MtaStageRcpt.allowRelaying`), and port 25 offers no sign-in.
+- **Settings.** Stalwart keeps its settings with the mail. An init container writes the chart's values there at every start, so they win over a change made by hand. A domain you remove from the values stays in the server.
+- **Back up the volume**. Helm keeps the volume on uninstall and when you turn the server off.
+- **Restarts.** There is one pod. A release of Oba does not restart it; a change of its own values does, and mail then waits at the sending servers. If the issuer cannot be reached while Stalwart starts, sign-in fails until you restart it.
+- Port 25 inside the pod needs the sysctl `net.ipv4.ip_unprivileged_port_start`, which Kubernetes counts as safe. The pod meets the restricted Pod Security Standard.
+- At start and every day Stalwart downloads its spam rules and network lists from GitHub. It works without them, but filters less.
+
 ## Secrets of the bundled servers
 
 Without an `existingSecret`, the chart creates the Secrets `<fullname>-livekit-keys` and `<fullname>-euro-office-jwt` with random values. A Job, `<fullname>-create-secrets`, does this in the cluster before each install and upgrade, with the image of `kazan` and a ServiceAccount that may only create Secrets. It leaves a Secret that exists alone, so the values stay the same on every upgrade, also under Argo CD, which runs the Job before each sync. Values made while the chart renders would change there on every render.
@@ -200,7 +232,9 @@ The first release with LiveKit and Euro Office starts both in existing installs 
 - LiveKit: one pod (256 MiB of memory requested, 2 GiB at most) and a `LoadBalancer` Service, which many clouds bill.
 - Euro Office: one pod that uses about 1 GB of memory (1 GiB requested, 3 GiB at most) and a 10 GiB volume.
 
-From a release without these two servers, upgrade with `--reset-then-reuse-values` or with your values file: `helm upgrade --reuse-values` fails, because the old values have no `mail`, `livekit` and `euroOffice`.
+From a release without these two servers, upgrade with `--reset-then-reuse-values` or with your values file: `helm upgrade --reuse-values` fails, because the old values have no `mail`, `livekit`, `euroOffice` and `stalwart`.
+
+The release that adds `mail` and Stalwart starts neither: `mail.enabled` is `false`, and Stalwart follows it.
 
 Set `livekit.enabled: false` and `euroOffice.enabled: false` before the upgrade to keep an install as it was. Do so too if `api` already reads the `LIVEKIT_*` or `EURO_OFFICE_*` keys of another server through `envFrom`: the chart's values win over those. A key set in `api.env` wins over the chart's.
 
@@ -210,4 +244,4 @@ The API migrates the database when it starts, and a rolling update starts the ne
 
 AGPL-3.0-only. Source: https://github.com/korurlabs/oba
 
-LiveKit (Apache-2.0) and Euro Office (AGPL-3.0) are separate programs. The chart names their images and does not contain them.
+LiveKit (Apache-2.0), Euro Office (AGPL-3.0) and Stalwart (AGPL-3.0) are separate programs. The chart names their images and does not contain them.
