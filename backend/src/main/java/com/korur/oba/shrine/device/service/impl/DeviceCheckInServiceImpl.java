@@ -15,7 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
 import com.korur.oba.connect.apple.helper.AppleMdmPlistHelper;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
@@ -125,7 +125,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         // Ulak never serves a user channel, so UserAuthenticate changes nothing and answers 410.
         deviceCheckInValidator.ensureDeviceChannel(message, principal.enrollmentId());
         // The push topic must be the one of the path connection's push certificate.
-        Optional<AppleMdmConnection> connection = appleConnectionQueryService.findMdmConnection(
+        Optional<AppleDeviceConnection> connection = appleConnectionQueryService.findDeviceConnection(
                 principal.connectionId());
         deviceCheckInValidator.ensureTopicOfConnection(connection, message, principal.enrollmentId());
         // Lock the device first, so no two transitions of one Mac interleave.
@@ -168,7 +168,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         // A TokenUpdate naming a user belongs to a user channel, which Ulak never serves.
         deviceCheckInValidator.ensureDeviceChannel(message, principal.enrollmentId());
         // The push topic must be the one of the path connection's push certificate.
-        Optional<AppleMdmConnection> connection = appleConnectionQueryService.findMdmConnection(
+        Optional<AppleDeviceConnection> connection = appleConnectionQueryService.findDeviceConnection(
                 principal.connectionId());
         deviceCheckInValidator.ensureTopicOfConnection(connection, message, principal.enrollmentId());
         // Lock the device first, so no two transitions of one Mac interleave.
