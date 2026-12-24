@@ -78,6 +78,24 @@ public interface DeviceRepository
 
     /**
      * Purpose:
+     * Finds the live devices of the organization among the given serial numbers.
+     *
+     * Bigger picture:
+     * Used by Cloudflare's posture check, so a serial number of another organization or of a deleted device
+     * matches nothing and never scores.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization of the Cloudflare connection
+     * @param serialNumbers  the serial numbers
+     * @return the live devices of the organization among the serial numbers, in no set order
+     */
+    List<Device> findByOrganizationIdAndSerialNumberIn(UUID organizationId, Collection<String> serialNumbers);
+
+    /**
+     * Purpose:
      * Lists the organization's live Macs in one status, by serial number.
      *
      * Bigger picture:

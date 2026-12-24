@@ -13,7 +13,7 @@ package com.korur.oba.apps.kazan.compliance.enums;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public enum ComplianceDeviceRuleKey {
 
@@ -51,7 +51,11 @@ public enum ComplianceDeviceRuleKey {
 
     // Every profile of the device baseline is installed, so the Mac enforces what the organization set. Reads the
     // Mac's ProfileList answer.
-    BASELINE_PROFILES(ComplianceControlCategory.DEVICES);
+    BASELINE_PROFILES(ComplianceControlCategory.DEVICES),
+
+    // macOS is at least every security release of its major version that fixes a published CVE, so the Mac carries
+    // no vulnerability Apple already fixed. Reads the device's macOS version and the CVEs each release fixes.
+    MACOS_VULNERABILITIES(ComplianceControlCategory.DEVICES);
 
     private final ComplianceControlCategory controlCategory;
 

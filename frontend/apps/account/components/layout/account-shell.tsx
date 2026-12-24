@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { Bell, Building2, Mail, Settings, ShieldCheck, User } from "lucide-react";
 import type { ReactNode } from "react";
+import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
 import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
@@ -14,7 +15,6 @@ import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyNavSection } from "@oba/ui/sky/app-shell";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
-import { AccountLogo } from "./account-logo";
 import { AccountSessionSync } from "./account-session-sync";
 
 /**
@@ -55,7 +55,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
 
   return (
     <SkyAppShell
-      logo={<AccountLogo className="h-6 w-auto sm:h-7" />}
+      logo={<AppLogo appId="account" />}
       homeLabel={tApps("account.name")}
       menuWidthKey="account-sidebar-width"
       actions={

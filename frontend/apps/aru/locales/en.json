@@ -27,12 +27,12 @@
   },
   "organizationGate": {
     "title": "No organization yet",
-    "description": "Aru keeps the documents of an organization. Create or join one in your account first.",
+    "description": "Drive keeps the documents of an organization. Create or join one in your account first.",
     "action": "Open your account"
   },
   "noAppAccess": {
-    "title": "Aru is not open to you in this organization",
-    "description": "An owner or admin of the organization grants Aru in Ulak.",
+    "title": "Drive is not open to you in this organization",
+    "description": "An owner or admin of the organization grants access to Drive in the Admin app.",
     "openAccount": "Open account"
   },
   "relations": {
@@ -45,7 +45,7 @@
       "notFound": "This relation no longer exists.",
       "forbidden": "You do not have permission to do this.",
       "loadHint": "Check your connection and try again.",
-      "noOtakAccess": "Relations are read from Otak, which is not open to you in this organization."
+      "noOtakAccess": "Relations are read from the Relations app, which is not open to you in this organization."
     }
   },
   "documents": {
@@ -182,7 +182,7 @@
       "legalEntityNotFound": "This legal entity no longer exists.",
       "relationNotFound": "This relation no longer exists.",
       "uploadFailed": "The files could not be stored. Try again later.",
-      "noAruAccess": "You do not have access to Aru.",
+      "noAruAccess": "You do not have access to Drive.",
       "forbidden": "You do not have permission to do this.",
       "validation": "Check the highlighted fields.",
       "loadHint": "Check your connection and try again.",
