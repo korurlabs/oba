@@ -548,10 +548,19 @@
         "RESPONSE_EXERCISE": "Müdahale tatbikatı",
         "CHAOS_EXPERIMENT": "Kaos deneyi"
       },
-      "typeHints": {
-        "PROCEDURE_TEST": "Bu görevi doğru yapabiliyor muyuz? Yedekten geri yükleme veya sertifika yenileme gibi bir runbook'u izler.",
-        "RESPONSE_EXERCISE": "Bu durumu baştan sona yönetebiliyor muyuz? Fidye yazılımı veya oltalama müdahalesi ya da tüm sahanın kurtarılması gibi bir playbook'u işler.",
-        "CHAOS_EXPERIMENT": "Bu bozulduğunda sistem ayakta kalıyor mu? Bir düğümü durdurmak veya gecikme eklemek gibi bir deneyi tanımlar."
+      "outcome": "Sonuç",
+      "outcomePlaceholder": "Kaydedilmedi",
+      "outcomeRequired": "Tatbikatı Tamamlandı durumuna almadan önce sonucu kaydedin.",
+      "scenario": "Senaryo",
+      "scenarioPlaceholder": "Örneğin: bir saldırgan üretim veritabanı sunucusunu sildi ve tüm uygulamalar aynı anda çöktü.",
+      "successCriteria": "Başarı ölçütleri",
+      "successCriteriaPlaceholder": "Örneğin: tüm satırlar 4 saat içinde geri geldi ve veri kaybı kaydedildi.",
+      "scenarioTooLong": "Senaryo en fazla 5000 karakter olabilir.",
+      "successCriteriaTooLong": "Başarı ölçütleri en fazla 5000 karakter olabilir.",
+      "outcomes": {
+        "PASSED": "Başarılı",
+        "PARTIALLY_PASSED": "Kısmen başarılı",
+        "FAILED": "Başarısız"
       }
     }
   },
@@ -1066,6 +1075,7 @@
         "milestoneCleared": "{count, plural, one {# bilet} other {# bilet}} kilometre taşını kaybetti, çünkü kilometre taşı hedef panoya veya ilişkili bir panoya ait değil: {keys}",
         "backlogStatusNotAllowed": "Backlog'daki bir bilet yalnızca Yapılacak durumunda olabilir. Önce bir sprinte taşıyın, sonra durumunu değiştirin.",
         "incidentCloseRequiresRca": "Bir olay, kök neden analizi (RCA) ve çıkarılan dersler doldurulmadan Tamamlandı durumuna alınamaz.",
+        "drillOutcomeRequired": "Bir tatbikat, sonucu kaydedilmeden Tamamlandı durumuna alınamaz. Tatbikatı açın ve bir sonuç seçin.",
         "versionOutdated": "Bu bilet bu arada başka biri tarafından değiştirildi. Yeniden yüklendi; değişikliğinizi tekrar uygulayın.",
         "controlNotFound": "Kontrol bu kuruluşa ait değil. Silinmiş olabilir; başka bir kontrol seçin.",
         "vulnerabilityNotFound": "Güvenlik açığı bu kuruluşa ait değil. Silinmiş olabilir; başka bir güvenlik açığı seçin.",
@@ -2833,7 +2843,6 @@
           "reviewedOn": "İnceleme tarihi",
           "outcome": "Sonuç",
           "outcomePlaceholder": "Bir sonuç seçin",
-          "outcomeHint": "Riskin kendisindeki bir değişiklik, örneğin yeni bir derecelendirme, Riski düzenle ile kaydedilir.",
           "reviewers": "İnceleyenler",
           "reviewersHint": "Boş bırakılırsa inceleyen olarak siz kaydedilirsiniz.",
           "reviewersPlaceholder": "İnceleyenleri seçin",

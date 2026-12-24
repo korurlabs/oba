@@ -755,7 +755,8 @@ class TicketServiceImplUnitTest {
         void drillTicket_setsDrillAndKeepsDescription() {
             // Arrange: a DRILL create of a procedure test.
             TicketDrillRequest drillRequest = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST,
-                    UUID.randomUUID(), null, 6, null, null, null, null, null);
+                    UUID.randomUUID(), null, 6, null, null, null, null, null,
+                    null, null, null);
             TicketCreateRequest request = new TicketCreateRequest(
                     "Restore drill", "Quarterly.", TicketType.DRILL, TicketPriority.MEDIUM, TicketStatus.TODO,
                     null, null, null, null, null,
@@ -864,7 +865,8 @@ class TicketServiceImplUnitTest {
             Ticket ticket = storedDrillTicket();
             TicketDrill stored = ticket.getDrill();
             TicketDrillRequest drillRequest = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST,
-                    UUID.randomUUID(), null, 12, null, null, null, null, null);
+                    UUID.randomUUID(), null, 12, null, null, null, null, null,
+                    null, null, null);
             TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).description("Edited.")
                     .drill(drillRequest).build();
             doAnswer(invocation -> {

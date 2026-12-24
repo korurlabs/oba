@@ -113,6 +113,9 @@ class TicketServiceImplUnitAgentTest {
     private BacklogValidator backlogValidator;
     @Mock
     private TicketValidator ticketValidator;
+
+    @Mock
+    private TicketDrillValidator ticketDrillValidator;
     @Mock
     private TicketMapper ticketMapper;
     @Mock
@@ -164,7 +167,7 @@ class TicketServiceImplUnitAgentTest {
                 mock(TicketLinkValidator.class),
                 ticketMapper,
                 mock(TicketQueryService.class),
-                mock(TicketDrillValidator.class),
+                ticketDrillValidator,
                 mock(TicketExpirationValidator.class),
                 ticketHelper,
                 mock(TicketCreationHelper.class),
@@ -617,6 +620,7 @@ class TicketServiceImplUnitAgentTest {
     void moveForAgentRun_drillTicketToDone_publishesMovedToDoneWithTheAgent() {
         // Arrange
         Ticket ticket = drillTicket(TicketStatus.IN_PROGRESS);
+        when(ticketDrillValidator.isDrillOutcomeRecorded(ticket)).thenReturn(true);
 
         // Act
         boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(),
@@ -860,6 +864,44 @@ class TicketServiceImplUnitAgentTest {
                     AgentTicketStage.DONE);
 
             // Assert: the incident is DONE and saved.
+            assertThat(moved).isTrue();
+            assertThat(ticket.getStatus()).isEqualTo(TicketStatus.DONE);
+            verify(ticketRepository).save(ticket);
+        }
+
+        @Test
+        @DisplayName("A drill without its outcome stays in review for a person to judge, without a throw")
+        void drillWithoutItsOutcome_staysOpen() {
+            // Arrange
+            // A sprint drill in IN_REVIEW whose outcome is not recorded.
+            Ticket ticket = sprintTicket(TicketStatus.IN_REVIEW);
+            ticket.setType(TicketType.DRILL);
+            when(ticketDrillValidator.isDrillOutcomeRecorded(ticket)).thenReturn(false);
+
+            // Act: the agent's pull request merged, so its run moves the drill to DONE.
+            boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), openStages,
+                    AgentTicketStage.DONE);
+
+            // Assert: the call answers false, so the merge commits, and the drill keeps its status.
+            assertThat(moved).isFalse();
+            assertThat(ticket.getStatus()).isEqualTo(TicketStatus.IN_REVIEW);
+            verify(ticketRepository, never()).save(any(Ticket.class));
+        }
+
+        @Test
+        @DisplayName("A drill with its outcome is done like any other ticket")
+        void drillWithItsOutcome_isDone() {
+            // Arrange
+            // A sprint drill in IN_REVIEW whose outcome is recorded.
+            Ticket ticket = sprintTicket(TicketStatus.IN_REVIEW);
+            ticket.setType(TicketType.DRILL);
+            when(ticketDrillValidator.isDrillOutcomeRecorded(ticket)).thenReturn(true);
+
+            // Act: the agent's pull request merged, so its run moves the drill to DONE.
+            boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), openStages,
+                    AgentTicketStage.DONE);
+
+            // Assert: the drill is DONE and saved.
             assertThat(moved).isTrue();
             assertThat(ticket.getStatus()).isEqualTo(TicketStatus.DONE);
             verify(ticketRepository).save(ticket);

@@ -218,6 +218,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // Only an expiration ticket is reminded of an expiry, so asking another ticket for its reminders is a mistake of the caller.
     VAL_TICKET_NOT_EXPIRATION("KAZ_VAL_119", "Only an Expiration ticket has expiry reminders.", ExceptionCategory.VAL),
 
+    VAL_DRILL_CLOSE_REQUIRES_OUTCOME("KAZ_VAL_120", "A drill can only be set to Done once its outcome is recorded.", ExceptionCategory.VAL),
+
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),

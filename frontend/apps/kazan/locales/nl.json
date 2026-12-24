@@ -548,10 +548,19 @@
         "RESPONSE_EXERCISE": "Responsoefening",
         "CHAOS_EXPERIMENT": "Chaosexperiment"
       },
-      "typeHints": {
-        "PROCEDURE_TEST": "Kunnen we deze taak goed uitvoeren? Volgt een runbook, zoals een back-up terugzetten of een certificaat vervangen.",
-        "RESPONSE_EXERCISE": "Handelen we deze situatie van begin tot eind af? Werkt een playbook af, zoals een respons op ransomware of phishing of een volledig herstel van een locatie.",
-        "CHAOS_EXPERIMENT": "Houdt het systeem stand als dit breekt? Beschrijft het experiment, zoals een node stoppen of vertraging toevoegen."
+      "outcome": "Uitkomst",
+      "outcomePlaceholder": "Niet vastgelegd",
+      "outcomeRequired": "Leg de uitkomst vast voordat je de oefening op Klaar zet.",
+      "scenario": "Scenario",
+      "scenarioPlaceholder": "Bijvoorbeeld: een aanvaller heeft de productiedatabaseserver verwijderd en alle apps vallen tegelijk uit.",
+      "successCriteria": "Succescriteria",
+      "successCriteriaPlaceholder": "Bijvoorbeeld: alle rijen zijn binnen 4 uur terug en het gegevensverlies is vastgelegd.",
+      "scenarioTooLong": "Het scenario bevat hoogstens 5000 tekens.",
+      "successCriteriaTooLong": "De succescriteria bevatten hoogstens 5000 tekens.",
+      "outcomes": {
+        "PASSED": "Geslaagd",
+        "PARTIALLY_PASSED": "Deels geslaagd",
+        "FAILED": "Mislukt"
       }
     }
   },
@@ -1066,6 +1075,7 @@
         "milestoneCleared": "{count, plural, one {# ticket is} other {# tickets zijn}} de mijlpaal kwijt, omdat die niet bij het doelbord of een gerelateerd bord hoort: {keys}",
         "backlogStatusNotAllowed": "Een ticket in de backlog kan alleen op Te Doen staan. Verplaats het eerst naar een sprint en wijzig daarna de status.",
         "incidentCloseRequiresRca": "Een incident kan pas op Klaar worden gezet als de oorzaakanalyse (RCA) en de geleerde lessen zijn ingevuld.",
+        "drillOutcomeRequired": "Een oefening kan pas op Klaar worden gezet als de uitkomst is vastgelegd. Open de oefening en kies er een.",
         "versionOutdated": "Iemand anders heeft dit ticket intussen gewijzigd. Het is opnieuw geladen; voer je wijziging opnieuw uit.",
         "controlNotFound": "De beheersmaatregel hoort niet bij deze organisatie. Mogelijk is hij verwijderd; kies een andere beheersmaatregel.",
         "vulnerabilityNotFound": "De kwetsbaarheid hoort niet bij deze organisatie. Mogelijk is ze verwijderd; kies een andere kwetsbaarheid.",
@@ -2833,7 +2843,6 @@
           "reviewedOn": "Beoordeeld op",
           "outcome": "Uitkomst",
           "outcomePlaceholder": "Kies een uitkomst",
-          "outcomeHint": "Een wijziging van het risico zelf, zoals een nieuwe beoordeling van kans of impact, sla je op via Risico bewerken.",
           "reviewers": "Beoordelaars",
           "reviewersHint": "Leeg gelaten word jij vastgelegd als beoordelaar.",
           "reviewersPlaceholder": "Kies beoordelaars",

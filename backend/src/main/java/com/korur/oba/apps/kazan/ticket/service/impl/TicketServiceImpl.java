@@ -285,6 +285,8 @@ public class TicketServiceImpl implements TicketService {
         if (ticket.getType() == TicketType.INCIDENT) {
             ticketValidator.ensureIncidentCanBeClosed(ticket, null);
         }
+        // A drill created as DONE must already say how it ended.
+        ticketDrillValidator.ensureDrillCanBeClosed(ticket, null);
 
         // TASK is a deprecated alias that is stored as FEATURE.
         ticketTypeNormalizer.normalizeType(ticket);
@@ -533,7 +535,7 @@ public class TicketServiceImpl implements TicketService {
                 ticket.getType(), ticket.getStatus(), ticket.getPriority());
 
         // The status rules of a full update apply: DONE is a person's decision, a top-level backlog ticket stays
-        // TODO and an incident closes only with its review.
+        // TODO, an incident closes only with its review and a drill only with its outcome.
         applyStatusChange(ticket, request.status(), user);
 
         ticket = ticketRepository.save(ticket);
@@ -796,6 +798,10 @@ public class TicketServiceImpl implements TicketService {
         if (isIncidentClosedWithoutReview(ticket, targetStatus, agentUserId)) {
             return false;
         }
+        // A drill closes only with its outcome, which a person records after judging the drill.
+        if (isDrillClosedWithoutOutcome(ticket, targetStatus)) {
+            return false;
+        }
         // A backlog ticket may only be TODO, so a top-level backlog ticket the run finishes first joins a sprint.
         boolean leftInTheBacklog = moveIntoActiveSprintWhenFinishedFromBacklog(ticket, targetStatus, agentUserId);
         // A board without an ACTIVE sprint keeps the ticket in the backlog, for a person to close.
@@ -829,6 +835,18 @@ public class TicketServiceImpl implements TicketService {
             return false;
         }
         return !ticketValidator.isIncidentReviewWritten(ticket, agentUserId);
+    }
+
+    /**
+     * Whether the run would close a drill whose outcome is not recorded, a close
+     * {@link TicketDrillValidator#ensureDrillCanBeClosed} refuses to a person too.
+     */
+    private boolean isDrillClosedWithoutOutcome(Ticket ticket, TicketStatus targetStatus) {
+        // Only a move to DONE closes a ticket, and only a drill needs an outcome to close; any other move goes on.
+        if (targetStatus != TicketStatus.DONE || ticket.getType() != TicketType.DRILL) {
+            return false;
+        }
+        return !ticketDrillValidator.isDrillOutcomeRecorded(ticket);
     }
 
     /**
@@ -1085,6 +1103,8 @@ public class TicketServiceImpl implements TicketService {
         if (ticket.getType() == TicketType.INCIDENT) {
             ticketValidator.ensureIncidentCanBeClosed(ticket, previousStatus);
         }
+        // Closing a drill needs its outcome.
+        ticketDrillValidator.ensureDrillCanBeClosed(ticket, previousStatus);
     }
 
     /**
