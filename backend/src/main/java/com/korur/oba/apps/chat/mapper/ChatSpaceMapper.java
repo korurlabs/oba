@@ -24,6 +24,7 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
+import com.korur.oba.apps.chat.entity.ChatSpaceMember;
 import com.korur.oba.apps.chat.repository.ChatSpaceGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
@@ -33,10 +34,20 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.OrganizationGroupType;
 
 /**
+ * Purpose:
  * Maps chat spaces to responses for one reader: whether the reader reads a
- * space, and whether the reader may see its organization group names, which
- * are admin data. Lookups go to the chat repositories once per list, because
- * the chat space query service maps through this class.
+ * space, and whether the reader may see its organization group names and its
+ * named members, which are admin data.
+ *
+ * Bigger picture:
+ * The space rail and the space settings both read these responses. Lookups
+ * go to the chat repositories once per list, because the chat space query
+ * service maps through this class.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
  */
 @Component
 @RequiredArgsConstructor
@@ -137,9 +148,11 @@ public class ChatSpaceMapper {
         // The organization groups of each space; their names are shown to owners and admins only.
         Map<UUID, List<ChatSpaceResponse.OrganizationGroup>> organizationGroups =
                 findOrganizationGroups(ownerOrAdmin, spaceIds);
+        // The users named on each space; shown to owners and admins only, like the group names.
+        Map<UUID, List<UUID>> namedMemberIds = findNamedMemberIds(ownerOrAdmin, spaceIds);
         // One response per space.
         List<ChatSpaceResponse> responses = buildResponses(spaces, readSpaceIds, readerCounts, spaceGroups,
-                organizationGroups);
+                organizationGroups, namedMemberIds);
 
         loggingService.debug(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACES_MAPPED, responses.size());
         return responses;
@@ -218,10 +231,45 @@ public class ChatSpaceMapper {
         return organizationGroups;
     }
 
+    /**
+     * Purpose:
+     * Finds the users named on each space, apart from the users an
+     * organization group reaches.
+     *
+     * Bigger picture:
+     * The space settings list the named members so an owner or admin can take
+     * one off; a reader through a group is managed on the group. Another
+     * reader gets none, because who is named is admin data, as group names are.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param ownerOrAdmin true when the reader owns or administers the organization
+     * @param spaceIds     the spaces
+     * @return the named user IDs of each space, ordered by ID; no entry for a space without names
+     */
+    private Map<UUID, List<UUID>> findNamedMemberIds(boolean ownerOrAdmin, List<UUID> spaceIds) {
+        Map<UUID, List<UUID>> namedMemberIds = new HashMap<>();
+        if (!ownerOrAdmin || spaceIds.isEmpty()) {
+            return namedMemberIds;
+        }
+        for (ChatSpaceMember member : chatSpaceMemberRepository.findBySpaceIdInOrderBySpaceIdAscUserIdAsc(spaceIds)) {
+            List<UUID> userIds = namedMemberIds.get(member.getSpaceId());
+            if (userIds == null) {
+                userIds = new ArrayList<>();
+                namedMemberIds.put(member.getSpaceId(), userIds);
+            }
+            userIds.add(member.getUserId());
+        }
+        return namedMemberIds;
+    }
+
     private static List<ChatSpaceResponse> buildResponses(
             List<ChatSpace> spaces, Set<UUID> readSpaceIds, Map<UUID, Integer> readerCounts,
             Map<UUID, List<ChatSpaceResponse.Group>> spaceGroups,
-            Map<UUID, List<ChatSpaceResponse.OrganizationGroup>> organizationGroups) {
+            Map<UUID, List<ChatSpaceResponse.OrganizationGroup>> organizationGroups,
+            Map<UUID, List<UUID>> namedMemberIds) {
         List<ChatSpaceResponse> responses = new ArrayList<>();
         for (ChatSpace space : spaces) {
             responses.add(ChatSpaceResponse.builder()
@@ -232,6 +280,7 @@ public class ChatSpaceMapper {
                     .memberCount(readerCounts.get(space.getId()))
                     .groups(spaceGroups.getOrDefault(space.getId(), List.of()))
                     .organizationGroups(organizationGroups.getOrDefault(space.getId(), List.of()))
+                    .memberIds(namedMemberIds.getOrDefault(space.getId(), List.of()))
                     .createdAt(space.getCreatedAt())
                     .build());
         }

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.timeout;
@@ -32,7 +33,9 @@ import com.korur.oba.support.AbstractTenantIT;
  * Purpose:
  * Proves where a channel sits over HTTP: a channel moved to another space is read by the new space's readers
  * and no longer by the old space's, who still hear of the move; a group of another space is refused with
- * 422 KAZ_VAL_120 and moves nothing; a new channel goes after the last channel of its group.
+ * 422 KAZ_VAL_120 and moves nothing; a new channel goes after the last channel of its group; an update
+ * without a group keeps a grouped channel in its group, clearSpaceGroup lists it after the space's
+ * ungrouped channels, and a member may not do either.
  *
  * Bigger picture:
  * A space decides who reads its channels, so moving a channel between spaces must hand it to exactly the
@@ -180,5 +183,36 @@ class ChatChannelPlacementIT extends AbstractTenantIT {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.spaceGroupId").value(groupId.toString()))
                 .andExpect(jsonPath("$.data.position").value(3));
+    }
+
+    @Test
+    @DisplayName("A null group keeps a grouped channel in its group; clearSpaceGroup lists it after the ungrouped")
+    void clearSpaceGroup_ungroupsWithinTheSpace() throws Exception {
+        // Arrange: the channel sits in a group; the space's ungrouped channels end at position 1.
+        UUID groupId = insertGroup(oldSpaceId, "Projects");
+        jdbcTemplate.update("UPDATE kazan.chat_channels SET space_group_id = ?, position = 0 WHERE id = ?", groupId,
+                channelId);
+        insertChannel("general", oldSpaceId, null, 1);
+        String keepBody = "{\"name\":\"board\",\"purpose\":\"GENERAL\",\"spaceGroupId\":null}";
+        String clearBody = "{\"name\":\"board\",\"purpose\":\"GENERAL\",\"clearSpaceGroup\":true}";
+
+        // Act and Assert: a client that sends null keeps the group, as before
+        mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()), keepBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.spaceGroupId").value(groupId.toString()));
+
+        // Act and Assert: a member may not ungroup the channel
+        mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.member().getUser()), clearBody))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
+
+        // Act and Assert: the clear flag lists it at the top level of the same space, last
+        mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()), clearBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.spaceGroupId").value(nullValue()))
+                .andExpect(jsonPath("$.data.position").value(2));
+        UUID storedSpace = jdbcTemplate.queryForObject("SELECT space_id FROM kazan.chat_channels WHERE id = ?",
+                UUID.class, channelId);
+        assertThat(storedSpace).isEqualTo(oldSpaceId);
     }
 }

@@ -10,6 +10,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +29,7 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
+import com.korur.oba.apps.chat.entity.ChatSpaceMember;
 import com.korur.oba.apps.chat.repository.ChatSpaceGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
@@ -64,7 +68,7 @@ class ChatSpaceMapperUnitTest {
     class ToListResponses {
 
         @Test
-        @DisplayName("An owner or admin gets every field, the organization group names included")
+        @DisplayName("An owner or admin gets every field, the organization group names and named members included")
         void ownerOrAdmin_getsEveryFieldWithGroupNames() {
             // Arrange
             ChatSpace space = space("Engineering", 2);
@@ -80,6 +84,9 @@ class ChatSpaceMapperUnitTest {
                     .thenReturn(List.of(group));
             when(chatSpaceOrganizationGroupRepository.findOrganizationGroupsBySpaceIds(List.of(space.getId())))
                     .thenReturn(List.of(new GroupRow(space.getId(), organizationGroupId, "Developers", "CUSTOM")));
+            ChatSpaceMember named = ChatSpaceMember.builder().spaceId(space.getId()).userId(readerId).build();
+            when(chatSpaceMemberRepository.findBySpaceIdInOrderBySpaceIdAscUserIdAsc(List.of(space.getId())))
+                    .thenReturn(List.of(named));
 
             // Act
             List<ChatSpaceResponse> responses = mapper.toListResponses(readerId, true, List.of(space));
@@ -95,12 +102,13 @@ class ChatSpaceMapperUnitTest {
                             .id(group.getId()).name("Releases").position(1).build()))
                     .organizationGroups(List.of(ChatSpaceResponse.OrganizationGroup.builder()
                             .id(organizationGroupId).name("Developers").type(OrganizationGroupType.CUSTOM).build()))
+                    .memberIds(List.of(readerId))
                     .createdAt(createdAt)
                     .build());
         }
 
         @Test
-        @DisplayName("A reader who is not an owner or admin gets no organization group names")
+        @DisplayName("A reader who is not an owner or admin gets no organization group names and no named members")
         void member_getsNoGroupNames() {
             // Arrange
             ChatSpace space = space("Engineering", 0);
@@ -114,9 +122,11 @@ class ChatSpaceMapperUnitTest {
 
             // Assert
             assertThat(responses.getFirst().organizationGroups()).isEmpty();
+            assertThat(responses.getFirst().memberIds()).isEmpty();
             assertThat(responses.getFirst().groups()).isEmpty();
             assertThat(responses.getFirst().member()).isFalse();
             verifyNoInteractions(chatSpaceOrganizationGroupRepository);
+            verify(chatSpaceMemberRepository, never()).findBySpaceIdInOrderBySpaceIdAscUserIdAsc(any());
         }
 
         @Test

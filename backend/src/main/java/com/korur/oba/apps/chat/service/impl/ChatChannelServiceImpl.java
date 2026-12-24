@@ -144,7 +144,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         // The channel moves to the space and group the request names; null keeps where it is.
         UUID previousSpaceId = channel.getSpaceId();
         UUID spaceId = selectUpdatedSpace(organizationId, previousSpaceId, request);
-        UUID spaceGroupId = selectUpdatedGroup(organizationId, channel, spaceId, request.spaceGroupId());
+        UUID spaceGroupId = selectUpdatedGroup(organizationId, channel, spaceId, request);
         placeChannel(channel, spaceId, spaceGroupId);
 
         chatChannelMapper.updateEntity(channel, request);
@@ -269,11 +269,33 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     }
 
     /**
-     * Picks the group an updated channel ends up in: the named group, which
-     * must be of the channel's space; without one the channel keeps its group
-     * in its space, and goes to the top of a space it moves into.
+     * Purpose:
+     * Picks the group an updated channel ends up in: none when the request
+     * clears it; else the named group, which must be of the channel's space;
+     * without one the channel keeps its group in its space, and goes to the
+     * top of a space it moves into.
+     *
+     * Bigger picture:
+     * A null group means "keep" so a rename never moves a channel; the clear
+     * flag is the only way to ungroup a channel within its space, and it wins
+     * over a named group so one request cannot both group and ungroup.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization of the channel
+     * @param channel        the stored channel, still in its old place
+     * @param spaceId        the space the channel ends up in
+     * @param request        the update request
+     * @return the group ID, or null for the space's ungrouped channels
      */
-    private UUID selectUpdatedGroup(UUID organizationId, ChatChannel channel, UUID spaceId, UUID requestedGroupId) {
+    private UUID selectUpdatedGroup(UUID organizationId, ChatChannel channel, UUID spaceId,
+                                    ChatChannelUpdateRequest request) {
+        if (Boolean.TRUE.equals(request.clearSpaceGroup())) {
+            return null;
+        }
+        UUID requestedGroupId = request.spaceGroupId();
         if (requestedGroupId != null) {
             ChatSpaceGroup group = chatSpaceQueryService.getGroupEntityById(organizationId, requestedGroupId);
             chatValidator.ensureChannelSpaceGroup(spaceId, group);

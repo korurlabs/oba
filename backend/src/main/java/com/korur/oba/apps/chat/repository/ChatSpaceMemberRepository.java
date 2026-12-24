@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -163,6 +164,26 @@ public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember
             ORDER BY s.position, s.id
             """, nativeQuery = true)
     List<UUID> findSpaceIdsByReader(@Param("organizationId") UUID organizationId, @Param("userId") UUID userId);
+
+    /**
+     * Purpose:
+     * Finds the users named on each of the given spaces, without the users
+     * that only an organization group reaches.
+     *
+     * Bigger picture:
+     * The space settings show owners and admins the named list, the only
+     * readers that {@link #deleteBySpaceIdAndUserId} can take off; a reader
+     * through a group is managed on the group. Rows are read as stored, so a
+     * name whose membership is disabled still shows and can be removed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param spaceIds IDs of the spaces
+     * @return the member rows, by space and then user ID
+     */
+    List<ChatSpaceMember> findBySpaceIdInOrderBySpaceIdAscUserIdAsc(Collection<UUID> spaceIds);
 
     /**
      * Names a user on a space unless the user is named already.

@@ -18,9 +18,21 @@ import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
+ * Purpose:
  * Full update of a channel: name, purpose and topic, and optionally its space
- * and group; the type and the visibility never change. Visibility is still accepted, as null or PUBLIC, for clients
- * that send it.
+ * and group; the type and the visibility never change. Visibility is still
+ * accepted, as null or PUBLIC, for clients that send it.
+ *
+ * Bigger picture:
+ * A null space or group keeps the channel where it is, so a client that only
+ * renames never moves it. Taking a channel out of its group therefore needs
+ * its own signal, clearSpaceGroup, the explicit flag other updates use to
+ * clear a field that null keeps.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
  */
 @Schema(description = "Chat channel update request")
 public record ChatChannelUpdateRequest(
@@ -53,6 +65,12 @@ public record ChatChannelUpdateRequest(
                 + "Null keeps the group, or lists the channel at the top of a new space", nullable = true,
                 example = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b")
         UUID spaceGroupId,
+
+        // True lists the channel at the top of its space; wins over spaceGroupId, so one request never does both.
+        @Schema(description = "Optional; true takes the channel out of its group, last among the space's ungrouped "
+                + "channels; wins over spaceGroupId. Null or false leaves the group to spaceGroupId",
+                nullable = true, example = "false")
+        Boolean clearSpaceGroup,
 
         @Schema(description = "Optional line under the channel name, stored trimmed; null clears it",
                 nullable = true, example = "Release planning and status")

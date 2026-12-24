@@ -95,7 +95,7 @@ class ChatChannelControllerUnitTest {
     void updateChannel_returns200WithTheUpdatedChannel() {
         // Arrange
         ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("release", ChatChannelVisibility.PUBLIC,
-                ChatChannelPurpose.GENERAL, null, null, null);
+                ChatChannelPurpose.GENERAL, null, null, null, null);
         when(chatChannelService.updateChannel(user, organizationId, channelId, request)).thenReturn(channelResponse);
 
         // Act

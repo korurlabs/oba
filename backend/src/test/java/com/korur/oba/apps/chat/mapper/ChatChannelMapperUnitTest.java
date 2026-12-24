@@ -58,7 +58,7 @@ class ChatChannelMapperUnitTest {
                 .topic("Everything")
                 .build();
         ChatChannelUpdateRequest request = new ChatChannelUpdateRequest(" Updates ", null,
-                ChatChannelPurpose.DAILY_UPDATES, null, null, null);
+                ChatChannelPurpose.DAILY_UPDATES, null, null, null, null);
 
         // Act
         mapper.updateEntity(channel, request);
@@ -80,7 +80,7 @@ class ChatChannelMapperUnitTest {
         // Arrange
         ChatChannel channel = ChatChannel.builder().name("General").topic("Everything").build();
         ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("General", null, ChatChannelPurpose.GENERAL,
-                null, null, " Release talk ");
+                null, null, null, " Release talk ");
 
         // Act
         mapper.updateEntity(channel, request);

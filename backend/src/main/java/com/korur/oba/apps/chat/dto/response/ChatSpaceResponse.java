@@ -45,6 +45,11 @@ public record ChatSpaceResponse(
                 + "or admin")
         List<OrganizationGroup> organizationGroups,
 
+        // Only the names on the list, so an admin can tell who loses the space when taken off it.
+        @Schema(description = "Users named on the space, ordered by id, whether or not they also read it through "
+                + "an organization group; empty for a reader who is not an owner or admin")
+        List<UUID> memberIds,
+
         @Schema(description = "Creation time (UTC)", example = "2026-12-22T08:15:00Z")
         Instant createdAt
 ) {

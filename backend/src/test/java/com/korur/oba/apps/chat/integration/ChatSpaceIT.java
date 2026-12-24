@@ -28,6 +28,8 @@ import com.korur.oba.support.AbstractTenantIT;
  * Proves the space list over HTTP: a member sees the spaces they read and not the others, an admin sees
  * every space with member false where they do not read it and with the assigned organization group names,
  * a member never sees those names, and the member list of a space the caller does not read answers 404.
+ * Proves the named members: an admin gets the users named on a space and not those only a group reaches,
+ * and a member gets none.
  * Proves the writes: an admin creates a space that a named member then lists, renames it, and deletes it
  * only once it holds no channel, after which the member no longer lists it; a member may not create one.
  * Proves the member list: a member an admin adds lists the space, a member an admin removes or who leaves
@@ -42,7 +44,7 @@ import com.korur.oba.support.AbstractTenantIT;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @DisplayName("Chat space list and writes")
 class ChatSpaceIT extends AbstractTenantIT {
@@ -85,7 +87,25 @@ class ChatSpaceIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.data[*].id").value(not(hasItem(boardSpaceId.toString()))))
                 .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].member").value(contains(true)))
                 .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberCount").value(contains(1)))
-                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].organizationGroups[*]").isEmpty());
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].organizationGroups[*]").isEmpty())
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberIds[*]").isEmpty());
+    }
+
+    @Test
+    @DisplayName("An admin gets the users named on a space, without a reader that only a group reaches")
+    void admin_getsOnlyTheNamedMembers() throws Exception {
+        // Arrange: the admin reads the team space through a custom group only
+        UUID groupId = insertCustomGroup(organizationId, "Directors", tenant.admin().getUser().getId());
+        jdbcTemplate.update("INSERT INTO kazan.chat_space_organization_groups (space_id, group_id) VALUES (?, ?)",
+                teamSpaceId, groupId);
+
+        // Act and Assert
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberCount").value(contains(2)))
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberIds[*]")
+                        .value(contains(tenant.member().getUser().getId().toString())))
+                .andExpect(jsonPath("$.data[?(@.id == '" + boardSpaceId + "')].memberIds[*]").isEmpty());
     }
 
     @Test
