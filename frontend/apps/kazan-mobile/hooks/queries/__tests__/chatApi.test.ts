@@ -84,8 +84,9 @@ describe("createChatMessage", () => {
  * and deleted for this capture, as the dev user (an OWNER).
  */
 const THROWAWAY_ID = "1c0c24bb-4904-468d-ad04-57f9dd4db8e0";
+const SPACE_ID = "3f6c2a1e-8b4d-4c9a-9e2f-1a7b5c3d9e01";
 
-const UPDATED_PRIVATE_BODY = {
+const UPDATED_BODY = {
   success: true,
   message: "Chat channel updated successfully",
   data: {
@@ -94,9 +95,13 @@ const UPDATED_PRIVATE_BODY = {
     slug: "zz-u1-throwaway-1794412572-renamed",
     type: "TEXT",
     purpose: "GENERAL",
-    visibility: "PRIVATE",
+    visibility: "PUBLIC",
+    spaceId: SPACE_ID,
+    spaceGroupId: null,
+    position: 3,
+    topic: "Release planning",
     member: true,
-    memberCount: 1,
+    memberCount: 4,
     createdAt: "2026-11-11T15:56:12.848171Z",
   },
   pagination: null,
@@ -111,15 +116,15 @@ const DELETED_BODY = {
   error: null,
 };
 
-const MEMBERS_NOT_EXPECTED_BODY = {
+const TOPIC_TOO_LONG_BODY = {
   success: false,
-  message: "Members can be set only when a channel becomes private.",
+  message: "Validation failed",
   data: null,
   pagination: null,
   error: {
-    code: "KAZ_VAL_051",
-    message: "Members can be set only when a channel becomes private.",
-    errorValues: { memberIds: 1 },
+    code: "GEN_VAL_001",
+    message: "Validation failed",
+    errorValues: { topic: "Topic must be at most 250 characters" },
   },
 };
 
@@ -165,39 +170,43 @@ describe("channel management requests", () => {
     calls = [];
   });
 
-  it("puts the change to the channel, silently, without members it does not send", async () => {
-    answer(200, UPDATED_PRIVATE_BODY);
+  it("puts the change to the channel, silently, with its place and topic", async () => {
+    answer(200, UPDATED_BODY);
 
     const channel = await updateChatChannel(THROWAWAY_ID, {
       name: "zz-u1-throwaway-1794412572-renamed",
-      visibility: "PRIVATE",
       purpose: "GENERAL",
-      memberIds: undefined,
+      spaceId: SPACE_ID,
+      spaceGroupId: null,
+      clearSpaceGroup: true,
+      topic: "Release planning",
     });
 
-    expect(channel.visibility).toBe("PRIVATE");
-    expect(channel.memberCount).toBe(1);
+    expect(channel.spaceId).toBe(SPACE_ID);
+    expect(channel.topic).toBe("Release planning");
     expect(calls[0]?.method).toBe("put");
     expect(calls[0]?.url).toBe(`/chat/channels/${THROWAWAY_ID}`);
     expect(calls[0]?._silentErrors).toBe(true);
     expect(JSON.parse(calls[0]?.data as string)).toEqual({
       name: "zz-u1-throwaway-1794412572-renamed",
-      visibility: "PRIVATE",
       purpose: "GENERAL",
+      spaceId: SPACE_ID,
+      spaceGroupId: null,
+      clearSpaceGroup: true,
+      topic: "Release planning",
     });
   });
 
   it("reads a refused change as its error code", async () => {
-    answer(422, MEMBERS_NOT_EXPECTED_BODY);
+    answer(422, TOPIC_TOO_LONG_BODY);
 
     const error: unknown = await updateChatChannel(THROWAWAY_ID, {
       name: "x",
-      visibility: "PRIVATE",
       purpose: "GENERAL",
-      memberIds: ["da554751-f027-495c-8019-aa3898742ec3"],
+      topic: "x".repeat(251),
     }).catch((caught: unknown) => caught);
 
-    expect(isApiError(error, "KAZ_VAL_051")).toBe(true);
+    expect(isApiError(error, "GEN_VAL_001")).toBe(true);
   });
 
   it("deletes the channel, whose answer has no data", async () => {

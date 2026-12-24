@@ -85,17 +85,15 @@ describe("a 422 GEN_VAL_001 reaches the form fields", () => {
     expect(error.fieldErrors).toEqual({ name: "size must be <= 80" });
   });
 
-  it("maps new channel errors to the visibility, purpose and member fields without a toast", () => {
+  it("maps new channel errors to the purpose and topic fields without a toast", () => {
     const error = refused(422, "GEN_VAL_001", "Validation failed", {
-      visibility: "Visibility is required",
       purpose: "Purpose is required",
-      memberIds: "At most 200 members per request",
+      topic: "Topic must be at most 250 characters",
     });
     expect(isValidationError(error)).toBe(true);
     expect(error.fieldErrors).toEqual({
-      visibility: "Visibility is required",
       purpose: "Purpose is required",
-      memberIds: "At most 200 members per request",
+      topic: "Topic must be at most 250 characters",
     });
     expect(toast(error)).toBeNull();
   });

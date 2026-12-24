@@ -27,11 +27,9 @@ import {
 } from "@/lib/schemas/chat";
 
 /**
- * Changes a channel (owners and admins): its name, public or private, and
- * its purpose. A public channel made private takes the members picked here,
- * everyone who wrote in it preselected; a private channel made public loses
- * its member list and shows its past to everyone. The values are taken when
- * the sheet opens, so a refetch of the channel does not wipe the edits.
+ * Changes a channel (owners and admins): its name, its purpose, and for a
+ * general channel its space and group. The values are taken when the sheet
+ * opens, so a refetch of the channel does not wipe the edits.
  */
 export default function EditChannelSheet() {
   const { t } = useTranslation();
@@ -68,7 +66,7 @@ export default function EditChannelSheet() {
     setFieldErrors({});
   }, []);
 
-  const valid: boolean = !!channel && !!draft && chatChannelUpdateValid(channel, draft);
+  const valid: boolean = !!channel && !!draft && chatChannelUpdateValid(draft);
 
   const submit = (): void => {
     if (!channel || !draft || !valid || !online()) return;
@@ -141,11 +139,7 @@ export default function EditChannelSheet() {
       confirmDisabled={!channel || !valid}
       confirmLoading={isPending}
       dirty={
-        !saved &&
-        !!channel &&
-        !!draft &&
-        !!initial &&
-        chatChannelUpdateChanged(channel, initial, draft)
+        !saved && !!channel && !!draft && !!initial && chatChannelUpdateChanged(initial, draft)
       }
       scroll
     >

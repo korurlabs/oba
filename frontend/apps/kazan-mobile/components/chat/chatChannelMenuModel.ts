@@ -1,14 +1,11 @@
 import { chatCanModerate } from "@/components/chat/chatMessageActions";
 import type { TranslationKey } from "@/i18n";
 import {
-  CHAT_CHANNEL_MAX_MEMBER_IDS,
   CHAT_CHANNEL_NAME_MAX,
   CHAT_ERROR_CODES,
   ChatChannelPurpose,
-  ChatChannelVisibility,
   type ChatChannelResponse,
   type ChatChannelUpdateRequest,
-  type ChatMemberResponse,
 } from "@/lib/schemas/chat";
 
 /*
@@ -31,8 +28,9 @@ const MENU_ORDER: readonly ChatChannelMenuActionId[] = [
 /**
  * The channel menu for a reader with the organization `role` (null while the
  * profile loads, which offers nothing role-gated). Members and pins read the
- * channel, so they need the reader on it; New channel, Change channel and
- * Delete channel are for owners and admins.
+ * channel, so they need a reader: a reader of its space, or an owner or
+ * admin, who reads every space; New channel, Change channel and Delete
+ * channel are for owners and admins.
  */
 export function chatChannelMenuActions(
   channel: Pick<ChatChannelResponse, "member">,
@@ -40,8 +38,8 @@ export function chatChannelMenuActions(
 ): ChatChannelMenuActionId[] {
   const canManage: boolean = chatCanModerate(role);
   const allowed: Record<ChatChannelMenuActionId, boolean> = {
-    members: channel.member,
-    pins: channel.member,
+    members: channel.member || canManage,
+    pins: channel.member || canManage,
     create: canManage,
     change: canManage,
     delete: canManage,
@@ -111,152 +109,62 @@ export function chatChannelDeleteMessageKey(purpose: ChatChannelPurpose): Transl
   }
 }
 
-/** The values of the channel form. `memberIds` counts only when the channel becomes private. */
+/** The values of the channel form. */
 export interface ChatChannelDraft {
   name: string;
-  visibility: ChatChannelVisibility;
   purpose: ChatChannelPurpose;
-  memberIds: readonly string[];
   /** The space of a general channel; null lets the server pick the organization's first space. */
   spaceId: string | null;
   /** The group inside the space; null lists the channel above the groups. */
   spaceGroupId: string | null;
 }
 
-/** The change form of a channel starts from its current values, with no members picked. */
+/** The change form of a channel starts from its current values. */
 export function chatChannelUpdateDraft(
-  channel: Pick<ChatChannelResponse, "name" | "visibility" | "purpose" | "spaceId" | "spaceGroupId">
+  channel: Pick<ChatChannelResponse, "name" | "purpose" | "spaceId" | "spaceGroupId">
 ): ChatChannelDraft {
   return {
     name: channel.name,
-    visibility: channel.visibility,
     purpose: channel.purpose,
-    memberIds: [],
     spaceId: channel.spaceId ?? null,
     spaceGroupId: channel.spaceGroupId ?? null,
   };
 }
 
-/** True when the draft turns a public channel private, the only change that takes members. */
-export function chatChannelMakesPrivate(
-  channel: Pick<ChatChannelResponse, "visibility">,
-  draft: Pick<ChatChannelDraft, "visibility">
-): boolean {
-  return (
-    channel.visibility === ChatChannelVisibility.PUBLIC &&
-    draft.visibility === ChatChannelVisibility.PRIVATE
-  );
-}
-
-/** True when the draft turns a private channel public, which shows its past messages to everyone. */
-export function chatChannelMakesPublic(
-  channel: Pick<ChatChannelResponse, "visibility">,
-  draft: Pick<ChatChannelDraft, "visibility">
-): boolean {
-  return (
-    channel.visibility === ChatChannelVisibility.PRIVATE &&
-    draft.visibility === ChatChannelVisibility.PUBLIC
-  );
-}
-
-/**
- * The members preselected when a public channel is made private: everyone
- * who wrote in it, except the reader, whom the server adds anyway. Nobody
- * then loses a conversation they took part in without the admin seeing it.
- * An author without Chat access is left out: the server refuses them as a
- * member, and the member list shows why they cannot be picked.
- */
-export function chatChannelAuthorIds(
-  authors: readonly Pick<ChatMemberResponse, "userId" | "chatAccess">[],
-  meId: string | undefined
-): string[] {
-  return authors
-    .filter((author) => author.userId !== meId && author.chatAccess === true)
-    .map((author) => author.userId);
-}
-
-/**
- * True when the private channel would hold a purpose other than General,
- * which the server refuses: such a purpose serves the whole organization.
- */
-export function chatChannelPrivateWithPurpose(
-  draft: Pick<ChatChannelDraft, "visibility" | "purpose">
-): boolean {
-  return (
-    draft.visibility === ChatChannelVisibility.PRIVATE &&
-    draft.purpose !== ChatChannelPurpose.GENERAL
-  );
-}
-
-/** True when more members are picked than one request takes. */
-export function chatChannelMembersOverLimit(memberIds: readonly string[]): boolean {
-  return memberIds.length > CHAT_CHANNEL_MAX_MEMBER_IDS;
-}
-
-/**
- * True when the change can be saved: a name of 1 to 80 characters after
- * trimming, no purpose but General on a private channel, and, when the
- * channel becomes private, at most the members one request takes. Members
- * picked before the draft went back to public are not sent, so they do not
- * count.
- */
-export function chatChannelUpdateValid(
-  channel: Pick<ChatChannelResponse, "visibility">,
-  draft: ChatChannelDraft
-): boolean {
+/** True when the draft can be saved: a name of 1 to 80 characters after trimming. */
+export function chatChannelUpdateValid(draft: ChatChannelDraft): boolean {
   const name: string = draft.name.trim();
-  return (
-    name.length > 0 &&
-    name.length <= CHAT_CHANNEL_NAME_MAX &&
-    !chatChannelPrivateWithPurpose(draft) &&
-    !(chatChannelMakesPrivate(channel, draft) && chatChannelMembersOverLimit(draft.memberIds))
-  );
+  return name.length > 0 && name.length <= CHAT_CHANNEL_NAME_MAX;
 }
 
-/**
- * True when saving the draft would change the channel: the update differs
- * from the values the sheet opened with, or it carries members. A draft that
- * went back to public after the authors were preselected sends no members,
- * so it counts as unchanged.
- */
+/** True when saving the draft would change the channel: it differs from the values the sheet opened with. */
 export function chatChannelUpdateChanged(
-  channel: ChatChannelPlace,
   initial: ChatChannelDraft,
   draft: ChatChannelDraft
 ): boolean {
-  const update: ChatChannelUpdateRequest = chatChannelUpdateRequest(channel, draft);
   return (
-    update.name !== initial.name.trim() ||
-    update.visibility !== initial.visibility ||
-    update.purpose !== initial.purpose ||
+    draft.name.trim() !== initial.name.trim() ||
+    draft.purpose !== initial.purpose ||
     draft.spaceId !== initial.spaceId ||
-    draft.spaceGroupId !== initial.spaceGroupId ||
-    (update.memberIds?.length ?? 0) > 0
+    draft.spaceGroupId !== initial.spaceGroupId
   );
 }
 
-/** What an update needs of the channel beyond the draft. */
-type ChatChannelPlace = Pick<ChatChannelResponse, "visibility" | "spaceGroupId" | "topic">;
-
 /**
- * The update a change sends: the trimmed name, the visibility and the
- * purpose, and the picked members only when the channel becomes private.
- * Any other update with members is refused by the server, even an empty list
- * is left out then. A general channel also sends its space and group, with
- * `clearSpaceGroup` when it leaves its group, because a null group keeps the
- * current one. The topic, which only the web edits, goes back unchanged: the
- * update is a full one, and a missing topic would clear it.
+ * The update a change sends: the trimmed name and the purpose. A general
+ * channel also sends its space and group, with `clearSpaceGroup` when it
+ * leaves its group, because a null group keeps the current one. The topic,
+ * which only the web edits, goes back unchanged: the update is a full one,
+ * and a missing topic would clear it.
  */
 export function chatChannelUpdateRequest(
-  channel: ChatChannelPlace,
+  channel: Pick<ChatChannelResponse, "spaceGroupId" | "topic">,
   draft: ChatChannelDraft
 ): ChatChannelUpdateRequest {
   const general: boolean = draft.purpose === ChatChannelPurpose.GENERAL;
   return {
     name: draft.name.trim(),
-    visibility: draft.visibility,
     purpose: draft.purpose,
-    memberIds: chatChannelMakesPrivate(channel, draft) ? [...draft.memberIds] : undefined,
     spaceId: general ? draft.spaceId : null,
     spaceGroupId: general ? draft.spaceGroupId : null,
     clearSpaceGroup: general && draft.spaceGroupId === null && !!channel.spaceGroupId,
@@ -270,8 +178,6 @@ export function chatChannelUpdateRequest(
  * Any other code is shown with the server's message.
  */
 const CHANNEL_ERROR_KEYS: Readonly<Record<string, TranslationKey>> = {
-  [CHAT_ERROR_CODES.channelMembersNotExpected]: "chatChannelErrorMembersNotExpected",
-  [CHAT_ERROR_CODES.channelPurposePrivate]: "chatChannelErrorPurposePrivate",
   [CHAT_ERROR_CODES.channelPurposeTaken]: "chatChannelErrorPurposeTaken",
   [CHAT_ERROR_CODES.mentionNotMember]: "chatChannelErrorMemberNotActive",
   [CHAT_ERROR_CODES.channelNotFound]: "chatChannelErrorNotFound",

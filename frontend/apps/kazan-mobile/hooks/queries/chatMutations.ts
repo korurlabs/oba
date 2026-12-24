@@ -551,10 +551,10 @@ export function chatChannelErrorMessage(error: Error): string {
 }
 
 /**
- * Renames a channel and sets its visibility and purpose (OWNER or ADMIN). A
- * visibility change changes who reads the channel, so the list, the counts
- * and the channel's member lists are read again. The request is silent: the
- * sheet shows the refusals it can explain and toasts the rest.
+ * Renames a channel and sets its purpose, space and group (OWNER or ADMIN).
+ * A move to another space changes who reads the channel, so the list, the
+ * counts and the channel's member lists are read again. The request is
+ * silent: the sheet shows the refusals it can explain and toasts the rest.
  */
 export function useUpdateChatChannel() {
   const queryClient: QueryClient = useQueryClient();

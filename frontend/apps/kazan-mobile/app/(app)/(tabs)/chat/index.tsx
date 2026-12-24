@@ -3,7 +3,6 @@ import { useRouter } from "expo-router";
 import {
   GitPullRequest,
   Hash,
-  Lock,
   MessageSquare,
   Newspaper,
   Plus,
@@ -55,7 +54,6 @@ import { useActiveOrganizationId } from "@/lib/organizationStore";
 import {
   CHAT_HOME_DIRECT_ROWS,
   ChatChannelPurpose,
-  ChatChannelVisibility,
   type ChatChannelResponse,
   type ChatMessageResponse,
   type ChatSpace,
@@ -76,8 +74,7 @@ const PURPOSE_ROW: Record<string, { icon: LucideIcon; title: TranslationKey }> =
  * of a channel mark its row too, beside the channel's own count, so every
  * part of the Chat tab badge shows on the row it comes from. Realtime keeps
  * both current; a pull refetches them. Owners and admins also create channels from here and see
- * how many have posted today's update in place of its newest message. A
- * private channel the reader is not on stays closed.
+ * how many have posted today's update in place of its newest message.
  */
 export default function ChatHomeScreen() {
   const { t } = useTranslation();
@@ -154,7 +151,6 @@ export default function ChatHomeScreen() {
 
   const row = (channel: ChatChannelResponse, purposeRow: boolean) => {
     const purpose = PURPOSE_ROW[channel.purpose];
-    const isPrivate: boolean = channel.visibility === ChatChannelVisibility.PRIVATE;
     const preview: ChatMessageResponse | null | undefined = previews.get(channel.id);
     const channelUnread = chatChannelUnread(unread, channel.id);
     const unreadMessages: number = channelUnread?.unread ?? 0;
@@ -167,16 +163,15 @@ export default function ChatHomeScreen() {
     ]
       .filter(Boolean)
       .join(", ");
-    const subtitle: string = !channel.member
-      ? t("chatPrivateNotMember")
-      : purposeRow && channel.purpose === ChatChannelPurpose.DAILY_UPDATES && postedLine
+    const subtitle: string =
+      purposeRow && channel.purpose === ChatChannelPurpose.DAILY_UPDATES && postedLine
         ? postedLine
         : (chatPreviewLine(preview, meId, labels, authorName) ??
           (preview === null ? t("chatNoPreview") : ""));
     return (
       <ListRow
         key={channel.id}
-        icon={purposeRow && purpose ? purpose.icon : isPrivate ? Lock : Hash}
+        icon={purposeRow && purpose ? purpose.icon : Hash}
         title={purposeRow && purpose ? t(purpose.title) : channel.name}
         subtitle={subtitle || undefined}
         trailing={
@@ -186,8 +181,9 @@ export default function ChatHomeScreen() {
         mentions={channelUnread?.mentionCount}
         unread={unreadMessages > 0 || threadMarks.unread > 0}
         accessibilityValue={unreadValue || undefined}
+        // Owners and admins read every space, also one they only see listed.
         disabled={!channel.member && !canModerate}
-        onPress={channel.member ? () => openChannel(channel) : undefined}
+        onPress={channel.member || canModerate ? () => openChannel(channel) : undefined}
       />
     );
   };

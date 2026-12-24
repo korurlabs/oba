@@ -25,8 +25,8 @@ import type { ChatChannelResponse } from "@/lib/schemas/chat";
 
 /**
  * Who is in a channel (`channelId`) or a thread (`threadId`), online first.
- * A public channel's members are the organization's; a private channel's
- * and a thread's are their own. Read-only: members are managed on the web.
+ * A channel's members are its space's readers, or the organization's for
+ * Updates and Pull Requests; a thread's are its own. Read-only: members are managed on the web.
  */
 export default function ChatMembersSheet() {
   const { t } = useTranslation();

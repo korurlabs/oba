@@ -16,7 +16,11 @@ import { ChatComposer, type ChatComposerMode } from "@/components/chat/ChatCompo
 import type { ChatJumpTarget } from "@/components/chat/chatFoundModel";
 import { TypingLine } from "@/components/chat/ChatListParts";
 import { chatOutboxText } from "@/components/chat/chatMentions";
-import { chatCanWrite, chatMessageActions } from "@/components/chat/chatMessageActions";
+import {
+  chatCanModerate,
+  chatCanWrite,
+  chatMessageActions,
+} from "@/components/chat/chatMessageActions";
 import {
   ChatMessageList,
   useChatUnreadMarkerAtOpen,
@@ -59,7 +63,6 @@ import type { ChatLinkHref } from "@/lib/kazanLinks";
 import { useActiveOrganizationId } from "@/lib/organizationStore";
 import {
   ChatChannelPurpose,
-  ChatChannelVisibility,
   type ChatAttachmentResponse,
   type ChatChannelResponse,
   type ChatLocalFile,
@@ -86,7 +89,6 @@ function ChannelTitle({
   const { t } = useTranslation();
   const router = useRouter();
   if (!channel) return null;
-  const prefix: string = channel.visibility === ChatChannelVisibility.PRIVATE ? "" : "# ";
   const switchable: boolean = canSwitch && channel.purpose === ChatChannelPurpose.GENERAL;
   const online: number | null = chatOnlineCount(members);
   return (
@@ -100,7 +102,7 @@ function ChannelTitle({
     >
       <View className="flex-row items-center gap-1">
         <Text maxFontSizeMultiplier={BAR_TITLE_MAX_FONT_SCALE} variant="headline" numberOfLines={1}>
-          {`${prefix}${channel.name}`}
+          {`# ${channel.name}`}
         </Text>
         {switchable ? <Icon as={ChevronDown} size={14} className="text-muted-foreground" /> : null}
       </View>
@@ -419,7 +421,8 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
     return <View className="flex-1 bg-screen">{header}</View>;
   }
 
-  if (channel && !channel.member) {
+  // Owners and admins read every space, also one they only see listed.
+  if (channel && !channel.member && !chatCanModerate(role)) {
     return (
       <View className="flex-1 justify-center bg-screen">
         {header}

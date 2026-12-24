@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from "expo-router";
-import { Hash, Lock, Plus } from "lucide-react-native";
+import { Hash, Plus } from "lucide-react-native";
 import * as React from "react";
 import { View } from "react-native";
 
@@ -21,17 +21,13 @@ import { useThemeColors } from "@/components/ui/use-theme-colors";
 import { useChatChannels, useChatSpaces, useChatUnread } from "@/hooks/queries/chat";
 import { useOrganizationRole } from "@/hooks/useOrganizationRole";
 import { useTranslation } from "@/i18n";
-import {
-  ChatChannelVisibility,
-  type ChatChannelResponse,
-  type ChatSpace,
-} from "@/lib/schemas/chat";
+import type { ChatChannelResponse, ChatSpace } from "@/lib/schemas/chat";
 
 /**
  * The channel switcher, opened from a channel's title: the channels of that
  * channel's space as the server lays them out, with their unread counts, and
  * a search over every space. Owners and admins, who read every space, also
- * find New channel here. A private channel stays closed to anyone not on it.
+ * find New channel here.
  */
 export default function ChannelSwitcherSheet() {
   const { t } = useTranslation();
@@ -105,16 +101,13 @@ function ChannelSwitcherContent() {
       >
         {section.channels.map((channel) => {
           const channelUnread = chatChannelUnread(unread, channel.id);
-          const isPrivate: boolean = channel.visibility === ChatChannelVisibility.PRIVATE;
           // Owners and admins read every space; anyone else reads only their own.
-          // A private channel stays closed to a non-member, an owner or admin included.
-          const readable: boolean = channel.member || (canManage && !isPrivate);
+          const readable: boolean = channel.member || canManage;
           return (
             <ListRow
               key={channel.id}
-              icon={isPrivate ? Lock : Hash}
+              icon={Hash}
               title={channel.name}
-              subtitle={channel.member || !isPrivate ? undefined : t("chatPrivateNotMember")}
               badge={channelUnread?.unread}
               mentions={channelUnread?.mentionCount}
               unread={(channelUnread?.unread ?? 0) > 0}

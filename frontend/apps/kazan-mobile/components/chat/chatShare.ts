@@ -88,7 +88,7 @@ export function chatShareTicketDraft(ticket: ChatSharedTicket): ChatComposerInit
 
 /**
  * The channels a ticket can be shared to, as the share sheet's grid shows
- * them: the general channels the reader belongs to, in the reader's order.
+ * them: the general channels the reader belongs to, in the server's order.
  * A search keeps the channels whose name holds the text, ignoring case, and
  * puts the names that start with it first, so typing a channel's first
  * letters brings it to the top row.

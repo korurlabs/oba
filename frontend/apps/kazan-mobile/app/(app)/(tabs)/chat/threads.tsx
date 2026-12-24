@@ -20,7 +20,6 @@ import { useThemeColors } from "@/components/ui/use-theme-colors";
 import { useChatChannels, useChatThreads, useChatUnread } from "@/hooks/queries/chat";
 import { useTranslation, type TranslationKey } from "@/i18n";
 import {
-  ChatChannelVisibility,
   ChatThreadStatus,
   type ChatChannelResponse,
   type ChatThreadResponse,
@@ -57,7 +56,6 @@ const styles = StyleSheet.create({ hairline: { height: StyleSheet.hairlineWidth 
 /** The navigation bar title: "Threads" over the channel's name. */
 function ThreadsTitle({ channel }: { channel: ChatChannelResponse | undefined }) {
   const { t } = useTranslation();
-  const prefix: string = channel?.visibility === ChatChannelVisibility.PRIVATE ? "" : "# ";
   return (
     <View accessibilityRole="header" className="max-w-64 items-center">
       <Text maxFontSizeMultiplier={BAR_TITLE_MAX_FONT_SCALE} variant="headline" numberOfLines={1}>
@@ -70,7 +68,7 @@ function ThreadsTitle({ channel }: { channel: ChatChannelResponse | undefined })
           numberOfLines={1}
           className="text-muted-foreground"
         >
-          {`${prefix}${channel.name}`}
+          {`# ${channel.name}`}
         </Text>
       ) : null}
     </View>

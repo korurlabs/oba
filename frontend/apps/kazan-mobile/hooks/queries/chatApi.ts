@@ -355,7 +355,7 @@ export async function createChatChannel(
 }
 
 /**
- * Renames a channel and sets its visibility and purpose (OWNER or ADMIN).
+ * Renames a channel, sets its purpose and moves it within or between spaces (OWNER or ADMIN).
  * Silent, like a create: the sheet explains the refusals it can name and
  * toasts the others itself.
  */

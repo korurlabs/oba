@@ -30,8 +30,6 @@ export const CHAT_GROUP_WINDOW_MS = 7 * 60 * 1000;
 export const CHAT_THREAD_TITLE_MAX = 100;
 /** A channel name is at most 80 characters, stored trimmed. */
 export const CHAT_CHANNEL_NAME_MAX = 80;
-/** The most member IDs one channel request accepts. */
-export const CHAT_CHANNEL_MAX_MEMBER_IDS = 200;
 /** The inactivity windows a thread archives after, in minutes: 1 hour, 24 hours, 3 days, 1 week. */
 export const CHAT_THREAD_ARCHIVE_OPTIONS = [60, 1440, 4320, 10080] as const;
 /** The window of a new thread, and the one preselected for a window the app does not offer. */
@@ -78,10 +76,6 @@ export const CHAT_ERROR_CODES = {
   threadExists: "KAZ_STA_013",
   /** Another live channel holds the purpose (409). */
   channelPurposeTaken: "KAZ_STA_016",
-  /** A purpose other than GENERAL on a private channel (422). */
-  channelPurposePrivate: "KAZ_VAL_053",
-  /** `memberIds` sent in a channel update that does not make the channel private (422). */
-  channelMembersNotExpected: "KAZ_VAL_051",
   /** The organization-level refusal of a reader who is no longer an OWNER or ADMIN (403). */
   organizationRoleRefused: "ORG_SEC_003",
   /** A thread change by a reader who is neither its creator nor an OWNER or ADMIN (403). */
@@ -237,29 +231,20 @@ export const chatThreadCreateRequestSchema = z.object({
   title: z.string().min(1).max(CHAT_THREAD_TITLE_MAX).nullable(),
 });
 
-/** A private channel's members are its creator plus `memberIds`; a public channel takes none. */
+/** Every channel is public: a space's readers read it, or every member for a purpose channel. */
 export const chatChannelCreateRequestSchema = z.object({
   name: z.string().trim().min(1).max(CHAT_CHANNEL_NAME_MAX),
-  visibility: ChatChannelVisibilitySchema,
   purpose: ChatChannelPurposeSchema,
-  memberIds: z.array(z.string()).optional(),
   /** A general channel's space; null puts it in the organization's first space. */
   spaceId: z.string().nullish(),
   /** Null lists the channel above the space's groups. */
   spaceGroupId: z.string().nullish(),
 });
 
-/**
- * A full update of a channel (OWNER or ADMIN). `memberIds` is taken only
- * when the update makes a public channel private, and its members are then
- * the admin plus `memberIds`; any other update with members is refused
- * (422 `KAZ_VAL_051`). A channel made public loses its member list.
- */
+/** A full update of a channel (OWNER or ADMIN). */
 export const chatChannelUpdateRequestSchema = z.object({
   name: z.string().trim().min(1).max(CHAT_CHANNEL_NAME_MAX),
-  visibility: ChatChannelVisibilitySchema,
   purpose: ChatChannelPurposeSchema,
-  memberIds: z.array(z.string()).max(CHAT_CHANNEL_MAX_MEMBER_IDS).optional(),
   /** Another space moves a general channel there; null keeps the space. */
   spaceId: z.string().nullish(),
   /** A group of the (new) space; null keeps the group unless `clearSpaceGroup` is true. */
