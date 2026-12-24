@@ -199,6 +199,7 @@ function SkillsView({ rows, ready }: { rows: readonly SkillRow[]; ready: ReadySc
           hrefOf={(directory: string) => skillDetailHref(directory, current)}
           effective={ready.effective}
           owners={ready.owners}
+          scope={ready.scope}
         />
       )}
     </div>

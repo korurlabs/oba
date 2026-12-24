@@ -41,4 +41,7 @@ public final class AppleConstant {
     public static final String MDM_VENDOR_PAIR_INCOMPLETE = "%s is set but %s is empty: set both or neither";
     public static final String ACME_BASE_URL_NOT_ORIGIN = "%s must be an https origin such as "
             + "https://api.example.com, without a path, a trailing slash, a query, a fragment or user info";
+    public static final String ATTESTATION_ROOT_FOREIGN = "The bundled device attestation root is not Apple's "
+            + "Enterprise Attestation Root CA: restore the file from Apple's certificate authority page";
+    public static final String ATTESTATION_ROOT_UNREADABLE = "The bundled device attestation root cannot be read";
 }

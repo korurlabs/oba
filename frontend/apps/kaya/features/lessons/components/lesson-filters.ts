@@ -21,18 +21,19 @@ export const NO_LESSON_FILTERS: Partial<LessonFilterParams> = {
 };
 
 function referenceOptions(
-  references: readonly LessonReferenceResponse[] | undefined
+  references: readonly LessonReferenceResponse[] | undefined,
+  fallback: string
 ): FilterOption[] {
   return (references ?? []).map((reference: LessonReferenceResponse) => ({
     value: reference.id,
-    label: referenceName(reference),
+    label: referenceName(reference, fallback),
   }));
 }
 
 /**
- * The lesson list's filter categories: the status, with "To approve" for the
- * lessons that wait for a decision, the repositories and users that hold
- * lessons, and "Organization-wide" for the lessons of no repository.
+ * The lesson list's filter categories: the status, with "Awaiting approval"
+ * for the lessons that wait for a decision, the repositories and authors that
+ * hold lessons, and "Organization-wide" for the lessons of no repository.
  */
 export function lessonFilterCategories(
   t: LessonsTranslator,
@@ -61,7 +62,7 @@ export function lessonFilterCategories(
       options: withChosen(
         [
           { value: ORGANIZATION_WIDE, label: t("organizationWide") },
-          ...referenceOptions(options?.repositories),
+          ...referenceOptions(options?.repositories, t("deletedRepository")),
         ],
         filters.repositoryId
       ),
@@ -73,7 +74,7 @@ export function lessonFilterCategories(
       label: t("fields.user"),
       mode: "single",
       searchable: true,
-      options: withChosen(referenceOptions(options?.users), filters.userId),
+      options: withChosen(referenceOptions(options?.users, t("formerMember")), filters.userId),
       value: filters.userId,
       onChange: (userId: string | null) => onChange({ userId }),
     },

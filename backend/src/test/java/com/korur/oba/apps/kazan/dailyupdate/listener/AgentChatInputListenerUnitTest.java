@@ -20,8 +20,8 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
-import com.korur.oba.apps.kazan.chat.event.ChatPushRequestedEvent;
+import com.korur.oba.apps.chat.event.ChatMessageChangedEvent;
+import com.korur.oba.apps.chat.event.ChatPushRequestedEvent;
 import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateService;
 import com.korur.oba.connect.push.enums.PushKind;
 

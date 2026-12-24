@@ -13,29 +13,42 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
 import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
+import { InboxBell } from "@oba/shared/features/inbox";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyNavItem, type SkyNavSection } from "@oba/ui/sky/app-shell";
-import { OrganizationIdProvider } from "@/hooks/use-organization-id";
+import { OrganizationIdProvider, useOrganizationId } from "@/hooks/use-organization-id";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
 import { OrganizationGate } from "./organization-gate";
 import { UlakAccessGate } from "./ulak-access-gate";
-import { UlakLogo } from "./ulak-logo";
+
+/**
+ * The notification bell of the organization in use. It is a component of its
+ * own because the shell renders the organization's provider itself: only a
+ * component below that provider can read the organization, which follows a
+ * switch in the browser while the shell's own `organizationId` does not.
+ */
+function OrganizationInboxBell() {
+  const organizationId = useOrganizationId();
+  return <InboxBell organizationId={organizationId} />;
+}
 
 /**
  * Page frame of every signed-in Ulak page: the shared sky shell with Ulak's
- * wordmark, the organization selector, the app switcher and the account menu
- * in the top bar, and the pages of the current organization in the floating
- * menu. Every page administers the organization chosen in the header, so the
- * gate shows the page only for one the user manages. It also keeps the
- * session in step with the account app and sends a user who manages no
- * organization to the no-access page.
+ * wordmark, the organization selector, the notification bell of the
+ * organization in use, the app switcher and the account menu in the top bar,
+ * and the pages of the current organization in the floating menu. Every page
+ * administers the organization chosen in the header, so the gate shows the
+ * page only for one the user manages. It also keeps the session in step with
+ * the account app and sends a user who manages no organization to the
+ * no-access page.
  *
  * `organizationId` is the default organization of the session the server
  * rendered with, so the first render keys its queries as the server did.
@@ -84,12 +97,13 @@ export function UlakShell({
       <AccountSessionSync />
       <UlakAccessGate />
       <SkyAppShell
-        logo={<UlakLogo className="h-6 w-auto sm:h-7" />}
+        logo={<AppLogo appId="ulak" />}
         homeLabel={appName}
         menuWidthKey="ulak-sidebar-width"
         actions={
           <>
             <OrganizationSelector managedOnly />
+            <OrganizationInboxBell />
             <AppSwitcher currentAppId="ulak" />
             <ProfileDropdown
               profileHref={profileHref}

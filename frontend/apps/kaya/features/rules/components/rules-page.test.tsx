@@ -196,8 +196,8 @@ describe("RulesPage", () => {
     expect(html).toContain("Overrides org");
     expect(html).toContain("Parent updated");
     expect(html).toContain('title="Required by org"');
-    expect(html).toContain(">from pack org<");
-    expect(html).not.toContain("from pack village");
+    expect(html).toContain(">org</a>");
+    expect(html).not.toContain('href="/packs?pack=p-1"');
   });
 
   test("the Rules tab leaves out guardrails, which the Guardrails pages list", () => {
@@ -214,7 +214,7 @@ describe("RulesPage", () => {
   test("the list is a table of Path, Title, the tab's kind field and From, with no inline document or file badges", () => {
     reset();
     const html = render();
-    for (const heading of ["Path", "Title", "Loaded", "From"]) {
+    for (const heading of ["Path", "Title", "Loaded", "Pack"]) {
       expect(html).toContain(`>${heading}</th>`);
     }
     expect(html).not.toContain("Links</");
@@ -258,14 +258,15 @@ describe("RulesPage", () => {
     expect(html).toContain("Applies to a/**, b/**");
   });
 
-  test("From names a pack only on an inherited row of a pack scope", () => {
+  test("Pack links the pack only on an inherited row of a pack scope", () => {
     reset();
     const html = render();
-    expect(html.match(/from pack /g)).toHaveLength(1);
-    expect(html).toContain(">from pack org<");
+    expect(html.match(/href="\/packs\?pack=/g)).toHaveLength(1);
+    expect(html).toContain(">org</a>");
+    expect(html).toContain(">This pack<");
   });
 
-  test("From names the pack of every row in a repository scope", () => {
+  test("Pack links the pack of every row in a repository scope", () => {
     reset();
     ready = {
       ...READY,
@@ -273,8 +274,8 @@ describe("RulesPage", () => {
       scope: { kind: "REPOSITORY", repositoryId: "r-1" },
     } as unknown as ReadyScope;
     const html = render("scope=repository%3Ar-1");
-    expect(html.match(/from pack /g)).toHaveLength(3);
-    expect(html).toContain(">from pack village<");
+    expect(html.match(/href="\/packs\?pack=/g)).toHaveLength(3);
+    expect(html).toContain(">village</a>");
   });
 
   test("no scope shows an always-on budget card, in read mode or while a draft is edited", () => {
@@ -473,7 +474,12 @@ describe("RulesPage", () => {
       );
       reset();
       const headers = [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((match) => match[1]);
-      expect(headers).toEqual(["Technical name", "When this happens", "Kaya runs", "Provider"]);
+      expect(headers).toEqual([
+        "Technical name",
+        "When this happens",
+        "Agents app runs",
+        "Provider",
+      ]);
       expect(html).toContain(">SessionStart<");
       expect(html).toContain(">PreToolUse: Bash<");
       expect(html.indexOf(">SessionStart<")).toBeLessThan(html.indexOf(">PreToolUse: Bash<"));

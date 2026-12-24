@@ -11,4 +11,6 @@ public final class AppleAcmeControllerLogConstant {
     }
 
     public static final String NEW_ACCOUNT_REQUEST = "Serving ACME new-account: connectionId={}";
+    public static final String NEW_ORDER_REQUEST = "Serving ACME new-order: connectionId={}, accountId={}";
+    public static final String RESOURCE_REQUEST = "Serving ACME {} {}: accountId={}";
 }

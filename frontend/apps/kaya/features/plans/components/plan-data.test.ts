@@ -8,6 +8,7 @@ import {
   REVIEW_VARIANTS,
   emptyPlansText,
   hasActiveFilter,
+  planUserIsAgent,
   referenceName,
   toPlanQuery,
 } from "./plan-data";
@@ -86,10 +87,12 @@ describe("filters and names", () => {
     expect(hasActiveFilter({ ...DEFAULTS, userId: "a-1" })).toBe(true);
   });
 
-  /** A closed plan, one whose session ended before anyone decided, gets the neutral Closed badge, and Closed works as a list filter that counts as an active filter. */
-  test("a closed plan reads as ended, in the neutral badge, apart from the open ones", () => {
+  /** A closed plan, one whose session ended before anyone decided, reads as not reviewed in the neutral badge, says it can still be decided, and works as a list filter that counts as an active filter. */
+  test("a closed plan reads as not reviewed, in the neutral badge, apart from the open ones", () => {
     expect(REVIEW_VARIANTS.CLOSED).toBe("muted");
-    expect(t("reviewState.CLOSED")).toBe("Closed");
+    expect(t("reviewStateLabel.CLOSED")).toBe("Not reviewed");
+    expect(t("reviewStateHint.CLOSED")).toContain("You can still approve it");
+    expect(t("reviewStateLabel.OPEN")).toBe("Waiting for review");
     expect(toPlanQuery({ ...DEFAULTS, reviewState: "CLOSED" }).reviewState).toBe("CLOSED");
     expect(hasActiveFilter({ ...DEFAULTS, reviewState: "CLOSED" })).toBe(true);
   });
@@ -97,5 +100,16 @@ describe("filters and names", () => {
   test("a reference without a name shows the start of its id", () => {
     expect(referenceName({ id: "0b8e5f4a-6c2d", name: "village" })).toBe("village");
     expect(referenceName({ id: "0b8e5f4a-6c2d", name: null })).toBe("0b8e5f4a");
+  });
+
+  /**
+   * The author's own kind decides where the author links; an answer without
+   * it falls back to the plan's kind, as an agent plan is written by its agent.
+   */
+  test("the author is an agent by the user's kind, else by the plan's kind", () => {
+    expect(planUserIsAgent({ kind: "SESSION", user: { id: "u", userKind: "AGENT" } })).toBe(true);
+    expect(planUserIsAgent({ kind: "AGENT", user: { id: "u", userKind: "HUMAN" } })).toBe(false);
+    expect(planUserIsAgent({ kind: "AGENT", user: { id: "u" } })).toBe(true);
+    expect(planUserIsAgent({ kind: "SESSION", user: { id: "u", userKind: null } })).toBe(false);
   });
 });

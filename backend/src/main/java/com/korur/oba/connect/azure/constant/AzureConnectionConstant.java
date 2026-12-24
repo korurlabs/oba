@@ -2,8 +2,8 @@ package com.korur.oba.connect.azure.constant;
 
 /**
  * Request paths, field names, limits, validation messages, constraint names and federation values
- * of the Azure connections. The limits repeat the column lengths of shrine.azure_connections and
- * shrine.azure_connection_subscriptions.
+ * of the Azure connections. The limits repeat the column lengths of connect.azure_connections and
+ * connect.azure_connection_subscriptions.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class AzureConnectionConstant {

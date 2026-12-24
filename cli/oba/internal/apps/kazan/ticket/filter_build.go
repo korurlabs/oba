@@ -83,6 +83,10 @@ func (f Filters) localQuery() (url.Values, error) {
 	}
 	if v := strings.TrimSpace(f.SortBy); v != "" {
 		q.Set("sortBy", v)
+	} else if f.ExpirationsOnly() {
+		// What runs out next comes first, a lapsed one before all; --sort-dir still wins.
+		q.Set("sortBy", sortByExpiry)
+		q.Set("sortDirection", "ASC")
 	}
 	if f.SortDir != "" {
 		dir, err := EnumValue("sort-dir", f.SortDir, sortOrders)
@@ -92,6 +96,17 @@ func (f Filters) localQuery() (url.Values, error) {
 		q.Set("sortDirection", dir)
 	}
 	return q, nil
+}
+
+// sortByExpiry is the sort of a list of EXPIRATION tickets alone: the request's sort on the
+// expiry, since a ticket stores no ordering field for it.
+const sortByExpiry = "expiration.expiresAt"
+
+// ExpirationsOnly reports whether --type names EXPIRATION alone, the list that sorts by expiry
+// and shows the EXPIRES column.
+func (f Filters) ExpirationsOnly() bool {
+	types, err := enumList("type", f.Type, Types)
+	return err == nil && len(types) == 1 && types[0] == typeExpiration
 }
 
 // query is localQuery with the --assignee and --reviewer people, each a comma-separated list of

@@ -90,7 +90,11 @@ function LessonForm({ lesson, pending, onSave, onCancel }: LessonFormProps) {
           onChange={(event) => setRepositoryId(event.target.value)}
         >
           <option value="">{t("organizationWide")}</option>
-          {repositoryChoices(repositories.data?.data ?? [], lesson?.repository).map((choice) => (
+          {repositoryChoices(
+            repositories.data?.data ?? [],
+            lesson?.repository,
+            t("deletedRepository")
+          ).map((choice) => (
             <option key={choice.id} value={choice.id}>
               {choice.name}
             </option>

@@ -64,4 +64,23 @@ public final class OrganizationExceptionLogConstant {
     // Log message when another live member of the organization holds the GitHub login.
     public static final String MEMBER_GITHUB_LOGIN_TAKEN =
             "GitHub login already held by another member: organizationId={}, githubLogin={}, memberId={}";
+
+    // Logged before an e-mail policy change is refused for a domain listed twice. A domain is not personal data;
+    // an address is.
+    public static final String EMAIL_POLICY_DOMAIN_DUPLICATE =
+            "E-mail policy refused, domain listed more than once: organizationId={}, domain={}";
+
+    // Logged before an e-mail policy change is refused for a guest restriction without an allowed domain.
+    public static final String EMAIL_POLICY_GUEST_POLICY_NEEDS_DOMAINS =
+            "E-mail policy refused, guest policy needs at least one allowed domain: organizationId={}, guestPolicy={}";
+
+    // Logged when an e-mail address is checked against the organization's policy, and when it passes.
+    public static final String EMAIL_POLICY_CHECKING =
+            "Checking an address on domain {} for role {} against the e-mail policy of organization {}";
+    public static final String EMAIL_POLICY_PASSED =
+            "Address on domain {} allowed for role {} by the e-mail policy of organization {}";
+
+    // Logged before the policy refuses an address. Only the domain is logged, never the full address.
+    public static final String EMAIL_POLICY_REFUSED =
+            "E-mail policy of organization {} refused an address on domain {} for role {}: guest policy {}";
 }

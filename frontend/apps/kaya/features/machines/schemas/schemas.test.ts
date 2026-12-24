@@ -146,6 +146,24 @@ describe("machineResponseSchema", () => {
     expect(parsed.userKind).toBeUndefined();
   });
 
+  /**
+   * The owner's membership reads ACTIVE or DISABLED; the answer leaves it out
+   * once the owner is no longer a member, and a user-wide status is refused.
+   */
+  test("reads the owner's membership status, absent once they left", () => {
+    expect(machineResponseSchema.parse({ ...MACHINE, memberStatus: "ACTIVE" }).memberStatus).toBe(
+      "ACTIVE"
+    );
+    expect(machineResponseSchema.parse({ ...MACHINE, memberStatus: "DISABLED" }).memberStatus).toBe(
+      "DISABLED"
+    );
+    expect(machineResponseSchema.parse({ ...MACHINE, memberStatus: null }).memberStatus).toBeNull();
+    expect(machineResponseSchema.parse(MACHINE).memberStatus).toBeUndefined();
+    expect(
+      machineResponseSchema.safeParse({ ...MACHINE, memberStatus: "PENDING_ONBOARDING" }).success
+    ).toBe(false);
+  });
+
   test("refuses an unknown status and a missing session count", () => {
     expect(machineResponseSchema.safeParse({ ...MACHINE, status: "PAUSED" }).success).toBe(false);
     expect(machineResponseSchema.safeParse({ ...MACHINE, sessionCount: undefined }).success).toBe(

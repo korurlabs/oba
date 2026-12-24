@@ -139,6 +139,40 @@ public class SecurityConstant {
     // unsigned caller can make the server hold before the signature is checked.
     public static final int ULAK_ACME_MAX_BODY_BYTES = 64 * 1024;
 
+    // --- Ulak MDM device chain ---
+    // A managed Mac checks in on its own chain, authenticated by the CMS signature its identity key makes
+    // over each body, never by a user. TLS ends at the proxy, so the signature is the only proof of the Mac.
+    // The connection segment names the Apple connection, the only source of the organization.
+    public static final String ULAK_MDM_CHECKIN_PATH = "/ulak/mdm/*/checkin";
+    // The same Mac reports command results and fetches its next command here, on the same chain.
+    public static final String ULAK_MDM_CONNECT_PATH = "/ulak/mdm/*/connect";
+    // Granted only to a request signed by the identity of a known enrollment of the path connection
+    public static final String AUTHORITY_INTEGRATION_ULAK_DEVICE = "INTEGRATION_ULAK_DEVICE";
+    // The header carrying base64 of the detached CMS signature over the exact body
+    public static final String ULAK_MDM_SIGNATURE_HEADER = "Mdm-Signature";
+    // A check-in message is a small plist of a few KiB; 1 MiB leaves room for a large bootstrap token
+    // and bounds what an unsigned caller can make the server hold before the signature is checked.
+    public static final int ULAK_MDM_CHECKIN_MAX_BODY_BYTES = 1024 * 1024;
+    // A connect body carries a command result; InstalledApplicationList of a Mac with many apps and a
+    // ProfileList with embedded certificates are the largest, at a few hundred KiB to about 1 MiB. 4 MiB
+    // leaves room for them and still bounds what an unsigned caller can make the server hold.
+    public static final int ULAK_MDM_CONNECT_MAX_BODY_BYTES = 4 * 1024 * 1024;
+    // A signature holds one signer certificate and one SignerInfo, about 2 KiB as base64; 16 KiB bounds the
+    // parse of an unsigned caller's header.
+    public static final int ULAK_MDM_SIGNATURE_MAX_CHARS = 16 * 1024;
+
+    // --- Ulak Cloudflare posture chain ---
+    // Cloudflare's custom device posture integration asks for the scores of an organization's Macs on its own
+    // chain, authenticated by the token Cloudflare Access signs and forwards, never by a user. The token's
+    // issuer and AUD tag name the Cloudflare connection, the only source of the organization.
+    public static final String ULAK_CLOUDFLARE_POSTURE_PATH = "/ulak/cloudflare/posture";
+    // Granted only to a request whose Access token verifies for a stored Cloudflare connection
+    public static final String AUTHORITY_INTEGRATION_CLOUDFLARE_POSTURE = "INTEGRATION_CLOUDFLARE_POSTURE";
+    // The header in which Access forwards its signed application token
+    public static final String CLOUDFLARE_ACCESS_TOKEN_HEADER = "Cf-Access-Jwt-Assertion";
+    // An Access token is about 1 KiB; 16 KiB bounds the parse of an unauthenticated caller's header.
+    public static final int CLOUDFLARE_ACCESS_TOKEN_MAX_CHARS = 16 * 1024;
+
     // Paths whose own security chain authenticates the caller with a credential that is neither a JWT
     // nor an API token, and checks what it may do. Only there does the RequiredUserAccess check let such
     // an authentication through; anywhere else it is refused.
@@ -147,7 +181,10 @@ public class SecurityConstant {
         GITHUB_WEBHOOK_PATH_PATTERN,
         EURO_OFFICE_PATH_PATTERN,
         LIVEKIT_WEBHOOK_PATH_PATTERN,
-        ULAK_ACME_PATH_PATTERN
+        ULAK_ACME_PATH_PATTERN,
+        ULAK_MDM_CHECKIN_PATH,
+        ULAK_MDM_CONNECT_PATH,
+        ULAK_CLOUDFLARE_POSTURE_PATH
     };
 
     // --- API token chain ---
@@ -197,6 +234,8 @@ public class SecurityConstant {
     // or thread every member reads. No agent flow calls it: the server posts the agent's notices, its daily
     // update card and its replies through the chat services, not this API.
     public static final String AGENT_TOKEN_REFUSED_KAZAN_CHAT_PATH = "/kazan/chat/**";
+    // The same chat API on the Chat app's own path, refused for the same reason.
+    public static final String AGENT_TOKEN_REFUSED_CHAT_PATH = "/chat/**";
     // Kazan's daily updates are refused for the same reason: an update is shown to every member of the
     // organization, so a steered run could post private text there. No agent flow calls them: the server
     // writes the agent's daily update card itself.

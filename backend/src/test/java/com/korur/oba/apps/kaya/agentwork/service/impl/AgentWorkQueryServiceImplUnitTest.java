@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.agentwork.service.impl;
 // 1. Framework-level
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,16 +58,16 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
-import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
-import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
+import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
-import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
@@ -104,8 +105,6 @@ class AgentWorkQueryServiceImplUnitTest {
     @Mock
     private AgentPullRequestRepository agentPullRequestRepository;
     @Mock
-    private AgentRunQueryService agentRunQueryService;
-    @Mock
     private AgentTicketReader agentTicketReader;
     @Mock
     private AgentRunValidator agentRunValidator;
@@ -120,9 +119,9 @@ class AgentWorkQueryServiceImplUnitTest {
     @Mock
     private AgentRunSessionLinker agentRunSessionLinker;
     @Mock
-    private RunAgentReader runAgentReader;
-    @Mock
     private SessionQueryService sessionQueryService;
+    @Mock
+    private KayaUserQueryService kayaUserQueryService;
 
     private AgentWorkQueryServiceImpl service;
 
@@ -136,9 +135,10 @@ class AgentWorkQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
-                new AgentPullRequestProperties(), agentRunQueryService, new AgentRunMapperImpl(), agentTicketReader,
-                agentRunValidator, userAccessHelper, organizationMemberQueryService, userQueryService, loggingService,
-                agentRunSessionLinker, runAgentReader, sessionQueryService, new SortResolver(new LoggingService()));
+                new AgentRunMapper(kayaUserQueryService, userQueryService, agentTicketReader, agentRunSessionLinker,
+                        new AgentPullRequestProperties()),
+                agentTicketReader, agentRunValidator, userAccessHelper, organizationMemberQueryService,
+                userQueryService, loggingService, sessionQueryService, new SortResolver(new LoggingService()));
         // Every session is readable unless a test narrows the reader.
         lenient().when(sessionQueryService.getReader(any(), eq(organizationId)))
                 .thenReturn(new SessionReaderInternal(true, Set.of(callerId)));
@@ -199,7 +199,7 @@ class AgentWorkQueryServiceImplUnitTest {
                 .build();
         PlanFeedbackResponse decision = deciderId == null ? null
                 : new PlanFeedbackResponse(UUID.randomUUID(), versionNumber,
-                        new PlanReferenceResponse(deciderId, "Ada Lovelace"), PlanFeedbackDecision.REQUEST_CHANGES,
+                        new PlanReferenceResponse(deciderId, "Ada Lovelace", null), PlanFeedbackDecision.REQUEST_CHANGES,
                         comment, null, null, null, decidedAt, null, null);
         return new AgentPlanVersionView(row, "1. Add the export.", "a".repeat(64), reviewState, decision,
                 decision == null ? List.of() : List.of(decision));
@@ -232,15 +232,18 @@ class AgentWorkQueryServiceImplUnitTest {
         UUID deciderId = UUID.randomUUID();
         AgentPlanVersionView rejected = decided(firstPlanRun, 1, null, deciderId,
                 AT.minusSeconds(5400), "Keep the old lookup.");
+        // The older version was made from the ticket's title and description as they are now; the newer one from
+        // other text.
+        rejected.row().setTicketSha256(AgentRunTicketText.sha256("Title", null));
         AgentPlanVersionView proposed = plan(secondPlanRun, 2, PlanReviewState.OPEN);
+        proposed.row().setTicketSha256(AgentRunTicketText.sha256(TITLE, DESCRIPTION));
         User decider = User.builder().id(deciderId).kind(UserKind.HUMAN)
                 .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
         when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId))
                 .thenReturn(List.of(secondPlanRun, firstPlanRun));
         when(agentPlanReader.listOfTicket(ticketId)).thenReturn(List.of(rejected, proposed));
-        when(userQueryService.getUserEntitiesByIds(List.of(deciderId))).thenReturn(List.of(decider));
-        when(agentRunQueryService.isTicketChangedSincePlan(organizationId, proposed.row().getId())).thenReturn(true);
-        when(agentRunQueryService.isTicketChangedSincePlan(organizationId, rejected.row().getId())).thenReturn(false);
+        when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(deciderId)))
+                .thenReturn(List.of(decider));
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
@@ -444,17 +447,18 @@ class AgentWorkQueryServiceImplUnitTest {
     void getAgentWork_runsOfSeveralAgents_carryEachAgentsNameReadInOneLookup() {
         AgentRun buildRun = run(AgentRunKind.BUILD, AgentRunState.SUCCEEDED, AT);
         AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT.minusSeconds(3600));
-        AgentRun runOfDeletedAgent = run(AgentRunKind.PLAN, AgentRunState.CANCELLED, AT.minusSeconds(7200));
-        runOfDeletedAgent.setAgentUserId(UUID.randomUUID());
-        List<AgentRun> runs = List.of(buildRun, planRun, runOfDeletedAgent);
+        AgentRun runOfUnknownAgent = run(AgentRunKind.PLAN, AgentRunState.CANCELLED, AT.minusSeconds(7200));
+        UUID unknownAgentId = UUID.randomUUID();
+        runOfUnknownAgent.setAgentUserId(unknownAgentId);
+        List<AgentRun> runs = List.of(buildRun, planRun, runOfUnknownAgent);
         when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(runs);
-        when(runAgentReader.agentNamesOf(organizationId, runs)).thenReturn(Map.of(agentId, "Builder"));
+        when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, Set.of(agentId, unknownAgentId)))
+                .thenReturn(Map.of(agentId, "Builder"));
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
         assertThat(response.runs()).extracting(AgentRunResponse::agentName).containsExactly("Builder", "Builder", null);
-        verify(runAgentReader, times(1)).agentNamesOf(organizationId, runs);
-        verify(runAgentReader, never()).agentNameOf(any());
+        verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
     }
 
     /**
@@ -553,30 +557,17 @@ class AgentWorkQueryServiceImplUnitTest {
     }
 
     /**
-     * An ADMIN lists the runs without a read of owned agents or an ADMIN check, and the row carries the ticket key and
-     * board, the linked Kaya session and whether it waits, and the URL of the pull request the run opened.
+     * An ADMIN lists the runs without a read of owned agents or an ADMIN check.
      */
     @Test
     void listRuns_adminOrOwner_listsEveryRunWithoutReadingOwnedAgents() {
         callerHasRole(OrganizationMemberRole.ADMIN);
         AgentRun run = run(AgentRunKind.BUILD, AgentRunState.RUNNING, AT);
         givenRunsPage(List.of(run));
-        when(agentTicketReader.findAllByIds(organizationId, Set.of(ticketId))).thenReturn(Map.of(ticketId, ticket()));
-        when(agentRunSessionLinker.sessionsOf(organizationId, List.of(run)))
-                .thenReturn(Map.of(run.getId(), new AgentRunSession("sess-1", true)));
-        AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(organizationId, ticketId, run.getId());
-        when(agentPullRequestRepository.findAllByTicketIdIn(Set.of(ticketId))).thenReturn(List.of(pullRequest));
 
         Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
 
-        assertThat(page.getContent()).singleElement().satisfies((AgentRunListResponse row) -> {
-            assertThat(row.id()).isEqualTo(run.getId());
-            assertThat(row.ticketKey()).isEqualTo("KZN-311");
-            assertThat(row.boardId()).isEqualTo(boardId);
-            assertThat(row.kayaSessionId()).isEqualTo("sess-1");
-            assertThat(row.waiting()).isTrue();
-            assertThat(row.pullRequestUrl()).isEqualTo(pullRequest.getUrl());
-        });
+        assertThat(page.getContent()).extracting(AgentRunListResponse::id).containsExactly(run.getId());
         verify(userAccessHelper, never()).findOwnedAgentIds(any(), any());
         verify(userAccessHelper, never()).requireAdmin(any(), any());
     }
@@ -673,6 +664,71 @@ class AgentWorkQueryServiceImplUnitTest {
 
             // Assert: the response carries the ticket's key.
             assertThat(response.ticketKey()).isEqualTo("KZN-311");
+        }
+
+        /**
+         * The page heads the ticket's runs with the ticket's current title and status, from the live ticket view the
+         * page already reads, so no second read of the ticket is made.
+         */
+        @Test
+        @DisplayName("The ticket's runs show the ticket's current title and status")
+        void anyTicket_showsItsTitleAndStatus() {
+            // Arrange: the ticket has no runs; its live view carries the title "Title" and the stage IN_PROGRESS.
+
+            // Act: the reader opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: the response carries the title and the status, and the ticket was read once.
+            assertThat(response.ticketTitle()).isEqualTo("Title");
+            assertThat(response.ticketStatus()).isEqualTo(AgentTicketStage.IN_PROGRESS);
+            verify(agentTicketReader).findLiveOnBoard(organizationId, boardId, ticketId);
+        }
+
+        /**
+         * The failure detail is free text the agent's session wrote, so a member who may not read that agent's
+         * sessions sees the run's reason code but not its detail.
+         */
+        @Test
+        @DisplayName("A failed run of an agent the member does not own shows its reason but not its detail")
+        void failedRunOfAgentTheMemberDoesNotOwn_hidesTheDetail() {
+            // Arrange: one failed run with a reason and a detail; the reader reads only their own sessions.
+            AgentRun run = run(AgentRunKind.BUILD, AgentRunState.FAILED, AT);
+            run.setFailureReason("VERIFICATION_FAILED");
+            run.setFailureDetail("mvn clean verify failed");
+            when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(List.of(run));
+            when(sessionQueryService.getReader(caller, organizationId))
+                    .thenReturn(new SessionReaderInternal(false, Set.of(callerId)));
+
+            // Act: the member opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: the reason is shown and the detail is not.
+            AgentRunResponse row = response.runs().getFirst();
+            assertThat(row.failureReason()).isEqualTo("VERIFICATION_FAILED");
+            assertThat(row.failureDetail()).isNull();
+        }
+
+        /**
+         * A member who owns the run's agent may read its sessions, so the failed run shows its detail as well.
+         */
+        @Test
+        @DisplayName("A failed run of an agent the member owns shows its reason and its detail")
+        void failedRunOfAgentTheMemberOwns_showsTheDetail() {
+            // Arrange: the same failed run, and a reader whose readable users include the agent.
+            AgentRun run = run(AgentRunKind.BUILD, AgentRunState.FAILED, AT);
+            run.setFailureReason("VERIFICATION_FAILED");
+            run.setFailureDetail("mvn clean verify failed");
+            when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(List.of(run));
+            when(sessionQueryService.getReader(caller, organizationId))
+                    .thenReturn(new SessionReaderInternal(false, Set.of(callerId, agentId)));
+
+            // Act: the member opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: both the reason and the detail are shown.
+            AgentRunResponse row = response.runs().getFirst();
+            assertThat(row.failureReason()).isEqualTo("VERIFICATION_FAILED");
+            assertThat(row.failureDetail()).isEqualTo("mvn clean verify failed");
         }
 
         /**
@@ -809,44 +865,51 @@ class AgentWorkQueryServiceImplUnitTest {
     class ListRuns {
 
         /**
-         * A queued build held for another ticket names that ticket by key, read in the same query as the runs'
-         * own tickets.
+         * The service reads the pull requests of the page's tickets in one query and hands them to the mapper, which
+         * puts each on the row of the run that opened it.
          */
         @Test
-        @DisplayName("A queued run in the list names the ticket it is held for by key")
-        void queuedRun_hasItsQueue() {
-            // Arrange: an ADMIN lists a page with one queued build held for another ticket.
+        @DisplayName("The pull requests of the page's tickets are read once and reach the row of the run that opened one")
+        void pullRequestsOfThePage_areReadOnceAndReachTheirRun() {
+            // Arrange: an ADMIN lists a page with a failed build that opened a pull request and a plan run that did not.
             callerHasRole(OrganizationMemberRole.ADMIN);
-            UUID otherTicketId = UUID.randomUUID();
-            givenRunsPage(List.of(aBuildHeldFor(otherTicketId)));
-            // The run's ticket and the ticket it is held for are read in one query.
-            when(agentTicketReader.findAllByIds(organizationId, Set.of(ticketId, otherTicketId)))
-                    .thenReturn(Map.of(ticketId, ticket(), otherTicketId, anotherTicket(otherTicketId)));
+            AgentRun buildRun = run(AgentRunKind.BUILD, AgentRunState.FAILED, AT);
+            AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT.minusSeconds(3600));
+            givenRunsPage(List.of(buildRun, planRun));
+            AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(organizationId, ticketId,
+                    buildRun.getId());
+            when(agentPullRequestRepository.findAllByTicketIdIn(Set.of(ticketId))).thenReturn(List.of(pullRequest));
 
             // Act: the ADMIN opens the runs list.
             Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
 
-            // Assert: the row names its own ticket and, in its queue, the ticket it is held for.
-            AgentRunListResponse row = page.getContent().getFirst();
-            assertThat(row.ticketKey()).isEqualTo("KZN-311");
-            assertThat(row.queue().waitingForTicketKey()).isEqualTo("KZN-312");
+            // Assert: only the build's row shows the pull request, read in one query for both runs.
+            assertThat(page.getContent()).extracting(AgentRunListResponse::pullRequestNumber).containsExactly(7, null);
+            verify(agentPullRequestRepository, times(1)).findAllByTicketIdIn(Set.of(ticketId));
         }
 
         /**
-         * A run that ended no longer waits to start, so it has no queue.
+         * The rows are built from the page's content, so the page keeps its position and total count.
          */
         @Test
-        @DisplayName("A run that ended has no queue in the list")
-        void endedRun_hasNoQueue() {
-            // Arrange: an ADMIN lists a page with one run that ended.
+        @DisplayName("The list keeps the page's position and total count")
+        void listedPage_keepsItsPositionAndTotal() {
+            // Arrange: an ADMIN lists the second page of two runs per page, out of five runs.
             callerHasRole(OrganizationMemberRole.ADMIN);
-            givenRunsPage(List.of(run(AgentRunKind.BUILD, AgentRunState.SUCCEEDED, AT)));
+            List<AgentRun> runs = List.of(run(AgentRunKind.BUILD, AgentRunState.SUCCEEDED, AT),
+                    run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT.minusSeconds(3600)));
+            Pageable secondPage = PageRequest.of(1, 2);
+            when(agentRunRepository.findAll(ArgumentMatchers.<Specification<AgentRun>>any(), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(runs, secondPage, 5));
 
             // Act: the ADMIN opens the runs list.
             Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
 
-            // Assert: the row has no queue.
-            assertThat(page.getContent().getFirst().queue()).isNull();
+            // Assert: the rows keep the page's order, position and total.
+            assertThat(page.getContent()).extracting(AgentRunListResponse::id)
+                    .containsExactly(runs.get(0).getId(), runs.get(1).getId());
+            assertThat(page.getPageable()).isEqualTo(secondPage);
+            assertThat(page.getTotalElements()).isEqualTo(5);
         }
     }
 }

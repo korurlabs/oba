@@ -3,12 +3,12 @@ import { describe, expect, test } from "bun:test";
 import {
   TOKEN_COMMAND,
   TOKEN_LINE_START,
-  accountSubscriptionText,
   agentsByUserId,
   cloudKeyAgent,
   cloudKeyAgentOptions,
   machinePermissions,
   needsAgentList,
+  ownerMembership,
 } from "./machine-text";
 
 const TOKEN = { id: "t", tokenPrefix: "kyt_abcdefgh", createdAt: "x", expiresAt: "y" };
@@ -45,6 +45,21 @@ describe("machinePermissions", () => {
     expect(
       machinePermissions({ userId: "me", status: "ACTIVE", token: null }, "me", false).revoke
     ).toBe(false);
+  });
+});
+
+describe("ownerMembership", () => {
+  /** An active member needs no marker; a disabled one and a former one each get theirs. */
+  test("marks a disabled member and one who is no longer a member", () => {
+    expect(ownerMembership({ memberStatus: "ACTIVE" })).toBeNull();
+    expect(ownerMembership({ memberStatus: "DISABLED" })).toBe("disabled");
+    expect(ownerMembership({ memberStatus: null })).toBe("formerMember");
+  });
+
+  /** An API that predates the field says nothing about the owner, so no one is marked. */
+  test("an answer without the membership status marks no one", () => {
+    expect(ownerMembership({})).toBeNull();
+    expect(ownerMembership({ memberStatus: undefined })).toBeNull();
   });
 });
 
@@ -108,19 +123,6 @@ describe("an agent's cloud key", () => {
 });
 
 describe("machine texts", () => {
-  test("joins the subscription parts the machine reported", () => {
-    expect(
-      accountSubscriptionText({
-        id: "a",
-        provider: "CLAUDE",
-        accountOrganizationName: "Korur",
-        billingType: "stripe",
-        seatTier: null,
-      })
-    ).toBe("Korur · stripe");
-    expect(accountSubscriptionText(null)).toBeNull();
-  });
-
   test("names the Kagi command that reads the token from the terminal", () => {
     expect(TOKEN_COMMAND).toBe(
       "kagi secrets set --personal --path /kaya/recorder --from-file /dev/stdin"

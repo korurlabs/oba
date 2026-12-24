@@ -13,10 +13,14 @@ import { CHANNEL_ID, ME, ORG_ID, chatMessage } from "@/components/chat/__tests__
 import type { ChatMessageListData } from "@/hooks/queries/chatCache";
 import type { BoardTicket } from "@/lib/schemas/boards";
 
+const alerts: unknown[][] = [];
+const shownErrors: { message: string; options?: unknown }[] = [];
+
 // The same stubs as lib/__tests__/api.test.ts: lib/api.ts loads the env,
 // SecureStore and Keycloak discovery at import.
 mock.module("react-native", () => ({
   Platform: { OS: "ios" },
+  Alert: { alert: (...args: unknown[]) => alerts.push(args) },
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
 }));
 
@@ -52,10 +56,17 @@ mock.module("expo-auth-session", () => ({
 
 // The mutations import the toast host and the translator, which pull in the native UI.
 mock.module("@/components/ui/toast", () => ({
-  toast: { error: () => undefined, success: () => undefined, info: () => undefined },
+  toast: {
+    error: (message: string, options?: unknown) => shownErrors.push({ message, options }),
+    success: () => undefined,
+    info: () => undefined,
+  },
 }));
 mock.module("expo-crypto", () => ({ randomUUID: () => "uuid-1" }));
-mock.module("@/i18n", () => ({ translate: (key: string) => key }));
+mock.module("@/i18n", () => ({
+  translate: (key: string) => key,
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
 
 // A chat query hook asks the router whether its screen is focused; every screen is.
 mock.module("expo-router", () => ({ useIsFocused: () => true }));
@@ -81,6 +92,7 @@ mock.module("react", () => ({
   ...react,
   default: react,
   useRef: <T>(initial: T) => ({ current: initial }),
+  useCallback: <T>(callback: T): T => callback,
 }));
 
 const organizationStore = await import("@/lib/organizationStore");
@@ -94,7 +106,10 @@ const { apiErrorToastMessage } = await import("@/components/auth/apiErrorToastMo
 const { boardTicketKeys } = await import("@/hooks/queries/boards");
 const { chatKeys } = await import("@/hooks/queries/chatCache");
 const { useToggleChatReaction } = await import("@/hooks/queries/chatMutations");
-const { useTicketMove } = await import("@/hooks/queries/ticketMoves");
+const { useTicketMove, useUpdateBoardTicket } = await import("@/hooks/queries/ticketMoves");
+const { useUpdateTicket } = await import("@/hooks/queries/ticketActions");
+const { ticketKeys } = await import("@/hooks/queries/tickets");
+const { useWriteFailure } = await import("@/components/ticket/useWriteFailure");
 const { userKeys } = await import("@/hooks/queries/users");
 
 const BOARD = "board-1";
@@ -128,15 +143,43 @@ function newClient(): QueryClient {
 }
 
 let failWith: number | null = null;
+let failCode = "TKT_VAL_002";
 let gate: Promise<void> | null = null;
 let announced: string[] = [];
 let toasts: (string | null)[] = [];
+let requests: { method: string; url: string; data: unknown }[] = [];
+/** The version the API holds: a read answers with it and every write raises it. */
+let storedVersion = 1;
+
+/** The detail a ticket read or write answers with, as `TicketDetailResponse` holds it. */
+function detailAnswer(ticketId: string, status: string, version: number = 1): unknown {
+  return {
+    id: ticketId,
+    createdAt: "2026-11-01T09:00:00Z",
+    updatedAt: "2026-11-01T09:00:00Z",
+    title: "Ticket",
+    key: "KZN-1",
+    type: "INCIDENT",
+    status,
+    priority: "P2",
+    missionRank: "M",
+    dueDate: null,
+    board: { id: BOARD, name: "Board", slug: "board" },
+    percentage: 0,
+    version,
+  };
+}
 
 beforeEach(() => {
   failWith = null;
+  failCode = "TKT_VAL_002";
+  alerts.length = 0;
+  shownErrors.length = 0;
   gate = null;
   announced = [];
   toasts = [];
+  requests = [];
+  storedVersion = 1;
   api.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
     const respond = (status: number, data: unknown): AxiosResponse => ({
       config,
@@ -145,6 +188,11 @@ beforeEach(() => {
       headers: {},
       data,
     });
+    requests.push({
+      method: config.method ?? "",
+      url: config.url ?? "",
+      data: typeof config.data === "string" ? JSON.parse(config.data) : config.data,
+    });
     if (gate) await gate;
     if (failWith !== null) {
       throw new AxiosError(
@@ -152,8 +200,18 @@ beforeEach(() => {
         AxiosError.ERR_BAD_REQUEST,
         { ...config, headers: config.headers ?? new AxiosHeaders() } as InternalAxiosRequestConfig,
         {},
-        respond(failWith, { error: { code: "TKT_VAL_002", message: "Not allowed" } })
+        respond(failWith, { error: { code: failCode, message: "Not allowed" } })
       );
+    }
+    const url: string = config.url ?? "";
+    const ticketRead: RegExpMatchArray | null = url.match(/\/tickets\/([^/]+)(\/status)?$/);
+    if (ticketRead) {
+      const status: string = config.method === "get" ? "IN_REVIEW" : "DONE";
+      if (config.method === "put") storedVersion += 1;
+      return respond(200, {
+        success: true,
+        data: detailAnswer(ticketRead[1]!, status, storedVersion),
+      });
     }
     return respond(200, { success: true, data: [] });
   };
@@ -207,6 +265,49 @@ describe("a refused board move", () => {
     });
     const after = client.getQueryData<BoardTicket[]>(key)!;
     expect(after.find((row) => row.id === "a")?.status).toBe("DONE");
+  });
+
+  it("sends an incident set to Done as the full update of the ticket it reads first", async () => {
+    const { client, before } = seeded();
+    const move = renderHook(client, () => useTicketMove(BOARD));
+    await move.mutateAsync({
+      kind: "status",
+      ticket: before[0]!,
+      boardId: BOARD,
+      target: { status: "DONE", beforeId: null } as never,
+      incidentClose: { rca: "Expired token cache.", lessonsLearned: "Alert on misses." },
+    });
+    expect(requests.map((request) => `${request.method} ${request.url}`)).toEqual([
+      `get /kazan/boards/${BOARD}/tickets/a`,
+      `put /kazan/boards/${BOARD}/tickets/a`,
+    ]);
+    expect(requests[1]!.data).toMatchObject({
+      title: "Ticket",
+      type: "INCIDENT",
+      status: "DONE",
+      rca: "Expired token cache.",
+      lessonsLearned: "Alert on misses.",
+      assigneeIds: [],
+      version: 1,
+    });
+  });
+
+  it("sends a status drop to the status route alone, without a version", async () => {
+    const { client, before } = seeded();
+    const move = renderHook(client, () => useTicketMove(BOARD));
+    await move.mutateAsync({
+      kind: "status",
+      ticket: before[0]!,
+      boardId: BOARD,
+      target: { status: "IN_REVIEW", beforeId: null } as never,
+    });
+    expect(requests).toEqual([
+      {
+        method: "put",
+        url: `/kazan/boards/${BOARD}/tickets/a/status`,
+        data: { status: "IN_REVIEW" },
+      },
+    ]);
   });
 
   it("leaves the failure to the caller's toast instead of announcing it twice", async () => {
@@ -285,6 +386,87 @@ describe("a refused reaction", () => {
     await toggle.mutateAsync({ messageId: "m1", emoji: "👍", add: false }).catch(() => undefined);
     expect(reactions(client, messageKey)).toEqual([
       { emoji: "👍", count: 1, reactedByMe: true, userIds: [ME] },
+    ]);
+  });
+});
+
+describe("a ticket update refused as outdated", () => {
+  const REF = { boardId: BOARD, ticketId: "t1" };
+
+  it("alerts without Retry and reads the ticket again", async () => {
+    const client: QueryClient = newClient();
+    const detailKey = ticketKeys.detail(ORG_ID, BOARD, "t1");
+    client.setQueryData(detailKey, detailAnswer("t1", "TODO"));
+    failWith = 409;
+    failCode = "KAZ_STA_043";
+    const update = renderHook(client, () => useUpdateTicket(REF));
+    const fail = renderHook(client, () => useWriteFailure());
+    let caught: unknown;
+    await update
+      .mutateAsync({
+        body: { title: "Renamed" } as never,
+        optimistic: (current) => ({ ...current, title: "Renamed" }),
+      })
+      .catch((error: unknown) => {
+        caught = error;
+      });
+    expect(caught).toBeDefined();
+    fail(caught, "put", () => undefined);
+    expect(alerts).toEqual([
+      [
+        "ticketVersionOutdatedTitle",
+        "ticketVersionOutdatedMessage",
+        [{ text: "ticketVersionOutdatedConfirm" }],
+      ],
+    ]);
+    expect(shownErrors).toEqual([]);
+    expect(client.getQueryState(detailKey)?.isInvalidated).toBe(true);
+  });
+});
+
+describe("two quick edits of one ticket", () => {
+  const REF = { boardId: BOARD, ticketId: "t1" };
+
+  /** The method, path and sent version of every request. */
+  function sent(): string[] {
+    return requests.map((request) => {
+      const version: unknown = (request.data as { version?: number } | undefined)?.version;
+      return `${request.method} ${request.url}${version === undefined ? "" : ` v${version}`}`;
+    });
+  }
+
+  it("sends the second update of the ticket screen with the version the first returned", async () => {
+    const client: QueryClient = newClient();
+    client.setQueryData(ticketKeys.detail(ORG_ID, BOARD, "t1"), detailAnswer("t1", "TODO"));
+    const update = renderHook(client, () => useUpdateTicket(REF));
+    await Promise.all([
+      update.mutateAsync({
+        body: { priority: "P1" },
+        optimistic: (current) => ({ ...current, priority: "P1" }),
+      }),
+      update.mutateAsync({
+        body: { title: "Renamed" },
+        optimistic: (current) => ({ ...current, title: "Renamed" }),
+      }),
+    ]);
+    expect(sent()).toEqual([
+      `put /kazan/boards/${BOARD}/tickets/t1 v1`,
+      `put /kazan/boards/${BOARD}/tickets/t1 v2`,
+    ]);
+  });
+
+  it("reads the ticket for the second board card edit only after the first one landed", async () => {
+    const client: QueryClient = newClient();
+    const update = renderHook(client, () => useUpdateBoardTicket(BOARD));
+    await Promise.all([
+      update.mutateAsync({ target: REF, body: { priority: "P1" }, optimistic: (row) => row }),
+      update.mutateAsync({ target: REF, body: { title: "Renamed" }, optimistic: (row) => row }),
+    ]);
+    expect(sent()).toEqual([
+      `get /kazan/boards/${BOARD}/tickets/t1`,
+      `put /kazan/boards/${BOARD}/tickets/t1 v1`,
+      `get /kazan/boards/${BOARD}/tickets/t1`,
+      `put /kazan/boards/${BOARD}/tickets/t1 v2`,
     ]);
   });
 });

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { userKindSchema } from "@oba/shared/features/users/schema";
+
 import { machineUsageResponseSchema } from "@/features/machines/schemas";
 
 import { AccountProviderSchema } from "./provider";
@@ -28,6 +30,8 @@ export const accountQueryRequestSchema = z.object({
 export const accountUserSchema = z.object({
   userId: z.string(),
   displayName: z.string(),
+  /** Whether the user is a person or an agent; optional because an older API leaves it out. */
+  userKind: userKindSchema.optional(),
   source: AccountUserSourceSchema,
   lastSeenAt: z.string().nullish(),
 });

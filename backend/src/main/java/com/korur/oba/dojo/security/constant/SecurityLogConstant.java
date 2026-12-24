@@ -73,7 +73,6 @@ public final class SecurityLogConstant {
     public static final String OUTCOME_CONNECTION_UNKNOWN = "REJECTED_CONNECTION_UNKNOWN";
     public static final String OUTCOME_JWS_REFUSED = "REJECTED_JWS";
     public static final String ULAK_ACME_BODY_TOO_LARGE = "Ulak ACME {} {}: body above {} bytes, declared {}";
-    public static final String ULAK_ACME_ERROR_WRITE_FAILED = "Ulak ACME {} {}: the 413 answer could not be written";
 
     // --- Euro Office editor filter: one line per request with the method, the URI, the remote address and
     // the outcome; neither the secret nor the token is part of it ---
@@ -86,6 +85,26 @@ public final class SecurityLogConstant {
     // --- LiveKit webhook filter: one line per webhook with the method, the URI, the remote address and the
     // outcome; neither the secret, the token nor the body is part of it ---
     public static final String LIVEKIT_WEBHOOK_AUTHENTICATION = "LiveKit webhook {} {} from {}: {}";
+
+    // --- Ulak MDM signature filter: one line per request with the method, the URI and the outcome; neither
+    // the body nor the signature is part of it ---
+    public static final String ULAK_MDM_AUTHENTICATION = "Ulak MDM request {} {}: {}";
+    public static final String ULAK_MDM_BODY_TOO_LARGE = "Body of Ulak MDM request {} {} refused: declared {} bytes, limit {} bytes";
+    public static final String ULAK_MDM_ERROR_WRITE_FAILED = "Writing the refusal of Ulak MDM request {} {} failed";
+    public static final String OUTCOME_SIGNATURE_REFUSED = "REJECTED_SIGNATURE_REFUSED";
+
+    // --- Ulak Cloudflare posture filter: one info or warn line per request with the method, the URI and the
+    // outcome, and observe lines for its steps; neither the Access token nor the caller's organization is part
+    // of any ---
+    public static final String CLOUDFLARE_POSTURE_AUTHENTICATION = "Cloudflare posture request {} {}: {}";
+    public static final String CLOUDFLARE_POSTURE_CHECKING = "Checking Cloudflare posture request {} {}";
+    public static final String CLOUDFLARE_POSTURE_CHECKED = "Checked Cloudflare posture request {} {}, passing it on";
+    public static final String CLOUDFLARE_ACCESS_TOKEN_READING = "Reading the Access token of a Cloudflare posture request";
+    public static final String CLOUDFLARE_ACCESS_TOKEN_READ = "Read the Access token of a Cloudflare posture request, usable: {}";
+    public static final String CLOUDFLARE_POSTURE_CALLER_FINDING = "Finding the trusted caller of a Cloudflare posture request";
+    public static final String CLOUDFLARE_POSTURE_CALLER_FOUND = "Found the trusted caller of a Cloudflare posture request: {}";
+    public static final String CLOUDFLARE_POSTURE_CALLER_AUTHENTICATING =
+            "Authenticating the caller of a Cloudflare posture request";
 
     // --- Multipart size filter: method, path, declared length and limit; nothing of the body ---
     public static final String MULTIPART_TOO_LARGE = "Multipart body of {} {} refused: declared {} bytes, limit {} bytes";

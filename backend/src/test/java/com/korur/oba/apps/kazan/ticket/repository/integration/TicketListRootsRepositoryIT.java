@@ -55,7 +55,6 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
-import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
@@ -69,13 +68,16 @@ import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.impl.TicketServiceImpl;
 import com.korur.oba.apps.kazan.ticket.specification.TicketSpecification;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
+import com.korur.oba.apps.kazan.ticket.validator.TicketExpirationValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.connect.azure.service.BlobUrlRewriter;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.service.MentionService;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
@@ -696,18 +698,20 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
                     mock(LabelValidator.class),
                     mock(MilestoneValidator.class),
                     mock(TicketLinkValidator.class),
-                    mock(TicketComplianceLinkReader.class),
                     mock(TicketMapper.class),
                     ticketQueryService,
                     mock(TicketDrillValidator.class),
+                    mock(TicketExpirationValidator.class),
                     ticketHelper,
                     mock(TicketCreationHelper.class),
                     new TicketStatusNormalizer(loggingService),
                     new TicketTypeNormalizer(loggingService),
                     mock(UserQueryService.class),
+                    mock(BlobUrlRewriter.class),
                     loggingService,
                     entityManager,
-                    mock(ApplicationEventPublisher.class));
+                    mock(ApplicationEventPublisher.class),
+                    mock(MentionService.class));
         }
     }
 }

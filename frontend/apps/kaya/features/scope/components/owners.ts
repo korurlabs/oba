@@ -1,4 +1,9 @@
-import type { Owner, PackResponse, RepositoryPackEntryResponse, RepositoryPackResponse } from "../schemas";
+import type {
+  Owner,
+  PackResponse,
+  RepositoryPackEntryResponse,
+  RepositoryPackResponse,
+} from "../schemas";
 
 /** Each pack as an owner, with the repositories whose pack lists name it. */
 export function ownersOf(
@@ -17,6 +22,9 @@ export function ownersOf(
         list.packs.some((entry: RepositoryPackEntryResponse) => entry.id === pack.id)
       )
       .map((list: RepositoryPackResponse) => list.repositoryId),
+    lastChangedAt: pack.lastChangedAt ?? null,
+    lastChangedBy: pack.lastChangedBy ?? null,
+    lastChangedByName: pack.lastChangedByName ?? null,
   }));
 }
 
@@ -79,7 +87,8 @@ export function packTree(owners: readonly Owner[]): PackNode[] {
   };
   const roots = owners
     .filter(
-      (owner: Owner) => owner.parentPackId === null || ownerById(owners, owner.parentPackId) === undefined
+      (owner: Owner) =>
+        owner.parentPackId === null || ownerById(owners, owner.parentPackId) === undefined
     )
     .sort(byName)
     .map(build);
@@ -91,9 +100,39 @@ export function packTree(owners: readonly Owner[]): PackNode[] {
 }
 
 /** The tree in reading order with each pack's depth, for a flat list such as a select. */
-export function flattenPackTree(nodes: readonly PackNode[], depth = 0): { owner: Owner; depth: number }[] {
+export function flattenPackTree(
+  nodes: readonly PackNode[],
+  depth = 0
+): { owner: Owner; depth: number }[] {
   return nodes.flatMap((node: PackNode) => [
     { owner: node.owner, depth },
     ...flattenPackTree(node.children, depth + 1),
   ]);
+}
+
+/** What `reachedRepositoryIds` reads of a repository. */
+export type ReachableRepository = { id: string; status: string };
+
+/**
+ * The active repositories that receive a pack's items: those whose pack list
+ * names the pack or one of its child packs, which inherit every item, and
+ * every active repository when one of those packs is required. Archived
+ * repositories get no new release, so they are left out.
+ */
+export function reachedRepositoryIds(
+  owners: readonly Owner[],
+  packId: string,
+  repositories: readonly ReachableRepository[]
+): string[] {
+  const packs = [packId, ...descendantIds(owners, packId)]
+    .map((id: string) => ownerById(owners, id))
+    .filter((owner: Owner | undefined): owner is Owner => owner !== undefined);
+  const everyRepository = packs.some((owner: Owner) => owner.required);
+  const named = new Set(packs.flatMap((owner: Owner) => owner.repositoryIds));
+  return repositories
+    .filter(
+      (repository: ReachableRepository) =>
+        repository.status === "ACTIVE" && (everyRepository || named.has(repository.id))
+    )
+    .map((repository: ReachableRepository) => repository.id);
 }

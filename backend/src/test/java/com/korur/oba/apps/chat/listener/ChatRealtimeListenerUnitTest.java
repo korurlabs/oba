@@ -1,0 +1,1090 @@
+package com.korur.oba.apps.chat.listener;
+
+// 1. Framework-level
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+// 2. Third-party
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+// 3. Java SDK
+import java.lang.reflect.Method;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
+import com.korur.oba.apps.chat.dto.projection.ChatVoiceParticipantRefProjection;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.chat.dto.response.ChatUnreadResponse;
+import com.korur.oba.apps.chat.dto.signal.ChatChannelSignal;
+import com.korur.oba.apps.chat.dto.signal.ChatMessageSignal;
+import com.korur.oba.apps.chat.dto.signal.ChatPinSignal;
+import com.korur.oba.apps.chat.dto.signal.ChatPresenceSignal;
+import com.korur.oba.apps.chat.dto.signal.ChatReactionSignal;
+import com.korur.oba.apps.chat.dto.signal.ChatReadReceiptSignal;
+import com.korur.oba.apps.chat.dto.signal.ChatThreadMembershipSignal;
+import com.korur.oba.apps.chat.dto.signal.ChatThreadSignal;
+import com.korur.oba.apps.chat.dto.signal.ChatUnreadSignal;
+import com.korur.oba.apps.chat.dto.signal.ChatVoiceStateSignal;
+import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.event.ChatChannelChangedEvent;
+import com.korur.oba.apps.chat.event.ChatMessageChangedEvent;
+import com.korur.oba.apps.chat.event.ChatNotificationsChangedEvent;
+import com.korur.oba.apps.chat.event.ChatReactionChangedEvent;
+import com.korur.oba.apps.chat.event.ChatReadStateChangedEvent;
+import com.korur.oba.apps.chat.event.ChatThreadChangedEvent;
+import com.korur.oba.apps.chat.event.ChatVoiceChangedEvent;
+import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
+import com.korur.oba.apps.chat.repository.ChatChannelRepository;
+import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
+import com.korur.oba.apps.chat.service.ChatMessageQueryService;
+import com.korur.oba.apps.chat.service.ChatReadStateQueryService;
+import com.korur.oba.apps.chat.service.ChatVoiceQueryService;
+import com.korur.oba.connect.realtime.dto.RealtimeSignal;
+import com.korur.oba.connect.realtime.event.RealtimePresenceChangedEvent;
+import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
+import com.korur.oba.connect.realtime.service.RealtimeSignalBus;
+import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+@ExtendWith(MockitoExtension.class)
+class ChatRealtimeListenerUnitTest {
+
+    @Mock
+    private RealtimeSignalBus realtimeSignalBus;
+    @Mock
+    private RealtimeSessionRegistry realtimeSessionRegistry;
+    @Mock
+    private ChatReadStateQueryService chatReadStateQueryService;
+    @Mock
+    private ChatMessageQueryService chatMessageQueryService;
+    @Mock
+    private ChatThreadMemberRepository chatThreadMemberRepository;
+    @Mock
+    private ChatChannelRepository chatChannelRepository;
+    @Mock
+    private ChatChannelMemberRepository chatChannelMemberRepository;
+    @Mock
+    private ChatVoiceQueryService chatVoiceQueryService;
+
+    private ChatRealtimeListener listener;
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final UUID authorId = UUID.randomUUID();
+    private final UUID readerId = UUID.randomUUID();
+    private final UUID offlineId = UUID.randomUUID();
+    private final UUID messageId = UUID.randomUUID();
+    private final UUID threadId = UUID.randomUUID();
+    private final UUID channelId = UUID.randomUUID();
+    private final Instant createdAt = Instant.parse("2026-10-20T07:30:00Z");
+    private final String chatTopic =
+            RealtimeDestinationUtil.organizationTopic(organizationId, ChatConstant.CHAT_TOPIC_SUFFIX);
+    private final String channelTopic = RealtimeDestinationUtil.organizationTopic(organizationId,
+            ChatConstant.CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX + channelId);
+
+    @BeforeEach
+    void setUp() {
+        listener = new ChatRealtimeListener(realtimeSignalBus, realtimeSessionRegistry, chatReadStateQueryService,
+                chatMessageQueryService, chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
+                chatVoiceQueryService, new LoggingService());
+    }
+
+    private void channelIs(ChatChannelVisibility visibility) {
+        ChatChannel channel = ChatChannel.builder()
+                .id(channelId)
+                .organizationId(organizationId)
+                .name("General")
+                .visibility(visibility)
+                .build();
+        when(chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId))
+                .thenReturn(Optional.of(channel));
+    }
+
+    private ChatMessageChangedEvent messageEvent(ChatMessageChangedEvent.Type type, UUID inThread) {
+        return new ChatMessageChangedEvent(type, organizationId, channelId, messageId, inThread, authorId, createdAt,
+                "nonce-1");
+    }
+
+    private static ChatUnreadResponse unread(int total) {
+        return new ChatUnreadResponse(List.of(), List.of(), total, 0);
+    }
+
+    private RealtimeSignal channelSignal() {
+        ArgumentCaptor<RealtimeSignal> captor = ArgumentCaptor.forClass(RealtimeSignal.class);
+        verify(realtimeSignalBus).publishToTopic(eq(channelTopic), captor.capture());
+        verify(realtimeSignalBus, never()).publishToTopic(eq(chatTopic), any());
+        return captor.getValue();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Collection<UUID> unreadQueryUsers() {
+        ArgumentCaptor<Collection<UUID>> captor = ArgumentCaptor.forClass(Collection.class);
+        verify(chatReadStateQueryService).getUnreadByUsers(eq(organizationId), captor.capture());
+        return captor.getValue();
+    }
+
+    @Nested
+    class MessageChanged {
+
+        @Test
+        void createdChannelMessage_signalsAndPushesUnreadToOnlineMembersButTheAuthor() {
+            // Arrange
+            channelIs(ChatChannelVisibility.PUBLIC);
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(authorId, readerId));
+            ChatUnreadResponse readerUnread = unread(3);
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, readerUnread));
+
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.CREATED, null));
+
+            // Assert
+            assertThat(channelSignal()).isEqualTo(new ChatMessageSignal(
+                    ChatConstant.SIGNAL_MESSAGE_CREATED, messageId, null, authorId, createdAt, "nonce-1", null, null));
+            assertThat(unreadQueryUsers()).containsExactly(readerId);
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE,
+                    new ChatUnreadSignal(ChatConstant.SIGNAL_UNREAD_CHANGED, readerUnread));
+            verify(realtimeSignalBus, never()).publishToUser(eq(authorId), any(), any(), any());
+        }
+
+        @Test
+        void createdThreadMessage_pushesUnreadOnlyToOnlineThreadMembers() {
+            // Arrange
+            channelIs(ChatChannelVisibility.PUBLIC);
+            UUID bystanderId = UUID.randomUUID();
+            when(chatThreadMemberRepository.findUserIdsByThreadId(threadId))
+                    .thenReturn(List.of(authorId, readerId, offlineId));
+            when(realtimeSessionRegistry.onlineUserIds(organizationId))
+                    .thenReturn(Set.of(authorId, readerId, bystanderId));
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, unread(1)));
+
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.CREATED, threadId));
+
+            // Assert
+            assertThat(unreadQueryUsers()).containsExactly(readerId);
+            verify(realtimeSignalBus).publishToUser(eq(readerId), eq(organizationId),
+                    eq(ChatConstant.CHAT_USER_QUEUE), any());
+        }
+
+        @Test
+        void deletedMessage_recountsUnreadAuthorIncluded() {
+            // Arrange
+            channelIs(ChatChannelVisibility.PUBLIC);
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(authorId, readerId));
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(authorId, unread(0), readerId, unread(0)));
+
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.DELETED, null));
+
+            // Assert
+            assertThat(channelSignal()).extracting("type").isEqualTo(ChatConstant.SIGNAL_MESSAGE_DELETED);
+            assertThat(unreadQueryUsers()).containsExactlyInAnyOrder(authorId, readerId);
+            verify(realtimeSignalBus).publishToUser(eq(readerId), eq(organizationId),
+                    eq(ChatConstant.CHAT_USER_QUEUE), any());
+            verify(realtimeSignalBus).publishToUser(eq(authorId), eq(organizationId),
+                    eq(ChatConstant.CHAT_USER_QUEUE), any());
+        }
+
+        @Test
+        void editedMessage_signalsWithoutRecount() {
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.UPDATED, threadId));
+
+            // Assert
+            assertThat(channelSignal()).extracting("type").isEqualTo(ChatConstant.SIGNAL_MESSAGE_UPDATED);
+            verifyNoInteractions(chatReadStateQueryService, realtimeSessionRegistry, chatThreadMemberRepository);
+        }
+
+        @Test
+        void editedMessage_carriesNeutralCopyAndItsVersion() {
+            // Arrange
+            Instant version = Instant.parse("2026-10-20T07:45:00Z");
+            ChatMessageResponse neutral = mock(ChatMessageResponse.class);
+            when(neutral.version()).thenReturn(version);
+            when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
+                    .thenReturn(Optional.of(neutral));
+
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.UPDATED, null));
+
+            // Assert
+            assertThat(channelSignal()).isEqualTo(new ChatMessageSignal(ChatConstant.SIGNAL_MESSAGE_UPDATED,
+                    messageId, null, authorId, createdAt, "nonce-1", version, neutral));
+        }
+
+        @Test
+        void createdMessage_carriesNeutralCopyAndItsVersion() {
+            // Arrange
+            channelIs(ChatChannelVisibility.PUBLIC);
+            Instant version = Instant.parse("2026-10-20T07:31:00Z");
+            ChatMessageResponse neutral = mock(ChatMessageResponse.class);
+            when(neutral.version()).thenReturn(version);
+            when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
+                    .thenReturn(Optional.of(neutral));
+
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.CREATED, null));
+
+            // Assert
+            assertThat(channelSignal()).isEqualTo(new ChatMessageSignal(ChatConstant.SIGNAL_MESSAGE_CREATED,
+                    messageId, null, authorId, createdAt, "nonce-1", version, neutral));
+        }
+
+        @Test
+        void payloadBuildFails_isLoggedAtErrorOnceAndNotRetried() {
+            // Arrange
+            LoggingService loggingService = spy(new LoggingService());
+            ChatRealtimeListener failingListener = new ChatRealtimeListener(realtimeSignalBus,
+                    realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
+                    chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
+                    chatVoiceQueryService, loggingService);
+            when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
+                    .thenThrow(new IllegalStateException("storage down"));
+
+            // Act
+            failingListener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.UPDATED, null));
+
+            // Assert
+            verify(chatMessageQueryService, times(1)).findNeutralMessage(organizationId, messageId, "nonce-1");
+            verify(loggingService, times(1)).error(any(LogPrefix.class), eq(LogLayer.HANDLER),
+                    eq(ChatExceptionLogConstant.CHAT_SIGNAL_PAYLOAD_FAILED), any(IllegalStateException.class),
+                    eq(ChatConstant.SIGNAL_MESSAGE_UPDATED), eq(organizationId), eq(messageId));
+            assertThat(channelSignal()).extracting("message", "version").containsExactly(null, null);
+        }
+
+        @Test
+        void messageNeedsPerReaderRead_signalsWithoutCopyButWithVersion() {
+            // Arrange
+            Instant version = Instant.parse("2026-10-20T07:50:00Z");
+            when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
+                    .thenReturn(Optional.empty());
+            when(chatMessageQueryService.findMessageVersion(organizationId, messageId))
+                    .thenReturn(Optional.of(version));
+
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.UPDATED, null));
+
+            // Assert
+            assertThat(channelSignal()).extracting("message", "version").containsExactly(null, version);
+        }
+
+        @Test
+        void createdMessageUnderFallbackRule_carriesVersion() {
+            // Arrange
+            channelIs(ChatChannelVisibility.PUBLIC);
+            Instant version = Instant.parse("2026-10-20T07:31:00Z");
+            when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
+                    .thenReturn(Optional.empty());
+            when(chatMessageQueryService.findMessageVersion(organizationId, messageId))
+                    .thenReturn(Optional.of(version));
+
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.CREATED, null));
+
+            // Assert
+            assertThat(channelSignal()).isEqualTo(new ChatMessageSignal(ChatConstant.SIGNAL_MESSAGE_CREATED,
+                    messageId, null, authorId, createdAt, "nonce-1", version, null));
+        }
+
+        @Test
+        void messageGone_signalsWithoutCopyOrVersion() {
+            // Arrange
+            when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
+                    .thenReturn(Optional.empty());
+            when(chatMessageQueryService.findMessageVersion(organizationId, messageId))
+                    .thenReturn(Optional.empty());
+
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.UPDATED, null));
+
+            // Assert
+            assertThat(channelSignal()).extracting("message", "version").containsExactly(null, null);
+        }
+
+        @Test
+        void payloadBuildFails_stillSignalsWithoutCopyButWithVersion() {
+            // Arrange
+            Instant version = Instant.parse("2026-10-20T07:50:00Z");
+            when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
+                    .thenThrow(new IllegalStateException("storage down"));
+            when(chatMessageQueryService.findMessageVersion(organizationId, messageId))
+                    .thenReturn(Optional.of(version));
+
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.UPDATED, null));
+
+            // Assert
+            assertThat(channelSignal()).isEqualTo(new ChatMessageSignal(ChatConstant.SIGNAL_MESSAGE_UPDATED,
+                    messageId, null, authorId, createdAt, "nonce-1", version, null));
+        }
+
+        @Test
+        void versionReadFails_isLoggedAndSignalStillGoesOut() {
+            // Arrange
+            LoggingService loggingService = spy(new LoggingService());
+            ChatRealtimeListener failingListener = new ChatRealtimeListener(realtimeSignalBus,
+                    realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
+                    chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
+                    chatVoiceQueryService, loggingService);
+            when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
+                    .thenReturn(Optional.empty());
+            when(chatMessageQueryService.findMessageVersion(organizationId, messageId))
+                    .thenThrow(new IllegalStateException("database down"));
+
+            // Act
+            failingListener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.UPDATED, null));
+
+            // Assert
+            verify(loggingService, times(1)).error(any(LogPrefix.class), eq(LogLayer.HANDLER),
+                    eq(ChatExceptionLogConstant.CHAT_SIGNAL_PAYLOAD_FAILED), any(IllegalStateException.class),
+                    eq(ChatConstant.SIGNAL_MESSAGE_UPDATED), eq(organizationId), eq(messageId));
+            assertThat(channelSignal()).extracting("message", "version").containsExactly(null, null);
+        }
+
+        @Test
+        void deletedAndPinnedMessages_buildNoCopy() {
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.DELETED, null));
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.PINNED, null));
+
+            // Assert
+            verifyNoInteractions(chatMessageQueryService);
+        }
+
+        @Test
+        void pinnedAndUnpinned_arePinSignals() {
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.PINNED, null));
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.UNPINNED, null));
+
+            // Assert
+            verify(realtimeSignalBus).publishToTopic(channelTopic,
+                    new ChatPinSignal(ChatConstant.SIGNAL_PIN_CHANGED, messageId, null, true));
+            verify(realtimeSignalBus).publishToTopic(channelTopic,
+                    new ChatPinSignal(ChatConstant.SIGNAL_PIN_CHANGED, messageId, null, false));
+            verifyNoInteractions(chatReadStateQueryService);
+        }
+
+        @Test
+        void nobodyElseOnline_readsNoCounts() {
+            // Arrange
+            channelIs(ChatChannelVisibility.PUBLIC);
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(authorId));
+
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.CREATED, null));
+
+            // Assert
+            verifyNoInteractions(chatReadStateQueryService);
+            verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
+        }
+
+        @Test
+        void failingChannelSignal_isLoggedAndUnreadStillPushed() {
+            // Arrange
+            channelIs(ChatChannelVisibility.PUBLIC);
+            doThrow(new IllegalStateException("broker down")).when(realtimeSignalBus)
+                    .publishToTopic(eq(channelTopic), any());
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(readerId));
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, unread(1)));
+
+            // Act and Assert
+            assertThatCode(() -> listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.CREATED, null)))
+                    .doesNotThrowAnyException();
+            verify(realtimeSignalBus).publishToUser(eq(readerId), eq(organizationId),
+                    eq(ChatConstant.CHAT_USER_QUEUE), any());
+        }
+
+        @Test
+        void failingPushToOneUser_doesNotStopTheOthers() {
+            // Arrange
+            channelIs(ChatChannelVisibility.PUBLIC);
+            UUID secondId = UUID.randomUUID();
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(readerId, secondId));
+            Map<UUID, ChatUnreadResponse> counts = new LinkedHashMap<>();
+            counts.put(readerId, unread(1));
+            counts.put(secondId, unread(2));
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection())).thenReturn(counts);
+            doThrow(new IllegalStateException("session gone")).when(realtimeSignalBus)
+                    .publishToUser(eq(readerId), eq(organizationId), eq(ChatConstant.CHAT_USER_QUEUE), any());
+
+            // Act and Assert
+            assertThatCode(() -> listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.CREATED, null)))
+                    .doesNotThrowAnyException();
+            verify(realtimeSignalBus).publishToUser(eq(secondId), eq(organizationId),
+                    eq(ChatConstant.CHAT_USER_QUEUE), any());
+        }
+
+        @Test
+        void failingCountQuery_isLoggedAndSwallowed() {
+            // Arrange
+            channelIs(ChatChannelVisibility.PUBLIC);
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(readerId));
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenThrow(new IllegalStateException("pool exhausted"));
+
+            // Act and Assert
+            assertThatCode(() -> listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.CREATED, null)))
+                    .doesNotThrowAnyException();
+            verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
+        }
+
+        @Test
+        void failingThreadMemberQuery_isLoggedAndSwallowed() {
+            // Arrange
+            when(chatThreadMemberRepository.findUserIdsByThreadId(threadId))
+                    .thenThrow(new IllegalStateException("pool exhausted"));
+
+            // Act and Assert
+            assertThatCode(() -> listener.onMessageChanged(
+                    messageEvent(ChatMessageChangedEvent.Type.CREATED, threadId))).doesNotThrowAnyException();
+            verifyNoInteractions(chatReadStateQueryService);
+        }
+    }
+
+    @Nested
+    class NotificationsChanged {
+
+        @Test
+        void changedMentions_pushUnreadOnlyToTheOnlineUsersConcerned() {
+            // Arrange
+            UUID bystanderId = UUID.randomUUID();
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(readerId, bystanderId));
+            ChatUnreadResponse readerUnread = unread(2);
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, readerUnread));
+
+            // Act
+            listener.onNotificationsChanged(new ChatNotificationsChangedEvent(organizationId, channelId, threadId,
+                    messageId,
+                    authorId, List.of(readerId, offlineId), false));
+
+            // Assert
+            assertThat(unreadQueryUsers()).containsExactly(readerId);
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE,
+                    new ChatUnreadSignal(ChatConstant.SIGNAL_UNREAD_CHANGED, readerUnread));
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+            verifyNoInteractions(chatThreadMemberRepository);
+        }
+
+        @Test
+        void everyoneToggledInThread_pushesUnreadToOnlineThreadMembersButTheAuthor() {
+            // Arrange
+            channelIs(ChatChannelVisibility.PUBLIC);
+            when(chatThreadMemberRepository.findUserIdsByThreadId(threadId))
+                    .thenReturn(List.of(authorId, readerId, offlineId));
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(authorId, readerId));
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, unread(1)));
+
+            // Act
+            listener.onNotificationsChanged(new ChatNotificationsChangedEvent(organizationId, channelId, threadId,
+                    messageId,
+                    authorId, List.of(), true));
+
+            // Assert
+            assertThat(unreadQueryUsers()).containsExactly(readerId);
+            verify(realtimeSignalBus, never()).publishToUser(eq(authorId), any(), any(), any());
+        }
+
+        @Test
+        void everyoneToggledInChannel_pushesUnreadToOnlineMembersButTheAuthor() {
+            // Arrange
+            channelIs(ChatChannelVisibility.PUBLIC);
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(authorId, readerId));
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, unread(1)));
+
+            // Act
+            listener.onNotificationsChanged(new ChatNotificationsChangedEvent(organizationId, channelId, null,
+                    messageId,
+                    authorId, List.of(), true));
+
+            // Assert
+            assertThat(unreadQueryUsers()).containsExactly(readerId);
+            verifyNoInteractions(chatThreadMemberRepository);
+        }
+
+        @Test
+        void failingCountQuery_isLoggedAndSwallowed() {
+            // Arrange
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(readerId));
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenThrow(new IllegalStateException("database down"));
+
+            // Act and Assert
+            assertThatCode(() -> listener.onNotificationsChanged(new ChatNotificationsChangedEvent(organizationId,
+                    channelId,
+                    null, messageId, authorId, List.of(readerId), false))).doesNotThrowAnyException();
+            verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
+        }
+    }
+
+    @Nested
+    class ThreadChanged {
+
+        private final UUID rootId = UUID.randomUUID();
+
+        private ChatThreadChangedEvent threadEvent(ChatThreadChangedEvent.Type type, List<UUID> userIds) {
+            return new ChatThreadChangedEvent(type, organizationId, channelId, threadId, rootId, userIds);
+        }
+
+        @Test
+        void created_isThreadSignalOnly() {
+            // Act
+            listener.onThreadChanged(threadEvent(ChatThreadChangedEvent.Type.CREATED, List.of(authorId)));
+
+            // Assert
+            assertThat(channelSignal()).isEqualTo(new ChatThreadSignal(
+                    ChatConstant.SIGNAL_THREAD_CREATED, threadId, rootId));
+            verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
+        }
+
+        @Test
+        void updated_signalsAndRecountsOnlineThreadMembers() {
+            // Arrange
+            channelIs(ChatChannelVisibility.PUBLIC);
+            when(chatThreadMemberRepository.findUserIdsByThreadId(threadId)).thenReturn(List.of(readerId, offlineId));
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(readerId));
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, unread(0)));
+
+            // Act
+            listener.onThreadChanged(threadEvent(ChatThreadChangedEvent.Type.UPDATED, List.of()));
+
+            // Assert
+            assertThat(channelSignal()).extracting("type").isEqualTo(ChatConstant.SIGNAL_THREAD_UPDATED);
+            assertThat(unreadQueryUsers()).containsExactly(readerId);
+        }
+
+        @Test
+        void membersJoined_tellsEachJoinedUser() {
+            // Act
+            listener.onThreadChanged(threadEvent(ChatThreadChangedEvent.Type.MEMBERS_JOINED,
+                    List.of(authorId, readerId)));
+
+            // Assert
+            ChatThreadMembershipSignal joined = new ChatThreadMembershipSignal(
+                    ChatConstant.SIGNAL_THREAD_MEMBERSHIP_CHANGED, threadId, true);
+            verify(realtimeSignalBus).publishToUser(authorId, organizationId, ChatConstant.CHAT_USER_QUEUE, joined);
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE, joined);
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+            verifyNoInteractions(chatReadStateQueryService);
+        }
+
+        @Test
+        void memberLeft_tellsTheUserAndRecountsWhenOnline() {
+            // Arrange
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(readerId));
+            ChatUnreadResponse readerUnread = unread(2);
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, readerUnread));
+
+            // Act
+            listener.onThreadChanged(threadEvent(ChatThreadChangedEvent.Type.MEMBER_LEFT, List.of(readerId)));
+
+            // Assert
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE,
+                    new ChatThreadMembershipSignal(ChatConstant.SIGNAL_THREAD_MEMBERSHIP_CHANGED,
+                            threadId, false));
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE,
+                    new ChatUnreadSignal(ChatConstant.SIGNAL_UNREAD_CHANGED, readerUnread));
+        }
+    }
+
+    @Test
+    void reactionChanged_isReactionSignal() {
+        // Act
+        listener.onReactionChanged(new ChatReactionChangedEvent(organizationId, channelId, messageId, threadId, "👍",
+                readerId,
+                true));
+
+        // Assert
+        assertThat(channelSignal()).isEqualTo(new ChatReactionSignal(
+                ChatConstant.SIGNAL_REACTION_CHANGED, messageId, threadId, "👍", readerId, true));
+    }
+
+    @Nested
+    class ReadStateChanged {
+
+        private final Instant lastReadAt = Instant.parse("2026-12-01T09:15:00Z");
+
+        @Test
+        void onlineReader_getsFreshCounts() {
+            // Arrange
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(readerId, authorId));
+            ChatUnreadResponse readerUnread = unread(0);
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, readerUnread));
+
+            // Act
+            listener.onReadStateChanged(new ChatReadStateChangedEvent(organizationId, channelId, readerId, null,
+                    messageId, lastReadAt));
+
+            // Assert
+            assertThat(unreadQueryUsers()).containsExactly(readerId);
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE,
+                    new ChatUnreadSignal(ChatConstant.SIGNAL_UNREAD_CHANGED, readerUnread));
+        }
+
+        @Test
+        void movedPosition_goesToTheReadReceiptTopicOnly() {
+            // Arrange
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(authorId));
+
+            // Act
+            listener.onReadStateChanged(new ChatReadStateChangedEvent(organizationId, channelId, readerId, threadId,
+                    messageId, lastReadAt));
+
+            // Assert
+            verify(realtimeSignalBus).publishToTopic(channelTopic + ChatConstant.CHAT_CHANNEL_READ_RECEIPTS_TOPIC_SUFFIX,
+                    new ChatReadReceiptSignal(ChatConstant.SIGNAL_READ_RECEIPT, channelId, threadId, readerId,
+                            messageId, lastReadAt));
+            // Clients built before read receipts never see the new signal type on the channel topic.
+            verify(realtimeSignalBus, never()).publishToTopic(eq(channelTopic), any());
+        }
+
+        @Test
+        void clearedShareMentionWithoutAMove_sendsNoReadReceipt() {
+            // Arrange
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(readerId));
+            ChatUnreadResponse readerUnread = unread(0);
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, readerUnread));
+
+            // Act
+            listener.onReadStateChanged(new ChatReadStateChangedEvent(organizationId, channelId, readerId, null,
+                    messageId, null));
+
+            // Assert
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE,
+                    new ChatUnreadSignal(ChatConstant.SIGNAL_UNREAD_CHANGED, readerUnread));
+        }
+
+        @Test
+        void offlineReader_readsNoCounts() {
+            // Arrange
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(authorId));
+
+            // Act
+            listener.onReadStateChanged(new ChatReadStateChangedEvent(organizationId, channelId, readerId, threadId,
+                    messageId, null));
+
+            // Assert
+            verifyNoInteractions(chatReadStateQueryService, realtimeSignalBus);
+        }
+    }
+
+    @Nested
+    class ChannelReaders {
+
+        @Test
+        @DisplayName("A new message of a group chat pushes unread counts only to its online members")
+        void createdMessageInGroupChat_pushesUnreadOnlyToOnlineMembers() {
+            // Arrange
+            // A group chat of the author, a reader and an offline member; an outsider is online too.
+            UUID outsiderId = UUID.randomUUID();
+            channelIs(ChatChannelVisibility.DIRECT);
+            when(chatChannelMemberRepository.findUserIdsByChannelId(channelId))
+                    .thenReturn(List.of(authorId, readerId, offlineId));
+            when(realtimeSessionRegistry.onlineUserIds(organizationId))
+                    .thenReturn(Set.of(authorId, readerId, outsiderId));
+            // The reader has one unread message.
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, unread(1)));
+
+            // Act: the author's message is created.
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.CREATED, null));
+
+            // Assert: the channel hears of the message; only the online reader's count is read, and the outsider hears nothing.
+            assertThat(channelSignal()).extracting("type").isEqualTo(ChatConstant.SIGNAL_MESSAGE_CREATED);
+            assertThat(unreadQueryUsers()).containsExactly(readerId);
+            verify(realtimeSignalBus, never()).publishToUser(eq(outsiderId), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("A thread message of a group chat skips thread members who left the group")
+        void threadMessageInGroupChat_skipsThreadMembersNoLongerOnTheMemberList() {
+            // Arrange
+            // A group chat of the author and a reader; a former member still follows the thread and is online.
+            UUID formerMemberId = UUID.randomUUID();
+            channelIs(ChatChannelVisibility.DIRECT);
+            when(chatChannelMemberRepository.findUserIdsByChannelId(channelId)).thenReturn(List.of(authorId, readerId));
+            when(chatThreadMemberRepository.findUserIdsByThreadId(threadId))
+                    .thenReturn(List.of(authorId, readerId, formerMemberId));
+            when(realtimeSessionRegistry.onlineUserIds(organizationId))
+                    .thenReturn(Set.of(authorId, readerId, formerMemberId));
+            // The reader has one unread message.
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, unread(1)));
+
+            // Act: the author's thread message is created.
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.CREATED, threadId));
+
+            // Assert: only the reader's count is read, not the former member's.
+            assertThat(unreadQueryUsers()).containsExactly(readerId);
+        }
+
+        @Test
+        void messageOfAChannelThatIsGone_pushesNoUnread() {
+            // Arrange
+            when(chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.DELETED, null));
+
+            // Assert
+            assertThat(channelSignal()).extracting("type").isEqualTo(ChatConstant.SIGNAL_MESSAGE_DELETED);
+            verifyNoInteractions(chatReadStateQueryService);
+            verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
+        }
+
+        @Test
+        void failingChannelLookup_isLoggedAndSwallowed() {
+            // Arrange
+            when(chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId))
+                    .thenThrow(new IllegalStateException("pool exhausted"));
+
+            // Act and Assert
+            assertThatCode(() -> listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.CREATED, null)))
+                    .doesNotThrowAnyException();
+            verifyNoInteractions(chatReadStateQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling the clients about a channel change")
+    class ChannelChanged {
+
+        private final UUID memberId = UUID.randomUUID();
+        private final UUID removedId = UUID.randomUUID();
+        private final ChatChannelSignal signal =
+                new ChatChannelSignal(ChatConstant.SIGNAL_CHANNEL_CHANGED, channelId);
+
+        // A committed change of the channel with the given visibility and affected users.
+        private ChatChannelChangedEvent channelEvent(ChatChannelChangedEvent.Type type,
+                                                     ChatChannelVisibility visibility, List<UUID> affected) {
+            return new ChatChannelChangedEvent(type, organizationId, channelId, visibility, affected);
+        }
+
+        // A group chat whose member list holds one member.
+        private void groupAudience() {
+            when(chatChannelMemberRepository.findUserIdsByChannelId(channelId)).thenReturn(List.of(memberId));
+        }
+
+        @Test
+        @DisplayName("A public channel's change goes to the organization topic only, without an audience lookup")
+        void publicChannelUpdated_goesToTheOrganizationTopicOnly() {
+            // Act: a public channel is changed.
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.UPDATED,
+                    ChatChannelVisibility.PUBLIC, List.of()));
+
+            // Assert: the organization topic hears it, no user queue does, and no audience is looked up.
+            verify(realtimeSignalBus).publishToTopic(chatTopic, signal);
+            verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
+            verifyNoInteractions(realtimeSessionRegistry, chatChannelMemberRepository);
+        }
+
+        @Test
+        @DisplayName("A group chat's change goes to its members' queues only, not to owners or admins")
+        void groupChatUpdated_goesToItsMembersOnly() {
+            // Arrange: a group chat with one member.
+            groupAudience();
+
+            // Act: the group chat is changed.
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.UPDATED,
+                    ChatChannelVisibility.DIRECT, List.of()));
+
+            // Assert: only the member's queue hears it, and the organization topic does not.
+            verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus, times(1)).publishToUser(any(), any(), any(), any());
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+            verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection(), anyString());
+        }
+
+        @Test
+        @DisplayName("Users added to a group chat hear of it besides its members")
+        void groupMembersAdded_alsoTellsTheAddedUsers() {
+            // Arrange: a group chat with one member; one user is added.
+            UUID addedId = UUID.randomUUID();
+            groupAudience();
+
+            // Act: the addition is committed.
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.MEMBERS_ADDED,
+                    ChatChannelVisibility.DIRECT, List.of(addedId)));
+
+            // Assert: the member and the added user hear of it; no subscription is checked here.
+            verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus).publishToUser(addedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection(), anyString());
+        }
+
+        @Test
+        @DisplayName("Users removed from a group chat hear of it besides its members")
+        void groupMembersRemoved_alsoTellsTheRemovedUsers() {
+            // Arrange: a group chat with one member; one user is removed.
+            groupAudience();
+
+            // Act: the removal is committed.
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.MEMBERS_REMOVED,
+                    ChatChannelVisibility.DIRECT, List.of(removedId)));
+
+            // Assert: the removed user and the member hear of it on their queues, the topic does not; no subscription is checked here.
+            verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection(), anyString());
+            verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+        }
+
+        @Test
+        @DisplayName("A deleted group chat tells its members and nobody else")
+        void groupChatDeleted_tellsTheMembers() {
+            // Arrange: a group chat with one member.
+            groupAudience();
+
+            // Act: the deletion is committed.
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.DELETED,
+                    ChatChannelVisibility.DIRECT, List.of()));
+
+            // Assert: the member hears of it; another user and the organization topic do not.
+            verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus, never()).publishToUser(eq(readerId), any(), any(), any());
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+        }
+
+        @Test
+        @DisplayName("A deleted public channel goes to the organization topic")
+        void publicChannelDeleted_goesToTheOrganizationTopic() {
+            // Act: a public channel's deletion is committed.
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.DELETED,
+                    ChatChannelVisibility.PUBLIC, List.of()));
+
+            // Assert: the organization topic hears it; no subscription is checked here.
+            verify(realtimeSignalBus).publishToTopic(chatTopic, signal);
+            verifyNoInteractions(realtimeSessionRegistry);
+        }
+
+        @Test
+        @DisplayName("A failing audience lookup is logged and tells nobody, without breaking the change")
+        void failingAudienceQuery_isLoggedAndSwallowed() {
+            // Arrange: the member list of the group chat cannot be read.
+            when(chatChannelMemberRepository.findUserIdsByChannelId(channelId))
+                    .thenThrow(new IllegalStateException("pool exhausted"));
+
+            // Act and Assert: the change goes through and no user queue hears of it.
+            assertThatCode(() -> listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.UPDATED,
+                    ChatChannelVisibility.DIRECT, List.of()))).doesNotThrowAnyException();
+            verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking the live subscriptions after a channel change")
+    class ChannelAccessChanged {
+
+        private final UUID memberId = UUID.randomUUID();
+        private final UUID removedId = UUID.randomUUID();
+
+        private ChatChannelChangedEvent channelEvent(ChatChannelChangedEvent.Type type,
+                                                     ChatChannelVisibility visibility, List<UUID> affected) {
+            return new ChatChannelChangedEvent(type, organizationId, channelId, visibility, affected);
+        }
+
+        @Test
+        @DisplayName("The access check runs only after the change is committed, on the committing thread, so it sees the final access")
+        void accessCheck_runsAfterTheCommitOnTheCommittingThread() throws NoSuchMethodException {
+            // Arrange
+            Method handler = ChatRealtimeListener.class.getMethod("onChannelAccessChanged",
+                    ChatChannelChangedEvent.class);
+
+            // Act
+            TransactionalEventListener afterCommit = handler.getAnnotation(TransactionalEventListener.class);
+
+            // Assert
+            assertThat(afterCommit.phase()).isEqualTo(TransactionPhase.AFTER_COMMIT);
+            assertThat(handler.isAnnotationPresent(Async.class)).isFalse();
+        }
+
+        @Test
+        @DisplayName("Removed members lose their live subscription to the channel, and nobody else is checked")
+        void membersRemoved_checksTheSubscriptionsOfTheRemovedUsersOnly() {
+            // Act: a user's removal from a group chat is committed.
+            listener.onChannelAccessChanged(channelEvent(ChatChannelChangedEvent.Type.MEMBERS_REMOVED,
+                    ChatChannelVisibility.DIRECT, List.of(removedId)));
+
+            // Assert: only the removed user's subscriptions to the channel are checked, and no signal is sent.
+            verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(removedId), channelTopic);
+            verifyNoInteractions(realtimeSignalBus);
+        }
+
+        @Test
+        @DisplayName("A deleted channel ends the live subscriptions of every online user of the organization")
+        void channelDeleted_checksTheSubscriptionsOfEveryOnlineUser() {
+            // Arrange
+            Set<UUID> online = Set.of(memberId, readerId);
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(online);
+
+            // Act
+            listener.onChannelAccessChanged(channelEvent(ChatChannelChangedEvent.Type.DELETED,
+                    ChatChannelVisibility.PUBLIC, List.of()));
+
+            // Assert
+            verify(realtimeSessionRegistry).revalidateSubscriptions(online, channelTopic);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = ChatChannelChangedEvent.Type.class, names = {"CREATED", "UPDATED", "MEMBERS_ADDED"})
+        @DisplayName("A change that takes no access away leaves every live subscription alone")
+        void changeThatEndsNoRight_checksNothing(ChatChannelChangedEvent.Type type) {
+            // Act: a creation, rename or addition of a group chat is committed.
+            listener.onChannelAccessChanged(channelEvent(type, ChatChannelVisibility.DIRECT, List.of(memberId)));
+
+            // Assert: no subscription is checked.
+            verifyNoInteractions(realtimeSessionRegistry);
+        }
+
+        @Test
+        @DisplayName("A failing access check is logged and does not break the change that triggered it")
+        void failingAccessCheck_isLoggedAndSwallowed() {
+            // Arrange
+            // A listener whose logging can be watched.
+            LoggingService loggingService = spy(new LoggingService());
+            ChatRealtimeListener failingListener = new ChatRealtimeListener(realtimeSignalBus,
+                    realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
+                    chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
+                    chatVoiceQueryService, loggingService);
+            // The subscription check fails.
+            doThrow(new IllegalStateException("broker down")).when(realtimeSessionRegistry)
+                    .revalidateSubscriptions(anyCollection(), anyString());
+
+            // Act and Assert: the removal goes through and the failure is logged once with the channel and the users.
+            assertThatCode(() -> failingListener.onChannelAccessChanged(channelEvent(
+                    ChatChannelChangedEvent.Type.MEMBERS_REMOVED, ChatChannelVisibility.DIRECT,
+                    List.of(removedId)))).doesNotThrowAnyException();
+            verify(loggingService, times(1)).error(any(LogPrefix.class), eq(LogLayer.HANDLER),
+                    eq(ChatExceptionLogConstant.CHAT_CHANNEL_REVALIDATION_FAILED), any(IllegalStateException.class),
+                    eq(organizationId), eq(channelId), eq(List.of(removedId)));
+        }
+    }
+
+    @Test
+    void presenceChanged_staysOnTheOrganizationTopic() {
+        // Act
+        listener.onPresenceChanged(new RealtimePresenceChangedEvent(organizationId, readerId, true));
+
+        // Assert
+        verify(realtimeSignalBus).publishToTopic(chatTopic, new ChatPresenceSignal(ChatConstant.SIGNAL_PRESENCE,
+                readerId, true));
+    }
+
+    @Nested
+    class VoiceChanged {
+
+        private final Instant joinedAt = Instant.parse("2026-12-19T10:05:00Z");
+
+        private ChatVoiceParticipantRefProjection participant(UUID userId) {
+            return new ChatVoiceParticipantRefProjection() {
+                @Override
+                public UUID getUserId() {
+                    return userId;
+                }
+
+                @Override
+                public Instant getJoinedAt() {
+                    return joinedAt;
+                }
+            };
+        }
+
+        private void voiceChannelIs(ChatChannelVisibility visibility) {
+            ChatChannel channel = ChatChannel.builder()
+                    .id(channelId)
+                    .organizationId(organizationId)
+                    .name("Talk")
+                    .visibility(visibility)
+                    .build();
+            when(chatChannelRepository.findById(channelId)).thenReturn(Optional.of(channel));
+            when(chatVoiceQueryService.listChannelParticipantIds(channelId))
+                    .thenReturn(List.of(participant(readerId)));
+        }
+
+        @Test
+        void publicChannel_sendsTheFullListToTheOrganizationTopic() {
+            // Arrange: a public voice channel with one participant.
+            voiceChannelIs(ChatChannelVisibility.PUBLIC);
+
+            // Act
+            listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId, List.of(), false));
+
+            // Assert: the organization topic gets the ids and join times, no user queue gets anything.
+            verify(realtimeSignalBus).publishToTopic(chatTopic, new ChatVoiceStateSignal(
+                    ChatConstant.SIGNAL_VOICE_STATE, channelId,
+                    List.of(new ChatVoiceStateSignal.Participant(readerId, joinedAt))));
+            verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
+        }
+
+        @Test
+        void deletedChannel_sendsNothing() {
+            // Arrange: the channel is gone.
+            when(chatChannelRepository.findById(channelId)).thenReturn(Optional.empty());
+
+            // Act
+            listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId, List.of(), true));
+
+            // Assert
+            verifyNoInteractions(realtimeSignalBus, chatVoiceQueryService);
+        }
+
+        @Test
+        void readFails_isLoggedAndSendsNothing() {
+            // Arrange
+            when(chatChannelRepository.findById(channelId)).thenThrow(new IllegalStateException("database down"));
+
+            // Act and Assert: the failure stays inside the listener.
+            assertThatCode(() -> listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId, List.of(), false)))
+                    .doesNotThrowAnyException();
+            verifyNoInteractions(realtimeSignalBus);
+        }
+    }
+}

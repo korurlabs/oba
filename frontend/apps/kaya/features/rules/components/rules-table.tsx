@@ -5,37 +5,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { MouseEvent } from "react";
 
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@oba/ui/sky/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 import type { ReadyScope } from "@/features/scope/components";
 import { effectiveOf } from "@/features/scope/components/effective-items";
-import type { ScopeFile } from "@/features/scope/components/scope-files";
-import type { Owner } from "@/features/scope/schemas";
+import { ItemPack } from "@/features/scope/components/item-pack";
 import { useConfirmLeave, useGuardedLink } from "@/features/versions/components/draft-context";
 import { OriginBadge } from "@/features/versions/components/file-viewer";
 import { ItemStatusBadges } from "@/features/versions/components/override-status";
 
-import type { RulesTranslator } from "../schemas";
 import { ruleDetailHref } from "./rule-links";
 import { ROW_FIELDS, rowField, type FileListTab, type RuleTabRow } from "./rule-rows";
-
-/**
- * The pack a row comes from, when another pack delivers it: in a pack scope
- * a file the pack inherits, in a repository scope every file, since each one
- * comes from one of the repository's packs. Null for the pack's own files.
- */
-function fromText(t: RulesTranslator, file: ScopeFile, ready: ReadyScope): string | null {
-  if (ready.scope.kind === "PACK" && file.ownerId === ready.scope.packId) return null;
-  const owner = ready.owners.find((entry: Owner) => entry.id === file.ownerId);
-  // "pack" in lower case, since it follows "from"; it still names the owner a pack.
-  return owner ? t("table.fromPack", { name: owner.name }) : null;
-}
 
 export type RulesTableProps = {
   tab: FileListTab;
@@ -106,8 +85,8 @@ export function RulesTable({ tab, rows, ready, detailHref }: RulesTableProps) {
               <TableCell className="text-muted-foreground max-w-sm break-words whitespace-normal">
                 {field}
               </TableCell>
-              <TableCell className="text-muted-foreground whitespace-nowrap">
-                {fromText(t, file, ready)}
+              <TableCell className="whitespace-nowrap">
+                <ItemPack ownerId={file.ownerId} scope={ready.scope} owners={ready.owners} />
               </TableCell>
             </TableRow>
           );

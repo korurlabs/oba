@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.version.dto.embedded;
 // 1. Framework-level
 
 // 2. Third-party
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -30,6 +31,7 @@ import com.korur.oba.apps.kaya.version.enums.VersionStatus;
  * @param submittedAt when the version was submitted; null for a draft never submitted
  * @param decidedAt   when a reviewer approved or rejected it; null before a decision
  */
+@Builder
 public record FileHistoryEntry(
         UUID versionId,
         Integer number,

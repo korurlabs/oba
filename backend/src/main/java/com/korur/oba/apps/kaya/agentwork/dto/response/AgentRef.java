@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -13,6 +14,7 @@ import java.util.UUID;
 /**
  * An agent as a person picks it in Kaya: its ID, which a start names, and the display name its runs show.
  */
+@Builder
 @Schema(description = "Agent by its ID and display name")
 public record AgentRef(
         @Schema(description = "ID of the agent user", example = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")

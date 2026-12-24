@@ -3,31 +3,64 @@ import { createTranslator, type Messages } from "next-intl";
 
 import en from "@/locales/en.json";
 
-import { organizationText, tierText } from "./account-text";
+import {
+  isPersonalAccount,
+  organizationPlanText,
+  organizationText,
+  unusedDays,
+} from "./account-text";
 
 // The real English messages, typed as the app's provider types them, so each
 // text is checked as a reader sees it.
 const messages: Messages = en;
 const t = createTranslator({ locale: "en", messages, namespace: "accounts" });
+const tPlan = createTranslator({ locale: "en", messages, namespace: "claudePlan" });
 
-describe("tierText", () => {
-  /** An account that reported neither says so instead of showing an empty cell. */
-  test("prefers the seat tier, then the billing type", () => {
-    expect(tierText(t, { seatTier: "max_20x", billingType: "stripe_subscription" })).toBe(
-      "max_20x"
+describe("isPersonalAccount", () => {
+  /** A personal account is defined by having no organization, not by a missing name. */
+  test("is personal only without an organization id and name", () => {
+    expect(isPersonalAccount({})).toBe(true);
+    expect(isPersonalAccount({ accountOrganizationUuid: " ", accountOrganizationName: null })).toBe(
+      true
     );
-    expect(tierText(t, { seatTier: null, billingType: "stripe_subscription" })).toBe(
-      "stripe_subscription"
-    );
-    expect(tierText(t, { seatTier: "", billingType: undefined })).toBe("Not reported");
+    expect(isPersonalAccount({ accountOrganizationUuid: "org-1" })).toBe(false);
+    expect(isPersonalAccount({ accountOrganizationName: "Korur" })).toBe(false);
   });
 });
 
 describe("organizationText", () => {
-  /** An account without an organization reads as Personal, never as an empty cell. */
-  test("names the organization, else calls the account personal", () => {
+  test("names the organization, else Personal, else Not reported for an unnamed organization", () => {
     expect(organizationText(t, { accountOrganizationName: "Korur" })).toBe("Korur");
     expect(organizationText(t, { accountOrganizationName: null })).toBe("Personal");
     expect(organizationText(t, {})).toBe("Personal");
+    expect(organizationText(t, { accountOrganizationUuid: "org-1" })).toBe("Not reported");
+  });
+});
+
+describe("organizationPlanText", () => {
+  /** The plan reads as words, never as the raw values Claude Code reports. */
+  test("puts the organization or Personal first, then the readable plan", () => {
+    expect(
+      organizationPlanText(t, tPlan, {
+        accountOrganizationUuid: "org-1",
+        accountOrganizationName: "Korur",
+        billingType: "stripe_subscription",
+        seatTier: "max_5x",
+      })
+    ).toBe("Korur · Subscription · Max 5x");
+    expect(organizationPlanText(t, tPlan, { billingType: "stripe_subscription" })).toBe(
+      "Personal · Subscription"
+    );
+    expect(organizationPlanText(t, tPlan, {})).toBe("Personal");
+  });
+});
+
+describe("unusedDays", () => {
+  const now = Date.parse("2026-12-20T12:00:00Z");
+  test("gives the days from 30 days without use, else null", () => {
+    expect(unusedDays("2026-11-10T12:00:00Z", now)).toBe(40);
+    expect(unusedDays("2026-12-01T12:00:00Z", now)).toBeNull();
+    expect(unusedDays(null, now)).toBeNull();
+    expect(unusedDays("not a date", now)).toBeNull();
   });
 });

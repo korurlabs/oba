@@ -7,7 +7,7 @@ import type { SortingState } from "@tanstack/react-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { SenseyTable } from "@oba/shared/components/sensey-table";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
+import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { EmptyState, ListEmptyState } from "@oba/ui/sky/page-states";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeading } from "@oba/ui/sky/page-heading";
@@ -19,7 +19,7 @@ import {
   toRequirementListParams,
   useSoaFilterParams,
 } from "../hooks/use-soa-filter-params";
-import { COMPLIANCE_ROUTES, requirementHref } from "../lib/compliance-routes";
+import { requirementHref } from "../lib/compliance-routes";
 import {
   ISO27001_FRAMEWORK_KEY,
   RequirementSortBySchema,
@@ -145,12 +145,7 @@ export function StatementOfApplicability() {
 
   return (
     <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-      <PageHeading
-        title={t("title")}
-        description={t("description")}
-        back={{ href: COMPLIANCE_ROUTES.score, label: t("back") }}
-        linkComponent={Link}
-      />
+      <PageHeading title={t("title")} description={t("description")} />
 
       <ReadinessSection />
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
-import type { DocumentTemplateListItem } from "@/features/document-templates/schemas";
-import type { DocumentListItem } from "@/features/documents/schemas";
+import type { DocumentTemplateListItem } from "@oba/shared/features/document-templates/schemas";
+import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 import { createDocumentFromTemplateFormSchema } from "../schemas";
 import {
   NEW_FROM_TEMPLATE,
@@ -15,8 +15,8 @@ import {
 
 const t = (key: string): string => `t:${key}`;
 
-function apiError(code: string | undefined): ApiError {
-  return new ApiError("server message", { status: 422, code, errorValues: {} });
+function apiError(code: string | undefined, errorValues: Record<string, unknown> = {}): ApiError {
+  return new ApiError("server message", { status: 422, code, errorValues });
 }
 
 function document(id: string, ready: boolean): DocumentListItem {
@@ -55,11 +55,25 @@ describe("documentSnapshotErrorText", () => {
     ["DOC_VAL_004", "t:errors.otherRelation"],
     ["OTK_STA_011", "t:errors.mailSent"],
     ["STG_VAL_005", "t:errors.duplicate"],
-    ["APP_SEC_001", "t:errors.noOtakAccess"],
     ["APP_SEC_002", "t:errors.forbidden"],
     ["ORG_SEC_003", "t:errors.forbidden"],
   ])("%s shows its translated text", (code, text) => {
     expect(documentSnapshotErrorText(apiError(code), t, "toast.addError")).toBe(text);
+  });
+
+  test.each([
+    ["DRIVE", "t:errors.noDriveAccess"],
+    ["OTAK", "t:errors.noOtakAccess"],
+  ])("APP_SEC_001 for %s names the missing app", (app, text) => {
+    expect(
+      documentSnapshotErrorText(apiError("APP_SEC_001", { App: app }), t, "toast.addError")
+    ).toBe(text);
+  });
+
+  test("APP_SEC_001 without an app falls back to the Drive text", () => {
+    expect(documentSnapshotErrorText(apiError("APP_SEC_001"), t, "toast.addError")).toBe(
+      "t:errors.noDriveAccess"
+    );
   });
 
   test("an unmapped code shows the server's message", () => {

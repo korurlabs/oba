@@ -122,9 +122,10 @@ describe("session links", () => {
   test("every member may add a link and remove each one", () => {
     const html = render("MEMBER", () => <SessionLinks detail={session()} />);
     expect(html).toContain("KAYA-42");
-    expect(html).toContain("#7");
+    // A pull request names its repository, so "#7" alone says where it lives.
+    expect(html).toContain("village#7");
     expect(html).toContain('aria-label="Remove KAYA-42"');
-    expect(html).toContain('aria-label="Remove #7"');
+    expect(html).toContain('aria-label="Remove village#7"');
     expect(html).toContain("Add a link");
   });
 

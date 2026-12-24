@@ -32,6 +32,25 @@ public interface PackQueryService {
     List<PackResponse> getPacks(UUID organizationId);
 
     /**
+     * Purpose:
+     * Loads every pack of the organization that is not deleted, ordered by name, for a list that
+     * adds what other domains hold about each pack.
+     *
+     * Bigger picture:
+     * The config list reads the packs here and the folders and current versions in their own domains,
+     * then hands all three to {@link com.korur.oba.apps.kaya.pack.mapper.PackMapper#toListResponses},
+     * which cannot read them itself without a bean cycle.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the request
+     * @return the live packs, ordered by name; empty when the organization has none
+     */
+    List<Pack> getLiveEntities(UUID organizationId);
+
+    /**
      * Loads a pack of the organization, a deleted one included, for reads of its history.
      *
      * A pack of another organization answers the same 404 as an unknown id, so its existence is

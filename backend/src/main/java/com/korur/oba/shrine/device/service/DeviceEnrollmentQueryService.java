@@ -11,6 +11,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.device.dto.DeviceSignerEnrollment;
+import com.korur.oba.shrine.device.dto.LiveEnrollmentRequest;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 
 /**
@@ -69,4 +71,51 @@ public interface DeviceEnrollmentQueryService {
      * @return the due enrollments
      */
     List<DeviceEnrollment> listDueForInventory(Instant askedBefore, int limit);
+
+    /**
+     * Purpose:
+     * Finds the enrollment an identity certificate was issued for.
+     *
+     * Bigger picture:
+     * Issuance records the certificate's fingerprint on the PENDING enrollment, so a certificate with no
+     * row was never issued through enrollment, even when a device CA signed it. The caller compares the
+     * enrollment's organization with the path connection's before it trusts the message.
+     *
+     * @param identityCertificateSha256 the SHA-256 of the certificate's DER in lowercase hex
+     * @return the enrollment, empty when no enrollment has that certificate
+     */
+    Optional<DeviceSignerEnrollment> findSignerEnrollment(String identityCertificateSha256);
+
+    /**
+     * Purpose:
+     * Finds the live enrollment request of an organization for a ClientIdentifier hash.
+     *
+     * Bigger picture:
+     * An ACME order names the ClientIdentifier its enrollment profile carried. Only a request of the
+     * connection's organization that is unused and unexpired may start an order, so a ClientIdentifier of
+     * another organization, a spent one or a stale one never reaches issuance.
+     *
+     * @param organizationId         the organization of the ACME connection
+     * @param clientIdentifierSha256 the SHA-256 of the ClientIdentifier, lowercase hex
+     * @return the request, empty when none is live for that organization
+     */
+    Optional<LiveEnrollmentRequest> findLiveRequest(UUID organizationId, String clientIdentifierSha256);
+
+    /**
+     * Purpose:
+     * Lists the ACTIVE enrollments of every organization whose identity certificate ends before a time
+     * while no renewal is under way.
+     *
+     * Bigger picture:
+     * Read by the daily run over identity certificates, which raises one ticket per Mac that would drop
+     * out of management. Each enrollment carries its own organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param endsBefore the end of the window
+     * @return the enrollments, soonest end first
+     */
+    List<DeviceEnrollment> listEndingWithoutRenewal(Instant endsBefore);
 }

@@ -136,17 +136,6 @@ export function filterSkillRows(rows: readonly SkillRow[], search: string): Skil
   });
 }
 
-/** The origin badge of a skill: the pack that delivers it. */
-export function skillOrigin(
-  t: SkillsTranslator,
-  row: Pick<SkillRow, "originName">
-): {
-  text: string;
-  variant: "info";
-} {
-  return { text: t("origin", { name: row.originName }), variant: "info" };
-}
-
 /** The first sentence of a description, for the table cell. */
 export function firstSentence(text: string): string {
   const found = /^[\s\S]*?[.!?](\s|$)/.exec(text);

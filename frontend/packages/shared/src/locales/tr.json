@@ -97,27 +97,89 @@
   "apps": {
     "switchApp": "Uygulama değiştir",
     "kazan": {
-      "name": "Kazan",
+      "name": "Operate",
       "description": "Operasyon, iş ve güvenlik"
     },
     "kaya": {
-      "name": "Kaya",
+      "name": "Agents",
       "description": "Ajan yönetişimi ve izleme"
     },
     "kalkan": {
-      "name": "Kalkan",
+      "name": "Pages",
       "description": "Uyum ve dokümantasyon"
     },
     "otak": {
-      "name": "Otak",
+      "name": "Relations",
       "description": "Sözleşmeler, SLA'lar ve ilişkiler"
     },
+    "drive": {
+      "name": "Drive",
+      "description": "Dosyalar, klasörler ve belge şablonları"
+    },
+    "chat": {
+      "name": "Chat"
+    },
+    "mail": {
+      "name": "Mail",
+      "description": "Posta ve takvim"
+    },
     "ulak": {
-      "name": "Ulak",
+      "name": "Admin",
       "description": "Ajanlar, insanlar ve yetkiler"
     },
     "account": {
-      "name": "Hesap"
+      "name": "Account"
+    }
+  },
+  "inbox": {
+    "title": "Bildirimler",
+    "bellUnread": "Bildirimler, {count, number} okunmamış",
+    "markAllRead": "Tümünü okundu olarak işaretle",
+    "viewAll": "Tümünü gör",
+    "loading": "Bildirimler yükleniyor...",
+    "loadError": "Bildirimler yüklenemedi.",
+    "retry": "Tekrar dene",
+    "empty": "Bildiriminiz yok.",
+    "unread": "Okunmamış",
+    "someone": "Birisi",
+    "kinds": {
+      "TICKET_ASSIGNED": "{actor} size atama yaptı: {subject}",
+      "CHAT_MENTION": "{actor} sizden bahsetti: {subject}",
+      "REVIEW_REQUESTED": "{actor} sizden inceleme istedi: {subject}",
+      "MENTIONED": "{actor} sizden bahsetti: {subject}",
+      "OTHER": "{actor} size bir bildirim gönderdi: {subject}"
+    },
+    "direct": {
+      "CHAT_MENTION": "{actor} özel mesajda sizden bahsetti",
+      "REVIEW_REQUESTED": "{actor} özel mesajda sizden inceleme istedi"
+    },
+    "errors": {
+      "markRead": "Bildirim okundu olarak işaretlenemedi.",
+      "markAllRead": "Bildirimler okundu olarak işaretlenemedi."
+    }
+  },
+  "mentions": {
+    "title": "Bahsedildiği yerler",
+    "empty": "Gösterilecek bahsetme yok.",
+    "loadError": "Bahsetmeler yüklenemedi. Lütfen tekrar deneyin.",
+    "retry": "Tekrar dene",
+    "restricted": "Kısıtlı öğe",
+    "loading": "Yükleniyor…",
+    "notLoaded": "Yüklenemedi",
+    "types": {
+      "USER": "Üye",
+      "TICKET": "Bilet",
+      "COMPLIANCE_POLICY": "Politika",
+      "RELATION": "İlişki",
+      "DOCUMENT": "Belge",
+      "KALKAN_PAGE": "Sayfa",
+      "OTHER": "Öğe"
+    },
+    "suggestions": {
+      "users": "Üyeler",
+      "items": "Öğeler",
+      "hint": "Aramak için 2 ila 100 karakter yazın.",
+      "error": "Sonuçlar yüklenemedi."
     }
   },
   "markdownEditor": {

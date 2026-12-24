@@ -41,4 +41,20 @@ public final class OrganizationConstant {
     public static final String POSITIONS_SIZE_MESSAGE = "Positions must hold at most 17 values";
     public static final String POSITIONS_DISTINCT_MESSAGE = "Positions must not repeat a value";
     public static final String POSITION_REQUIRED_MESSAGE = "A position must not be null";
+
+    // Field key used in error payloads for an e-mail domain the rule refuses or repeats.
+    public static final String FIELD_EMAIL_DOMAIN = "domain";
+
+    // An allowed e-mail domain: lower-case labels of 1 to 63 letters, digits or inner hyphens, at least two
+    // labels, at most 253 characters in all, the limits of a DNS name. The lookahead bounds the length before
+    // the repeated group runs, so the regex engine never repeats it on a value longer than a real domain.
+    public static final String EMAIL_DOMAIN_PATTERN =
+            "^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$";
+    // An organization lists a handful of domains; the limit keeps the rule and its audit entry small.
+    public static final int EMAIL_DOMAINS_MAX_SIZE = 20;
+    public static final String EMAIL_DOMAINS_REQUIRED_MESSAGE = "Allowed domains are required; send an empty list to allow every domain";
+    public static final String EMAIL_DOMAINS_SIZE_MESSAGE = "Allowed domains must hold at most 20 values";
+    public static final String EMAIL_DOMAIN_REQUIRED_MESSAGE = "An allowed domain must not be null";
+    public static final String EMAIL_DOMAIN_PATTERN_MESSAGE = "An allowed domain must be a lower-case domain name such as korur.com";
+    public static final String GUEST_POLICY_REQUIRED_MESSAGE = "Guest policy is required";
 }

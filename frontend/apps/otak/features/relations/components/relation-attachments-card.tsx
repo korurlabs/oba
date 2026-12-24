@@ -8,13 +8,13 @@ import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { AttachmentUpload } from "@oba/shared/features/attachments/components";
 import { useDeleteAttachment } from "@oba/shared/features/attachments/hooks";
 import { StorageEntityType } from "@oba/shared/features/attachments/schemas";
-import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
 import { Card, CardContent, CardHeader } from "@oba/ui/sky/card";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useIsOrganizationMember } from "@/hooks/use-is-organization-admin";
-import { useOrganizationId } from "@/hooks/use-organization-id";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
+import { driveDocumentUrl, driveRelationDocumentsUrl } from "@/lib/drive-links";
 import { RELATION_KEYS } from "../hooks/query-keys";
 import { useRelationAttachments } from "../hooks/use-relations";
 import {
@@ -70,10 +70,10 @@ export function RelationAttachmentsCard({ relationId }: { relationId: string }) 
           {t("title")}
         </h2>
         <Button asChild variant="outline" size="sm">
-          <Link href={{ pathname: "/documents", query: { relation: relationId } }}>
+          <a href={driveRelationDocumentsUrl(relationId)}>
             <FolderOpen aria-hidden="true" />
             {t("documentsLink")}
-          </Link>
+          </a>
         </Button>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -116,10 +116,10 @@ export function RelationAttachmentsCard({ relationId }: { relationId: string }) 
                 <div className="flex shrink-0 items-center gap-1">
                   {attachment.documentId !== null && (
                     <Button asChild variant="ghost" size="sm">
-                      <Link href={`/documents/${attachment.documentId}`}>
+                      <a href={driveDocumentUrl(attachment.documentId)}>
                         <ExternalLink aria-hidden="true" />
                         {t("openDocument")}
-                      </Link>
+                      </a>
                     </Button>
                   )}
                   {canDeleteRelationAttachment(attachment, isMember) && (

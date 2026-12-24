@@ -2,6 +2,7 @@ package com.korur.oba.shrine.identity.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,6 +65,7 @@ class UserProfileServiceImplUnitTest {
 
     private static final String KEYCLOAK_ID = "kc-subject";
     private static final String EMAIL = "person@example.com";
+    private static final String NEW_EMAIL = "person@korur.example";
 
     @Mock
     private UserRepository userRepository;
@@ -161,6 +163,107 @@ class UserProfileServiceImplUnitTest {
         }
 
         @Test
+        void knownKeycloakIdWithChangedEmail_takesOverTheTokenEmail() {
+            // Arrange
+            authenticate(KEYCLOAK_ID, NEW_EMAIL);
+            UUID userId = UUID.randomUUID();
+            User existing = activeUser(userId);
+            existing.setKeycloakId(KEYCLOAK_ID);
+            when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(existing));
+            when(userRepository.findByEmailIgnoreCase(NEW_EMAIL)).thenReturn(Optional.empty());
+            when(userMapper.toDetailResponse(any(User.class), any())).thenReturn(mock(UserDetailResponse.class));
+
+            // Act
+            UserSyncResult result = userProfileServiceImpl.syncUserFromJwt();
+
+            // Assert
+            assertFalse(result.created());
+            assertEquals(NEW_EMAIL, existing.getEmail());
+            verify(userRepository).save(existing);
+        }
+
+        @Test
+        void knownKeycloakIdWithEmailOfAnotherUser_keepsTheStoredEmail() {
+            // Arrange
+            authenticate(KEYCLOAK_ID, NEW_EMAIL);
+            User existing = activeUser(UUID.randomUUID());
+            existing.setKeycloakId(KEYCLOAK_ID);
+            User holder = activeUser(UUID.randomUUID());
+            holder.setEmail(NEW_EMAIL);
+            when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(existing));
+            when(userRepository.findByEmailIgnoreCase(NEW_EMAIL)).thenReturn(Optional.of(holder));
+            when(userMapper.toDetailResponse(any(User.class), any())).thenReturn(mock(UserDetailResponse.class));
+
+            // Act
+            UserSyncResult result = userProfileServiceImpl.syncUserFromJwt();
+
+            // Assert
+            assertFalse(result.created());
+            assertEquals(EMAIL, existing.getEmail());
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        void knownKeycloakIdWithEmailInOtherCase_savesNothing() {
+            // Arrange
+            authenticate(KEYCLOAK_ID, EMAIL.toUpperCase());
+            User existing = activeUser(UUID.randomUUID());
+            existing.setKeycloakId(KEYCLOAK_ID);
+            when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(existing));
+            when(userMapper.toDetailResponse(any(User.class), any())).thenReturn(mock(UserDetailResponse.class));
+
+            // Act
+            userProfileServiceImpl.syncUserFromJwt();
+
+            // Assert
+            assertEquals(EMAIL, existing.getEmail());
+            verify(userRepository, never()).findByEmailIgnoreCase(anyString());
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("A person created before their first sign-in is linked to the account they sign in with")
+        void userWithoutKeycloakId_linksTheUser() {
+            // Arrange
+            authenticate(KEYCLOAK_ID, EMAIL);
+            User existing = activeUser(UUID.randomUUID());
+            when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.empty());
+            when(userRepository.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(existing));
+            when(userMapper.toDetailResponse(any(User.class), any())).thenReturn(mock(UserDetailResponse.class));
+
+            // Act
+            UserSyncResult result = userProfileServiceImpl.syncUserFromJwt();
+
+            // Assert
+            assertFalse(result.created());
+            assertEquals(KEYCLOAK_ID, existing.getKeycloakId());
+            verify(userRepository).save(existing);
+        }
+
+        @Test
+        @DisplayName("A sign-in with the email of somebody else's user is refused and returns nothing of that user")
+        void emailOfUserOfAnotherAccount_throwsConflictAndSavesNothing() {
+            // Arrange
+            authenticate(KEYCLOAK_ID, EMAIL);
+            User existing = activeUser(UUID.randomUUID());
+            existing.setKeycloakId("kc-other");
+            when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.empty());
+            when(userRepository.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(existing));
+            doThrow(new ConflictException(ExceptionDomainIdentityError.STA_USER_EMAIL_ALREADY_EXISTS))
+                    .when(userValidator).ensureUserBelongsToKeycloakAccount(existing, KEYCLOAK_ID);
+
+            // Act
+            ConflictException exception = assertThrows(ConflictException.class,
+                    () -> userProfileServiceImpl.syncUserFromJwt());
+
+            // Assert
+            assertEquals("IDN_STA_004", exception.getErrorCode());
+            assertEquals("kc-other", existing.getKeycloakId());
+            verify(userRepository, never()).save(any());
+            verifyNoInteractions(userMapper);
+        }
+
+        @Test
         void unknownUser_createsPendingOnboardingUser() {
             // Arrange
             authenticate(KEYCLOAK_ID, EMAIL);
@@ -202,7 +305,7 @@ class UserProfileServiceImplUnitTest {
             // Arrange
             UUID userId = UUID.randomUUID();
             User user = activeUser(userId);
-            UserSelfUpdateRequest request = new UserSelfUpdateRequest(null, null, null, null);
+            UserSelfUpdateRequest request = new UserSelfUpdateRequest(null, null, null);
             when(userRepository.findById(userId)).thenReturn(Optional.of(user));
             when(userRepository.save(user)).thenReturn(user);
 
@@ -222,7 +325,7 @@ class UserProfileServiceImplUnitTest {
 
             // Act & Assert
             assertThrows(NotFoundException.class, () -> userProfileServiceImpl.updateProfile(userId,
-                    new UserSelfUpdateRequest(null, null, null, null)));
+                    new UserSelfUpdateRequest(null, null, null)));
             verify(userRepository, never()).save(any());
         }
     }

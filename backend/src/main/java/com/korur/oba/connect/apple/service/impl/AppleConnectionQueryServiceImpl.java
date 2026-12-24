@@ -13,7 +13,6 @@ import tools.jackson.databind.ObjectMapper;
 import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -30,11 +29,11 @@ import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.enums.AppleConnectionKeyRole;
-import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
 import com.korur.oba.connect.apple.enums.AppleCredentialSource;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
 import com.korur.oba.connect.apple.helper.FileVaultRecoveryKeyDecryptor;
+import com.korur.oba.connect.apple.mdm.helper.ConfigurationProfileSigner;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.mdm.validator.EnrollmentProfileValidator;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
@@ -53,12 +52,13 @@ import com.korur.oba.dojo.security.service.AESEncryptionService;
  *
  * Bigger picture:
  * Every read by id goes through {@link AppleConnectionValidator#ensureConnectionExists}, which loads the
- * connection by id and organization, so another organization's connection answers 404.
+ * connection by id and organization, so another organization's connection answers 404. The one
+ * exception is the device path, which has no organization of its own: there the connection defines it.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -72,6 +72,7 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
     private final AppleConnectionValidator appleConnectionValidator;
     private final AppleCredentialHelper appleCredentialHelper;
     private final FileVaultRecoveryKeyDecryptor fileVaultRecoveryKeyDecryptor;
+    private final ConfigurationProfileSigner configurationProfileSigner;
     private final EnrollmentProfileValidator enrollmentProfileValidator;
     private final ApplePlatformSettings applePlatformSettings;
     private final AESEncryptionService aesEncryptionService;
@@ -223,28 +224,13 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
                 AppleConnectionQueryServiceLogConstant.DEVICE_CONNECTION_FINDING, connectionId);
         // The connection is found by id alone: the device is not authenticated yet.
         Optional<AppleConnection> connection = appleConnectionRepository.findById(connectionId);
-        // Only the organization and whether a new Mac may enroll leave the row.
-        Optional<AppleDeviceConnection> deviceConnection = buildDeviceConnection(connection, Instant.now());
+        // Hand on the organization, whether a new Mac may enroll, the device CA and the push topic, never a key.
+        Optional<AppleDeviceConnection> deviceConnection = appleConnectionMapper.toDeviceConnection(connection);
         // Record whether it was found.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 AppleConnectionQueryServiceLogConstant.DEVICE_CONNECTION_FOUND, connectionId,
                 deviceConnection.isPresent());
         return deviceConnection;
-    }
-
-    private static Optional<AppleDeviceConnection> buildDeviceConnection(Optional<AppleConnection> connection,
-            Instant now) {
-        if (connection.isEmpty()) {
-            return Optional.empty();
-        }
-        AppleConnection found = connection.get();
-        boolean abmTokenValid = found.getAbmServerTokenEncrypted() != null && found.getAbmTokenNotAfter() != null
-                && found.getAbmTokenNotAfter().isAfter(now);
-        boolean pushCertificateValid = found.getApnsKeyEncrypted() != null
-                && found.getApnsCertificateNotAfter() != null && found.getApnsCertificateNotAfter().isAfter(now);
-        boolean enrollmentOpen = found.getStatus() != AppleConnectionStatus.PENDING && abmTokenValid
-                && pushCertificateValid;
-        return Optional.of(new AppleDeviceConnection(found.getId(), found.getOrganizationId(), enrollmentOpen));
     }
 
     @Override
@@ -254,15 +240,9 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
         // The organization's one connection holds the escrow pair the Mac encrypted its key to.
         AppleConnection connection = appleConnectionValidator.ensureOrganizationConnectionExists(organizationId);
         // Read the escrow certificate as stored.
-        X509Certificate escrowCertificate = appleCredentialHelper.readCertificate(AppleCredentialSource.STORED,
-                String.format(AppleConnectionKeyConstant.CERTIFICATE_LABEL_FORMAT,
-                        AppleConnectionKeyRole.FILEVAULT_ESCROW.getLabel()),
-                connection.getFilevaultEscrowCertificate());
+        X509Certificate escrowCertificate = readEscrowCertificate(connection);
         // Read the escrow private key, which is stored only encrypted.
-        PrivateKey escrowPrivateKey = appleCredentialHelper.readPrivateKey(AppleCredentialSource.STORED,
-                String.format(AppleConnectionKeyConstant.PRIVATE_KEY_LABEL_FORMAT,
-                        AppleConnectionKeyRole.FILEVAULT_ESCROW.getLabel()),
-                aesEncryptionService.decrypt(connection.getFilevaultEscrowKeyEncrypted()));
+        PrivateKey escrowPrivateKey = readEscrowPrivateKey(connection);
         // Open the envelope with the pair.
         String recoveryKey = fileVaultRecoveryKeyDecryptor.decrypt(recoveryKeyCms, escrowCertificate,
                 escrowPrivateKey);
@@ -270,5 +250,68 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.RECOVERY_KEY_OPENED,
                 connection.getId());
         return recoveryKey;
+    }
+
+    @Override
+    public boolean canOpenFileVaultRecoveryKey(UUID organizationId, String recoveryKeyCms) {
+        // Record what was asked; the key and its CMS are never logged.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.RECOVERY_KEY_CHECKING);
+        // The organization's one connection holds the escrow pair the Mac should have encrypted its key to.
+        AppleConnection connection = appleConnectionValidator.ensureOrganizationConnectionExists(organizationId);
+        // Read the escrow pair as stored.
+        X509Certificate escrowCertificate = readEscrowCertificate(connection);
+        PrivateKey escrowPrivateKey = readEscrowPrivateKey(connection);
+        // Try the envelope with the pair; the opened key is not kept.
+        boolean opens = fileVaultRecoveryKeyDecryptor.opens(recoveryKeyCms, escrowCertificate, escrowPrivateKey);
+        // Record the answer for the connection.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.RECOVERY_KEY_CHECKED, connection.getId(), opens);
+        return opens;
+    }
+
+    // The connection's FileVault escrow certificate, read as stored.
+    private X509Certificate readEscrowCertificate(AppleConnection connection) {
+        return appleCredentialHelper.readCertificate(AppleCredentialSource.STORED,
+                String.format(AppleConnectionKeyConstant.CERTIFICATE_LABEL_FORMAT,
+                        AppleConnectionKeyRole.FILEVAULT_ESCROW.getLabel()),
+                connection.getFilevaultEscrowCertificate());
+    }
+
+    // The connection's FileVault escrow private key, which is stored only encrypted and kept only in memory.
+    private PrivateKey readEscrowPrivateKey(AppleConnection connection) {
+        return appleCredentialHelper.readPrivateKey(AppleCredentialSource.STORED,
+                String.format(AppleConnectionKeyConstant.PRIVATE_KEY_LABEL_FORMAT,
+                        AppleConnectionKeyRole.FILEVAULT_ESCROW.getLabel()),
+                aesEncryptionService.decrypt(connection.getFilevaultEscrowKeyEncrypted()));
+    }
+
+    @Override
+    public byte[] getFileVaultEscrowCertificate(UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.ESCROW_CERTIFICATE_READING);
+        // The organization's one connection holds the escrow certificate every Mac of it encrypts to.
+        AppleConnection connection = appleConnectionValidator.ensureOrganizationConnectionExists(organizationId);
+        String escrowCertificateLabel = String.format(AppleConnectionKeyConstant.CERTIFICATE_LABEL_FORMAT,
+                AppleConnectionKeyRole.FILEVAULT_ESCROW.getLabel());
+        // Read the certificate as stored, then write it in the form a command carries.
+        X509Certificate escrowCertificate = appleCredentialHelper.readCertificate(AppleCredentialSource.STORED,
+                escrowCertificateLabel, connection.getFilevaultEscrowCertificate());
+        byte[] escrowCertificateDer = appleCredentialHelper.writeCertificateDer(AppleCredentialSource.STORED,
+                escrowCertificateLabel, escrowCertificate);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.ESCROW_CERTIFICATE_READ, connection.getId());
+        return escrowCertificateDer;
+    }
+
+    @Override
+    public byte[] signProfile(UUID organizationId, byte[] profile) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.PROFILE_SIGNING);
+        // The organization's one connection holds the profile signer every Mac of it sees.
+        AppleConnection connection = appleConnectionValidator.ensureOrganizationConnectionExists(organizationId);
+        byte[] signedProfile = configurationProfileSigner.sign(connection, profile);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.PROFILE_SIGNED,
+                connection.getId());
+        return signedProfile;
     }
 }

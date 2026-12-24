@@ -1,6 +1,8 @@
 import type { FilterCategory } from "@oba/ui/sky/filter-popover";
 
 import { withChosen } from "@/components/common/list-parts";
+import type { AccountListResponse } from "@/features/accounts/schemas";
+import type { ClaudePlanTranslator } from "@/lib/claude-plan";
 
 import type { SessionFilterParams } from "../hooks/use-session-filter-params";
 import type {
@@ -20,6 +22,7 @@ export const NO_SESSION_FILTERS: Partial<SessionFilterParams> = {
   machineId: null,
   model: null,
   accountOrganizationUuid: null,
+  accountId: null,
   ended: null,
 };
 
@@ -33,7 +36,8 @@ export function sessionsFiltered(filters: SessionFilterParams): boolean {
 
 /**
  * The wall's filter categories, one per value the API offers. Each lists only
- * what the sessions the viewer may read hold, and choosing a user narrows the
+ * what the sessions the viewer may read hold, except the Claude accounts,
+ * which are every account of the organization, and choosing a user narrows the
  * machines to that user's own. A viewer who reads only their own sessions and
  * those of their agents gets no user choice while those sessions name a single
  * user, since it would offer only themselves; a user already chosen in the URL
@@ -41,11 +45,13 @@ export function sessionsFiltered(filters: SessionFilterParams): boolean {
  */
 export function sessionFilterCategories(
   t: SessionsTranslator,
+  tPlan: ClaudePlanTranslator,
   filters: SessionFilterParams,
   onChange: (change: Partial<SessionFilterParams>) => void,
   options: SessionFiltersResponse | undefined,
   repositories: readonly RepositoryResponse[] | undefined,
-  readsEverySession: boolean
+  readsEverySession: boolean,
+  accounts?: readonly AccountListResponse[]
 ): FilterCategory[] {
   const machines = (options?.machines ?? []).filter(
     (machine: SessionFilterMachine) => filters.userId === null || machine.userId === filters.userId
@@ -116,7 +122,7 @@ export function sessionFilterCategories(
       options: withChosen(
         (options?.subscriptions ?? []).map((subscription: SessionFilterSubscription) => ({
           value: subscription.uuid,
-          label: subscriptionOptionLabel(subscription),
+          label: subscriptionOptionLabel(t, tPlan, subscription),
         })),
         filters.accountOrganizationUuid
       ),
@@ -124,11 +130,27 @@ export function sessionFilterCategories(
       onChange: (accountOrganizationUuid: string | null) => onChange({ accountOrganizationUuid }),
     },
     {
+      key: "accountId",
+      label: t("filters.account"),
+      mode: "single",
+      searchable: true,
+      options: withChosen(
+        (accounts ?? []).map((account: AccountListResponse) => ({
+          value: account.id,
+          label: account.accountEmail,
+          hint: account.accountOrganizationName ?? undefined,
+        })),
+        filters.accountId
+      ),
+      value: filters.accountId,
+      onChange: (accountId: string | null) => onChange({ accountId }),
+    },
+    {
       key: "ended",
-      label: t("filters.session"),
+      label: t("filters.status"),
       mode: "single",
       options: [
-        { value: "false", label: t("filters.open") },
+        { value: "false", label: t("filters.notEnded") },
         { value: "true", label: t("filters.ended") },
       ],
       value: filters.ended === null ? null : String(filters.ended),

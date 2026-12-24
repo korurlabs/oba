@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.lesson.dto.derived;
 import org.springframework.data.domain.Page;
 
 // 2. Third-party
+import lombok.Builder;
 
 // 3. Java SDK
 
@@ -18,5 +19,6 @@ import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
  * @param etag    the unquoted ETag value of every applicable lesson, the same on every page; null for
  *                a searched list, which is never answered 304
  */
+@Builder
 public record LessonDelivery(Page<LessonDeliveryResponse> lessons, String etag) {
 }

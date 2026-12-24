@@ -46,6 +46,25 @@ describe("repository releases", () => {
     expect(releaseDetailResponseSchema.safeParse(detail).success).toBe(true);
   });
 
+  /** The cause's pack, number and proposer come on a release list and are left out elsewhere. */
+  test("reads a release with or without what caused it", () => {
+    const parsed = releaseResponseSchema.parse({
+      ...RELEASE,
+      causePackId: "k-1",
+      causePackName: "backend",
+      causeVersionNumber: 7,
+      causeVersionProposedBy: "u-1",
+      causeVersionProposedByName: "Ada Lovelace",
+    });
+    expect(parsed.causePackName).toBe("backend");
+    expect(parsed.causeVersionNumber).toBe(7);
+    expect(parsed.causeVersionProposedByName).toBe("Ada Lovelace");
+    expect(releaseResponseSchema.parse(RELEASE).causePackId).toBeUndefined();
+    expect(releaseResponseSchema.safeParse({ ...RELEASE, causeVersionNumber: "7" }).success).toBe(
+      false
+    );
+  });
+
   test("a detail lists the pack versions it composed, at the root or in a mount folder", () => {
     const detail = {
       ...RELEASE,

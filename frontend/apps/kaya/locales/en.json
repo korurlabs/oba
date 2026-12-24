@@ -1,8 +1,16 @@
 {
   "agentRuns": {
     "ticketRemoved": "Ticket removed",
-    "ticketInKazan": "Ticket <link>{ticket}</link> in Kazan",
-    "fixPushes": "Fix pushes: {used} of {max}.",
+    "ticketInKazan": "Ticket <link>{ticket}</link> in Operate",
+    "ticketStatusTitle": "The ticket's status in Operate",
+    "ticketStatus": {
+      "TODO": "To do",
+      "IN_PROGRESS": "In progress",
+      "WAITING_FOR_THIRD_PARTY": "Waiting for a third party",
+      "IN_REVIEW": "In review",
+      "DONE": "Done"
+    },
+    "fixPushes": "Pushes: {used} of {max} allowed. At {max}, the ticket goes back to TODO for a person.",
     "planApproved": "The plan is approved, so no new plan run starts.",
     "planApprovedRetry": "The plan is approved, so no new plan run starts. Use Retry when the build failed.",
     "reloadFailed": "The latest reload failed, showing the previous data: {reason}",
@@ -13,7 +21,7 @@
     "errors": {
       "agentRefused": "An agent cannot start, retry or cancel a run; only a person can.",
       "notAdminOrAgentOwner": "Only an admin or owner of the organization, or the agent's owner, may see or act on this agent work.",
-      "ticketNotFound": "Kaya does not know this ticket on this board.",
+      "ticketNotFound": "The Agents app does not know this ticket on this board.",
       "tooManyRequests": "Too many agent runs for now. Try again later.",
       "runOpen": "This ticket already has a queued or running agent run. Wait for it to end or cancel it first.",
       "runNotRunning": "This run already ended.",
@@ -37,7 +45,9 @@
     },
     "kind": {
       "PLAN": "Plan",
-      "BUILD": "Build"
+      "BUILD": "Build",
+      "FIX": "Fix review comments",
+      "CI_FIX": "Fix failed checks"
     },
     "state": {
       "QUEUED": "Queued",
@@ -47,7 +57,6 @@
       "TIMED_OUT": "Timed out",
       "CANCELLED": "Cancelled"
     },
-    "superseded": "Superseded",
     "pullRequestState": {
       "OPEN": "Open",
       "MERGED": "Merged",
@@ -63,30 +72,30 @@
     "openSession": "Open session",
     "list": {
       "title": "Runs",
-      "description": "The plan and build runs agents make for Kazan tickets. Open a run's ticket to start, cancel or retry it.",
+      "description": "An agent plans an Operate ticket, the reviewer agent or an admin reviews the plan, then the agent builds it and opens a pull request that is reviewed and merged. Each row is one run of that flow. Open a ticket to see where it stands and to start, cancel or retry its runs.",
       "agent": "Agent",
       "state": "State",
-      "kind": "Kind",
+      "kind": "Step",
       "agentsFailed": "The agents could not be loaded: {reason}",
       "cannotShow": "The runs cannot be shown",
       "loadFailed": "Could not load the runs",
       "loading": "Loading the runs",
       "emptyTitle": "No runs yet",
-      "emptyDescription": "Runs appear when an agent assigned to a Kazan ticket plans or builds it.",
+      "emptyDescription": "Runs appear when an agent assigned to an Operate ticket plans or builds it.",
       "filteredTitle": "No run matches",
       "filteredDescription": "No run matches these filters.",
-      "pageNoun": "runs"
+      "pageNoun": "runs",
+      "notStarted": "Not started"
     },
     "columns": {
       "ticket": "Ticket",
-      "kind": "Kind",
+      "kind": "Step",
       "state": "State",
       "agent": "Agent",
       "session": "Session",
       "pullRequest": "Pull request",
-      "created": "Created",
-      "started": "Started",
-      "finished": "Finished"
+      "created": "Queued",
+      "duration": "Duration"
     },
     "ticket": {
       "title": "Agent runs of a ticket",
@@ -101,7 +110,7 @@
       "noAgents": "No agent assigned to this ticket is one you may start. Only an admin or owner of the organization, or the agent's owner, may start an agent.",
       "agent": "Agent",
       "submit": "Start",
-      "note": "Only an agent assigned to the ticket starts, on a ticket in TODO; Kaya refuses any other.",
+      "note": "Only an agent assigned to this ticket can start, and only while the ticket is in TODO.",
       "failed": "The run was not started."
     },
     "history": {
@@ -109,16 +118,23 @@
       "empty": "No agent runs yet.",
       "retry": "Retry",
       "cancel": "Cancel run",
-      "created": "Created: {time}",
-      "started": "Started: {time}",
-      "finished": "Finished: {time}",
+      "started": "Started",
+      "finished": "Finished",
       "deadline": "Deadline: {time}",
       "workflow": "Workflow: <code>{path}</code>",
       "release": "Release {number}",
       "releaseNotReported": "Release not reported",
-      "reason": "Reason:",
+      "reason": "Why:",
+      "detail": "Details from the agent:",
       "cancelFailed": "The run was not cancelled.",
-      "retryFailed": "The run was not started again."
+      "retryFailed": "The run was not started again.",
+      "queued": "Queued",
+      "took": "Took {duration}",
+      "runningFor": "Running for {duration}",
+      "fromPlan": "Works from <link>plan v{version}</link>",
+      "cancelTitle": "Cancel the {kind, select, PLAN {plan run} BUILD {build run} FIX {run that fixes the review comments} other {run that fixes the failed checks}} of {agent}?",
+      "cancelDescription": "The agent stops working on this run, and its session ends if it started. A person can retry the run later.",
+      "keepRunning": "Keep it"
     },
     "plans": {
       "title": "Plans",
@@ -135,14 +151,86 @@
       "feedback": "Feedback",
       "decidedBy": "Decided by {decider} on {time}",
       "decided": "Decided on {time}",
-      "comment": "Comment:"
+      "comment": "Comment:",
+      "view": "View plan v{version}"
     },
     "pullRequest": {
       "title": "Pull request",
       "openOnGitHub": "Open on GitHub",
       "branch": "Branch <code>{branch}</code>.",
-      "reviewOnGitHub": "Review it on GitHub: the agent's session watches the pull request and acts on new review comments and failed checks."
-    }
+      "reviewOnGitHub": "Review it on GitHub: the agent's session watches the pull request and acts on new review comments and failed checks.",
+      "openRepository": "Open the repository on GitHub",
+      "conflictAtHead": "Merge conflict at commit <commit>{sha}</commit>, the head of the pull request. The Agents app reported it to the agent.",
+      "conflictEarlier": "The Agents app reported a merge conflict to the agent at commit <commit>{sha}</commit>. The pull request's head has changed since."
+    },
+    "succeeded": {
+      "PLAN": "Plan submitted",
+      "BUILD": "Pull request opened"
+    },
+    "failureReasons": {
+      "CANCELLED_BY_USER": "A person cancelled the run in the Agents app.",
+      "TICKET_DONE": "A person moved the ticket to DONE.",
+      "TICKET_DELETED": "The ticket was deleted.",
+      "TICKET_CLOSED": "When the run started, the ticket was gone, DONE or no longer assigned to the agent.",
+      "AGENT_UNASSIGNED": "A person removed the agent from the ticket.",
+      "FIRE_UNAUTHORIZED": "The agent's routine refused the secret the Agents app sent, so the run never started.",
+      "FIRE_SKIPPED": "The run never started: the agent or its owner can no longer start runs.",
+      "FIRE_LOST": "The Agents app started the agent's routine twice, but no session picked up the run.",
+      "DEADLINE_PASSED": "The run did not finish before its deadline.",
+      "PULL_REQUEST_CLOSED": "The pull request was closed without a merge while the run was open.",
+      "WORKFLOW_NOT_PUBLISHED": "The repository's current release does not deliver this run's workflow, so the session had no steps to follow."
+    },
+    "waitingInput": "Waiting for input",
+    "waitingInputHint": "The run's session waits for a reply from a person.",
+    "openInKazan": "Open {ticket} in Operate",
+    "flow": {
+      "title": "Where it stands",
+      "stepsLabel": "Agent flow",
+      "steps": {
+        "plan": "Plan",
+        "planReview": "Plan review",
+        "build": "Build",
+        "pullRequestReview": "Pull request review",
+        "merged": "Merged"
+      },
+      "stepState": {
+        "done": "done",
+        "current": "current step",
+        "upcoming": "not reached yet"
+      },
+      "tone": {
+        "working": "Agent working",
+        "waiting": "Waiting",
+        "needsPerson": "Needs a person",
+        "stopped": "Stopped",
+        "done": "Done"
+      },
+      "lastChange": "Last change",
+      "retryHint": "Use Retry on the newest run below to run it again.",
+      "reason": {
+        "notStarted": "No agent run yet. A plan run starts when an agent is assigned to the ticket while it is in TODO, or when a person starts one here.",
+        "queued": "Waiting for the {kind, select, PLAN {plan run} BUILD {build run} FIX {run that fixes the review comments} other {run that fixes the failed checks}} to start.",
+        "running": "{kind, select, PLAN {The agent is writing a plan.} BUILD {The agent is building the approved plan and will open a pull request.} FIX {The agent is answering the review comments on the pull request.} other {The agent is fixing the failed checks on the pull request.}}",
+        "runWaiting": "The {kind, select, PLAN {plan run} BUILD {build run} FIX {run that fixes the review comments} other {run that fixes the failed checks}} is paused: its session waits for a reply from a person.",
+        "runFailed": "The {kind, select, PLAN {plan run} BUILD {build run} FIX {run that fixes the review comments} other {run that fixes the failed checks}} failed, so the work stopped.",
+        "runTimedOut": "The {kind, select, PLAN {plan run} BUILD {build run} FIX {run that fixes the review comments} other {run that fixes the failed checks}} ran out of time, so the work stopped.",
+        "runCancelled": "The {kind, select, PLAN {plan run} BUILD {build run} FIX {run that fixes the review comments} other {run that fixes the failed checks}} was cancelled, so the work stopped.",
+        "decisionRun": "The plan decision is saved. Waiting for the next run to be queued.",
+        "planReview": "Waiting for the review of plan v{version}. The reviewer agent or an admin approves it or asks for changes.",
+        "changesRequested": "Changes were requested on plan v{version}, but no new plan run is open. A person can start one here.",
+        "changesRequestedCap": "Changes were requested on plan v{version}. No new plan run starts for now: an agent makes at most {cap} plans for a ticket in {hours} hours.",
+        "planApproved": "Plan v{version} is approved, but no build run is open.",
+        "planClosed": "The plan was closed, so the agent stopped working on this ticket.",
+        "noPullRequest": "The last run finished, but the Agents app has no pull request for this ticket yet.",
+        "checksRunning": "Waiting for the checks on pull request #{number} to finish.",
+        "checksFailed": "The checks failed on pull request #{number}. Waiting for a run that fixes them.",
+        "pushLimit": "Pull request #{number} reached its limit of {max} pushes, so the ticket went back to TODO for a person.",
+        "pullRequestReview": "Waiting for the review of pull request #{number}.",
+        "pullRequestClosed": "Pull request #{number} was closed without a merge.",
+        "merged": "Pull request #{number} is merged. The agent's work on this ticket is done."
+      }
+    },
+    "agentUnknown": "an unknown agent"
   },
   "pages": {
     "description": "The agents log of your organization: every Claude Code session, its subagents and the skills they loaded.",
@@ -157,9 +245,10 @@
       "ticketRuns": "Agent runs",
       "lessons": "Lessons",
       "lesson": "Lesson",
-      "accounts": "Accounts",
-      "account": "Account",
+      "accounts": "Claude accounts",
+      "account": "Claude account",
       "repositories": "Repositories",
+      "repository": "Repository",
       "packs": "Packs",
       "skills": "Skills",
       "skill": "Skill",
@@ -194,7 +283,6 @@
     "back": "Back to the sessions"
   },
   "shell": {
-    "homeLabel": "Kaya home",
     "sections": {
       "activity": "Activity",
       "configuration": "Configuration",
@@ -206,7 +294,7 @@
       "plans": "Plans",
       "runs": "Runs",
       "lessons": "Lessons",
-      "accounts": "Accounts",
+      "accounts": "Claude accounts",
       "repositories": "Repositories",
       "packs": "Packs",
       "skills": "Skills",
@@ -220,12 +308,12 @@
   },
   "identityGate": {
     "notMember": {
-      "title": "You are not a member of an organization on Kaya",
-      "description": "Kaya opens the organizations you belong to on Oba. Ask an admin of your organization to invite you, or sign in with another account. Signing in with another account signs you out of every Oba app."
+      "title": "You are not a member of an organization in the Agents app",
+      "description": "The Agents app opens the organizations you belong to on Oba. Ask an admin of your organization to invite you, or sign in with another account. Signing in with another account signs you out of every Oba app."
     },
     "noApp": {
-      "title": "Kaya is not open to you",
-      "description": "Kaya opens the organizations where an owner or admin granted it to you. Ask them for access, or sign in with another account. Signing in with another account signs you out of every Oba app."
+      "title": "The Agents app is not open to you",
+      "description": "The Agents app opens the organizations where an owner or admin granted it to you. Ask them for access, or sign in with another account. Signing in with another account signs you out of every Oba app."
     },
     "openAccount": "Open your account",
     "signInOther": "Sign in with another account",
@@ -240,53 +328,57 @@
     },
     "tryAgain": "Try again",
     "sessionRejected": {
-      "title": "Kaya did not accept your session",
-      "description": "You signed in, but Kaya's API refused the session. Sign out and sign in again; if this keeps happening, ask an admin to check the Kaya API.",
+      "title": "The Agents app did not accept your session",
+      "description": "You signed in, but the API of the Agents app refused the session. Sign out and sign in again; if this keeps happening, ask an admin to check that API.",
       "signOutAndIn": "Sign out and sign in again"
     },
-    "loadFailed": "Kaya could not load your account"
+    "loadFailed": "The Agents app could not load your account"
   },
   "machines": {
     "page": {
       "title": "Machines",
-      "description": "Each Claude Code installation that records into your organization, and each agent's cloud key, with how much of its subscription's limits is used.",
+      "description": "Every computer where Claude Code sends its sessions to the Agents app, and every key that hosted agent runs use. Check here that each one is still recording.",
       "status": "Status",
       "agentsFailed": "The agents could not be loaded, so their cloud keys show as machines: {reason}",
       "loadFailed": "Could not load the machines",
       "loading": "Loading machines",
-      "emptyTitle": "No machines yet",
-      "emptyDescription": "Register a machine, then store its token where the recorder runs.",
+      "emptyTitle": "No machine sends data yet",
+      "emptyDescription": "Register a machine, then store its token on that computer so that the recorder of the Agents app can send its sessions.",
       "filteredTitle": "No retired machines",
       "filteredDescription": "Machines show here once they are retired.",
-      "reloadFailed": "The latest reload failed, showing the previous list: {reason}"
+      "reloadFailed": "The latest reload failed, showing the previous list: {reason}",
+      "expiringSoon": "{count, plural, one {# machine stops recording within {days, plural, one {# day} other {# days}} because its token or key expires.} other {# machines stop recording within {days, plural, one {# day} other {# days}} because their tokens or keys expire.}}",
+      "broken": "{count, plural, one {# machine records nothing: its token or key expired or was revoked.} other {# machines record nothing: their tokens or keys expired or were revoked.}}"
     },
     "active": "Active",
     "retired": "Retired",
     "notReported": "Not reported",
+    "noData": "No data yet",
+    "noLogin": "No Claude login reported",
+    "noLoginHelp": "Claude Code runs on an API key, or has not sent its Claude login.",
     "cloudKey": "Cloud key",
     "cancel": "Cancel",
     "register": "Register",
     "table": {
-      "name": "Name",
-      "user": "User",
-      "account": "Account",
-      "usage": "Usage",
-      "lastSeen": "Last seen",
+      "name": "Machine",
+      "user": "Owner",
+      "account": "Claude account",
+      "usage": "Claude limits used",
+      "usageHelp": "Share of the Claude plan's 5-hour and weekly limits. Machines on the same Claude account share them.",
+      "lastSeen": "Last data received",
       "sessions": "Sessions",
-      "status": "Status",
+      "sessionsHelp": "All sessions this machine recorded",
+      "sessionsHidden": "Only admins and the owner see this count.",
+      "health": "Health",
       "actions": "Actions",
       "version": "Claude Code {version}",
       "agent": "Agent"
     },
-    "billingTypes": {
-      "stripe_subscription": "Subscription",
-      "stripe_subscription_contracted": "Contracted subscription",
-      "stripe_subscription_enterprise_self_serve": "Enterprise self-serve subscription",
-      "apple_subscription": "Apple subscription",
-      "google_play_subscription": "Google Play subscription",
-      "aws_marketplace": "AWS Marketplace",
-      "c4e_consumption_trial": "Consumption trial",
-      "usage_based": "Usage-based"
+    "owner": {
+      "disabled": "Disabled",
+      "disabledHint": "An admin disabled this user's membership, so they no longer have access to the organization.",
+      "formerMember": "No longer a member",
+      "formerMemberHint": "This user is no longer a member of the organization."
     },
     "usage": {
       "fiveHour": "5-hour",
@@ -305,11 +397,31 @@
       "updated": "updated {age}",
       "sharedWith": "Shared with {machines}",
       "sharedWithReporter": "Shared with {machines} · reported by {reporter}",
+      "sharedWithLabel": "Shared with",
+      "reportedByLabel": "Reported by",
       "noAccount": "Unknown: no Claude subscription reported",
       "noSnapshot": "Unknown: no usage reported yet",
       "detailUsed": "{label}: {percentage}, {reset}",
       "detailReset": "{label}: {reset}",
       "detailMissing": "{label}: Not reported"
+    },
+    "health": {
+      "retired": "Retired",
+      "noToken": "No {credential, select, key {key} other {token}}",
+      "tokenExpired": "{credential, select, key {Key} other {Token}} expired",
+      "waiting": "Waiting for first data",
+      "tokenExpiring": "{credential, select, key {Key} other {Token}} expires {days, plural, =0 {within a day} one {in # day} other {in # days}}",
+      "silent": "No data for {days, plural, one {# day} other {# days}}",
+      "recording": "Recording",
+      "descriptions": {
+        "retired": "Retired: its {credential, select, key {key} other {token}} is revoked and it records nothing. Its sessions stay.",
+        "noToken": "The {credential, select, key {key} other {token}} was revoked, so nothing is recorded until a new {credential, select, key {key} other {token}} is created.",
+        "tokenExpired": "The {credential, select, key {key} other {token}} expired, so nothing is recorded until a new {credential, select, key {key} other {token}} is created.",
+        "waiting": "Registered, but no session data has arrived yet.",
+        "tokenExpiring": "The {credential, select, key {key} other {token}} expires soon. Create a new {credential, select, key {key} other {token}} before then, or recording stops.",
+        "silent": "The {credential, select, key {key} other {token}} is valid, but no session data arrived for a while. Check that Claude Code still runs here.",
+        "recording": "Session data arrives and the {credential, select, key {key} other {token}} is valid."
+      }
     },
     "detail": {
       "notFoundTitle": "Machine not found",
@@ -318,18 +430,39 @@
       "loading": "Loading the machine",
       "machineOf": "Machine of <name>{user}</name>",
       "cloudKeyOf": "Cloud key of the agent <name>{agent}</name>",
-      "sessions": "{count} sessions",
+      "cloudKeyTitle": "{agent}: {name}",
+      "sessions": "{count, plural, one {# session} other {# sessions}}",
       "agentsFailed": "The agents could not be loaded, so a cloud key shows as a machine: {reason}",
       "details": "Details",
       "version": "Claude Code version",
-      "subscription": "Subscription",
+      "plan": "Plan",
       "never": "Never",
       "token": "Token",
       "key": "Key",
-      "tokenState": "<code>{prefix}…</code>, last used {lastUsed}, expires {expires}",
+      "tokenPrefix": "<code>{prefix}…</code>",
+      "issued": "Issued",
+      "lastUsed": "Last used",
+      "lastUsedHelp": "Counts recording and config downloads, so it can be newer than the last data received.",
+      "expires": "Expires",
+      "expiresIn": "{date}, {days, plural, =0 {within a day} one {in # day} other {in # days}}",
+      "expired": "Expired {age}",
       "noToken": "No live token",
       "noKey": "No live key",
-      "registered": "Registered"
+      "registered": "Registered",
+      "fixOwner": "Nothing is recorded until {owner} creates a new token on this page.",
+      "fixAdmin": "Nothing is recorded until an admin creates a new key on this page.",
+      "waitingHelp": "Check that the {credential, select, key {key is stored where the agent's runs start} other {token is stored on this computer}} and that Claude Code ran once.",
+      "usageTitle": "Claude limits",
+      "usageDescription": "Shared by every machine on the same Claude account.",
+      "openAccount": "Open Claude account",
+      "recentSessions": "Recent sessions",
+      "sessionsLoadFailed": "Could not load the sessions",
+      "sessionsLoading": "Loading the sessions",
+      "noSessions": "This machine has recorded no session yet.",
+      "allSessions": "All sessions",
+      "session": "Session",
+      "repository": "Repository",
+      "lastActivity": "Last activity"
     },
     "actions": {
       "menu": "Actions for {name}",
@@ -358,11 +491,11 @@
       "rotate": "Rotate",
       "revoke": "Revoke",
       "retire": "Retire",
-      "noTokenValue": "Kaya issued the token but sent no value. Rotate again."
+      "noTokenValue": "The Agents app issued the token but sent no value. Rotate again."
     },
     "newCloudKey": {
       "title": "New cloud key",
-      "description": "A cloud key lets an agent's hosted runs record their sessions in Kaya as that agent. Kaya shows the key once; you store it with the agent's runs.",
+      "description": "A cloud key lets an agent's hosted runs record their sessions in the Agents app as that agent. The Agents app shows the key once; you store it with the agent's runs.",
       "agentsFailed": "The agents could not be loaded: {reason}",
       "noAgent": "The organization has no active agent.",
       "agentHint": "The agent whose hosted runs record with this key.",
@@ -371,7 +504,7 @@
       "name": "Key name",
       "nameHint": "A label for the key. The name of a retired key of the same agent brings that key back with a new value.",
       "namePlaceholder": "cloud",
-      "noKey": "Kaya registered the cloud key but sent no key. Rotate the key on its page."
+      "noKey": "The Agents app registered the cloud key but sent no key. Rotate the key on its page."
     },
     "newMachine": {
       "title": "New machine",
@@ -381,7 +514,7 @@
       "userHint": "An admin may register a machine for another member of the organization.",
       "me": "Me",
       "membersFailed": "The members could not be loaded: {reason}",
-      "noToken": "Kaya registered the machine but sent no token. Rotate the token on the machine's page."
+      "noToken": "The Agents app registered the machine but sent no token. Rotate the token on the machine's page."
     },
     "form": {
       "nameRequired": "Enter the machine name.",
@@ -391,8 +524,8 @@
     "tokenReveal": {
       "keyTitle": "Cloud key for {agent}",
       "tokenTitle": "Machine token for {name}",
-      "keyDescription": "Copy it now: Kaya shows this key only once. Store it as a secret of the environment that {agent}'s runs start in, never in a repository or a file. The runs record their sessions with it as {agent}.",
-      "tokenDescription": "Copy it now: Kaya shows this token only once. On {name}, run the command in any directory, type <code>{line}</code>, paste the token, and press Enter and then Ctrl-D. kagi stores it in your personal Kagi environment and reads it from the terminal, so it stays out of your shell history and out of the process list.",
+      "keyDescription": "Copy it now: the Agents app shows this key only once. Store it as a secret of the environment that {agent}'s runs start in, never in a repository or a file. The runs record their sessions with it as {agent}.",
+      "tokenDescription": "Copy it now: the Agents app shows this token only once. On {name}, run the command in any directory, type <code>{line}</code>, paste the token, and press Enter and then Ctrl-D. kagi stores it in your personal Vault environment and reads it from the terminal, so it stays out of your shell history and out of the process list.",
       "key": "Key",
       "copyKey": "Copy key",
       "token": "Token",
@@ -406,75 +539,58 @@
   },
   "accounts": {
     "page": {
-      "title": "Accounts",
-      "description": "The AI provider accounts your users work on, with how much of each limit is used.",
-      "search": "Search accounts",
-      "searchPlaceholder": "E-mail, organization or user",
+      "title": "Claude accounts",
+      "description": "The Claude logins your people and agents use in Claude Code: plan, users, machines and how much of the limits is used.",
+      "search": "Search Claude accounts",
+      "searchPlaceholder": "E-mail, Claude organization or user",
       "user": "User",
       "membersFailed": "The user list could not be loaded: {reason}",
       "loadFailed": "Could not load the accounts",
       "loading": "Loading accounts",
-      "emptyTitle": "No account reported yet",
-      "emptyDescription": "An account shows here once a user's recorder reports it.",
-      "filteredTitle": "No account matches",
-      "filteredDescription": "No account matches the search and filters.",
+      "emptyTitle": "No Claude account yet",
+      "emptyDescription": "Claude accounts appear once a connected machine runs Claude Code with a Claude login.",
+      "filteredTitle": "No Claude account matches",
+      "filteredDescription": "No Claude account matches the search and filters.",
       "reloadFailed": "The latest reload failed, showing the previous list: {reason}",
       "machines": "Machines",
-      "usage": "Usage"
+      "usage": "Claude limits used",
+      "usageHelp": "Share of the Claude plan's 5-hour and weekly limits, from the newest report of any machine on the account."
     },
-    "account": "Account",
+    "account": "Claude account",
     "provider": "Provider",
-    "organization": "Organization",
-    "tier": "Tier",
+    "organization": "Claude organization",
+    "plan": "Plan",
     "users": "Users",
-    "lastSeen": "Last seen",
+    "lastSeen": "Last used",
     "personal": "Personal",
+    "personalHelp": "Paid by the person, not by the company.",
     "notReported": "Not reported",
     "noUser": "No user",
+    "machinesActive": "{count} active",
+    "machinesRetired": "+{count} retired",
+    "unusedFor": "Unused for {days, plural, one {# day} other {# days}}",
     "notReportedForProvider": "Not reported for this provider",
     "detail": {
-      "notFoundTitle": "Account not found",
-      "notFoundDescription": "Your organization has no account with this id.",
-      "loadFailed": "Could not load the account",
-      "loading": "Loading the account",
-      "organizationUuid": "Organization UUID",
-      "billingType": "Billing type",
+      "notFoundTitle": "Claude account not found",
+      "notFoundDescription": "Your organization has no Claude account with this id.",
+      "loadFailed": "Could not load the Claude account",
+      "loading": "Loading the Claude account",
       "organizationType": "Organization type",
-      "activeMachines": "Active machines",
+      "machines": "Machines",
+      "machinesSummary": "{retired, plural, =0 {{active} active} other {{active} active, # retired}}",
       "never": "Never",
+      "firstSeen": "First seen",
       "lastUsed": "last used {age}",
-      "sources": {
-        "RECORDER": "Recorder",
-        "MANUAL": "Manual"
-      },
-      "currentUsage": "Current usage",
-      "reported": "Reported by the Kaya recorder",
-      "reportedCaptured": "Reported by the Kaya recorder, captured {capturedAt}",
+      "lastUsedAge": "Last used {age}",
+      "currentUsage": "Claude limits used",
+      "reportedBy": "Reported by <machine>{name}</machine>",
+      "organizationSessions": "Sessions of this Claude organization",
+      "sessions": "Sessions on this account",
       "machinesLoadFailed": "Could not load the machines",
       "machinesLoading": "Loading machines",
+      "machinesTitle": "Machines on this account",
       "noMachines": "No machines",
       "noMachinesDescription": "No machine has reported this account yet."
-    },
-    "providerUsage": {
-      "title": "Provider usage",
-      "notConnected": "Not connected",
-      "notRead": "Kaya does not read usage from {provider} yet.",
-      "groups": {
-        "plan": "Plan",
-        "limits": "Limits",
-        "spend": "Spend",
-        "seats": "Seats"
-      },
-      "fields": {
-        "plan": "Plan",
-        "status": "Status",
-        "renewsOn": "Renews on",
-        "usedOfLimit": "Used of limit",
-        "resetsAt": "Resets at",
-        "thisPeriod": "This period",
-        "creditsLeft": "Credits left",
-        "usedOfTotal": "Used of total"
-      }
     }
   },
   "pathMappings": {
@@ -517,7 +633,7 @@
       },
       "GENERATED": {
         "label": "generated",
-        "description": "Kaya writes the file in the provider's own format"
+        "description": "The Agents app writes the file in the provider's own format"
       },
       "READS_ITSELF": {
         "label": "reads it itself",
@@ -530,7 +646,7 @@
     },
     "notes": {
       "chooseScope": "Choose a repository or pack to count its files.",
-      "tooManyVersions": "This scope takes its files from more than {max} versions, more than Kaya counts at once, so the table shows the paths only."
+      "tooManyVersions": "This scope takes its files from more than {max} versions, more than the Agents app counts at once, so the table shows the paths only."
     },
     "table": {
       "source": "In .agents/ (source)",
@@ -539,9 +655,55 @@
     }
   },
   "repositories": {
+    "detail": {
+      "notFoundTitle": "Repository not found",
+      "notFoundDescription": "Your organization has no repository with this id.",
+      "loadFailed": "Could not load the repository",
+      "loading": "Loading the repository",
+      "overview": "Overview",
+      "connected": "Connected",
+      "lastChanged": "Last changed",
+      "packsTitle": "Delivered config",
+      "packsDescription": "The packs this repository receives and the release that delivers them.",
+      "packsLoadFailed": "Could not load the packs",
+      "packsLoading": "Loading the packs",
+      "noPacks": "The repository receives no pack.",
+      "rootFolder": "Repository root",
+      "latestRelease": "Latest release",
+      "noRelease": "No release yet",
+      "releaseNumber": "Release {number}",
+      "browseFiles": "Browse delivered files",
+      "releasesTitle": "Release history",
+      "releasesLoadFailed": "Could not load the releases",
+      "releasesLoading": "Loading the releases",
+      "allReleases": "All releases",
+      "sessionsTitle": "Recent sessions",
+      "ownSessionsTitle": "Your recent sessions",
+      "sessionCount": "{count, plural, one {# session} other {# sessions}} in total",
+      "sessionsLoadFailed": "Could not load the sessions",
+      "sessionsLoading": "Loading the sessions",
+      "noSessions": "No session in this repository yet.",
+      "allSessions": "All sessions",
+      "session": "Session",
+      "user": "User",
+      "machine": "Machine",
+      "lastActivity": "Last activity",
+      "plansTitle": "Plans",
+      "planCount": "{count, plural, one {# plan} other {# plans}} in total",
+      "plansLoadFailed": "Could not load the plans",
+      "plansLoading": "Loading the plans",
+      "noPlans": "No plan for this repository yet.",
+      "allPlans": "All plans",
+      "lessonsTitle": "Lessons",
+      "lessonCount": "{count, plural, one {# approved lesson} other {# approved lessons}}",
+      "lessonsLoadFailed": "Could not load the lessons",
+      "lessonsLoading": "Loading the lessons",
+      "noLessons": "No approved lesson for this repository yet.",
+      "allLessons": "All lessons"
+    },
     "page": {
       "title": "Repositories",
-      "description": "Every repository Kaya delivers to, with the packs it receives. An owner connects a repository here; one is also connected when its first session is recorded.",
+      "description": "Every repository the Agents app delivers to, with the packs it receives. An owner connects a repository here; one is also connected when its first session is recorded.",
       "search": "Search repositories",
       "searchPlaceholder": "Name or remote",
       "connect": "Connect repository",
@@ -569,12 +731,12 @@
       "title": "Edit {name}",
       "templateHint": "An https URL with '{key}' where the ticket key goes; empty for no ticket links.",
       "templatePlaceholder": "https://tickets.example.com/browse/'{key}'",
-      "statusHint": "Kaya refuses new sessions of an archived repository; its old sessions stay.",
+      "statusHint": "The Agents app refuses new sessions of an archived repository; its old sessions stay.",
       "cancel": "Cancel"
     },
     "connect": {
       "title": "Connect a repository",
-      "description": "Kaya delivers the organization's required packs and the packs you choose.",
+      "description": "The Agents app delivers the organization's required packs and the packs you choose.",
       "remoteHint": "An HTTPS or SSH git remote, such as git@github.com:owner/name.git.",
       "remotePlaceholder": "https://github.com/owner/name",
       "nameHint": "Leave empty to use the last part of the remote.",
@@ -583,7 +745,7 @@
       "required": "Every repository receives: <mono>{names}</mono>.",
       "cancel": "Cancel",
       "submit": "Connect",
-      "noRelease": "Kaya connected the repository but sent no release. Reload the page.",
+      "noRelease": "The Agents app connected the repository but sent no release. Reload the page.",
       "nothingApproved": "No pack the repository would receive has an approved version yet, so it would get no release. Choose a pack with an approved version, or approve a version first.",
       "connected": "Connected {name}. Release {number} delivers {files} files.",
       "sync": "Run <code>oba kaya sync</code> in a checkout of <mono>{remote}</mono> to deliver it.",
@@ -630,7 +792,7 @@
       "scopeLoadFailed": "Could not load the repositories and packs",
       "loading": "Loading {what}",
       "noScopeTitle": "No repository or pack yet",
-      "noScopeDescription": "Kaya shows agent configuration once a repository records sessions or a pack is created.",
+      "noScopeDescription": "The Agents app shows agent configuration once a repository records sessions or a pack is created.",
       "loadFailed": "Could not load the {what}",
       "noReleaseTitle": "No release yet",
       "noReleaseDescription": "This repository has no config release. One is created when its packs are set or a change to one of its packs is approved.",
@@ -640,12 +802,15 @@
     },
     "source": {
       "release": "{name}: config release {number} of {date}, {paths} delivered paths. Read only: each file is edited in its pack.",
-      "version": "Pack {name}: version {number} ({status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}), {files} files.",
+      "version": "Pack {name}: version {number} ({status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved earlier} other {{status}}}), {files} files.",
       "noVersion": "Pack {name}: no approved version yet. Its first change starts empty.",
       "packLabel": "Pack {name}",
       "olderRelease": "An older release; the newest is {newest}.",
       "olderReleaseLine": "Release {number}, an older release; the newest is {newest}.",
-      "showNewest": "Show the newest"
+      "showNewest": "Show the newest",
+      "openVersion": "Open version {number}",
+      "openCause": "Open the change behind it",
+      "versionDecided": "Proposed by <proposer></proposer>, approved <when></when>."
     },
     "tree": {
       "scope": "Scope",
@@ -658,7 +823,7 @@
       "versionLoading": "Loading its version.",
       "versionFailed": "Could not load its version.",
       "noVersion": "No approved version yet.",
-      "versionTip": "Version {number} ({status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}), {files} files.",
+      "versionTip": "Version {number} ({status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved earlier} other {{status}}}), {files} files.",
       "repositories": "Repositories",
       "releaseMark": "r{number}",
       "releaseLoading": "Loading its release.",
@@ -710,6 +875,9 @@
       "folderInvalid": "The folder must be 1 to 4 repository-relative segments of letters, digits, '.', '_' or '-', none starting with '.' or '-'.",
       "folderReserved": "The folder cannot start with .agents, .claude or docs, the folders of the delivered config.",
       "packsTooMany": "A repository uses at most {max} packs."
+    },
+    "itemPack": {
+      "thisPack": "This pack"
     }
   },
   "plans": {
@@ -718,29 +886,40 @@
       "SESSION": "Session plan",
       "AGENT": "Agent plan"
     },
-    "reviewState": {
-      "OPEN": "Open",
+    "kindHint": {
+      "SPEC": "A spec file in the repository.",
+      "SESSION": "The plan of one plan mode session.",
+      "AGENT": "The plan an agent made for an Operate ticket. Approving it starts the agent's build run."
+    },
+    "reviewStateLabel": {
+      "OPEN": "Waiting for review",
       "APPROVED": "Approved",
       "CHANGES_REQUESTED": "Changes requested",
-      "CLOSED": "Closed"
+      "CLOSED": "Not reviewed"
+    },
+    "reviewStateHint": {
+      "OPEN": "Nobody has decided on the latest version yet.",
+      "APPROVED": "The latest decision on the latest version approved it.",
+      "CHANGES_REQUESTED": "The latest decision on the latest version asked for changes.",
+      "CLOSED": "The session that wrote the latest version ended before anyone decided. You can still approve it or request changes."
     },
     "fields": {
       "title": "Title",
       "kind": "Kind",
       "repository": "Repository",
       "pack": "Pack",
-      "user": "User",
+      "user": "Author",
       "ticket": "Ticket",
       "latestSession": "Latest session",
       "branch": "Branch",
       "review": "Review",
       "versions": "Versions",
-      "openFeedback": "Open feedback",
+      "openFeedback": "Not yet delivered",
       "updated": "Updated"
     },
     "list": {
       "title": "Plans",
-      "description": "Specs and plan-mode plans written by sessions. Approve them, request changes or comment, and Kaya passes your feedback to the session.",
+      "description": "Specs, plan mode plans and agent plans. Approve, request changes or comment; the Agents app passes your feedback to the session, or starts the agent's next run.",
       "searchLabel": "Search plans",
       "searchPlaceholder": "Title or path",
       "allReviewStates": "All",
@@ -753,7 +932,10 @@
       "noPlans": "No plans recorded yet. Plans appear when a session writes a spec or leaves plan mode, or when an agent plans a ticket.",
       "noneWaiting": "No plan waits for review.",
       "noneMatches": "No plan matches these filters.",
-      "pageNoun": "plans"
+      "pageNoun": "plans",
+      "openFeedbackHint": "Feedback that no session of the author has received yet.",
+      "agentFeedbackHint": "An agent plan's feedback reaches the agent with the run a decision starts, so it never waits for a session.",
+      "noCount": "-"
     },
     "pack": {
       "none": "None",
@@ -771,24 +953,24 @@
       "loading": "Loading the plan",
       "allPlans": "All plans",
       "sessionEnded": "(ended)",
-      "sessionRunning": "(running)",
+      "sessionNotEnded": "(not ended)",
       "sessionDeleted": "Not available",
       "branchUnknown": "Unknown",
       "version": "Version",
       "versionNumber": "Version {number}",
       "source": {
-        "FILE": "File",
+        "FILE": "Spec file",
         "PLAN_MODE": "Plan mode",
-        "MESSAGE": "Message",
-        "AGENT_RUN": "Agent run"
+        "MESSAGE": "Chat message",
+        "AGENT_RUN": "Agent plan run"
       },
-      "versionSession": "session {id}",
+      "versionSession": "{session}",
       "versionNoSession": "no session",
       "versionSessionDeleted": "session not available",
       "latest": "(latest)",
       "tabOutline": "Outline",
-      "tabDocument": "Document",
-      "tabChanges": "Changes",
+      "tabDocument": "Full text",
+      "tabChanges": "Compare with previous",
       "versionLoadFailed": "Could not load this version",
       "versionLoading": "Loading the version",
       "documentHint": "Click the number beside a block to select it and comment on it; Shift-click, or Shift and the arrow keys, select several blocks.",
@@ -800,7 +982,9 @@
       "noChangeDescription": "Version {version} equals the one before.",
       "feedbackTitle": "Feedback",
       "agentDecided": "The latest version is decided and its agent run is queued. A new version opens for review when the agent plans again.",
-      "agentApproverOnly": "Only an admin or owner of the organization, other than the plan's agent, approves an agent plan or requests changes. You can comment."
+      "agentApproverOnly": "Only an admin or owner of the organization, other than the plan's agent, or the reviewer agent approves an agent plan or requests changes. You can comment.",
+      "latestSessionUntitled": "the latest session",
+      "anotherSession": "another session"
     },
     "handoff": {
       "title": "Planning handoff",
@@ -828,7 +1012,12 @@
       "featureHandoffs": "Handoffs of the feature",
       "unit": "unit {number}",
       "assumptions": "Assumptions to confirm",
-      "toConfirm": "To confirm"
+      "toConfirm": "To confirm",
+      "handoffStatus": {
+        "PARTIAL": "Partly done",
+        "DONE": "Done",
+        "BLOCKED": "Blocked"
+      }
     },
     "document": {
       "empty": "This version is empty.",
@@ -842,7 +1031,7 @@
       "onRange": "Feedback on {range}",
       "rangeOfVersion": "{range} of version {version}",
       "onLines": "Comment on these lines",
-      "hintAgent": "At most {max} characters. The agent reads the comment of Approve or Request changes in the run it queues; a plain comment stays in Kaya.",
+      "hintAgent": "At most {max} characters. The agent reads the comment of Approve or Request changes in the run it queues; a plain comment stays in the Agents app.",
       "hint": "At most {max} characters; Claude reads it with your name. Approve needs no comment.",
       "olderVersion": "This is not the latest version, so you can only comment on it.",
       "checkInput": "Check the feedback entered.",
@@ -881,7 +1070,7 @@
     },
     "refusal": {
       "staleVersion": "A newer version of this plan exists. On an older version you can only comment; open the latest version to approve or request changes.",
-      "badCommentOrRange": "Kaya refused the comment or the line range: a decision other than Approve needs a comment, and the lines must lie within this version.",
+      "badCommentOrRange": "The Agents app refused the comment or the line range: a decision other than Approve needs a comment, and the lines must lie within this version.",
       "alreadyDelivered": "This feedback has already reached a session, so it can no longer be withdrawn.",
       "agentDecided": "This agent plan is already approved or sent back, and its run is queued. A new version opens for review when the agent plans again.",
       "decisionQueuedRun": "This decision queued an agent run, so it can no longer be withdrawn.",
@@ -892,19 +1081,29 @@
   },
   "sessions": {
     "untitled": "Untitled session",
-    "identityOf": "Identity of {user}",
-    "relative": {
-      "justNow": "just now",
-      "minutes": "{minutes} min ago",
-      "hours": "{hours} h ago",
-      "days": "{days} d ago"
+    "identity": {
+      "belongsTo": "Git email belongs to <user></user>",
+      "hint": "This session reported a git email that belongs to another member. Check who ran it.",
+      "detail": "This session reported the git email {email}, which belongs to <user></user>. Check who ran it.",
+      "detailNoEmail": "This session reported a git email that belongs to <user></user>. Check who ran it."
+    },
+    "state": {
+      "running": "Running",
+      "waiting": "Waiting for input",
+      "waitingForYou": "Waiting for you",
+      "idle": "Idle",
+      "ended": "Ended",
+      "runningHint": "Claude Code recorded activity in the last {minutes} minutes.",
+      "waitingHint": "Claude finished its turn and waits for a reply in this session.",
+      "idleHint": "No activity for {minutes} minutes or more, and the session has not ended. Its terminal may be closed or its machine asleep.",
+      "endedHint": "The session ended."
     },
     "duration": {
       "seconds": "{seconds} s",
       "minutes": "{minutes} min {seconds} s",
       "hours": "{hours} h {minutes} min"
     },
-    "liveUpdatesPaused": "Live updates paused. Sessions reload every 10 seconds until the connection to Kaya is back.",
+    "liveUpdatesPaused": "Live updates paused. Sessions reload every 10 seconds until the connection to the Agents app is back.",
     "wall": {
       "title": "Sessions",
       "description": "Every Claude Code session recorded in your organization, newest activity first.",
@@ -913,6 +1112,7 @@
       "searchPlaceholder": "Title, branch or ticket key",
       "optionsFailed": "The user, machine, model and subscription lists could not be loaded: {reason}",
       "repositoriesFailed": "The repository list could not be loaded: {reason}",
+      "accountsFailed": "The Claude account list could not be loaded: {reason}",
       "loadFailed": "Could not load the sessions",
       "emptyTitle": "No sessions yet",
       "emptyDescription": "Sessions appear here once a machine of your organization records one.",
@@ -930,16 +1130,16 @@
       "machine": "Machine",
       "model": "Model",
       "subscription": "Subscription",
-      "session": "Session",
-      "open": "Open",
-      "ended": "Ended"
+      "account": "Claude account",
+      "status": "Status",
+      "notEnded": "Not ended",
+      "ended": "Ended",
+      "unnamedSubscription": "Unnamed subscription"
     },
     "tile": {
       "user": "User",
-      "unknownUser": "Unknown user",
       "machine": "Machine",
-      "unknownMachine": "Unknown machine",
-      "subscriptionUnknown": "Subscription unknown"
+      "planUnknown": "Claude plan unknown"
     },
     "release": {
       "label": "Config release",
@@ -956,11 +1156,11 @@
         "UNVERIFIED": "Unverified"
       },
       "stateDescription": {
-        "FRESH": "The session started on the newest release, fetched from Kaya.",
-        "CACHED": "The session started on the release cached on the machine, because Kaya could not be reached.",
+        "FRESH": "The session started on the newest release, fetched from the Agents app.",
+        "CACHED": "The session started on the release cached on the machine, because the Agents app could not be reached.",
         "STALE": "A newer release was waiting for a restart of the session.",
         "NONE": "The session started without a config release.",
-        "UNVERIFIED": "The manifest hash the session reported matches no release of this repository, so Kaya cannot say what configuration it ran with."
+        "UNVERIFIED": "The manifest hash the session reported matches no release of this repository, so the Agents app cannot say what configuration it ran with."
       },
       "deliveredBy": {
         "LAUNCHER": "Delivered by the launcher",
@@ -976,13 +1176,15 @@
       "facts": {
         "user": "User",
         "machine": "Machine",
-        "claudeCode": "Claude Code",
+        "started": "Started",
+        "account": "Claude account",
+        "subscription": "Claude plan",
+        "claudeCode": "Claude Code version",
         "model": "Model",
-        "subscription": "Subscription",
         "unknown": "Unknown"
       },
       "subagents": "{count, plural, one {# subagent} other {# subagents}}",
-      "lastActivity": "last activity {time}",
+      "lastActivity": "last activity <time></time>",
       "ended": "session ended",
       "plansTitle": "Plans",
       "plansDescription": "Specs and plan mode plans this session wrote.",
@@ -999,7 +1201,12 @@
       "notFound": "No session with the id <code>{id}</code> exists or you may not open it.",
       "errorTitle": "Could not load this session",
       "retry": "Try again",
-      "backToSessions": "Back to the sessions"
+      "backToSessions": "Back to the sessions",
+      "handoffStatus": {
+        "PARTIAL": "Partly done",
+        "DONE": "Done",
+        "BLOCKED": "Blocked"
+      }
     },
     "links": {
       "label": "Links",
@@ -1009,11 +1216,11 @@
       "removal": {
         "RECORDER": "The session no longer shows this link. The recorder found it, so it comes back when a later batch names it again.",
         "MANUAL": "The session no longer shows this link.",
-        "AGENT_RUN": "The session no longer shows this link. Kaya added it for the agent run this session records, so it comes back with the next batch while the run is running."
+        "AGENT_RUN": "The session no longer shows this link. The Agents app added it for the agent run this session records, so it comes back with the next batch while the run is running."
       },
       "kindLabel": "Link kind",
       "kind": {
-        "KAZAN_TICKET": "Kazan ticket",
+        "KAZAN_TICKET": "Operate ticket",
         "PULL_REQUEST": "Pull request"
       },
       "addLabel": "Add a link",
@@ -1034,7 +1241,9 @@
     },
     "waiting": {
       "title": "Waiting for you",
-      "noMessage": "The last message was not recorded."
+      "noMessage": "The last message was not recorded.",
+      "titleOther": "Waiting for a reply from {user}",
+      "titleUnknown": "Waiting for a reply"
     },
     "timeline": {
       "empty": "Nothing recorded yet.",
@@ -1048,7 +1257,7 @@
       "command": {
         "push": "Push",
         "pullRequest": "Pull request",
-        "kazan": "Kazan"
+        "kazan": "Operate"
       },
       "ok": "ok",
       "failed": "failed",
@@ -1064,24 +1273,27 @@
     "repositoriesLoadError": "Could not load the repositories",
     "repositoriesLoading": "Loading the repositories",
     "noRepositoryTitle": "No repository yet",
-    "noRepositoryDescription": "A repository appears once it records sessions.",
+    "noRepositoryDescription": "Connect a repository on the Repositories page, or record a session in it.",
     "loadError": "Could not load the releases",
     "loading": "Loading the releases",
     "emptyTitle": "No release yet",
     "emptyDescription": "A release is created when the repository's packs are set or a change to one of its packs is approved.",
     "columnRelease": "Release",
     "columnCreated": "Created",
-    "columnCause": "Cause",
-    "columnPaths": "Delivered paths",
+    "columnCause": "Change",
+    "columnPaths": "Files",
     "releaseNumber": "Release {number}",
-    "cause": "The approved version",
+    "cause": "View change",
+    "causeHint": "The change whose approval made this release. For a release made by a change to the repository's packs, the change it was built on.",
+    "causeOf": "<pack></pack> <version>version {number}</version>, proposed by <proposer></proposer>",
+    "releasesOf": "Releases of <repository></repository>",
     "paginationNoun": "releases"
   },
   "changes": {
     "page": {
       "title": "Changes",
-      "description": "Config changes proposed in Kaya, on the web or with <code>oba kaya propose</code>. A change is released once an admin or owner other than its proposer approves it.",
-      "proposalsTab": "Proposals",
+      "description": "Config changes proposed in the Agents app, on the web or with <code>oba kaya propose</code>. A change is released once an admin or owner other than its proposer approves it.",
+      "proposalsTab": "Changes",
       "releasesTab": "Releases"
     },
     "list": {
@@ -1100,26 +1312,51 @@
       "columnProposedBy": "Proposed by",
       "columnReason": "Reason",
       "columnApproval": "Approval",
-      "columnUpdated": "Updated",
-      "changeName": "{owner} #{number}",
-      "notSubmitted": "Not submitted",
+      "columnUpdated": "When",
+      "versionName": "Version {number}",
+      "repositoryCount": "{count, plural, =0 {Affects no repository} one {Affects # repository} other {Affects # repositories}}",
+      "deletedPack": "A deleted pack",
+      "noReason": "No reason yet",
       "reviewCount": "{count, plural, one {# review} other {# reviews}}",
+      "moment": {
+        "submitted": "Submitted",
+        "approved": "Approved",
+        "decided": "Decided",
+        "edited": "Last edited"
+      },
       "paginationNoun": "changes"
     },
     "status": {
-      "DRAFT": "Open",
+      "DRAFT": "Draft",
       "IN_REVIEW": "In review",
       "APPROVED": "Approved",
       "REJECTED": "Rejected",
-      "SUPERSEDED": "Superseded"
+      "SUPERSEDED": "Approved earlier"
     },
     "source": {
-      "MANUAL": "Kaya web",
-      "CLI": "oba kaya propose",
-      "SEED": "Seed",
-      "ROLLBACK": "Restore"
+      "MANUAL": "Web editor",
+      "CLI": "Command line",
+      "SEED": "Initial import",
+      "ROLLBACK": "Restore of an older version"
     },
     "executable": "Executable",
+    "executableHint": "Touches hooks, permissions or executable scripts, so only an owner approves it.",
+    "repositoryCountHint": "The repositories that compose this pack today: those that list it or one of its child packs, or every active repository when one of them is required. For an older change it can differ from the repositories its approval reached.",
+    "people": {
+      "loading": "Loading the name",
+      "loadingPack": "Loading the pack",
+      "formerMember": "A former member",
+      "agentOrFormerMember": "An agent or a former member"
+    },
+    "approval": {
+      "notSubmitted": "Not submitted",
+      "needsOwner": "Needs an owner",
+      "needsAdmin": "Needs an admin or owner",
+      "approvedBy": "Approved by <who></who>",
+      "imported": "Imported, no review",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    },
     "data": {
       "title": "Version {number} of {owner}",
       "unknownPack": "a pack",
@@ -1144,15 +1381,22 @@
       "loadError": "Could not load the change",
       "loading": "Loading the change",
       "allChanges": "All changes",
-      "current": "Current",
-      "of": "Of",
+      "current": "Live now",
+      "of": "Pack",
       "source": "Source",
       "proposedBy": "Proposed by",
-      "approvalBy": "Approval by",
+      "approvalBy": "Approval",
       "created": "Created",
       "submitted": "Submitted",
       "notYet": "Not yet",
       "decided": "Decided",
+      "approved": "Approved",
+      "basedOn": "Based on",
+      "previousVersion": "The version before",
+      "baseVersion": "Version {number}",
+      "affects": "Affects",
+      "repositoryCount": "{count, plural, =0 {No repository} one {# repository} other {# repositories}}",
+      "reason": "Why",
       "approveDescription": "Version {number} becomes the current version of {owner}, and every repository that composes it gets a new signed release.",
       "continueEditing": "Continue editing",
       "anotherPack": "another pack",
@@ -1167,7 +1411,7 @@
       "restore": "Restore",
       "restoreTitle": "Restore version {number}",
       "restoreDescription": "A new change with the files of version {number} is created on top of the current version. You submit it for review like any change.",
-      "restoreUnnamed": "Kaya restored the version but did not name the new change.",
+      "restoreUnnamed": "The Agents app restored the version but did not name the new change.",
       "files": "Files",
       "overridesLoadError": "Could not load the overrides of this change",
       "overrideBases": "Override bases",
@@ -1200,6 +1444,10 @@
       "commentRequired": "Enter a comment."
     },
     "violationsTitle": "{count, plural, one {The change breaks a rule} other {The change breaks rules}}",
+    "violation": {
+      "repository": "Repository",
+      "packs": "{count, plural, one {Pack} other {Packs}}"
+    },
     "diff": {
       "change": {
         "ADDED": "Added",
@@ -1219,7 +1467,7 @@
       "edit": "Edit"
     },
     "state": {
-      "version": "{status, select, DRAFT {Open} IN_REVIEW {In review} APPROVED {Approved} REJECTED {Rejected} SUPERSEDED {Superseded} other {{status}}}, version {number}",
+      "version": "{status, select, DRAFT {Open} IN_REVIEW {In review} APPROVED {Approved} REJECTED {Rejected} SUPERSEDED {Approved earlier} other {{status}}}, version {number}",
       "current": "Current",
       "openChange": "Open change",
       "changesRequested": "Changes requested",
@@ -1237,7 +1485,7 @@
       "menuLabel": "Versions of this file",
       "retry": "Retry",
       "loading": "Loading the versions",
-      "entryTitle": "Version {number}, {status, select, IN_REVIEW {in review} DRAFT {draft} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}, {change, select, ADDED {added} MODIFIED {changed} DELETED {deleted} other {{change}}}",
+      "entryTitle": "Version {number}, {status, select, IN_REVIEW {in review} DRAFT {draft} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved earlier} other {{status}}}, {change, select, ADDED {added} MODIFIED {changed} DELETED {deleted} other {{change}}}",
       "current": "Current",
       "entryMeta": "{source}, {name}, {date}",
       "loadingOlder": "Loading older versions",
@@ -1260,7 +1508,7 @@
       "split": "Split"
     },
     "older": {
-      "name": "Version {number}, {status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}",
+      "name": "Version {number}, {status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved earlier} other {{status}}}",
       "unnamed": "An older version",
       "readOnly": "You are reading an older version of this file; it cannot be edited.",
       "compareCurrent": "Compare with current",
@@ -1269,11 +1517,11 @@
       "restoreTitle": "Restore version {number}",
       "restoreDescription": "A new change with the files of version {number}, based on the current version. Nothing changes until that change is approved.",
       "restoreConfirm": "Restore",
-      "restoreUnnamed": "Kaya restored the version but did not name the change.",
+      "restoreUnnamed": "The Agents app restored the version but did not name the change.",
       "back": "Back to the file",
       "loadError": "Could not load this version of the file",
       "notText": "This version of the file is not text.",
-      "contentLabel": "Content of {path} in version {number}, {status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {superseded} other {{status}}}",
+      "contentLabel": "Content of {path} in version {number}, {status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved earlier} other {{status}}}",
       "contentLabelUnnamed": "Content of {path} in an older version"
     },
     "compare": {
@@ -1290,8 +1538,8 @@
       "noBody": "The file has no body."
     },
     "sharedPart": {
-      "loading": "Kaya is still reading which skills share this part. A save changes every skill made of it.",
-      "unknown": "Kaya could not read which skills share this part. A save changes every skill made of it.",
+      "loading": "The Agents app is still reading which skills share this part. A save changes every skill made of it.",
+      "unknown": "The Agents app could not read which skills share this part. A save changes every skill made of it.",
       "shared": "The skills {skills} share this part. A save changes all of them.",
       "names": "{first} and {last}",
       "dialogTitle": "Save a shared part",
@@ -1327,9 +1575,13 @@
     "checks": {
       "ownDraftOnly": "Checks run on your own draft. Edit this file to start one.",
       "loadError": "Could not load the checks",
-      "unchecked": "Kaya checks only your own open change.",
+      "unchecked": "The Agents app checks only your own open change.",
       "clean": "Your change breaks no rule, so it may be submitted.",
       "violations": "{count, plural, one {Your change breaks a rule; a submit refuses it until it is fixed.} other {Your change breaks # rules; a submit refuses it until they are fixed.}}"
+    },
+    "lastChange": {
+      "withApprover": "Last changed in <version>version {number}</version>, proposed by <proposer></proposer> and approved by <approver></approver> <when></when>.",
+      "withoutApprover": "Last changed in <version>version {number}</version>, proposed by <proposer></proposer> and approved <when></when>."
     }
   },
   "versions": {
@@ -1395,7 +1647,7 @@
       "changedEdit": "Your open change of this pack already changed {path}; save or discard your edit first.",
       "readOnly": "A repository is read only; choose a pack to edit.",
       "reasonMissing": "Say why the change is needed before it is submitted.",
-      "unnamed": "Kaya created the change but did not name it.",
+      "unnamed": "The Agents app created the change but did not name it.",
       "inReviewHint": "Start a change to keep this edit and submit it later.",
       "kept": "Version {number} was kept; delete it under Changes."
     },
@@ -1404,10 +1656,10 @@
       "locked": "Locked",
       "parentUpdated": "Parent updated",
       "parentRemoved": "Parent removed",
-      "noVersion": "Kaya did not return the version.",
+      "noVersion": "The Agents app did not return the version.",
       "noAncestor": "No ancestor gives this item any more.",
-      "noSource": "Kaya did not name the version that gives this item.",
-      "noFile": "Kaya did not return {path}.",
+      "noSource": "The Agents app did not name the version that gives this item.",
+      "noFile": "The Agents app did not return {path}.",
       "baseUnknown": "The version your override is based on is not known, so no comparison can be shown.",
       "loadError": "Could not load the parent's change",
       "loading": "Loading the parent's change",
@@ -1463,7 +1715,7 @@
       "editThere": "Edit it there"
     },
     "rules": {
-      "pathNotAllowed": "Kaya delivers only AGENTS.md, .claude/settings.json, files under .agents/'{rules,skills,roles,workflows,templates,hooks}'/ and .claude/'{agents,skills}'/, Markdown files under docs/private/conventions/, and the AGENTS.md of a folder at most four levels deep, with no empty, . or .. segment.",
+      "pathNotAllowed": "The Agents app delivers only AGENTS.md, .claude/settings.json, files under .agents/'{rules,skills,roles,workflows,templates,hooks}'/ and .claude/'{agents,skills}'/, Markdown files under docs/private/conventions/, and the AGENTS.md of a folder at most four levels deep, with no empty, . or .. segment.",
       "fileTooLarge": "The file has {bytes, number} bytes; the limit is {limit, number}.",
       "skillTooLong": "The skill has {lines} lines; it must stay under {limit}.",
       "frontmatterNotClosed": "The frontmatter block is not closed by a line of ---.",
@@ -1475,7 +1727,7 @@
       "skillNameRequired": "Enter the skill's name.",
       "skillNameOneFolder": "A skill name is one folder name, without a slash.",
       "skillNameMounted": "A skill of pack {name}, which is mounted in a folder, is named {name}-'<name>'.",
-      "skillNameNotDelivered": "This name gives a path Kaya does not deliver.",
+      "skillNameNotDelivered": "This name gives a path the Agents app does not deliver.",
       "skillNameTaken": "A skill of this name exists in this scope."
     },
     "discardEditQuestion": "Your open edit is not saved. Discard it?"
@@ -1483,7 +1735,7 @@
   "lessons": {
     "list": {
       "title": "Lessons",
-      "description": "Shared rules: agents see approved ones by title at session start. Retire or delete one that is wrong or obsolete.",
+      "description": "Rules agents read at the start of every session. Agents and members propose them, and an admin approves each one before agents see it.",
       "newLesson": "New lesson",
       "searchLabel": "Search lessons",
       "searchPlaceholder": "Title or text",
@@ -1499,22 +1751,30 @@
       "title": "Title",
       "status": "Status",
       "repository": "Repository",
-      "session": "Session",
-      "user": "User",
+      "session": "Recorded in",
+      "user": "Author",
       "created": "Created",
       "updated": "Updated",
-      "decided": "Decided",
-      "recurrences": "Recurrences"
+      "decided": "Last decision",
+      "recurrences": "Repeated since last decision",
+      "repeats": "Repeats"
     },
     "status": {
-      "PROPOSED": "To approve",
+      "PROPOSED": "Awaiting approval",
       "APPROVED": "Approved",
       "REJECTED": "Rejected",
       "RETIRED": "Retired"
     },
     "cancel": "Cancel",
-    "allRepositories": "All",
     "organizationWide": "Organization-wide",
+    "organizationWideHint": "Applies to every repository",
+    "deletedRepository": "A deleted repository",
+    "formerMember": "A former member",
+    "repeatsHint": "Times the same mistake happened again since the last decision",
+    "noSession": "No session to show",
+    "noSessionHint": "Recorded outside a session, or in a session you cannot open",
+    "unknownSession": "Session not in the Agents app",
+    "unknownSessionHint": "The session that recorded it never reported to the Agents app",
     "loading": "Loading the lessons",
     "reloadFailed": "The latest reload failed, showing the previous data: {reason}",
     "sessionLoadFailed": "The lessons of this session could not be loaded: {reason}",
@@ -1524,10 +1784,14 @@
       "edit": "Edit",
       "delete": "Delete",
       "deleteTitle": "Delete this lesson",
-      "deleteDescription": "It is deleted for everyone in the organization and agents no longer see it. This cannot be undone.",
+      "deleteDescription": "It is deleted for everyone in the organization, with its evidence, and agents no longer see it. This cannot be undone. To keep the history, retire it instead.",
       "decisionReason": "Reason for the decision",
+      "decidedBy": "<who></who>, <when></when>",
+      "bodyTitle": "Text agents receive",
+      "bodyHint": "Sessions see the title at start and read this text when they need it.",
       "evidence": "Evidence",
       "noEvidence": "No evidence recorded.",
+      "evidenceSession": "Open session",
       "notFound": "This lesson does not exist",
       "loadError": "Could not load the lesson",
       "loading": "Loading the lesson"
@@ -1550,9 +1814,9 @@
         "reasonLabel": "Reason (optional)"
       },
       "approveAgain": {
-        "button": "Approve again",
-        "title": "Approve this lesson again",
-        "description": "It stays approved and its recurrence count starts again from zero.",
+        "button": "Reset repeat count",
+        "title": "Reset the repeat count",
+        "description": "The lesson stays approved and its repeat count starts again from zero.",
         "reasonLabel": "Reason (optional)"
       },
       "reject": {
@@ -1592,7 +1856,7 @@
     "title": "Packs",
     "description": "The packs your repositories compose, how they nest, and their versions.",
     "helpLabel": "What is a pack?",
-    "help": "A pack holds agent configuration: rules, skills, conventions and settings. A child pack inherits every item of its parent packs. A repository receives the packs its pack list names, each with its parent packs.",
+    "help": "A pack holds agent configuration: rules, skills, conventions, guardrails and settings. A child pack inherits every item of its parent packs. A repository receives the packs its pack list names, each with its parent packs.",
     "newPack": "New pack",
     "loadError": "Could not load the packs",
     "loading": "Loading packs",
@@ -1607,7 +1871,13 @@
       "parent": "Parent pack",
       "noParent": "None",
       "parentHelpLabel": "What is a parent pack?",
-      "parentHelp": "A child pack inherits every item of its parent. The parent is fixed at creation."
+      "parentHelp": "A child pack inherits every item of its parent. The parent is fixed at creation.",
+      "unknownParent": "Unknown pack",
+      "noVersionInForce": "No approved version yet: repositories receive nothing from this pack.",
+      "inForce": "In force: <version>version {number}</version>, proposed by <proposer></proposer> and approved <when></when>.",
+      "inForceShort": "In force: <version>version {number}</version>.",
+      "inForceLoading": "Loading the version in force",
+      "inForceLoadError": "Could not load the version in force."
     },
     "name": {
       "nameLabel": "Pack name",
@@ -1620,7 +1890,8 @@
       "checkValues": "Check the values entered.",
       "taken": "That name is already taken.",
       "fixedHelpLabel": "Why can the name not change?",
-      "fixedHelp": "A pack's name is fixed once it is used."
+      "fixedHelp": "A pack's name is fixed once it is used.",
+      "requiredHelp": "Every active repository receives this pack. No child pack can override its items."
     },
     "repositories": {
       "title": "Repositories",
@@ -1640,19 +1911,24 @@
       "mountedFolder": "Mounted folder",
       "latestRelease": "Latest release",
       "packsOf": "Packs of {name}",
-      "root": "Repository root"
+      "root": "Repository root",
+      "archived": "Archived",
+      "editPacks": "Edit packs",
+      "release": "Release {number}"
     },
     "versions": {
       "title": "Versions",
       "helpLabel": "What do the statuses mean?",
-      "help": "Open: a change being edited by its proposer. In review: submitted and waiting for an admin or owner. Approved: the pack's current version, delivered to its repositories. Superseded: approved earlier and replaced by a newer version.",
+      "help": "Open: a change being edited by its proposer. In review: submitted and waiting for an admin or owner. Approved: the pack's current version, delivered to its repositories. Approved earlier: approved before and since replaced by a newer approved version. Rejected: refused by a reviewer; nothing changed.",
       "loadError": "Could not load the versions",
       "loading": "Loading the versions",
       "none": "No version yet.",
       "version": "Version",
       "status": "Status",
       "created": "Created",
-      "by": "By",
+      "by": "Proposed by",
+      "approvedBy": "Approved by",
+      "noApprover": "-",
       "pages": "Pages",
       "newer": "Newer",
       "page": "Page {current} of {total}, {count} versions",
@@ -1661,12 +1937,12 @@
   },
   "conventions": {
     "title": "Conventions",
-    "description": "Each folder below is a skill. Inside it are the references that skill uses: these are our conventions. In your checkout they are in .agents/skills/'<skill>'/references/.",
+    "description": "Conventions are reference docs that skills and rules cite. Each group below is the skill that holds them, in .agents/skills/'<skill>'/references/ of your checkout.",
     "newConvention": "New convention",
     "searchLabel": "Search convention docs",
     "searchPlaceholder": "Search by path or title",
     "loadError": "Could not load the convention docs",
-    "tooManyVersions": "The docs in the old location come from more than {max} versions, more than Kaya describes at once, so they show titles from their file names.",
+    "tooManyVersions": "The docs in the old location come from more than {max} versions, more than the Agents app describes at once, so they show titles from their file names.",
     "emptyTitle": "No convention docs yet",
     "emptyDescription": "This scope delivers no convention docs.",
     "filteredTitle": "No convention doc matches",
@@ -1675,11 +1951,10 @@
       "label": "Convention docs",
       "path": "Path",
       "docTitle": "Title",
-      "from": "From",
-      "oldArea": "Old location, removed with the village pack",
+      "from": "Pack",
+      "oldArea": "Other location",
       "files": "{count, plural, one {file} other {files}}",
-      "newFileIn": "New file in {folder}",
-      "fromPack": "from pack {name}"
+      "newFileIn": "New file in {folder}"
     },
     "detail": {
       "back": "Back to Conventions",
@@ -1693,7 +1968,7 @@
     "list": {
       "newSkill": "New skill",
       "searchLabel": "Search skills",
-      "searchPlaceholder": "Search skills by name, description or origin",
+      "searchPlaceholder": "Search skills by name, description or pack",
       "loadError": "Could not load the skills",
       "loading": "Loading skills",
       "readError": "Could not read SKILL.md: {reason}",
@@ -1713,11 +1988,10 @@
       "label": "Skills",
       "name": "Name",
       "description": "Description",
-      "origin": "Origin",
+      "origin": "Pack",
       "files": "Files",
       "noDescription": "No description."
     },
-    "origin": "Pack {name}",
     "detail": {
       "back": "Back to Skills",
       "appliesTo": "Applies to <mono>{paths}</mono>",
@@ -1737,7 +2011,8 @@
       "skillFolder": "Skill folder",
       "newFile": "New file",
       "noFile": "The skill delivers no file in this scope.",
-      "notDelivered": "This scope does not deliver the skill <code>{directory}</code>."
+      "notDelivered": "This scope does not deliver the skill <code>{directory}</code>.",
+      "fromPack": "From pack <pack></pack>"
     }
   },
   "rules": {
@@ -1769,7 +2044,7 @@
     "searchHooks": "Search hooks",
     "searchHooksPlaceholder": "Search by event, when it runs, script or provider",
     "mountedRefusal": "A pack mounted in a folder cannot add hooks: they run on every developer's machine, so they stay with the packs at the repository root.",
-    "tooManyVersions": "These files come from more than {max} versions, more than Kaya describes at once, so the list shows their paths only.",
+    "tooManyVersions": "These files come from more than {max} versions, more than the Agents app describes at once, so the list shows their paths only.",
     "tabs": {
       "rules": {
         "label": "Rules",
@@ -1837,8 +2112,7 @@
       "loaded": "Loaded",
       "size": "Size",
       "description": "Description",
-      "from": "From",
-      "fromPack": "from pack {name}"
+      "from": "Pack"
     },
     "summary": {
       "appliesTo": "Applies to {paths}",
@@ -1887,7 +2161,7 @@
       },
       "HOOK": {
         "title": "Hooks",
-        "description": "The scripts Kaya runs when something happens in an agent's session.",
+        "description": "The scripts the Agents app runs when something happens in an agent's session.",
         "back": "Back to Hooks",
         "emptyTitle": "No hooks yet",
         "emptyDescription": "This scope delivers no hooks.",
@@ -1898,10 +2172,10 @@
     "search": "Search guardrails",
     "searchPlaceholder": "Search by name, path, description or pattern",
     "newGuardrail": "New guardrail",
-    "help": "A guardrail is a permission or a hook that every provider Kaya delivers to enforces where it can.",
+    "help": "A guardrail is a permission or a hook that every provider the Agents app delivers to enforces where it can.",
     "mountedRefusal": "A pack mounted in a folder cannot add guardrails: they steer the whole repository, so they stay with the packs at the repository root.",
     "loadFailed": "Could not load the guardrails",
-    "tooManyVersions": "These files come from more than {max} versions, more than Kaya describes at once, so the cards show their paths only.",
+    "tooManyVersions": "These files come from more than {max} versions, more than the Agents app describes at once, so the cards show their paths only.",
     "loading": "Loading guardrails",
     "card": {
       "type": {
@@ -1918,13 +2192,17 @@
         "ASK": "Ask",
         "DENY": "Deny"
       },
-      "event": "Event",
-      "matcher": "Matcher",
-      "everyTool": "every tool",
-      "script": "Script",
       "patterns": "Patterns",
       "morePatterns": "+{more} more",
-      "fromPack": "from pack {name}"
+      "fromPack": "From pack <pack></pack>",
+      "categoryLabel": "Category",
+      "category": {
+        "SECURITY": "Security",
+        "LANGUAGE": "Language",
+        "QUALITY": "Quality",
+        "DATA": "Data",
+        "OTHER": "Other"
+      }
     },
     "mapping": {
       "title": "What each provider gets",
@@ -1932,14 +2210,14 @@
       "loading": "Loading",
       "notSaved": "Save the guardrail to see what each provider gets.",
       "emptyTitle": "No provider mappings yet",
-      "emptyDescription": "Kaya has not worked out what Claude Code and Codex get for this guardrail's patterns.",
+      "emptyDescription": "The Agents app has not worked out what Claude Code and Codex get for this guardrail's patterns.",
       "pattern": "Pattern",
       "notMapped": "Not mapped",
       "inFile": "in <code>{file}</code>",
       "inSection": "in <code>{file}</code> <code>{section}</code>"
     },
     "hooks": {
-      "tooManyVersions": "These files come from more than {max} versions, more than Kaya describes at once, so the list shows their paths only.",
+      "tooManyVersions": "These files come from more than {max} versions, more than the Agents app describes at once, so the list shows their paths only.",
       "scripts": "Hook scripts:",
       "loadFailed": "Could not load the hook guardrails",
       "loading": "Loading hook guardrails",
@@ -1950,7 +2228,7 @@
       "label": "Hook guardrails",
       "technicalName": "Technical name",
       "when": "When this happens",
-      "kayaRuns": "Kaya runs",
+      "kayaRuns": "Agents app runs",
       "provider": "Provider",
       "sentences": {
         "PRE_TOOL_USE": "Before the agent {action}",
@@ -1980,6 +2258,16 @@
       "or": "{rest} or {last}",
       "claudeCodeOnly": "Claude Code only",
       "unusedScripts": "Scripts no hook guardrail runs:"
+    },
+    "deliveredTo": {
+      "title": "Delivered to",
+      "helpLabel": "Which repositories are listed?",
+      "help": "The active repositories whose pack list names this guardrail's pack or one of its child packs, or every active repository when one of those packs is required. A child pack cannot override a guardrail, so each of them gets it as written here.",
+      "source": "Every active repository that uses pack <pack></pack> or one of its child packs.",
+      "none": "No active repository uses pack <pack></pack> or one of its child packs yet.",
+      "loading": "Loading the repositories",
+      "loadError": "Could not load the repositories",
+      "notInForce": "Not delivered until the change is approved."
     }
   },
   "listParts": {
@@ -2008,6 +2296,17 @@
     "passed": "Passed",
     "done": "Done"
   },
+  "entityLinks": {
+    "unknownUser": "Unknown user",
+    "unknownRepository": "Unknown repository",
+    "unknownAccount": "Unknown account",
+    "unknownMachine": "Unknown machine",
+    "unknownPack": "Unknown pack",
+    "untitledSession": "Untitled session",
+    "sessionOf": "Session of {date}",
+    "personSessions": "Sessions of {name}",
+    "agentRuns": "Runs of {name}"
+  },
   "skillChip": {
     "preloaded": "Preloaded",
     "inUse": "In use",
@@ -2031,11 +2330,11 @@
       "ORG_SEC_002": "You no longer have access to this organization.",
       "ORG_SEC_003": "Your role does not allow this.",
       "ORG_SEC_005": "This organization is disabled.",
-      "GEN_VAL_001": "Kaya refused the values entered.",
+      "GEN_VAL_001": "The Agents app refused the values entered.",
       "KAY_NF_001": "It no longer exists in this organization.",
       "KAY_VAL_006": "This user already has an active machine with that name.",
       "KAY_VAL_011": "The machine is retired. Register it again to get a new token.",
-      "KAY_CFG_001": "Kaya refused the configuration.",
+      "KAY_CFG_001": "The Agents app refused the configuration.",
       "KAY_CFG_003": "Two packs give the same path.",
       "KAY_CFG_009": "Some content the seed names was not uploaded. Run the seed again.",
       "KAY_CFG_008": "A pack with this name already exists in the organization.",
@@ -2053,10 +2352,10 @@
       "KAY_CFG_015": "Another change of this pack is already in review; it must be approved or rejected first.",
       "KAY_CFG_016": "Nothing would change: the files are the same as the version this is based on.",
       "KAY_CFG_017": "This change is no longer in review; it was approved or sent back to its proposer.",
-      "KAY_CFG_018": "Only a released version, approved or superseded, can be restored.",
+      "KAY_CFG_018": "Only an approved version, current or earlier, can be restored.",
       "KAY_CFG_019": "A proposal changes the files of one pack only; these files come from several.",
-      "KAY_CFG_027": "Kaya cannot read this file: its frontmatter, JSON or YAML is invalid, or a field is missing or of the wrong type.",
-      "KAY_CFG_028": "No file kind is delivered at this path, so Kaya does not take it.",
+      "KAY_CFG_027": "The Agents app cannot read this file: its frontmatter, JSON or YAML is invalid, or a field is missing or of the wrong type.",
+      "KAY_CFG_028": "No file kind is delivered at this path, so the Agents app does not take it.",
       "KAY_CFG_020": "This change was reviewed, so it is kept with its reviews and cannot be deleted.",
       "KAY_VAL_002": "The repository is archived and takes no changes.",
       "KAY_LSN_001": "The lesson's status changed in the meantime, so this decision no longer applies. Reload the page.",
@@ -2065,8 +2364,8 @@
     "draftOfAnother": "Only the member who started this change can edit it.",
     "selfOnly": "Only the user themselves can do this.",
     "violationRules": {
-      "SYMLINK_CONTENT_REQUIRED": "This path must be a regular file, since Claude Code loads it at start or Kaya checks the settings rules in it.",
-      "SYMLINK_TARGET_NOT_ALLOWED": "The symlink points outside the paths Kaya delivers.",
+      "SYMLINK_CONTENT_REQUIRED": "This path must be a regular file, since Claude Code loads it at start or the Agents app checks the settings rules in it.",
+      "SYMLINK_TARGET_NOT_ALLOWED": "The symlink points outside the paths the Agents app delivers.",
       "PATH_THROUGH_SYMLINK": "The path lies below a delivered symlink, so it would be written wherever that link points.",
       "HOOK_SYMLINK": "A hook must be a regular file, so that every change to the code it runs needs an owner's approval.",
       "PATH_CASE_CONFLICT": "The path differs from another one only in letter case; a case-insensitive file system writes both to one place."
@@ -2082,11 +2381,11 @@
     },
     "proposeEachGroup": "Propose each group on its own: {groups}.",
     "missingFiles": "{count, plural, one {{n} file is} other {{n} files are}} missing.",
-    "answeredWithCode": "Kaya answered {status} ({code})",
-    "answeredWithoutStatus": "Kaya answered without a status ({code})",
-    "answered": "Kaya answered {status}",
-    "unreachable": "Kaya could not be reached: {reason}",
-    "sessionUnavailable": "Kaya could not read your session. Check your connection and try again.",
+    "answeredWithCode": "The Agents app answered {status} ({code})",
+    "answeredWithoutStatus": "The Agents app answered without a status ({code})",
+    "answered": "The Agents app answered {status}",
+    "unreachable": "The Agents app could not be reached: {reason}",
+    "sessionUnavailable": "The Agents app could not read your session. Check your connection and try again.",
     "meWithoutUser": "The platform answered POST /users/me without a user"
   },
   "time": {
@@ -2096,9 +2395,22 @@
     "hoursAgo": "{hours} h ago",
     "daysAgo": "{days} d ago"
   },
+  "claudePlan": {
+    "billingTypes": {
+      "stripe_subscription": "Subscription",
+      "stripe_subscription_contracted": "Contracted subscription",
+      "stripe_subscription_enterprise_self_serve": "Enterprise self-serve subscription",
+      "apple_subscription": "Apple subscription",
+      "google_play_subscription": "Google Play subscription",
+      "aws_marketplace": "AWS Marketplace",
+      "c4e_consumption_trial": "Consumption trial",
+      "usage_based": "Usage-based"
+    }
+  },
   "memberName": {
     "unknown": "Unknown",
-    "former": "A former member"
+    "former": "A former member",
+    "loading": "Loading the name"
   },
   "events": {
     "notObject": "not a JSON object",

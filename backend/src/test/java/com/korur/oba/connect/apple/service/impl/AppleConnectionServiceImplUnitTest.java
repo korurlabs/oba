@@ -65,6 +65,7 @@ import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
 import com.korur.oba.connect.apple.helper.ApnsCsrSigner;
 import com.korur.oba.connect.apple.helper.AppleConnectionKeyGenerator;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
+import com.korur.oba.connect.apple.helper.AppleEnrollmentHelper;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.connect.apple.validator.AppleConnectionValidator;
@@ -94,7 +95,7 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Writing an Apple connection")
@@ -158,7 +159,9 @@ class AppleConnectionServiceImplUnitTest {
         // The real decryptor, so the upload is tested with tokens built the way Apple Business builds them.
         AbmServerTokenDecryptor abmServerTokenDecryptor = new AbmServerTokenDecryptor(appleCredentialValidator,
                 objectMapper, loggingService);
-        service = new AppleConnectionServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
+        service = new AppleConnectionServiceImpl(appleConnectionRepository,
+                new AppleConnectionMapper(appleCredentialHelper, new AppleEnrollmentHelper(loggingService),
+                        CLOCK),
                 appleConnectionValidator, appleConnectionKeyGenerator, apnsCsrSigner, appleCredentialHelper,
                 abmServerTokenDecryptor, abmClient, aesEncryptionService, objectMapper,
                 new TransactionTemplate(transactionManager), CLOCK, organizationQueryService, auditService,
@@ -301,7 +304,7 @@ class AppleConnectionServiceImplUnitTest {
         void noEnrolledMac_deletesWithAudit() {
             // Arrange: the organization has the connection and no enrolled Mac.
             AppleConnection connection = aStoredConnection();
-            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId)).thenReturn(connection);
             AuditLogRequest auditRequest = anAuditRequest();
             @SuppressWarnings("unchecked")
             ArgumentCaptor<Map<String, Object>> oldValues = ArgumentCaptor.forClass(Map.class);
@@ -324,7 +327,7 @@ class AppleConnectionServiceImplUnitTest {
         @DisplayName("A connection of another organization is refused as not found and nothing is deleted")
         void connectionOfAnotherOrganization_isNotFound() {
             // Arrange: the organization has no connection with the id.
-            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId))
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
                     .thenThrow(new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND));
 
             // Act and Assert: the delete answers APL_NOT_001.
@@ -339,7 +342,7 @@ class AppleConnectionServiceImplUnitTest {
         void enrolledMac_isRefused() {
             // Arrange: a Mac of the organization is still enrolled.
             AppleConnection connection = aStoredConnection();
-            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId)).thenReturn(connection);
             doThrow(new ConflictException(ExceptionDomainAppleError.STA_APPLE_CONNECTION_IN_USE))
                     .when(appleConnectionValidator).ensureNoEnrolledMac(connection);
 

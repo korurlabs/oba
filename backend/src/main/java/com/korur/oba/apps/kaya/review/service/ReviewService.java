@@ -9,8 +9,10 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.apps.kaya.review.dto.request.AgentChangeReviewDecisionRequest;
 import com.korur.oba.apps.kaya.review.dto.request.ChangeSubmitRequest;
 import com.korur.oba.apps.kaya.review.dto.request.ReviewRequest;
+import com.korur.oba.apps.kaya.review.dto.response.AgentChangeReviewDecisionResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ReviewResultResponse;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 
@@ -23,7 +25,8 @@ import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
  * transaction, so a version is never approved without its releases. There is no pinning: every
  * repository that composes the owner gets the approved version.
  *
- * Called by {@link com.korur.oba.apps.kaya.review.controller.ReviewController}.
+ * Called by {@link com.korur.oba.apps.kaya.review.controller.ReviewController}, and for the reviewer agent by
+ * {@link com.korur.oba.apps.kaya.review.controller.AgentChangeReviewController}.
  */
 public interface ReviewService {
 
@@ -73,4 +76,38 @@ public interface ReviewService {
      *         a REJECT or COMMENT without a comment, KAY_CFG_001 when an approval breaks a rule
      */
     ReviewResultResponse review(User user, UUID organizationId, UUID versionId, ReviewRequest request);
+
+    /**
+     * Purpose:
+     * Records the reviewer agent's APPROVE or REJECT on a config change in review, in the place of an admin.
+     *
+     * Bigger picture:
+     * The reviewer agent's session calls it through
+     * {@link com.korur.oba.apps.kaya.review.controller.AgentChangeReviewController} after reading the change. The
+     * decision goes through the same steps as a person's review: an APPROVE sets the version APPROVED and releases
+     * every repository that composes its pack, a REJECT sends it back to its proposer as a draft, and the review row
+     * names the agent as its reviewer. The agent decides only a change that runs nothing on a developer's machine and
+     * that a person with the ADMIN or OWNER role proposed; every other change waits for a person. The decision names
+     * the submit time the agent read, and lands only on that submit: a rejected version keeps its id when it is
+     * submitted again with other content.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param reviewer the caller, which must be the reviewer agent
+     * @param request  the version, the submit time the agent read, the decision and the comment
+     * @return the decision as stored with the version's status after it
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_045 when the caller is not the
+     *         reviewer agent; KAY_CFG_004 with reason EXECUTABLE, AGENT_PROPOSER or PROPOSER_ROLE when the agent may
+     *         not decide the change
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 for an unknown version or
+     *         one of another organization
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_017 when the version is not
+     *         in review or was submitted again after the submit the agent read, KAY_CFG_002 when the pack moved on
+     *         since the submit
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException GEN_VAL_001 for a COMMENT or a
+     *         REJECT without a comment, KAY_CFG_001 when an approval breaks a rule
+     */
+    AgentChangeReviewDecisionResponse decideAsReviewerAgent(User reviewer, AgentChangeReviewDecisionRequest request);
 }

@@ -13,8 +13,10 @@ import {
   listTickets,
   getTicketById,
   getTicketComments,
+  getTicketExpirationReminders,
   createTicket,
   updateTicket,
+  updateTicketStatus,
   deleteTicket,
   moveTicket,
   updateTicketOrder,
@@ -23,10 +25,12 @@ import {
 import type {
   TicketCreateRequest,
   TicketUpdateRequest,
+  TicketStatusUpdateRequest,
   TicketMoveRequest,
   TicketOrderUpdateRequest,
   TicketBulkMoveRequest,
 } from "../schemas";
+import { TICKET_ERROR_CODES } from "../schemas";
 import type { TicketFilterParams } from "./use-ticket-filter-params";
 import { agentRefusalMessageKey } from "@/lib/agent-member";
 import { isMemberWithoutKazanAccessError } from "@/lib/kazan-member-access";
@@ -36,6 +40,7 @@ import {
   isMissionRankRejected,
   isPlaybookNotAllowed,
   isPlaybookRejected,
+  isExpirationAssetRejected,
   isVulnerabilityRejected,
 } from "../lib/ticket-errors";
 import { invalidateRelatedQueries } from "@/hooks/invalidate-related-queries";
@@ -131,21 +136,37 @@ export const TICKET_BACKLOG_STATUS_CODE = "KAZ_VAL_062";
 export const INCIDENT_CLOSE_REQUIRES_RCA_CODE = "KAZ_VAL_063";
 
 /**
- * The toast text for a failed ticket write: the translated status rule for
+ * The 409 for a full update sent with a version older than the stored one:
+ * someone else saved the ticket since it was read, and their change would be
+ * overwritten.
+ */
+export const TICKET_VERSION_OUTDATED_CODE = "KAZ_STA_043";
+
+/**
+ * The toast text for a failed ticket write: the translated conflict for
+ * {@link TICKET_VERSION_OUTDATED_CODE}, the translated status rule for
  * {@link TICKET_BACKLOG_STATUS_CODE} and {@link INCIDENT_CLOSE_REQUIRES_RCA_CODE},
+ * for a drill set to Done without its outcome,
  * the translated reason for a control, playbook or vulnerability of another
  * organization (or a deleted one),
- * for a playbook on a ticket that is not an incident, for an
+ * for a playbook on a ticket that is not an incident, for expiration
+ * details missing, sent on another type or naming an unknown asset, for an
  * assignee or reviewer without Kazan access and for an agent refusal (an
  * agent as reviewer, an agent closing or deleting a ticket), else the server
  * message.
  */
 export function ticketErrorMessage(error: Error, t: (key: string) => string): string {
+  if (isApiError(error, TICKET_VERSION_OUTDATED_CODE)) {
+    return t("tickets.messages.versionOutdated");
+  }
   if (isApiError(error, TICKET_BACKLOG_STATUS_CODE)) {
     return t("tickets.messages.backlogStatusNotAllowed");
   }
   if (isApiError(error, INCIDENT_CLOSE_REQUIRES_RCA_CODE)) {
     return t("tickets.messages.incidentCloseRequiresRca");
+  }
+  if (isApiError(error, TICKET_ERROR_CODES.drillOutcomeRequired)) {
+    return t("tickets.messages.drillOutcomeRequired");
   }
   if (isControlRejected(error)) {
     return t("tickets.messages.controlNotFound");
@@ -158,6 +179,15 @@ export function ticketErrorMessage(error: Error, t: (key: string) => string): st
   }
   if (isPlaybookNotAllowed(error)) {
     return t("tickets.messages.playbookNotAllowed");
+  }
+  if (isApiError(error, TICKET_ERROR_CODES.expirationRequired)) {
+    return t("tickets.messages.expirationRequired");
+  }
+  if (isApiError(error, TICKET_ERROR_CODES.expirationNotAllowed)) {
+    return t("tickets.messages.expirationNotAllowed");
+  }
+  if (isExpirationAssetRejected(error)) {
+    return t("tickets.messages.expirationAssetNotFound");
   }
   if (isMemberWithoutKazanAccessError(error)) {
     return t("memberAccess.refused");
@@ -187,6 +217,14 @@ export function useTicketComments(boardId: string, ticketId: string) {
   return useQuery({
     queryKey: KEYS.comments(boardId, ticketId),
     queryFn: () => getTicketComments(boardId, ticketId),
+    enabled: !!boardId && !!ticketId,
+  });
+}
+
+export function useTicketExpirationReminders(boardId: string, ticketId: string) {
+  return useQuery({
+    queryKey: KEYS.expirationReminders(boardId, ticketId),
+    queryFn: () => getTicketExpirationReminders(boardId, ticketId),
     enabled: !!boardId && !!ticketId,
   });
 }
@@ -225,11 +263,14 @@ export function useCreateTicket() {
 }
 
 /**
- * Updates a ticket, patching every cached copy of it up front so kanban drags
- * land in the target column on drop instead of after the PUT resolves.
+ * Replaces a ticket with the full request (build it with
+ * `toTicketUpdateRequest`), patching every cached copy of it up front so the
+ * views show the change before the PUT resolves.
  *
- * On failure the entries this mutation patched are restored (the card visibly
- * returns to its source column) and the error is surfaced as a toast.
+ * On failure the entries this mutation patched are restored and the error is
+ * surfaced as a toast. A 409 means someone else saved the ticket since it was
+ * read: the detail is refetched, even in a batched action, so the next save
+ * starts from their change and its version.
  */
 export function useUpdateTicket() {
   const queryClient = useQueryClient();
@@ -246,6 +287,64 @@ export function useUpdateTicket() {
       ticketId: string;
       data: TicketUpdateRequest;
     } & TicketBatchOption) => updateTicket(boardId, ticketId, data),
+    onMutate: async ({ ticketId, data }): Promise<{ snapshot: TicketCacheSnapshot }> => {
+      await cancelTicketCaches(queryClient);
+      return { snapshot: applyOptimisticTicketUpdate(queryClient, ticketId, data) };
+    },
+    onSuccess: (response, { boardId, ticketId, batched }) => {
+      // The optimistic patch keeps the version the request sent; the answer
+      // carries the raised one, so a save before the resync refetch lands
+      // does not send a version the server already moved past.
+      if (response.data) queryClient.setQueryData(KEYS.detail(boardId, ticketId), response);
+      if (!batched) toast.success(t("tickets.messages.updated"));
+    },
+    onError: (error: Error, { boardId, ticketId, silentError }, context) => {
+      if (context) restoreTicketCaches(queryClient, context.snapshot);
+      if (isApiError(error, TICKET_VERSION_OUTDATED_CODE)) {
+        refetchOutdatedTicket(queryClient, boardId, ticketId);
+      }
+      if (!silentError) toast.error(ticketErrorMessage(error, t));
+    },
+    onSettled: (_response, _error, { batched }) => {
+      if (!batched) resyncTickets(queryClient);
+    },
+  });
+}
+
+/**
+ * Marks a ticket's detail stale after a version conflict, so it is read again
+ * with the other writer's change. A rejection can only be a programming error
+ * (refetch errors land on the query), so it is logged rather than dropped.
+ */
+function refetchOutdatedTicket(queryClient: QueryClient, boardId: string, ticketId: string): void {
+  queryClient
+    .invalidateQueries({ queryKey: KEYS.detail(boardId, ticketId) })
+    .catch((error: unknown) => {
+      console.error("[use-tickets] refetch after a version conflict failed", error);
+    });
+}
+
+/**
+ * Changes only a ticket's status, as a kanban drag or a done toggle does. It
+ * sends no version, so it never fails on an unrelated edit saved meanwhile.
+ * The cached copies are patched up front and restored on failure, which is
+ * surfaced as a toast, as in `useUpdateTicket`.
+ */
+export function useUpdateTicketStatus() {
+  const queryClient = useQueryClient();
+  const t = useTranslations("kazan");
+
+  return useMutation({
+    mutationKey: [...TICKET_MUTATION_KEY, "status"],
+    mutationFn: ({
+      boardId,
+      ticketId,
+      data,
+    }: {
+      boardId: string;
+      ticketId: string;
+      data: TicketStatusUpdateRequest;
+    } & TicketBatchOption) => updateTicketStatus(boardId, ticketId, data),
     onMutate: async ({ ticketId, data }): Promise<{ snapshot: TicketCacheSnapshot }> => {
       await cancelTicketCaches(queryClient);
       return { snapshot: applyOptimisticTicketUpdate(queryClient, ticketId, data) };

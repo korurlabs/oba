@@ -24,7 +24,6 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
@@ -192,21 +191,6 @@ public class AgentRunValidator {
      */
     public AgentRun ensureRunFound(Optional<AgentRun> found, UUID runId, UUID organizationId) {
         return found.orElseThrow(() -> runNotFound(runId, organizationId));
-    }
-
-    /**
-     * Ensures the plan version was found in the organization, and returns it. A missing version is refused as
-     * a missing run that names the version.
-     *
-     * @param found          the plan version as read, empty when the organization has no such version
-     * @param planId         the plan version asked for
-     * @param organizationId the organization of the caller
-     * @return the plan version
-     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FOUND} naming the plan version
-     */
-    public AgentPlanVersion ensurePlanVersionFound(Optional<AgentPlanVersion> found, UUID planId,
-                                                   UUID organizationId) {
-        return found.orElseThrow(() -> runNotFound(planId, organizationId));
     }
 
     /**

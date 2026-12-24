@@ -71,7 +71,7 @@ describe("TokenReveal for an agent's cloud key", () => {
   test("names the agent and shows the key once", () => {
     const html = renderKey();
     expect(html).toContain("Cloud key for Pentest agent");
-    expect(html).toContain("Kaya shows this key only once");
+    expect(html).toContain("the Agents app shows this key only once");
     expect(html.split(TOKEN)).toHaveLength(2);
     expect(html).toContain("I stored the key");
   });

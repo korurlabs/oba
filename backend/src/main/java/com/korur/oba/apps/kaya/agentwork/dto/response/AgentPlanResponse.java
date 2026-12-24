@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -17,6 +18,7 @@ import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
  * One plan version as the ticket's runs in Kaya show it: the text an approver reads, its decision, and whether the
  * ticket changed after the plan run read it, with the title and description that run read.
  */
+@Builder
 @Schema(description = "Agent plan version among the ticket's runs in Kaya")
 public record AgentPlanResponse(
         @Schema(description = "ID of the plan version, which the ticket's runs name",

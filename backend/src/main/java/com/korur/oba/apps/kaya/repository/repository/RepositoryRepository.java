@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,8 @@ public interface RepositoryRepository extends JpaRepository<Repository, UUID>, J
     Optional<Repository> findByOrganizationIdAndRemoteUrl(UUID organizationId, String remoteUrl);
 
     List<Repository> findByOrganizationIdOrderByNameAscRemoteUrlAsc(UUID organizationId);
+
+    List<Repository> findByOrganizationIdAndIdIn(UUID organizationId, Collection<UUID> ids);
 
     /**
      * Loads a repository of the organization with a row lock held until the transaction ends.

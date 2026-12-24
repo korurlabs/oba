@@ -41,7 +41,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { getDisplayName } from "@/components/ui/user-avatar";
-import { hasKazanAccess } from "@/lib/kazan-member-access";
 import {
   useChatChannels,
   useCreateChatChannel,
@@ -78,7 +77,7 @@ const CHANNEL_ERROR_KEYS: Record<ChatChannelDialogErrorCode, string> = {
   [CHAT_ERROR_CODES.mentionNotMember]: "memberNotActive",
   [CHAT_ERROR_CODES.channelNotFound]: "notFound",
   [CHAT_ERROR_CODES.channelMemberRemoveRefused]: "notAllowed",
-  [CHAT_ERROR_CODES.memberWithoutKazanAccess]: "noKazanAccess",
+  [CHAT_ERROR_CODES.memberWithoutChatAccess]: "noChatAccess",
   // The organization-level refusal of a reader who is no longer OWNER or ADMIN.
   ORG_SEC_003: "notAllowed",
 };
@@ -97,6 +96,19 @@ export function useCanManageChatChannels(): boolean {
 export function chatChannelErrorKey(error: Error | null): string | null {
   if (!isApiError(error) || !error.code || !isChatChannelDialogErrorCode(error.code)) return null;
   return CHANNEL_ERROR_KEYS[error.code];
+}
+
+/**
+ * The purposes the form offers. A new channel may take any of them. A change
+ * keeps a channel on its side of the line the server draws: a GENERAL
+ * channel stays GENERAL, and a purpose channel may only swap to the other
+ * purpose, because the space a GENERAL channel lives in and the purpose list
+ * a purpose channel lives in do not mix.
+ */
+export function chatChannelPurposeChoices(channel: ChatChannelResponse | undefined): ChatChannelPurpose[] {
+  if (!channel) return [ChatChannelPurpose.GENERAL, ChatChannelPurpose.DAILY_UPDATES, ChatChannelPurpose.PULL_REQUESTS];
+  if (channel.purpose === ChatChannelPurpose.GENERAL) return [ChatChannelPurpose.GENERAL];
+  return [ChatChannelPurpose.DAILY_UPDATES, ChatChannelPurpose.PULL_REQUESTS];
 }
 
 /** The translated refusal of a failed channel write, shown next to the form that sent it. */
@@ -305,7 +317,7 @@ function ChannelFormFields({
   });
 
   // Pre-selects the authors once per opening, unless the admin already picked
-  // members. An author without Kazan access is left out: the server refuses
+  // members. An author without Chat access is left out: the server refuses
   // them as a member, and the picker shows why.
   const prefilledRef = useRef(false);
   useEffect(() => {
@@ -316,22 +328,30 @@ function ChannelFormFields({
     prefilledRef.current = true;
     if (getFieldState("memberIds").isDirty) return;
     const authorIds = authors
-      .filter((author) => author.userId !== meId && hasKazanAccess(author))
+      .filter((author) => author.userId !== meId && author.chatAccess === true)
       .map((author) => author.userId);
     setValue("memberIds", authorIds, { shouldDirty: true });
   }, [makesPrivate, authors, meId, setValue, getFieldState]);
 
   // Each purpose other than GENERAL has one channel per organization; the
   // server refuses a second one, so its option stays closed while another
-  // channel holds it. The holder itself keeps it selectable.
+  // channel holds it. The holder itself keeps it selectable. Only an offered
+  // purpose names its holder and advises deleting it: on a GENERAL channel
+  // deleting the holder would destroy its messages for everyone and still
+  // free nothing the form can offer.
   const { data: channels } = useChatChannels();
+  const choices = chatChannelPurposeChoices(channel);
   const holderOf = (held: ChatChannelPurpose) =>
-    channels?.find((other) => other.purpose === held && other.id !== channel?.id);
+    choices.includes(held)
+      ? channels?.find((other) => other.purpose === held && other.id !== channel?.id)
+      : undefined;
   const dailyUpdatesHolder = holderOf(ChatChannelPurpose.DAILY_UPDATES);
   const pullRequestsHolder = holderOf(ChatChannelPurpose.PULL_REQUESTS);
   const purposeDescription = [
     dailyUpdatesHolder && t("dailyUpdatesTaken", { name: dailyUpdatesHolder.name }),
+    dailyUpdatesHolder && t("dailyUpdatesTakenDelete"),
     pullRequestsHolder && t("pullRequestsTaken", { name: pullRequestsHolder.name }),
+    pullRequestsHolder && t("pullRequestsTakenDelete"),
   ]
     .filter(Boolean)
     .join(" ");
@@ -341,8 +361,8 @@ function ChannelFormFields({
     .map((member) => ({
       value: member.userId,
       label: memberDisplayName(member),
-      disabled: !hasKazanAccess(member),
-      disabledLabel: tAccess("noAccess"),
+      disabled: member.chatAccess !== true,
+      disabledLabel: tAccess("noChatAccess"),
     }));
 
   return (
@@ -417,19 +437,19 @@ function ChannelFormFields({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value={ChatChannelPurpose.GENERAL}>{t("purposeGeneral")}</SelectItem>
-                    <SelectItem
-                      value={ChatChannelPurpose.DAILY_UPDATES}
-                      disabled={!!dailyUpdatesHolder}
-                    >
-                      {t("purposeDailyUpdates")}
-                    </SelectItem>
-                    <SelectItem
-                      value={ChatChannelPurpose.PULL_REQUESTS}
-                      disabled={!!pullRequestsHolder}
-                    >
-                      {t("purposePullRequests")}
-                    </SelectItem>
+                    {choices.includes(ChatChannelPurpose.GENERAL) && (
+                      <SelectItem value={ChatChannelPurpose.GENERAL}>{t("purposeGeneral")}</SelectItem>
+                    )}
+                    {choices.includes(ChatChannelPurpose.DAILY_UPDATES) && (
+                      <SelectItem value={ChatChannelPurpose.DAILY_UPDATES} disabled={!!dailyUpdatesHolder}>
+                        {t("purposeDailyUpdates")}
+                      </SelectItem>
+                    )}
+                    {choices.includes(ChatChannelPurpose.PULL_REQUESTS) && (
+                      <SelectItem value={ChatChannelPurpose.PULL_REQUESTS} disabled={!!pullRequestsHolder}>
+                        {t("purposePullRequests")}
+                      </SelectItem>
+                    )}
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -438,7 +458,11 @@ function ChannelFormFields({
         />
       )}
       {isPrivateWithPurpose({ visibility, purpose }) && (
-        <InlineAlert variant="warning" icon={<AlertTriangle />} description={t("autoPostPrivate")} />
+        <InlineAlert
+          variant="warning"
+          icon={<AlertTriangle />}
+          description={channel ? t("autoPostPrivateChange") : t("autoPostPrivate")}
+        />
       )}
       <ChatChannelWriteError error={error} />
     </FormGrid>

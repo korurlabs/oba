@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.version.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 
@@ -15,6 +16,7 @@ import com.korur.oba.apps.kaya.version.enums.FileChange;
  * How one rendered path differs between two versions, with a unified diff of its text when both
  * sides are text.
  */
+@Builder
 @Schema(description = "How one path differs between a version and the version it is compared with")
 public record FileDiffResponse(
         @Schema(description = "Path relative to the repository root", example = ".agents/rules/core.md")

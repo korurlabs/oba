@@ -4,12 +4,14 @@ package com.korur.oba.apps.kaya.session.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
 
 // 4. Internal
 
+@Builder
 @Schema(description = "Data of a session-updated stream event: the session to read again")
 public record SessionUpdatedStreamResponse(
         @Schema(description = "Claude Code session id")

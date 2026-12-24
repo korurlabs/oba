@@ -51,6 +51,7 @@ import com.korur.oba.apps.kaya.machine.dto.request.MachineUsageWindowRequest;
 import com.korur.oba.apps.kaya.machine.dto.response.MachineCreatedResponse;
 import com.korur.oba.apps.kaya.machine.dto.response.MachineResponse;
 import com.korur.oba.apps.kaya.machine.dto.response.MachineTokenCreatedResponse;
+import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineUsageResponse;
 import com.korur.oba.apps.kaya.machine.entity.Machine;
 import com.korur.oba.apps.kaya.machine.enums.MachineStatus;
 import com.korur.oba.apps.kaya.machine.mapper.MachineMapper;
@@ -142,11 +143,10 @@ public class MachineServiceImpl implements MachineService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 reactivated ? MachineServiceLogConstant.MACHINE_REACTIVATED : MachineServiceLogConstant.MACHINE_CREATED,
                 machine.getId(), user.getId(), organizationId, token.getId());
-        // A new machine has recorded no session yet. The caller registers it for themselves or, as ADMIN, for
-        // another user, so the count is theirs to read either way.
-        MachineResponse response = machineMapper.toResponse(machine, token, machineUsageQueryService.usageFor(machine, Instant.now(clock)),
-                0L);
-        return machineMapper.toCreatedResponse(response, issued.plaintext());
+        // The usage of the machine's subscription as of now; the mapper reads the machine's live token, the one just
+        // issued, and its user's membership status, and shows the secret this once.
+        MachineUsageResponse usage = machineUsageQueryService.usageFor(machine, Instant.now(clock));
+        return machineMapper.toCreatedResponse(machine, usage, issued.plaintext());
     }
 
     @Override

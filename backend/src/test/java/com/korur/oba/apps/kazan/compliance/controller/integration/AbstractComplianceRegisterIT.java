@@ -555,7 +555,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
         UUID organizationId = tenant.organization().getId();
         UUID connectionId = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO shrine.azure_connections (id, name, tenant_id, client_id, subject, status, organization_id)
+                INSERT INTO connect.azure_connections (id, name, tenant_id, client_id, subject, status, organization_id)
                 VALUES (?, ?, ?, ?, ?, 'CONNECTED'::shrine_azure_connection_status_enum, ?)
                 """, connectionId, "Connection " + connectionId, UUID.randomUUID(), UUID.randomUUID(),
                 "subject-" + connectionId, organizationId);
@@ -563,7 +563,7 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
         // 2. List a subscription on the connection, which the backup source lives in.
         UUID subscriptionId = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO shrine.azure_connection_subscriptions (subscription_id, display_name, state, connection_id)
+                INSERT INTO connect.azure_connection_subscriptions (subscription_id, display_name, state, connection_id)
                 VALUES (?, 'Production', 'Enabled', ?)
                 """, subscriptionId, connectionId);
 

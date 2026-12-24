@@ -2,6 +2,7 @@ package com.korur.oba.connect.realtime.service;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -74,6 +75,7 @@ class RealtimeSessionRegistryUnitTest {
     private static final String SECOND_SESSION_ID = "session-2";
     private static final String FIRST_DESTINATION = "/topic/organizations/first/scoped";
     private static final String SECOND_DESTINATION = "/user/queue/chat";
+    private static final String ANY_DESTINATION_PREFIX = "/";
     private static final String BUCKET = "bucket";
     private static final String OTHER_BUCKET = "other-bucket";
     private static final int SEND_MAX = 3;
@@ -192,13 +194,36 @@ class RealtimeSessionRegistryUnitTest {
 
         // Act
         subscribe("sub-1", SECOND_DESTINATION);
-        int revoked = registry.revalidateSubscriptions(List.of(principal.userId()));
+        int revoked = registry.revalidateSubscriptions(List.of(principal.userId()), ANY_DESTINATION_PREFIX);
 
         // Assert
         assertThat(registry.subscriptionCount(SESSION_ID)).isEqualTo(1);
         assertThat(revoked).isZero();
         verify(realtimeDestinationAuthorizerRegistry).authorizeSubscribe(principal, FIRST_DESTINATION);
         verify(realtimeDestinationAuthorizerRegistry, never()).authorizeSubscribe(principal, SECOND_DESTINATION);
+    }
+
+    @Nested
+    @DisplayName("Revalidating the live subscriptions of users")
+    class RevalidateSubscriptions {
+
+        @Test
+        @DisplayName("A subscription outside the given destination prefix is left unchecked and stays open")
+        void subscriptionOutsideThePrefix_isNotChecked() {
+            // Arrange
+            subscribe("sub-1", FIRST_DESTINATION);
+            subscribe("sub-2", SECOND_DESTINATION);
+            when(realtimeDestinationAuthorizerRegistry.authorizeSubscribe(principal, FIRST_DESTINATION))
+                    .thenReturn(RealtimeFrameDecision.pass());
+
+            // Act
+            int revoked = registry.revalidateSubscriptions(List.of(principal.userId()), FIRST_DESTINATION);
+
+            // Assert
+            assertThat(revoked).isZero();
+            assertThat(registry.subscriptionCount(SESSION_ID)).isEqualTo(2);
+            verify(realtimeDestinationAuthorizerRegistry, never()).authorizeSubscribe(principal, SECOND_DESTINATION);
+        }
     }
 
     @Test
@@ -447,6 +472,16 @@ class RealtimeSessionRegistryUnitTest {
             // Act
             registry.onAppAccessRevoked(
                     new AppAccessRevokedEvent(principal.userId(), principal.organizationId(), App.KAZAN));
+
+            // Assert
+            assertThat(sessionsSentForbidden()).containsExactly(SESSION_ID);
+        }
+
+        @Test
+        void chatLost_closesOnlyThatUsersSessionsInThatOrganization() {
+            // Act
+            registry.onAppAccessRevoked(
+                    new AppAccessRevokedEvent(principal.userId(), principal.organizationId(), App.CHAT));
 
             // Assert
             assertThat(sessionsSentForbidden()).containsExactly(SESSION_ID);

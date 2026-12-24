@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -32,10 +31,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
+import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
+import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanSessionApprovalRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVerdictResponse;
 import com.korur.oba.apps.kaya.plan.entity.Plan;
@@ -50,12 +52,14 @@ import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
 import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
 import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
+import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
@@ -101,7 +105,9 @@ class PlanServiceImplUnitTest {
                 planQueryService, sessionQueryService, kayaUserQueryService, userAccessHelper,
                 new AgentValidator(mock(UserQueryService.class), loggingService),
                 new PlanValidator(planVersionRepository, loggingService), mock(AgentReviewValidator.class),
-                Mappers.getMapper(PlanMapper.class),
+                new PlanMapper(mock(RepositoryQueryService.class), mock(PackQueryService.class), kayaUserQueryService,
+                        mock(AgentTicketReader.class), mock(AgentChatInputQueryService.class),
+                        mock(SessionQueryService.class), new DeliveryProposalProperties("https://kaya.example.com")),
                 loggingService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -185,8 +191,6 @@ class PlanServiceImplUnitTest {
             Session session = aSessionOfTheMachineUser();
             Plan plan = aLockedPlanWrittenBy(machineUserId, session, PlanReviewState.OPEN);
             aStoredVersion(plan, 2);
-            // The plan's page is known to the plan query service.
-            when(planQueryService.getPlanPageUrl(plan.getId())).thenReturn(PLAN_PAGE_URL + plan.getId());
 
             // Act: the user approves version 2 in the terminal.
             PlanVerdictResponse verdict = planService.approveFromSession(machine, plan.getId(),

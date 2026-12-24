@@ -11,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -46,9 +45,6 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.dto.response.SessionCountSummaryResponse;
 import com.korur.oba.apps.kaya.session.service.SessionCountQueryService;
-import com.korur.oba.dojo.security.token.entity.ApiToken;
-import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
-import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserStatus;
@@ -64,7 +60,6 @@ public class MachineQueryServiceImpl implements MachineQueryService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MachineQueryServiceImpl.class);
 
     private final MachineRepository machineRepository;
-    private final ApiTokenQueryService apiTokenQueryService;
     private final MachineUsageQueryService machineUsageQueryService;
     private final SessionCountQueryService sessionCountQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
@@ -83,24 +78,14 @@ public class MachineQueryServiceImpl implements MachineQueryService {
                 .and(Sort.by(CommonConstant.ID));
         List<Machine> machines = machineRepository.findAll(MachineSpecification.filterBy(organizationId, request), sort);
 
-        // The live tokens of the whole list come in one query instead of one per machine.
+        // The usage and the session counts of the whole list come in one query each instead of one per machine.
         List<UUID> machineIds = machines.stream().map(Machine::getId).toList();
-        Map<UUID, ApiToken> tokensByMachine = new HashMap<>();
-        if (!machineIds.isEmpty()) {
-            for (ApiToken token : apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, machineIds)) {
-                tokensByMachine.put(token.getSubjectId(), token);
-            }
-        }
-
         Map<UUID, MachineUsageResponse> usageByMachine = machineUsageQueryService.usageFor(organizationId, machines, Instant.now(clock));
         Map<UUID, SessionCountSummaryResponse> sessionsByMachine = sessionCountQueryService.countByMachines(organizationId, machineIds);
-
-        List<MachineResponse> responses = new ArrayList<>();
-        for (Machine machine : machines) {
-            responses.add(machineMapper.toResponse(machine, tokensByMachine.get(machine.getId()), usageByMachine.get(machine.getId()),
-                    readableSessionCount(reader, machine, sessionsByMachine.get(machine.getId()))));
-        }
-        return responses;
+        // Only the counts the reader may see; the mapper reads the live tokens and the membership statuses
+        // for the list.
+        Map<UUID, Long> sessionCounts = selectReadableSessionCounts(reader, machines, sessionsByMachine);
+        return machineMapper.toResponses(machines, usageByMachine, sessionCounts);
     }
 
     @Override
@@ -113,36 +98,40 @@ public class MachineQueryServiceImpl implements MachineQueryService {
             return new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
                     Map.of(MachineConstant.FIELD_MACHINE_ID, machineId.toString()));
         });
-        List<ApiToken> liveTokens = apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(machineId));
-        ApiToken liveToken = null;
-        if (!liveTokens.isEmpty()) {
-            liveToken = liveTokens.get(0);
-        }
-        return machineMapper.toResponse(machine, liveToken,
-                machineUsageQueryService.usageFor(machine, Instant.now(clock)),
-                readableSessionCount(reader, machine,
-                        sessionCountQueryService.countByMachines(organizationId, List.of(machineId)).get(machineId)));
+        MachineUsageResponse usage = machineUsageQueryService.usageFor(machine, Instant.now(clock));
+        Map<UUID, SessionCountSummaryResponse> sessionsByMachine = sessionCountQueryService.countByMachines(organizationId,
+                List.of(machineId));
+        // The count only where the reader may see it; the mapper reads the machine's live token and whether its
+        // user is still a member here.
+        Map<UUID, Long> sessionCounts = selectReadableSessionCounts(reader, List.of(machine), sessionsByMachine);
+        return machineMapper.toResponse(machine, usage, sessionCounts.get(machineId));
     }
 
     /**
-     * Decides the session count a reader sees for a machine. The count of another member's machine tells how
-     * much that member works, so it is shown only where the reader may read the sessions of the machine's user.
-     *
-     * @param reader         whose sessions the caller may read
-     * @param machine        the machine
-     * @param sessionSummary the machine's recorded sessions; null when it recorded none
-     * @return the count, 0 for a machine without sessions, or null when the reader may not read its user's sessions
+     * The session count of each machine whose count the reader may see, by machine id, 0 for a machine without
+     * sessions. The count of another member's machine tells how much that member works, so it shows only where
+     * the reader may read the sessions of the machine's user; a machine whose count is hidden has no entry.
      */
-    private Long readableSessionCount(SessionReaderInternal reader, Machine machine, SessionCountSummaryResponse sessionSummary) {
-        if (!reader.canRead(machine.getUser().getId())) {
-            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.SESSION_COUNT_HIDDEN,
-                    machine.getId());
-            return null;
+    private Map<UUID, Long> selectReadableSessionCounts(SessionReaderInternal reader, List<Machine> machines,
+            Map<UUID, SessionCountSummaryResponse> sessionsByMachine) {
+        Map<UUID, Long> sessionCounts = new HashMap<>();
+        // Every machine is judged on its own, since its user decides whether the count shows.
+        for (Machine machine : machines) {
+            // A hidden count stays out of the map, so the machine shows none.
+            if (!reader.canRead(machine.getUser().getId())) {
+                loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.SESSION_COUNT_HIDDEN,
+                        machine.getId());
+                continue;
+            }
+            SessionCountSummaryResponse sessionSummary = sessionsByMachine.get(machine.getId());
+            // A machine that recorded no session has no summary and counts 0.
+            if (sessionSummary == null) {
+                sessionCounts.put(machine.getId(), 0L);
+                continue;
+            }
+            sessionCounts.put(machine.getId(), sessionSummary.sessions());
         }
-        if (sessionSummary == null) {
-            return 0L;
-        }
-        return sessionSummary.sessions();
+        return sessionCounts;
     }
 
     @Override

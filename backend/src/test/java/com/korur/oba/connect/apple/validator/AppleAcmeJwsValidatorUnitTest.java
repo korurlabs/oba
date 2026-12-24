@@ -47,7 +47,8 @@ class AppleAcmeJwsValidatorUnitTest {
 
     private final UUID connectionId = UUID.randomUUID();
     private final UUID organizationId = UUID.randomUUID();
-    private final AppleDeviceConnection openConnection = new AppleDeviceConnection(connectionId, organizationId, true);
+    private final AppleDeviceConnection openConnection =
+            new AppleDeviceConnection(connectionId, organizationId, true, null, null);
     private final AppleAcmeUrlHelper urlHelper =
             new AppleAcmeUrlHelper(new ApplePlatformSettings(null, null, URI.create(ORIGIN)));
 
@@ -178,7 +179,7 @@ class AppleAcmeJwsValidatorUnitTest {
         @DisplayName("A connection that cannot enroll refuses a new account and keeps the nonce")
         void enrollmentClosed_refused() {
             // Arrange
-            AppleDeviceConnection closed = new AppleDeviceConnection(connectionId, organizationId, false);
+            AppleDeviceConnection closed = new AppleDeviceConnection(connectionId, organizationId, false, null, null);
             ECKey key = AppleAcmeJwsTestData.anEcKey();
             JWSHeader header = AppleAcmeJwsTestData.aJwkHeader(JWSAlgorithm.ES256, key, NONCE,
                     ORIGIN + path("new-account"));

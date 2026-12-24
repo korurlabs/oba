@@ -71,7 +71,9 @@ public interface AppleConnectionRepository extends JpaRepository<AppleConnection
      * Bigger picture:
      * Every write of a connection stores the whole row, so an Apple Business token upload, a push request
      * and a push certificate upload of one connection run one after the other and none of them puts back a
-     * value another one just replaced.
+     * value another one just replaced. An issuance and a delete of the same connection also take this lock
+     * first, so a delete either waits and then sees the new PENDING enrollment, or runs first and the
+     * issuance finds no connection.
      *
      * @docType STANDARD
      * @author Merthan Tukus

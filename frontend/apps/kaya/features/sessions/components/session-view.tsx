@@ -6,7 +6,13 @@ import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, GitPullRequest, Plus, Ticket, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { StateBadge } from "@/components/common";
+import {
+  AccountLink,
+  MachineLink,
+  RelativeTime,
+  RepositoryLink,
+  UserLink,
+} from "@/components/common";
 import { Markdown } from "@/components/common/markdown";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
@@ -15,17 +21,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@oba/
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, Input, NativeSelect } from "@oba/ui/sky/field";
 import {
+  linkText,
   sessionState,
   sessionTitle,
-  relativeTime,
-  subscriptionLabel,
   type SessionsTranslator,
 } from "@/features/sessions/components/wall-data";
 import { SessionLessonsPanel } from "@/features/lessons/components/session-lessons-panel";
 import { SessionPlansPanel } from "@/features/plans/components/session-plans-panel";
 import { SessionLinkKind, type SessionLinkResponse } from "@/features/sessions/schemas";
 import { describeError, errorMessage } from "@/lib/api/error-text";
+import { accountPlanText, type ClaudePlanTranslator } from "@/lib/claude-plan";
 import { useIdentity } from "@/lib/identity/identity-context";
+import { useNow } from "@/lib/use-now";
 
 import {
   isSessionNotFound,
@@ -37,11 +44,13 @@ import {
 } from "../hooks/use-session-detail";
 import {
   createSessionLinkCreateRequestSchema,
+  type HandoffStatusValue,
   type SessionDetailResponse,
   type SessionHandoffResponse,
 } from "../schemas";
 import { buildSession, type LoadedHandoff, type SessionData } from "./session-data";
 import { ConfigReleaseBadge } from "./config-release-badge";
+import { SessionStateBadge } from "./session-state-badge";
 import { Timeline } from "./timeline";
 import { buildTimeline } from "./timeline-data";
 import { WaitingBanner } from "./waiting-banner";
@@ -111,12 +120,7 @@ export function SessionView({ sessionId }: SessionViewProps) {
       : null,
   ].filter((text): text is string => text !== null);
 
-  return <SessionPage session={session} loadedAt={detail.dataUpdatedAt} warnings={warnings} />;
-}
-
-/** A pull request reads as its number, a ticket as its key. */
-function linkText(link: SessionLinkResponse): string {
-  return link.kind === "PULL_REQUEST" ? `#${link.reference.split("/").pop()}` : link.reference;
+  return <SessionPage session={session} warnings={warnings} />;
 }
 
 function LinkBadge({ link }: { link: SessionLinkResponse }) {
@@ -137,19 +141,88 @@ function LinkBadge({ link }: { link: SessionLinkResponse }) {
   );
 }
 
-/** The facts a session header lists, each left out when the recorder did not capture it. */
+type SessionFact = {
+  label: string;
+  value: ReactNode;
+  /** The whole value on hover, for a text a narrow column cuts short. */
+  title?: string;
+};
+
+/**
+ * The facts a session header lists: who ran it, where, when, on which Claude
+ * account and plan, and with which Claude Code and model. A fact the recorder
+ * did not capture reads as unknown.
+ */
 function facts(
   t: SessionsTranslator,
-  detail: SessionDetailResponse
-): { label: string; value: string }[] {
+  tPlan: ClaudePlanTranslator,
+  detail: SessionDetailResponse,
+  now: number
+): SessionFact[] {
   const unknown = t("view.facts.unknown");
+  const plan = accountPlanText(tPlan, detail) ?? unknown;
   return [
-    { label: t("view.facts.user"), value: detail.userDisplayName ?? unknown },
-    { label: t("view.facts.machine"), value: detail.machineName ?? unknown },
-    { label: t("view.facts.claudeCode"), value: detail.claudeCodeVersion ?? unknown },
+    {
+      label: t("view.facts.user"),
+      value: (
+        <UserLink
+          userId={detail.userId}
+          name={detail.userDisplayName}
+          agent={detail.userKind === "AGENT"}
+        />
+      ),
+    },
+    {
+      label: t("view.facts.machine"),
+      value: <MachineLink machineId={detail.machineId} name={detail.machineName} />,
+    },
+    {
+      label: t("view.facts.started"),
+      value: <RelativeTime value={detail.startedAt} now={now} fallback={unknown} />,
+    },
+    {
+      label: t("view.facts.account"),
+      value: detail.accountEmail ? (
+        <AccountLink accountId={detail.accountId} label={detail.accountEmail} />
+      ) : (
+        unknown
+      ),
+      title: detail.accountEmail ?? undefined,
+    },
+    { label: t("view.facts.subscription"), value: plan, title: plan },
+    {
+      label: t("view.facts.claudeCode"),
+      value: detail.claudeCodeVersion ?? unknown,
+    },
     { label: t("view.facts.model"), value: detail.model ?? unknown },
-    { label: t("view.facts.subscription"), value: subscriptionLabel(detail) ?? unknown },
   ];
+}
+
+/**
+ * Why a session is flagged: it reported a git email that another member
+ * holds, so someone may have run it under another person's identity.
+ */
+function IdentityWarning({ detail }: { detail: SessionDetailResponse }) {
+  const t = useTranslations("sessions.identity");
+  if (!detail.identityConflictUserDisplayName) return null;
+  const user = () => (
+    <UserLink
+      userId={detail.identityConflictUserId}
+      name={detail.identityConflictUserDisplayName}
+      agent={detail.identityConflictUserKind === "AGENT"}
+      className="font-medium"
+    />
+  );
+  return (
+    <p className="text-warning-text flex items-start gap-2 text-sm" role="status">
+      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span>
+        {detail.gitAuthorEmail
+          ? t.rich("detail", { email: detail.gitAuthorEmail, user })
+          : t.rich("detailNoEmail", { user })}
+      </span>
+    </p>
+  );
 }
 
 function AddSessionLink({ sessionId }: { sessionId: string }) {
@@ -287,12 +360,9 @@ export function DeleteSession({ detail }: { detail: SessionDetailResponse }) {
   );
 }
 
-const HANDOFF_VARIANTS: Readonly<Record<string, "success" | "warning" | "error" | "muted">> = {
-  APPROVED: "success",
+const HANDOFF_VARIANTS: Readonly<Record<HandoffStatusValue, "success" | "warning" | "error">> = {
   DONE: "success",
-  NEEDS_CHANGES: "warning",
   PARTIAL: "warning",
-  CRITICAL_ISSUES: "error",
   BLOCKED: "error",
 };
 
@@ -310,8 +380,8 @@ function SessionHandoffs({ handoffs }: { handoffs: ReadonlyMap<string, LoadedHan
             <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2">
               <span className="font-mono text-sm break-all">{path}</span>
               {loaded.parsed.status !== null && (
-                <Badge variant={HANDOFF_VARIANTS[loaded.parsed.status] ?? "muted"}>
-                  {loaded.parsed.status}
+                <Badge variant={HANDOFF_VARIANTS[loaded.parsed.status]}>
+                  {t(`handoffStatus.${loaded.parsed.status}`)}
                 </Badge>
               )}
             </summary>
@@ -325,23 +395,21 @@ function SessionHandoffs({ handoffs }: { handoffs: ReadonlyMap<string, LoadedHan
   );
 }
 
-function SessionPage({
-  session,
-  loadedAt,
-  warnings,
-}: {
-  session: SessionData;
-  loadedAt: number;
-  warnings: readonly string[];
-}) {
+function SessionPage({ session, warnings }: { session: SessionData; warnings: readonly string[] }) {
   const t = useTranslations("sessions");
+  const tPlan = useTranslations("claudePlan");
+  const identity = useIdentity();
+  const now = useNow(60_000);
   const { view, detail } = session;
+  const ownSession = detail.userId != null && detail.userId === identity.me.id;
   const timeline = useMemo(() => buildTimeline(view), [view]);
   const showBanner = view.idle && !view.ended && !detail.ended;
   // A plan held for approval waits for a person as a stopped turn does, but
   // has no last message to show, so it changes the badge and not the banner.
   const waiting = (view.idle || view.planWaiting) && !view.ended && !detail.ended;
   const lastEventAt = detail.lastEventAt ?? session.events[session.events.length - 1]?.at ?? null;
+  const ended = view.ended || detail.ended;
+  const state = sessionState({ ended, lastEventAt, createdAt: detail.createdAt }, now, waiting);
 
   return (
     <div className="flex flex-col gap-8">
@@ -354,30 +422,30 @@ function SessionPage({
             <div className="mt-1 flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {detail.repositoryName && (
-                  <Badge variant="secondary">{detail.repositoryName}</Badge>
+                  <Badge variant="secondary">
+                    <RepositoryLink
+                      repositoryId={detail.repositoryId}
+                      name={detail.repositoryName}
+                    />
+                  </Badge>
                 )}
                 {detail.branch && (
                   <Badge variant="outline" className="font-mono font-normal">
                     {detail.branch}
                   </Badge>
                 )}
-                <StateBadge state={waiting ? "waiting" : sessionState(detail)} />
+                <SessionStateBadge state={state} ownSession={ownSession} />
                 <ConfigReleaseBadge detail={detail} />
               </div>
-              {detail.identityConflictUserDisplayName && (
-                <p className="text-warning-text flex items-start gap-2 text-sm" role="status">
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                  <span>{t("identityOf", { user: detail.identityConflictUserDisplayName })}</span>
-                </p>
-              )}
+              <IdentityWarning detail={detail} />
             </div>
           }
         />
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3 lg:grid-cols-5">
-          {facts(t, detail).map((fact) => (
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4 lg:grid-cols-7">
+          {facts(t, tPlan, detail, now).map((fact: SessionFact) => (
             <div key={fact.label} className="flex min-w-0 flex-col">
               <dt className="text-muted-foreground text-xs">{fact.label}</dt>
-              <dd className="truncate" title={fact.value}>
+              <dd className="truncate" title={fact.title}>
                 {fact.value}
               </dd>
             </div>
@@ -385,15 +453,16 @@ function SessionPage({
         </dl>
         <SessionLinks detail={detail} />
         <p className="text-muted-foreground text-sm">
-          {[
-            t("view.subagents", { count: view.agents.length }),
-            lastEventAt === null
-              ? null
-              : t("view.lastActivity", { time: relativeTime(t, lastEventAt, loadedAt) }),
-            view.ended || detail.ended ? t("view.ended") : null,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          {t("view.subagents", { count: view.agents.length })}
+          {lastEventAt !== null && (
+            <>
+              {" · "}
+              {t.rich("view.lastActivity", {
+                time: () => <RelativeTime value={lastEventAt} now={now} />,
+              })}
+            </>
+          )}
+          {ended && ` · ${t("view.ended")}`}
         </p>
       </header>
 
@@ -408,7 +477,13 @@ function SessionPage({
         </ul>
       )}
 
-      {showBanner && <WaitingBanner message={view.lastAssistantMessage} />}
+      {showBanner && (
+        <WaitingBanner
+          message={view.lastAssistantMessage}
+          ownSession={ownSession}
+          userName={detail.userDisplayName ?? null}
+        />
+      )}
 
       <PageSection title={t("view.plansTitle")} description={t("view.plansDescription")}>
         <SessionPlansPanel sessionId={detail.sessionId} />
@@ -423,7 +498,7 @@ function SessionPage({
       </PageSection>
 
       <PageSection title={t("view.timelineTitle")}>
-        <Timeline items={timeline} />
+        <Timeline items={timeline} repositoryId={detail.repositoryId} />
       </PageSection>
     </div>
   );

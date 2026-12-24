@@ -54,6 +54,12 @@ public class PackQueryServiceImpl implements PackQueryService {
     }
 
     @Override
+    public List<Pack> getLiveEntities(UUID organizationId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.LISTING_PACKS, organizationId);
+        return packRepository.findByOrganizationIdAndDeletedAtIsNullOrderByNameAsc(organizationId);
+    }
+
+    @Override
     public Pack getEntityById(UUID organizationId, UUID packId) {
         // Looked up within the organization, so a pack of another organization answers the same
         // 404 as an unknown id.

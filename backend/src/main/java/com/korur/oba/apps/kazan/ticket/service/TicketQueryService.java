@@ -12,7 +12,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.AllTicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
@@ -27,7 +26,16 @@ import com.korur.oba.apps.kazan.ticket.enums.HomeLeaderboardPeriod;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
+ * Purpose:
  * Read operations for tickets.
+ *
+ * Bigger picture:
+ * Other domains read tickets only through this service, never through the ticket repository.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 public interface TicketQueryService {
 
@@ -42,19 +50,23 @@ public interface TicketQueryService {
     TicketDetailResponse getTicket(User user, UUID organizationId, UUID boardId, UUID ticketId);
 
     /**
-     * Builds the detail response of a ticket the caller already loaded and checked. For a DRILL ticket it adds
-     * the drill details with the runbook's key and title, the previous and next drill tickets and the experiment
-     * fields of a chaos experiment; the control the drill exercises is the ticket's control. It also says whether
-     * agents ever ran on the ticket, read from Kaya through
-     * {@link com.korur.oba.shrine.agent.service.AgentTicketRunReader#hasRuns}. Every read and write of a ticket
-     * answers through it, so they all return the same fields.
+     * Purpose:
+     * Builds the detail response of a ticket the caller already loaded and checked, for one reader.
      *
-     * @param ticket          the ticket
-     * @param complianceLinks the control summaries of the ticket and its sub-tickets, read for the user the answer
-     *                        is for
+     * Bigger picture:
+     * The mapper reads what the detail names: the control and vulnerability summaries the reader may see, the
+     * drill details of a DRILL ticket, the playbook of an INCIDENT ticket and whether agents ever ran on it.
+     * Every read and write of a ticket answers through it, so they all return the same fields.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-21
+     * @param ticket   the ticket
+     * @param readerId the user the answer is for, which decides whether compliance data is shown
      * @return the ticket's detail
      */
-    TicketDetailResponse toDetailResponse(Ticket ticket, TicketComplianceLinksInternal complianceLinks);
+    TicketDetailResponse toDetailResponse(Ticket ticket, UUID readerId);
 
     /**
      * Loads a live ticket by id, from any board of any organization, sub-tickets included.
@@ -110,6 +122,25 @@ public interface TicketQueryService {
      * @return the keys of the open tickets, empty when none uses the playbook
      */
     List<String> getOpenKeysByPlaybookId(UUID organizationId, UUID playbookId);
+
+    /**
+     * Purpose:
+     * Reads the open tickets of an organization that carry one of the given incident keys, oldest first.
+     *
+     * Bigger picture:
+     * A DONE ticket is a solved incident, so only the tickets still to be worked are returned. Another domain that
+     * reports incidents under keys it can rebuild, such as the device findings of Ulak's Macs, reads them through
+     * this method in one query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization of the tickets' boards
+     * @param incidentKeys   the incident keys to look for
+     * @return the open tickets, empty when none carries one of the keys
+     */
+    List<Ticket> getOpenIncidentTicketsByKeys(UUID organizationId, Collection<String> incidentKeys);
 
     /**
      * Tells whether a live drill ticket follows the given one, that is a ticket whose previous drill ticket it
@@ -195,6 +226,40 @@ public interface TicketQueryService {
      * @return at most limit tickets ordered by key
      */
     List<AllTicketListResponse> listActiveAssignedTickets(UUID userId, UUID organizationId, int limit);
+
+    /**
+     * Searches the tickets the user may read by text: non-deleted tickets, sub-tickets
+     * included, on boards where the user is a member of any role, ordered by key.
+     *
+     * Blank text matches nothing rather than every ticket on the user's boards, and the
+     * method never throws for a user who is a member of no board. The caller bounds amount
+     * and the length of the search text; this method applies neither limit itself.
+     *
+     * @param userId         the user whose board memberships scope the search
+     * @param organizationId the organization whose boards are searched; a ticket of
+     *                       another organization is absent from the result
+     * @param search         the text to match; null or blank returns an empty list
+     * @param amount         the maximum number of tickets to return; below 1 returns an
+     *                       empty list
+     * @return at most amount accessible tickets ordered by key
+     */
+    List<Ticket> searchAccessibleTickets(UUID userId, UUID organizationId, String search, int amount);
+
+    /**
+     * Finds the live tickets among the given ids that belong to one organization, from any
+     * of its boards. Performs no board-membership check: a caller that shows a ticket to a
+     * user applies {@link #getAccessibleTickets} itself.
+     *
+     * A deleted, unknown or other-organization id is absent from the result; the method
+     * never throws for it.
+     *
+     * @param organizationId the organization the tickets must belong to; null returns an
+     *                       empty list
+     * @param ticketIds      the tickets; null or empty returns an empty list
+     * @return the live tickets of the organization among the requested ids, in no
+     *         particular order
+     */
+    List<Ticket> findEntityInOrganization(UUID organizationId, Collection<UUID> ticketIds);
 
     /**
      * Counts the open work on the boards where the user is a member: the INCIDENT tickets

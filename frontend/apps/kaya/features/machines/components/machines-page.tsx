@@ -14,6 +14,7 @@ import { useNow } from "@/lib/use-now";
 
 import { useAgents, useMachines } from "../hooks/use-machines";
 import { MachineStatusSchema, type MachineQueryRequest, type MachineStatus } from "../schemas";
+import { healthCounts, TOKEN_EXPIRY_WARNING_DAYS } from "./machine-health";
 import { agentsByUserId, needsAgentList } from "./machine-text";
 import { MachinesTable } from "./machines-table";
 import { NewCloudKeyDialog } from "./new-cloud-key-dialog";
@@ -35,8 +36,10 @@ function CreateButtons({ onCreated }: { onCreated: (issued: IssuedToken) => void
 }
 
 /**
- * Every machine of the organization with its Claude usage, reloaded every
- * minute, with each agent's machine shown as that agent's cloud key.
+ * Every machine of the organization with its health and Claude usage,
+ * reloaded every minute, with each agent's machine shown as that agent's
+ * cloud key. Above the list it says how many machines record nothing or
+ * stop recording soon, the first thing an admin comes here to learn.
  */
 export function MachinesPage() {
   const t = useTranslations("machines");
@@ -53,6 +56,7 @@ export function MachinesPage() {
   const agents = useAgents({ enabled: fallback });
   const now = useNow(USAGE_TICK_MS);
   const agentsById = agentsByUserId(agents.data?.data ?? []);
+  const counts = healthCounts(rows, now);
   // The page shows a new token, not the dialog that registered it. Registering
   // from the empty state reloads the list, which swaps the empty state and the
   // dialog in it for the table, and would take the only copy of the token along.
@@ -119,6 +123,16 @@ export function MachinesPage() {
           {machines.error !== null && (
             <p className="text-warning-text text-sm" role="status">
               {t("page.reloadFailed", { reason: describeError(tApi, machines.error) })}
+            </p>
+          )}
+          {counts.broken > 0 && (
+            <p className="text-error text-sm" role="status">
+              {t("page.broken", { count: counts.broken })}
+            </p>
+          )}
+          {counts.expiring > 0 && (
+            <p className="text-warning-text text-sm" role="status">
+              {t("page.expiringSoon", { count: counts.expiring, days: TOKEN_EXPIRY_WARNING_DAYS })}
             </p>
           )}
           <MachinesTable machines={rows} now={now} agents={agentsById} />

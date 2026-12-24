@@ -8,20 +8,26 @@ import { ArrowLeft, ExternalLink, Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@oba/ui/sky/button";
 import { PageHeading } from "@oba/ui/sky/page-heading";
+import { RelativeTime, sessionHref } from "@/components/common";
 import { showHiddenCharacters } from "@/components/common/markdown-blocks";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { safeHttpsUrl } from "@/features/agent-runs/lib/agent-run-state";
 import { describeError } from "@/lib/api/error-text";
 import { ERROR_CODES, KayaApiError } from "@/lib/api/errors";
-import { dateTimeText } from "@/lib/format-time";
+import { useNow } from "@/lib/use-now";
 
 import { useDeleteLesson, useLesson } from "../hooks/use-lessons";
 import type { LessonDetailResponse, LessonEvidenceResponse } from "../schemas";
-import { referenceName, repositoryText } from "./lesson-data";
 import { LessonDecisionButtons } from "./lesson-decision-dialog";
 import { LessonFormDialog } from "./lesson-form-dialog";
-import { LessonSessionLink, LessonStatusBadge, ReloadWarning } from "./lesson-parts";
+import {
+  LessonRecordedIn,
+  LessonRepository,
+  LessonStatusBadge,
+  LessonUser,
+  ReloadWarning,
+} from "./lesson-parts";
 
 function Meta({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -75,9 +81,8 @@ function DeleteLesson({ lessonId }: { lessonId: string }) {
  * members write them, so the excerpt stays plain text and only an https URL
  * becomes a link.
  */
-function Evidence({ evidence }: { evidence: readonly LessonEvidenceResponse[] }) {
+function Evidence({ evidence, now }: { evidence: readonly LessonEvidenceResponse[]; now: number }) {
   const t = useTranslations("lessons");
-  const tTime = useTranslations("time");
   if (evidence.length === 0) {
     return <p className="text-muted-foreground text-sm">{t("detail.noEvidence")}</p>;
   }
@@ -90,10 +95,20 @@ function Evidence({ evidence }: { evidence: readonly LessonEvidenceResponse[] })
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-medium">{t(`evidenceKind.${item.kind}`)}</span>
               <span>{t(`evidenceSource.${item.source}`)}</span>
-              <span className="text-muted-foreground">{referenceName(item.user)}</span>
-              <span className="text-muted-foreground text-xs">
-                {dateTimeText(tTime, item.createdAt)}
-              </span>
+              <LessonUser user={item.user} className="text-muted-foreground" />
+              <RelativeTime
+                value={item.createdAt}
+                now={now}
+                className="text-muted-foreground text-xs"
+              />
+              {item.claudeSessionId && (
+                <Link
+                  href={sessionHref(item.claudeSessionId)}
+                  className="text-primary text-xs font-medium hover:underline"
+                >
+                  {t("detail.evidenceSession")}
+                </Link>
+              )}
             </div>
             {url !== null ? (
               <a
@@ -120,7 +135,9 @@ function Evidence({ evidence }: { evidence: readonly LessonEvidenceResponse[] })
 
 function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
   const t = useTranslations("lessons");
-  const tTime = useTranslations("time");
+  const now = useNow(60_000);
+  // An edit moves only the update time, so a lesson never edited shows one time, not the same one twice.
+  const edited = lesson.updatedAt !== lesson.createdAt;
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
@@ -154,22 +171,38 @@ function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
             <Meta label={t("fields.status")}>
               <LessonStatusBadge status={lesson.status} />
             </Meta>
-            <Meta label={t("fields.repository")}>{repositoryText(t, lesson.repository)}</Meta>
-            {lesson.session && (
-              <Meta label={t("fields.session")}>
-                <LessonSessionLink session={lesson.session} />
+            <Meta label={t("fields.repository")}>
+              <LessonRepository repository={lesson.repository} />
+            </Meta>
+            <Meta label={t("fields.session")}>
+              <LessonRecordedIn lesson={lesson} className="block max-w-48 truncate" />
+            </Meta>
+            <Meta label={t("fields.user")}>
+              <LessonUser user={lesson.user} />
+            </Meta>
+            <Meta label={t("fields.created")}>
+              <RelativeTime value={lesson.createdAt} now={now} />
+            </Meta>
+            {edited && (
+              <Meta label={t("fields.updated")}>
+                <RelativeTime value={lesson.updatedAt} now={now} />
               </Meta>
             )}
-            <Meta label={t("fields.user")}>{referenceName(lesson.user)}</Meta>
-            <Meta label={t("fields.created")}>{dateTimeText(tTime, lesson.createdAt)}</Meta>
-            <Meta label={t("fields.updated")}>{dateTimeText(tTime, lesson.updatedAt)}</Meta>
             {lesson.decidedAt && (
               <Meta label={t("fields.decided")}>
-                {lesson.decidedBy ? `${referenceName(lesson.decidedBy)}, ` : ""}
-                {dateTimeText(tTime, lesson.decidedAt)}
+                {lesson.decidedBy ? (
+                  t.rich("detail.decidedBy", {
+                    who: () => lesson.decidedBy && <LessonUser user={lesson.decidedBy} />,
+                    when: () => <RelativeTime value={lesson.decidedAt} now={now} />,
+                  })
+                ) : (
+                  <RelativeTime value={lesson.decidedAt} now={now} />
+                )}
               </Meta>
             )}
-            <Meta label={t("fields.recurrences")}>{lesson.recurrences}</Meta>
+            <Meta label={t("fields.recurrences")}>
+              <span title={t("repeatsHint")}>{lesson.recurrences}</span>
+            </Meta>
           </dl>
         }
       />
@@ -179,14 +212,18 @@ function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
           <p className="text-sm break-words whitespace-pre-wrap">{lesson.decisionReason}</p>
         </section>
       )}
-      {/* Raw text, not markdown: sessions receive the body as it is, so the
-          approver must see every character the session will read, invisible ones as markers. */}
-      <pre className="bg-muted rounded-md p-3 font-mono text-sm break-words whitespace-pre-wrap">
-        {showHiddenCharacters(lesson.body)}
-      </pre>
+      <section className="flex flex-col gap-2" aria-labelledby="lesson-body-title">
+        <h2 id="lesson-body-title">{t("detail.bodyTitle")}</h2>
+        <p className="text-muted-foreground text-sm">{t("detail.bodyHint")}</p>
+        {/* Raw text, not markdown: sessions receive the body as it is, so the
+            approver must see every character the session will read, invisible ones as markers. */}
+        <pre className="bg-muted rounded-md p-3 font-mono text-sm break-words whitespace-pre-wrap">
+          {showHiddenCharacters(lesson.body)}
+        </pre>
+      </section>
       <section className="flex flex-col gap-3" aria-labelledby="evidence-title">
         <h2 id="evidence-title">{t("detail.evidence")}</h2>
-        <Evidence evidence={lesson.evidence} />
+        <Evidence evidence={lesson.evidence} now={now} />
       </section>
     </div>
   );

@@ -11,13 +11,11 @@ import { Button } from "@oba/ui/sky/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 import type { ReadyScope } from "@/features/scope/components";
 import { effectiveOf } from "@/features/scope/components/effective-items";
-import type { ScopeFile } from "@/features/scope/components/scope-files";
-import type { Owner } from "@/features/scope/schemas";
+import { ItemPack } from "@/features/scope/components/item-pack";
 import { useConfirmLeave, useGuardedLink } from "@/features/versions/components/draft-context";
 import { OriginBadge } from "@/features/versions/components/file-viewer";
 import { ItemStatusBadges } from "@/features/versions/components/override-status";
 
-import type { ConventionsTranslator } from "../schemas";
 import type { ConventionGroup } from "./convention-files";
 import {
   folderRows,
@@ -46,17 +44,6 @@ const openFolders = createParser<string[]>({
   .withDefault([])
   .withOptions({ history: "replace", scroll: false });
 const folderParams = { [OPEN_PARAM]: openFolders } as const;
-
-/**
- * The pack a doc comes from, when another pack delivers it: in a pack scope
- * a doc the pack inherits, in a repository scope every doc, since each one
- * comes from one of the repository's packs. Null for the pack's own docs.
- */
-function fromText(t: ConventionsTranslator, file: ScopeFile, ready: ReadyScope): string | null {
-  if (ready.scope.kind === "PACK" && file.ownerId === ready.scope.packId) return null;
-  const owner = ready.owners.find((entry: Owner) => entry.id === file.ownerId);
-  return owner ? t("table.fromPack", { name: owner.name }) : null;
-}
 
 export type ConventionsTableProps = {
   groups: readonly ConventionGroup[];
@@ -193,8 +180,8 @@ export function ConventionsTable({
               <TableCell className="max-w-sm break-words whitespace-normal">
                 {titles.get(file.path) ?? null}
               </TableCell>
-              <TableCell className="text-muted-foreground whitespace-nowrap">
-                {fromText(t, file, ready)}
+              <TableCell className="whitespace-nowrap">
+                <ItemPack ownerId={file.ownerId} scope={ready.scope} owners={ready.owners} />
               </TableCell>
             </TableRow>
           );

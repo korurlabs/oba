@@ -42,20 +42,6 @@ public interface AgentRunQueryService {
                                                                 int number);
 
     /**
-     * Whether the ticket's title or description changed after the plan version was made: the digest
-     * of the ticket's text now differs from the one the plan's run served. A changed ticket does not
-     * replan; the approval view shows the flag, and the approver rejects with a comment or approves.
-     * A ticket deleted since counts as changed.
-     *
-     * @param organizationId the organization
-     * @param planId         the plan version
-     * @return true when the ticket changed after the plan
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AGENT_RUN_FOUND when the
-     *         organization has no such plan version
-     */
-    boolean isTicketChangedSincePlan(UUID organizationId, UUID planId);
-
-    /**
      * Finds a run of the calling agent. The run is looked up in the agent's own organization only, so a
      * person, who has no agent organization, and an agent of another organization never find it.
      *

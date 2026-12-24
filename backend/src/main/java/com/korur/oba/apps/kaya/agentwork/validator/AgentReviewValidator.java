@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,10 +16,15 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
+import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
+import com.korur.oba.connect.github.dto.GithubLabelPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
 import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
@@ -49,9 +55,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * organization, which only an administrator of that organization sets, and on GitHub's author association.
  *
  * Every refusal here answers a request the agent may not make, an expected 4xx and no server fault, so it is
- * logged at warn. An auto-merge withheld after a posted approval is no refusal and is logged at info. A webhook
- * delivery that asks for no review has nobody to answer, so it is refused nothing, and only a missing reviewer agent
- * is logged, at debug. A blank token of the reviewer account is a server fault and is logged at error, the same way
+ * logged at warn. An auto-merge withheld from an approval is no refusal and is logged at info. A webhook
+ * delivery or a sweep that asks for no review has nobody to answer, so it is refused nothing, and only a missing
+ * reviewer agent is logged, at debug. A blank token of the reviewer account is a server fault and is logged at error, the same way
  * the pull request approvals log a missing key of their GitHub App.
  */
 @Component
@@ -297,24 +303,137 @@ public class AgentReviewValidator {
         if (!isMergingIntoTheDefaultBranch(event.baseRef(), event.defaultBranch())) {
             return false;
         }
-        // A fork owner's pushes would otherwise fire the reviewer and use up its hourly fires, so only a head in the
-        // base repository is reviewed. A deleted fork names no head repository and counts as another one.
-        if (event.headRepository() == null || !event.headRepository().equalsIgnoreCase(context.repositoryFullName())) {
+        // The head repository, the reviewer agent, the review list and the author decide the same way for a pull
+        // request the sweep reads.
+        return isReviewWantedFor(context.organizationId(), context.deliveryId(), context.repositoryFullName(),
+                event.number(), event.headRepository(), event.authorLogin(), event.authorAssociation(),
+                reviewerAgentUserId);
+    }
+
+    /**
+     * Tells whether the sweep should ask the reviewer agent to review an agent run's open pull request as GitHub
+     * shows it now, by the same rules as {@link #isPullRequestReviewWanted} applies to a delivery, so a lost
+     * delivery is made up for exactly as the delivery would have asked. An open pull request that is no draft
+     * stands in for an action that brings a head to review. Nothing is refused here.
+     *
+     * @param agentPullRequest    the row Kaya keeps for the pull request, with the head it recorded
+     * @param pullRequest         the pull request as read from GitHub now
+     * @param reviewerAgentUserId the reviewer agent configured for this server, null when none is
+     * @return true when the pull request is open and no draft, GitHub's head is the one Kaya recorded, it merges
+     *         into the default branch, its head branch lives in the same repository, a reviewer agent is
+     *         configured, the repository is in the review list, and its author is an active member by
+     *         {@link #isAuthorAnActiveMember}
+     */
+    public boolean isOpenPullRequestReviewWanted(AgentPullRequest agentPullRequest,
+                                                 GithubPullRequestPayload pullRequest, UUID reviewerAgentUserId) {
+        // A closed, merged or draft pull request is not ready for a review; GitHub's draft flag shows as DRAFT.
+        if (pullRequest.state() != GithubPullRequestState.OPEN) {
             return false;
         }
-        // Without a configured reviewer agent there is nobody to ask.
-        if (reviewerAgentUserId == null) {
-            loggingService.debug(LOG_PREFIX, LogLayer.VALIDATOR,
-                    AgentReviewExceptionLogConstant.REVIEW_SKIPPED_NO_REVIEWER, context.deliveryId(),
-                    context.repositoryFullName(), event.number());
+        // The ask is about the head Kaya recorded and checked; a head that moved since is recorded by the next
+        // sweep and asked for then.
+        if (!pullRequest.headSha().equalsIgnoreCase(agentPullRequest.getHeadSha())) {
             return false;
         }
-        // The reviewer agent reviews only the repositories on the review list.
-        if (!isRepositoryListed(context.repositoryFullName())) {
+        // Only a merge into the default branch ships, and that branch's rules are the ones the approval counts for.
+        if (!isMergingIntoTheDefaultBranch(pullRequest.baseRef(), pullRequest.defaultBranch())) {
             return false;
         }
-        // A review is public text in the reviewer account's name, so only an active member's pull request gets one.
-        return isAuthorAnActiveMember(event.authorLogin(), event.authorAssociation(), context.organizationId());
+        // The head repository, the reviewer agent, the review list and the author decide as for a delivery; the
+        // sweep has no delivery to name.
+        return isReviewWantedFor(agentPullRequest.getOrganizationId(), null,
+                agentPullRequest.getRepositoryFullName(), pullRequest.number(), pullRequest.headRepository(),
+                pullRequest.authorLogin(), pullRequest.authorAssociation(), reviewerAgentUserId);
+    }
+
+    /**
+     * Tells whether the sweep is due to ask the reviewer agent again for a review of an agent run's pull request,
+     * so a GitHub delivery that was lost or blocked, or a reviewer session that failed, never leaves it waiting
+     * for good. Only facts Kaya holds are read, so GitHub is read only for a pull request that is due: the
+     * reviewer agent and the review list are checked here first, and {@link #isOpenPullRequestReviewWanted}
+     * checks them again with the rest of the rules.
+     *
+     * A head that was asked for gets time to be reviewed, {@link AgentReviewProperties#getRefireWait}, before it
+     * is asked for again, and after {@link AgentReviewProperties#getMaxFiresPerHead} asks it is left to a person,
+     * so a reviewer that keeps failing does not use up the routine's fires.
+     *
+     * @param agentPullRequest    the row Kaya keeps for the pull request, with its head, its last ask and the head
+     *                            of the reviewer agent's last verdict
+     * @param reviewerAgentUserId the reviewer agent configured for this server, null when none is
+     * @param now                 the moment the ask would be made
+     * @return true when a reviewer agent is configured, the repository is in the review list, Kaya recorded a head
+     *         that has no verdict yet, and that head was never asked for, or was asked for fewer times than allowed
+     *         and the last time at least the wait ago
+     */
+    public boolean isReviewAskDue(AgentPullRequest agentPullRequest, UUID reviewerAgentUserId, Instant now) {
+        // Without a configured reviewer agent there is nobody to ask, and an unlisted repository is not reviewed.
+        if (reviewerAgentUserId == null || !isRepositoryListed(agentPullRequest.getRepositoryFullName())) {
+            return false;
+        }
+        String headSha = agentPullRequest.getHeadSha();
+        // A head the reviewer agent gave its verdict on needs no other ask; a pull request without a recorded head
+        // names nothing to review.
+        if (headSha == null || headSha.equalsIgnoreCase(agentPullRequest.getReviewedHeadSha())) {
+            return false;
+        }
+        // A head nobody asked for yet is due at once.
+        if (!headSha.equalsIgnoreCase(agentPullRequest.getReviewFiredHeadSha())) {
+            return true;
+        }
+        // A head asked for as often as allowed is left to a person.
+        if (agentPullRequest.getReviewFireCount() >= agentReviewProperties.getMaxFiresPerHead()) {
+            return false;
+        }
+        // A head asked for less than the wait ago may still get its verdict from that ask.
+        return !agentPullRequest.getReviewFiredAt().isAfter(now.minus(agentReviewProperties.getRefireWait()));
+    }
+
+    /**
+     * Tells whether the ask about to be made for the row's head is the last one
+     * {@link AgentReviewProperties#getMaxFiresPerHead} allows, after which a head without a verdict is left to a
+     * person.
+     *
+     * @param agentPullRequest the row Kaya keeps for the pull request, with its head and its last ask
+     * @return true when no ask for that head may follow this one
+     */
+    public boolean isLastReviewAsk(AgentPullRequest agentPullRequest) {
+        // An ask for a head not asked for before is its first.
+        if (!agentPullRequest.getHeadSha().equalsIgnoreCase(agentPullRequest.getReviewFiredHeadSha())) {
+            return agentReviewProperties.getMaxFiresPerHead() <= 1;
+        }
+        // Any other ask follows the asks already made for that head.
+        return agentPullRequest.getReviewFireCount() + 1 >= agentReviewProperties.getMaxFiresPerHead();
+    }
+
+    /**
+     * Reads the runs of the repository's own size check, {@link AgentReviewConstant#AUTO_MERGE_SIZE_CHECK_NAME}, that
+     * GitHub Actions posted on the approved head, and tells what they say about the pull request's size.
+     *
+     * Only a run of GitHub Actions comes from the repository's own workflow; any other app with checks access could
+     * post a run of the same name. A failed read cannot show that the check passed, so it counts as not passed: an
+     * outage never clears a larger pull request to merge without a person. The failed read is logged at error.
+     *
+     * @param repository      the repository as the review list spells it
+     * @param number          the pull request number
+     * @param approvedHeadSha the head commit the approval is for
+     * @return {@link AgentPullRequestSizeCheckState#PASSED}, {@link AgentPullRequestSizeCheckState#NOT_PASSED} or
+     *         {@link AgentPullRequestSizeCheckState#ABSENT}, see {@link #selectSizeCheckState}
+     */
+    public AgentPullRequestSizeCheckState findSizeCheckState(String repository, int number, String approvedHeadSha) {
+        GithubCheckRunListPayload sizeCheckRuns;
+        try {
+            // Read the size check's runs on the approved head that GitHub Actions posted.
+            sizeCheckRuns = githubReviewerClient.listCheckRuns(repository, number, approvedHeadSha,
+                    AgentReviewConstant.AUTO_MERGE_SIZE_CHECK_NAME, GithubConstant.GITHUB_ACTIONS_APP_ID);
+        } catch (RuntimeException failure) {
+            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a size check that
+            // could not be read counts as not passed, so the head is not cleared to merge without a person.
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.SIZE_CHECK_READ_FAILED,
+                    failure, repository, number, approvedHeadSha, AgentReviewConstant.AUTO_MERGE_SIZE_CHECK_NAME);
+            return AgentPullRequestSizeCheckState.NOT_PASSED;
+        }
+        // Tell what the runs say about the pull request's size.
+        return selectSizeCheckState(sizeCheckRuns);
     }
 
     /**
@@ -325,31 +444,44 @@ public class AgentReviewValidator {
      * merge queue would merge past them. An approval must therefore never hand the merge queue a head that Kaya
      * flagged, or a head Kaya has not read yet: such a pull request waits for a person. Only a merge into the
      * default branch ships, so a pull request into any other branch waits for a person too. An agent's pull request
-     * also merges without a person only while it is as small as the team keeps a pull request reviewable, see
-     * {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES}; a larger one, or one whose size GitHub did not give,
-     * waits for a person.
+     * also merges without a person only while it is as small as the team keeps a pull request reviewable. The
+     * repository's own size check, {@link AgentReviewConstant#AUTO_MERGE_SIZE_CHECK_NAME}, decides that when it ran on
+     * the approved head, because it counts what the team counts: tests and generated files do not make a change
+     * harder to review the way the code it ships does. A size check that passed there clears the size up to
+     * {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES_WITH_SIZE_CHECK} of GitHub's total, because its excluded
+     * paths match by folder name; one still queued or running, one that did not pass, or one Kaya could not read
+     * leaves the pull request to a person. The check also passes a larger pull request that carries
+     * {@link AgentReviewConstant#AUTO_MERGE_SIZE_OVERRIDE_LABEL}, which is a person's call, so such a pass, like a head
+     * without any run of that check, as in a repository without it, is held to GitHub's count of added plus deleted
+     * lines, see {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES}; a larger one, or one whose size GitHub did
+     * not give, waits for a person.
      *
      * The reviewer agent's approval stands in for a second person, so it never clears the work of the reviewer
      * agent's own run, the same way a plan an agent wrote is never that agent's to decide, see
      * {@link com.korur.oba.apps.kaya.plan.validator.PlanValidator#ensureNotOwnAgentDecision}. A pull request whose
      * run Kaya cannot find names no agent, so it is not cleared either.
      *
-     * The review is already posted when this is asked, so a withheld auto-merge is no refusal and is logged at info
-     * with its reason.
+     * This is asked before the approval is posted and never stops it, so a withheld auto-merge is no refusal and is
+     * logged at info with its reason.
      *
      * @param agentPullRequest      the row Kaya keeps for the pull request, with the head it last read and its guard
      *                              findings
      * @param pullRequest           the pull request as read from GitHub before the review was posted
-     * @param approvedHeadSha       the head commit the approval was given on
+     * @param approvedHeadSha       the head commit the approval is for
      * @param repository            the repository as the review list spells it
      * @param openingRunAgentUserId the agent whose run opened the pull request, null when that run is not found
+     * @param sizeCheck             what the repository's own size check says about the approved head, as read from
+     *                              GitHub before this is asked
      * @return true when Kaya knows the run that opened the pull request and it is not the reviewer agent's, Kaya read
-     *         the approved head, none of its guards flagged the pull request, it merges into the default branch, and
-     *         GitHub counted at most {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES} added plus deleted
-     *         lines
+     *         the approved head, none of its guards flagged the pull request, it merges into the default branch, the
+     *         repository's size check has not failed or stayed unread on the approved head, and GitHub counted at
+     *         most {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES_WITH_SIZE_CHECK} added plus deleted lines
+     *         when that check passed without the override label, or at most
+     *         {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES} otherwise
      */
     public boolean isClearedForAutoMerge(AgentPullRequest agentPullRequest, GithubPullRequestPayload pullRequest,
-                                         String approvedHeadSha, String repository, UUID openingRunAgentUserId) {
+                                         String approvedHeadSha, String repository, UUID openingRunAgentUserId,
+                                         AgentPullRequestSizeCheckState sizeCheck) {
         // A pull request whose run Kaya cannot find names no agent, and work of an unknown agent is not cleared.
         if (openingRunAgentUserId == null) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
@@ -388,18 +520,132 @@ public class AgentReviewValidator {
                     pullRequest.number(), pullRequest.baseRef(), pullRequest.defaultBranch());
             return false;
         }
-        // Only a pull request small enough to review merges without a person; a size GitHub did not give is unknown
-        // and counts as too large.
+        // The repository's own size check judged the approved head and has not passed, or it could not be read, so
+        // nothing shows the pull request is small enough to review.
+        if (sizeCheck == AgentPullRequestSizeCheckState.NOT_PASSED) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.AUTO_MERGE_SIZE_CHECK_NOT_PASSED, repository, pullRequest.number(),
+                    approvedHeadSha, AgentReviewConstant.AUTO_MERGE_SIZE_CHECK_NAME);
+            return false;
+        }
+        // A passed size check counts what the team counts and decides, unless the override label let it pass a
+        // larger pull request: then the pass says nothing about the size. Its excluded paths match by folder name, so
+        // GitHub's count still holds a higher ceiling. Without a size check that decides, only a pull request GitHub
+        // counted as small enough to review merges without a person. A size GitHub did not give is unknown and
+        // counts as too large.
+        int lineLimit = selectLineLimit(sizeCheck, pullRequest);
         Integer additions = pullRequest.additions();
         Integer deletions = pullRequest.deletions();
-        if (additions == null || deletions == null
-                || additions + deletions > AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES) {
+        if (additions == null || deletions == null || additions + deletions > lineLimit) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.AUTO_MERGE_TOO_LARGE,
-                    repository, pullRequest.number(), additions, deletions,
-                    AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES);
+                    repository, pullRequest.number(), additions, deletions, lineLimit);
             return false;
         }
         return true;
+    }
+
+    /**
+     * Tells what the size check's runs on the approved head say about the pull request's size.
+     *
+     * Every pull request event starts a run of the size check, and a newer run cancels one still running, so a head
+     * can carry several runs. The check passed only when every run that judged the head concluded success and none
+     * is still queued or running; a cancelled run judged nothing and is left out. A head without any run of the
+     * check belongs to a repository without it. A list longer than one read, or a head whose runs were all cancelled,
+     * cannot show that the check passed, so each counts as not passed.
+     *
+     * @return {@link AgentPullRequestSizeCheckState#PASSED}, {@link AgentPullRequestSizeCheckState#NOT_PASSED} or
+     *         {@link AgentPullRequestSizeCheckState#ABSENT} by the rules above
+     */
+    private static AgentPullRequestSizeCheckState selectSizeCheckState(GithubCheckRunListPayload sizeCheckRuns) {
+        // A list cut off after one read may hide a run that did not pass.
+        if (!sizeCheckRuns.complete()) {
+            return AgentPullRequestSizeCheckState.NOT_PASSED;
+        }
+        // A head without any run of the size check belongs to a repository without that check.
+        if (sizeCheckRuns.checkRuns().isEmpty()) {
+            return AgentPullRequestSizeCheckState.ABSENT;
+        }
+        boolean anyRunJudgedTheHead = false;
+        // Look at every run of the size check on the head.
+        for (GithubCheckRunPayload checkRun : sizeCheckRuns.checkRuns()) {
+            // A cancelled run stopped before it judged the head, so it says nothing about the size.
+            if (GithubConstant.CHECK_RUN_CONCLUSION_CANCELLED.equals(checkRun.conclusion())) {
+                continue;
+            }
+            // A run still queued or running, or one that concluded anything but success, has not let the head pass.
+            if (!GithubConstant.CHECK_RUN_CONCLUSION_SUCCESS.equals(checkRun.conclusion())) {
+                return AgentPullRequestSizeCheckState.NOT_PASSED;
+            }
+            anyRunJudgedTheHead = true;
+        }
+        // Runs that were all cancelled never judged the head, so the check has not passed on it.
+        if (!anyRunJudgedTheHead) {
+            return AgentPullRequestSizeCheckState.NOT_PASSED;
+        }
+        return AgentPullRequestSizeCheckState.PASSED;
+    }
+
+    /**
+     * Selects the most added plus deleted lines, as GitHub counts them, the pull request may have to merge without a
+     * person.
+     *
+     * A passed size check decides the size, bounded by
+     * {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES_WITH_SIZE_CHECK}. The check also passes a larger pull
+     * request when someone other than its author applied {@link AgentReviewConstant#AUTO_MERGE_SIZE_OVERRIDE_LABEL},
+     * and the reviewer agent's account is such someone, so a label would otherwise let an agent's large change merge
+     * without a person: such a pass, and one whose labels GitHub did not give, is held to
+     * {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES} like a pull request without a passed size check.
+     *
+     * @return the line limit by the rules above
+     */
+    private static int selectLineLimit(AgentPullRequestSizeCheckState sizeCheck,
+                                       GithubPullRequestPayload pullRequest) {
+        // Without a passed size check, GitHub's count holds the team's limit.
+        if (sizeCheck != AgentPullRequestSizeCheckState.PASSED) {
+            return AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES;
+        }
+        // Labels GitHub did not give may hold the override.
+        if (pullRequest.labels() == null) {
+            return AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES;
+        }
+        // A pass the override label gave says nothing about the size.
+        for (GithubLabelPayload label : pullRequest.labels()) {
+            if (label != null && AgentReviewConstant.AUTO_MERGE_SIZE_OVERRIDE_LABEL.equals(label.name())) {
+                return AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES;
+            }
+        }
+        // The size check decides, under the higher ceiling on GitHub's count.
+        return AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES_WITH_SIZE_CHECK;
+    }
+
+    /**
+     * Tells whether the head repository, the reviewer agent, the review list and the author allow a review, the
+     * rules a delivery and the sweep share. The member lookup runs last, so most pull requests never reach it.
+     *
+     * @param deliveryId the GitHub delivery that asks, null when the sweep asks
+     * @return true when the head branch lives in the same repository, a reviewer agent is configured, the
+     *         repository is in the review list, and the author is an active member by {@link #isAuthorAnActiveMember}
+     */
+    private boolean isReviewWantedFor(UUID organizationId, String deliveryId, String repository, int number,
+                                      String headRepository, String authorLogin, String authorAssociation,
+                                      UUID reviewerAgentUserId) {
+        // A fork owner's pushes would otherwise fire the reviewer and use up its hourly fires, so only a head in the
+        // base repository is reviewed. A deleted fork names no head repository and counts as another one.
+        if (headRepository == null || !headRepository.equalsIgnoreCase(repository)) {
+            return false;
+        }
+        // Without a configured reviewer agent there is nobody to ask.
+        if (reviewerAgentUserId == null) {
+            loggingService.debug(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.REVIEW_SKIPPED_NO_REVIEWER, deliveryId, repository, number);
+            return false;
+        }
+        // The reviewer agent reviews only the repositories on the review list.
+        if (!isRepositoryListed(repository)) {
+            return false;
+        }
+        // A review is public text in the reviewer account's name, so only an active member's pull request gets one.
+        return isAuthorAnActiveMember(authorLogin, authorAssociation, organizationId);
     }
 
     /**

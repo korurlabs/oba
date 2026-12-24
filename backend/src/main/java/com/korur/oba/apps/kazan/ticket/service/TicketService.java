@@ -17,6 +17,7 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketBulkMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketStatusUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketBulkMoveResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
@@ -38,13 +39,31 @@ public interface TicketService {
     TicketDetailResponse createTicket(User user, UUID organizationId, UUID boardId, TicketCreateRequest request);
 
     /**
-     * Updates ticket metadata. An agent may not set DONE or change the title or description; the same
-     * title and description sent back unchanged pass.
+     * Replaces a ticket with the full ticket the request sends: a null optional field clears it and an empty list
+     * removes every entry. The request names the version it read, and a ticket changed since is refused. Links and
+     * people are checked only when they change, since every save sends the unchanged ones back. An agent may not
+     * set DONE or change the title or description; the same title and description sent back unchanged pass.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAZ_STA_043 when the ticket changed
+     *         since the client read it
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when an agent
      *         sets DONE, changes the title or description, or assigns another agent
      */
     TicketDetailResponse updateTicket(User user, UUID organizationId, UUID boardId, UUID ticketId, TicketUpdateRequest request);
+
+    /**
+     * Changes only a ticket's status, for a drag on the board or a sub-ticket checkbox. It carries no version, like
+     * a move, so it never fails on an unrelated edit saved meanwhile. The status rules of a full update apply: an
+     * agent may not set DONE, a top-level backlog ticket stays TODO and an incident closes only with its review.
+     *
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when an agent sets DONE
+     */
+    TicketDetailResponse updateTicketStatus(User user, UUID organizationId, UUID boardId, UUID ticketId,
+            TicketStatusUpdateRequest request);
 
     /**
      * Deletes a ticket.
@@ -183,4 +202,29 @@ public interface TicketService {
      */
     boolean moveForAgentRun(UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStages,
                             AgentTicketStage targetStage);
+
+    /**
+     * Purpose:
+     * Closes an open incident that oba itself found solved, such as a Mac that passes its device rule again.
+     *
+     * Bigger picture:
+     * No person decides this close, so the incident review records why it closed: the given texts fill the RCA and
+     * the lessons learned that a person left blank, and a text a person wrote is kept. A top-level backlog ticket may
+     * only be TODO, so it is first moved, without its sub-tickets, into the ACTIVE sprint of its board that started
+     * first, as a merged agent pull request does; a board without an ACTIVE sprint keeps it open, which is logged.
+     * The ticket's row is locked as a person's status change locks it, so no concurrent write moves it before the
+     * commit. The DONE event names no actor, since no person or agent closed it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization of the ticket's board
+     * @param ticketId       the incident ticket
+     * @param rca            the root cause analysis to write when the ticket has none
+     * @param lessonsLearned the lessons learned to write when the ticket has none
+     * @return true when the ticket moved to DONE; false when it is gone, already DONE, carries no incident, or is
+     *         left in the backlog
+     */
+    boolean closeResolvedIncident(UUID organizationId, UUID ticketId, String rca, String lessonsLearned);
 }

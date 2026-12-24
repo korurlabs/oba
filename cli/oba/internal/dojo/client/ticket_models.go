@@ -1,5 +1,7 @@
 package client
 
+import "encoding/json"
+
 // TicketPerson is a user on a ticket: an assignee, a reviewer or its creator. An assignee may be
 // an agent; the API sends the kind fields on assignees only, so they are empty on the others.
 type TicketPerson struct {
@@ -72,6 +74,10 @@ type Ticket struct {
 	Vulnerability *TicketVulnerability `json:"vulnerability"`
 	// Percentage is the ticket's progress, 0 to 100.
 	Percentage int `json:"percentage"`
+	// ExpirationType and ExpiresAt are what expires on an EXPIRATION ticket and when, an RFC
+	// 3339 instant; nil on every other type.
+	ExpirationType *string `json:"expirationType"`
+	ExpiresAt      *string `json:"expiresAt"`
 	// SubTickets are the sub-tickets nested under the ticket in the list.
 	SubTickets []Ticket `json:"subTickets,omitempty"`
 }
@@ -101,6 +107,30 @@ type TicketDetail struct {
 	PlaybookTitle *string `json:"playbookTitle"`
 	// Drill is set on a DRILL ticket only. The control a drill proves is Control.
 	Drill *TicketDrill `json:"drill"`
+	// Expiration is set on an EXPIRATION ticket only.
+	Expiration *TicketExpiration `json:"expiration"`
+	// ParentTicketID is the ticket this one is a sub-ticket of, nil for a top-level ticket.
+	ParentTicketID *string `json:"parentTicketId"`
+	// Version is what a full update sends back, so that a change saved meanwhile is refused
+	// instead of overwritten.
+	Version int64 `json:"version"`
+	// Values keeps every property as the API sent it, so that a full update writes back each
+	// field the update request names, including one this type does not know yet.
+	Values map[string]json.RawMessage `json:"-"`
+}
+
+// UnmarshalJSON reads the typed fields and keeps every property in Values.
+func (d *TicketDetail) UnmarshalJSON(data []byte) error {
+	type plain TicketDetail
+	var typed plain
+	if err := json.Unmarshal(data, &typed); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, &typed.Values); err != nil {
+		return err
+	}
+	*d = TicketDetail(typed)
+	return nil
 }
 
 // TicketDrill is the drill of a DRILL ticket (TicketDrillResponse). The runbook fields are set on
@@ -108,6 +138,7 @@ type TicketDetail struct {
 // The playbook fields are set on a RESPONSE_EXERCISE, and on a CHAOS_EXPERIMENT that names the
 // response under test; PlaybookKey and PlaybookTitle are also nil when the playbook was deleted.
 // The five experiment fields, Hypothesis to Rollback, are set on a CHAOS_EXPERIMENT only.
+// Scenario and SuccessCriteria fit every drill type; Outcome is nil until the drill is judged.
 // IntervalMonths is nil for a one-off drill. The previous ticket is the drill ticket whose
 // completion opened this one, the next the one this ticket's completion opened; each is nil when
 // there is none.
@@ -129,13 +160,17 @@ type TicketDrill struct {
 	AllowedFaults     *string `json:"allowedFaults"`
 	AbortConditions   *string `json:"abortConditions"`
 	Rollback          *string `json:"rollback"`
+	Scenario          *string `json:"scenario"`
+	SuccessCriteria   *string `json:"successCriteria"`
+	Outcome           *string `json:"outcome"`
 }
 
 // TicketDrillRequest is the drill of a DRILL ticket in a create or update. The API replaces the
 // stored drill with it as a whole, so IntervalMonths is always sent: null makes the drill
 // one-off. RunbookID is sent for a PROCEDURE_TEST only, PlaybookID for a RESPONSE_EXERCISE and
 // optionally a CHAOS_EXPERIMENT, and the five experiment fields for a CHAOS_EXPERIMENT only; the
-// API refuses each on another type, so a nil one is left out.
+// API refuses each on another type, so a nil one is left out. Scenario, SuccessCriteria and
+// Outcome fit every type and are optional; the API sets the ticket to DONE only with an Outcome.
 type TicketDrillRequest struct {
 	Type            string  `json:"type"`
 	RunbookID       *string `json:"runbookId,omitempty"`
@@ -146,74 +181,75 @@ type TicketDrillRequest struct {
 	AllowedFaults   *string `json:"allowedFaults,omitempty"`
 	AbortConditions *string `json:"abortConditions,omitempty"`
 	Rollback        *string `json:"rollback,omitempty"`
+	Scenario        *string `json:"scenario,omitempty"`
+	SuccessCriteria *string `json:"successCriteria,omitempty"`
+	Outcome         *string `json:"outcome,omitempty"`
 }
 
-// TicketCreateRequest is the body of POST /kazan/boards/{boardId}/tickets. MissionRank is
-// always sent: the API refuses a ticket without its size estimate. DueDate is an RFC 3339
-// instant.
-type TicketCreateRequest struct {
-	Title          string   `json:"title"`
-	Type           string   `json:"type"`
-	Priority       string   `json:"priority"`
-	Status         string   `json:"status"`
-	Description    *string  `json:"description,omitempty"`
-	SprintID       *string  `json:"sprintId,omitempty"`
-	BacklogID      *string  `json:"backlogId,omitempty"`
-	ProjectID      *string  `json:"projectId,omitempty"`
-	MilestoneID    *string  `json:"milestoneId,omitempty"`
-	ControlID      *string  `json:"controlId,omitempty"`
-	AssigneeIDs    []string `json:"assigneeIds,omitempty"`
-	ReviewerIDs    []string `json:"reviewerIds,omitempty"`
-	LabelIDs       []string `json:"labelIds,omitempty"`
-	ParentTicketID *string  `json:"parentTicketId,omitempty"`
-	Weight         *int     `json:"weight,omitempty"`
-	MissionRank    string   `json:"missionRank"`
-	// PlaybookID is sent with type INCIDENT only; a drill names its playbook in Drill.
-	PlaybookID     *string `json:"playbookId,omitempty"`
-	RCA            *string `json:"rca,omitempty"`
-	LessonsLearned *string `json:"lessonsLearned,omitempty"`
-	DueDate        *string `json:"dueDate,omitempty"`
-	// Drill is sent with type DRILL only; the API refuses it on any other type.
-	Drill *TicketDrillRequest `json:"drill,omitempty"`
-	// VulnerabilityID is the vulnerability the ticket fixes; the API refuses one that is not a
-	// live vulnerability of the organization (KAZ_VAL_104).
-	VulnerabilityID *string `json:"vulnerabilityId,omitempty"`
+// TicketExpiration is the expiration of an EXPIRATION ticket (TicketExpirationResponse).
+// ExpiresAt is an RFC 3339 instant in UTC. RenewalMonths is nil for a one-off expiry. AssetKey and
+// AssetName are nil without an asset, when it was deleted, or for a guest. The previous ticket is
+// the expiration ticket whose completion opened this one, the next the one this ticket's
+// completion opened; each is nil when there is none.
+type TicketExpiration struct {
+	Type              string  `json:"type"`
+	ExpiresAt         string  `json:"expiresAt"`
+	FirstReminderDays int     `json:"firstReminderDays"`
+	RenewalMonths     *int    `json:"renewalMonths"`
+	AssetID           *string `json:"assetId"`
+	AssetKey          *string `json:"assetKey"`
+	AssetName         *string `json:"assetName"`
+	PreviousTicketID  *string `json:"previousTicketId"`
+	PreviousTicketKey *string `json:"previousTicketKey"`
+	NextTicketID      *string `json:"nextTicketId"`
+	NextTicketKey     *string `json:"nextTicketKey"`
 }
 
-// TicketUpdateRequest is the body of PUT /kazan/boards/{boardId}/tickets/{id}; a nil field is
-// left unchanged. It carries no sprint or backlog: placement changes go through the moves.
-// ClearMilestone, ClearControl and ClearPlaybook detach the link and win over its id. PlaybookID
-// and ClearPlaybook are the playbook of an INCIDENT ticket; a drill names its playbook in Drill.
-type TicketUpdateRequest struct {
-	Title          *string  `json:"title,omitempty"`
-	Description    *string  `json:"description,omitempty"`
-	Type           *string  `json:"type,omitempty"`
-	Status         *string  `json:"status,omitempty"`
-	Priority       *string  `json:"priority,omitempty"`
-	ProjectID      *string  `json:"projectId,omitempty"`
-	MilestoneID    *string  `json:"milestoneId,omitempty"`
-	ClearMilestone *bool    `json:"clearMilestone,omitempty"`
-	ControlID      *string  `json:"controlId,omitempty"`
-	ClearControl   *bool    `json:"clearControl,omitempty"`
-	PlaybookID     *string  `json:"playbookId,omitempty"`
-	ClearPlaybook  *bool    `json:"clearPlaybook,omitempty"`
-	ParentTicketID *string  `json:"parentTicketId,omitempty"`
-	ClearParent    *bool    `json:"clearParent,omitempty"`
-	Percentage     *int     `json:"percentage,omitempty"`
-	Weight         *int     `json:"weight,omitempty"`
-	MissionRank    *string  `json:"missionRank,omitempty"`
-	RCA            *string  `json:"rca,omitempty"`
-	LessonsLearned *string  `json:"lessonsLearned,omitempty"`
-	DueDate        *string  `json:"dueDate,omitempty"`
-	AssigneeIDs    []string `json:"assigneeIds,omitempty"`
-	ReviewerIDs    []string `json:"reviewerIds,omitempty"`
-	LabelIDs       []string `json:"labelIds,omitempty"`
-	// Drill replaces the stored drill as a whole.
-	Drill *TicketDrillRequest `json:"drill,omitempty"`
-	// VulnerabilityID is the vulnerability the ticket fixes; ClearVulnerability detaches it and
-	// wins over the id.
-	VulnerabilityID    *string `json:"vulnerabilityId,omitempty"`
-	ClearVulnerability *bool   `json:"clearVulnerability,omitempty"`
+// TicketExpirationRequest is the expiration of an EXPIRATION ticket in a create or update. The
+// API replaces the stored expiration with it as a whole: a nil RenewalMonths makes it one-off and
+// a nil AssetID links no asset.
+type TicketExpirationRequest struct {
+	Type              string  `json:"type"`
+	ExpiresAt         string  `json:"expiresAt"`
+	FirstReminderDays *int    `json:"firstReminderDays"`
+	RenewalMonths     *int    `json:"renewalMonths"`
+	AssetID           *string `json:"assetId"`
+}
+
+// TicketExpirationReminders is who was reminded of an EXPIRATION ticket's expiry, newest first,
+// and the reminder steps still ahead, soonest first (TicketExpirationRemindersResponse).
+type TicketExpirationReminders struct {
+	Sent    []TicketSentReminder    `json:"sent"`
+	Planned []TicketPlannedReminder `json:"planned"`
+}
+
+// TicketSentReminder is one reminder email. LeadDays is the step, days before the expiry and 0
+// once expired; ExpiresAt is the expiry it was about, which an earlier expiry date makes differ
+// from the ticket's; SentAt is when it was queued. Both are RFC 3339 instants in UTC.
+// RecipientFirstName and RecipientLastName come from the profile and are nil when it has none.
+type TicketSentReminder struct {
+	RecipientID        string  `json:"recipientId"`
+	RecipientFirstName *string `json:"recipientFirstName"`
+	RecipientLastName  *string `json:"recipientLastName"`
+	LeadDays           int     `json:"leadDays"`
+	ExpiresAt          string  `json:"expiresAt"`
+	SentAt             string  `json:"sentAt"`
+}
+
+// TicketPlannedReminder is a reminder step still ahead with the people it would go to now. DueAt
+// is an RFC 3339 instant in UTC; one in the past means the next daily run sends it.
+type TicketPlannedReminder struct {
+	LeadDays   int                       `json:"leadDays"`
+	DueAt      string                    `json:"dueAt"`
+	Recipients []TicketReminderRecipient `json:"recipients"`
+}
+
+// TicketReminderRecipient is a person a planned reminder would go to. It carries no email. A
+// name the profile lacks is nil.
+type TicketReminderRecipient struct {
+	UserID    string  `json:"userId"`
+	FirstName *string `json:"firstName"`
+	LastName  *string `json:"lastName"`
 }
 
 // TicketMoveRequest is the body of a move of one ticket within its own board: exactly one of
@@ -263,4 +299,9 @@ type TicketBulkMoveResult struct {
 // backlog from the ticket itself.
 type ticketOrderRequest struct {
 	Order int `json:"order"`
+}
+
+// ticketStatusRequest is the body of PUT .../tickets/{id}/status.
+type ticketStatusRequest struct {
+	Status string `json:"status"`
 }

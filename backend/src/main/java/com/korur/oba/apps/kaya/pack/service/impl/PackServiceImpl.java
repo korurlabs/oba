@@ -94,7 +94,8 @@ public class PackServiceImpl implements PackService {
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.PACK_CREATED,
                 pack.getId(), pack.getName(), pack.getParentPackId(), organizationId);
-        return packMapper.toResponse(pack);
+        // A new pack is mounted in no folder yet.
+        return packMapper.toResponse(pack, List.of());
     }
 
     @Override
@@ -276,7 +277,7 @@ public class PackServiceImpl implements PackService {
      */
     private PackResponse withMountPaths(UUID organizationId, Pack pack) {
         List<String> mountPaths = repositoryPackQueryService.getPackWithRepositories(organizationId, pack.getId()).mountPaths();
-        return packMapper.toResponse(pack).withMountPaths(mountPaths);
+        return packMapper.toResponse(pack, mountPaths);
     }
 
     private ConflictException nameTaken(UUID organizationId, String name) {

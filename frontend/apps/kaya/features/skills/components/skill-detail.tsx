@@ -6,9 +6,9 @@ import { useTranslations } from "next-intl";
 import { parseAsString, useQueryStates } from "nuqs";
 import { AlertTriangle, Check, ChevronDown, Plus, Search } from "lucide-react";
 
-import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
 import { PageHeading } from "@oba/ui/sky/page-heading";
+import { PackLink } from "@/components/common";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@oba/ui/sky/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
@@ -50,7 +50,6 @@ import {
   hasFileChoice,
   selectedSkillFile,
   skillFileLabel,
-  skillOrigin,
   skillPaths,
   type SkillFileEntry,
   type SkillFileGroup,
@@ -383,7 +382,6 @@ function SkillView({
   const paths = useSkillPaths(skill, own);
   const selected = selectedSkillFile(own, file);
   const editable = target !== null && skill.originOwnerId === target.id;
-  const origin = skillOrigin(t, skill);
   const index = rows.findIndex((row: SkillRow) => row.directory === skill.directory);
   const previous = neighbourOf(rows[index - 1]);
   const next = neighbourOf(rows[index + 1]);
@@ -410,7 +408,17 @@ function SkillView({
         description={
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={origin.variant}>{origin.text}</Badge>
+              <span className="text-sm">
+                {t.rich("detail.fromPack", {
+                  pack: () => (
+                    <PackLink
+                      packId={skill.originOwnerId}
+                      name={skill.originName}
+                      className="font-medium"
+                    />
+                  ),
+                })}
+              </span>
               <ItemStatusBadges
                 item={ready.effective.get(`${skill.directory}/`)}
                 owners={ready.owners}

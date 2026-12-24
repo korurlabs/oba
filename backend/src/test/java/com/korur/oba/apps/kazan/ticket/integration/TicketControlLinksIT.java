@@ -4,6 +4,7 @@ package com.korur.oba.apps.kazan.ticket.integration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 
 // 2. Third-party
 import com.jayway.jsonpath.JsonPath;
@@ -14,6 +15,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.support.TicketFullPutBody;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.support.AbstractTenantIT;
@@ -28,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * The control a ticket implements, against the Flyway-migrated database: the id round trips on create and
- * update, the update is partial (null keeps the link, clearControl removes it and wins over an id), a foreign or
+ * update, the update is a full replacement (the stored id sent back keeps the link, null removes it), a foreign or
  * unknown control is refused with 422 KAZ_VAL_090, the detail and the board list (with sub-tickets) carry the
  * control summary, a guest gets no control, the controlId filter of the board list and the all-tickets list puts
  * sub-tickets on their own rows, the all-tickets list and the backlog carry no control, and a control deleted
@@ -91,7 +93,7 @@ class TicketControlLinksIT extends AbstractTenantIT {
         String otherControl = createControl(tenant, "Patches are applied");
         String ticketId = createTicket(boardId, "Fix", controlId, null);
 
-        mockMvc.perform(in(tenant, put(boardTickets(ticketId)), owner.jwt(), updateBody(otherControl, null)))
+        putTicket(ticketId, "{\"controlId\":\"" + otherControl + "\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.control.id").value(otherControl));
 
@@ -99,45 +101,22 @@ class TicketControlLinksIT extends AbstractTenantIT {
     }
 
     @Test
-    void updateTicket_nullControlId_keepsTheControl() throws Exception {
+    void updateTicket_storedControlSentBack_keepsTheControl() throws Exception {
         String ticketId = createTicket(boardId, "Fix", controlId, null);
 
-        mockMvc.perform(in(tenant, put(boardTickets(ticketId)), owner.jwt(), updateBody(null, null)))
+        putTicket(ticketId, "{\"title\":\"Renamed\"}")
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("Renamed"))
                 .andExpect(jsonPath("$.data.control.id").value(controlId));
 
         assertThat(storedControl(ticketId)).isEqualTo(controlId);
     }
 
     @Test
-    void updateTicket_bodyWithoutTheControlFields_keepsTheControl() throws Exception {
+    void updateTicket_nullControlId_removesTheControl() throws Exception {
         String ticketId = createTicket(boardId, "Fix", controlId, null);
 
-        mockMvc.perform(in(tenant, put(boardTickets(ticketId)), owner.jwt(), "{\"title\":\"Renamed\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.title").value("Renamed"));
-
-        assertThat(storedControl(ticketId)).isEqualTo(controlId);
-    }
-
-    @Test
-    void updateTicket_clearControl_removesTheControl() throws Exception {
-        String ticketId = createTicket(boardId, "Fix", controlId, null);
-
-        mockMvc.perform(in(tenant, put(boardTickets(ticketId)), owner.jwt(), updateBody(null, true)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.control").doesNotExist());
-
-        assertThat(storedControl(ticketId)).isNull();
-    }
-
-    @Test
-    void updateTicket_clearControlWithId_clearWinsAndTheIdIsNotChecked() throws Exception {
-        String ticketId = createTicket(boardId, "Fix", controlId, null);
-
-        // An unknown id would be refused with 422, so a 200 proves the clear flag wins before any check.
-        mockMvc.perform(in(tenant, put(boardTickets(ticketId)), owner.jwt(),
-                        updateBody(UUID.randomUUID().toString(), true)))
+        putTicket(ticketId, "{\"controlId\":null}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.control").doesNotExist());
 
@@ -164,7 +143,7 @@ class TicketControlLinksIT extends AbstractTenantIT {
                         createBody("Bad", foreignControl, null)))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_090"));
-        mockMvc.perform(in(tenant, put(boardTickets(ticketId)), owner.jwt(), updateBody(foreignControl, null)))
+        putTicket(ticketId, "{\"controlId\":\"" + foreignControl + "\"}")
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_090"));
 
@@ -299,8 +278,12 @@ class TicketControlLinksIT extends AbstractTenantIT {
                 + idField("controlId", control) + "}";
     }
 
-    private String updateBody(String control, Boolean clearControl) {
-        return "{" + idField("controlId", control) + ",\"clearControl\":" + clearControl + "}";
+    /** Reads the ticket, sends every field back with the given request fields replaced, and answers the update. */
+    private ResultActions putTicket(String ticketId, String changes) throws Exception {
+        String stored = mockMvc.perform(in(tenant, get(boardTickets(ticketId)), owner.jwt(), null))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return mockMvc.perform(in(tenant, put(boardTickets(ticketId)), owner.jwt(),
+                TicketFullPutBody.of(stored, changes)));
     }
 
     private String createTicket(String board, String title, String control, String parentId) throws Exception {

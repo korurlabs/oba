@@ -30,7 +30,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.pullrequest.constant.PullRequestShareConstant;
 import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;

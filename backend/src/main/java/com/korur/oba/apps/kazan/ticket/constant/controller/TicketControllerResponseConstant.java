@@ -14,8 +14,11 @@ public final class TicketControllerResponseConstant {
 
     public static final String RESPONSE_TICKET_CREATED = "Ticket created successfully";
     public static final String RESPONSE_TICKET_UPDATED = "Ticket updated successfully";
+    public static final String RESPONSE_TICKET_STATUS_UPDATED = "Ticket status updated successfully";
     public static final String RESPONSE_TICKET_DELETED = "Ticket deleted successfully";
     public static final String RESPONSE_TICKET_RETRIEVED = "Ticket retrieved successfully";
+    public static final String RESPONSE_TICKET_EXPIRATION_REMINDERS_RETRIEVED =
+            "Ticket expiry reminders retrieved successfully";
     public static final String RESPONSE_TICKET_LIST_RETRIEVED = "Tickets retrieved successfully";
     public static final String RESPONSE_TICKET_MOVED = "Ticket moved successfully";
     public static final String RESPONSE_TICKET_ASSIGNEES_UPDATED = "Ticket assignees updated successfully";

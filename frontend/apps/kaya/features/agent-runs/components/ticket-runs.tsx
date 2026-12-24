@@ -11,6 +11,7 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { useRuntimeConfig } from "@oba/shared/providers";
 import { KayaApiError } from "@/lib/api/errors";
+import { useNow } from "@/lib/use-now";
 
 import { useAgentWork, useStartAgentRun } from "../hooks/use-agent-runs";
 import { agentRunErrorText } from "../lib/agent-run-errors";
@@ -29,10 +30,17 @@ import {
   type AgentRef,
   type AgentWorkResponse,
 } from "../schemas";
+import { AgentFlowStatus } from "./agent-flow-status";
 import { AgentPlanVersions } from "./agent-plan-versions";
 import { AgentRunError } from "./agent-run-error";
 import { AgentRunHistory } from "./agent-run-history";
-import { CI_VARIANTS, kazanTicketUrl } from "./agent-run-data";
+import {
+  CI_VARIANTS,
+  commitUrlOf,
+  kazanTicketUrl,
+  pullRequestConflict,
+  repositoryUrlOf,
+} from "./agent-run-data";
 
 /**
  * The refusals of a read that a reload does not change: Kaya does not know the
@@ -122,19 +130,78 @@ function StartSection({
 }
 
 /**
+ * The merge conflict Kaya last reported to the agent, by the commit's short
+ * SHA, linked to the commit on GitHub when the repository is known; nothing
+ * before the first report.
+ */
+function ConflictNotice({
+  pullRequest,
+  pullRequestUrl,
+}: {
+  pullRequest: AgentPullRequestResponse;
+  /** The pull request's URL when it is https, else null. */
+  pullRequestUrl: string | null;
+}) {
+  const t = useTranslations("agentRuns");
+  const sha = pullRequest.conflictHeadSha;
+  if (!sha) return null;
+  const atHead = pullRequestConflict(pullRequest) === "head";
+  const commitUrl = commitUrlOf(pullRequestUrl, sha);
+  // Only a conflict on the head of an open pull request still blocks its merge.
+  const urgent = atHead && pullRequest.state === "OPEN";
+  return (
+    <p className={urgent ? "text-warning-text text-xs" : "text-muted-foreground text-xs"}>
+      {t.rich(atHead ? "pullRequest.conflictAtHead" : "pullRequest.conflictEarlier", {
+        sha: sha.slice(0, 7),
+        commit: (chunks) =>
+          commitUrl !== null ? (
+            <a
+              href={commitUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={sha}
+              className="font-mono hover:underline"
+            >
+              {chunks}
+            </a>
+          ) : (
+            <code className="font-mono" title={sha}>
+              {chunks}
+            </code>
+          ),
+      })}
+    </p>
+  );
+}
+
+/**
  * The pull request the agent opened, its state and its CI. A review is given
  * on GitHub: the agent's session watches the open pull request itself.
  */
 function PullRequestSection({ pullRequest }: { pullRequest: AgentPullRequestResponse }) {
   const t = useTranslations("agentRuns");
   const url = safeHttpsUrl(pullRequest.url);
+  const repositoryUrl = repositoryUrlOf(url);
 
   return (
     <section className="flex flex-col gap-2" aria-labelledby="agent-pull-request-title">
       <h2 id="agent-pull-request-title">{t("pullRequest.title")}</h2>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-mono text-xs break-all">
-          {pullRequest.repositoryFullName} #{pullRequest.number}
+          {repositoryUrl !== null ? (
+            <a
+              href={repositoryUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t("pullRequest.openRepository")}
+              className="hover:underline"
+            >
+              {pullRequest.repositoryFullName}
+            </a>
+          ) : (
+            pullRequest.repositoryFullName
+          )}{" "}
+          #{pullRequest.number}
         </span>
         <Badge variant="outline">{t(`pullRequestState.${pullRequest.state}`)}</Badge>
         <Badge variant={CI_VARIANTS[pullRequest.ciState]}>{t(`ci.${pullRequest.ciState}`)}</Badge>
@@ -160,6 +227,7 @@ function PullRequestSection({ pullRequest }: { pullRequest: AgentPullRequestResp
       <p className="text-muted-foreground text-xs">
         {t("fixPushes", { used: pullRequest.fixRunsUsed, max: pullRequest.maxFixRuns })}
       </p>
+      <ConflictNotice pullRequest={pullRequest} pullRequestUrl={url} />
     </section>
   );
 }
@@ -177,9 +245,13 @@ function TicketRunsView({
   readAt: number;
 }) {
   const t = useTranslations("agentRuns");
-  const title = plansNewestFirst(work.plans).find((plan) => plan.servedTitle)?.servedTitle;
+  // The ticket's title as it is now; an older answer without it falls back to
+  // the title the newest plan read.
+  const title =
+    work.ticketTitle ?? plansNewestFirst(work.plans).find((plan) => plan.servedTitle)?.servedTitle;
   const kazanUrl = useRuntimeConfig().appUrls.kazan;
   const retryFits = canRetry(work);
+  const now = useNow(60_000);
 
   return (
     <div className="flex flex-col gap-6">
@@ -187,24 +259,32 @@ function TicketRunsView({
         title={title ?? t("ticket.title")}
         back={{ href: "/runs", label: t("ticket.back") }}
         description={
-          <p className="text-muted-foreground mt-1 text-sm">
-            {t.rich("ticketInKazan", {
-              ticket: work.ticketKey,
-              link: (chunks) => (
-                <a
-                  href={kazanTicketUrl(kazanUrl, work.ticketKey)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary inline-flex items-center gap-1 font-mono text-xs font-medium hover:underline"
-                >
-                  {chunks}
-                  <ExternalLink className="size-3" aria-hidden />
-                </a>
-              ),
-            })}
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <p className="text-muted-foreground text-sm">
+              {t.rich("ticketInKazan", {
+                ticket: work.ticketKey,
+                link: (chunks) => (
+                  <a
+                    href={kazanTicketUrl(kazanUrl, work.ticketKey)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary inline-flex items-center gap-1 font-mono text-xs font-medium hover:underline"
+                  >
+                    {chunks}
+                    <ExternalLink className="size-3" aria-hidden />
+                  </a>
+                ),
+              })}
+            </p>
+            {work.ticketStatus && (
+              <Badge variant="outline" title={t("ticketStatusTitle")}>
+                {t(`ticketStatus.${work.ticketStatus}`)}
+              </Badge>
+            )}
+          </div>
         }
       />
+      <AgentFlowStatus work={work} readAt={readAt} now={now} />
       <StartSection
         boardId={boardId}
         ticketId={ticketId}
@@ -212,15 +292,19 @@ function TicketRunsView({
         canRetry={retryFits}
         options={work.startableAgents}
       />
+      {/* The pull request is the latest outcome, so it comes before the runs and plans that led to it. */}
+      {work.pullRequest && <PullRequestSection pullRequest={work.pullRequest} />}
       <AgentRunHistory
         boardId={boardId}
         ticketId={ticketId}
         runs={work.runs}
+        plans={work.plans}
         canRetry={retryFits}
         queue={work.queue}
+        now={now}
       />
-      <AgentPlanVersions plans={work.plans} />
-      {work.pullRequest && <PullRequestSection pullRequest={work.pullRequest} />}
+      {/* An older answer without the field keeps the review button it always had; the server still decides. */}
+      <AgentPlanVersions plans={work.plans} canDecide={work.callerCanDecide !== false} />
     </div>
   );
 }

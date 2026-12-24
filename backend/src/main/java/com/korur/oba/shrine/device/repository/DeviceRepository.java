@@ -13,6 +13,7 @@ import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,7 +34,7 @@ import com.korur.oba.shrine.device.enums.DeviceStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-19
- * @updated 2026-12-19
+ * @updated 2026-12-24
  */
 @Repository
 public interface DeviceRepository
@@ -56,6 +57,42 @@ public interface DeviceRepository
      * @return the device, empty when the organization has no live device with that ID
      */
     Optional<Device> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the live devices of the organization among the given IDs.
+     *
+     * Bigger picture:
+     * Used by the open findings of a page of the device list, so an ID of another organization or of a deleted
+     * device is left out and reveals nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization of the request
+     * @param ids            the device IDs
+     * @return the live devices of the organization among the IDs, in no set order
+     */
+    List<Device> findByOrganizationIdAndIdIn(UUID organizationId, Collection<UUID> ids);
+
+    /**
+     * Purpose:
+     * Finds the live devices of the organization among the given serial numbers.
+     *
+     * Bigger picture:
+     * Used by Cloudflare's posture check, so a serial number of another organization or of a deleted device
+     * matches nothing and never scores.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization of the Cloudflare connection
+     * @param serialNumbers  the serial numbers
+     * @return the live devices of the organization among the serial numbers, in no set order
+     */
+    List<Device> findByOrganizationIdAndSerialNumberIn(UUID organizationId, Collection<String> serialNumbers);
 
     /**
      * Purpose:

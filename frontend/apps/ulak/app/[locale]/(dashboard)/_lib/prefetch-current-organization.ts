@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { auth } from "@oba/shared/libs/auth";
 import {
+  getEmailPolicy,
   getOrganization,
   listAppGrants,
   listInvitations,
@@ -11,6 +12,7 @@ import {
 } from "@/features/organizations/api";
 import {
   APP_ACCESS_KEYS,
+  EMAIL_POLICY_KEYS,
   GROUP_KEYS,
   INVITATION_KEYS,
   LEGAL_ENTITY_KEYS,
@@ -21,11 +23,18 @@ import { listAgents } from "@/features/agents/api";
 import { getKeyPrefixes } from "@/features/app-settings/api";
 import { APP_SETTING_KEYS } from "@/features/app-settings/hooks/query-keys";
 import { AGENT_KEYS } from "@/features/agents/hooks/query-keys";
-import { listAppleConnections, listAzureConnections } from "@/features/integrations/api";
+import {
+  listAppleConnections,
+  listAzureConnections,
+  listCloudflareConnections,
+} from "@/features/integrations/api";
 import {
   APPLE_CONNECTION_KEYS,
   AZURE_CONNECTION_KEYS,
+  CLOUDFLARE_CONNECTION_KEYS,
 } from "@/features/integrations/hooks/query-keys";
+import { getDeviceBaseline } from "@/features/devices/api";
+import { DEVICE_KEYS } from "@/features/devices/hooks/query-keys";
 import type { OrganizationSection } from "@/features/organizations/components/current-organization-page";
 
 interface OrganizationQuery {
@@ -55,6 +64,26 @@ function appleConnectionsQuery(organizationId: string): OrganizationQuery {
   return {
     queryKey: APPLE_CONNECTION_KEYS.list(organizationId),
     queryFn: () => listAppleConnections(organizationId),
+  };
+}
+
+/** The Cloudflare connection holds only public identifiers, so it may be prefetched. */
+function cloudflareConnectionsQuery(organizationId: string): OrganizationQuery {
+  return {
+    queryKey: CLOUDFLARE_CONNECTION_KEYS.list(organizationId),
+    queryFn: () => listCloudflareConnections(organizationId),
+  };
+}
+
+/**
+ * Only an OWNER or ADMIN may read the e-mail policy. The prefetch does not
+ * know the role, so for anyone else the API refuses it and the failure is
+ * logged and left out, like any other refused prefetch.
+ */
+function emailPolicyQuery(organizationId: string): OrganizationQuery {
+  return {
+    queryKey: EMAIL_POLICY_KEYS.detail(organizationId),
+    queryFn: () => getEmailPolicy(organizationId),
   };
 }
 
@@ -108,15 +137,22 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
           queryKey: INVITATION_KEYS.list(organizationId),
           queryFn: () => listInvitations(organizationId),
         },
+        emailPolicyQuery(organizationId),
       ];
     // The provider index shows each provider's connections, so it reads the
     // lists that the provider pages read.
     case "integrations":
-      return [azureConnectionsQuery(organizationId), appleConnectionsQuery(organizationId)];
+      return [
+        azureConnectionsQuery(organizationId),
+        appleConnectionsQuery(organizationId),
+        cloudflareConnectionsQuery(organizationId),
+      ];
     case "azureIntegration":
       return [azureConnectionsQuery(organizationId)];
     case "appleIntegration":
       return [appleConnectionsQuery(organizationId)];
+    case "cloudflareIntegration":
+      return [cloudflareConnectionsQuery(organizationId)];
     // The device page prefetches its list itself, because the list's key
     // carries the filters, sort and page of the URL. The members fill the
     // owner filter.
@@ -126,8 +162,15 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
     // device id; the members fill the owner dialog.
     case "device":
       return [membersQuery(organizationId)];
+    case "devicePolicy":
+      return [
+        {
+          queryKey: DEVICE_KEYS.baseline(organizationId),
+          queryFn: () => getDeviceBaseline(organizationId),
+        },
+      ];
     case "settings":
-      return [];
+      return [emailPolicyQuery(organizationId)];
     case "appSettings":
       return [
         {

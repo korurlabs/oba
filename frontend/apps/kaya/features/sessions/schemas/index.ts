@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { userKindSchema } from "@oba/shared/features/users/schema";
+
 // ── Enum Schemas ───────────────────────────────────────────────────
 export const SessionLinkKindSchema = z.enum(["PULL_REQUEST", "KAZAN_TICKET"]);
 export type SessionLinkKind = z.infer<typeof SessionLinkKindSchema>;
@@ -45,6 +47,8 @@ export const sessionQueryRequestSchema = z.object({
   machineId: z.string().optional(),
   model: z.string().optional(),
   accountOrganizationUuid: z.string().optional(),
+  /** Only the sessions that ran under this Claude account; an unknown id gives an empty page. */
+  accountId: z.string().optional(),
   ended: z.boolean().optional(),
 });
 
@@ -91,21 +95,36 @@ export const sessionListResponseSchema = z.object({
   repositoryName: z.string().nullish(),
   userId: z.string().nullish(),
   userDisplayName: z.string().nullish(),
+  /** Whether the user is a person or an agent, also for one who left; null when no user has the id. */
+  userKind: userKindSchema.nullish(),
   machineId: z.string().nullish(),
   machineName: z.string().nullish(),
   identityConflictUserId: z.string().nullish(),
   identityConflictUserDisplayName: z.string().nullish(),
+  /** Whether the user who holds the reported git email is a person or an agent; null without a conflict. */
+  identityConflictUserKind: userKindSchema.nullish(),
   branch: z.string().nullish(),
   model: z.string().nullish(),
   claudeCodeVersion: z.string().nullish(),
   accountEmail: z.string().nullish(),
   accountOrganizationUuid: z.string().nullish(),
+  /**
+   * The Claude account the session ran under, found by its email and Claude
+   * organization; null when the session reported none or the account was removed.
+   */
+  accountId: z.string().nullish(),
   accountOrganizationName: z.string().nullish(),
   billingType: z.string().nullish(),
   seatTier: z.string().nullish(),
   startedAt: z.string().nullish(),
   lastEventAt: z.string().nullish(),
   ended: z.boolean(),
+  /**
+   * The session has not ended and Claude finished its turn, so it waits for
+   * its user's next prompt. Only the list sends it; the session page reads
+   * the same from the session's events.
+   */
+  waiting: z.boolean().optional(),
   eventCount: z.number(),
   features: z.array(z.string()),
   links: z.array(sessionLinkResponseSchema),

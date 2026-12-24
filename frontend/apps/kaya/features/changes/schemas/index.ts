@@ -85,6 +85,8 @@ export const reviewResponseSchema = z.object({
   decision: ReviewDecisionSchema,
   comment: z.string().nullish(),
   createdAt: z.string(),
+  /** The reviewer's display name; a reviewer who left the platform keeps it. */
+  reviewerName: z.string().nullish(),
 });
 
 /** A rule a file, a repository's composition or a pack order breaks. */
@@ -107,6 +109,12 @@ export const changeResponseSchema = z.object({
   requiredRole: OrganizationRoleSchema,
   /** Oldest first. */
   reviews: z.array(reviewResponseSchema),
+  /**
+   * The repositories that compose the version's pack today, so for an older
+   * version it can differ from the repositories its approval released to.
+   * Missing from a server older than the web app, which then shows no count.
+   */
+  repositoryCount: z.number().nullish(),
 });
 
 /** A change for its review screen; the last three fields are for the caller and only in review. */

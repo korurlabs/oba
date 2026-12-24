@@ -3,9 +3,6 @@ package com.korur.oba.dojo.exception.enums;
 // 1. Framework-level
 import org.springframework.http.HttpStatus;
 
-// 2. Third-party
-import lombok.Getter;
-
 /**
  * Defines the fixed set of exception categories in the system.
  *
@@ -25,7 +22,6 @@ import lombok.Getter;
  *   <li>DB constraint violation? Unique / FK blew up → {@code DAT}</li>
  * </ol>
  */
-@Getter
 public enum ExceptionCategory {
 
     /** Authentication failed — token missing, expired, or invalid. */
@@ -59,5 +55,9 @@ public enum ExceptionCategory {
 
     ExceptionCategory(HttpStatus httpStatus) {
         this.httpStatus = httpStatus;
+    }
+
+    public HttpStatus getHttpStatus() {
+        return httpStatus;
     }
 }

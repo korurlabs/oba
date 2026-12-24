@@ -3,16 +3,20 @@
 import { forwardRef, type ReactNode } from "react";
 import { Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
 import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
+import { InboxBell } from "@oba/shared/features/inbox";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { GrantedApp } from "@oba/shared/features/users/schema";
 import { usePathname } from "@oba/shared/libs/i18n/navigation";
 import { SkyAppShell, type SkyLinkProps, type SkyNavItem } from "@oba/ui/sky/app-shell";
 import { ChatDirectBubble } from "@/features/chat/components/direct/chat-direct-bubble";
 import { ChatDirectToolbarButton } from "@/features/chat/components/direct/chat-direct-toolbar-button";
+import { InboxRealtimeSync } from "@/features/inbox/components/inbox-realtime-sync";
 import { IncidentAlertWatcher } from "@/features/incidents/components/incident-alert-watcher";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
@@ -20,7 +24,6 @@ import { AccountSessionSync } from "./account-session-sync";
 import { AppAccessGate } from "./app-access-gate";
 import { ChatUnreadTitle } from "./chat-unread-title";
 import { HoverPrefetchLink } from "./hover-prefetch-link";
-import { KazanLogo } from "./kazan-logo";
 import { KazanMenu } from "./kazan-menu";
 
 /**
@@ -49,7 +52,8 @@ function isSettingsPath(pathname: string): boolean {
  * Page frame of every signed-in Kazan page: the shared sky shell with
  * Kazan's navigation and board tree as its menu and Settings at the menu's
  * foot, and the organization selector (offering the organizations that grant
- * Kazan), the app switcher and the account menu in the top bar.
+ * Kazan), the notification bell of the organization in use, the app switcher
+ * and the account menu in the top bar.
  *
  * The viewer resizes the menu by dragging its right edge, so nested board
  * names fit, and the width is remembered in this browser. On a wide window the
@@ -64,6 +68,7 @@ export function KazanAppShell({ children }: { children: ReactNode }) {
   // The i18n pathname has the locale stripped, so it compares with the hrefs.
   const pathname = usePathname();
   const darkMode = useDarkMode();
+  const organizationId = useOrganizationId();
   // Profile is a page of the account app, read on render because the account
   // origin arrives with the run-time config.
   const profileHref = ACCOUNT_LINKS.profile;
@@ -73,7 +78,7 @@ export function KazanAppShell({ children }: { children: ReactNode }) {
 
   return (
     <SkyAppShell
-      logo={<KazanLogo className="h-6 w-auto sm:h-7" />}
+      logo={<AppLogo appId="kazan" />}
       homeLabel={tApps("kazan.name")}
       homeHref="/home"
       linkComponent={LocaleLink}
@@ -86,6 +91,7 @@ export function KazanAppShell({ children }: { children: ReactNode }) {
           <OrganizationSelector app={GrantedApp.KAZAN} />
           {/* Shown only while the direct messages are pinned to the top bar. */}
           <ChatDirectToolbarButton />
+          <InboxBell organizationId={organizationId} />
           <AppSwitcher currentAppId="kazan" />
           <ProfileDropdown
             profileHref={profileHref}
@@ -100,12 +106,14 @@ export function KazanAppShell({ children }: { children: ReactNode }) {
       footerItems={footerItems}
     >
       {/* These render nothing in place and sit outside the gate, so the
-          session side effects, the alert for open P1 and P2 incidents and the
-          unread count in the tab title reach every page, also behind the
-          no-access panel and while the menu is a closed sheet. */}
+          session side effects, the alert for open P1 and P2 incidents, the
+          unread count in the tab title and the live count of the notification
+          bell reach every page, also behind the no-access panel and while the
+          menu is a closed sheet. */}
       <AccountSessionSync />
       <IncidentAlertWatcher />
       <ChatUnreadTitle />
+      <InboxRealtimeSync />
       {/* The page area scrolls on its own and shows the shared sky page
           background; tables on it are solid plates (see .kazan-canvas). */}
       <div className="kazan-canvas min-h-0 flex-1 overflow-auto">

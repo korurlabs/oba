@@ -34,10 +34,10 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.mock_data.ChatMocks;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.board.entity.Board;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
-import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestSharePreviewResponse;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestShareResponse;

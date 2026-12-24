@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.plan.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
@@ -17,6 +18,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.support.AbstractIngestIT;
+import com.korur.oba.support.RequestStatements;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -584,6 +586,65 @@ class PlanControllerIT extends AbstractIngestIT {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(1))
                     .andExpect(jsonPath("$.data[0].id").value(fixture.planId()));
+        }
+    }
+
+    /**
+     * Stores a spec of the fixture's repository at another path, written by the given user, newer than the plans
+     * stored before it.
+     */
+    private void insertSpec(Fixture fixture, String userId, int number) {
+        jdbcTemplate.update("""
+                INSERT INTO kaya.plans (organization_id, repository_id, kind, path, title, user_id,
+                                        latest_version_number, last_changed_at)
+                SELECT p.organization_id, p.repository_id, 'SPEC'::plan_plan_kind_enum, ?, ?, ?::uuid, 1,
+                       now() + make_interval(mins => ?)
+                FROM kaya.plans p
+                WHERE p.id = ?::uuid
+                """, "docs/private/plans/kaya/1" + number + "_SPEC.md", "Spec " + number, userId, number,
+                fixture.planId());
+    }
+
+    /**
+     * Lists the first page of the given size as Ada and counts the SQL statements the listing ran.
+     */
+    private long countStatementsOfListing(Fixture fixture, int amount) throws Exception {
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("amount", String.valueOf(amount))
+                            .param("page", "1"), fixture.adaJwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
+    }
+
+    @Nested
+    class ListingStatements {
+
+        /**
+         * A row names its repository, pack, user and ticket, so these are read for the whole page at once, never one
+         * plan at a time.
+         */
+        @Test
+        @DisplayName("A page of 2 and a page of 5 plans by two users run the same number of statements")
+        void pageOfTwoAndPageOfFive_runTheSameNumberOfStatements() throws Exception {
+            // Arrange: five specs alternating between Ada and Bo.
+            Fixture fixture = newFixture();
+            for (int number = 0; number < 5; number++) {
+                String userId = fixture.bo().userId();
+                if (number % 2 == 0) {
+                    userId = fixture.ada().owner().userId();
+                }
+                insertSpec(fixture, userId, number);
+            }
+            // The first call warms the plan caches and the connection pool, as a running server has.
+            countStatementsOfListing(fixture, 2);
+
+            // Act: Ada lists a page of 2 and a page of 5 plans.
+            long statementsForTwo = countStatementsOfListing(fixture, 2);
+            long statementsForFive = countStatementsOfListing(fixture, 5);
+
+            // Assert: the larger page runs no more statements.
+            assertEquals(statementsForTwo, statementsForFive, "statements for 5 vs 2 plans");
         }
     }
 }

@@ -4,6 +4,7 @@ package com.korur.oba.shrine.organization.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -15,6 +16,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 /**
  * Response payload for listing organizations.
  */
+@Builder
 @Schema(description = "Organization list response")
 public record OrganizationListResponse(
 

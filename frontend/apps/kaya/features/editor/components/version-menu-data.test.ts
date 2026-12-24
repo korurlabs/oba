@@ -10,6 +10,7 @@ import {
   historyEntriesOf,
   historyEntryTitle,
   historyTarget,
+  lastApprovedChange,
 } from "./version-menu-data";
 
 // The real English messages, so each text is checked as a reader sees it.
@@ -83,5 +84,51 @@ describe("decisionText", () => {
   test("no decision time, no decision", () => {
     expect(decisionText(t, entry({ decidedAt: null }))).toBeNull();
     expect(decisionText(t, entry({ status: "IN_REVIEW" }))).toBeNull();
+  });
+});
+
+describe("last approved change", () => {
+  const review = (reviewerId: string, decision: "APPROVE" | "COMMENT", createdAt: string) => ({
+    id: `r-${reviewerId}-${createdAt}`,
+    versionId: "v-7",
+    reviewerId,
+    decision,
+    createdAt,
+  });
+
+  /** An open or rejected version never reached the repositories, so the line skips it. */
+  test("skips versions that are not approved and takes the newest approved one", () => {
+    const change = lastApprovedChange([
+      entry({ versionId: "v-9", number: 9, status: "IN_REVIEW", decidedAt: null }),
+      entry({ versionId: "v-8", number: 8, status: "REJECTED", decidedAt: "2026-12-19T09:00:00Z" }),
+      entry({ number: 7, status: "SUPERSEDED", decidedAt: "2026-12-18T09:00:00Z" }),
+      entry({ versionId: "v-6", number: 6, decidedAt: "2026-12-01T09:00:00Z" }),
+    ]);
+    expect(change?.entry.number).toBe(7);
+    expect(change?.decidedAt).toBe("2026-12-18T09:00:00Z");
+  });
+
+  /** The approver is the reviewer of the newest approval; a comment does not approve. */
+  test("names the reviewer of the newest approval", () => {
+    const change = lastApprovedChange([
+      entry({
+        decidedAt: "2026-12-18T09:00:00Z",
+        reviews: [
+          review("u-2", "APPROVE", "2026-12-18T08:00:00Z"),
+          review("u-3", "APPROVE", "2026-12-18T08:30:00Z"),
+          review("u-4", "COMMENT", "2026-12-18T08:45:00Z"),
+        ],
+      }),
+    ]);
+    expect(change?.approverId).toBe("u-3");
+  });
+
+  /** A seeded version is approved without a review, so it names no approver. */
+  test("names no approver without an approving review, and nothing without an approved version", () => {
+    expect(
+      lastApprovedChange([entry({ source: "SEED", decidedAt: "2026-12-18T09:00:00Z" })])?.approverId
+    ).toBeNull();
+    expect(lastApprovedChange([entry({ status: "APPROVED", decidedAt: null })])).toBeNull();
+    expect(lastApprovedChange([])).toBeNull();
   });
 });

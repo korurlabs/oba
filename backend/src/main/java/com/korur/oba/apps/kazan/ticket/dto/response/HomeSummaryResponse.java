@@ -4,6 +4,7 @@ package com.korur.oba.apps.kazan.ticket.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 
@@ -12,6 +13,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * Open work counts shown on the home page, across the boards the user is a member of.
  */
+@Builder
 @Schema(description = "Home page summary of open work")
 public record HomeSummaryResponse(
         @Schema(description = "Incident tickets that are not DONE", example = "3")

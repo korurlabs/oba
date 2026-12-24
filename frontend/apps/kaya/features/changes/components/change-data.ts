@@ -16,12 +16,18 @@ import {
 import {
   type ChangeDetailResponse,
   type ChangeQueryRequest,
+  type ChangeResponse,
   type ChangeTranslator,
+  type ReviewResponse,
 } from "../schemas";
 
 type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "secondary";
 
-/** The badge colour of each version status; its words are `changes.status.<STATUS>`. */
+/**
+ * The badge colour of each version status; its words are `changes.status.<STATUS>`.
+ * A SUPERSEDED version reads as approved earlier, since it was, and keeps a
+ * quieter colour so the version that replaced it stands out.
+ */
 export const STATUS_VARIANTS: Readonly<Record<VersionStatus, BadgeVariant>> = {
   DRAFT: "muted",
   IN_REVIEW: "warning",
@@ -30,7 +36,12 @@ export const STATUS_VARIANTS: Readonly<Record<VersionStatus, BadgeVariant>> = {
   SUPERSEDED: "secondary",
 };
 
-/** The statuses offered as a filter; REJECTED is never set, since a rejection reopens the change. */
+/**
+ * The statuses offered as a filter. REJECTED is never set, since a rejection
+ * reopens the change. SUPERSEDED keeps an option of its own, worded as its
+ * rows read, because the list filters by one status and the approved option
+ * returns only the current versions.
+ */
 export const STATUS_FILTERS: readonly VersionStatus[] = [
   "IN_REVIEW",
   "DRAFT",
@@ -77,6 +88,122 @@ export function changeTitle(
 /** Who approves it: an owner for executable code, hooks or permissions; else an admin. */
 export function approverText(t: ChangeTranslator, requiredRole: string): string {
   return requiredRole === "OWNER" ? t("data.approverOwner") : t("data.approverAdmin");
+}
+
+/**
+ * The member and agent names a change page resolves user ids with. The
+ * platform's member list leaves agents out, and lists agents to an ADMIN or
+ * OWNER only, so a user found in neither list is a former member only when the
+ * agents could be read.
+ */
+export type PeopleLookup = {
+  /** False until every list the viewer may read has answered or failed. */
+  ready: boolean;
+  /** A list failed, so a missing user may simply be unread. */
+  failed: boolean;
+  /** The agent list was read, so a user missing from both lists is no agent. */
+  agentsKnown: boolean;
+  members: ReadonlyMap<string, string>;
+  agents: ReadonlyMap<string, string>;
+};
+
+/**
+ * How a user reference shows: nothing yet while the names load, so no wrong
+ * word flashes up; else the name and whether it is an agent. A null name
+ * shows the link's own "Unknown user".
+ */
+export type PersonReference =
+  { kind: "loading" } | { kind: "known"; name: string | null; agent: boolean };
+
+/**
+ * `name` is the one the API sent with the id, so it shows at once. The lists
+ * then only tell whether the user is an agent, whose link opens its runs;
+ * until they answer, the link opens the person's sessions. Without a sent
+ * name the user no longer exists or the answer named nobody, and the lists
+ * decide the word.
+ */
+export function personReference(
+  t: ChangeTranslator,
+  userId: string,
+  people: PeopleLookup,
+  name?: string | null
+): PersonReference {
+  const sent = name?.trim();
+  if (sent) return { kind: "known", name: sent, agent: people.agents.has(userId) };
+  if (!people.ready) return { kind: "loading" };
+  const member = people.members.get(userId);
+  if (member !== undefined) return { kind: "known", name: member, agent: false };
+  const agent = people.agents.get(userId);
+  if (agent !== undefined) return { kind: "known", name: agent, agent: true };
+  if (people.failed) return { kind: "known", name: null, agent: false };
+  return {
+    kind: "known",
+    name: people.agentsKnown ? t("people.formerMember") : t("people.agentOrFormerMember"),
+    agent: false,
+  };
+}
+
+/**
+ * Where a change stands on approval. Only a change in review waits for
+ * someone, so only then the required role shows; an approved or superseded
+ * one names who approved it, as the version records it, else from its
+ * APPROVE review. A seed version is approved on import without a review.
+ */
+export type ApprovalState =
+  | { kind: "notSubmitted" }
+  | { kind: "needs"; role: "OWNER" | "ADMIN" }
+  | { kind: "approvedBy"; reviewerId: string; name: string | null }
+  | { kind: "imported" }
+  | { kind: "approved" }
+  | { kind: "rejected" };
+
+export function approvalState(
+  change: Pick<ChangeResponse, "version" | "requiredRole" | "reviews">
+): ApprovalState {
+  const { status, source, approvedBy, approvedByName } = change.version;
+  if (status === "DRAFT") return { kind: "notSubmitted" };
+  if (status === "IN_REVIEW") {
+    return { kind: "needs", role: change.requiredRole === "OWNER" ? "OWNER" : "ADMIN" };
+  }
+  if (status === "REJECTED") return { kind: "rejected" };
+  if (approvedBy) {
+    return { kind: "approvedBy", reviewerId: approvedBy, name: approvedByName ?? null };
+  }
+  // Reviews come oldest first, so the last approval is the one that counts.
+  let approval: ReviewResponse | null = null;
+  for (const review of change.reviews) {
+    if (review.decision === "APPROVE") approval = review;
+  }
+  if (approval !== null) {
+    return {
+      kind: "approvedBy",
+      reviewerId: approval.reviewerId,
+      name: approval.reviewerName ?? null,
+    };
+  }
+  return source === "SEED" ? { kind: "imported" } : { kind: "approved" };
+}
+
+/**
+ * The moment that matters for a change in the list. The update time is not
+ * it: approving a version saves the one it replaces as superseded, which
+ * moves that older version's update time to now.
+ */
+export type ChangeMoment = { kind: "submitted" | "approved" | "decided" | "edited"; at: string };
+
+export function changeMoment(
+  version: Pick<VersionResponse, "status" | "submittedAt" | "decidedAt" | "updatedAt" | "createdAt">
+): ChangeMoment {
+  if (version.status === "IN_REVIEW") {
+    return { kind: "submitted", at: version.submittedAt ?? version.createdAt };
+  }
+  if (version.status === "APPROVED" || version.status === "SUPERSEDED") {
+    return { kind: "approved", at: version.decidedAt ?? version.createdAt };
+  }
+  if (version.status === "REJECTED") {
+    return { kind: "decided", at: version.decidedAt ?? version.createdAt };
+  }
+  return { kind: "edited", at: version.updatedAt ?? version.createdAt };
 }
 
 /** A review control: not shown, usable, or shown greyed out with the reason. */

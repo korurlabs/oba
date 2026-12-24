@@ -23,4 +23,6 @@ public final class ReviewControllerResponseConstant {
     public static final String RESPONSE_CHANGES_RETRIEVED = "Changes retrieved successfully";
     public static final String RESPONSE_CHANGE_RETRIEVED = "Change retrieved successfully";
     public static final String RESPONSE_HISTORY_RETRIEVED = "File history retrieved successfully";
+    public static final String RESPONSE_AGENT_CHANGE_REVIEW_RETRIEVED = "Config change for review retrieved successfully";
+    public static final String RESPONSE_AGENT_CHANGE_REVIEW_RECORDED = "Config change decision recorded successfully";
 }

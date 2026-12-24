@@ -28,16 +28,22 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
 /**
+ * Purpose:
  * Repository interface for Ticket entity database operations.
- * <p>
+ *
+ * Bigger picture:
  * Extends JpaRepository to provide standard CRUD operations and
  * JpaSpecificationExecutor to support dynamic query building via
  * specifications.
  * Defines custom query methods for ticket queries by backlog, sprint, board,
  * and parent ticket.
- * <p>
  * Query methods follow Spring Data JPA naming conventions for automatic
  * implementation generation.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Repository
 public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
@@ -107,6 +113,79 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
      * @return the next drill ticket, or empty when there is none
      */
     Optional<Ticket> findFirstByDrill_PreviousTicketId(UUID previousTicketId);
+
+    /**
+     * Purpose:
+     * Finds the live expiration ticket that the renewal of the given expiration ticket opened, its next ticket in
+     * the series.
+     *
+     * Bigger picture:
+     * A ticket has at most one live successor, which the partial unique index
+     * tickets_expiration_previous_ticket_id_uk guarantees.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param previousTicketId the expiration ticket whose successor is asked for
+     * @return the next expiration ticket, or empty when there is none
+     */
+    Optional<Ticket> findFirstByExpiration_PreviousTicketId(UUID previousTicketId);
+
+    /**
+     * Purpose:
+     * Finds the live, open expiration tickets whose expiry already falls within their first reminder at the given
+     * moment, soonest expiry first.
+     *
+     * Bigger picture:
+     * Any of them may have a reminder step due; the ones further ahead have none. Served by the partial index
+     * tickets_expiration_expires_at_idx.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param now the moment of the daily run
+     * @return the ticket ids, soonest expiry first
+     */
+    @Query(value = """
+            SELECT t.id FROM kazan.tickets t
+            WHERE t.type = 'EXPIRATION'
+              AND t.deleted = FALSE
+              AND t.status <> 'DONE'
+              AND t.expires_at <= CAST(:now AS timestamptz) + make_interval(days => t.expiration_first_reminder_days)
+            ORDER BY t.expires_at ASC, t.id ASC
+            """, nativeQuery = true)
+    List<UUID> findIdsDueForExpirationReminder(@Param("now") Instant now);
+
+    /**
+     * Purpose:
+     * Finds the live tickets of an organization that carry one of the given incident keys and are not in the given
+     * status, oldest first.
+     *
+     * Bigger picture:
+     * Called with DONE to read the open incidents a source reported under keys it can rebuild, such as the device
+     * findings of a set of Macs, in one query over every board of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization the tickets' boards belong to
+     * @param incidentKeys   the incident keys to look for
+     * @param status         status the tickets must not have
+     * @return the matching tickets, oldest first
+     */
+    @Query("""
+            SELECT t FROM Ticket t
+            WHERE t.board.organizationId = :organizationId
+              AND t.incident.incidentKey IN :incidentKeys
+              AND t.status <> :status
+            ORDER BY t.createdAt ASC, t.key ASC
+            """)
+    List<Ticket> findByOrganizationIdAndIncidentKeyInAndStatusNot(@Param("organizationId") UUID organizationId,
+                                                                 @Param("incidentKeys") Collection<String> incidentKeys,
+                                                                 @Param("status") TicketStatus status);
 
     /**
      * Finds the keys of the live tickets of an organization that rehearse the given runbook and are not in the
@@ -558,7 +637,9 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
                    t.deleted AS deleted,
                    t.board_id AS boardId,
                    b.organization_id AS organizationId,
-                   t.incident_playbook_id AS incidentPlaybookId
+                   t.incident_playbook_id AS incidentPlaybookId,
+                   t.drill_scenario AS drillScenario,
+                   t.drill_success_criteria AS drillSuccessCriteria
             FROM kazan.tickets t
             JOIN kazan.boards b ON b.id = t.board_id
             WHERE t.id IN (:ticketIds) AND b.organization_id = :organizationId

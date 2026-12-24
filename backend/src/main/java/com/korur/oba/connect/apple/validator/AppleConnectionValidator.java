@@ -88,6 +88,7 @@ public class AppleConnectionValidator {
      * Bigger picture:
      * Each upload step writes the whole row, so two steps of one connection run one after the other and
      * neither overwrites what the other stored.
+     * A delete and a Mac's issuance also take this lock first, so neither can miss what the other writes.
      *
      * @param organizationId organization of the request
      * @param connectionId   ID of the connection

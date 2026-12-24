@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.plan.dto.response.embedded;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 
@@ -13,6 +14,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * The ticket an AGENT plan was written for, as the reviewer agent reads it: the plan is judged against what the
  * ticket asks, so the review shows the ticket's own words next to the plan.
  */
+@Builder
 @Schema(description = "The ticket an agent plan was written for")
 public record AgentPlanReviewTicketResponse(
         @Schema(description = "The ticket's key", example = "KZN-311")

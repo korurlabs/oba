@@ -19,8 +19,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.jwk.ECKey;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -37,12 +35,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.connect.apple.constant.validator.AppleAcmeJwsValidatorLogConstant;
 import com.korur.oba.connect.apple.dto.AppleAcmeJwsVerification;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
 import com.korur.oba.connect.apple.enums.AppleAcmeProblemType;
 import com.korur.oba.connect.apple.fixture.AppleAcmeJwsTestData;
+import com.korur.oba.connect.apple.helper.AppleAcmeProblemHelper;
 import com.korur.oba.connect.apple.helper.AppleAcmeUrlHelper;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleAcmeAccountService;
@@ -61,15 +59,17 @@ class UlakAcmeJwsFilterUnitTest {
     private static final AppleAcmeJwsVerification BAD_NONCE =
             new AppleAcmeJwsVerification(null, AppleAcmeProblemType.BAD_NONCE);
 
-    private final ObjectMapper objectMapper = JsonMapper.builder().build();
     private final AppleDeviceConnection connection =
-            new AppleDeviceConnection(UUID.randomUUID(), UUID.randomUUID(), true);
+            new AppleDeviceConnection(UUID.randomUUID(), UUID.randomUUID(), true, null, null);
 
     @Mock
     private AppleAcmeRequestValidator appleAcmeRequestValidator;
 
     @Mock
     private AppleAcmeJwsValidator appleAcmeJwsValidator;
+
+    @Mock
+    private AppleAcmeProblemHelper appleAcmeProblemHelper;
 
     @Mock
     private LoggingService loggingService;
@@ -86,7 +86,8 @@ class UlakAcmeJwsFilterUnitTest {
     }
 
     private UlakAcmeJwsFilter filter() {
-        return new UlakAcmeJwsFilter(appleAcmeRequestValidator, appleAcmeJwsValidator, objectMapper, loggingService);
+        return new UlakAcmeJwsFilter(appleAcmeRequestValidator, appleAcmeJwsValidator, appleAcmeProblemHelper,
+                loggingService);
     }
 
     private static MockHttpServletRequest post(byte[] body) {
@@ -107,8 +108,7 @@ class UlakAcmeJwsFilterUnitTest {
             UlakAcmePrincipal principal = new UlakAcmePrincipal(connection.organizationId(), connection.id(),
                     UUID.randomUUID(), "{}", "{}");
             when(appleAcmeRequestValidator.resolveConnection(PATH)).thenReturn(Optional.of(connection));
-            when(appleAcmeJwsValidator.authenticate(eq(connection), eq(PATH), any()))
-                    .thenReturn(new AppleAcmeJwsVerification(principal, null));
+            when(appleAcmeJwsValidator.authenticate(eq(connection), eq(PATH), any())).thenReturn(new AppleAcmeJwsVerification(principal, null));
             MockFilterChain chain = new MockFilterChain();
 
             // Act
@@ -123,19 +123,22 @@ class UlakAcmeJwsFilterUnitTest {
         }
 
         @Test
-        @DisplayName("A refused JWS continues unauthenticated")
-        void refusedJws_continuesUnauthenticated() throws Exception {
+        @DisplayName("A refused JWS is answered with its ACME problem and never reaches the chain")
+        void refusedJws_answersProblem() throws Exception {
             // Arrange
             when(appleAcmeRequestValidator.resolveConnection(PATH)).thenReturn(Optional.of(connection));
             when(appleAcmeJwsValidator.authenticate(eq(connection), eq(PATH), any())).thenReturn(BAD_NONCE);
+            MockHttpServletResponse response = new MockHttpServletResponse();
             MockFilterChain chain = new MockFilterChain();
 
             // Act
-            filter().doFilter(post("{}".getBytes()), new MockHttpServletResponse(), chain);
+            filter().doFilter(post("{}".getBytes()), response, chain);
 
             // Assert
             assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-            assertThat(chain.getRequest()).isNotNull();
+            assertThat(chain.getRequest()).isNull();
+            verify(appleAcmeProblemHelper).writeAnswer(response, connection.organizationId(), connection.id(),
+                    AppleAcmeProblemType.BAD_NONCE, AppleAcmeProblemType.BAD_NONCE.getDetail());
         }
 
         @Test
@@ -168,12 +171,13 @@ class UlakAcmeJwsFilterUnitTest {
 
             // Assert
             verify(appleAcmeJwsValidator).authenticate(connection, PATH, body);
-            assertThat(response.getStatus()).isEqualTo(200);
+            verify(appleAcmeProblemHelper, never()).writeAnswer(any(), any(), any(),
+                    eq(AppleAcmeProblemType.BODY_TOO_LARGE), any());
         }
 
         @Test
-        @DisplayName("A body one byte above the limit answers 413 and never reaches the chain")
-        void bodyAboveLimit_answers413() throws Exception {
+        @DisplayName("A body one byte above the limit answers the too-large problem and never reaches the chain")
+        void bodyAboveLimit_answersTooLarge() throws Exception {
             // Arrange
             byte[] body = new byte[SecurityConstant.ULAK_ACME_MAX_BODY_BYTES + 1];
             Arrays.fill(body, (byte) 'm');
@@ -185,15 +189,15 @@ class UlakAcmeJwsFilterUnitTest {
             filter().doFilter(post(body), response, chain);
 
             // Assert
-            assertThat(response.getStatus()).isEqualTo(413);
-            assertThat(response.getContentAsString()).contains("APL_API_008").doesNotContain("mmmm");
+            verify(appleAcmeProblemHelper).writeAnswer(eq(response), eq(connection.organizationId()),
+                    eq(connection.id()), eq(AppleAcmeProblemType.BODY_TOO_LARGE), any());
             assertThat(chain.getRequest()).isNull();
             verify(appleAcmeJwsValidator, never()).authenticate(any(), any(), any());
         }
 
         @Test
-        @DisplayName("A declared length above the limit answers 413 before the body is read")
-        void declaredLengthAboveLimit_answers413() throws Exception {
+        @DisplayName("A declared length above the limit answers the too-large problem before the body is read")
+        void declaredLengthAboveLimit_answersTooLarge() throws Exception {
             // Arrange
             MockHttpServletRequest request = new MockHttpServletRequest("POST", PATH) {
                 @Override
@@ -208,7 +212,8 @@ class UlakAcmeJwsFilterUnitTest {
             filter().doFilter(request, response, new MockFilterChain());
 
             // Assert
-            assertThat(response.getStatus()).isEqualTo(413);
+            verify(appleAcmeProblemHelper).writeAnswer(eq(response), eq(connection.organizationId()),
+                    eq(connection.id()), eq(AppleAcmeProblemType.BODY_TOO_LARGE), any());
         }
     }
 
@@ -221,7 +226,8 @@ class UlakAcmeJwsFilterUnitTest {
         void encodedNewOrder_onClosedConnection_isRefused() throws Exception {
             // Arrange
             String origin = "https://api.example.test";
-            AppleDeviceConnection closed = new AppleDeviceConnection(UUID.randomUUID(), UUID.randomUUID(), false);
+            AppleDeviceConnection closed =
+                    new AppleDeviceConnection(UUID.randomUUID(), UUID.randomUUID(), false, null, null);
             String decodedPath = "/ulak/acme/" + closed.id() + "/new-order";
             UUID accountId = UUID.randomUUID();
             ECKey key = AppleAcmeJwsTestData.anEcKey();
@@ -234,20 +240,22 @@ class UlakAcmeJwsFilterUnitTest {
             AppleAcmeJwsValidator realValidator = new AppleAcmeJwsValidator(
                     new AppleAcmeUrlHelper(new ApplePlatformSettings(null, null, URI.create(origin))),
                     appleAcmeAccountService, appleAcmeNonceService, loggingService);
-            UlakAcmeJwsFilter filter = new UlakAcmeJwsFilter(appleAcmeRequestValidator, realValidator, objectMapper,
-                    loggingService);
+            UlakAcmeJwsFilter filter = new UlakAcmeJwsFilter(appleAcmeRequestValidator, realValidator,
+                    appleAcmeProblemHelper, loggingService);
             MockHttpServletRequest request = new MockHttpServletRequest("POST",
                     "/ulak/acme/" + closed.id() + "/new%2Dorder");
             request.setContent(body);
+            MockHttpServletResponse response = new MockHttpServletResponse();
             MockFilterChain chain = new MockFilterChain();
 
             // Act
-            filter.doFilter(request, new MockHttpServletResponse(), chain);
+            filter.doFilter(request, response, chain);
 
             // Assert
             assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-            verify(loggingService).warn(any(), any(), eq(AppleAcmeJwsValidatorLogConstant.JWS_REFUSED),
-                    eq(closed.id()), eq(decodedPath), eq(AppleAcmeProblemType.ENROLLMENT_CLOSED));
+            assertThat(chain.getRequest()).isNull();
+            verify(appleAcmeProblemHelper).writeAnswer(eq(response), eq(closed.organizationId()), eq(closed.id()),
+                    eq(AppleAcmeProblemType.ENROLLMENT_CLOSED), any());
             verify(appleAcmeNonceService, never()).spendNonce(eq(closed.id()), anyString());
         }
     }

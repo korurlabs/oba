@@ -4,11 +4,13 @@ package com.korur.oba.apps.kaya.plan.dto.response.embedded;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 
 // 4. Internal
 
+@Builder
 @Schema(description = "The newest snapshot of one handoff of the plan's feature")
 public record PlanHandoffResponse(
         @Schema(description = "Path below handoffs/", example = "kaya-plans/backend/member-api.md")

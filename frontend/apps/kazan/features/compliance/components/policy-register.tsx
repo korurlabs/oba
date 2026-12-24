@@ -2,12 +2,12 @@
 
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, Info, Plus } from "lucide-react";
+import { Info, Plus } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { SenseyTable } from "@oba/shared/components/sensey-table";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
+import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeading } from "@oba/ui/sky/page-heading";
@@ -18,7 +18,7 @@ import { usePolicyColumns } from "../hooks/use-policy-columns";
 import { usePolicyFilterParams } from "../hooks/use-policy-filter-params";
 import { useLegacyPolicyRedirect } from "../hooks/use-legacy-selected-redirect";
 import { toPolicyListParams } from "../hooks/register-filter-params";
-import { COMPLIANCE_ROUTES, policyHref } from "../lib/compliance-routes";
+import { policyHref } from "../lib/compliance-routes";
 import { ownerFilterOptions } from "../lib/risk-review";
 import { PolicySortBySchema, type PolicyListResponse } from "../schemas";
 import { PolicyDialog } from "./policy-dialog";
@@ -126,13 +126,6 @@ export function PolicyRegister() {
 
   return (
     <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-      <Button variant="ghost" size="sm" className="-ml-2 gap-1.5 self-start" asChild>
-        <Link href={COMPLIANCE_ROUTES.score}>
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          {t("back")}
-        </Link>
-      </Button>
-
       <PageHeading title={t("title")} description={t("subtitle")} />
 
       <div className="flex w-full flex-wrap items-center gap-2">

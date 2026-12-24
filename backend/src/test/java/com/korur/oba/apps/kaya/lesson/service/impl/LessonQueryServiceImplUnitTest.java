@@ -33,13 +33,16 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.lesson.mapper.LessonMapper;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
@@ -58,7 +61,6 @@ import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceSource;
 import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryRateLimiter;
 import com.korur.oba.apps.kaya.lesson.helper.LessonEtagHelper;
-import com.korur.oba.apps.kaya.lesson.mapper.LessonMapperImpl;
 import com.korur.oba.apps.kaya.lesson.repository.LessonEvidenceRepository;
 import com.korur.oba.apps.kaya.lesson.repository.LessonRepository;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
@@ -120,7 +122,9 @@ class LessonQueryServiceImplUnitTest {
     void setUp() {
         service = new LessonQueryServiceImpl(lessonRepository, lessonEvidenceRepository, sessionQueryService,
                 kayaUserQueryService, repositoryQueryService, userAccessHelper,
-                lessonDeliveryRateLimiter, new LessonMapperImpl(), loggingService, new SortResolver(new LoggingService()));
+                lessonDeliveryRateLimiter, new LessonMapper(repositoryQueryService, kayaUserQueryService,
+                        new DeliveryProposalProperties("https://app.example.com")), loggingService,
+                new SortResolver(new LoggingService()));
         // Every read is within the budgets unless a test says otherwise; a read refused before the
         // charge never asks.
         lenient().when(lessonDeliveryRateLimiter.tryChargeRead(principal.tokenId())).thenReturn(Optional.empty());
@@ -770,6 +774,10 @@ class LessonQueryServiceImplUnitTest {
             when(sessionQueryService.findEntityBySessionId(organizationId, sessionId)).thenReturn(Optional.of(session));
         }
 
+        private void givenLessonSessions(String sessionId, Map<String, Session> sessions) {
+            when(sessionQueryService.findEntitiesBySessionIds(organizationId, Set.of(sessionId))).thenReturn(sessions);
+        }
+
         private LessonDetailResponse detailOf(Lesson lesson, List<LessonEvidence> evidence) {
             when(lessonRepository.findByIdAndOrganizationId(lesson.getId(), organizationId)).thenReturn(Optional.of(lesson));
             when(lessonEvidenceRepository.findTop50ByLessonIdOrderByCreatedAtDescIdDesc(lesson.getId())).thenReturn(evidence);
@@ -794,7 +802,7 @@ class LessonQueryServiceImplUnitTest {
                 // Arrange
                 givenReader(memberReader);
                 Lesson lesson = lessonOf(colleagueId, "claude-1");
-                givenKnownSession("claude-1", sessionOf(colleagueId, "claude-1"));
+                givenLessonSessions("claude-1", Map.of("claude-1", sessionOf(colleagueId, "claude-1")));
 
                 // Act
                 LessonDetailResponse response = detailOf(lesson, List.of());
@@ -810,7 +818,7 @@ class LessonQueryServiceImplUnitTest {
                 // Arrange
                 givenReader(memberReader);
                 Lesson lesson = lessonOf(member.getId(), "claude-2");
-                givenKnownSession("claude-2", sessionOf(member.getId(), "claude-2"));
+                givenLessonSessions("claude-2", Map.of("claude-2", sessionOf(member.getId(), "claude-2")));
 
                 // Act
                 LessonDetailResponse response = detailOf(lesson, List.of());
@@ -827,7 +835,7 @@ class LessonQueryServiceImplUnitTest {
                 // Arrange
                 givenReader(memberReader);
                 Lesson lesson = lessonOf(ownedAgentId, "claude-3");
-                givenKnownSession("claude-3", sessionOf(ownedAgentId, "claude-3"));
+                givenLessonSessions("claude-3", Map.of("claude-3", sessionOf(ownedAgentId, "claude-3")));
 
                 // Act
                 LessonDetailResponse response = detailOf(lesson, List.of());
@@ -844,8 +852,8 @@ class LessonQueryServiceImplUnitTest {
                 givenReader(memberReader);
                 Lesson colleaguesLesson = lessonOf(colleagueId, "claude-4");
                 Lesson ownLesson = lessonOf(member.getId(), "claude-5");
-                when(sessionQueryService.findEntityBySessionId(organizationId, "claude-4")).thenReturn(Optional.empty());
-                when(sessionQueryService.findEntityBySessionId(organizationId, "claude-5")).thenReturn(Optional.empty());
+                givenLessonSessions("claude-4", Map.of());
+                givenLessonSessions("claude-5", Map.of());
 
                 // Act
                 LessonDetailResponse colleagues = detailOf(colleaguesLesson, List.of());
@@ -863,7 +871,7 @@ class LessonQueryServiceImplUnitTest {
                 // Arrange
                 givenReader(adminReader);
                 Lesson lesson = lessonOf(colleagueId, "claude-6");
-                givenKnownSession("claude-6", sessionOf(colleagueId, "claude-6"));
+                givenLessonSessions("claude-6", Map.of("claude-6", sessionOf(colleagueId, "claude-6")));
 
                 // Act
                 LessonDetailResponse response = detailOf(lesson, List.of());
@@ -917,6 +925,25 @@ class LessonQueryServiceImplUnitTest {
         @Nested
         @DisplayName("listLessons")
         class ListLessons {
+
+            @Test
+            @DisplayName("The list names the lesson's user with whether it is a person or an agent")
+            void lessonOfAnAgent_namesTheUserAsAnAgent() {
+                // Arrange
+                givenReader(memberReader);
+                Lesson lesson = lessonOf(ownedAgentId, "claude-16");
+                when(kayaUserQueryService.getDisplayNamesIncludingDeleted(eq(organizationId), any()))
+                        .thenReturn(Map.of(ownedAgentId, "Scout"));
+                when(kayaUserQueryService.getKinds(organizationId, Set.of(ownedAgentId)))
+                        .thenReturn(Map.of(ownedAgentId, UserKind.AGENT));
+
+                // Act
+                LessonListResponse row = listOf(lesson, null).getContent().get(0);
+
+                // Assert
+                assertEquals("Scout", row.user().name());
+                assertEquals(UserKind.AGENT, row.user().userKind());
+            }
 
             @Test
             @DisplayName("A member does not see the session of a colleague's lesson in the list")

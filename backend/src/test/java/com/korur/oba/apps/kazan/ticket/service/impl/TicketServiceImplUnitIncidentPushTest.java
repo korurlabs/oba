@@ -67,6 +67,8 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
+import com.korur.oba.apps.kazan.ticket.support.TicketUpdateRequestBuilder;
+import com.korur.oba.connect.azure.service.BlobUrlRewriter;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.event.IncidentOpenedEvent;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
@@ -76,7 +78,6 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
-import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -87,6 +88,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
+import com.korur.oba.apps.kazan.ticket.validator.TicketExpirationValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -94,9 +96,11 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.service.MentionService;
 
 @ExtendWith(MockitoExtension.class)
 class TicketServiceImplUnitIncidentPushTest {
@@ -184,13 +188,28 @@ class TicketServiceImplUnitIncidentPushTest {
     private TicketDrillValidator ticketDrillValidator;
 
     @Mock
+    private TicketExpirationValidator ticketExpirationValidator;
+
+    @Mock
     private TicketLinkValidator ticketLinkValidator;
 
     @Mock
-    private TicketComplianceLinkReader ticketComplianceLinkReader;
+    private AppAccessValidator appAccessValidator;
+
+    @Mock
+    private BlobUrlRewriter blobUrlRewriter;
+
+    @Mock
+    private MentionService mentionService;
 
     @InjectMocks
     private TicketServiceImpl ticketServiceImpl;
+
+    @BeforeEach
+    void stubUnsignedDescription() {
+        // The rewriter returns the text it is given, so a description is stored as sent.
+        lenient().when(blobUrlRewriter.stripHtmlBlobUrlSignatures(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
 
     private UUID boardId;
     private Board board;
@@ -226,7 +245,7 @@ class TicketServiceImplUnitIncidentPushTest {
                 null, null, null, null, null,
                 null, backlogId, null, null, null,
                 null, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
         when(ticketMapper.toEntity(request)).thenReturn(mapped);
         when(backlogValidator.ensureBacklogExistsByBoard(backlogId, boardId)).thenReturn(backlog);
         ticketServiceImpl.createTicket(user, organizationId, boardId, request);
@@ -243,16 +262,13 @@ class TicketServiceImplUnitIncidentPushTest {
         Ticket ticket = Ticket.builder().title("Payment webhooks return 502").key("KZN-311").type(type)
                 .priority(priority).status(status).board(board).backlog(backlog).createdBy(user).build();
         ticket.setId(ticketId);
-        TicketUpdateRequest request = new TicketUpdateRequest(
-                null, null, null, null, null, null, null, null,
-                null,
-                null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null);
+        TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).priority(newPriority)
+                .status(newStatus).build();
         when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
         doAnswer(invocation -> {
             Ticket target = invocation.getArgument(0);
+            // The mapper writes the priority from the request; the service applies the status itself.
             target.setPriority(newPriority);
-            target.setStatus(newStatus);
             return null;
         }).when(ticketMapper).updateEntity(any(Ticket.class), any(TicketUpdateRequest.class));
         ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, request);

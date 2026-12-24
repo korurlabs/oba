@@ -27,7 +27,7 @@ describe("change-control refusals", () => {
       "This change is no longer in review; it was approved or sent back to its proposer."
     );
     expect(text("KAY_CFG_018", 409)).toBe(
-      "Only a released version, approved or superseded, can be restored."
+      "Only an approved version, current or earlier, can be restored."
     );
     expect(text("KAY_CFG_020", 409)).toBe(
       "This change was reviewed, so it is kept with its reviews and cannot be deleted."
@@ -87,10 +87,10 @@ describe("change-control refusals", () => {
 describe("refused files", () => {
   test("KAY_CFG_027 and KAY_CFG_028 name the refused path and the reason", () => {
     expect(text("KAY_CFG_027", 422, { path: ".claude/settings.json", reason: "Not JSON" })).toBe(
-      "Kaya cannot read this file: its frontmatter, JSON or YAML is invalid, or a field is missing or of the wrong type. .claude/settings.json: Not JSON."
+      "The Agents app cannot read this file: its frontmatter, JSON or YAML is invalid, or a field is missing or of the wrong type. .claude/settings.json: Not JSON."
     );
     expect(text("KAY_CFG_028", 422)).toBe(
-      "No file kind is delivered at this path, so Kaya does not take it."
+      "No file kind is delivered at this path, so the Agents app does not take it."
     );
   });
 
@@ -105,13 +105,13 @@ describe("refused files", () => {
         ],
       })
     ).toBe(
-      "Kaya refused the configuration. .agents/hooks/run.sh: A hook must be a regular file, so that every change to the code it runs needs an owner's approval. .agents/skills/a/SKILL.md: File too large."
+      "The Agents app refused the configuration. .agents/hooks/run.sh: A hook must be a regular file, so that every change to the code it runs needs an owner's approval. .agents/skills/a/SKILL.md: File too large."
     );
   });
 
   test("KAY_CFG_027 with an empty violations list keeps the path and reason", () => {
     expect(text("KAY_CFG_027", 422, { path: "a.md", reason: "Bad YAML", violations: [] })).toBe(
-      "Kaya cannot read this file: its frontmatter, JSON or YAML is invalid, or a field is missing or of the wrong type. a.md: Bad YAML."
+      "The Agents app cannot read this file: its frontmatter, JSON or YAML is invalid, or a field is missing or of the wrong type. a.md: Bad YAML."
     );
   });
 });

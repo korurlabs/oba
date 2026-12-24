@@ -5,27 +5,29 @@ import {
   Building2,
   CalendarDays,
   Crosshair,
-  FileText,
-  LayoutTemplate,
   Mail,
   Megaphone,
   Send,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
 import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
+import { InboxBell } from "@oba/shared/features/inbox";
 import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyLinkProps, type SkyNavSection } from "@oba/ui/sky/app-shell";
-import { OrganizationIdProvider } from "@/hooks/use-organization-id";
+import {
+  OrganizationIdProvider,
+  useOrganizationId,
+} from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
 import { OrganizationGate } from "./organization-gate";
-import { OtakLogo } from "./otak-logo";
 
 /**
  * The shell's menu and top bar link through the locale-aware link, so a page
@@ -39,22 +41,23 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
 });
 
 /**
- * The office editor draws its own toolbars and scrolls its own document, so
- * its page takes the whole area beside the menu, edge to edge.
+ * The notification bell of the organization in use. It is a component of its
+ * own because the shell renders the organization's provider itself: only a
+ * component below that provider can read the organization, which follows a
+ * switch in the browser while the shell's own `organizationId` does not.
  */
-const FILL_PATH = /^\/documents\/[^/]+\/edit$/;
-
-/** Whether the page at this locale-stripped path fills the shell instead of the centred column. */
-export function fillsShell(pathname: string): boolean {
-  return FILL_PATH.test(pathname);
+function OrganizationInboxBell() {
+  const organizationId = useOrganizationId();
+  return <InboxBell organizationId={organizationId} />;
 }
 
 /**
  * Page frame of every signed-in Otak page: the shared sky shell with Otak's
  * sections in the floating menu, and the organization selector (offering
- * the organizations that grant Otak), the app switcher and the account menu
- * in the top bar. The account session side effects run on every page, and a
- * user without an organization sees the gate instead of the page.
+ * the organizations that grant Otak), the notification bell of the
+ * organization in use, the app switcher and the account menu in the top bar.
+ * The account session side effects run on every page, and a user without an
+ * organization sees the gate instead of the page.
  * `organizationId` is the default organization of the session the server
  * rendered with; see `useOrganizationId`.
  */
@@ -84,8 +87,6 @@ export function OtakAppShell({
           { label: t("outreaches"), href: "/outreaches", icon: Send },
           { label: t("mail"), href: "/mail", icon: Mail },
           { label: t("icps"), href: "/icps", icon: Crosshair },
-          { label: t("documents"), href: "/documents", icon: FileText },
-          { label: t("templates"), href: "/templates", icon: LayoutTemplate },
           { label: t("events"), href: "/events", icon: CalendarDays },
           { label: t("campaigns"), href: "/campaigns", icon: Megaphone },
         ],
@@ -97,12 +98,13 @@ export function OtakAppShell({
   return (
     <OrganizationIdProvider organizationId={organizationId}>
       <SkyAppShell
-        logo={<OtakLogo className="h-6 w-auto sm:h-7" />}
+        logo={<AppLogo appId="otak" />}
         homeLabel={tApps("otak.name")}
         menuWidthKey="otak-sidebar-width"
         actions={
           <>
             <OrganizationSelector app={GrantedApp.OTAK} />
+            <OrganizationInboxBell />
             <AppSwitcher currentAppId="otak" />
             <ProfileDropdown
               profileHref={profileHref}
@@ -119,7 +121,6 @@ export function OtakAppShell({
         sections={sections}
         pathname={pathname}
         linkComponent={LocaleLink}
-        fill={fillsShell(pathname)}
       >
         <AccountSessionSync />
         <OrganizationGate>{children}</OrganizationGate>

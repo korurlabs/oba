@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -33,6 +34,7 @@ import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
+import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
@@ -40,6 +42,8 @@ import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
+import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
 
@@ -50,7 +54,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading an organization's managed Macs")
@@ -66,6 +70,10 @@ class DeviceQueryServiceImplUnitTest {
     // Answers enrollments for the validator; not read by these reads.
     @Mock
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
+
+    // Answers enrollment requests for the validator; not read by these reads.
+    @Mock
+    private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
 
     // Builds the rows.
     @Mock
@@ -94,7 +102,7 @@ class DeviceQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
-                loggingService);
+                deviceEnrollmentRequestRepository, mock(DeviceProfileRepository.class), loggingService);
         service = new DeviceQueryServiceImpl(deviceRepository, deviceMapper, deviceValidator, sortResolver,
                 loggingService);
     }
@@ -261,6 +269,30 @@ class DeviceQueryServiceImplUnitTest {
 
             // Act and Assert: that organization is answered.
             assertThat(service.listOrganizationIdsThatEverHadDevices()).containsExactly(organizationId);
+        }
+    }
+
+    @Nested
+    @DisplayName("listPostureDevices")
+    class ListPostureDevices {
+
+        @Test
+        @DisplayName("The enrolled Macs are mapped to the entries the device rules read")
+        void enrolledMacs_areMapped() {
+            // Arrange: one enrolled Mac, which the mapper turns into an entry.
+            UUID deviceId = UUID.randomUUID();
+            Device device = Device.builder().id(deviceId).serialNumber("C02TEST0001").build();
+            DevicePostureEntry entry = new DevicePostureEntry(deviceId, "C02TEST0001", null, null, true, null, null,
+                    null, null, true);
+            when(deviceRepository.findByOrganizationIdAndStatusOrderBySerialNumberAsc(organizationId,
+                    DeviceStatus.ENROLLED)).thenReturn(List.of(device));
+            when(deviceMapper.toPostureEntries(List.of(device))).thenReturn(List.of(entry));
+
+            // Act: the compliance domain asks for the Macs to check.
+            List<DevicePostureEntry> entries = service.listPostureDevices(organizationId);
+
+            // Assert: the mapped entry is answered.
+            assertThat(entries).containsExactly(entry);
         }
     }
 }

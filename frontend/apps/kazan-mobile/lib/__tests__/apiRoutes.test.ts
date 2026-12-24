@@ -7,6 +7,9 @@ describe("API_ROUTES", () => {
     expect(API_ROUTES.push.device("a/b")).toBe("/push/devices/a%2Fb");
     expect(API_ROUTES.tickets.withKey("KZN-1 x")).toBe("/kazan/tickets?key=KZN-1%20x");
     expect(API_ROUTES.tickets.byId("b1", "t?1")).toBe("/kazan/boards/b1/tickets/t%3F1");
+    expect(API_ROUTES.tickets.status("b/1", "t?1")).toBe(
+      "/kazan/boards/b%2F1/tickets/t%3F1/status"
+    );
     expect(API_ROUTES.pullRequests.githubPullRequest("r1", 42)).toBe(
       "/kazan/github/repositories/r1/pull-requests/42"
     );

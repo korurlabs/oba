@@ -93,9 +93,9 @@ class AzureConnectionAccessIT extends AbstractAzureConnectionIT {
             mockMvc.perform(request).andExpect(status().isForbidden());
         }
 
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE organization_id = ?",
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE organization_id = ?",
                 tenant.organization().getId())).isEqualTo(1L);
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE id = ?::uuid AND name = ?",
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE id = ?::uuid AND name = ?",
                 connectionId, connectionName)).isEqualTo(1L);
     }
 
@@ -127,7 +127,7 @@ class AzureConnectionAccessIT extends AbstractAzureConnectionIT {
                 .isEqualTo("oba:organization:" + tenant.id() + ":connection:" + id);
         assertThat(read(result, "$.data.setup.issuer")).isEqualTo(ISSUER_URL);
         assertThat(read(result, "$.data.setup.audience")).isEqualTo("api://AzureADTokenExchange");
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE id = ?::uuid AND created_by_id = ?",
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE id = ?::uuid AND created_by_id = ?",
                 id, tenant.admin().getUser().getId())).isEqualTo(1L);
     }
 
@@ -139,7 +139,7 @@ class AzureConnectionAccessIT extends AbstractAzureConnectionIT {
                         connectionBody(renamed, UUID.randomUUID(), UUID.randomUUID())))
                 .andExpect(status().isOk());
 
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE id = ?::uuid AND name = ?",
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE id = ?::uuid AND name = ?",
                 connectionId, renamed)).isEqualTo(1L);
     }
 
@@ -148,7 +148,7 @@ class AzureConnectionAccessIT extends AbstractAzureConnectionIT {
         mockMvc.perform(in(tenant, delete(CONNECTIONS_PATH + "/" + connectionId), admin, null))
                 .andExpect(status().isOk());
 
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE id = ?::uuid", connectionId)).isZero();
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE id = ?::uuid", connectionId)).isZero();
     }
 
     @Test

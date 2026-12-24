@@ -40,7 +40,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * removed with the connection ({@link AzureConnectionSubscription}).
  */
 @Entity
-@Table(name = "azure_connections", schema = "shrine")
+@Table(name = "azure_connections", schema = "connect")
 @SuperBuilder
 @Getter
 @Setter

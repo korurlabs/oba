@@ -19,17 +19,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
@@ -50,6 +48,8 @@ import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.constant.service.LessonServiceLogConstant;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
+import com.korur.oba.apps.kaya.lesson.dto.internal.LessonEvidenceViewInternal;
+import com.korur.oba.apps.kaya.lesson.dto.internal.LessonReaderViewInternal;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryProjection;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryStateProjection;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonRecurrenceCountProjection;
@@ -59,9 +59,6 @@ import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonFiltersResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonListResponse;
-import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonEvidenceResponse;
-import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonReferenceResponse;
-import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonSessionResponse;
 import com.korur.oba.apps.kaya.lesson.entity.Lesson;
 import com.korur.oba.apps.kaya.lesson.entity.LessonEvidence;
 import com.korur.oba.apps.kaya.lesson.enums.LessonDecision;
@@ -95,6 +92,9 @@ public class LessonQueryServiceImpl implements LessonQueryService {
     // the same order from LessonQueryRequest. The id is the tie-breaker, so pages stay stable.
     private static final Sort NEWEST_FIRST =
             Sort.by(Sort.Direction.DESC, LessonConstant.FIELD_CREATED_AT).and(Sort.by(Sort.Direction.DESC, LessonConstant.FIELD_ID));
+    // The statuses a lesson takes a decision in, so the pages offer the decision buttons exactly when the API
+    // accepts at least one of them.
+    private static final Set<LessonStatus> DECIDABLE_STATUSES = selectDecidableStatuses();
 
     private final LessonRepository lessonRepository;
     private final LessonEvidenceRepository lessonEvidenceRepository;
@@ -129,34 +129,21 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         // The lessons of the page; none when the caller filters by a session they may not read.
         Page<Lesson> lessons = findListedLessons(organizationId, request, pageable, reader);
 
-        // The names, the sessions, the counts and the role come once for the whole page instead of
-        // once per lesson.
-        Map<UUID, String> repositoryNames = repositoryNames(organizationId);
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, lessons.getContent().stream()
-                .flatMap(lesson -> Stream.of(lesson.getUserId(), lesson.getDecidedByUserId()))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet()));
+        // The sessions of the page and the caller's role, read once for the whole page instead of once per lesson.
+        List<Lesson> content = lessons.getContent();
         Map<String, Session> sessions = sessionQueryService.findEntitiesBySessionIds(organizationId,
-                lessons.getContent().stream().map(Lesson::getClaudeSessionId).filter(Objects::nonNull).collect(Collectors.toSet()));
-        Map<UUID, Long> recurrences = recurrencesOf(lessons.getContent().stream().map(Lesson::getId).toList());
+                selectClaudeSessionIds(content));
         boolean admin = reader.readsEverySession();
         Set<UUID> ownedAgentIds = ownedAgentIds(user, organizationId, admin);
+        // What the caller sees of each lesson and may do with it; the mapper only copies these decisions.
+        Map<UUID, LessonReaderViewInternal> readerViews = buildReaderViews(user, content, sessions, reader, admin,
+                ownedAgentIds);
+        // How often a later event repeated each lesson, from the lesson's own evidence.
+        Map<UUID, Long> recurrences = recurrencesOf(selectLessonIds(content));
 
-        return lessons.map(lesson -> {
-            // The session that recorded the lesson, and whether the caller may read it, decided once
-            // for both session fields.
-            Session session = findListedSession(lesson, sessions);
-            boolean sessionReadable = isSessionReadable(lesson, session, reader);
-            return lessonMapper.toListResponse(lesson,
-                    reference(lesson.getRepositoryId(), repositoryNames),
-                    reference(lesson.getUserId(), userNames),
-                    readableClaudeSessionId(lesson, sessionReadable),
-                    readableSession(session, sessionReadable),
-                    canEdit(user, lesson, admin),
-                    reference(lesson.getDecidedByUserId(), userNames),
-                    recurrences.getOrDefault(lesson.getId(), 0L),
-                    canDecide(user, lesson, admin, ownedAgentIds));
-        });
+        // The mapper reads the repositories and users of the page once and builds one row per lesson.
+        List<LessonListResponse> rows = lessonMapper.toListResponses(content, readerViews, recurrences);
+        return new PageImpl<>(rows, lessons.getPageable(), lessons.getTotalElements());
     }
 
     /**
@@ -190,10 +177,12 @@ public class LessonQueryServiceImpl implements LessonQueryService {
     public LessonFiltersResponse getFilters(UUID organizationId) {
         lessonRepository.limitStatementTime(LessonConstant.DELIVERY_STATEMENT_TIMEOUT);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.READING_FILTERS, organizationId);
+        // The distinct repositories and authors the organization's lessons name.
+        List<UUID> repositoryIds = lessonRepository.findDistinctRepositoryIds(organizationId);
         List<UUID> userIds = lessonRepository.findDistinctUserIds(organizationId);
-        return lessonMapper.toFiltersResponse(
-                references(lessonRepository.findDistinctRepositoryIds(organizationId), repositoryNames(organizationId)),
-                references(userIds, kayaUserQueryService.getDisplayNames(organizationId, userIds)));
+
+        // The options, named by the mapper.
+        return lessonMapper.toFiltersResponse(organizationId, repositoryIds, userIds);
     }
 
     @Override
@@ -202,44 +191,36 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         return toDetailResponse(user, organizationId, getEntity(organizationId, lessonId));
     }
 
+    /**
+     * The session parts follow the reader rule of {@link #listLessons}, and so does the evidence: its session
+     * ids, and the HUMAN_CORRECTION items whose excerpt quotes a session, show only for users whose sessions the
+     * caller may read.
+     */
     @Override
     public LessonDetailResponse toDetailResponse(User user, UUID organizationId, Lesson lesson) {
-        return toDetailResponse(user, organizationId, lesson,
-                lessonEvidenceRepository.findTop50ByLessonIdOrderByCreatedAtDescIdDesc(lesson.getId()));
-    }
-
-    /**
-     * The response of a lesson with the given evidence, so the machine show can leave the evidence out.
-     * The session parts follow the reader rule of {@link #listLessons}, and so does the evidence: its
-     * session ids, and the HUMAN_CORRECTION items whose excerpt quotes a session, show only for users
-     * whose sessions the caller may read.
-     */
-    private LessonDetailResponse toDetailResponse(User user, UUID organizationId, Lesson lesson,
-            List<LessonEvidence> evidence) {
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId,
-                Stream.concat(Stream.of(lesson.getUserId(), lesson.getDecidedByUserId()),
-                                evidence.stream().map(LessonEvidence::getUserId))
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toSet()));
         // Whose sessions the caller may read, decided once for the lesson and its evidence.
         SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
+
+        // The session that recorded the lesson, when Kaya knows it, and the caller's role.
+        Map<String, Session> sessions = sessionQueryService.findEntitiesBySessionIds(organizationId,
+                selectClaudeSessionIds(List.of(lesson)));
         boolean admin = reader.readsEverySession();
-        // The session that recorded the lesson, when Kaya knows it.
-        Session session = findLessonSession(organizationId, lesson);
-        // Whether the caller may read that session, decided once for both session fields.
-        boolean sessionReadable = isSessionReadable(lesson, session, reader);
-        // The evidence the caller may see, with session ids only of users whose sessions they may read.
-        List<LessonEvidenceResponse> evidenceResponses = buildVisibleEvidence(evidence, userNames, reader);
-        return lessonMapper.toDetailResponse(lesson,
-                reference(lesson.getRepositoryId(), repositoryNames(organizationId)),
-                reference(lesson.getUserId(), userNames),
-                readableClaudeSessionId(lesson, sessionReadable),
-                readableSession(session, sessionReadable),
-                canEdit(user, lesson, admin),
-                reference(lesson.getDecidedByUserId(), userNames),
-                recurrencesOf(List.of(lesson.getId())).getOrDefault(lesson.getId(), 0L),
-                canDecide(user, lesson, admin, ownedAgentIds(user, organizationId, admin)),
-                evidenceResponses);
+        Set<UUID> ownedAgentIds = ownedAgentIds(user, organizationId, admin);
+
+        // What the caller sees of the lesson and may do with it, by the rules of the list.
+        LessonReaderViewInternal readerView = buildReaderViews(user, List.of(lesson), sessions, reader, admin,
+                ownedAgentIds).get(lesson.getId());
+
+        // The newest events of the lesson that the caller may see, with session ids only where readable.
+        List<LessonEvidence> evidence = lessonEvidenceRepository.findTop50ByLessonIdOrderByCreatedAtDescIdDesc(
+                lesson.getId());
+        List<LessonEvidenceViewInternal> visibleEvidence = buildVisibleEvidence(evidence, reader);
+
+        // How often a later event repeated the lesson, from the lesson's own evidence.
+        long recurrences = recurrencesOf(List.of(lesson.getId())).getOrDefault(lesson.getId(), 0L);
+
+        // The mapper names the repository and users and builds the detail.
+        return lessonMapper.toDetailResponse(lesson, readerView, visibleEvidence, recurrences);
     }
 
     @Override
@@ -279,9 +260,8 @@ public class LessonQueryServiceImpl implements LessonQueryService {
                 NEWEST_FIRST);
         Optional<RepositoryResponse> repository = findCheckoutRepository(organizationId, request.getRemoteUrl());
         UUID repositoryId = repository.map(RepositoryResponse::id).orElse(null);
-        String repositoryName = repository.map(RepositoryResponse::name).orElse(null);
         if (isSearch(request.getSearch())) {
-            return searchForCheckout(principal, request, seenAt, pageable, repositoryId, repositoryName);
+            return searchForCheckout(principal, request, seenAt, pageable, repositoryId);
         }
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.READING_DELIVERY, repositoryId, organizationId);
 
@@ -298,11 +278,8 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         List<LessonDeliveryProjection> rows = pageable.getOffset() >= state.getTotal() ? List.of()
                 : lessonRepository.findDeliveryLessons(organizationId, repositoryId, LessonStatus.APPROVED,
                         PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
-        List<LessonDeliveryResponse> lessons = rows.stream()
-                .map(lesson -> lessonMapper.toDeliveryResponse(lesson,
-                        lesson.getRepositoryId() == null ? null : repositoryName,
-                        seenAt != null && lesson.getUpdatedAt().isAfter(seenAt)))
-                .toList();
+        // The mapper names the repositories of the page itself and marks what changed since the checkout last read.
+        List<LessonDeliveryResponse> lessons = lessonMapper.toDeliveryResponses(organizationId, rows, seenAt);
         // A CLI that sends no page stores only this page; one that reads every page stores the whole
         // set. Each answer is named by its own form, so an If-None-Match of one never matches the other.
         String etag = paged ? pagedEtag : LessonEtagHelper.unpagedEtagOf(state);
@@ -332,7 +309,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
      * answer itself carries none, so a search is never answered 304 nor stored as the list.
      */
     private LessonDelivery searchForCheckout(MachinePrincipal principal, LessonDeliveryQueryRequest request,
-            Instant seenAt, Pageable pageable, UUID repositoryId, String repositoryName) {
+            Instant seenAt, Pageable pageable, UUID repositoryId) {
         UUID organizationId = principal.organizationId();
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.SEARCHING_DELIVERY, repositoryId, organizationId);
         if (request.getEtag() != null && !LessonEtagHelper.matches(request.getEtag(),
@@ -342,14 +319,13 @@ public class LessonQueryServiceImpl implements LessonQueryService {
                     repositoryId, organizationId, pageable.getPageNumber() + 1, principal.machineId());
             throw new ConflictException(ExceptionDomainKayaError.VAL_LESSONS_CHANGED);
         }
-        Page<LessonDeliveryResponse> lessons = lessonRepository.findAll(
-                        LessonSpecification.applicableTo(organizationId, repositoryId)
-                                .and(LessonSpecification.searchSpecification(request.getSearch())),
-                        pageable)
-                .map(lesson -> lessonMapper.toDeliveryResponse(lesson,
-                        lesson.getRepositoryId() == null ? null : repositoryName,
-                        seenAt != null && lesson.getUpdatedAt().isAfter(seenAt)));
-        return lessonMapper.toDelivery(lessons, null);
+        Page<Lesson> found = lessonRepository.findAll(
+                LessonSpecification.applicableTo(organizationId, repositoryId)
+                        .and(LessonSpecification.searchSpecification(request.getSearch())),
+                pageable);
+        // The mapper names the repositories of the page in one lookup instead of one per lesson.
+        List<LessonDeliveryResponse> lessons = lessonMapper.toSearchedDeliveryResponses(found.getContent(), seenAt);
+        return lessonMapper.toDelivery(new PageImpl<>(lessons, found.getPageable(), found.getTotalElements()), null);
     }
 
     private static boolean isSearch(String search) {
@@ -361,8 +337,25 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         UUID organizationId = principal.organizationId();
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.READING_LESSON, lessonId, organizationId);
         Lesson lesson = getDeliveredEntity(principal, lessonId);
+        // The user the machine acts for, whose sessions decide what the show contains.
+        User user = getActingUser(principal);
+        SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
+
+        // The session that recorded the lesson, when Kaya knows it, and the user's role.
+        Map<String, Session> sessions = sessionQueryService.findEntitiesBySessionIds(organizationId,
+                selectClaudeSessionIds(List.of(lesson)));
+        boolean admin = reader.readsEverySession();
+        Set<UUID> ownedAgentIds = ownedAgentIds(user, organizationId, admin);
+
+        // What the user sees of the lesson and may do with it, by the rules of the list.
+        LessonReaderViewInternal readerView = buildReaderViews(user, List.of(lesson), sessions, reader, admin,
+                ownedAgentIds).get(lesson.getId());
+
+        // How often a later event repeated the lesson, from the lesson's own evidence.
+        long recurrences = recurrencesOf(List.of(lesson.getId())).getOrDefault(lesson.getId(), 0L);
+
         // The excerpts of the evidence are for reviewers in the web app; a session never reads them.
-        return toDetailResponse(getActingUser(principal), organizationId, lesson, List.of());
+        return lessonMapper.toDetailResponse(lesson, readerView, List.of(), recurrences);
     }
 
     @Override
@@ -505,47 +498,84 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         return lessons;
     }
 
-    /** The session that recorded a lesson of the list, or null when none did or Kaya does not know it. */
-    private static Session findListedSession(Lesson lesson, Map<String, Session> sessions) {
-        if (lesson.getClaudeSessionId() == null) {
-            return null;
+    /** The Claude Code session ids the page's lessons name, for the one query that reads their sessions. */
+    private static Set<String> selectClaudeSessionIds(List<Lesson> lessons) {
+        Set<String> claudeSessionIds = new HashSet<>();
+        // A lesson written outside a session names none.
+        for (Lesson lesson : lessons) {
+            if (lesson.getClaudeSessionId() != null) {
+                claudeSessionIds.add(lesson.getClaudeSessionId());
+            }
         }
-        return sessions.get(lesson.getClaudeSessionId());
+        return claudeSessionIds;
     }
 
-    /** The session that recorded the lesson, or null when none did or Kaya does not know it. */
-    private Session findLessonSession(UUID organizationId, Lesson lesson) {
-        if (lesson.getClaudeSessionId() == null) {
-            return null;
+    /** The ids of the page's lessons, for the one query that counts their recurrences. */
+    private static List<UUID> selectLessonIds(List<Lesson> lessons) {
+        List<UUID> lessonIds = new ArrayList<>();
+        // Every lesson of the page is counted in the one query.
+        for (Lesson lesson : lessons) {
+            lessonIds.add(lesson.getId());
         }
-        return sessionQueryService.findEntityBySessionId(organizationId, lesson.getClaudeSessionId()).orElse(null);
+        return lessonIds;
     }
 
     /**
-     * Whether the caller may see the session of a lesson. A session Kaya knows is judged by the user it
-     * is recorded under; one Kaya does not know by the lesson's author, who recorded the lesson in it.
+     * What the caller sees of each lesson and may do with it. Whether the session shows is decided once for
+     * both session fields, so the id and the session never disagree. A session Kaya knows is judged by the user
+     * it is recorded under; one Kaya does not know by the lesson's author, who recorded the lesson in it. Edit
+     * and decide follow the rules of {@link com.korur.oba.apps.kaya.lesson.service.LessonService}, so the pages
+     * offer them exactly when the API accepts them.
      */
-    private static boolean isSessionReadable(Lesson lesson, Session session, SessionReaderInternal reader) {
-        if (session != null) {
-            return reader.canRead(session.getUserId());
+    private static Map<UUID, LessonReaderViewInternal> buildReaderViews(User user, List<Lesson> lessons,
+            Map<String, Session> sessions, SessionReaderInternal reader, boolean admin, Set<UUID> ownedAgentIds) {
+        Map<UUID, LessonReaderViewInternal> readerViews = new HashMap<>();
+        for (Lesson lesson : lessons) {
+            // The session that recorded the lesson; none when it was written outside a session or Kaya does not
+            // know it.
+            Session session = null;
+            if (lesson.getClaudeSessionId() != null) {
+                session = sessions.get(lesson.getClaudeSessionId());
+            }
+            // The user whose sessions decide whether the caller may see this one.
+            UUID sessionUserId = lesson.getUserId();
+            if (session != null) {
+                sessionUserId = session.getUserId();
+            }
+            // Both session fields show only where the caller may read the session.
+            String claudeSessionId = null;
+            Session readableSession = null;
+            if (reader.canRead(sessionUserId)) {
+                claudeSessionId = lesson.getClaudeSessionId();
+                readableSession = session;
+            }
+            // The edit rule: the lesson's author, or an ADMIN or OWNER.
+            boolean canEdit = admin || user.getId().equals(lesson.getUserId());
+            // The decision rule: a person who is ADMIN or OWNER, who neither wrote the lesson nor owns the agent
+            // that did, while a decision applies to its status.
+            boolean canDecide = admin && !AgentValidator.isAgent(user)
+                    && !LessonValidator.isOwnLesson(user, lesson, ownedAgentIds)
+                    && DECIDABLE_STATUSES.contains(lesson.getStatus());
+            readerViews.put(lesson.getId(),
+                    new LessonReaderViewInternal(claudeSessionId, readableSession, canEdit, canDecide));
         }
-        return reader.canRead(lesson.getUserId());
+        return readerViews;
     }
 
-    /** The session id of the lesson, or null when it has none or the caller may not read the session. */
-    private static String readableClaudeSessionId(Lesson lesson, boolean sessionReadable) {
-        if (!sessionReadable) {
-            return null;
+    /**
+     * The statuses at least one {@link LessonDecision} starts from, so a lesson in one of them takes a decision.
+     */
+    private static Set<LessonStatus> selectDecidableStatuses() {
+        Set<LessonStatus> statuses = EnumSet.noneOf(LessonStatus.class);
+        // A status takes a decision when any decision applies to it.
+        for (LessonDecision decision : LessonDecision.values()) {
+            for (LessonStatus status : LessonStatus.values()) {
+                if (decision.appliesTo(status)) {
+                    statuses.add(status);
+                }
+            }
         }
-        return lesson.getClaudeSessionId();
-    }
-
-    /** The session of the lesson, or null when Kaya does not know it or the caller may not read it. */
-    private LessonSessionResponse readableSession(Session session, boolean sessionReadable) {
-        if (session == null || !sessionReadable) {
-            return null;
-        }
-        return lessonMapper.toSessionResponse(session);
+        return statuses;
     }
 
     /**
@@ -554,9 +584,9 @@ public class LessonQueryServiceImpl implements LessonQueryService {
      * session in its excerpt, so for such a user it is left out entirely; the other items quote a pull
      * request, a CI run or a plan review, which every member sees, and stay without the session id.
      */
-    private List<LessonEvidenceResponse> buildVisibleEvidence(List<LessonEvidence> evidence, Map<UUID, String> userNames,
+    private List<LessonEvidenceViewInternal> buildVisibleEvidence(List<LessonEvidence> evidence,
             SessionReaderInternal reader) {
-        List<LessonEvidenceResponse> visibleEvidence = new ArrayList<>();
+        List<LessonEvidenceViewInternal> visibleEvidence = new ArrayList<>();
         for (LessonEvidence item : evidence) {
             boolean sessionReadable = reader.canRead(item.getUserId());
             if (!sessionReadable && item.getSource() == LessonEvidenceSource.HUMAN_CORRECTION) {
@@ -566,34 +596,11 @@ public class LessonQueryServiceImpl implements LessonQueryService {
             if (sessionReadable) {
                 claudeSessionId = item.getClaudeSessionId();
             }
-            LessonReferenceResponse sender = null;
-            if (item.getUserId() != null) {
-                sender = lessonMapper.toReferenceResponse(item.getUserId(), userNames.get(item.getUserId()));
-            }
-            visibleEvidence.add(lessonMapper.toEvidenceResponse(item, sender, claudeSessionId));
+            visibleEvidence.add(new LessonEvidenceViewInternal(item, claudeSessionId));
         }
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.EVIDENCE_VISIBLE,
                 visibleEvidence.size(), evidence.size());
         return visibleEvidence;
-    }
-
-    /**
-     * The edit rule of a lesson without the refusal: its author, or an ADMIN or OWNER. It is the
-     * rule LessonService applies, so the page offers Edit and Delete exactly when the API accepts them.
-     */
-    private static boolean canEdit(User user, Lesson lesson, boolean admin) {
-        return admin || user.getId().equals(lesson.getUserId());
-    }
-
-    /**
-     * The decision rule of {@link com.korur.oba.apps.kaya.lesson.service.LessonService#decide} without
-     * the refusals: a person who is ADMIN or OWNER, who neither wrote the lesson nor owns the agent
-     * that did, while a {@link LessonDecision} applies to its status. The page offers the decision
-     * buttons exactly when the API accepts at least one of them.
-     */
-    private static boolean canDecide(User user, Lesson lesson, boolean admin, Set<UUID> ownedAgentIds) {
-        return admin && !AgentValidator.isAgent(user) && !LessonValidator.isOwnLesson(user, lesson, ownedAgentIds)
-                && Arrays.stream(LessonDecision.values()).anyMatch(decision -> decision.appliesTo(lesson.getStatus()));
     }
 
     /**
@@ -617,22 +624,5 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         return lessonEvidenceRepository.countSinceDecision(lessonIds, LessonEvidenceKind.RECURRENCE).stream()
                 .collect(Collectors.toMap(LessonRecurrenceCountProjection::getLessonId,
                         LessonRecurrenceCountProjection::getRecurrences));
-    }
-
-    private Map<UUID, String> repositoryNames(UUID organizationId) {
-        return repositoryQueryService.getRepositories(organizationId).stream()
-                .collect(Collectors.toMap(RepositoryResponse::id, RepositoryResponse::name, (first, second) -> first));
-    }
-
-    private LessonReferenceResponse reference(UUID id, Map<UUID, String> names) {
-        return id == null ? null : lessonMapper.toReferenceResponse(id, names.get(id));
-    }
-
-    private List<LessonReferenceResponse> references(Collection<UUID> ids, Map<UUID, String> names) {
-        return ids.stream()
-                .map(id -> reference(id, names))
-                .sorted(Comparator.comparing(LessonReferenceResponse::name, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
-                        .thenComparing(LessonReferenceResponse::id))
-                .toList();
     }
 }

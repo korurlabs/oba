@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 
@@ -12,8 +13,9 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 
 /**
  * The review GitHub stored for the reviewer agent, as {@link com.korur.oba.connect.github.dto.GithubReviewPayload}
- * reports it, and whether GitHub's auto-merge was turned on after it.
+ * reports it, and what became of GitHub's auto-merge, see {@link AgentReviewAutoMerge}.
  */
+@Builder
 @Schema(description = "A pull request review posted for the reviewer agent")
 public record AgentReviewResponse(
         @Schema(description = "GitHub's ID of the review", example = "80")
@@ -22,8 +24,12 @@ public record AgentReviewResponse(
         String state,
         @Schema(description = "The review on GitHub", example = "https://github.com/korurlabs/oba/pull/42#pullrequestreview-80")
         String url,
-        @Schema(description = "Whether GitHub's auto-merge was turned on: only after an approval of a pull request "
-                + "an agent run opened; FAILED leaves the review posted for a person to merge",
+        @Schema(description = "What became of GitHub's auto-merge; the review is posted in every case. ENABLED: turned "
+                + "on for the approved head. NOT_REQUESTED: not asked for; on an agent's pull request that is not "
+                + "cleared, GitHub also showed the setting as off or accepted turning it off, but a pull request "
+                + "already in the merge queue stays there. FAILED: not turned on, the head could not be judged, or an "
+                + "older auto-merge was not confirmed off before the approval; the pull request may still merge or "
+                + "already be queued, so a person checks it",
                 example = "ENABLED", requiredMode = Schema.RequiredMode.REQUIRED)
         AgentReviewAutoMerge autoMerge
 ) {

@@ -1,9 +1,11 @@
 import { useCallback } from "react";
+import { Alert } from "react-native";
 
 import { apiErrorToastMessage, isRuleRefusal } from "@/components/auth/apiErrorToastModel";
 import { toast } from "@/components/ui/toast";
 import { useTranslation } from "@/i18n";
-import { toApiError, type ApiError } from "@/lib/api";
+import { isApiError, toApiError, type ApiError } from "@/lib/api";
+import { TICKET_VERSION_OUTDATED_CODE } from "@/lib/schemas/tickets";
 
 /**
  * Shows a failed ticket write as an error toast with Retry. The writes of the
@@ -12,12 +14,22 @@ import { toApiError, type ApiError } from "@/lib/api";
  * layer would pick (the server's message for a business rule, else the kind
  * of failure). A validation error is the caller's to show under its field.
  * A rule refusal gets no Retry, because the same write is refused again.
+ * A full update refused because someone changed the ticket meanwhile
+ * (`TICKET_VERSION_OUTDATED_CODE`) is an alert without Retry instead: the
+ * write's settle reads the ticket again, and the user decides whether their
+ * change still applies to what it now shows.
  */
 export function useWriteFailure() {
   const { t } = useTranslation();
   return useCallback(
     (error: unknown, method: "post" | "put" | "delete", retry?: () => void): ApiError => {
       const apiError: ApiError = toApiError(error);
+      if (isApiError(apiError, TICKET_VERSION_OUTDATED_CODE)) {
+        Alert.alert(t("ticketVersionOutdatedTitle"), t("ticketVersionOutdatedMessage"), [
+          { text: t("ticketVersionOutdatedConfirm") },
+        ]);
+        return apiError;
+      }
       const message: string =
         apiErrorToastMessage({ error: apiError, method, url: undefined }, t) ??
         t("apiErrorGeneric");

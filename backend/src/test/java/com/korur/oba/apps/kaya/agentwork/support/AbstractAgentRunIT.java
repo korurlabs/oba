@@ -37,6 +37,7 @@ import java.util.function.Supplier;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kazan.ticket.support.TicketFullPutBody;
 import com.korur.oba.connect.routine.anthropic.client.AnthropicRoutineClient;
 import com.korur.oba.connect.routine.core.constant.RoutineConstant;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
@@ -51,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -69,8 +71,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * The vendor client is a spy that answers every fire as started with {@link #SESSION_URL} and no session id,
  * as a fire before Kaya stored one, so a test may start the run from any session and no test calls Anthropic;
  * everything else is the real application, the fire after the commit on the routine
- * executor included. The race tests hold a lock in a transaction of their own and wait until the
- * sessions under test are blocked on it, so the order of the race is fixed and not left to timing.
+ * executor included. The race tests hold a lock in a transaction of their own and wait until sessions
+ * are blocked on it, so that the sessions under test meet at the lock. Background work of the application can
+ * wait there too, so a race test asserts one order only where no such work can change it.
  */
 public abstract class AbstractAgentRunIT extends AbstractAgentIT {
 
@@ -165,10 +168,22 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
     }
 
-    /** Updates the ticket as the OWNER with the given JSON body and returns the answer, whatever it is. */
-    protected MvcResult updateTicket(String ticketId, String body) throws Exception {
-        return mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId),
-                ownerJwt(tenant), body)).andReturn();
+    /**
+     * Updates the ticket as the OWNER the way a client does: it reads the ticket, sends every field back and
+     * replaces only the fields of the given JSON object, then returns the answer, whatever it is.
+     */
+    protected MvcResult updateTicket(String ticketId, String changes) throws Exception {
+        String path = "/kazan/boards/" + boardId + "/tickets/" + ticketId;
+        MvcResult stored = mockMvc.perform(in(tenant, get(path), ownerJwt(tenant), null))
+                .andExpect(status().isOk()).andReturn();
+        String body = TicketFullPutBody.of(stored.getResponse().getContentAsString(), changes);
+        return mockMvc.perform(in(tenant, put(path), ownerJwt(tenant), body)).andReturn();
+    }
+
+    /** Moves the ticket to the status as the OWNER through the status endpoint and returns the answer. */
+    protected MvcResult updateTicketStatus(String ticketId, String ticketStatus) throws Exception {
+        return mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId + "/status"),
+                ownerJwt(tenant), "{\"status\":\"" + ticketStatus + "\"}")).andReturn();
     }
 
     /** Replaces the ticket's assignees as the OWNER and returns the answer, whatever it is. */
@@ -322,6 +337,41 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
             assertTrue(System.nanoTime() < deadline, "waiting for " + sessions + " blocked sessions");
             LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
         }
+    }
+
+    /**
+     * Purpose:
+     * Waits until a session of this database waits for the given session, at most 30 seconds.
+     *
+     * Bigger picture:
+     * {@link #awaitBlockedSessions} counts every blocked session, so background work that waits on another
+     * lock can end its wait too early. This wait only ends for a session that the given one blocks.
+     * PostgreSQL also names a session that is ahead in the queue as a blocker, so the backend id returned
+     * here can be passed in again to wait for the next session behind it.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param blockerPid the backend id of the session the other one waits for
+     * @return the backend id of a waiting session; any one of them when several wait
+     */
+    protected int awaitSessionBlockedBy(int blockerPid) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        // At first nobody waits, and later several sessions can wait at once, so the answer is read as a list.
+        List<Integer> waitingPids = findSessionsBlockedBy(blockerPid);
+        // Ask again until a session waits, and name the blocker when none ever does.
+        while (waitingPids.isEmpty()) {
+            assertTrue(System.nanoTime() < deadline, "waiting for a session blocked by backend " + blockerPid);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+            waitingPids = findSessionsBlockedBy(blockerPid);
+        }
+        return waitingPids.getFirst();
+    }
+
+    private List<Integer> findSessionsBlockedBy(int blockerPid) {
+        return jdbcTemplate.queryForList("SELECT pid FROM pg_stat_activity WHERE datname = current_database() "
+                + "AND ? = ANY (pg_blocking_pids(pid))", Integer.class, blockerPid);
     }
 
     /** Holds a lock taker's transaction open until the test releases it, at most a minute. */

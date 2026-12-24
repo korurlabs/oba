@@ -9,10 +9,11 @@ import { FilterPopover, type FilterCategory } from "@oba/ui/sky/filter-popover";
 import { ListToolbar } from "@oba/ui/sky/list-toolbar";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
+import { PackLink, RelativeTime, RepositoryLink, UserLink } from "@/components/common";
 import { filterLabels, ListPagination } from "@/components/common/list-parts";
 import { useRepositories } from "@/features/sessions/hooks/use-sessions";
 import { describeError } from "@/lib/api/error-text";
-import { dateTimeText } from "@/lib/format-time";
+import { useNow } from "@/lib/use-now";
 
 import { useReleases } from "../hooks/use-releases";
 import type { ReleaseResponse } from "../schemas";
@@ -30,6 +31,44 @@ const releaseParams = {
   releasePage: parseAsInteger.withDefault(1),
 };
 
+/**
+ * The change behind a release, as "backend version 7, proposed by Ada", with
+ * the pack, the version and the person linked. For a change to the
+ * repository's packs the version is the one the release was built on, not a
+ * cause, which the version link's hover title says; the person is who
+ * proposed that version, never who made the release. A release that came
+ * without its cause version's details links the change only. The answer does
+ * not say whether the proposer is an agent, so the link opens their sessions.
+ */
+function ReleaseCause({ release }: { release: ReleaseResponse }) {
+  const t = useTranslations("releases");
+  const versionLink = (chunks: ReactNode) => (
+    <Link
+      href={`/changes/${encodeURIComponent(release.causeVersionId)}`}
+      title={t("causeHint")}
+      className="hover:underline"
+    >
+      {chunks}
+    </Link>
+  );
+  if (release.causeVersionNumber == null) return versionLink(t("cause"));
+  return (
+    <>
+      {t.rich("causeOf", {
+        number: release.causeVersionNumber,
+        pack: () => <PackLink packId={release.causePackId} name={release.causePackName} />,
+        version: versionLink,
+        proposer: () => (
+          <UserLink
+            userId={release.causeVersionProposedBy}
+            name={release.causeVersionProposedByName}
+          />
+        ),
+      })}
+    </>
+  );
+}
+
 export function ReleaseRows({
   repositoryId,
   releases,
@@ -38,7 +77,7 @@ export function ReleaseRows({
   releases: readonly ReleaseResponse[];
 }) {
   const t = useTranslations("releases");
-  const tTime = useTranslations("time");
+  const now = useNow(60_000);
   return (
     <Table>
       <TableHeader>
@@ -58,15 +97,10 @@ export function ReleaseRows({
               </Link>
             </TableCell>
             <TableCell className="whitespace-nowrap">
-              {dateTimeText(tTime, release.createdAt)}
+              <RelativeTime value={release.createdAt} now={now} />
             </TableCell>
             <TableCell>
-              <Link
-                href={`/changes/${encodeURIComponent(release.causeVersionId)}`}
-                className="hover:underline"
-              >
-                {t("cause")}
-              </Link>
+              <ReleaseCause release={release} />
             </TableCell>
             <TableCell>{release.fileCount}</TableCell>
           </TableRow>
@@ -164,6 +198,11 @@ export function RepositoryReleases({ tabs }: { tabs?: ReactNode }) {
   return (
     <div className="flex flex-col gap-6">
       {toolbar}
+      <h2>
+        {t.rich("releasesOf", {
+          repository: () => <RepositoryLink repositoryId={repositoryId} name={chosen.label} />,
+        })}
+      </h2>
       {releases.error !== null && releases.data === undefined ? (
         <LoadError
           title={t("loadError")}

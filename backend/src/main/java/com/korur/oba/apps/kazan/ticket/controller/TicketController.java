@@ -34,10 +34,13 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketStatusUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketBulkMoveResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketExpirationRemindersResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
+import com.korur.oba.apps.kazan.ticket.service.TicketExpirationQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -64,6 +67,7 @@ public class TicketController {
 
     private final TicketService ticketService;
     private final TicketQueryService ticketQueryService;
+    private final TicketExpirationQueryService ticketExpirationQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -82,8 +86,10 @@ public class TicketController {
                     + "the caller is not a member of it, or ticket not found (KAZ_NOT_001, KAZ_NOT_002, "
                     + "KAZ_NOT_004)"),
             @ApiResponse(responseCode = "422", description = "The control is no control of this organization "
-                    + "(KAZ_VAL_090, errorValues.controlId), or the vulnerability is no live vulnerability of it "
-                    + "(KAZ_VAL_104, errorValues.vulnerabilityId)"),
+                    + "(KAZ_VAL_090, errorValues.controlId), the vulnerability is no live vulnerability of it "
+                    + "(KAZ_VAL_104, errorValues.vulnerabilityId), an EXPIRATION ticket lacks its expiration "
+                    + "details (KAZ_VAL_116), another type sends them (KAZ_VAL_117), or the expiring asset is no "
+                    + "active asset of this organization (KAZ_VAL_118)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<TicketDetailResponse>> createTicket(
@@ -191,7 +197,66 @@ public class TicketController {
     }
 
     /**
-     * Updates ticket metadata.
+     * Purpose:
+     * Reads who was reminded of an expiration ticket's expiry and which reminder steps are still ahead, with the
+     * people each would go to now.
+     *
+     * Bigger picture:
+     * Readable by everyone who may read the ticket, so recipients carry no email.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-22
+     * @param user the signed-in caller, who must be able to view the board
+     * @param organizationId the organization the board belongs to, from the X-Organization-ID header
+     * @param boardId the board that holds the ticket
+     * @param ticketId the expiration ticket whose reminders are read
+     * @return 200 with the reminders already sent, newest first, and the steps still ahead with their recipients
+     */
+    @GetMapping("/{ticketId}/expiration-reminders")
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "Get the sent and planned expiry reminders of an expiration ticket")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not a member of the organization, or membership or "
+                    + "organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Board not found or of another organization, or "
+                    + "the caller is not a member of it, or ticket not found (KAZ_NOT_001, KAZ_NOT_002, "
+                    + "KAZ_NOT_004)"),
+            @ApiResponse(responseCode = "422", description = "The ticket is not an EXPIRATION ticket (KAZ_VAL_119)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<TicketExpirationRemindersResponse>> getExpirationReminders(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID boardId,
+            @PathVariable UUID ticketId) {
+        // Log the incoming reminders request.
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                TicketControllerLogConstant.TICKET_EXPIRATION_REMINDERS_GET_REQUEST, ticketId);
+
+        // Query the sent and planned reminders.
+        TicketExpirationRemindersResponse response = ticketExpirationQueryService.getReminders(user, organizationId,
+                boardId, ticketId);
+
+        // Log the completed reminders request.
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                TicketControllerLogConstant.TICKET_EXPIRATION_REMINDERS_GET_COMPLETED, ticketId);
+
+        // Return a 200 OK response with the reminders.
+        return ResponseUtil.ok(TicketControllerResponseConstant.RESPONSE_TICKET_EXPIRATION_REMINDERS_RETRIEVED,
+                response);
+    }
+
+    /**
+     * Replaces a ticket with the full ticket the request sends, based on the version the client read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
     @PutMapping("/{ticketId}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -206,10 +271,14 @@ public class TicketController {
             @ApiResponse(responseCode = "404", description = "Board not found or of another organization, or "
                     + "the caller is not a member of it, or ticket not found (KAZ_NOT_001, KAZ_NOT_002, "
                     + "KAZ_NOT_004)"),
-            @ApiResponse(responseCode = "422", description = "The control is no control of this organization "
-                    + "(KAZ_VAL_090, errorValues.controlId), or the vulnerability is no live vulnerability of it "
-                    + "(KAZ_VAL_104, errorValues.vulnerabilityId), or the type changes into or out of DRILL or "
-                    + "INCIDENT (KAZ_VAL_115)"),
+            @ApiResponse(responseCode = "409", description = "The ticket changed since the client read it "
+                    + "(KAZ_STA_043)"),
+            @ApiResponse(responseCode = "422", description = "A required field is missing (GEN_VAL_001), a changed "
+                    + "control is no control of this organization (KAZ_VAL_090, errorValues.controlId), a changed "
+                    + "vulnerability is no live vulnerability of it (KAZ_VAL_104, errorValues.vulnerabilityId), "
+                    + "the type changes into or out of DRILL, INCIDENT or EXPIRATION (KAZ_VAL_115), an EXPIRATION "
+                    + "ticket lacks its expiration details (KAZ_VAL_116), another type sends them (KAZ_VAL_117), or "
+                    + "a changed expiring asset is no active asset of this organization (KAZ_VAL_118)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<TicketDetailResponse>> updateTicket(
@@ -235,6 +304,45 @@ public class TicketController {
 
         // Return a 200 OK response with updated payload.
         return ResponseUtil.ok(TicketControllerResponseConstant.RESPONSE_TICKET_UPDATED, response);
+    }
+
+    /**
+     * Changes only a ticket's status, for a drag on the board or a sub-ticket checkbox. It carries no version, so
+     * it never fails on an unrelated edit saved meanwhile.
+     */
+    @PutMapping("/{ticketId}/status")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Update ticket status", description = "Changes only the status; no version, like a move")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Board role too low (KAZ_SEC_002), GUEST role in the "
+                    + "organization (ORG_SEC_003), not a member of it, or membership or organization "
+                    + "disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005); AGT_SEC_002: the caller is an agent that "
+                    + "sets DONE"),
+            @ApiResponse(responseCode = "404", description = "Board not found or of another organization, or "
+                    + "the caller is not a member of it, or ticket not found (KAZ_NOT_001, KAZ_NOT_002, "
+                    + "KAZ_NOT_004)"),
+            @ApiResponse(responseCode = "422", description = "Missing status (GEN_VAL_001), a top-level backlog "
+                    + "ticket that is not TODO, or an incident closed without its RCA and lessons learned"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<TicketDetailResponse>> updateTicketStatus(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID boardId,
+            @PathVariable UUID ticketId,
+            @RequestBody @Valid TicketStatusUpdateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                TicketControllerLogConstant.TICKET_STATUS_UPDATE_REQUEST);
+
+        TicketDetailResponse response = ticketService.updateTicketStatus(user, organizationId, boardId, ticketId,
+                request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                TicketControllerLogConstant.TICKET_STATUS_UPDATE_COMPLETED);
+
+        return ResponseUtil.ok(TicketControllerResponseConstant.RESPONSE_TICKET_STATUS_UPDATED, response);
     }
 
     /**

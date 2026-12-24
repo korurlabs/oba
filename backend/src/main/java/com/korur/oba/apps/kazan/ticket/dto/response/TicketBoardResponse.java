@@ -3,7 +3,9 @@ package com.korur.oba.apps.kazan.ticket.dto.response;
 import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
+@Builder
 @Schema(description = "Ticket board")
 public record TicketBoardResponse(
         @Schema(description = "Board id", nullable = false)

@@ -1,0 +1,375 @@
+package com.korur.oba.apps.chat.service.impl;
+
+// 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
+
+// 3. Java SDK
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
+import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
+import com.korur.oba.apps.chat.dto.request.ChatChannelCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatChannelUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
+import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.chat.enums.ChatChannelType;
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.event.ChatChannelChangedEvent;
+import com.korur.oba.apps.chat.mapper.ChatChannelMapper;
+import com.korur.oba.apps.chat.repository.ChatChannelRepository;
+import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
+import com.korur.oba.apps.chat.service.ChatChannelService;
+import com.korur.oba.apps.chat.service.ChatSpaceService;
+import com.korur.oba.apps.chat.service.ChatVoiceService;
+import com.korur.oba.apps.chat.validator.ChatValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.util.SlugUtil;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.event.OrganizationCreatedEvent;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+
+/**
+ * Purpose:
+ * Implements the chat channel writes. The contract is on {@link ChatChannelService}; this class
+ * documents how each write is carried out.
+ *
+ * Bigger picture:
+ * Owners and admins find a channel by its organization alone. Every channel
+ * this service creates or changes is public; direct messages and group chats
+ * have their own service.
+ *
+ * A purpose other than GENERAL is unique among the live channels of an
+ * organization. A channel asking for such a purpose while another channel
+ * holds it is refused; the admin deletes that channel first. The
+ * unique index chat_channels_purpose_uk is the final guard when two requests
+ * take the purpose at once. Events are published inside the transaction and
+ * consumed after the commit.
+ *
+ * Every channel has a slug, its URL segment in the web app, built from the
+ * name and unique among the live channels of the organization; a collision
+ * gets the first free numeric suffix. A rename keeps the slug while the new
+ * name has the same base slug, so a change of letter case or punctuation
+ * does not move the channel's URL. The unique index
+ * chat_channels_organization_id_slug_uk refuses a slug a concurrent write
+ * took after the check.
+ *
+ * A GENERAL channel is read through its space, so it always has one: the
+ * space the request names, or the organization's first live space. A channel
+ * with another purpose is read by every member and has no space, so an
+ * update never changes a channel between GENERAL and another purpose.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
+ */
+@Service
+@RequiredArgsConstructor
+public class ChatChannelServiceImpl implements ChatChannelService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatChannelServiceImpl.class);
+
+    private final ChatChannelRepository chatChannelRepository;
+    private final ChatSpaceRepository chatSpaceRepository;
+    private final ChatSpaceService chatSpaceService;
+    private final ChatVoiceService chatVoiceService;
+    private final ChatChannelMapper chatChannelMapper;
+    private final ChatValidator chatValidator;
+    private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final ApplicationEventPublisher applicationEventPublisher;
+    private final LoggingService loggingService;
+
+    @Override
+    @Transactional
+    public ChatChannelResponse createChannel(User user, UUID organizationId, ChatChannelCreateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_CREATING,
+                organizationId, request.type(), request.purpose());
+        chatValidator.ensureNotDirect(request.visibility(), null);
+        ChatChannelType type = selectChannelType(request.type());
+        chatValidator.ensureVoiceChannelGeneral(null, type, request.purpose());
+        if (request.purpose() != ChatChannelPurpose.GENERAL) {
+            ensurePurposeFree(organizationId, null, request.purpose());
+        }
+        UUID spaceId = selectChannelSpace(organizationId, request.purpose(), request.spaceId());
+
+        ChatChannel newChannel = chatChannelMapper.toEntity(request);
+        newChannel.setType(type);
+        // Every channel is public; direct messages and group chats are made by their own service.
+        newChannel.setVisibility(ChatChannelVisibility.PUBLIC);
+        newChannel.setOrganizationId(organizationId);
+        newChannel.setSpaceId(spaceId);
+        newChannel.setPosition(selectChannelPosition(organizationId, spaceId));
+        newChannel.setCreatedBy(user.getId());
+        newChannel.setSlug(nextFreeSlug(organizationId, newChannel.getName(), null));
+        ChatChannel channel = saveChannel(newChannel, organizationId);
+
+        publishChannelEvent(ChatChannelChangedEvent.Type.CREATED, channel, List.of());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_CREATED,
+                channel.getId(), organizationId, channel.getType(), channel.getVisibility(), channel.getPurpose());
+
+        return toResponse(channel, organizationId);
+    }
+
+    @Override
+    @Transactional
+    public ChatChannelResponse updateChannel(User user, UUID organizationId, UUID channelId,
+                                             ChatChannelUpdateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_UPDATING,
+                channelId, request.purpose());
+        ChatChannel channel = requireChannel(organizationId, user.getId(), channelId);
+        chatValidator.ensureNotDirect(request.visibility(), channelId);
+        chatValidator.ensureVoiceChannelGeneral(channelId, channel.getType(), request.purpose());
+        chatValidator.ensurePurposeChangeKeepsSpace(channelId, channel.getPurpose(), request.purpose());
+
+        // The channel that already holds the purpose keeps it without a lookup.
+        if (request.purpose() != ChatChannelPurpose.GENERAL && channel.getPurpose() != request.purpose()) {
+            ensurePurposeFree(organizationId, channelId, request.purpose());
+        }
+
+        chatChannelMapper.updateEntity(channel, request);
+        syncSlugWithName(channel);
+        channel = saveChannel(channel, organizationId);
+
+        // The visibility never changes, so every update reaches the clients as a plain change.
+        publishChannelEvent(ChatChannelChangedEvent.Type.UPDATED, channel, List.of());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_UPDATED,
+                channelId, channel.getVisibility(), channel.getPurpose());
+
+        return toResponse(channel, organizationId);
+    }
+
+    @Override
+    @Transactional
+    public void deleteChannel(User user, UUID organizationId, UUID channelId) {
+        ChatChannel channel = requireChannel(organizationId, user.getId(), channelId);
+
+        // Soft delete: messages, threads and member rows stay, hidden with
+        // the channel.
+        chatChannelRepository.delete(channel);
+        // A voice channel's call ends with it.
+        endVoiceCall(channel);
+
+        publishChannelEvent(ChatChannelChangedEvent.Type.DELETED, channel, List.of());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_DELETED,
+                channelId, user.getId());
+    }
+
+    @Override
+    @EventListener
+    @Transactional
+    public void onOrganizationCreated(OrganizationCreatedEvent event) {
+        // The organization's space comes first, with its Everyone group, so "General" has a space to go into.
+        UUID spaceId = chatSpaceService.findOrCreateDefaultSpace(event.organizationId());
+        int created = chatChannelRepository.insertInitialChannelsIfAbsent(event.organizationId(), spaceId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_INITIAL_CHANNELS_CREATED,
+                event.organizationId(), created);
+    }
+
+    /**
+     * Finds a live channel of the organization for an owner or admin. A direct message or
+     * group chat is reported as not found: owners and admins neither see nor
+     * manage those, so their existence is not revealed.
+     */
+    private ChatChannel requireChannel(UUID organizationId, UUID userId, UUID channelId) {
+        return chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId)
+                .filter(channel -> channel.getVisibility() != ChatChannelVisibility.DIRECT)
+                .orElseThrow(() -> {
+                    loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ChatExceptionLogConstant.CHAT_CHANNEL_NOT_FOUND,
+                            channelId, organizationId, userId);
+                    Map<String, Object> values = new HashMap<>();
+                    values.put(ChatConstant.FIELD_CHANNEL_ID, channelId);
+                    return new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_CHANNEL_FOUND, values);
+                });
+    }
+
+    /**
+     * Picks the type of a new channel: the one the request names, or text
+     * when it names none, so a client that predates voice channels keeps
+     * creating text channels.
+     */
+    private static ChatChannelType selectChannelType(ChatChannelType requestedType) {
+        if (requestedType == null) {
+            return ChatChannelType.TEXT;
+        }
+        return requestedType;
+    }
+
+    /**
+     * Picks the space a new channel goes into. A named space must be a live
+     * space of the organization and the channel a GENERAL one; without a
+     * named space a GENERAL channel goes into the organization's first live
+     * space and a purpose channel into none.
+     *
+     * @return the space, or null for a purpose channel
+     */
+    private UUID selectChannelSpace(UUID organizationId, ChatChannelPurpose purpose, UUID requestedSpaceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTING,
+                organizationId, purpose, requestedSpaceId);
+        UUID spaceId = null;
+        if (requestedSpaceId != null) {
+            boolean spaceOfOrganization = chatSpaceRepository.existsByIdAndOrganizationId(requestedSpaceId,
+                    organizationId);
+            chatValidator.ensureChannelSpace(organizationId, purpose, requestedSpaceId, spaceOfOrganization);
+            spaceId = requestedSpaceId;
+        } else if (purpose == ChatChannelPurpose.GENERAL) {
+            spaceId = chatSpaceService.findOrCreateDefaultSpace(organizationId);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTED,
+                organizationId, purpose, spaceId);
+        return spaceId;
+    }
+
+    /**
+     * Picks the place of a new channel in its space: after every channel of
+     * the space that is in no group, so it joins the end of the list as the
+     * channels placed by migration do. A channel without a space is listed by
+     * purpose, not by place, and keeps 0.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space the channel goes into, or null for a purpose channel
+     * @return the position of the new channel
+     */
+    private int selectChannelPosition(UUID organizationId, UUID spaceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_POSITION_SELECTING,
+                organizationId, spaceId);
+        if (spaceId == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    ChatServiceLogConstant.CHAT_CHANNEL_POSITION_SELECTED, organizationId, spaceId, 0);
+            return 0;
+        }
+        int position = chatChannelRepository.findLastUngroupedPosition(spaceId) + 1;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_POSITION_SELECTED,
+                organizationId, spaceId, position);
+        return position;
+    }
+
+    /**
+     * Refuses a purpose other than GENERAL while another live channel of the
+     * organization holds it.
+     */
+    private void ensurePurposeFree(UUID organizationId, UUID channelId, ChatChannelPurpose purpose) {
+        UUID holderId = chatChannelRepository.findChannelIdByPurpose(organizationId, purpose.name()).orElse(null);
+        chatValidator.ensurePurposeFree(organizationId, channelId, purpose, holderId);
+    }
+
+    /**
+     * Picks the slug a channel with the given name gets in its organization:
+     * the name's base slug, or the first free numeric suffix after it.
+     *
+     * @param ignoreChannelId the channel whose own slug does not count as taken, or null on create
+     */
+    private String nextFreeSlug(UUID organizationId, String name, UUID ignoreChannelId) {
+        String base = SlugUtil.slugify(name, ChatConstant.CHANNEL_SLUG_FALLBACK);
+        return SlugUtil.firstFree(base, candidate -> ignoreChannelId == null
+                ? chatChannelRepository.existsByOrganizationIdAndSlug(organizationId, candidate)
+                : chatChannelRepository.existsByOrganizationIdAndSlugAndIdNot(organizationId, candidate,
+                        ignoreChannelId));
+    }
+
+    /**
+     * Brings a channel's slug in line with its name after a rename. A name
+     * whose base slug is still the base of the current slug keeps the slug;
+     * any other name gets the next free slug of the organization.
+     */
+    private void syncSlugWithName(ChatChannel channel) {
+        String base = SlugUtil.slugify(channel.getName(), ChatConstant.CHANNEL_SLUG_FALLBACK);
+        if (SlugUtil.sameBase(channel.getSlug(), base)) {
+            return;
+        }
+        channel.setSlug(nextFreeSlug(channel.getOrganizationId(), channel.getName(), channel.getId()));
+    }
+
+    /**
+     * Writes a channel at once, so a concurrent request that took the same purpose or slug after the check is
+     * caught here. The unique purpose index is answered with the conflict the
+     * purpose check gives, naming the purpose the channel asked for; the
+     * unique slug index with a conflict the client can retry, naming the
+     * channel name the slug was built from. Every other integrity failure goes
+     * up as it is.
+     *
+     * @throws ConflictException STA_CHAT_PURPOSE_TAKEN when the purpose index refuses the write,
+     *                           STA_SLUG_TAKEN when the slug index refuses it
+     */
+    private ChatChannel saveChannel(ChatChannel channel, UUID organizationId) {
+        try {
+            return chatChannelRepository.saveAndFlush(channel);
+        } catch (DataIntegrityViolationException exception) {
+            if (isPurposeConflict(exception)) {
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
+                        ChatExceptionLogConstant.CHAT_CHANNEL_PURPOSE_RACE_LOST, channel.getPurpose(), channel.getId(), organizationId, exception.getMostSpecificCause().getMessage());
+                throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN,
+                        Map.of(ChatConstant.FIELD_PURPOSE, channel.getPurpose().name()));
+            }
+            if (SlugUtil.isSlugConflict(exception, ChatConstant.CHANNEL_SLUG_UNIQUE_INDEX)) {
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
+                        ChatExceptionLogConstant.CHAT_CHANNEL_SLUG_RACE_LOST, channel.getSlug(), channel.getId(),
+                        organizationId, exception.getMostSpecificCause().getMessage());
+                throw new ConflictException(ExceptionDomainKazanError.STA_SLUG_TAKEN,
+                        Map.of(ChatConstant.FIELD_NAME, channel.getName()));
+            }
+            throw exception;
+        }
+    }
+
+    /**
+     * Tells whether an integrity failure is the unique index on organization
+     * and purpose, and not any other constraint of the channel.
+     */
+    private static boolean isPurposeConflict(DataIntegrityViolationException exception) {
+        Throwable cause = exception;
+        while (cause != null) {
+            if (cause instanceof ConstraintViolationException violation) {
+                return ChatConstant.CHANNEL_PURPOSE_UNIQUE_INDEX.equalsIgnoreCase(violation.getConstraintName());
+            }
+            cause = cause.getCause();
+        }
+        return false;
+    }
+
+    /**
+     * Ends the call of a deleted voice channel.
+     */
+    private void endVoiceCall(ChatChannel channel) {
+        if (channel.getType() == ChatChannelType.VOICE) {
+            chatVoiceService.endChannel(channel.getId());
+        }
+    }
+
+    private void publishChannelEvent(ChatChannelChangedEvent.Type type, ChatChannel channel,
+                                     List<UUID> affectedUserIds) {
+        applicationEventPublisher.publishEvent(new ChatChannelChangedEvent(type, channel.getOrganizationId(),
+                channel.getId(), channel.getVisibility(), List.copyOf(affectedUserIds)));
+    }
+
+    /**
+     * Maps a channel for the admin who changed it. Every channel this service writes is public, so the
+     * admin counts as in it and its head count is everyone active in the organization.
+     */
+    private ChatChannelResponse toResponse(ChatChannel channel, UUID organizationId) {
+        int organizationCount = (int) organizationMemberQueryService.countActiveMembers(organizationId);
+        return chatChannelMapper.toResponse(channel, true, organizationCount);
+    }
+}

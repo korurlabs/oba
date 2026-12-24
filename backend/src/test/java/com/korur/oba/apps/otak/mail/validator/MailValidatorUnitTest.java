@@ -22,20 +22,20 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
+import com.korur.oba.apps.drive.core.enums.DocumentType;
+import com.korur.oba.apps.drive.exception.ExceptionDomainDocumentError;
+import com.korur.oba.apps.drive.template.entity.DocumentTemplate;
+import com.korur.oba.apps.drive.template.service.DocumentTemplateQueryService;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.mail.entity.Mail;
 import com.korur.oba.apps.otak.mail.repository.MailRepository;
-import com.korur.oba.dojo.exception.enums.ExceptionNotFoundError;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
+import com.korur.oba.dojo.exception.enums.ExceptionNotFoundError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
-import com.korur.oba.shrine.document.enums.common.DocumentType;
-import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
-import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class MailValidatorUnitTest {

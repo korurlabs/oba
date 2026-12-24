@@ -369,6 +369,38 @@ class UserAuthorizationValidatorUnitTest {
 
             verify(appAccessQueryService).hasAppAccess(member, App.KAYA);
         }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "com.korur.oba.apps.drive.document.controller",
+                "com.korur.oba.apps.drive.folder.controller",
+                "com.korur.oba.apps.drive.template.controller"})
+        void drivePackageWithoutDrive_throwsAppAccessDeniedNamingDrive(String handlerPackage) {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            OrganizationMember member = member(organizationId, OrganizationMemberStatus.ACTIVE, OrganizationStatus.ACTIVE);
+            when(appAccessQueryService.hasAppAccess(member, App.DRIVE)).thenReturn(false);
+
+            // Act
+            ForbiddenException exception = assertThrows(ForbiddenException.class,
+                    () -> validator.ensureAppAccess(member, handlerPackage, PATH));
+
+            // Assert
+            assertEquals("APP_SEC_001", exception.getErrorCode());
+            assertEquals("DRIVE", exception.getErrorValues().get(AccessConstant.FIELD_APP));
+            assertEquals(organizationId, exception.getErrorValues().get(OrganizationConstant.FIELD_ORGANIZATION_ID));
+        }
+
+        @Test
+        void drivePackageWithDrive_passes() {
+            // Arrange
+            OrganizationMember member = member(UUID.randomUUID(), OrganizationMemberStatus.ACTIVE, OrganizationStatus.ACTIVE);
+            when(appAccessQueryService.hasAppAccess(member, App.DRIVE)).thenReturn(true);
+
+            // Act and Assert
+            assertDoesNotThrow(() -> validator.ensureAppAccess(member, "com.korur.oba.apps.drive.folder.controller", PATH));
+            verify(appAccessQueryService).hasAppAccess(member, App.DRIVE);
+        }
     }
 
     @Nested

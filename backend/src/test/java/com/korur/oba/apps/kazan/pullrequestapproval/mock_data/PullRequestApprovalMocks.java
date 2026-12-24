@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
+import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestApprovalReview;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestRunLink;
 import com.korur.oba.apps.kazan.pullrequestapproval.entity.PullRequestApproval;
@@ -45,7 +45,7 @@ public final class PullRequestApprovalMocks {
         return new GithubPullRequestPayload(NUMBER, "Sidebar refactor", GithubPullRequestState.OPEN, authorLogin,
                 "MEMBER", Instant.parse("2026-11-30T08:00:00Z"),
                 "https://github.com/" + REPOSITORY_FULL_NAME + "/pull/" + NUMBER, "feature/sidebar", "main",
-                headSha, REPOSITORY_FULL_NAME, null, "main", null, null, null);
+                headSha, REPOSITORY_FULL_NAME, null, "main", null, null, null, List.of());
     }
 
     public static GithubCommitListPayload commits(String... authorLogins) {

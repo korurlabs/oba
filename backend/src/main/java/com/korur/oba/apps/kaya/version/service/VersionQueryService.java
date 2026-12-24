@@ -57,6 +57,48 @@ public interface VersionQueryService {
     Page<VersionResponse> getVersions(UUID organizationId, VersionQueryRequest filter, QueryRequest page);
 
     /**
+     * Purpose:
+     * Builds the responses of versions with what their pages show next to each: the proposer's display
+     * name and the number of the base version. Both are read once for all the versions, never once per
+     * version, so a page of versions costs the same few queries at any size.
+     *
+     * Bigger picture:
+     * Every version answer goes through here, lists and single versions alike, so a version looks the
+     * same everywhere. The mapping itself is
+     * {@link com.korur.oba.apps.kaya.version.mapper.VersionMapper#toResponses}. The approver stays null;
+     * the review domain adds it with
+     * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toApprovedVersion}.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the versions
+     * @param versions       the versions, already loaded within the organization; may be empty
+     * @return one response per version, in the order given
+     */
+    List<VersionResponse> getVersionResponses(UUID organizationId, List<Version> versions);
+
+    /**
+     * Purpose:
+     * Builds the response of one version as {@link #getVersionResponses} does, for the endpoints that
+     * answer with a single version, such as a new draft or a submit.
+     *
+     * Bigger picture:
+     * The draft and review command services answer with it after a change, so a changed version looks as
+     * it will in the list.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the version
+     * @param version        the version, already loaded within the organization
+     * @return the version with its proposer's name and its base number
+     */
+    VersionResponse getVersionResponse(UUID organizationId, Version version);
+
+    /**
      * Reads one version with its rendered file list.
      *
      * @param organizationId the organization of the request

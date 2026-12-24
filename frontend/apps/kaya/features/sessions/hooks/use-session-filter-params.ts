@@ -11,6 +11,7 @@ export const sessionFilterParams = {
   machineId: parseAsString,
   model: parseAsString,
   accountOrganizationUuid: parseAsString,
+  accountId: parseAsString,
   ended: parseAsBoolean,
   page: parseAsInteger.withDefault(1),
 };

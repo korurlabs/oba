@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.account.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -15,6 +16,7 @@ import com.korur.oba.apps.kaya.account.dto.response.embedded.AccountUserEmbedded
 import com.korur.oba.apps.kaya.account.enums.AccountProvider;
 import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineUsageResponse;
 
+@Builder
 @Schema(description = "An account of the organization with its users, machines and current usage")
 public record AccountListResponse(
         @Schema(description = "Account id", example = "7e1d2c3b-4a5f-4e6d-9c8b-1a2b3c4d5e6f")

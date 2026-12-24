@@ -2,7 +2,9 @@ package com.korur.oba.apps.otak.relation.service.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +28,7 @@ import java.util.stream.Collectors;
 // 4. Internal
 import static com.korur.oba.apps.otak.relation.constant.service.RelationServiceLogConstant.*;
 
+import com.korur.oba.apps.otak.relation.constant.RelationConstant;
 import com.korur.oba.apps.otak.relation.dto.projection.RelationMailProjection;
 import com.korur.oba.apps.otak.relation.dto.projection.RelationMainContactProjection;
 import com.korur.oba.apps.otak.relation.dto.projection.RelationNameProjection;
@@ -93,6 +96,11 @@ public class RelationQueryServiceImpl implements RelationQueryService {
                     Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
             .thenComparing(RelationOwnerCandidateResponse::email, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
             .thenComparing(RelationOwnerCandidateResponse::userId);
+
+    // Mention candidates by name, whatever its case; the id settles ties, so the same text gives the same list on
+    // every call.
+    private static final Sort MENTION_SEARCH_ORDER = Sort.by(Sort.Order.asc(RelationConstant.FIELD_NAME).ignoreCase())
+            .and(Sort.by(Sort.Direction.ASC, RelationConstant.FIELD_ID));
 
     private final RelationRepository relationRepository;
     private final RelationMapper relationMapper;
@@ -320,6 +328,25 @@ public class RelationQueryServiceImpl implements RelationQueryService {
     }
 
     /**
+     * {@inheritDoc}
+     *
+     * One query through {@link RelationRepository#findAll} with {@link RelationSpecification#searchByName} and a
+     * first page ordered by {@link #MENTION_SEARCH_ORDER}; an amount below one reads nothing.
+     */
+    @Override
+    public List<Relation> searchByName(UUID organizationId, String search, int amount) {
+        // Record which organization is searched and how many relations were asked for; the search text stays out
+        // of the log.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SEARCHING_RELATIONS_BY_NAME, organizationId, amount);
+        // Read the first relations of the organization whose name contains the text, by name and then by id.
+        List<Relation> relationsMatchingTheName = findFirstRelationsMatchingName(organizationId, search, amount);
+        // Record how many relations matched.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RELATIONS_BY_NAME_SEARCHED, organizationId,
+                relationsMatchingTheName.size());
+        return relationsMatchingTheName;
+    }
+
+    /**
      * Reads the main person and main business contact of every given relation in one query, split
      * by kind and keyed by relation id: under true the main person contacts, under false the main
      * business contacts; both keys are always present. An empty page sends no query, because an empty
@@ -351,5 +378,35 @@ public class RelationQueryServiceImpl implements RelationQueryService {
                         (RelationMainContactProjection row) -> Boolean.TRUE.equals(row.getMainPersonContact()),
                         Collectors.toMap(RelationMainContactProjection::getRelationId,
                                 (RelationMainContactProjection row) -> row)));
+    }
+
+    /**
+     * Purpose:
+     * Reads the first page of the organization's relations whose name contains the search text.
+     *
+     * Bigger picture:
+     * A page of no relations asks for nothing, so no query runs for an amount below one. The text is matched
+     * literally with case ignored by {@link RelationSpecification#searchByName}, and the page is ordered by
+     * {@link #MENTION_SEARCH_ORDER}, so the same text gives the same relations on every call.
+     *
+     * Called by {@link #searchByName}.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization whose relations are searched
+     * @param search         the text the name must contain; null or blank matches every name
+     * @param amount         the most relations to return
+     * @return at most amount relations in mention order; empty when amount is below one
+     */
+    private List<Relation> findFirstRelationsMatchingName(UUID organizationId, String search, int amount) {
+        // A page of no relations is asked for nothing, so the relations are not read.
+        if (amount < 1) {
+            return List.of();
+        }
+        Pageable firstPage = PageRequest.of(0, amount, MENTION_SEARCH_ORDER);
+        return relationRepository.findAll(RelationSpecification.searchByName(organizationId, search), firstPage)
+                .getContent();
     }
 }

@@ -27,7 +27,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
  * Purpose:
- * A certificate order of an ACME account on an Apple connection, a row of shrine.apple_acme_orders.
+ * A certificate order of an ACME account on an Apple connection, a row of connect.apple_acme_orders.
  *
  * Bigger picture:
  * The order names one Mac through the ClientIdentifier Ulak handed out at enroll, resolved to its
@@ -45,7 +45,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @see com.korur.oba.connect.apple.repository.AppleAcmeOrderRepository
  */
 @Entity
-@Table(name = "apple_acme_orders", schema = "shrine")
+@Table(name = "apple_acme_orders", schema = "connect")
 @SuperBuilder
 @Getter
 @Setter

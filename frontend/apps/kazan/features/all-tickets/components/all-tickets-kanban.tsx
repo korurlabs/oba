@@ -131,7 +131,7 @@ export function AllTicketsKanban({
 
     // The card renders in its new column from this commit on, so the drop
     // animation glides there. Dragging is not blocked while the request runs;
-    // a failure rolls the cache back and toasts in `useUpdateTicket`.
+    // a failure rolls the cache back and toasts in `useUpdateTicketStatus`.
     handOffTo(ticketId, newStatus, Promise.resolve(onStatusChange(ticketId, newStatus)));
   };
 

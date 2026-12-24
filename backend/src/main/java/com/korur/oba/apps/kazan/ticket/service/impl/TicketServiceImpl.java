@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -46,12 +47,13 @@ import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.constant.service.TicketServiceLogConstant;
 import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
-import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketBulkMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketExpirationRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketStatusUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketBulkMoveResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
@@ -59,6 +61,7 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketLabel;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.event.IncidentOpenedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
@@ -72,7 +75,6 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketStageMapper;
-import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
@@ -85,8 +87,10 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
+import com.korur.oba.apps.kazan.ticket.validator.TicketExpirationValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.connect.azure.service.BlobUrlRewriter;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -99,6 +103,9 @@ import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.dto.internal.MentionSyncCommand;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.service.MentionService;
 
 /**
  * Implementation of ticket write operations.
@@ -140,21 +147,24 @@ public class TicketServiceImpl implements TicketService {
     private final MilestoneValidator milestoneValidator;
     // Checks that the control a ticket links to is a control of its organization.
     private final TicketLinkValidator ticketLinkValidator;
-    // Reads the control and vulnerability summaries a ticket response shows, once per answer.
-    private final TicketComplianceLinkReader ticketComplianceLinkReader;
 
     private final TicketMapper ticketMapper;
     private final TicketQueryService ticketQueryService;
     private final TicketDrillValidator ticketDrillValidator;
+    private final TicketExpirationValidator ticketExpirationValidator;
     private final TicketHelper ticketHelper;
     private final TicketCreationHelper ticketCreationHelper;
     private final TicketStatusNormalizer ticketStatusNormalizer;
     private final TicketTypeNormalizer ticketTypeNormalizer;
 
     private final UserQueryService userQueryService;
+    // Unsigns the blob URLs a description is read with, so it is stored without expiring tokens.
+    private final BlobUrlRewriter blobUrlRewriter;
     private final LoggingService loggingService;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher applicationEventPublisher;
+    // Keeps the stored mentions of a ticket equal to its description.
+    private final MentionService mentionService;
 
     @Override
     @Transactional
@@ -176,6 +186,10 @@ public class TicketServiceImpl implements TicketService {
         ticketDrillValidator.ensureRunbookUsable(organizationId, request.drill());
         // A response exercise, or a chaos experiment's response under test, works a live playbook of it.
         ticketDrillValidator.ensurePlaybookUsable(organizationId, request.drill());
+        // Only an EXPIRATION ticket carries expiration details, and it is reminded from them.
+        ticketExpirationValidator.ensureExpirationDetailsMatchType(request.type(), request.expiration());
+        // The asset that expires is an active inventory asset of this organization.
+        ticketExpirationValidator.ensureAssetUsable(organizationId, request.expiration());
         // Only an incident is worked by a playbook named on the ticket, and it must be a live playbook of it.
         ticketLinkValidator.ensureIncidentPlaybookAllowed(request.type(), request.playbookId());
         ticketLinkValidator.ensurePlaybookLinkable(organizationId, request.playbookId());
@@ -186,6 +200,9 @@ public class TicketServiceImpl implements TicketService {
 
         // Map request to entity and set computed/relational fields.
         Ticket ticket = ticketMapper.toEntity(request);
+        // An image uploaded while writing the description is inserted with a signed URL; the stored
+        // description keeps it unsigned, since a read signs it anew and the token expires.
+        ticket.setDescription(blobUrlRewriter.stripHtmlBlobUrlSignatures(request.description()));
         ticket.setKey(ticketKey);
         ticket.setCreatedBy(user);
         ticket.setBoard(board);
@@ -314,6 +331,11 @@ public class TicketServiceImpl implements TicketService {
 
         // A DRILL ticket carries its drill details; the control it exercises is the ticket's control.
         setCreatedDrill(ticket, request.drill());
+        // A drill created as DONE must already say how it ended.
+        ticketDrillValidator.ensureDrillCanBeClosed(ticket, null);
+
+        // An EXPIRATION ticket carries what expires, when, and how early its people are reminded.
+        setCreatedExpiration(ticket, request.expiration());
 
         // The persist cascades to the labels, assignees and reviewers added above, so
         // each gets its id now. A child added after it would only be persisted at the
@@ -323,6 +345,11 @@ public class TicketServiceImpl implements TicketService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_CREATED, ticket.getId());
 
+        // Store whom and what the description mentions. The creator is its author, so an agent's ticket is
+        // synced too.
+        mentionService.syncMentions(new MentionSyncCommand(organizationId, MentionEntityType.TICKET, ticket.getId(),
+                user.getId(), ticket.getDescription(), List.of(), Set.of()));
+
         if (request.assigneeIds() != null && !request.assigneeIds().isEmpty()) {
             publishAssigneesAdded(ticket, organizationId, user, request.assigneeIds());
         }
@@ -331,58 +358,74 @@ public class TicketServiceImpl implements TicketService {
             publishIncidentOpened(ticket, organizationId, user.getId());
         }
 
-        return buildDetailResponse(organizationId, user, ticket);
+        return ticketQueryService.toDetailResponse(ticket, user.getId());
     }
 
     @Override
     @Transactional
     public TicketDetailResponse updateTicket(User user, UUID organizationId, UUID boardId, UUID ticketId,
             TicketUpdateRequest request) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_UPDATING, ticketId,
+                request.version());
+
         // Validate board exists and user has contribute access.
         boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
 
-        // Validate ticket exists and apply partial update.
+        // The ticket must be on the board, and still be the version the client read, so no change saved
+        // meanwhile is overwritten.
         Ticket ticket = ticketValidator.ensureTicketExists(boardId, ticketId);
+        ticketValidator.ensureVersion(ticket, request.version());
 
-        // The urgency before the update decides whether the update opens an urgent incident
-        // that the board members have not been alerted to yet.
+        // The urgency, status and people before the update decide which alerts and events it raises, so a resend
+        // of the same ticket raises none.
         boolean wasUrgentOpenIncident = isUrgentOpenIncident(
                 ticket.getType(), ticket.getStatus(), ticket.getPriority());
         TicketPriority previousPriority = ticket.getPriority();
         TicketStatus previousStatus = ticket.getStatus();
+        List<UUID> currentAssigneeIds = findAssigneeUserIds(ticket);
+        List<UUID> currentReviewerIds = findReviewerUserIds(ticket);
+        List<UUID> currentLabelIds = findLabelIds(ticket);
 
-        // DONE stays a person's decision. A ticket already DONE can still be edited by an agent.
-        if (request.status() == TicketStatus.DONE && previousStatus != TicketStatus.DONE) {
-            agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_DONE);
-        }
+        // Reads sign the blob URLs in the description, so a client sends signed ones back. The comparison and
+        // the stored description use the unsigned form, which does not expire.
+        String description = blobUrlRewriter.stripHtmlBlobUrlSignatures(request.description());
 
         // A person approves a plan against the title and description, and the build run works from
         // that text, so an agent leaves both as they are. Sending them back unchanged still passes.
         if (changesText(request.title(), ticket.getTitle())
-                || changesText(request.description(), ticket.getDescription())) {
+                || changesText(description, ticket.getDescription())) {
+            agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_TEXT_EDIT);
+        }
+        // A drill's scenario and success criteria are part of that text: the agent never moves its own goal.
+        if (changesDrillText(request.drill(), ticket.getDrill())) {
             agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_TEXT_EDIT);
         }
 
-        // A drill or incident keeps its type, and no other ticket becomes one, so their details are never dropped
-        // or missing.
+        // A drill, incident or expiration keeps its type, and no other ticket becomes one, so their details are
+        // never dropped or missing and reminders never start or stop by a type change.
         ticketValidator.ensureTicketKindUnchanged(ticket.getType(), request.type());
 
-        // Only a DRILL ticket carries drill details, and it needs its drill type; the type decides whether the
-        // drill names a runbook or states an experiment. The checks and lookups run before the entity changes, so
-        // no query flushes a half-applied type.
-        ticketDrillValidator.ensureDrillDetailsMatchType(selectTypeAfterUpdate(request.type(), ticket.getType()),
-                request.drill(), ticket.getDrill());
+        // A full update sends the drill details of a DRILL ticket every time and none for another type; the drill
+        // type decides whether they name a runbook or state an experiment. A runbook or playbook is checked only
+        // when it changes, like every other link. The checks and lookups run before the entity changes, so no
+        // query flushes a half-applied type.
+        ticketDrillValidator.ensureDrillDetailsMatchType(request.type(), request.drill(), null);
         ticketDrillValidator.ensureDrillFieldsMatchType(request.drill());
-        ticketDrillValidator.ensureRunbookUsable(organizationId, request.drill());
-        ticketDrillValidator.ensurePlaybookUsable(organizationId, request.drill());
-        // Only an incident is worked by a playbook named on the ticket; clearPlaybook wins over playbookId, so a
-        // cleared playbook is not checked.
-        UUID requestedPlaybookId = selectRequestedPlaybookId(request);
-        ticketLinkValidator.ensureIncidentPlaybookAllowed(selectTypeAfterUpdate(request.type(), ticket.getType()),
-                requestedPlaybookId);
-        ticketLinkValidator.ensurePlaybookLinkable(organizationId, requestedPlaybookId);
+        ticketDrillValidator.ensureChangedRunbookUsable(organizationId, request.drill(), ticket.getDrill());
+        ticketDrillValidator.ensureChangedPlaybookUsable(organizationId, request.drill(), ticket.getDrill());
 
+        // A full update sends the expiration details of an EXPIRATION ticket every time and none for another type.
+        // The asset is checked only when it changes, like every other link.
+        ticketExpirationValidator.ensureExpirationDetailsMatchType(request.type(), request.expiration());
+        ticketExpirationValidator.ensureChangedAssetUsable(organizationId, request.expiration(),
+                ticket.getExpiration());
+
+        // Only an incident is worked by a playbook named on the ticket.
+        ticketLinkValidator.ensureIncidentPlaybookAllowed(request.type(), request.playbookId());
+
+        // Write every plain field as sent, so a null optional field is cleared, and the description unsigned.
         ticketMapper.updateEntity(ticket, request);
+        ticket.setDescription(description);
 
         // TASK is a deprecated alias that is stored as FEATURE. It is replaced before anything
         // flushes the ticket, because the database type enum has no TASK value.
@@ -391,149 +434,63 @@ public class TicketServiceImpl implements TicketService {
         // Only a DRILL ticket takes drill details, since the database checks that a DRILL ticket has them and
         // every other ticket has none.
         applyUpdatedDrill(ticket, request);
-        // Only an INCIDENT ticket takes a playbook, since the database allows it on an INCIDENT ticket only.
-        applyUpdatedIncidentPlaybook(ticket, request);
 
-        // Users already on the ticket are read before the lists are replaced. An update sends
-        // the full lists, so a user who has since left the organization or lost Kazan can stay
-        // on the ticket; only a user the update adds must be an active member of the
-        // organization who may open Kazan there.
-        Set<UUID> currentAssigneeIds = ticket.getAssignees().stream()
-                .map((TicketAssignee assignee) -> assignee.getUser().getId())
-                .collect(Collectors.toSet());
-        Set<UUID> currentReviewerIds = ticket.getReviewers().stream()
-                .map((TicketReviewer reviewer) -> reviewer.getUser().getId())
-                .collect(Collectors.toSet());
+        // Only an EXPIRATION ticket takes expiration details; the sent ones replace the stored ones whole.
+        applyUpdatedExpiration(ticket, request);
 
-        if (request.assigneeIds() != null) {
-            ticket.getAssignees().clear();
-        }
+        // An incident's playbook is set or cleared as sent; a new one must be a playbook of the organization.
+        applyIncidentPlaybook(organizationId, ticket, request.playbookId());
 
-        if (request.reviewerIds() != null) {
-            ticket.getReviewers().clear();
-        }
+        // The assignees, reviewers and labels follow the sent lists. Only the ones the update adds are checked,
+        // so a user who has since left the organization or lost Kazan can stay on the ticket.
+        List<UUID> removedAssigneeIds = selectIdsMissingFrom(currentAssigneeIds, request.assigneeIds());
+        List<UUID> addedAssigneeIds = selectIdsMissingFrom(request.assigneeIds(), currentAssigneeIds);
+        ensureOrganizationMembers(organizationId, addedAssigneeIds);
+        // Assigning an agent starts its run, and only a person starts an agent. An agent already on
+        // the ticket may stay when an agent sends the full list back.
+        agentValidator.ensureCallerNamesNoAgent(user, addedAssigneeIds, AgentConstant.ACTION_TICKET_AGENT_ASSIGNEE);
+        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN, addedAssigneeIds);
+        replaceAssignees(ticket, removedAssigneeIds, addedAssigneeIds);
 
-        if (request.labelIds() != null) {
-            ticket.getTicketLabels().clear();
-        }
+        List<UUID> removedReviewerIds = selectIdsMissingFrom(currentReviewerIds, request.reviewerIds());
+        List<UUID> addedReviewerIds = selectIdsMissingFrom(request.reviewerIds(), currentReviewerIds);
+        ensureOrganizationMembers(organizationId, addedReviewerIds);
+        // An agent reviewer would never review: no run starts for a review yet.
+        agentValidator.ensureNoAgentAmong(addedReviewerIds, AgentConstant.ACTION_TICKET_REVIEWER);
+        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN, addedReviewerIds);
+        replaceReviewers(ticket, removedReviewerIds, addedReviewerIds);
 
-        // Flush orphan deletions before inserting new entries to avoid unique
-        // constraint violations.
-        if (request.assigneeIds() != null || request.reviewerIds() != null || request.labelIds() != null) {
-            ticket = ticketRepository.saveAndFlush(ticket);
-        }
+        List<UUID> removedLabelIds = selectIdsMissingFrom(currentLabelIds, request.labelIds());
+        List<UUID> addedLabelIds = selectIdsMissingFrom(request.labelIds(), currentLabelIds);
+        replaceLabels(organizationId, ticket, removedLabelIds, addedLabelIds);
 
-        List<UUID> addedAssigneeIds = new ArrayList<>();
-        List<UUID> removedAssigneeIds = new ArrayList<>();
-        if (request.assigneeIds() != null) {
-            for (UUID currentAssigneeId : currentAssigneeIds) {
-                if (!request.assigneeIds().contains(currentAssigneeId)) {
-                    removedAssigneeIds.add(currentAssigneeId);
-                }
-            }
-        }
-        if (request.assigneeIds() != null) {
-            for (UUID assigneeId : request.assigneeIds()) {
-                if (!currentAssigneeIds.contains(assigneeId)) {
-                    boardValidator.ensureUserIsOrganizationMember(organizationId, assigneeId);
-                    addedAssigneeIds.add(assigneeId);
-                }
-            }
-            // Assigning an agent starts its run, and only a person starts an agent. An agent already on
-            // the ticket may stay when an agent sends the full list back.
-            agentValidator.ensureCallerNamesNoAgent(user, addedAssigneeIds, AgentConstant.ACTION_TICKET_AGENT_ASSIGNEE);
-            appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN, addedAssigneeIds);
-            for (UUID assigneeId : request.assigneeIds()) {
-                User assigneeUser = userQueryService.getUserEntityById(assigneeId);
-                TicketAssignee assignee = TicketAssignee.builder()
-                        .ticket(ticket)
-                        .user(assigneeUser)
-                        .build();
-                ticket.getAssignees().add(assignee);
-            }
-        }
+        // Each link is set or cleared as sent, and checked only when it changes.
+        applyProject(organizationId, ticket, request.projectId());
+        applyMilestone(user, organizationId, ticket, request.milestoneId());
+        applyControlLink(organizationId, ticket, request.controlId());
+        applyVulnerabilityLink(organizationId, ticket, request.vulnerabilityId());
 
-        if (request.reviewerIds() != null) {
-            List<UUID> addedReviewerIds = new ArrayList<>();
-            for (UUID reviewerId : request.reviewerIds()) {
-                if (!currentReviewerIds.contains(reviewerId)) {
-                    boardValidator.ensureUserIsOrganizationMember(organizationId, reviewerId);
-                    addedReviewerIds.add(reviewerId);
-                }
-            }
-            // An agent reviewer would never review: no run starts for a review yet.
-            agentValidator.ensureNoAgentAmong(addedReviewerIds, AgentConstant.ACTION_TICKET_REVIEWER);
-            appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN, addedReviewerIds);
-            for (UUID reviewerId : request.reviewerIds()) {
-                User reviewerUser = userQueryService.getUserEntityById(reviewerId);
-                TicketReviewer reviewer = TicketReviewer.builder()
-                        .ticket(ticket)
-                        .user(reviewerUser)
-                        .build();
-                ticket.getReviewers().add(reviewer);
-            }
-        }
+        // A sub-ticket is planned on its own, so a new parent, or none, changes the placement of neither the
+        // ticket nor its sub-tickets.
+        applyParent(boardId, ticket, request.parentTicketId());
 
-        if (request.labelIds() != null) {
-            for (UUID labelId : request.labelIds()) {
-                Label label = labelValidator.ensureLabelInOrganization(organizationId, labelId);
-                TicketLabel ticketLabel = TicketLabel.builder()
-                        .ticket(ticket)
-                        .label(label)
-                        .build();
-                ticket.getTicketLabels().add(ticketLabel);
-            }
-        }
+        // The status goes through the same rules as a status change alone, after the parent is set, since the
+        // backlog rule depends on it.
+        applyStatusChange(ticket, request.status(), user);
 
-        if (request.projectId() != null) {
-            Project project = projectValidator.ensureProjectInOrganization(organizationId, request.projectId());
-            ticket.setProject(project);
-        }
-
-        // clearMilestone wins over milestoneId so a client can never attach and clear at once.
-        if (Boolean.TRUE.equals(request.clearMilestone())) {
-            ticket.setMilestone(null);
-        } else if (request.milestoneId() != null) {
-            ticket.setMilestone(resolveLinkableMilestone(user, organizationId, request.milestoneId(), ticket.getBoard()));
-        }
-
-        // Like the milestone, a null controlId keeps the stored control because partial updates omit it;
-        // clearControl removes it and wins over controlId.
-        updateControlLink(organizationId, ticket, request);
-
-        // The vulnerability follows the same rule: a null vulnerabilityId keeps it, clearVulnerability removes it
-        // and wins over vulnerabilityId.
-        updateVulnerabilityLink(organizationId, ticket, request);
-
-        // clearParent wins over parentTicketId so a client can never reparent and unparent at once.
-        // A sub-ticket is planned on its own, so neither changes the placement of the ticket or of
-        // its sub-tickets. A null parentTicketId alone keeps the parent because partial updates
-        // omit it.
-        if (Boolean.TRUE.equals(request.clearParent())) {
-            ticketHelper.unparent(ticket);
-        } else if (request.parentTicketId() != null) {
-            Ticket parentTicket = ticketValidator.ensureTicketExists(boardId, request.parentTicketId());
-            ticketHelper.assignParent(ticket, parentTicket);
-        }
-
-        // Top-level backlog tickets may only be TODO. A status the request sets is refused when the
-        // ticket ends up a top-level backlog ticket; without one, a backlog sub-ticket that is
-        // unparented is reset.
-        if (request.status() != null) {
-            ticketValidator.ensureBacklogTicketStatusAllowed(ticket);
-        }
+        // Top-level backlog tickets may only be TODO, so a backlog sub-ticket that loses its parent is reset.
         ticketStatusNormalizer.normalizeBacklogStatus(ticket);
 
-        // Closing an incident needs its RCA and lessons learned. The type is read after the type
-        // normalizer, so a ticket that becomes an incident in this request counts.
-        if (ticket.getType() == TicketType.INCIDENT) {
-            ticketValidator.ensureIncidentCanBeClosed(ticket, previousStatus);
-        }
-
         ticket = ticketRepository.save(ticket);
+        // The answer carries the raised version, which Hibernate sets only when it flushes, so a client can send
+        // its next full update with it.
+        ticketRepository.flush();
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_UPDATED, ticket.getId());
+
+        // Make the stored mentions follow the saved description.
+        syncUpdatedDescriptionMentions(user, organizationId, ticket);
 
         // Removals and a move to DONE end an agent's run before an added agent queues one, so
         // replacing one agent by another in a single update does not meet the first agent's run.
@@ -557,7 +514,51 @@ public class TicketServiceImpl implements TicketService {
             publishIncidentOpened(ticket, organizationId, user.getId());
         }
 
-        return buildDetailResponse(organizationId, user, ticket);
+        return ticketQueryService.toDetailResponse(ticket, user.getId());
+    }
+
+    @Override
+    @Transactional
+    public TicketDetailResponse updateTicketStatus(User user, UUID organizationId, UUID boardId, UUID ticketId,
+            TicketStatusUpdateRequest request) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_STATUS_UPDATING, ticketId,
+                request.status());
+
+        // Only a contributor of the board changes a ticket's status.
+        boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
+
+        // Lock the ticket's row first, as agent work does, so the version loaded below is current and no agent
+        // write moves it before the commit. No version is checked, so a drag never fails on an unrelated edit.
+        ticketRepository.lockByIdAndOrganizationId(ticketId, organizationId);
+
+        // The ticket must be on the board.
+        Ticket ticket = ticketValidator.ensureTicketExists(boardId, ticketId);
+
+        // The status and urgency before the change decide which events it raises.
+        TicketStatus previousStatus = ticket.getStatus();
+        boolean wasUrgentOpenIncident = isUrgentOpenIncident(
+                ticket.getType(), ticket.getStatus(), ticket.getPriority());
+
+        // The status rules of a full update apply: DONE is a person's decision, a top-level backlog ticket stays
+        // TODO, an incident closes only with its review and a drill only with its outcome.
+        applyStatusChange(ticket, request.status(), user);
+
+        ticket = ticketRepository.save(ticket);
+        // The answer carries the raised version, which Hibernate sets only when it flushes.
+        ticketRepository.flush();
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_STATUS_UPDATED,
+                ticket.getId(), previousStatus, ticket.getStatus());
+
+        // A move to DONE ends an agent's run on the ticket.
+        publishMovedToDoneWhenClosed(ticket, organizationId, user, previousStatus);
+
+        // Reopening an urgent incident alerts the board members again, as a full update does.
+        boolean isUrgentOpenIncident = isUrgentOpenIncident(ticket.getType(), ticket.getStatus(),
+                ticket.getPriority());
+        publishIncidentOpenedWhenReopened(ticket, organizationId, user, wasUrgentOpenIncident, isUrgentOpenIncident);
+
+        return ticketQueryService.toDetailResponse(ticket, user.getId());
     }
 
     @Override
@@ -599,6 +600,178 @@ public class TicketServiceImpl implements TicketService {
         return moved;
     }
 
+    @Override
+    @Transactional
+    public boolean closeResolvedIncident(UUID organizationId, UUID ticketId, String rca, String lessonsLearned) {
+        // Record which incident oba found solved.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.RESOLVED_INCIDENT_CLOSING,
+                ticketId);
+        // Lock the ticket's row, as a person's status change does, so no concurrent write moves it before the commit;
+        // a ticket of another organization is not found.
+        Optional<UUID> lockedTicketId = ticketRepository.lockByIdAndOrganizationId(ticketId, organizationId);
+        // The ticket while it is still open; one that is gone or was closed meanwhile is left alone.
+        Ticket openTicket = findOpenTicket(lockedTicketId);
+        // A top-level backlog ticket may only be TODO, so it is done only once it sits in a sprint; a sprint ticket or
+        // a sub-ticket is closed where it is.
+        boolean isTopLevelBacklogTicket = isTopLevelBacklogTicket(openTicket);
+        // A top-level backlog ticket is closed in an ACTIVE sprint of its board, the one that started first.
+        List<Sprint> activeSprints = findActiveSprintsForBacklogTicket(openTicket, isTopLevelBacklogTicket);
+        Sprint sprintToCloseIn = selectSprintThatStartedFirst(activeSprints);
+        // Close the ticket where the board's rules allow, with a review that says why it closed.
+        boolean closed = closeWithReview(organizationId, openTicket, isTopLevelBacklogTicket, sprintToCloseIn, rca,
+                lessonsLearned);
+        // Record whether the ticket closed, to explain a finding that stays open.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.RESOLVED_INCIDENT_CLOSED,
+                ticketId, closed);
+        return closed;
+    }
+
+    /**
+     * Purpose:
+     * Reads the locked ticket while it is still open.
+     *
+     * Bigger picture:
+     * The lock found no ticket when it is deleted or belongs to another organization, a ticket already DONE has
+     * nothing left to close, and a ticket that carries no incident is not one oba reported; all are left alone.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param lockedTicketId the ticket the lock found, empty when none
+     * @return the open ticket, or null when there is none to close
+     */
+    private Ticket findOpenTicket(Optional<UUID> lockedTicketId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_STARTING, "findOpenTicket");
+        Ticket openTicket = null;
+        // Only a ticket the lock found is read.
+        if (lockedTicketId.isPresent()) {
+            openTicket = ticketRepository.findById(lockedTicketId.get()).orElse(null);
+        }
+        // A ticket already DONE has nothing left to close, and one without an incident is not oba's to close.
+        if (openTicket != null
+                && (openTicket.getStatus() == TicketStatus.DONE || openTicket.getIncident() == null)) {
+            openTicket = null;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_FINISHED, "findOpenTicket");
+        return openTicket;
+    }
+
+    /**
+     * Purpose:
+     * Whether the open ticket sits in the backlog without a parent ticket.
+     *
+     * Bigger picture:
+     * A top-level backlog ticket may only be TODO, so it needs an ACTIVE sprint to be closed in; a sprint ticket or a
+     * sub-ticket is closed where it is. No open ticket is no backlog ticket either.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param openTicket the ticket to close, or null when there is none
+     * @return true when the ticket is open, in no sprint and has no parent ticket
+     */
+    private boolean isTopLevelBacklogTicket(Ticket openTicket) {
+        // No open ticket means nothing to place in a sprint.
+        if (openTicket == null) {
+            return false;
+        }
+        return openTicket.getSprint() == null && openTicket.getParentTicket() == null;
+    }
+
+    /**
+     * Purpose:
+     * Reads the ACTIVE sprints of the board of a top-level backlog ticket.
+     *
+     * Bigger picture:
+     * A top-level backlog ticket may only be TODO, so it is done only once it sits in a sprint. A sprint ticket or a
+     * sub-ticket is closed where it is and needs none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param openTicket              the ticket to close, or null when there is none
+     * @param isTopLevelBacklogTicket whether the ticket sits in the backlog without a parent ticket
+     * @return the ACTIVE sprints of its board, empty when the ticket needs none or the board runs none
+     */
+    private List<Sprint> findActiveSprintsForBacklogTicket(Ticket openTicket, boolean isTopLevelBacklogTicket) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_STARTING, "findActiveSprintsForBacklogTicket");
+        List<Sprint> activeSprints = List.of();
+        // Only a top-level backlog ticket needs a sprint to be closed in.
+        if (isTopLevelBacklogTicket) {
+            activeSprints = sprintQueryService.getActiveSprintsByBoardIds(List.of(openTicket.getBoard().getId()));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_FINISHED, "findActiveSprintsForBacklogTicket");
+        return activeSprints;
+    }
+
+    /**
+     * Purpose:
+     * Closes the open ticket with a review that says why, in its sprint or in the given ACTIVE sprint.
+     *
+     * Bigger picture:
+     * An incident is DONE only with its RCA and lessons learned, so the texts of the resolution fill the ones still
+     * blank and a person's own text stays. A top-level backlog ticket without an ACTIVE sprint to move into stays
+     * open and unchanged, which the validator logs at WARN for a person to close it. What follows a DONE ticket (an
+     * agent run's cancellation) runs as after a person's close, with no actor, since oba closed it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId  the organization of the ticket's board
+     * @param openTicket              the ticket to close, or null when there is none
+     * @param isTopLevelBacklogTicket whether the ticket sits in the backlog without a parent ticket
+     * @param sprintToCloseIn         the ACTIVE sprint a top-level backlog ticket moves into, or null
+     * @param rca                     the root cause analysis to write when the ticket has none
+     * @param lessonsLearned          the lessons learned to write when the ticket has none
+     * @return true when the ticket moved to DONE
+     */
+    private boolean closeWithReview(UUID organizationId, Ticket openTicket, boolean isTopLevelBacklogTicket,
+                                    Sprint sprintToCloseIn, String rca, String lessonsLearned) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_STARTING, "closeWithReview");
+        // Without an open ticket there is nothing to close.
+        if (openTicket == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_FINISHED, "closeWithReview");
+            return false;
+        }
+        // A backlog ticket without an ACTIVE sprint to move into stays open, for a person to close.
+        if (isTopLevelBacklogTicket && !ticketValidator.isBoardRunningAnActiveSprintToCloseIn(sprintToCloseIn,
+                openTicket)) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_FINISHED, "closeWithReview");
+            return false;
+        }
+        // A backlog ticket joins the sprint first, without its sub-tickets, as a person's move into a sprint does.
+        if (isTopLevelBacklogTicket) {
+            ticketHelper.moveTickets(List.of(openTicket), SubTicketMoveMode.NONE, null,
+                    TicketRelocationAction.MOVE_TO_SPRINT, null, sprintToCloseIn, null, openTicket.getBoard().getId());
+        }
+        TicketIncident incident = openTicket.getIncident();
+        // The review says why the incident closed, unless a person already wrote it.
+        if (incident.getRca() == null || incident.getRca().isBlank()) {
+            incident.setRca(rca);
+        }
+        if (incident.getLessonsLearned() == null || incident.getLessonsLearned().isBlank()) {
+            incident.setLessonsLearned(lessonsLearned);
+        }
+        openTicket.setStatus(TicketStatus.DONE);
+        ticketRepository.save(openTicket);
+        // What follows a DONE ticket runs as after a person's close; no person or agent closed it.
+        applicationEventPublisher.publishEvent(new TicketMovedToDoneEvent(organizationId, openTicket.getId(), null));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_FINISHED, "closeWithReview");
+        return true;
+    }
+
     /**
      * The ticket an agent's run moves, while it still has one of the statuses the run may move it from; null when
      * the ticket is gone or a person moved it to another status meanwhile.
@@ -628,6 +801,10 @@ public class TicketServiceImpl implements TicketService {
         TicketStatus previousStatus = ticket.getStatus();
         // An incident closes only with its RCA and lessons learned, as a person's close does.
         if (isIncidentClosedWithoutReview(ticket, targetStatus, agentUserId)) {
+            return false;
+        }
+        // A drill closes only with its outcome, which a person records after judging the drill.
+        if (isDrillClosedWithoutOutcome(ticket, targetStatus)) {
             return false;
         }
         // A backlog ticket may only be TODO, so a top-level backlog ticket the run finishes first joins a sprint.
@@ -663,6 +840,23 @@ public class TicketServiceImpl implements TicketService {
             return false;
         }
         return !ticketValidator.isIncidentReviewWritten(ticket, agentUserId);
+    }
+
+    /**
+     * Whether the run would close a drill whose outcome is not recorded, a close
+     * {@link TicketDrillValidator#ensureDrillCanBeClosed} refuses to a person too.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private boolean isDrillClosedWithoutOutcome(Ticket ticket, TicketStatus targetStatus) {
+        // Only a move to DONE closes a ticket, and only a drill needs an outcome to close; any other move goes on.
+        if (targetStatus != TicketStatus.DONE || ticket.getType() != TicketType.DRILL) {
+            return false;
+        }
+        return !ticketDrillValidator.isDrillOutcomeRecorded(ticket);
     }
 
     /**
@@ -763,10 +957,14 @@ public class TicketServiceImpl implements TicketService {
             ticket = ticketValidator.ensureTicketExists(boardId, ticketId);
         }
 
+        // A move raises the version, which Hibernate sets only when it flushes, so the answer carries the version
+        // the client sends on its next save.
+        ticketRepository.flush();
+
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_MOVED, ticketId, ticket.getId());
 
-        return buildDetailResponse(organizationId, user, ticket);
+        return ticketQueryService.toDetailResponse(ticket, user.getId());
     }
 
     @Override
@@ -786,11 +984,13 @@ public class TicketServiceImpl implements TicketService {
 
         applyDisplayOrder(boardId, ticket, newOrder);
         ticket = ticketRepository.save(ticket);
+        // The answer carries the raised version, which Hibernate sets only when it flushes.
+        ticketRepository.flush();
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_UPDATED, ticket.getId());
 
-        return buildDetailResponse(organizationId, user, ticket);
+        return ticketQueryService.toDetailResponse(ticket, user.getId());
     }
 
     @Override
@@ -807,6 +1007,8 @@ public class TicketServiceImpl implements TicketService {
 
         // A suggestion carries no drill details, so it cannot become a DRILL ticket.
         ticketDrillValidator.ensureDrillDetailsMatchType(type, null, null);
+        // Nor does it carry expiration details, so it cannot become an EXPIRATION ticket.
+        ticketExpirationValidator.ensureExpirationDetailsMatchType(type, null);
 
         Ticket ticket = ticketCreationHelper.saveTodoBacklogTicket(board, backlog, title, description, key, type,
                 priority, created -> created.setCreatedBy(user));
@@ -818,7 +1020,7 @@ public class TicketServiceImpl implements TicketService {
             publishIncidentOpened(ticket, board.getOrganizationId(), user.getId());
         }
 
-        return buildDetailResponse(board.getOrganizationId(), user, ticket);
+        return ticketQueryService.toDetailResponse(ticket, user.getId());
     }
 
     @Override
@@ -848,9 +1050,11 @@ public class TicketServiceImpl implements TicketService {
                 .findFirstByBoard_IdAndIncident_IncidentKeyAndStatusNotOrderByCreatedAtDesc(
                         boardId, report.key(), TicketStatus.DONE);
         if (openTicket.isPresent()) {
+            // The incident key can hold personal data, such as a Mac's serial number, so the line names the open
+            // ticket instead, which is enough to find the incident.
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                     TicketServiceLogConstant.INCIDENT_TICKET_ALREADY_OPEN,
-                    report.key(), boardId, openTicket.get().getKey());
+                    boardId, openTicket.get().getKey());
             return IncidentOutcome.IGNORED;
         }
 
@@ -886,6 +1090,271 @@ public class TicketServiceImpl implements TicketService {
     }
 
     /**
+     * Moves a ticket to the status a write asks for, with the rules every status change follows. The same status
+     * sent back changes nothing and checks nothing, since a full update resends it on every save. DONE stays a
+     * person's decision, a top-level backlog ticket may only be TODO, and an incident closes only with its root
+     * cause analysis and lessons learned. The caller sets the parent and the incident review first and saves the
+     * ticket.
+     */
+    private void applyStatusChange(Ticket ticket, TicketStatus targetStatus, User actor) {
+        TicketStatus previousStatus = ticket.getStatus();
+        // An unchanged status fires no check.
+        if (targetStatus == previousStatus) {
+            return;
+        }
+        // DONE stays a person's decision. A ticket already DONE can still be edited by an agent.
+        if (targetStatus == TicketStatus.DONE) {
+            agentValidator.ensureCallerIsNotAgent(actor, AgentConstant.ACTION_TICKET_DONE);
+        }
+        ticket.setStatus(targetStatus);
+        // Top-level backlog tickets may only be TODO.
+        ticketValidator.ensureBacklogTicketStatusAllowed(ticket);
+        // Closing an incident needs its RCA and lessons learned.
+        if (ticket.getType() == TicketType.INCIDENT) {
+            ticketValidator.ensureIncidentCanBeClosed(ticket, previousStatus);
+        }
+        // Closing a drill needs its outcome.
+        ticketDrillValidator.ensureDrillCanBeClosed(ticket, previousStatus);
+    }
+
+    /**
+     * Alerts the board members when a status change makes a ticket an urgent open incident that it was not
+     * before, so a reopened urgent incident is announced again. Any other status change stays quiet.
+     */
+    private void publishIncidentOpenedWhenReopened(Ticket ticket, UUID organizationId, User actor,
+            boolean wasUrgentOpenIncident, boolean isUrgentOpenIncident) {
+        if (wasUrgentOpenIncident || !isUrgentOpenIncident) {
+            return;
+        }
+        Board board = ticket.getBoard();
+        applicationEventPublisher.publishEvent(new IncidentOpenedEvent(
+                organizationId,
+                board.getId(),
+                board.getName(),
+                ticket.getId(),
+                ticket.getKey(),
+                ticket.getTitle(),
+                ticket.getPriority(),
+                actor.getId()));
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.INCIDENT_OPENED_PUBLISHED,
+                ticket.getKey(), board.getId(), ticket.getPriority());
+    }
+
+    /**
+     * Announces that a ticket reached DONE, so an agent's run on it ends after the commit. A ticket that was DONE
+     * already, or is not DONE now, announces nothing.
+     */
+    private void publishMovedToDoneWhenClosed(Ticket ticket, UUID organizationId, User actor,
+            TicketStatus previousStatus) {
+        if (previousStatus == TicketStatus.DONE || ticket.getStatus() != TicketStatus.DONE) {
+            return;
+        }
+        applicationEventPublisher.publishEvent(new TicketMovedToDoneEvent(organizationId, ticket.getId(),
+                actor.getId()));
+    }
+
+    /**
+     * The users assigned to a ticket, in the order they are stored.
+     */
+    private static List<UUID> findAssigneeUserIds(Ticket ticket) {
+        List<UUID> userIds = new ArrayList<>();
+        for (TicketAssignee assignee : ticket.getAssignees()) {
+            userIds.add(assignee.getUser().getId());
+        }
+        return userIds;
+    }
+
+    /**
+     * The users reviewing a ticket, in the order they are stored.
+     */
+    private static List<UUID> findReviewerUserIds(Ticket ticket) {
+        List<UUID> userIds = new ArrayList<>();
+        for (TicketReviewer reviewer : ticket.getReviewers()) {
+            userIds.add(reviewer.getUser().getId());
+        }
+        return userIds;
+    }
+
+    /**
+     * The labels on a ticket, in the order they are stored.
+     */
+    private static List<UUID> findLabelIds(Ticket ticket) {
+        List<UUID> labelIds = new ArrayList<>();
+        for (TicketLabel ticketLabel : ticket.getTicketLabels()) {
+            labelIds.add(ticketLabel.getLabel().getId());
+        }
+        return labelIds;
+    }
+
+    /**
+     * The ids of the first list that the second does not hold, each once and in the order of the first. Read
+     * one way it gives the entries an update removes, read the other way the ones it adds.
+     */
+    private static List<UUID> selectIdsMissingFrom(List<UUID> ids, List<UUID> others) {
+        List<UUID> missing = new ArrayList<>();
+        for (UUID id : ids) {
+            if (!others.contains(id) && !missing.contains(id)) {
+                missing.add(id);
+            }
+        }
+        return missing;
+    }
+
+    /**
+     * Refuses a user who is not an active member of the organization, for the people an update adds.
+     */
+    private void ensureOrganizationMembers(UUID organizationId, List<UUID> userIds) {
+        for (UUID userId : userIds) {
+            boardValidator.ensureUserIsOrganizationMember(organizationId, userId);
+        }
+    }
+
+    /**
+     * Takes the removed assignees off the ticket and puts the added ones on it; an assignee in neither list keeps
+     * the row it has, so a resend of the same list writes nothing.
+     */
+    private void replaceAssignees(Ticket ticket, List<UUID> removedUserIds, List<UUID> addedUserIds) {
+        List<TicketAssignee> removedAssignees = new ArrayList<>();
+        for (TicketAssignee assignee : ticket.getAssignees()) {
+            if (removedUserIds.contains(assignee.getUser().getId())) {
+                removedAssignees.add(assignee);
+            }
+        }
+        ticket.getAssignees().removeAll(removedAssignees);
+        for (UUID userId : addedUserIds) {
+            User assigneeUser = userQueryService.getUserEntityById(userId);
+            ticket.getAssignees().add(TicketAssignee.builder()
+                    .ticket(ticket)
+                    .user(assigneeUser)
+                    .build());
+        }
+    }
+
+    /**
+     * Takes the removed reviewers off the ticket and puts the added ones on it; a reviewer in neither list keeps
+     * the row it has, so a resend of the same list writes nothing.
+     */
+    private void replaceReviewers(Ticket ticket, List<UUID> removedUserIds, List<UUID> addedUserIds) {
+        List<TicketReviewer> removedReviewers = new ArrayList<>();
+        for (TicketReviewer reviewer : ticket.getReviewers()) {
+            if (removedUserIds.contains(reviewer.getUser().getId())) {
+                removedReviewers.add(reviewer);
+            }
+        }
+        ticket.getReviewers().removeAll(removedReviewers);
+        for (UUID userId : addedUserIds) {
+            User reviewerUser = userQueryService.getUserEntityById(userId);
+            ticket.getReviewers().add(TicketReviewer.builder()
+                    .ticket(ticket)
+                    .user(reviewerUser)
+                    .build());
+        }
+    }
+
+    /**
+     * Takes the removed labels off the ticket and puts the added ones on it, each a label of the organization; a
+     * label in neither list keeps the row it has, so a resend of the same list writes nothing.
+     */
+    private void replaceLabels(UUID organizationId, Ticket ticket, List<UUID> removedLabelIds,
+            List<UUID> addedLabelIds) {
+        List<TicketLabel> removedTicketLabels = new ArrayList<>();
+        for (TicketLabel ticketLabel : ticket.getTicketLabels()) {
+            if (removedLabelIds.contains(ticketLabel.getLabel().getId())) {
+                removedTicketLabels.add(ticketLabel);
+            }
+        }
+        ticket.getTicketLabels().removeAll(removedTicketLabels);
+        for (UUID labelId : addedLabelIds) {
+            Label label = labelValidator.ensureLabelInOrganization(organizationId, labelId);
+            ticket.getTicketLabels().add(TicketLabel.builder()
+                    .ticket(ticket)
+                    .label(label)
+                    .build());
+        }
+    }
+
+    /**
+     * Sets the project an update sends, or none for null. Only a project that changes is checked to be one of
+     * the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    private void applyProject(UUID organizationId, Ticket ticket, UUID projectId) {
+        UUID storedProjectId = null;
+        if (ticket.getProject() != null) {
+            storedProjectId = ticket.getProject().getId();
+        }
+        // The stored project stays as it is.
+        if (Objects.equals(projectId, storedProjectId)) {
+            return;
+        }
+        if (projectId == null) {
+            ticket.setProject(null);
+            return;
+        }
+        ticket.setProject(projectValidator.ensureProjectInOrganization(organizationId, projectId));
+    }
+
+    /**
+     * Sets the milestone an update sends, or none for null. Only a milestone that changes is checked: one on a
+     * board the user is not a member of is reported as not found, so its existence does not leak, and it must
+     * live on a board related to the ticket's board.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    private void applyMilestone(User user, UUID organizationId, Ticket ticket, UUID milestoneId) {
+        UUID storedMilestoneId = null;
+        if (ticket.getMilestone() != null) {
+            storedMilestoneId = ticket.getMilestone().getId();
+        }
+        // The stored milestone stays as it is.
+        if (Objects.equals(milestoneId, storedMilestoneId)) {
+            return;
+        }
+        if (milestoneId == null) {
+            ticket.setMilestone(null);
+            return;
+        }
+        Milestone milestone = milestoneValidator.ensureMilestoneExistsOnBoards(
+                milestoneId, boardMemberQueryService.getMemberBoardIds(user.getId(), organizationId));
+        milestoneValidator.ensureMilestoneLinkableToBoard(milestone, ticket.getBoard());
+        ticket.setMilestone(milestone);
+    }
+
+    /**
+     * Sets the parent an update sends, or makes the ticket a top-level ticket for null. Only a parent that
+     * changes is looked up, and it must be a ticket of the same board.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    private void applyParent(UUID boardId, Ticket ticket, UUID parentTicketId) {
+        UUID storedParentTicketId = null;
+        if (ticket.getParentTicket() != null) {
+            storedParentTicketId = ticket.getParentTicket().getId();
+        }
+        // The stored parent stays as it is.
+        if (Objects.equals(parentTicketId, storedParentTicketId)) {
+            return;
+        }
+        if (parentTicketId == null) {
+            ticketHelper.unparent(ticket);
+            return;
+        }
+        Ticket parentTicket = ticketValidator.ensureTicketExists(boardId, parentTicketId);
+        ticketHelper.assignParent(ticket, parentTicket);
+    }
+
+    /**
      * Sets the drill details of a new DRILL ticket; a ticket of another type gets none.
      */
     private void setCreatedDrill(Ticket ticket, TicketDrillRequest drill) {
@@ -908,6 +1377,22 @@ public class TicketServiceImpl implements TicketService {
         ticketMapper.updateDrill(ticket.getDrill(), request.drill());
     }
 
+    private void setCreatedExpiration(Ticket ticket, TicketExpirationRequest expiration) {
+        // A ticket of another type sends no expiration details and gets none.
+        if (expiration == null) {
+            return;
+        }
+        ticket.setExpiration(ticketMapper.toExpiration(expiration));
+    }
+
+    private void applyUpdatedExpiration(Ticket ticket, TicketUpdateRequest request) {
+        // Another type carries no expiration details.
+        if (ticket.getType() != TicketType.EXPIRATION) {
+            return;
+        }
+        ticketMapper.updateExpiration(ticket.getExpiration(), request.expiration());
+    }
+
     /**
      * Names the playbook a new ticket is worked by; a ticket that names none gets no incident details for it.
      */
@@ -924,52 +1409,34 @@ public class TicketServiceImpl implements TicketService {
     }
 
     /**
-     * The playbook an update asks to name: none when it clears the playbook, which wins, otherwise the one it
-     * sends, or null to keep the stored one.
+     * Sets the playbook a full update names on an INCIDENT ticket, or none for null. Another ticket holds no
+     * playbook and is left alone. Only a playbook that changes is checked to be a live playbook of the
+     * organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
-    private static UUID selectRequestedPlaybookId(TicketUpdateRequest request) {
-        if (Boolean.TRUE.equals(request.clearPlaybook())) {
-            return null;
-        }
-        return request.playbookId();
-    }
-
-    /**
-     * Applies the playbook an update names to an INCIDENT ticket. The update keeps every ticket of its kind, so a
-     * ticket that is no incident holds no playbook and is left alone. On an incident, clearPlaybook removes it and
-     * wins, a playbook the update sends replaces it, and an update that sends neither keeps it.
-     */
-    private static void applyUpdatedIncidentPlaybook(Ticket ticket, TicketUpdateRequest request) {
+    private void applyIncidentPlaybook(UUID organizationId, Ticket ticket, UUID playbookId) {
         // Another type is worked by no playbook; a drill names its own in its drill details.
         if (ticket.getType() != TicketType.INCIDENT) {
             return;
         }
-        if (Boolean.TRUE.equals(request.clearPlaybook())) {
-            clearIncidentPlaybook(ticket);
+        UUID storedPlaybookId = null;
+        if (ticket.getIncident() != null) {
+            storedPlaybookId = ticket.getIncident().getPlaybookId();
+        }
+        // The stored playbook stays as it is.
+        if (Objects.equals(playbookId, storedPlaybookId)) {
             return;
         }
-        // A sent playbook replaces the stored one; none keeps it.
-        setIncidentPlaybook(ticket, request.playbookId());
-    }
-
-    /**
-     * Removes the playbook from a ticket's incident details, when it holds any.
-     */
-    private static void clearIncidentPlaybook(Ticket ticket) {
+        ticketLinkValidator.ensurePlaybookLinkable(organizationId, playbookId);
+        // The incident details are null while none of their fields is written.
         if (ticket.getIncident() == null) {
-            return;
+            ticket.setIncident(TicketIncident.builder().build());
         }
-        ticket.getIncident().setPlaybookId(null);
-    }
-
-    /**
-     * The type a ticket has once an update is applied: the one it sends, or the stored one when it sends none.
-     */
-    private static TicketType selectTypeAfterUpdate(TicketType requestedType, TicketType storedType) {
-        if (requestedType == null) {
-            return storedType;
-        }
-        return requestedType;
+        ticket.getIncident().setPlaybookId(playbookId);
     }
 
     /**
@@ -985,11 +1452,61 @@ public class TicketServiceImpl implements TicketService {
     }
 
     /**
-     * Tells whether a partial update sets a text field to another value. Null keeps the field, as
-     * {@link TicketMapper#updateEntity} ignores it, and the same text sent back changes nothing.
+     * Tells whether a full update sets a text field to another value; null clears it, and the same text sent
+     * back changes nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
     private static boolean changesText(String requested, String current) {
-        return requested != null && !requested.equals(current);
+        return !Objects.equals(requested, current);
+    }
+
+    /**
+     * Whether an update changes the scenario or the success criteria of a drill. Drill details sent for a ticket
+     * that has none, or left out for one that has them, are refused by the drill rules, not here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private static boolean changesDrillText(TicketDrillRequest requested, TicketDrill current) {
+        if (requested == null || current == null) {
+            return false;
+        }
+        return !Objects.equals(requested.scenario(), current.getScenario())
+                || !Objects.equals(requested.successCriteria(), current.getSuccessCriteria());
+    }
+
+    /**
+     * Makes the stored mentions of an updated ticket equal to its description, unless an agent saved it.
+     * An agent may not change the description, so its save must not remove mentions of targets it cannot
+     * read or notify people in its name.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    private void syncUpdatedDescriptionMentions(User user, UUID organizationId, Ticket ticket) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.TICKET_MENTIONS_SYNCING, ticket.getId());
+
+        // The description is unchanged, so the stored mentions stay as they are.
+        if (AgentValidator.isAgent(user)) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    TicketServiceLogConstant.TICKET_MENTIONS_SYNC_HANDLED, ticket.getId(), false);
+            return;
+        }
+
+        mentionService.syncMentions(new MentionSyncCommand(organizationId, MentionEntityType.TICKET, ticket.getId(),
+                user.getId(), ticket.getDescription(), List.of(), Set.of()));
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketServiceLogConstant.TICKET_MENTIONS_SYNC_HANDLED, ticket.getId(), true);
     }
 
     /**
@@ -1013,7 +1530,7 @@ public class TicketServiceImpl implements TicketService {
                 .filter(agentAssigneeIds::contains)
                 .toList();
         applicationEventPublisher.publishEvent(new TicketAssigneesAddedEvent(organizationId, ticket.getId(),
-                ticket.getKey(), distinctIds, addedAgentIds, actor.getId(), actor.getKind()));
+                ticket.getKey(), ticket.getTitle(), distinctIds, addedAgentIds, actor.getId(), actor.getKind()));
     }
 
     /**
@@ -1199,55 +1716,43 @@ public class TicketServiceImpl implements TicketService {
     }
 
     /**
-     * Applies the control link of a partial update. A null ID keeps the stored link,
-     * clearControl removes it and wins over an ID, and a new ID replaces it once it is a
-     * control of the organization.
+     * Sets the control link a full update sends, or none for null. Only a control that changes is checked to be
+     * a control of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
-    private void updateControlLink(UUID organizationId, Ticket ticket, TicketUpdateRequest request) {
-        // clearControl wins, so a client can never attach and clear at once.
-        if (Boolean.TRUE.equals(request.clearControl())) {
-            ticket.setControlId(null);
+    private void applyControlLink(UUID organizationId, Ticket ticket, UUID controlId) {
+        // The stored control stays as it is.
+        if (Objects.equals(controlId, ticket.getControlId())) {
             return;
         }
-        // A null controlId keeps the stored control.
-        if (request.controlId() == null) {
-            return;
-        }
-        // Refuse a control that is unknown, deleted or of another organization before it is stored.
-        ticketLinkValidator.ensureControlLinkable(organizationId, request.controlId());
-        ticket.setControlId(request.controlId());
+        // Refuse a control that is unknown, deleted or of another organization before it is stored; none
+        // passes.
+        ticketLinkValidator.ensureControlLinkable(organizationId, controlId);
+        ticket.setControlId(controlId);
     }
 
     /**
-     * Applies the vulnerability link of a partial update. A null ID keeps the stored link,
-     * clearVulnerability removes it and wins over an ID, and a new ID replaces it once it is
-     * a live vulnerability of the organization. Several tickets may fix the same vulnerability.
+     * Sets the vulnerability link a full update sends, or none for null. Only a vulnerability that changes is
+     * checked to be a live vulnerability of the organization. Several tickets may fix the same vulnerability.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
-    private void updateVulnerabilityLink(UUID organizationId, Ticket ticket, TicketUpdateRequest request) {
-        // clearVulnerability wins, so a client can never attach and clear at once.
-        if (Boolean.TRUE.equals(request.clearVulnerability())) {
-            ticket.setVulnerabilityId(null);
+    private void applyVulnerabilityLink(UUID organizationId, Ticket ticket, UUID vulnerabilityId) {
+        // The stored vulnerability stays as it is.
+        if (Objects.equals(vulnerabilityId, ticket.getVulnerabilityId())) {
             return;
         }
-        // A null vulnerabilityId keeps the stored vulnerability.
-        if (request.vulnerabilityId() == null) {
-            return;
-        }
-        // Refuse a vulnerability that is unknown, deleted or of another organization before it is stored.
-        ticketLinkValidator.ensureVulnerabilityLinkable(organizationId, request.vulnerabilityId());
-        ticket.setVulnerabilityId(request.vulnerabilityId());
-    }
-
-    /**
-     * Maps a ticket to its detail response, with the control summaries of the ticket and
-     * its sub-tickets read in one call for the user the answer is for. The drill details of a DRILL ticket
-     * come from the query service, which every read and write of a ticket answers through.
-     */
-    private TicketDetailResponse buildDetailResponse(UUID organizationId, User user, Ticket ticket) {
-        // Read the controls and vulnerabilities of the ticket and its sub-tickets, as far as the user may see them.
-        TicketComplianceLinksInternal complianceLinks = ticketComplianceLinkReader.readLinks(organizationId,
-                user.getId(), List.of(ticket));
-        return ticketQueryService.toDetailResponse(ticket, complianceLinks);
+        // Refuse a vulnerability that is unknown, deleted or of another organization before it is stored; none
+        // passes.
+        ticketLinkValidator.ensureVulnerabilityLinkable(organizationId, vulnerabilityId);
+        ticket.setVulnerabilityId(vulnerabilityId);
     }
 
     /**

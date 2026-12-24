@@ -1,11 +1,11 @@
 /**
  * Ticket kinds.
  *
- * A drill and an incident are tickets on the shared endpoints, but each is
- * its own kind of work with its own form: the type is fixed, and the form
- * shows only the fields that matter for that kind. Every other ticket is a
- * generic ticket, whose form offers every field and every type but these
- * two, so a generic ticket never turns into a drill or an incident by a
+ * A drill, an incident and an expiration are tickets on the shared
+ * endpoints, but each is its own kind of work with its own form: the type is
+ * fixed, and the form shows only the fields that matter for that kind. Every
+ * other ticket is a generic ticket, whose form offers every field and every
+ * type but these, so a generic ticket never turns into one of them by a
  * change of its type (the server refuses that change as well).
  *
  * Not marked "use client": the create page reads the kind of its url on the
@@ -14,7 +14,7 @@
 
 import { MissionRank, TicketType, TicketTypeSchema, type TicketDetailResponse } from "../schemas";
 
-export const TICKET_KINDS = ["drill", "incident"] as const;
+export const TICKET_KINDS = ["drill", "incident", "expiration"] as const;
 
 /** A ticket type that has its own form. */
 export type TicketKind = (typeof TICKET_KINDS)[number];
@@ -23,6 +23,7 @@ export type TicketKind = (typeof TICKET_KINDS)[number];
 export const TICKET_KIND_TYPE: Record<TicketKind, TicketType> = {
   drill: TicketType.DRILL,
   incident: TicketType.INCIDENT,
+  expiration: TicketType.EXPIRATION,
 };
 
 /** The types a generic ticket may take: every type that is not a kind of its own. */
@@ -39,6 +40,7 @@ export function isTicketKind(value: string | null | undefined): value is TicketK
 export function ticketKindOf(type: TicketType | undefined | null): TicketKind | null {
   if (type === TicketType.DRILL) return "drill";
   if (type === TicketType.INCIDENT) return "incident";
+  if (type === TicketType.EXPIRATION) return "expiration";
   return null;
 }
 
@@ -58,6 +60,7 @@ export type TicketFormFieldName =
   | "labels"
   | "parent"
   | "drill"
+  | "expiration"
   | "milestone"
   | "control"
   | "vulnerability"
@@ -77,7 +80,9 @@ interface TicketKindFieldProfile {
  * A drill is planned and proven: who runs it, what it tests, the control it
  * evidences and when it is due. An incident is declared in a hurry: where,
  * how urgent, which playbook and who responds; the rest is filled in while
- * it is worked on.
+ * it is worked on. An expiration is a renewal owned ahead of time: what runs
+ * out and when, who renews it and who is reminded; the control it evidences
+ * can follow once it exists.
  */
 const TICKET_KIND_FIELDS: Record<TicketKind, TicketKindFieldProfile> = {
   drill: {
@@ -87,6 +92,10 @@ const TICKET_KIND_FIELDS: Record<TicketKind, TicketKindFieldProfile> = {
   incident: {
     create: ["board", "priority", "playbook", "assignees"],
     editAdds: ["status", "placement", "reviewers", "control", "vulnerability", "labels", "dueDate"],
+  },
+  expiration: {
+    create: ["board", "assignees", "reviewers", "expiration", "priority"],
+    editAdds: ["status", "placement", "labels", "control"],
   },
 };
 
@@ -138,6 +147,8 @@ export function ticketHoldsField(
       return !!ticket.playbookId;
     case "drill":
       return !!ticket.drill;
+    case "expiration":
+      return !!ticket.expiration;
     case "dueDate":
       return !!ticket.dueDate;
     case "weight":

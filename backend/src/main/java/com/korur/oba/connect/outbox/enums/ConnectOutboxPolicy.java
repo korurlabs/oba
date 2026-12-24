@@ -1,9 +1,5 @@
 package com.korur.oba.connect.outbox.enums;
 
-// 2. Third-party
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-
 // 3. Java SDK
 import java.util.Arrays;
 
@@ -13,8 +9,6 @@ import java.util.Arrays;
  * <p>Each policy defines max attempts and a delay schedule (in minutes)
  * for asynchronous retry via the transactional outbox pattern.</p>
  */
-@Getter
-@AllArgsConstructor
 public enum ConnectOutboxPolicy {
 
     /**
@@ -66,6 +60,24 @@ public enum ConnectOutboxPolicy {
     private final ConnectOutboxSystem system;
     private final int maxAttempts;
     private final int[] delaysMinutes;
+
+    ConnectOutboxPolicy(ConnectOutboxSystem system, int maxAttempts, int[] delaysMinutes) {
+        this.system = system;
+        this.maxAttempts = maxAttempts;
+        this.delaysMinutes = delaysMinutes;
+    }
+
+    public ConnectOutboxSystem getSystem() {
+        return system;
+    }
+
+    public int getMaxAttempts() {
+        return maxAttempts;
+    }
+
+    public int[] getDelaysMinutes() {
+        return delaysMinutes;
+    }
 
     /**
      * Finds the policy for the given outbox system.

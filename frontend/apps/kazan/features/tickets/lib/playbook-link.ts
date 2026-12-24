@@ -19,20 +19,20 @@ export function playbookIdForCreate(
 }
 
 /**
- * The playbook fields of a ticket update. Only an INCIDENT sends them: a
- * ticket moved off INCIDENT loses its playbook on the server, which refuses
- * one sent with another type. The playbook is sent only when it changed, and
- * "no playbook" maps to `clearPlaybook` only when there is one to clear,
- * because an omitted `playbookId` keeps the stored one.
+ * The playbook a ticket update changes, laid over the detail by
+ * `toTicketUpdateRequest`. Only an INCIDENT names one: any other type sends
+ * null, which the server requires. An unchanged playbook is left out, so the
+ * update keeps the stored one; "no playbook" clears it with null.
  */
 export function playbookLinkUpdate(
   type: TicketType | undefined,
   formPlaybookId: string | undefined,
   currentPlaybookId: string | null | undefined
-): Pick<TicketUpdateRequest, "playbookId" | "clearPlaybook"> {
-  if (type !== TicketType.INCIDENT) return {};
-  const wantsNoPlaybook = formPlaybookId === TICKET_NO_PLAYBOOK_VALUE;
-  if (wantsNoPlaybook) return currentPlaybookId ? { clearPlaybook: true } : {};
+): Partial<Pick<TicketUpdateRequest, "playbookId">> {
+  if (type !== TicketType.INCIDENT) return { playbookId: null };
   if (!formPlaybookId || formPlaybookId === currentPlaybookId) return {};
+  if (formPlaybookId === TICKET_NO_PLAYBOOK_VALUE) {
+    return currentPlaybookId ? { playbookId: null } : {};
+  }
   return { playbookId: formPlaybookId };
 }

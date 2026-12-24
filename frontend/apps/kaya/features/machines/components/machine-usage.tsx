@@ -1,12 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { Fragment } from "react";
 
 import { Progress } from "@oba/ui/sky/progress";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
+import { MachineLink } from "@/components/common";
 import { cn } from "@/lib/utils";
 
-import type { MachineUsageResponse } from "../schemas";
+import type { MachineUsageResponse, MachineUsageShared } from "../schemas";
 import { usageDetailLines, usageView, windowValueText, type UsageWindowView } from "./usage-data";
 
 /** A bar turns amber from this share of the limit and red near the end of it. */
@@ -44,14 +46,53 @@ export type MachineUsageProps = {
   /** The current time, renewed by the page every 30 seconds. */
   now: number;
   className?: string;
+  /** Name the machines that share the account as links to their pages, where a page has room for them. */
+  linkMachines?: boolean;
 };
+
+/**
+ * The other machines on the same Claude account and the one that reported
+ * the numbers, each linked to its page, so an admin can follow a high usage
+ * to the machine that causes it.
+ */
+function SharedMachines({ usage }: { usage: MachineUsageResponse }) {
+  const t = useTranslations("machines");
+  if (usage.sharedWith.length === 0) return null;
+  return (
+    <>
+      <span>
+        {t("usage.sharedWithLabel")}{" "}
+        {usage.sharedWith.map((machine: MachineUsageShared, index: number) => (
+          <Fragment key={machine.machineId}>
+            {index > 0 && ", "}
+            <MachineLink
+              machineId={machine.machineId}
+              name={machine.machineName}
+              className="text-foreground"
+            />
+          </Fragment>
+        ))}
+      </span>
+      {usage.reportedByMachineName && (
+        <span>
+          {t("usage.reportedByLabel")}{" "}
+          <MachineLink
+            machineId={usage.reportedByMachineId}
+            name={usage.reportedByMachineName}
+            className="text-foreground"
+          />
+        </span>
+      )}
+    </>
+  );
+}
 
 /**
  * How much of its Claude subscription's 5-hour and weekly limits the machine's
  * account has used, and when each resets. Limits belong to the account, so
  * machines on one account show the same values and name each other.
  */
-export function MachineUsage({ usage, now, className }: MachineUsageProps) {
+export function MachineUsage({ usage, now, className, linkMachines = false }: MachineUsageProps) {
   const t = useTranslations("machines");
   const tTime = useTranslations("time");
   const view = usageView(t, tTime, usage, now);
@@ -66,7 +107,11 @@ export function MachineUsage({ usage, now, className }: MachineUsageProps) {
       {(view.ageText !== null || view.sharedText !== null) && (
         <div className="text-muted-foreground flex flex-col text-xs">
           {view.ageText !== null && <span>{view.ageText}</span>}
-          {view.sharedText !== null && <span>{view.sharedText}</span>}
+          {linkMachines && usage ? (
+            <SharedMachines usage={usage} />
+          ) : (
+            view.sharedText !== null && <span>{view.sharedText}</span>
+          )}
         </div>
       )}
     </div>

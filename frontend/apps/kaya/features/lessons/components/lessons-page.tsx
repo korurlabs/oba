@@ -11,25 +11,24 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
+import { RelativeTime } from "@/components/common";
 import { filterLabels, ListPagination } from "@/components/common/list-parts";
 import { describeError } from "@/lib/api/error-text";
-import { ageText } from "@/lib/format-time";
 import { useNow } from "@/lib/use-now";
 
 import { useLessonFilterParams, type LessonFilterParams } from "../hooks/use-lesson-filter-params";
 import { useLessonFilters, useLessons } from "../hooks/use-lessons";
 import { LESSON_LIMITS, type LessonListResponse } from "../schemas";
-import {
-  emptyLessonsText,
-  firstLine,
-  hasActiveFilter,
-  referenceName,
-  repositoryText,
-  toLessonQuery,
-} from "./lesson-data";
+import { emptyLessonsText, firstLine, hasActiveFilter, toLessonQuery } from "./lesson-data";
 import { NO_LESSON_FILTERS, lessonFilterCategories } from "./lesson-filters";
 import { LessonFormDialog } from "./lesson-form-dialog";
-import { LessonSessionLink, LessonStatusBadge, ReloadWarning } from "./lesson-parts";
+import {
+  LessonRecordedIn,
+  LessonRepository,
+  LessonStatusBadge,
+  LessonUser,
+  ReloadWarning,
+} from "./lesson-parts";
 
 export type LessonRowsProps = {
   lessons: readonly LessonListResponse[];
@@ -39,7 +38,6 @@ export type LessonRowsProps = {
 /** The lessons as table rows, in the order the API answers: newest first. */
 export function LessonRows({ lessons, now }: LessonRowsProps) {
   const t = useTranslations("lessons");
-  const tTime = useTranslations("time");
   return (
     <Table>
       <TableHeader>
@@ -49,6 +47,7 @@ export function LessonRows({ lessons, now }: LessonRowsProps) {
           <TableHead>{t("fields.repository")}</TableHead>
           <TableHead>{t("fields.session")}</TableHead>
           <TableHead>{t("fields.user")}</TableHead>
+          <TableHead title={t("repeatsHint")}>{t("fields.repeats")}</TableHead>
           <TableHead>{t("fields.created")}</TableHead>
         </TableRow>
       </TableHeader>
@@ -67,14 +66,22 @@ export function LessonRows({ lessons, now }: LessonRowsProps) {
               <LessonStatusBadge status={lesson.status} />
             </TableCell>
             <TableCell className="whitespace-nowrap">
-              {repositoryText(t, lesson.repository)}
+              <LessonRepository repository={lesson.repository} />
             </TableCell>
             <TableCell>
-              {lesson.session && <LessonSessionLink session={lesson.session} />}
+              <LessonRecordedIn lesson={lesson} className="block max-w-48 truncate" />
             </TableCell>
-            <TableCell className="whitespace-nowrap">{referenceName(lesson.user)}</TableCell>
             <TableCell className="whitespace-nowrap">
-              {ageText(tTime, lesson.createdAt, now)}
+              <LessonUser user={lesson.user} />
+            </TableCell>
+            <TableCell
+              className={lesson.recurrences === 0 ? "text-muted-foreground" : "font-medium"}
+              title={t("repeatsHint")}
+            >
+              {lesson.recurrences}
+            </TableCell>
+            <TableCell className="whitespace-nowrap">
+              <RelativeTime value={lesson.createdAt} now={now} />
             </TableCell>
           </TableRow>
         ))}

@@ -97,6 +97,9 @@ export const API_ROUTES = {
     list: (boardId: string): string => `/kazan/boards/${encode(boardId)}/tickets`,
     byId: (boardId: string, ticketId: string): string =>
       `/kazan/boards/${encode(boardId)}/tickets/${encode(ticketId)}`,
+    /** PUT the status alone, without a version. */
+    status: (boardId: string, ticketId: string): string =>
+      `/kazan/boards/${encode(boardId)}/tickets/${encode(ticketId)}/status`,
     move: (boardId: string, ticketId: string): string =>
       `/kazan/boards/${encode(boardId)}/tickets/${encode(ticketId)}/move`,
     order: (boardId: string, ticketId: string): string =>

@@ -9,17 +9,23 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.entity.DeviceProfile;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
+import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
@@ -55,6 +61,14 @@ class DeviceValidatorUnitTest {
     @Mock
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
 
+    // Unused by the owner rule.
+    @Mock
+    private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+
+    // Holds the profiles the profile rule looks up.
+    @Mock
+    private DeviceProfileRepository deviceProfileRepository;
+
     // Takes the refusal log.
     @Mock
     private LoggingService loggingService;
@@ -73,7 +87,8 @@ class DeviceValidatorUnitTest {
      */
     @BeforeEach
     void setUp() {
-        validator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository, loggingService);
+        validator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository, deviceEnrollmentRequestRepository,
+                deviceProfileRepository, loggingService);
     }
 
     /**
@@ -206,6 +221,41 @@ class DeviceValidatorUnitTest {
         void disabledUser_isRefused() {
             // Act and Assert
             assertRefused(aMember(OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, UserStatus.DISABLED));
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureProfileExists")
+    class EnsureProfileExists {
+
+        @Test
+        @DisplayName("A profile of the organization is returned")
+        void profileOfTheOrganization_isReturned() {
+            // Arrange: the organization has the profile.
+            DeviceProfile profile = DeviceProfile.builder().organizationId(organizationId).build();
+            UUID profileId = UUID.randomUUID();
+            when(deviceProfileRepository.findByIdAndOrganizationId(profileId, organizationId))
+                    .thenReturn(Optional.of(profile));
+
+            // Act: the profile is checked.
+            DeviceProfile checkedProfile = validator.ensureProfileExists(organizationId, profileId);
+
+            // Assert: the stored profile comes back.
+            assertThat(checkedProfile).isSameAs(profile);
+        }
+
+        @Test
+        @DisplayName("A profile the organization does not have is refused with DEV_NOT_004")
+        void profileOfAnotherOrganization_isRefused() {
+            // Arrange: the organization has no profile with the id.
+            UUID profileId = UUID.randomUUID();
+            when(deviceProfileRepository.findByIdAndOrganizationId(profileId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert: the check refuses with the profile's not-found code.
+            assertThatThrownBy(() -> validator.ensureProfileExists(organizationId, profileId))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "DEV_NOT_004");
         }
     }
 }

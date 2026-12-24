@@ -22,7 +22,6 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     SEC_CANNOT_POST_OTHERS_UPDATE("KAZ_SEC_008", "Only the author can post their update.", ExceptionCategory.SEC),
     SEC_CANNOT_EDIT_OTHERS_SHARE("KAZ_SEC_009", "Only the author can edit or delete this pull request share.", ExceptionCategory.SEC),
     SEC_NOT_PULL_REQUEST_REVIEWER("KAZ_SEC_010", "Only a reviewer of this pull request share can approve it or withdraw the approval.", ExceptionCategory.SEC),
-    SEC_CANNOT_REMOVE_CHANNEL_MEMBER("KAZ_SEC_011", "Only an organization owner or admin can remove another member from a channel.", ExceptionCategory.SEC),
     SEC_CHAT_NOT_GROUP_OWNER("KAZ_SEC_014", "Only the owner of this group can do this.", ExceptionCategory.SEC),
     // ISO/IEC 27001 6.1.3 f: the risk owner, accountable for the risk, approves its treatment plan and accepts its residual risk; errorValues riskId names the risk.
     SEC_COMPLIANCE_RISK_NOT_OWNER("KAZ_SEC_015", "Only the owner of this risk can approve it.", ExceptionCategory.SEC),
@@ -77,9 +76,6 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_CHAT_PIN_LIMIT_REACHED("KAZ_VAL_048", "This channel already has 50 pinned messages.", ExceptionCategory.VAL),
     VAL_CHAT_CURSOR_CONFLICT("KAZ_VAL_049", "Use only one of before, after or around.", ExceptionCategory.VAL),
     VAL_CHAT_THREAD_INVALID("KAZ_VAL_050", "A thread starts on a live channel message and archives after 60, 1440, 4320 or 10080 minutes.", ExceptionCategory.VAL),
-    VAL_CHAT_CHANNEL_MEMBERS_NOT_EXPECTED("KAZ_VAL_051", "Members can be set only when a channel becomes private.", ExceptionCategory.VAL),
-    VAL_CHAT_CHANNEL_NOT_PRIVATE("KAZ_VAL_052", "Members are managed only in a private channel.", ExceptionCategory.VAL),
-    VAL_CHAT_CHANNEL_PURPOSE_PRIVATE("KAZ_VAL_053", "Set this channel to General before making it private.", ExceptionCategory.VAL),
     VAL_CHAT_DAILY_UPDATE_CHANNEL("KAZ_VAL_054", "A daily update can be posted only in the daily updates channel.", ExceptionCategory.VAL),
     VAL_PULL_REQUEST_SHARE_INVALID("KAZ_VAL_055", "A pull request share allows a note of at most 500 characters and up to 10 different reviewers, who are active members, admins or owners of the organization and not the author, and up to 10 different related tickets. A search allows at most 100 characters and pages start at 1.", ExceptionCategory.VAL),
     VAL_PULL_REQUEST_CHANNEL_ABSENT("KAZ_VAL_056", "This organization has no pull requests channel. Set a channel's purpose to Pull requests first.", ExceptionCategory.VAL),
@@ -90,7 +86,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_SPRINT_NEXT_SPRINT_UNAVAILABLE("KAZ_VAL_061", "Only a sprint of a repeating series with a board can move its unfinished tickets to the next sprint.", ExceptionCategory.VAL),
     VAL_TICKET_BACKLOG_STATUS("KAZ_VAL_062", "A ticket in the backlog can only be To Do. Move it to a sprint first, then change its status.", ExceptionCategory.VAL),
     VAL_INCIDENT_CLOSE_REQUIRES_RCA("KAZ_VAL_063", "An incident can only be set to Done once its root cause analysis (RCA) and lessons learned are filled in.", ExceptionCategory.VAL),
-    VAL_CHAT_DIRECT_INVALID("KAZ_VAL_064", "A direct message is with one other person; a group has 2 to 31 other people, all active members with Kazan access, and a name of at most 80 characters.", ExceptionCategory.VAL),
+    VAL_CHAT_DIRECT_INVALID("KAZ_VAL_064", "A direct message is with one other person; a group has 2 to 31 other people, all active members with access to Operate, and a name of at most 80 characters.", ExceptionCategory.VAL),
     VAL_CHAT_DIRECT_NOT_ALLOWED("KAZ_VAL_065", "This is not available in direct messages.", ExceptionCategory.VAL),
     VAL_CHAT_SYSTEM_MESSAGE_READ_ONLY("KAZ_VAL_066", "This message cannot be changed.", ExceptionCategory.VAL),
 
@@ -202,7 +198,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // ISO/IEC 27001 6.1.3 f: the risk owner approves the treatment plan and accepts the residual risk, so a review recorded by an admin cannot do it; errorValues outcome names the refused outcome.
     VAL_COMPLIANCE_RISK_REVIEW_OUTCOME_RESERVED_FOR_OWNER("KAZ_VAL_109", "Only the risk owner approves a risk or accepts its residual risk, with the approve action; a recorded review is CHANGED or NO_CHANGE.", ExceptionCategory.VAL),
     // ISO/IEC 27001 A.5.19 to A.5.22: an asset names the supplier that provides it, and Otak holds the suppliers, so the link names a SUPPLIER relation of the organization; errorValues supplierId names the refused relation.
-    VAL_COMPLIANCE_ASSET_SUPPLIER_NOT_SUPPLIER("KAZ_VAL_110", "The supplier must be a supplier relation of this organization in Otak.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_SUPPLIER_NOT_SUPPLIER("KAZ_VAL_110", "The supplier must be a supplier relation of this organization in the Relations app.", ExceptionCategory.VAL),
     // ISO/IEC 27001 5.2 and A.5.1: a policy is owned by someone accountable for it, so its owner is a person who is a member of the organization, never an agent; errorValues ownerId names the user.
     VAL_COMPLIANCE_POLICY_OWNER_NOT_MEMBER("KAZ_VAL_111", "The policy owner must be a person who is an active member of this organization.", ExceptionCategory.VAL),
     // A voice channel is a place to talk, so it never takes a purpose that posts messages into it, such as the daily update cards.
@@ -211,8 +207,20 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_CHAT_CHANNEL_NOT_TEXT("KAZ_VAL_113", "This is available only in a text channel.", ExceptionCategory.VAL),
     // Only a voice channel has a room to talk in, so joining any other channel is refused.
     VAL_CHAT_CHANNEL_NOT_VOICE("KAZ_VAL_114", "This is available only in a voice channel.", ExceptionCategory.VAL),
-    // A drill carries its drill details and an incident its response, so neither turns into another type and no other ticket becomes one.
-    VAL_TICKET_KIND_FIXED("KAZ_VAL_115", "A Drill or Incident ticket keeps its type, and no other ticket becomes one. Create a new drill or incident instead.", ExceptionCategory.VAL),
+    // A drill carries its drill details, an incident its response and an expiration its reminders, so none turns into another type and no other ticket becomes one.
+    VAL_TICKET_KIND_FIXED("KAZ_VAL_115", "A Drill, Incident or Expiration ticket keeps its type, and no other ticket becomes one. Create a new ticket of that type instead.", ExceptionCategory.VAL),
+    // An expiration ticket is worked and reminded by its expiry, so it cannot exist without its expiration type, expiry date and first reminder.
+    VAL_TICKET_EXPIRATION_REQUIRED("KAZ_VAL_116", "An Expiration ticket needs its expiration details: type, expiry date and first reminder.", ExceptionCategory.VAL),
+    // Only an expiration ticket is reminded of an expiry, so no other ticket carries expiration details.
+    VAL_TICKET_EXPIRATION_NOT_ALLOWED("KAZ_VAL_117", "Only an Expiration ticket takes expiration details.", ExceptionCategory.VAL),
+    // The asset that expires is one an auditor finds in the organization's inventory, so a renewal never points at a foreign, retired or unreviewed asset.
+    VAL_TICKET_EXPIRATION_ASSET_NOT_FOUND("KAZ_VAL_118", "The asset must be an active inventory asset of this organization.", ExceptionCategory.VAL),
+    // Only an expiration ticket is reminded of an expiry, so asking another ticket for its reminders is a mistake of the caller.
+    VAL_TICKET_NOT_EXPIRATION("KAZ_VAL_119", "Only an Expiration ticket has expiry reminders.", ExceptionCategory.VAL),
+    // A general channel is read through its space, so it goes only into a live space of its own organization; a purpose channel is read by every member and goes into none.
+    VAL_CHAT_CHANNEL_SPACE_MISMATCH("KAZ_VAL_125", "Only a General channel goes into a space, the space must be a chat space of this organization, and a channel does not change between General and another purpose.", ExceptionCategory.VAL),
+
+    VAL_DRILL_CLOSE_REQUIRES_OUTCOME("KAZ_VAL_120", "A drill can only be set to Done once its outcome is recorded.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
@@ -282,7 +290,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_CHAT_THREAD_EXISTS("KAZ_STA_013", "This message already has a thread.", ExceptionCategory.STA),
     STA_CHAT_THREAD_CLOSED("KAZ_STA_014", "This thread is closed.", ExceptionCategory.STA),
     STA_CHAT_DAILY_UPDATE_POSTED("KAZ_STA_015", "This update is already in the chat.", ExceptionCategory.STA),
-    STA_CHAT_PURPOSE_TAKEN("KAZ_STA_016", "Another channel already has this purpose. Set that channel to General first.", ExceptionCategory.STA),
+    STA_CHAT_PURPOSE_TAKEN("KAZ_STA_016", "Another channel already has this purpose. Delete that channel first.", ExceptionCategory.STA),
     STA_SLUG_TAKEN("KAZ_STA_017", "Another item took this name a moment ago. Try again.", ExceptionCategory.STA),
     STA_BOARD_IN_OTHER_SPRINT_SERIES("KAZ_STA_018", "This board already belongs to another repeating sprint series. Turn that series off or unlink the board from its sprint first.", ExceptionCategory.STA),
     STA_BOARD_MEMBER_NOT_IN_ORGANIZATION("KAZ_STA_019", "This user is not a member of the board's organization.", ExceptionCategory.STA),
@@ -324,6 +332,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // Deleting a playbook would leave the open incident and drill tickets worked by it without their guide, and
     // the alert routes that name it would attach a deleted playbook to every new incident.
     STA_PLAYBOOK_IN_USE("KAZ_STA_042", "Open incident or drill tickets or alert routes use this playbook. Point them at another playbook first.", ExceptionCategory.STA),
+    // A full update of a ticket names the version it read; another stored version means someone changed it since.
+    STA_TICKET_VERSION_OUTDATED("KAZ_STA_043", "The ticket was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // Device posture evidence records what Kazan saw when it checked a Mac; an edit could make it certify a check that never happened.
+    STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN("KAZ_STA_044", "Operate recorded this evidence from a device check, so it cannot be edited.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

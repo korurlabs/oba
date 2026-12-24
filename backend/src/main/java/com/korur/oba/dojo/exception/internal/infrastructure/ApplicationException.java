@@ -8,15 +8,11 @@ import com.korur.oba.dojo.exception.enums.ExceptionCategory;
 import com.korur.oba.dojo.exception.enums.ExceptionError;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 
-// 2. Third-party
-import lombok.Getter;
-
 // 3. Java SDK
 import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
 
-@Getter
 public class ApplicationException extends RuntimeException {
 
     private final HttpStatus statusCode;
@@ -52,6 +48,26 @@ public class ApplicationException extends RuntimeException {
         this.errorCode = exceptionError.getCode();
         this.errorValues = errorValues;
         this.retryAfter = retryAfter;
+    }
+
+    public HttpStatus getStatusCode() {
+        return statusCode;
+    }
+
+    public String getErrorMessage() {
+        return errorMessage;
+    }
+
+    public String getErrorCode() {
+        return errorCode;
+    }
+
+    public Map<String, Object> getErrorValues() {
+        return errorValues;
+    }
+
+    public Duration getRetryAfter() {
+        return retryAfter;
     }
 
     /**

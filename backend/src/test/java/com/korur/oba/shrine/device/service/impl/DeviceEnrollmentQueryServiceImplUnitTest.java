@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 // 3. Java SDK
 import org.springframework.data.domain.Limit;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -27,11 +28,16 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.dto.DeviceSignerEnrollment;
+import com.korur.oba.shrine.device.dto.LiveEnrollmentRequest;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceEnrollmentRequest;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.mapper.DeviceEnrollmentMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 
 /**
  * Purpose:
@@ -52,13 +58,17 @@ class DeviceEnrollmentQueryServiceImplUnitTest {
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
 
     @Mock
+    private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+
+    @Mock
     private LoggingService loggingService;
 
     private DeviceEnrollmentQueryServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new DeviceEnrollmentQueryServiceImpl(deviceEnrollmentRepository, loggingService);
+        service = new DeviceEnrollmentQueryServiceImpl(deviceEnrollmentRepository, new DeviceEnrollmentMapper(),
+                deviceEnrollmentRequestRepository, loggingService);
     }
 
     @Nested
@@ -145,6 +155,125 @@ class DeviceEnrollmentQueryServiceImplUnitTest {
             verify(deviceEnrollmentRepository).findDueForInventory(any(), any(), any(), statuses.capture(), any());
             assertThat(statuses.getValue()).containsExactlyInAnyOrder(DeviceCommandStatus.QUEUED,
                     DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
+        }
+    }
+
+    @Nested
+    @DisplayName("findSignerEnrollment")
+    class FindSignerEnrollment {
+
+        @Test
+        @DisplayName("A certificate's fingerprint names its enrollment, its organization, device and status")
+        void knownFingerprint_answersEnrollment() {
+            // Arrange: an enrollment holds the fingerprint.
+            UUID enrollmentId = UUID.randomUUID();
+            UUID deviceId = UUID.randomUUID();
+            DeviceEnrollment enrollment = DeviceEnrollment.builder().id(enrollmentId).organizationId(organizationId)
+                    .deviceId(deviceId).status(DeviceEnrollmentStatus.AUTHENTICATED).build();
+            when(deviceEnrollmentRepository.findByIdentityCertificateSha256("ab12")).thenReturn(Optional.of(enrollment));
+
+            // Act: the signer is looked up.
+            Optional<DeviceSignerEnrollment> found = service.findSignerEnrollment("ab12");
+
+            // Assert: the enrollment's view comes back.
+            assertThat(found).contains(new DeviceSignerEnrollment(enrollmentId, organizationId, deviceId,
+                    DeviceEnrollmentStatus.AUTHENTICATED));
+        }
+
+        @Test
+        @DisplayName("A certificate no enrollment was issued for answers nothing")
+        void unknownFingerprint_answersEmpty() {
+            // Arrange: no enrollment holds the fingerprint.
+            when(deviceEnrollmentRepository.findByIdentityCertificateSha256("ab12")).thenReturn(Optional.empty());
+
+            // Act: the signer is looked up.
+            Optional<DeviceSignerEnrollment> found = service.findSignerEnrollment("ab12");
+
+            // Assert: nothing is found.
+            assertThat(found).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("findLiveRequest")
+    class FindLiveRequest {
+
+        private static final String HASH = "a".repeat(64);
+
+        private DeviceEnrollmentRequest aRequest(UUID owner, Instant expiresAt, Instant usedAt) {
+            DeviceEnrollmentRequest request = DeviceEnrollmentRequest.builder()
+                    .organizationId(owner)
+                    .clientIdentifierSha256(HASH)
+                    .serialNumber("C02TESTSERIAL")
+                    .expiresAt(expiresAt)
+                    .usedAt(usedAt)
+                    .build();
+            request.setId(UUID.randomUUID());
+            return request;
+        }
+
+        @Test
+        @DisplayName("An unused, unexpired request of the organization is live")
+        void unusedRequestOfOrganization_isLive() {
+            // Arrange
+            DeviceEnrollmentRequest request = aRequest(organizationId, Instant.now().plus(Duration.ofHours(1)), null);
+            when(deviceEnrollmentRequestRepository.findByClientIdentifierSha256(HASH)).thenReturn(Optional.of(request));
+
+            // Act
+            Optional<LiveEnrollmentRequest> live = service.findLiveRequest(organizationId, HASH);
+
+            // Assert
+            assertThat(live).contains(new LiveEnrollmentRequest(request.getId(), "C02TESTSERIAL"));
+        }
+
+        @Test
+        @DisplayName("A request of another organization is not live")
+        void requestOfOtherOrganization_isNotLive() {
+            // Arrange
+            DeviceEnrollmentRequest request =
+                    aRequest(UUID.randomUUID(), Instant.now().plus(Duration.ofHours(1)), null);
+            when(deviceEnrollmentRequestRepository.findByClientIdentifierSha256(HASH)).thenReturn(Optional.of(request));
+
+            // Act & Assert
+            assertThat(service.findLiveRequest(organizationId, HASH)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A used or expired request is not live")
+        void usedOrExpiredRequest_isNotLive() {
+            // Arrange
+            DeviceEnrollmentRequest used =
+                    aRequest(organizationId, Instant.now().plus(Duration.ofHours(1)), Instant.now());
+            DeviceEnrollmentRequest expired = aRequest(organizationId, Instant.now().minusSeconds(1), null);
+            when(deviceEnrollmentRequestRepository.findByClientIdentifierSha256(HASH))
+                    .thenReturn(Optional.of(used), Optional.of(expired), Optional.empty());
+
+            // Act & Assert
+            assertThat(service.findLiveRequest(organizationId, HASH)).isEmpty();
+            assertThat(service.findLiveRequest(organizationId, HASH)).isEmpty();
+            assertThat(service.findLiveRequest(organizationId, HASH)).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("listEndingWithoutRenewal")
+    class ListEndingWithoutRenewal {
+
+        @Test
+        @DisplayName("ACTIVE enrollments are read with PENDING and AUTHENTICATED as the renewal statuses")
+        void readsActiveWithRenewalStatuses() {
+            // Arrange: one ending enrollment in the window.
+            Instant endsBefore = Instant.parse("2027-01-03T07:15:00Z");
+            DeviceEnrollment ending = DeviceEnrollment.builder().id(UUID.randomUUID()).build();
+            when(deviceEnrollmentRepository.findEndingWithoutRenewal(DeviceEnrollmentStatus.ACTIVE,
+                    List.of(DeviceEnrollmentStatus.PENDING, DeviceEnrollmentStatus.AUTHENTICATED), endsBefore))
+                    .thenReturn(List.of(ending));
+
+            // Act: the ending enrollments are listed.
+            List<DeviceEnrollment> listed = service.listEndingWithoutRenewal(endsBefore);
+
+            // Assert: the repository's answer is handed on.
+            assertThat(listed).containsExactly(ending);
         }
     }
 }

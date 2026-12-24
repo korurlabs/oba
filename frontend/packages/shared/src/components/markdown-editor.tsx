@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRef, useCallback, useEffect, useState } from "react";
+import { createRef, useRef, useCallback, useEffect, useState } from "react";
 import { FieldValues, Control, Path } from "react-hook-form";
 import { cn } from "@oba/ui/lib/utils";
 import {
@@ -51,9 +51,10 @@ import Placeholder from "@tiptap/extension-placeholder";
 import Image from "@tiptap/extension-image";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
-import { Extension } from "@tiptap/core";
+import { Extension, type Attributes } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Markdown } from "tiptap-markdown";
+import { UnknownTagsAsText } from "./markdown-editor-unknown-tags";
 import { common, createLowlight } from "lowlight";
 import { ImageNodeView } from "./markdown-editor-image-node-view";
 import {
@@ -61,6 +62,23 @@ import {
   useMarkdownEditorComponents,
   type MarkdownEditorComponents,
 } from "./markdown-editor-components";
+import { EntityMention } from "./markdown-editor-mention";
+import { MentionChipNodeView, MentionTargetsProvider } from "./markdown-editor-mention-chip";
+import { MentionSuggestionList } from "./markdown-editor-mention-list";
+import {
+  mentionSuggestions,
+  type ActiveMentionSuggestion,
+  type MentionKeyHandler,
+} from "./markdown-editor-mention-suggestions";
+import {
+  closeHtmlBlock,
+  LINE_SERIALIZERS,
+  linkMarkdownSerializer,
+  markdownTable,
+  serializeCodeBlockMarkdown,
+  toEntities,
+  type NodeSerializer,
+} from "./markdown-editor-serializers";
 import { compressImage } from "@oba/shared/lib/compress-image";
 
 export type { MarkdownEditorComponents } from "./markdown-editor-components";
@@ -120,6 +138,21 @@ export function serializeImageMarkdown(
   state.closeBlock(node);
 }
 
+/**
+ * The image serializer of an editor with mentions. Backticks and line breaks in
+ * an attribute are encoded: the text after them could be read as code, and the
+ * mentions there would notify nobody.
+ */
+const serializeMentionImageMarkdown: NodeSerializer = (state, node, parent, index) => {
+  serializeImageMarkdown(
+    {
+      write: (tag) => state.write(toEntities(tag, /[`\r\n]/g)),
+      closeBlock: () => closeHtmlBlock(state, node, parent, index),
+    },
+    node
+  );
+};
+
 // ── Links ────────────────────────────────────────────────────────
 
 /**
@@ -153,6 +186,10 @@ export const safeLinkExtension = Link.extend({
     }
     return attributes;
   },
+  addStorage() {
+    const serialize = linkMarkdownSerializer({ encodeBackticks: false });
+    return { ...this.parent?.(), markdown: { serialize } };
+  },
 }).configure({
   openOnClick: false,
   autolink: true,
@@ -161,6 +198,31 @@ export const safeLinkExtension = Link.extend({
     rel: "noopener noreferrer",
     target: "_blank",
   },
+});
+
+// ── Mentions ─────────────────────────────────────────────────────
+
+/** {@link safeLinkExtension} for an editor with mentions, where hidden backticks matter too. */
+const mentionLinkExtension = safeLinkExtension.extend({
+  addStorage() {
+    const serialize = linkMarkdownSerializer({ encodeBackticks: true });
+    return { ...this.parent?.(), markdown: { serialize } };
+  },
+});
+
+/** {@link markdownStarterKit} for an editor with mentions, whose lines cannot turn into code. */
+const mentionStarterKit = markdownStarterKit.extend({
+  addExtensions() {
+    return (this.parent?.() ?? []).map((extension) => {
+      const serialize = LINE_SERIALIZERS[extension.name];
+      const addStorage = () => ({ markdown: { serialize } });
+      return serialize ? extension.extend({ addStorage }) : extension;
+    });
+  },
+});
+
+const mentionChipExtension = EntityMention.extend({
+  addNodeView: () => ReactNodeViewRenderer(MentionChipNodeView, { as: "span" }),
 });
 
 // ── Lowlight setup ───────────────────────────────────────────────
@@ -384,18 +446,20 @@ function editorMarkdown(editor: Pick<Editor, "storage">): string {
  * editor also reports updates that leave the value unchanged (`setEditable`
  * emits one), and those must not swallow the next outside change. The
  * content is set without an update event, so a sync never reports a change
- * back to the form.
+ * back to the form. Returns whether the content was replaced.
  */
 export function syncExternalValue(
   editor: Pick<Editor, "storage" | "commands">,
   value: string,
   syncedValue: { current: string | null }
-): void {
-  if (value === syncedValue.current) return;
-  if (editorMarkdown(editor) !== value) {
+): boolean {
+  if (value === syncedValue.current) return false;
+  const isOutdated = editorMarkdown(editor) !== value;
+  if (isOutdated) {
     editor.commands.setContent(value || "", { emitUpdate: false });
   }
   syncedValue.current = value;
+  return isOutdated;
 }
 
 interface UploadResult {
@@ -450,11 +514,25 @@ interface MarkdownEditorBaseProps {
    */
   readOnly?: boolean;
   /**
+   * Edits the content where it is read: it looks as `readOnly` shows it, the
+   * toolbar floats above it only while it holds the focus, and a click on a
+   * link opens the link in a new tab, as it does for a reader.
+   */
+  inPlace?: boolean;
+  /**
    * Optional. The app's own `Button` and `Input`, so the toolbar, link
    * popover and image delete button match the rest of that app. Defaults
    * to the `@oba/ui` components.
    */
   components?: Partial<MarkdownEditorComponents>;
+  /**
+   * Shows the mention tokens in the text as chips and saves them as the same
+   * tokens. Typing `@` offers the members of the organization and `#` its items,
+   * such as tickets and documents. Needs a session and a query client around the
+   * editor. Read once, when the editor mounts: to switch it, give the editor
+   * another `key`.
+   */
+  mentions?: boolean;
 }
 
 /** Standalone usage: caller provides value + onChange directly */
@@ -484,8 +562,7 @@ interface MarkdownEditorFormProps<
 }
 
 export type MarkdownEditorProps<TFieldValues extends FieldValues = FieldValues> =
-  | MarkdownEditorStandaloneProps
-  | MarkdownEditorFormProps<TFieldValues>;
+  MarkdownEditorStandaloneProps | MarkdownEditorFormProps<TFieldValues>;
 
 // ── URL title resolution ──────────────────────────────────────────
 
@@ -779,7 +856,7 @@ function Toolbar({
   const t = useTranslations("markdownEditor");
 
   return (
-    <div className="border-input bg-muted/50 flex flex-wrap items-center gap-0.5 rounded-t-md border-b px-2 py-1">
+    <div className="bg-muted/50 flex flex-wrap items-center gap-0.5 rounded-t-md border-b px-2 py-1">
       {/* Text formatting */}
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleBold().run()}
@@ -922,6 +999,51 @@ function Toolbar({
   );
 }
 
+// ── Editing in place ───────────────────────────────────────────────
+
+/**
+ * The toolbar of an editor in place takes no height, so the text does not move
+ * when it appears. It stays below the app's top bar while a long text scrolls.
+ * `held` keeps it while its own popover or an upload has the focus.
+ */
+function inPlaceToolbarClass(held: boolean): string {
+  return cn(
+    "sticky top-28 z-20 h-0 [&>div]:bg-card [&>div]:w-fit [&>div]:-translate-y-full [&>div]:rounded-md [&>div]:border [&>div]:shadow-md",
+    // One row that scrolls sideways on a phone: a second row would cover what is above the text.
+    "max-sm:[&>div]:max-w-full max-sm:[&>div]:flex-nowrap max-sm:[&>div]:overflow-x-auto max-sm:[&>div>*]:shrink-0",
+    !held && "invisible group-focus-within/in-place:visible"
+  );
+}
+
+/**
+ * Keeps the caret and the selection in the text while the toolbar is pressed.
+ * The toolbar hides when the editor loses the focus, and Safari gives the focus
+ * to no button, so a press would hide the button before it is clicked. The link
+ * popover is drawn elsewhere on the page, and its field needs the focus.
+ */
+function keepFocusInText(event: React.MouseEvent<HTMLDivElement>): void {
+  if (event.target instanceof Node && event.currentTarget.contains(event.target)) {
+    event.preventDefault();
+  }
+}
+
+/**
+ * Opens a clicked link of an editable text, which the browser itself leaves
+ * alone. Selecting text that ends on a link opens nothing. The new tab gets no
+ * handle on this one, as the link can lead anywhere.
+ */
+function openClickedLink(event: React.MouseEvent): void {
+  if (!(event.target instanceof Element)) return;
+  // A mention chip opens its own page or nothing, never the link an author put
+  // around it. A cancelled click does not tell: the editor cancels every link's.
+  if (event.target.closest(".node-entityMention")) return;
+  const link = event.target.closest("a[href]");
+  if (!(link instanceof HTMLAnchorElement) || !link.isContentEditable) return;
+  if (window.getSelection()?.isCollapsed === false) return;
+  event.preventDefault();
+  window.open(link.href, "_blank", "noopener,noreferrer");
+}
+
 // ── Inner editor (standalone, always receives value + onChange) ──────
 
 interface MarkdownEditorInnerProps extends MarkdownEditorBaseProps {
@@ -940,18 +1062,39 @@ function MarkdownEditorInner({
   onImageDelete,
   disabled = false,
   readOnly = false,
+  inPlace = false,
   error = false,
   components,
+  mentions = false,
 }: MarkdownEditorInnerProps) {
   const t = useTranslations("markdownEditor");
   const tAttachments = useTranslations("attachments.messages");
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [linkPopoverOpen, setLinkPopoverOpen] = useState(false);
+  // The editor keeps the extensions it was created with, so the rest follows that first value.
+  const [hasMentions] = useState(mentions);
+  const [suggestion, setSuggestion] = useState<ActiveMentionSuggestion | null>(null);
+  // Read once as well, so the callbacks use only what every render shares.
+  const [mentionSetup] = useState(() => {
+    if (!hasMentions) return null;
+    const keyHandler = createRef<MentionKeyHandler>();
+    const suggestions = mentionSuggestions({
+      onOpen: setSuggestion,
+      // The other trigger can have opened already, and its list must stay.
+      onClose: (trigger) =>
+        setSuggestion((current) => (current?.trigger === trigger ? null : current)),
+      keyHandler,
+    });
+    return { extension: mentionChipExtension.configure({ suggestions }), keyHandler };
+  });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragCounterRef = useRef(0);
   // The value the editor was created with, then the last one editor and form agreed on.
   const syncedValue = useRef<string | null>(value);
+  // The document as last reported. A click can make the editor update without
+  // changing the text, and that must not count as a change by the user.
+  const reportedMarkdown = useRef<string | null>(null);
   const linkTriggerRef = useRef<HTMLButtonElement>(null);
 
   const handleOpenLinkPopover = useCallback(() => {
@@ -960,16 +1103,36 @@ function MarkdownEditorInner({
 
   const editor = useEditor({
     extensions: [
-      markdownStarterKit,
+      hasMentions ? mentionStarterKit : markdownStarterKit,
       CodeBlockLowlight.extend({
+        addAttributes() {
+          const attributes: Attributes = this.parent?.() ?? {};
+          return {
+            ...attributes,
+            language: {
+              ...attributes.language,
+              // The default language is for a new block. A stored block without
+              // one stays without, or a save would label every such block.
+              parseHTML: (element) => attributes.language?.parseHTML?.(element) ?? "",
+            },
+          };
+        },
         addNodeView() {
           return ReactNodeViewRenderer(CodeBlockNodeView);
+        },
+        // Without mentions there is no `markdown` key at all, because even an
+        // undefined one would replace the serializer of tiptap-markdown.
+        addStorage() {
+          return {
+            ...this.parent?.(),
+            ...(hasMentions && { markdown: { serialize: serializeCodeBlockMarkdown } }),
+          };
         },
       }).configure({
         lowlight,
         defaultLanguage: "json",
       }),
-      safeLinkExtension,
+      hasMentions ? mentionLinkExtension : safeLinkExtension,
       TaskList,
       TaskItem.configure({
         nested: true,
@@ -1013,7 +1176,7 @@ function MarkdownEditorInner({
             ...this.parent?.(),
             onImageDelete: undefined as ((src: string) => void) | undefined,
             markdown: {
-              serialize: serializeImageMarkdown,
+              serialize: hasMentions ? serializeMentionImageMarkdown : serializeImageMarkdown,
               parse: {
                 // Inherit default markdown-it parsing (handles both
                 // ![](url) markdown syntax and raw <img> HTML when
@@ -1032,7 +1195,7 @@ function MarkdownEditorInner({
       // GFM tables: markdown-it parses them and tiptap-markdown writes
       // them back as pipe tables, so a table in a stored body survives an
       // edit instead of being flattened into paragraphs.
-      Table,
+      hasMentions ? markdownTable : Table,
       TableRow,
       TableHeader,
       TableCell,
@@ -1050,13 +1213,17 @@ function MarkdownEditorInner({
         transformPastedText: true,
         transformCopiedText: true,
       }),
+      UnknownTagsAsText,
       createSlashLinkExtension(handleOpenLinkPopover),
+      ...(mentionSetup ? [mentionSetup.extension] : []),
     ],
     content: value || "",
     editable: !disabled && !readOnly,
     immediatelyRender: false,
     onUpdate: ({ editor: updatedEditor }) => {
       const markdown = editorMarkdown(updatedEditor);
+      if (markdown === reportedMarkdown.current) return;
+      reportedMarkdown.current = markdown;
       syncedValue.current = markdown;
       onChange(markdown);
     },
@@ -1065,7 +1232,10 @@ function MarkdownEditorInner({
   // Sync external value changes (e.g. form reset, inserted link) into the editor
   useEffect(() => {
     if (!editor) return;
-    syncExternalValue(editor, value, syncedValue);
+    const isReplaced = syncExternalValue(editor, value, syncedValue);
+    if (isReplaced || reportedMarkdown.current === null) {
+      reportedMarkdown.current = editorMarkdown(editor);
+    }
   }, [editor, value]);
 
   // Sync disabled/editable state. No update event: the content is unchanged.
@@ -1082,8 +1252,7 @@ function MarkdownEditorInner({
     if (!editor) return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const imageStorage = (editor.storage as any).image as
-      | { onImageDelete?: (src: string) => void }
-      | undefined;
+      { onImageDelete?: (src: string) => void } | undefined;
     if (imageStorage) {
       imageStorage.onImageDelete = onImageDelete;
     }
@@ -1314,13 +1483,30 @@ function MarkdownEditorInner({
     [onImageDrop, onFileUpload, disabled, readOnly, uploadFile]
   );
 
+  const renderContent = (contentClassName: string) => {
+    const content = <EditorContent editor={editor} className={contentClassName} />;
+    if (!mentionSetup || !editor) return content;
+    // Making the editor read-only does not close its suggestion, so it is hidden here.
+    const canSuggest = !disabled && !readOnly;
+    return (
+      <MentionTargetsProvider editor={editor}>
+        {content}
+        {canSuggest && suggestion && (
+          <MentionSuggestionList
+            key={suggestion.trigger}
+            editor={editor}
+            suggestion={suggestion}
+            keyHandler={mentionSetup.keyHandler}
+          />
+        )}
+      </MentionTargetsProvider>
+    );
+  };
+
   if (readOnly) {
     return (
       <MarkdownEditorComponentsProvider components={components}>
-        <EditorContent
-          editor={editor}
-          className={cn("wysiwyg-editor min-h-0 overflow-auto border-0", className)}
-        />
+        {renderContent(cn("wysiwyg-editor min-h-0 overflow-auto border-0", className))}
       </MarkdownEditorComponentsProvider>
     );
   }
@@ -1329,11 +1515,15 @@ function MarkdownEditorInner({
     <MarkdownEditorComponentsProvider components={components}>
       <div
         className={cn(
-          "border-input focus-within:border-primary relative flex flex-col rounded-md border focus-within:ring-0",
+          "relative flex flex-col",
+          inPlace
+            ? "markdown-in-place group/in-place"
+            : "border-input focus-within:border-primary rounded-md border focus-within:ring-0",
           error && "border-error focus-within:border-error focus-within:ring-error-light",
           isDragging && "border-primary bg-korur-blue-accent dark:bg-korur-slate border-2",
-          className
+          !inPlace && className
         )}
+        onClick={inPlace ? openClickedLink : undefined}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
         onDragOver={handleDragOver}
@@ -1352,25 +1542,30 @@ function MarkdownEditorInner({
 
         {/* Toolbar */}
         {editor && (
-          <Toolbar
-            editor={editor}
-            onFileClick={onFileUpload || onImageDrop ? handleFileClick : undefined}
-            isUploading={isUploading}
-            disabled={disabled}
-            linkPopoverOpen={linkPopoverOpen}
-            onLinkPopoverChange={setLinkPopoverOpen}
-            linkTriggerRef={linkTriggerRef}
-          />
+          <div
+            className={cn(inPlace && inPlaceToolbarClass(linkPopoverOpen || isUploading))}
+            onMouseDown={inPlace ? keepFocusInText : undefined}
+          >
+            <Toolbar
+              editor={editor}
+              onFileClick={onFileUpload || onImageDrop ? handleFileClick : undefined}
+              isUploading={isUploading}
+              disabled={disabled}
+              linkPopoverOpen={linkPopoverOpen}
+              onLinkPopoverChange={setLinkPopoverOpen}
+              linkTriggerRef={linkTriggerRef}
+            />
+          </div>
         )}
 
         {/* WYSIWYG Editor */}
-        <EditorContent
-          editor={editor}
-          className={cn(
+        {renderContent(
+          cn(
             "wysiwyg-editor min-h-0 flex-1 overflow-auto border-0",
-            disabled && "cursor-not-allowed opacity-50"
-          )}
-        />
+            disabled && !inPlace && "cursor-not-allowed opacity-50",
+            inPlace && className
+          )
+        )}
 
         {/* Hidden file input for file upload */}
         <input

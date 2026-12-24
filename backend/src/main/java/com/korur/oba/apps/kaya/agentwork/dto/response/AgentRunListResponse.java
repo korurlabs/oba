@@ -4,12 +4,15 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 
@@ -17,7 +20,15 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
  * One row of the agent runs list: the run with its agent by name, the ticket it works on, the Kaya session
  * that recorded it, whether it waits for a person, the pull request it opened or fixes, and why a queued
  * run has not started yet.
+ *
+ * The row also says why the run failed, by the reason code of
+ * {@link com.korur.oba.apps.kaya.agentwork.entity.AgentRun}, names its ticket by title, and shows the number, state
+ * and check verdict of the pull request the run opened, from
+ * {@link com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest}, so a person sees why a run stopped and where
+ * its pull request stands without opening the ticket. The free text detail of a failure stays on the ticket's runs,
+ * where the reader's right to read the agent's session is checked per run.
  */
+@Builder
 @Schema(description = "Agent run in the runs list")
 public record AgentRunListResponse(
         @Schema(description = "ID of the run", example = "3f6c2b1e-8d4a-4f7e-9a21-5b7c0d9e1f23")
@@ -28,7 +39,8 @@ public record AgentRunListResponse(
         AgentRunState state,
         @Schema(description = "ID of the agent user that runs it", example = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
         UUID agentUserId,
-        @Schema(description = "Display name of the agent; null when the agent was deleted", nullable = true,
+        @Schema(description = "Display name of the agent, kept after the agent is deleted; null when no user has "
+                + "the id", nullable = true,
                 example = "Builder")
         String agentName,
         @Schema(description = "ID of the ticket the run works on; null when the ticket row was removed",
@@ -61,6 +73,21 @@ public record AgentRunListResponse(
                 example = "https://github.com/korurlabs/oba/pull/12")
         String pullRequestUrl,
         @Schema(description = "Why the run has not started yet; null unless the run is QUEUED", nullable = true)
-        AgentRunQueueResponse queue
+        AgentRunQueueResponse queue,
+        @Schema(description = "Reason code of a failed or cancelled run, the same code the run's page shows; null "
+                + "for an open or succeeded run", nullable = true, example = "VERIFICATION_FAILED")
+        String failureReason,
+        @Schema(description = "Current title of the ticket, also of a ticket deleted since; null when the ticket "
+                + "row was removed", nullable = true, example = "Show why an agent run failed")
+        String ticketTitle,
+        @Schema(description = "Number of the pull request the run opened, the one pullRequestUrl links; null when "
+                + "pullRequestUrl is null", nullable = true, example = "12")
+        Integer pullRequestNumber,
+        @Schema(description = "State on GitHub of the pull request the run opened; null when pullRequestUrl is "
+                + "null", nullable = true, example = "OPEN")
+        AgentPullRequestState pullRequestState,
+        @Schema(description = "Verdict of the workflow runs on the head of the pull request the run opened; null "
+                + "when pullRequestUrl is null", nullable = true, example = "PENDING")
+        AgentPullRequestCiState pullRequestCiState
 ) {
 }

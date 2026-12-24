@@ -15,6 +15,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 // 2. Third-party
 import lombok.AllArgsConstructor;
@@ -41,6 +42,7 @@ import com.korur.oba.apps.kazan.project.entity.Project;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.systemactor.entity.SystemActor;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
@@ -127,6 +129,14 @@ public class Ticket extends SoftDeleteBaseEntity {
     @Column(name = "completed_at", nullable = true)
     private Instant completedAt;
 
+    /**
+     * Optimistic locking counter, bumped by every write of the ticket. A full update names the version it read,
+     * so a client that edits an older version is refused instead of overwriting a newer change.
+     */
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
+
     // -------------Enums-----------//
 
     @Enumerated(EnumType.STRING)
@@ -161,6 +171,10 @@ public class Ticket extends SoftDeleteBaseEntity {
     // Null on every type but DRILL; set exactly when the type is DRILL.
     @Embedded
     private TicketDrill drill;
+
+    // Null on every type but EXPIRATION; set exactly when the type is EXPIRATION.
+    @Embedded
+    private TicketExpiration expiration;
 
     // -------------Relations-----------//
 

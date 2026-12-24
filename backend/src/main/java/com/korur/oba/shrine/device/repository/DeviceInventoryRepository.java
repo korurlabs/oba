@@ -8,6 +8,8 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,7 +25,7 @@ import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Repository
 public interface DeviceInventoryRepository
@@ -48,4 +50,25 @@ public interface DeviceInventoryRepository
      */
     Optional<DeviceInventory> findByDeviceIdAndOrganizationIdAndKind(UUID deviceId, UUID organizationId,
             DeviceInventoryKind kind);
+
+    /**
+     * Purpose:
+     * Finds the stored answers of one kind of the given devices of the organization.
+     *
+     * Bigger picture:
+     * The device list reads the answers of the Macs on its page, and the device rules read those of all
+     * enrolled Macs of the organization; each reads them in one query rather than one per Mac. A device of
+     * another organization reads as having no answer.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization that manages the Macs
+     * @param kind           the kind of answer
+     * @param deviceIds      the devices whose answers are read; never empty
+     * @return the stored answers, at most one per device
+     */
+    List<DeviceInventory> findByOrganizationIdAndKindAndDeviceIdIn(UUID organizationId, DeviceInventoryKind kind,
+            Collection<UUID> deviceIds);
 }

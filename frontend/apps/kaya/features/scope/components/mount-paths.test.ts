@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { createTranslator, type Messages } from "next-intl";
 
 import { mountNewFileFolder } from "@/features/conventions/components/convention-files";
-import { skillOrigin } from "@/features/skills/components/skill-rows";
 import en from "@/locales/en.json";
 import {
   checkFile,
@@ -29,7 +28,6 @@ import { fileOrigins, filesForTab, type ScopeFile } from "./scope-files";
 // The real English messages, so each issue and label is checked as a reader sees it.
 const messages: Messages = en;
 const t = createTranslator({ locale: "en", messages, namespace: "versions.rules" });
-const ts = createTranslator({ locale: "en", messages, namespace: "skills" });
 
 function owner(overrides: Partial<Owner> & Pick<Owner, "id" | "name">): Owner {
   return {
@@ -120,12 +118,6 @@ describe("origin badges", () => {
   test("a file with neither marker has no origin badge", () => {
     expect(fileOrigins(tScope, [file("AGENTS.md", "p-org")], OWNERS).size).toBe(0);
     expect(fileOrigins(tScope, [], OWNERS).size).toBe(0);
-  });
-
-  /** A skill's origin names the pack it comes from, as an info badge. */
-  test("a skill's origin names its pack", () => {
-    expect(skillOrigin(ts, { originName: "kagi" })).toEqual({ text: "Pack kagi", variant: "info" });
-    expect(skillOrigin(ts, { originName: "org" }).text).toBe("Pack org");
   });
 
   test("a folder's AGENTS.md is listed with the other agents files", () => {

@@ -29,7 +29,6 @@ import com.korur.oba.apps.kaya.machine.repository.MachineRepository;
 import com.korur.oba.apps.kaya.machine.service.MachineUsageQueryService;
 import com.korur.oba.apps.kaya.session.service.SessionCountQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
@@ -59,9 +58,9 @@ class MachineQueryServiceImplUnitAgentTest {
 
     @BeforeEach
     void setUp() {
-        machineQueryService = new MachineQueryServiceImpl(machineRepository, mock(ApiTokenQueryService.class),
-                mock(MachineUsageQueryService.class), mock(SessionCountQueryService.class),
-                organizationMemberQueryService, machineMapper, Clock.systemUTC(), new LoggingService());
+        machineQueryService = new MachineQueryServiceImpl(machineRepository, mock(MachineUsageQueryService.class),
+                mock(SessionCountQueryService.class), organizationMemberQueryService, machineMapper,
+                Clock.systemUTC(), new LoggingService());
     }
 
     @Test

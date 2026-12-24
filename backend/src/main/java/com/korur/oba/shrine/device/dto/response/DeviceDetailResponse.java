@@ -11,11 +11,18 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceEnrollmentEmbeddedResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceOwnerEmbeddedResponse;
+import com.korur.oba.shrine.device.dto.response.embedded.DeviceSecurityEmbeddedResponse;
+import com.korur.oba.shrine.device.dto.response.embedded.DeviceUpdateEmbeddedResponse;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 
 /**
  * One managed Mac as its device page shows it. The owner the Mac reports is shown apart from the assigned
  * owner, because it is only a suggestion.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-24
  */
 @Builder
 @Schema(description = "A managed Mac with its inventory, owner and active enrollment")
@@ -70,6 +77,23 @@ public record DeviceDetailResponse(
 
         @Schema(description = "The identity the Mac answers under now; null when it has no active one",
                 nullable = true)
-        DeviceEnrollmentEmbeddedResponse activeEnrollment
+        DeviceEnrollmentEmbeddedResponse activeEnrollment,
+
+        @Schema(description = "The security state the Mac last reported; null before its first SecurityInfo answer",
+                nullable = true)
+        DeviceSecurityEmbeddedResponse security,
+
+        @Schema(description = "Whether the reported macOS version is below the organization's minimum; null when "
+                + "the version is unknown or not comparable", nullable = true, example = "false")
+        Boolean belowMinimumMacos,
+
+        @Schema(description = "Whether FileVault is on while Ulak holds no recovery key for it, as on a Mac encrypted "
+                + "before enrollment; false when FileVault is off or its key is escrowed; null when the Mac has not "
+                + "reported FileVault", nullable = true, example = "false")
+        Boolean fileVaultKeyMissing,
+
+        @Schema(description = "The software update state of the Mac and the update the organization requires; null "
+                + "when the Mac never reported one and the organization has no update enforcement", nullable = true)
+        DeviceUpdateEmbeddedResponse update
 ) {
 }

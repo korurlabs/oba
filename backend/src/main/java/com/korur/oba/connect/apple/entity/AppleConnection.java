@@ -27,7 +27,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
  * Purpose:
- * One organization's Apple credentials for Ulak, a row of shrine.apple_connections.
+ * One organization's Apple credentials for Ulak, a row of connect.apple_connections.
  *
  * Bigger picture:
  * An organization has at most one connection. It holds the four key pairs Ulak generates when the
@@ -49,7 +49,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @see com.korur.oba.connect.apple.repository.AppleConnectionRepository
  */
 @Entity
-@Table(name = "apple_connections", schema = "shrine")
+@Table(name = "apple_connections", schema = "connect")
 @SuperBuilder
 @Getter
 @Setter

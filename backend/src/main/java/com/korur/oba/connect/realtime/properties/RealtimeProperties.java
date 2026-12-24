@@ -4,8 +4,6 @@ package com.korur.oba.connect.realtime.properties;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 // 2. Third-party
-import lombok.Getter;
-import lombok.Setter;
 
 // 3. Java SDK
 
@@ -19,8 +17,6 @@ import com.korur.oba.connect.realtime.constant.RealtimeConstant;
  * Every default here is the production value, so an environment that sets nothing gets a working
  * endpoint.
  */
-@Getter
-@Setter
 @ConfigurationProperties(prefix = RealtimeConstant.PROPERTIES_PREFIX)
 public class RealtimeProperties {
 
@@ -66,4 +62,60 @@ public class RealtimeProperties {
      * memory and the authorizer queries a single session can cause.
      */
     private int maxSubscriptionsPerSession = 50;
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public String getBroker() {
+        return broker;
+    }
+
+    public void setBroker(String broker) {
+        this.broker = broker;
+    }
+
+    public long getHeartbeatMs() {
+        return heartbeatMs;
+    }
+
+    public void setHeartbeatMs(long heartbeatMs) {
+        this.heartbeatMs = heartbeatMs;
+    }
+
+    public long getExpirySweepMs() {
+        return expirySweepMs;
+    }
+
+    public void setExpirySweepMs(long expirySweepMs) {
+        this.expirySweepMs = expirySweepMs;
+    }
+
+    public int getInboundSendMax() {
+        return inboundSendMax;
+    }
+
+    public void setInboundSendMax(int inboundSendMax) {
+        this.inboundSendMax = inboundSendMax;
+    }
+
+    public long getInboundSendWindowMs() {
+        return inboundSendWindowMs;
+    }
+
+    public void setInboundSendWindowMs(long inboundSendWindowMs) {
+        this.inboundSendWindowMs = inboundSendWindowMs;
+    }
+
+    public int getMaxSubscriptionsPerSession() {
+        return maxSubscriptionsPerSession;
+    }
+
+    public void setMaxSubscriptionsPerSession(int maxSubscriptionsPerSession) {
+        this.maxSubscriptionsPerSession = maxSubscriptionsPerSession;
+    }
 }

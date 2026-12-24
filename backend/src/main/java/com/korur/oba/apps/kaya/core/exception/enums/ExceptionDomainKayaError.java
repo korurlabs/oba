@@ -41,7 +41,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     VAL_BODY_TOO_LARGE("KAY_VAL_012", "The request body exceeds the size limit.", ExceptionCategory.API),
     VAL_EVENT_INVALID("KAY_VAL_013", "An event of the batch is invalid.", ExceptionCategory.API),
     VAL_BATCH_EMPTY("KAY_VAL_014", "A batch needs events or usage.", ExceptionCategory.API),
-    VAL_LINK_REFERENCE_INVALID("KAY_VAL_015", "A Kazan ticket must be a key such as SEN-42, a pull request a https://github.com/ URL.", ExceptionCategory.VAL),
+    VAL_LINK_REFERENCE_INVALID("KAY_VAL_015", "An Operate ticket must be a key such as SEN-42, a pull request a https://github.com/ URL.", ExceptionCategory.VAL),
     VAL_ACCOUNT_LEARNED_CONCURRENTLY("KAY_VAL_016", "The account was recorded by a concurrent batch; send the batch again.", ExceptionCategory.STA),
     VAL_LESSONS_CHANGED("KAY_VAL_017", "The lessons changed while they were read page by page; read them again from page 1.", ExceptionCategory.STA),
     VAL_LESSON_EVIDENCE_URL_INVALID("KAY_VAL_018", "Evidence must link with https to github.com or to the ticket host of a repository of the organization, in at most 500 characters.", ExceptionCategory.VAL),
@@ -92,7 +92,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     DELIVERY_PROPOSAL_TARGET_PACK_REFUSED("KAY_CFG_040", "The receiving pack cannot take these files: the release does not deliver it, it does not inherit them from a parent pack, or they lie outside its folder.", ExceptionCategory.VAL),
     // render
     RENDER_INVALID_FILE("KAY_CFG_027", "The file cannot be read: its frontmatter, JSON or YAML is invalid, or a typed field is missing or of the wrong type.", ExceptionCategory.VAL),
-    RENDER_NOT_DELIVERABLE("KAY_CFG_028", "No file kind accepts this path, so Kaya does not deliver it.", ExceptionCategory.VAL),
+    RENDER_NOT_DELIVERABLE("KAY_CFG_028", "No file kind accepts this path, so the Agents app does not deliver it.", ExceptionCategory.VAL),
 
     // ── Plans (KAY_PLN) ──────────────────────────────────────────────────────
     PLN_VERSION_NOT_LATEST("KAY_PLN_001", "Only the latest version of a plan is approved or sent back for changes.", ExceptionCategory.STA),
@@ -141,8 +141,8 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     AGW_GITHUB_REPOSITORY_NOT_FOUND("KAY_AGW_041", "GitHub repository not found.", ExceptionCategory.NOT),
     AGW_GITHUB_PULL_REQUEST_NOT_FOUND("KAY_AGW_042", "Pull request not found on GitHub.", ExceptionCategory.NOT),
     AGW_PLAN_FILE_SCOPE_REQUIRED("KAY_AGW_043", "A plan names at least one file scope entry, unless its ticket is worked without a pull request: a drill, or an incident with a playbook.", ExceptionCategory.VAL),
-    AGW_RUN_NOT_FIRED_SESSION("KAY_AGW_044", "Only the session Kaya started for this agent run may start it.", ExceptionCategory.STA),
-    AGW_REVIEW_NOT_REVIEWER_AGENT("KAY_AGW_045", "Only the reviewer agent may review plans and pull requests.", ExceptionCategory.SEC),
+    AGW_RUN_NOT_FIRED_SESSION("KAY_AGW_044", "Only the session the Agents app started for this agent run may start it.", ExceptionCategory.STA),
+    AGW_REVIEW_NOT_REVIEWER_AGENT("KAY_AGW_045", "Only the reviewer agent may review plans, pull requests and config changes.", ExceptionCategory.SEC),
     AGW_REVIEW_REPOSITORY_NOT_ALLOWED("KAY_AGW_046", "The reviewer agent may not review pull requests in this repository.", ExceptionCategory.VAL),
     AGW_REVIEW_PULL_REQUEST_NOT_OPEN("KAY_AGW_047", "The pull request is closed or merged, so it can no longer be reviewed.", ExceptionCategory.STA),
     AGW_REVIEW_AUTHOR_NOT_MEMBER("KAY_AGW_048", "The reviewer agent reviews only pull requests opened by an active member of its organization.", ExceptionCategory.SEC),

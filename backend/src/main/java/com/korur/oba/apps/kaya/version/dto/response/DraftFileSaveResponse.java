@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.version.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -17,6 +18,7 @@ import com.korur.oba.apps.kaya.render.enums.EntityKind;
  * is the content as sent, so the response names the entity and its hash instead of echoing the bytes;
  * the editor opens the entity by its kind and id.
  */
+@Builder
 @Schema(description = "The file a draft save stored, without its content")
 public record DraftFileSaveResponse(
         @Schema(description = "Path relative to the repository root", example = ".agents/rules/core.md")

@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -17,7 +18,12 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
  * One agent run as a session or the ticket's runs in Kaya see it: its agent by name, its kind and state, its session
  * on the web, the Kaya session that recorded it, whether it waits for a person there, and how it ended. The ticket
  * text it served and the fire bookkeeping stay on the server.
+ *
+ * How it ended is the reason code and the free text detail of
+ * {@link com.korur.oba.apps.kaya.agentwork.entity.AgentRun}. The detail is written by the agent's session, so it is
+ * shown only to a reader who may read that session, the same rule as the session URL.
  */
+@Builder
 @Schema(description = "Agent run")
 public record AgentRunResponse(
         @Schema(description = "ID of the run", example = "3f6c2b1e-8d4a-4f7e-9a21-5b7c0d9e1f23")
@@ -26,8 +32,8 @@ public record AgentRunResponse(
         UUID ticketId,
         @Schema(description = "ID of the agent user that runs it", example = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
         UUID agentUserId,
-        @Schema(description = "Display name of the agent, as Kaya shows every user; null when the agent was "
-                + "deleted", nullable = true, example = "Builder")
+        @Schema(description = "Display name of the agent, as Kaya shows every user, kept after the agent is "
+                + "deleted; null when no user has the id", nullable = true, example = "Builder")
         String agentName,
         @Schema(description = "Kind of the run", example = "PLAN")
         AgentRunKind kind,
@@ -70,6 +76,11 @@ public record AgentRunResponse(
         @Schema(description = "Number of the verified release the session printed the workflow from, as its CLI "
                 + "reported it at the start; a record, not a gate; null until reported", nullable = true,
                 example = "12")
-        Integer releaseNumber
+        Integer releaseNumber,
+        @Schema(description = "Free text the run's agent session gave with the failure, up to 2000 characters, "
+                + "to say what went wrong beyond the reason code; null when none was given, for a run that did not "
+                + "fail, and when the session is not yours to read", nullable = true,
+                example = "mvn clean verify failed: 3 tests in AgentRunMapperUnitTest")
+        String failureDetail
 ) {
 }

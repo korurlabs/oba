@@ -3,12 +3,12 @@
 import { Badge } from "@oba/ui/sky/badge";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, Info, Plus } from "lucide-react";
+import { Info, Plus } from "lucide-react";
 import type { RowSelectionState, SortingState } from "@tanstack/react-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { SenseyTable, type SenseyTablePaginationConfig } from "@oba/shared/components/sensey-table";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
+import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeading } from "@oba/ui/sky/page-heading";
@@ -23,7 +23,7 @@ import { useLegacyAssetRedirect } from "../hooks/use-legacy-selected-redirect";
 import { toAssetListParams } from "../hooks/register-filter-params";
 import { assetLabel } from "../lib/asset-inventory";
 import { isDiscoveredAsset } from "../lib/asset-review";
-import { COMPLIANCE_ROUTES, assetHref } from "../lib/compliance-routes";
+import { assetHref } from "../lib/compliance-routes";
 import { ownerFilterOptions } from "../lib/risk-review";
 import {
   ASSET_CATEGORIES,
@@ -365,13 +365,6 @@ export function AssetRegister() {
 
   return (
     <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-      <Button variant="ghost" size="sm" className="-ml-2 gap-1.5 self-start" asChild>
-        <Link href={COMPLIANCE_ROUTES.score}>
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          {t("back")}
-        </Link>
-      </Button>
-
       <PageHeading title={t("title")} description={t("subtitle")} />
 
       <Tabs value={filters.tab} onValueChange={handleTabChange}>

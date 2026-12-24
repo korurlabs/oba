@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -58,13 +59,19 @@ public class UserQueryServiceImpl implements UserQueryService {
 
     @Override
     public User getUserEntityById(UUID userId) {
-        return userRepository.findById(userId)
-                .orElseThrow(() -> new NotFoundException(ExceptionDomainIdentityError.NOT_USER_FOUND));
+        // The live user with the id; a deleted user is not found, the same as an unknown id
+        return findLiveUserById(userId);
     }
 
     @Override
     public List<User> getUserEntitiesByIds(List<UUID> userIds) {
         return userRepository.findAllById(userIds);
+    }
+
+    @Override
+    public List<User> getUserEntitiesByIdsIncludingDeleted(UUID organizationId, Collection<UUID> userIds) {
+        // The people and agents of the organization with the ids, those who left included, so history keeps their names
+        return findUsersOfTheOrganizationIncludingDeleted(organizationId, userIds);
     }
 
     @Override
@@ -112,5 +119,25 @@ public class UserQueryServiceImpl implements UserQueryService {
     @Override
     public boolean existsAgentName(UUID organizationId, String name, UUID excludeUserId) {
         return userRepository.existsAgentName(organizationId, name, excludeUserId);
+    }
+
+    private User findLiveUserById(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException(ExceptionDomainIdentityError.NOT_USER_FOUND));
+        // A lookup of people including deleted ones, earlier in the same transaction, leaves a deleted user in the
+        // persistence context, and findById answers from there without the soft delete filter; such a user has
+        // left the platform, so it is refused as not found, as an unknown id is
+        if (user.isDeleted()) {
+            throw new NotFoundException(ExceptionDomainIdentityError.NOT_USER_FOUND);
+        }
+        return user;
+    }
+
+    private List<User> findUsersOfTheOrganizationIncludingDeleted(UUID organizationId, Collection<UUID> userIds) {
+        // No ids means no query: an empty IN list is not valid SQL
+        if (userIds.isEmpty()) {
+            return List.of();
+        }
+        return userRepository.findAllByIdInOrganizationIncludingDeleted(organizationId, userIds);
     }
 }

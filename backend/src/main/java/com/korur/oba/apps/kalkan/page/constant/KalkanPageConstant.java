@@ -8,6 +8,7 @@ package com.korur.oba.apps.kalkan.page.constant;
 import java.util.Set;
 
 // 4. Internal
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Field names, error value keys and tree limits of the page domain.
@@ -73,6 +74,64 @@ public final class KalkanPageConstant {
     public static final int RECENT_MIN_LIMIT = 1;
     public static final int RECENT_MAX_LIMIT = 100;
     public static final int RECENT_DEFAULT_LIMIT = 20;
+
+    // --- Title search ---
+    /**
+     * The wildcard of a LIKE pattern, put around the escaped search text.
+     */
+    public static final String LIKE_WILDCARD = "%";
+
+    /**
+     * The characters LIKE reads as wildcards, and the escape character itself.
+     */
+    public static final String LIKE_SPECIAL_CHARACTERS_PATTERN = "([\\\\%_])";
+
+    /**
+     * Prefixes each matched special character with the escape character.
+     */
+    public static final String LIKE_ESCAPED_REPLACEMENT = "\\\\$1";
+
+    /**
+     * The most pages one title search returns, so its query stays bounded.
+     */
+    public static final int TITLE_SEARCH_MAX_AMOUNT = 50;
+
+    /**
+     * The longest search text a title search reads, equal to the length of the title column, since
+     * a longer text can match no title.
+     */
+    public static final int TITLE_SEARCH_MAX_LENGTH = 200;
+
+    // --- Mentions ---
+    /**
+     * The page route inside the Kalkan web app; the page id follows it.
+     */
+    public static final String MENTION_TARGET_PATH_PREFIX = "/pages/";
+
+    /**
+     * The most pages the mention picker shows for one search.
+     */
+    public static final int MENTION_SEARCH_MAX_AMOUNT = 20;
+
+    /**
+     * The roles that read every page of the organization without a grant on its root, so they may
+     * read a mention of any page.
+     */
+    public static final Set<OrganizationMemberRole> MENTION_READER_ROLES_WITHOUT_GRANT =
+            Set.of(OrganizationMemberRole.OWNER);
+
+    /**
+     * Stands between the bodies of a page's languages when they are read for mentions as one text,
+     * so the end of one body and the start of the next never form a mention or a code fence together.
+     */
+    public static final String MENTION_BODY_SEPARATOR = "\n";
+
+    /**
+     * Opens and closes a fenced code block. A block left open hides every mention up to the end of
+     * the text, so a body with an odd number of fences is closed with one more before the next
+     * language's body follows.
+     */
+    public static final String MENTION_CODE_FENCE = "```";
 
     // --- Display ---
     public static final String NAME_SEPARATOR = " ";

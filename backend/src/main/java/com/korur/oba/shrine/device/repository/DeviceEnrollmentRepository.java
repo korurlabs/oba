@@ -22,6 +22,7 @@ import java.util.UUID;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 
 /**
@@ -37,7 +38,7 @@ import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-24
  */
 @Repository
 public interface DeviceEnrollmentRepository
@@ -60,6 +61,27 @@ public interface DeviceEnrollmentRepository
      * @return the enrollment, empty when the organization has no enrollment with that ID
      */
     Optional<DeviceEnrollment> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Tells whether an enrollment of the organization is in one of the statuses, without loading it.
+     *
+     * Bigger picture:
+     * Called before a check-in takes the device-row lock, only to decide whether it needs the baseline lock
+     * first. It loads no entity, so the read of the enrollment under the device-row lock is the first one of
+     * the transaction and sees what a parallel message committed meanwhile.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param id             the enrollment ID
+     * @param organizationId the organization of the request
+     * @param statuses       the statuses that count
+     * @return true when the organization has an enrollment with that ID in one of the statuses
+     */
+    boolean existsByIdAndOrganizationIdAndStatusIn(UUID id, UUID organizationId,
+            Collection<DeviceEnrollmentStatus> statuses);
 
     /**
      * Purpose:
@@ -101,6 +123,25 @@ public interface DeviceEnrollmentRepository
 
     /**
      * Purpose:
+     * Lists the organization's enrollments that have the status, in device order.
+     *
+     * Bigger picture:
+     * Called with ACTIVE when the device baseline changes, to reach every Mac Ulak manages. The device order
+     * keeps the device-row locks a baseline change takes in one order, so two changes never deadlock.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization
+     * @param status         the status to find, ACTIVE
+     * @return the enrollments, by device ID ascending; empty when the organization has none
+     */
+    List<DeviceEnrollment> findByOrganizationIdAndStatusOrderByDeviceIdAsc(UUID organizationId,
+            DeviceEnrollmentStatus status);
+
+    /**
+     * Purpose:
      * Tells whether the organization has an enrollment in one of the statuses.
      *
      * Bigger picture:
@@ -117,6 +158,27 @@ public interface DeviceEnrollmentRepository
      * @return true when at least one enrollment of the organization has one of the statuses
      */
     boolean existsByOrganizationIdAndStatusIn(UUID organizationId, Collection<DeviceEnrollmentStatus> statuses);
+
+    /**
+     * Purpose:
+     * Tells whether a Mac other than the given device has an enrollment of the organization in the status.
+     *
+     * Bigger picture:
+     * Called with ACTIVE when a Mac is promoted, under the baseline lock: a baseline change regenerates the
+     * stored payloads only while some Mac is ACTIVE, so without another one they may be outdated. The device
+     * is excluded rather than the enrollment, because a renewal's ended enrollment belongs to the same Mac.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization
+     * @param status         the status to find, ACTIVE
+     * @param deviceId       the device to leave out
+     * @return true when another Mac of the organization has an enrollment in the status
+     */
+    boolean existsByOrganizationIdAndStatusAndDeviceIdNot(UUID organizationId, DeviceEnrollmentStatus status,
+            UUID deviceId);
 
     /**
      * Purpose:
@@ -173,4 +235,71 @@ public interface DeviceEnrollmentRepository
     List<DeviceEnrollment> findDueForInventory(@Param("active") DeviceEnrollmentStatus active,
             @Param("requestType") DeviceCommandRequestType requestType, @Param("askedBefore") Instant askedBefore,
             @Param("openStatuses") Collection<DeviceCommandStatus> openStatuses, Limit limit);
+
+    /**
+     * Purpose:
+     * Lists the enrollments of a device of the organization that have one of the statuses.
+     *
+     * Bigger picture:
+     * Called with PENDING and AUTHENTICATED when the Mac's management ends, so every enrollment that
+     * never became ACTIVE is voided and nothing promotes afterwards.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param deviceId       the device ID
+     * @param organizationId the organization of the device
+     * @param statuses       the statuses to find
+     * @return the enrollments, empty when there are none
+     */
+    List<DeviceEnrollment> findByDeviceIdAndOrganizationIdAndStatusIn(UUID deviceId, UUID organizationId,
+            Collection<DeviceEnrollmentStatus> statuses);
+
+    /**
+     * Purpose:
+     * Lists the ACTIVE enrollments of every organization whose certificate ends before a time and that
+     * no renewal is replacing.
+     *
+     * Bigger picture:
+     * A renewal is under way while a newer enrollment that renews this one is PENDING or AUTHENTICATED;
+     * that one becomes ACTIVE on its first signed message. Without one, the Mac drops out of management
+     * when its certificate ends, so the daily run raises a ticket. It runs for all organizations at once,
+     * and each row carries its own organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param activeStatus     ACTIVE, the status of an enrollment in use
+     * @param renewingStatuses PENDING and AUTHENTICATED, the statuses of a renewal under way
+     * @param endsBefore       the end of the window; a certificate ending at or after it is not listed
+     * @return the enrollments, soonest end first
+     */
+    @Query("SELECT e FROM DeviceEnrollment e WHERE e.status = :activeStatus "
+            + "AND e.identityCertificateNotAfter < :endsBefore "
+            + "AND NOT EXISTS (SELECT n.id FROM DeviceEnrollment n WHERE n.renewsEnrollmentId = e.id "
+            + "AND n.organizationId = e.organizationId AND n.status IN :renewingStatuses) "
+            + "ORDER BY e.identityCertificateNotAfter ASC, e.id ASC")
+    List<DeviceEnrollment> findEndingWithoutRenewal(@Param("activeStatus") DeviceEnrollmentStatus activeStatus,
+                                                    @Param("renewingStatuses")
+                                                    Collection<DeviceEnrollmentStatus> renewingStatuses,
+                                                    @Param("endsBefore") Instant endsBefore);
+
+    /**
+     * Purpose:
+     * Counts the organization's enrollments ended with the reason since a time; FORCED deactivations
+     * count against the retirement budget.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId     the organization of the request
+     * @param deactivationReason FORCED
+     * @param since              the start of the budget window, inclusive
+     * @return the number of enrollments
+     */
+    long countByOrganizationIdAndDeactivationReasonAndDeactivatedAtGreaterThanEqual(UUID organizationId,
+            DeviceDeactivationReason deactivationReason, Instant since);
 }

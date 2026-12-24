@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { ACCOUNT_LINKS, ULAK_LINKS, accountOnboardingUrl, appUrl, obaApps } from "./apps";
+import { DriveMark } from "../components/app-marks/drive-mark";
 import { KalkanMark } from "../components/app-marks/kalkan-mark";
 import { KayaMark } from "../components/app-marks/kaya-mark";
 import { KazanMark } from "../components/app-marks/kazan-mark";
@@ -12,6 +13,8 @@ const ENV_KEYS = [
   "KAYA_URL",
   "KALKAN_URL",
   "OTAK_URL",
+  "DRIVE_URL",
+  "MAIL_URL",
   "ULAK_URL",
   "ACCOUNT_URL",
 ] as const;
@@ -43,6 +46,8 @@ describe("appUrl", () => {
     expect(appUrl("kaya")).toBe("https://kaya.korur.com");
     expect(appUrl("kalkan")).toBe("https://kalkan.korur.com");
     expect(appUrl("otak")).toBe("https://otak.korur.com");
+    expect(appUrl("drive")).toBe("https://drive.korur.com");
+    expect(appUrl("mail")).toBe("https://mail.korur.com");
     expect(appUrl("ulak")).toBe("https://ulak.korur.com");
     expect(appUrl("account")).toBe("https://account.korur.com");
   });
@@ -54,6 +59,8 @@ describe("appUrl", () => {
     expect(appUrl("kaya")).toBe("http://localhost:3014");
     expect(appUrl("kalkan")).toBe("http://localhost:3019");
     expect(appUrl("otak")).toBe("http://localhost:3018");
+    expect(appUrl("drive")).toBe("http://localhost:3020");
+    expect(appUrl("mail")).toBe("http://localhost:3022");
     expect(appUrl("ulak")).toBe("http://localhost:3016");
     expect(appUrl("account")).toBe("http://localhost:3017");
   });
@@ -66,6 +73,8 @@ describe("appUrl", () => {
       ACCOUNT_URL: "https://account.example.test/",
       OTAK_URL: "https://otak.example.test/",
       KALKAN_URL: "https://kalkan.example.test///",
+      DRIVE_URL: "https://drive.example.test/",
+      MAIL_URL: "https://mail.example.test/",
     });
 
     expect(appUrl("ulak")).toBe("https://ulak.example.test");
@@ -73,6 +82,8 @@ describe("appUrl", () => {
     expect(appUrl("kazan")).toBe("https://kazan.example.test");
     expect(appUrl("otak")).toBe("https://otak.example.test");
     expect(appUrl("kalkan")).toBe("https://kalkan.example.test");
+    expect(appUrl("drive")).toBe("https://drive.example.test");
+    expect(appUrl("mail")).toBe("https://mail.example.test");
     expect(appUrl("kaya")).toBe("https://kaya.korur.com");
   });
 
@@ -115,6 +126,7 @@ describe("ACCOUNT_LINKS", () => {
       invitations: "https://account.example.test/invitations",
       newOrganization: "https://account.example.test/organizations/new",
       onboarding: "https://account.example.test/onboarding",
+      notifications: "https://account.example.test/notifications",
     });
   });
 });
@@ -141,24 +153,27 @@ describe("accountOnboardingUrl", () => {
 });
 
 describe("obaApps", () => {
-  test("lists Kazan, Kaya, Kalkan, Otak and Ulak in that order, each with its given origin and its mark, and leaves Account out", () => {
+  test("lists Kazan, Kaya, Kalkan, Otak, Drive and Ulak in that order, each with its given origin and its mark, and leaves Mail and Account out", () => {
     const appUrls = {
       kazan: "https://k.test",
       kaya: "https://y.test",
       kalkan: "https://l.test",
       otak: "https://o.test",
+      drive: "https://r.test",
+      mail: "https://m.test",
       ulak: "https://a.test",
       account: "https://c.test",
     };
 
     const apps = obaApps(appUrls);
 
-    expect(apps.map((app) => app.id)).toEqual(["kazan", "kaya", "kalkan", "otak", "ulak"]);
+    expect(apps.map((app) => app.id)).toEqual(["kazan", "kaya", "kalkan", "otak", "drive", "ulak"]);
     expect(apps.map((app) => app.url)).toEqual([
       "https://k.test",
       "https://y.test",
       "https://l.test",
       "https://o.test",
+      "https://r.test",
       "https://a.test",
     ]);
     expect(apps.map((app) => app.mark)).toEqual([
@@ -166,6 +181,7 @@ describe("obaApps", () => {
       KayaMark,
       KalkanMark,
       OtakMark,
+      DriveMark,
       UlakMark,
     ]);
   });

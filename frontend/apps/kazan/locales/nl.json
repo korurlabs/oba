@@ -186,6 +186,9 @@
       },
       "incident": {
         "create": "Incident aanmaken"
+      },
+      "expiration": {
+        "create": "Verloopdatum aanmaken"
       }
     },
     "noTickets": "Geen tickets",
@@ -198,7 +201,7 @@
     "typeField": "Type",
     "priorityField": "Prioriteit",
     "assigneeField": "Toegewezen aan",
-    "agentRunsInKaya": "Agentruns in Kaya",
+    "agentRunsInKaya": "Runs in de Agents-app",
     "statusField": "Status",
     "placementField": "Plaatsing",
     "backlogStatusHint": "Tickets in de backlog staan altijd op Te Doen.",
@@ -248,7 +251,8 @@
       "INCIDENT": "Incident",
       "PROBLEM": "Probleem",
       "REFACTOR": "Refactor",
-      "DRILL": "Oefening"
+      "DRILL": "Oefening",
+      "EXPIRATION": "Verloopdatum"
     },
     "priority": {
       "LOWEST": "Laagste",
@@ -356,6 +360,8 @@
       "key": "Sleutel",
       "type": "Type",
       "drillType": "Soort oefening",
+      "expirationType": "Soort verloop",
+      "expiresAt": "Verloopt",
       "title": "Titel",
       "priority": "Prioriteit",
       "assignee": "Toegewezen",
@@ -448,6 +454,52 @@
       "subTicketsDetach": "Op {board} laten zonder bovenliggend ticket",
       "subTicketsDetachDesc": "Ze worden losse tickets op het huidige bord en houden hun sleutels, sprint en eigen subtickets. Een ticket in de backlog wordt To Do."
     },
+    "expiration": {
+      "section": "Verloopdatum",
+      "type": "Soort",
+      "typePlaceholder": "Kies wat er verloopt",
+      "expiresOn": "Verloopt op",
+      "expiresOnPlaceholder": "Kies de verloopdatum",
+      "firstReminder": "Eerste herinnering (dagen vooraf)",
+      "firstReminderHint": "De toegewezenen en reviewers krijgen de eerste e-mail zoveel dagen voor de verloopdatum, daarna 30, 7 en 1 dag ervoor, en nog een keer zodra het verlopen is.",
+      "renewal": "Verlengen elke (maanden)",
+      "renewalPlaceholder": "Eenmalig",
+      "renewalHint": "Als deze verlenging klaar is, opent het volgende verloopdatumticket met een verloopdatum zoveel maanden later. Laat het leeg voor een eenmalige verloopdatum.",
+      "asset": "Asset",
+      "assetPlaceholder": "Geen asset",
+      "deletedAsset": "Verwijderd asset",
+      "typeRequired": "Kies een soort.",
+      "expiresOnRequired": "Kies de verloopdatum.",
+      "firstReminderRange": "Vul een heel aantal dagen in, van 1 tot 365.",
+      "renewalRange": "Vul een heel aantal maanden in, van 1 tot 120.",
+      "assetNotFound": "Dit asset is niet langer actief. Kies een ander asset.",
+      "expired": "verlopen",
+      "previousTicket": "Vorige verloopdatum",
+      "nextTicket": "Volgende verloopdatum",
+      "reminders": {
+        "section": "Herinneringen",
+        "sent": "Verstuurd",
+        "planned": "Gepland",
+        "noneSent": "Nog geen herinneringen verstuurd",
+        "nonePlanned": "Niets gepland",
+        "daysBefore": "{days, plural, one {# dag ervoor} other {# dagen ervoor}}",
+        "atExpiry": "Bij verloop",
+        "expiryOf": "verloop {date}",
+        "nextRun": "Volgende dagelijkse ronde",
+        "unknownPerson": "Onbekende persoon",
+        "loadError": "De herinneringen konden niet worden geladen."
+      },
+      "types": {
+        "CERTIFICATE": "Certificaat",
+        "DOMAIN": "Domein",
+        "CREDENTIAL": "Inloggegeven",
+        "SUBSCRIPTION": "Abonnement",
+        "LICENSE": "Licentie",
+        "CONTRACT": "Contract",
+        "WARRANTY": "Garantie",
+        "OTHER": "Overig"
+      }
+    },
     "drill": {
       "section": "Oefening",
       "type": "Soort oefening",
@@ -496,10 +548,19 @@
         "RESPONSE_EXERCISE": "Responsoefening",
         "CHAOS_EXPERIMENT": "Chaosexperiment"
       },
-      "typeHints": {
-        "PROCEDURE_TEST": "Kunnen we deze taak goed uitvoeren? Volgt een runbook, zoals een back-up terugzetten of een certificaat vervangen.",
-        "RESPONSE_EXERCISE": "Handelen we deze situatie van begin tot eind af? Werkt een playbook af, zoals een respons op ransomware of phishing of een volledig herstel van een locatie.",
-        "CHAOS_EXPERIMENT": "Houdt het systeem stand als dit breekt? Beschrijft het experiment, zoals een node stoppen of vertraging toevoegen."
+      "outcome": "Uitkomst",
+      "outcomePlaceholder": "Niet vastgelegd",
+      "outcomeRequired": "Leg de uitkomst vast voordat je de oefening op Klaar zet.",
+      "scenario": "Scenario",
+      "scenarioPlaceholder": "Bijvoorbeeld: een aanvaller heeft de productiedatabaseserver verwijderd en alle apps vallen tegelijk uit.",
+      "successCriteria": "Succescriteria",
+      "successCriteriaPlaceholder": "Bijvoorbeeld: alle rijen zijn binnen 4 uur terug en het gegevensverlies is vastgelegd.",
+      "scenarioTooLong": "Het scenario bevat hoogstens 5000 tekens.",
+      "successCriteriaTooLong": "De succescriteria bevatten hoogstens 5000 tekens.",
+      "outcomes": {
+        "PASSED": "Geslaagd",
+        "PARTIALLY_PASSED": "Deels geslaagd",
+        "FAILED": "Mislukt"
       }
     }
   },
@@ -771,19 +832,19 @@
     "createBoard": "Maak je eerste bord",
     "apps": {
       "kagi": {
-        "name": "Kagi",
+        "name": "Vault",
         "description": "Wachtwoorden, secrets en certificaten op één plek"
       },
       "kaya": {
-        "name": "Kaya",
+        "name": "Agents",
         "description": "Ons agentplatform, waar al onze agents 24/7 draaien"
       },
       "kazan": {
-        "name": "Kazan",
+        "name": "Operate",
         "description": "Tickets, incidentbeheer, documentatie en berichten"
       },
       "kalkan": {
-        "name": "Kalkan",
+        "name": "Pages",
         "description": "ISO 27001-compliance, later ook andere kaders"
       },
       "otag": {
@@ -797,7 +858,7 @@
     },
     "links": {
       "label": "Links",
-      "kazan": "Kazan",
+      "kazan": "Operate",
       "apps": "Korur-apps",
       "openIncidents": "Open incidenten",
       "openSprintTickets": "Open sprinttickets",
@@ -931,13 +992,13 @@
     }
   },
   "noAppAccess": {
-    "title": "Kazan is niet voor je open in {organization}",
-    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Kazan in Ulak.",
+    "title": "Operate is niet voor je open in {organization}",
+    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Operate in de Admin-app.",
     "openAccount": "Account openen"
   },
   "noOrganization": {
     "title": "Kies een organisatie",
-    "description": "Borden, tickets en chats horen bij een organisatie. Kies er een om in Kazan te werken."
+    "description": "Borden, tickets en chats horen bij een organisatie. Kies er een om in Operate te werken."
   },
   "project": {
     "noProject": "Geen project",
@@ -995,6 +1056,8 @@
         "createdImagesAndAttachmentsFailed": "Ticket aangemaakt, maar de geplakte afbeeldingen en de bijlagen konden niet worden geüpload",
         "updated": "Ticket succesvol bijgewerkt",
         "drillUpdated": "Oefening opgeslagen",
+        "expirationCreated": "Verloopdatum aangemaakt",
+        "expirationUpdated": "Verloopdatum opgeslagen",
         "incidentUpdated": "Incident opgeslagen",
         "deleted": "Ticket succesvol verwijderd",
         "moved": "Ticket succesvol verplaatst",
@@ -1012,10 +1075,15 @@
         "milestoneCleared": "{count, plural, one {# ticket is} other {# tickets zijn}} de mijlpaal kwijt, omdat die niet bij het doelbord of een gerelateerd bord hoort: {keys}",
         "backlogStatusNotAllowed": "Een ticket in de backlog kan alleen op Te Doen staan. Verplaats het eerst naar een sprint en wijzig daarna de status.",
         "incidentCloseRequiresRca": "Een incident kan pas op Klaar worden gezet als de oorzaakanalyse (RCA) en de geleerde lessen zijn ingevuld.",
+        "drillOutcomeRequired": "Een oefening kan pas op Klaar worden gezet als de uitkomst is vastgelegd. Open de oefening en kies er een.",
+        "versionOutdated": "Iemand anders heeft dit ticket intussen gewijzigd. Het is opnieuw geladen; voer je wijziging opnieuw uit.",
         "controlNotFound": "De beheersmaatregel hoort niet bij deze organisatie. Mogelijk is hij verwijderd; kies een andere beheersmaatregel.",
         "vulnerabilityNotFound": "De kwetsbaarheid hoort niet bij deze organisatie. Mogelijk is ze verwijderd; kies een andere kwetsbaarheid.",
         "playbookNotFound": "Het playbook is geen actief playbook van deze organisatie. Mogelijk is het verwijderd; kies een ander playbook.",
         "playbookNotAllowed": "Alleen een incidentticket noemt op deze manier een playbook. Wijzig het type in Incident, of verwijder het playbook.",
+        "expirationRequired": "Een verloopdatumticket heeft een soort, een verloopdatum en een eerste herinnering nodig.",
+        "expirationNotAllowed": "Alleen een verloopdatumticket kan verloopdatumgegevens hebben.",
+        "expirationAssetNotFound": "Het asset is geen actief asset van deze organisatie. Mogelijk is het verwijderd; kies een ander asset.",
         "movedToBoard": "Ticket verplaatst naar {key}"
       }
     },
@@ -1096,14 +1164,16 @@
         "ticketReviewer": "Een agent kan nog geen tickets reviewen. Kies een persoon als reviewer.",
         "ticketDone": "Een agent mag een ticket niet op Klaar zetten. Een persoon sluit het af.",
         "ticketDelete": "Een agent mag geen ticket verwijderen.",
-        "targetRefused": "Deze wijziging geldt niet voor een agent. Beheer agents op de pagina Agents in Ulak.",
+        "targetRefused": "Deze wijziging geldt niet voor een agent. Beheer agents op de pagina Agents van de Admin-app.",
         "actionRefused": "Een agent mag dit niet doen."
       }
     },
     "memberAccess": {
-      "noAccess": "Geen toegang tot Kazan",
-      "noAccessHint": "Geen toegang tot Kazan. Een eigenaar of beheerder kan Kazan toekennen in Ulak.",
-      "refused": "Dit lid heeft geen toegang tot Kazan. Een eigenaar of beheerder kan Kazan toekennen in Ulak."
+      "noAccess": "Geen toegang tot Operate",
+      "noChatAccess": "Geen toegang tot Chat",
+      "noAccessHint": "Geen toegang tot Operate. Een eigenaar of beheerder kan die toegang geven in de Admin-app.",
+      "noChatAccessHint": "Geen toegang tot Chat. Een eigenaar of beheerder kan die toegang geven in de Admin-app.",
+      "refused": "Dit lid heeft geen toegang tot Operate. Een eigenaar of beheerder kan die toegang geven in de Admin-app."
     },
     "presence": {
       "online": "Online",
@@ -1123,6 +1193,7 @@
     "tickets": "Tickets",
     "incidents": "Incidenten",
     "vulnerabilities": "Kwetsbaarheden",
+    "expirations": "Verlopen",
     "drills": "Oefeningen",
     "runbooks": "Runbooks",
     "playbooks": "Playbooks",
@@ -1193,7 +1264,14 @@
     "defaultCleared": "Standaard kolomindeling verwijderd; tabellen gebruiken de ingebouwde indeling",
     "defaultClearError": "Standaard kolomindeling verwijderen mislukt"
   },
+  "expirationsPage": {
+    "searchPlaceholder": "Verloopdata zoeken…",
+    "emptyTitle": "Nog geen verloopdata",
+    "emptyDescription": "Leg een certificaat, domein, abonnement of contract vast dat afloopt, en het verschijnt hier met de eerstvolgende verloopdatum bovenaan.",
+    "create": "Verloopdatum aanmaken"
+  },
   "incidentsPage": {
+    "searchPlaceholder": "Incidenten zoeken…",
     "emptyTitle": "Nog geen incidenten",
     "emptyDescription": "Maak een incident aan als er in productie iets misgaat, en het verschijnt hier.",
     "create": "Incident aanmaken"
@@ -1342,7 +1420,7 @@
   },
   "cli": {
     "title": "Oba CLI",
-    "description": "Werk met Kazan vanuit je terminal met de oba CLI: tickets, opmerkingen, dagelijkse updates en het PR-kanaal. Releases ondersteunen macOS en Linux op amd64 en arm64.",
+    "description": "Werk met Operate vanuit je terminal met de oba CLI: tickets, opmerkingen, dagelijkse updates en het PR-kanaal. Releases ondersteunen macOS en Linux op amd64 en arm64.",
     "install": {
       "title": "Installeren",
       "homebrew": "Met Homebrew, via de Korur-tap:",
@@ -1646,10 +1724,11 @@
     },
     "noAccess": {
       "title": "Kwetsbaarheden zijn voor leden van de organisatie",
-      "description": "Je bent gast in {organization}, en gasten zien de kwetsbaarheden niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+      "description": "Je bent gast in {organization}, en gasten zien de kwetsbaarheden niet. Een eigenaar of beheerder van de organisatie kan je in de Admin-app lid maken."
     }
   },
   "drills": {
+    "searchPlaceholder": "Oefeningen zoeken…",
     "title": "Oefeningen",
     "description": "De oefentickets van je borden: proceduretests, responsoefeningen en chaosexperimenten, en de beheersmaatregelen die ze aantonen.",
     "emptyTitle": "Nog geen oefeningen",
@@ -1657,7 +1736,7 @@
     "create": "Oefening aanmaken",
     "noAccess": {
       "title": "Oefeningen zijn voor leden van de organisatie",
-      "description": "Je bent gast in {organization}, en gasten zien de oefeningen niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+      "description": "Je bent gast in {organization}, en gasten zien de oefeningen niet. Een eigenaar of beheerder van de organisatie kan je in de Admin-app lid maken."
     }
   },
   "runbooks": {
@@ -1764,7 +1843,7 @@
     },
     "noAccess": {
       "title": "Runbooks zijn voor leden van de organisatie",
-      "description": "Je bent gast in {organization}, en gasten zien de runbooks niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+      "description": "Je bent gast in {organization}, en gasten zien de runbooks niet. Een eigenaar of beheerder van de organisatie kan je in de Admin-app lid maken."
     }
   },
   "playbooks": {
@@ -1853,7 +1932,7 @@
     },
     "noAccess": {
       "title": "Playbooks zijn voor leden van de organisatie",
-      "description": "Je bent gast in {organization}, en gasten zien de playbooks niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+      "description": "Je bent gast in {organization}, en gasten zien de playbooks niet. Een eigenaar of beheerder van de organisatie kan je in de Admin-app lid maken."
     }
   },
   "backupRuns": {
@@ -1876,14 +1955,14 @@
       "FAILING": "Controle mislukt"
     },
     "reasons": {
-      "NOT_CHECKED": "Kazan heeft Azure nog niet gecontroleerd",
+      "NOT_CHECKED": "Operate heeft Azure nog niet gecontroleerd",
       "RECENT_BACKUP": "Back-up gemaakt in de laatste 26 uur",
       "NO_BACKUPS": "Er is nog geen back-up voltooid",
       "LAST_RUN_FAILED": "De laatste kopie is mislukt",
       "LAST_BACKUP_TOO_OLD": "De laatste geslaagde back-up is ouder dan 26 uur",
       "PROTECTION_OFF": "Een beschermingslaag staat uit",
       "CONTAINER_NOT_COVERED": "Een container zit niet in de kluiskopie",
-      "CHECK_FAILED": "Kazan kon Azure niet controleren"
+      "CHECK_FAILED": "Operate kon Azure niet controleren"
     },
     "types": {
       "AZURE_POSTGRESQL_FLEXIBLE": "PostgreSQL-database",
@@ -1920,10 +1999,10 @@
       "sync": "Nu bij Azure controleren",
       "delete": "Verwijderen",
       "deleteTitle": "Back-upbron verwijderen?",
-      "deleteConfirm": "\"{name}\" en de back-upruns die ervoor zijn vastgelegd worden uit Kazan verwijderd. De back-ups in Azure blijven onaangeroerd.",
+      "deleteConfirm": "\"{name}\" en de back-upruns die ervoor zijn vastgelegd worden uit Operate verwijderd. De back-ups in Azure blijven onaangeroerd.",
       "emptyTitle": "Nog geen back-upbronnen",
       "emptyAdmin": "Voeg een PostgreSQL-server of een back-upkluis toe om te zien of de back-ups recent zijn.",
-      "emptyMember": "Een eigenaar of beheerder van je organisatie kan de servers en back-upkluizen toevoegen waarvan Kazan de back-ups volgt."
+      "emptyMember": "Een eigenaar of beheerder van je organisatie kan de servers en back-upkluizen toevoegen waarvan Operate de back-ups volgt."
     },
     "runs": {
       "title": "Recente runs",
@@ -1949,7 +2028,7 @@
       },
       "unknownSource": "Verwijderde bron",
       "emptyTitle": "Nog geen back-upruns",
-      "emptyDescription": "Runs verschijnen hier nadat Kazan een bron bij Azure heeft gecontroleerd.",
+      "emptyDescription": "Runs verschijnen hier nadat Operate een bron bij Azure heeft gecontroleerd.",
       "emptyFiltered": "Geen back-upruns voor deze filters",
       "emptySource": "Azure heeft nog geen run van deze bron gemeld.",
       "clearFilters": "Filters wissen",
@@ -1983,7 +2062,7 @@
           "description": "Een volledige kopie van {count, plural, one {de # container} other {alle # containers}} wordt bewaard in {vault}, los van het opslagaccount.",
           "descriptionNoCount": "Een volledige kopie van de containers wordt bewaard in {vault}, los van het opslagaccount.",
           "schedule": "{period, select, P1D {Elke dag} P1W {Elke week} P7D {Elke week} other {Volgens schema}} gemaakt om {time} UTC; elke kopie wordt {days, plural, one {# dag} other {# dagen}} bewaard.",
-          "scheduleUnknown": "Kazan heeft het schema van de kluis nog niet gelezen."
+          "scheduleUnknown": "Operate heeft het schema van de kluis nog niet gelezen."
         },
         "builtIn": {
           "title": "2. Ingebouwd herstel",
@@ -2057,9 +2136,9 @@
       "submit": "Bron toevoegen",
       "submitVault": "Kluis toevoegen",
       "submitting": "Toevoegen…",
-      "noConnection": "Er is nog geen verbonden Azure-verbinding. Een eigenaar of beheerder stelt er eerst een in in Ulak.",
+      "noConnection": "Er is nog geen verbonden Azure-verbinding. Een eigenaar of beheerder moet er eerst een instellen in de Admin-app.",
       "openAzureConnections": "Azure-verbindingen openen",
-      "subscriptionNotListed": "\"{connection}\" heeft dit abonnement bij de laatste controle niet vermeld. Kazan kan de resource mogelijk niet lezen."
+      "subscriptionNotListed": "\"{connection}\" heeft dit abonnement bij de laatste controle niet vermeld. Operate kan de resource mogelijk niet lezen."
     },
     "errors": {
       "connectionRequired": "Kies een Azure-verbinding.",
@@ -2069,7 +2148,7 @@
       "nameTooLong": "De naam is te lang.",
       "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan back-upbronnen wijzigen.",
       "connectionNotFound": "Deze Azure-verbinding bestaat niet meer.",
-      "connectionNotConnected": "Deze Azure-verbinding is niet verbonden. Verifieer hem eerst in Ulak.",
+      "connectionNotConnected": "Deze Azure-verbinding is niet verbonden. Verifieer hem eerst in de Admin-app.",
       "azureRefused": "Azure weigerde de identiteit van de verbinding. Controleer of die de rol Lezer heeft op het abonnement.",
       "tokenRefused": "Entra ID weigerde de aanmelding van de verbinding. Controleer de federatieve referentie.",
       "azureUnreachable": "Azure was niet bereikbaar of gaf een onleesbaar antwoord. Probeer het later opnieuw.",
@@ -2078,7 +2157,7 @@
       "invalidResourceId": "Voer de resource-ID in van een Azure Database for PostgreSQL flexible server.",
       "notBackupVault": "Deze resource is geen Azure Backup-kluis. Voer de resource-ID van een back-upkluis in.",
       "sourceNotFound": "Deze back-upbron bestaat niet meer.",
-      "subscriptionNotListed": "De Azure-verbinding kan het abonnement van deze resource niet lezen. Geef de identiteit daar de rol Lezer en verifieer de verbinding in Ulak.",
+      "subscriptionNotListed": "De Azure-verbinding kan het abonnement van deze resource niet lezen. Geef de identiteit daar de rol Lezer en verifieer de verbinding in de Admin-app.",
       "nameDuplicate": "Een andere back-upbron heeft al deze naam.",
       "serverNotFound": "Azure heeft zo'n PostgreSQL-server niet, of de verbinding kan hem niet zien.",
       "vaultNotFound": "Azure heeft zo'n back-upkluis niet, of de verbinding kan hem niet zien.",
@@ -2105,7 +2184,7 @@
     "loadError": "De compliancescore kon niet worden geladen.",
     "noAccess": {
       "title": "De compliancescore is voor leden van de organisatie",
-      "description": "Je bent gast in {organization}, en gasten zien de compliancescore niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+      "description": "Je bent gast in {organization}, en gasten zien de compliancescore niet. Een eigenaar of beheerder van de organisatie kan je in de Admin-app lid maken."
     },
     "viewControls": "Alle beheersmaatregelen bekijken",
     "isoTile": {
@@ -2179,7 +2258,6 @@
       "title": "Beheersmaatregelen",
       "description": "De beheersmaatregelen waaruit je compliancescore bestaat, met hun gewicht en huidige uitkomst.",
       "subtitle": "Wat we eraan doen.",
-      "back": "Terug naar Compliancescore",
       "empty": "Nog geen beheersmaatregelen",
       "emptyFiltered": "Geen beheersmaatregelen voldoen aan deze filters",
       "emptyDescription": "Voeg een beheersmaatregel toe om je compliancescore op te bouwen.",
@@ -2261,7 +2339,6 @@
     "soa": {
       "title": "Eisen",
       "description": "Wat ISO vraagt en wat van toepassing is: de Verklaring van toepasselijkheid (Statement of Applicability, SoA) van ISO/IEC 27001:2022.",
-      "back": "Terug naar Compliancescore",
       "readOnly": "Alleen organisatiebeheerders kunnen de toepasselijkheid wijzigen.",
       "empty": "Nog geen eisen",
       "emptyDescription": "De eisen verschijnen hier zodra het framework op de server is ingericht.",
@@ -2346,7 +2423,6 @@
     "assets": {
       "title": "Assets",
       "subtitle": "Wat we beschermen.",
-      "back": "Terug naar Compliancescore",
       "empty": "Nog geen assets",
       "emptyDescription": "Voeg de informatie, software en diensten toe die de organisatie beschermt.",
       "emptyFiltered": "Geen assets voor deze filters",
@@ -2402,8 +2478,8 @@
         "supplier": "Leverancier",
         "noSupplier": "Geen leverancier",
         "supplierHint": "Koppel de leverancier die deze dienst levert.",
-        "noSuppliers": "Nog geen leveranciers in Otak.",
-        "openOtak": "Voeg er een toe in Otak",
+        "noSuppliers": "Nog geen leveranciers in de Relations-app.",
+        "openOtak": "Voeg er een toe in de Relations-app",
         "location": "Locatie",
         "confidentiality": "Vertrouwelijkheid",
         "integrity": "Integriteit",
@@ -2464,7 +2540,7 @@
         "notFound": "Dit asset bestaat niet meer.",
         "retirementInconsistent": "Een buiten gebruik gesteld asset heeft een reden nodig; een actief asset heeft er geen.",
         "ownerNotMember": "De eigenaar moet een persoon zijn die actief lid is van deze organisatie.",
-        "supplierNotSupplier": "De leverancier moet een leveranciersrelatie van deze organisatie in Otak zijn.",
+        "supplierNotSupplier": "De leverancier moet een leveranciersrelatie van deze organisatie in de Relations-app zijn.",
         "hasRisks": "Dit asset kan niet worden verwijderd zolang er risico's aan gekoppeld zijn: {keys}. Faseer het asset in plaats daarvan uit.",
         "stale": "Dit asset is door iemand anders gewijzigd. De nieuwste versie is geladen; breng je wijziging opnieuw aan."
       },
@@ -2479,7 +2555,7 @@
         "MANUAL": "Handmatig",
         "AZURE": "Azure",
         "GITHUB": "GitHub",
-        "ULAK": "Ulak"
+        "ULAK": "Admin-app"
       },
       "discoveryStatuses": {
         "NEW": "Nieuw",
@@ -2574,7 +2650,7 @@
         "newCount": "{count, plural, one {# nieuwe vondst} other {# nieuwe vondsten}}"
       },
       "emptyFinds": "Geen vondsten om te beoordelen",
-      "emptyFindsDescription": "Na elke synchronisatie zet de ontdekking hier wat ze in Azure en GitHub vindt, en de Macs die Ulak beheert.",
+      "emptyFindsDescription": "Na elke synchronisatie zet de ontdekking hier wat ze in Azure en GitHub vindt, en de Macs die de Admin-app beheert.",
       "resourceTypes": {
         "AZURE_SUBSCRIPTION": "Azure-abonnement",
         "AZURE_AKS_CLUSTER": "AKS-cluster",
@@ -2590,7 +2666,6 @@
     "risks": {
       "title": "Risico's",
       "subtitle": "Wat er mis kan gaan.",
-      "back": "Terug naar Compliancescore",
       "empty": "Nog geen risico's",
       "emptyDescription": "Voeg een risico toe als scenario op een of meer assets.",
       "emptyFiltered": "Geen risico's voor deze filters",
@@ -2828,7 +2903,6 @@
       },
       "title": "Beleid",
       "subtitle": "Waar we ons aan houden.",
-      "back": "Terug naar Compliancescore",
       "empty": "Nog geen beleid",
       "emptyDescription": "Voeg beleid toe met zijn eigenaar en tekst.",
       "emptyFiltered": "Geen beleid voor deze filters",
@@ -2892,7 +2966,6 @@
     "evidence": {
       "title": "Bewijs",
       "subtitle": "Bewijs dat het werkt.",
-      "back": "Terug naar Compliancescore",
       "empty": "Nog geen bewijs",
       "emptyDescription": "Voeg een pull request, ticket, back-uprun of bestand toe dat bewijst dat een maatregel werkt.",
       "emptyFiltered": "Geen bewijs voor deze filters",
@@ -2921,6 +2994,7 @@
       },
       "source": {
         "backupRun": "Back-uprun",
+        "devicePosture": "Apparaatcontrole",
         "files": "Bijgevoegde bestanden",
         "ticket": "Ticket",
         "ticketHidden": "Een ticket op een bord waar je geen lid van bent"
@@ -2931,7 +3005,7 @@
         "descriptionHint": "Wat dit bewijs aantoont.",
         "type": "Type",
         "pullRequest": "Pull request",
-        "pullRequestHint": "Plak de link of id van de pull request in Kazan.",
+        "pullRequestHint": "Plak de link of id van de pull request in Operate.",
         "ticket": "Ticket",
         "ticketPlaceholder": "Zoek op sleutel of titel",
         "drillTicket": "Oefenticket",
@@ -2949,16 +3023,18 @@
         "TICKET": "Ticket",
         "DRILL": "Oefening",
         "BACKUP_RUN": "Back-uprun",
-        "FILE": "Bestand"
+        "FILE": "Bestand",
+        "DEVICE_POSTURE": "Apparaatcontrole"
       },
       "errors": {
         "titleRequired": "Vul een titel in.",
         "collectedAtRequired": "Vul de verzameldatum in.",
         "validUntilBeforeCollected": "Geldig tot kan niet vóór de verzameldatum liggen.",
-        "pullRequestRequired": "Plak een link of id van een Kazan-pull request.",
+        "pullRequestRequired": "Plak een link of id van een pull request in Operate.",
         "ticketRequired": "Kies een ticket.",
         "drillTicketRequired": "Kies een oefenticket.",
         "backupRunRequired": "Kies een back-uprun.",
+        "systemType": "Operate legt dit type zelf vast; kies een ander type.",
         "fileRequired": "Voeg minstens één bestand toe.",
         "tooManyControls": "Er zijn te veel maatregelen gekoppeld.",
         "tooLong": "Deze tekst is te lang.",
@@ -3055,6 +3131,7 @@
     "message": {
       "unknownMember": "onbekend lid",
       "unknownTicket": "onbekend ticket",
+      "linkedItem": "Gekoppeld item",
       "edited": "(bewerkt)",
       "editedAt": "Bewerkt op {time}",
       "pinned": "Vastgezet",
@@ -3099,7 +3176,7 @@
       "empty": "Schrijf een bericht of voeg een bestand toe.",
       "tooLong": "Een bericht mag maximaal {max} tekens bevatten.",
       "tooManyMentions": "Een bericht mag maximaal {max} leden vermelden.",
-      "tooManyTicketRefs": "Een bericht mag naar maximaal {max} tickets verwijzen.",
+      "tooManyTicketRefs": "Een bericht mag naar maximaal {max} items verwijzen.",
       "tooManyFiles": "Je kunt maximaal {max} bestanden toevoegen.",
       "filesTooLarge": "De bestanden mogen samen maximaal {max} zijn.",
       "tooFast": "Je verstuurt te snel berichten. Wacht even en probeer het opnieuw.",
@@ -3117,7 +3194,7 @@
       "send": "Versturen",
       "save": "Opslaan",
       "counter": "{count}/{max}",
-      "mentionWithoutKazanAccess": "Je noemt een lid zonder toegang tot Kazan. Verwijder de vermelding, of vraag een eigenaar of beheerder om Kazan toe te kennen in Ulak."
+      "mentionNotMember": "Je noemt iemand die dit gesprek niet kan lezen. Verwijder de vermelding om het bericht te versturen."
     },
     "mentions": {
       "title": "Leden",
@@ -3447,8 +3524,11 @@
         "purposeDailyUpdates": "Dagelijkse updates",
         "purposePullRequests": "Pull requests",
         "autoPostPrivate": "Dit doel vraagt om een openbaar kanaal. Maak het kanaal openbaar of kies Algemeen.",
-        "dailyUpdatesTaken": "{name} ontvangt de dagelijkse updates. Zet dat kanaal eerst op Algemeen om hier Dagelijkse updates te kiezen.",
-        "pullRequestsTaken": "{name} is het kanaal voor pull requests. Zet dat kanaal eerst op Algemeen om hier Pull requests te kiezen.",
+        "autoPostPrivateChange": "Dit doel vraagt om een openbaar kanaal. Maak het kanaal openbaar.",
+        "dailyUpdatesTaken": "{name} ontvangt de dagelijkse updates.",
+        "pullRequestsTaken": "{name} is het kanaal voor pull requests.",
+        "dailyUpdatesTakenDelete": "Verwijder dat kanaal eerst om hier Dagelijkse updates te kiezen.",
+        "pullRequestsTakenDelete": "Verwijder dat kanaal eerst om hier Pull requests te kiezen.",
         "saving": "Opslaan…",
         "save": "Opslaan",
         "create": "Aanmaken"
@@ -3491,11 +3571,11 @@
         "membersNotExpected": "Leden kunnen alleen worden gekozen als een kanaal privé wordt.",
         "notPrivate": "Leden worden alleen in een privékanaal beheerd.",
         "purposePrivate": "Stel dit kanaal in op Algemeen voordat je het privé maakt.",
-        "purposeTaken": "Een ander kanaal heeft dit doel al. Zet dat kanaal eerst op Algemeen.",
+        "purposeTaken": "Een ander kanaal heeft dit doel al. Verwijder dat kanaal eerst.",
         "memberNotActive": "Iedereen die je toevoegt moet een actief lid van de organisatie zijn.",
         "notFound": "Dit kanaal bestaat niet meer, of je hebt er geen toegang meer toe.",
         "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen.",
-        "noKazanAccess": "Iedereen die je toevoegt moet toegang tot Kazan hebben. Een eigenaar of beheerder kan Kazan toekennen in Ulak."
+        "noChatAccess": "Iedereen die je toevoegt moet toegang tot Chat hebben. Een eigenaar of beheerder kan die toegang geven in de Admin-app."
       }
     },
     "forward": {
@@ -3594,6 +3674,7 @@
       "left": "Je hebt de groep verlaten",
       "deleted": "Groep verwijderd",
       "start": "Begin van het gesprek",
+      "noChatAccess": "Iedereen aan wie je een bericht stuurt moet toegang tot Chat hebben. Een eigenaar of beheerder kan die toegang geven in de Admin-app.",
       "composerPlaceholderGroup": "Bericht aan {name}",
       "pin": "Vastzetten in de bovenbalk",
       "unpin": "Losmaken uit de bovenbalk",
@@ -3694,7 +3775,7 @@
       "repositoriesError": "De repositories konden niet worden geladen.",
       "loadError": "De pull requests konden niet worden geladen.",
       "loadMoreError": "Meer pull requests konden niet worden geladen.",
-      "notConnectedDescription": "Een beheerder richt de Kazan GitHub App in voor één organisatie; tot dan kunnen hier geen pull requests worden gedeeld."
+      "notConnectedDescription": "Een beheerder richt de GitHub App van Operate in voor één organisatie; tot dan kunnen hier geen pull requests worden gedeeld."
     },
     "form": {
       "createTitle": "Pull request delen",
@@ -3753,7 +3834,7 @@
       "shareNotFound": "Deze gedeelde pull request bestaat niet meer.",
       "rateLimited": "De limiet van GitHub is bereikt. Wacht een minuut en probeer het opnieuw.",
       "unreachable": "GitHub is niet bereikbaar. Probeer het zo opnieuw.",
-      "credentialsRefused": "GitHub weigert de gegevens van Kazan. Een beheerder moet de GitHub App controleren."
+      "credentialsRefused": "GitHub weigert de gegevens van Operate. Een beheerder moet de GitHub App controleren."
     },
     "retry": "Opnieuw proberen",
     "card": {
@@ -3822,12 +3903,12 @@
       "title": "Deze pull request wijzigt agentconfiguratie. Lees deze bestanden goed voordat je goedkeurt:",
       "changedFilesIncomplete": "GitHub gaf maar een deel van de gewijzigde bestanden, dus hier kunnen wijzigingen in agentconfiguratie ontbreken. Lees de volledige diff in GitHub."
     },
-    "approve": "Goedkeuren in Kazan",
+    "approve": "Goedkeuren in Operate",
     "cannotApprove": "Je kunt deze pull request niet goedkeuren.",
     "reasons": {
-      "NO_GITHUB_LOGIN": "Je lidmaatschap heeft geen GitHub-login, dus Kazan kan niet nagaan dat je niet aan deze pull request werkte. Een beheerder van de organisatie moet hem toevoegen.",
-      "COMMITS_INCOMPLETE": "GitHub geeft maar een deel van de commits van deze pull request, dus niet elke auteur is bekend. Hij kan niet in Kazan worden goedgekeurd.",
-      "COMMIT_WITHOUT_LOGIN": "Een commit van deze pull request heeft een auteursmail die bij geen GitHub-account hoort, dus de auteur is onbekend. Hij kan niet in Kazan worden goedgekeurd.",
+      "NO_GITHUB_LOGIN": "Je lidmaatschap heeft geen GitHub-login, dus Operate kan niet nagaan dat je niet aan deze pull request werkte. Een beheerder van de organisatie moet hem toevoegen.",
+      "COMMITS_INCOMPLETE": "GitHub geeft maar een deel van de commits van deze pull request, dus niet elke auteur is bekend. Hij kan niet in Operate worden goedgekeurd.",
+      "COMMIT_WITHOUT_LOGIN": "Een commit van deze pull request heeft een auteursmail die bij geen GitHub-account hoort, dus de auteur is onbekend. Hij kan niet in Operate worden goedgekeurd.",
       "PULL_REQUEST_AUTHOR": "Je hebt deze pull request geopend. Iemand anders moet hem goedkeuren.",
       "PUSHER": "Je hebt deze pull request geopend of ernaar gepusht. Iemand anders moet hem goedkeuren.",
       "COMMIT_AUTHOR": "Je bent auteur van een commit van deze pull request. Iemand anders moet hem goedkeuren.",
@@ -3836,21 +3917,21 @@
     },
     "errors": {
       "approveFailed": "De pull request is niet goedgekeurd.",
-      "refused": "Kazan weigert je goedkeuring van deze pull request.",
+      "refused": "Operate weigert je goedkeuring van deze pull request.",
       "agentRefused": "Een agent kan geen pull requests goedkeuren. Dat doet een persoon.",
       "roleRefused": "Je hebt in deze organisatie de rol Lid of hoger nodig om pull requests goed te keuren.",
       "headMoved": "De pull request kreeg een nieuwe head-commit nadat je hem opende. Bekijk wie aan de nieuwe head werkte voordat je hem goedkeurt.",
       "approvalInProgress": "Er wordt al een andere goedkeuring van deze head-commit afgerond. Probeer het zo opnieuw.",
       "alreadyApproved": "Deze head-commit was al goedgekeurd, misschien op hetzelfde moment door iemand anders.",
-      "commitWithoutLogin": "Commit {commitSha} heeft een auteursmail die bij geen GitHub-account hoort, dus de auteur is onbekend en de pull request kan niet in Kazan worden goedgekeurd.",
-      "commitsIncomplete": "Deze pull request heeft meer commits dan GitHub geeft ({limit}), dus niet elke auteur is bekend en hij kan niet in Kazan worden goedgekeurd.",
-      "repositoryNotListed": "Deze repository staat niet op de lijst van Kazan met repositories die een menselijke goedkeuring nodig hebben.",
+      "commitWithoutLogin": "Commit {commitSha} heeft een auteursmail die bij geen GitHub-account hoort, dus de auteur is onbekend en de pull request kan niet in Operate worden goedgekeurd.",
+      "commitsIncomplete": "Deze pull request heeft meer commits dan GitHub geeft ({limit}), dus niet elke auteur is bekend en hij kan niet in Operate worden goedgekeurd.",
+      "repositoryNotListed": "Deze repository staat niet op de lijst van Operate met repositories die een menselijke goedkeuring nodig hebben.",
       "notConnected": "GitHub is niet gekoppeld voor deze organisatie.",
       "pullRequestNotFound": "GitHub heeft deze pull request niet.",
       "approvalsAppNotConfigured": "De Kazan approvals App is niet ingericht, dus er kan geen goedkeuring worden geplaatst. Een beheerder moet hem instellen.",
       "unreachable": "GitHub is niet bereikbaar. Probeer het zo opnieuw.",
       "unconfirmed": "GitHub was niet bereikbaar of bevestigde de check niet. Keur zo opnieuw goed.",
-      "credentialsRefused": "GitHub weigert de gegevens van Kazan. Een beheerder moet de GitHub Apps controleren.",
+      "credentialsRefused": "GitHub weigert de gegevens van Operate. Een beheerder moet de GitHub Apps controleren.",
       "rateLimited": "De limiet van GitHub is bereikt. Wacht een minuut en probeer het opnieuw."
     },
     "messages": {

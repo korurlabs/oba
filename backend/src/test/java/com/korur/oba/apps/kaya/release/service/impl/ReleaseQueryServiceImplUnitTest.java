@@ -2,6 +2,8 @@ package com.korur.oba.apps.kaya.release.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -16,15 +18,20 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.apps.kaya.pack.dto.response.PackResponse;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.release.dto.response.EffectiveItemResponse;
 import com.korur.oba.apps.kaya.release.dto.response.EffectiveOverrideResponse;
+import com.korur.oba.apps.kaya.release.dto.response.ReleaseResponse;
+import com.korur.oba.apps.kaya.release.entity.Release;
+import com.korur.oba.apps.kaya.release.entity.RepositoryPack;
 import com.korur.oba.apps.kaya.release.enums.ItemLock;
 import com.korur.oba.apps.kaya.release.enums.OverrideStatus;
 import com.korur.oba.apps.kaya.release.helper.Composer;
@@ -33,6 +40,8 @@ import com.korur.oba.apps.kaya.release.repository.ReleaseRepository;
 import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
+import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
+import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
@@ -52,6 +61,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -409,5 +421,158 @@ class ReleaseQueryServiceImplUnitTest {
         // Act and assert
         assertThrows(NotFoundException.class,
                 () -> service.getEffective(ORGANIZATION, kagi.getId(), org.getCurrentVersionId(), false));
+    }
+
+    @Nested
+    @DisplayName("Describing a page of releases with the change that caused each")
+    class GetReleaseResponses {
+
+        @Test
+        @DisplayName("The page is the one the mapper builds with the causes of its releases")
+        void anyPage_isTheMappersPage() {
+            // Arrange
+            // The mapper describes the one release of the page.
+            Release release = Release.builder().id(UUID.randomUUID()).repositoryId(UUID.randomUUID()).number(1)
+                    .causeVersionId(UUID.randomUUID()).build();
+            ReleaseResponse described = ReleaseResponse.builder().id(release.getId()).number(1).build();
+            when(releaseMapper.toResponses(ORGANIZATION, List.of(release))).thenReturn(List.of(described));
+
+            // Act: the release list of a repository is described.
+            List<ReleaseResponse> releaseList = service.getReleaseResponses(ORGANIZATION, List.of(release));
+
+            // Assert: the page is the mapper's.
+            assertEquals(List.of(described), releaseList);
+        }
+    }
+
+    @Nested
+    @DisplayName("Counting the repositories each pack of a page reaches")
+    class CountComposingRepositories {
+
+        @Test
+        @DisplayName("A pack counts each repository once over itself and the packs below it")
+        void packWithAChild_countsEachRepositoryOnce() {
+            // Arrange
+            // One repository lists the child, one the parent, and one lists both.
+            Pack parent = pack("parent", null, false, List.of());
+            Pack child = pack("child", parent, false, List.of());
+            UUID listsBoth = UUID.randomUUID();
+            theLivePacksAreTheTestPacks();
+            theRepositoriesList(List.of(aRow(UUID.randomUUID(), child), aRow(UUID.randomUUID(), parent),
+                    aRow(listsBoth, child), aRow(listsBoth, parent)));
+
+            // Act: the change list counts the reach of both packs.
+            Map<UUID, Integer> counts = service.countComposingRepositories(ORGANIZATION,
+                    List.of(parent.getId(), child.getId()));
+
+            // Assert: the parent reaches three repositories, the child two.
+            assertEquals(3, counts.get(parent.getId()));
+            assertEquals(2, counts.get(child.getId()));
+        }
+
+        @Test
+        @DisplayName("The repository rows of all the packs are read in one query")
+        void severalPacks_readTheirRowsInOneQuery() {
+            // Arrange
+            // Two unrelated packs that no repository lists.
+            Pack first = pack("first", null, false, List.of());
+            Pack second = pack("second", null, false, List.of());
+            theLivePacksAreTheTestPacks();
+            theRepositoriesList(List.of());
+
+            // Act: the change list counts the reach of both packs.
+            service.countComposingRepositories(ORGANIZATION, List.of(first.getId(), second.getId()));
+
+            // Assert: the rows were read once.
+            verify(repositoryPackRepository, times(1)).findByPackIdIn(anyCollection());
+        }
+
+        @Test
+        @DisplayName("Without a required pack in reach, the repositories of the organization are not read")
+        void noRequiredPack_readsNoRepositories() {
+            // Arrange
+            // A pack that is not required and reaches no required pack.
+            Pack plain = pack("plain", null, false, List.of());
+            theLivePacksAreTheTestPacks();
+            theRepositoriesList(List.of());
+
+            // Act: the change list counts the reach of the pack.
+            service.countComposingRepositories(ORGANIZATION, List.of(plain.getId()));
+
+            // Assert: the repository list was never read.
+            verify(repositoryQueryService, never()).getRepositories(any());
+        }
+
+        @Test
+        @DisplayName("A pack that reaches a required pack counts every active repository")
+        void packAboveARequiredPack_countsEveryActiveRepository() {
+            // Arrange
+            // A required pack sits below the parent; the organization has two active repositories and one archived.
+            Pack parent = pack("parent", null, false, List.of());
+            pack("guardrails", parent, true, List.of());
+            theLivePacksAreTheTestPacks();
+            theRepositoriesList(List.of());
+            when(repositoryQueryService.getRepositories(ORGANIZATION)).thenReturn(List.of(
+                    aRepository(RepositoryStatus.ACTIVE), aRepository(RepositoryStatus.ACTIVE),
+                    aRepository(RepositoryStatus.ARCHIVED)));
+
+            // Act: the change list counts the reach of the parent.
+            Map<UUID, Integer> counts = service.countComposingRepositories(ORGANIZATION, List.of(parent.getId()));
+
+            // Assert: the parent reaches both active repositories.
+            assertEquals(2, counts.get(parent.getId()));
+        }
+
+        @Test
+        @DisplayName("A pack that no repository lists counts zero repositories")
+        void unlistedPack_countsZero() {
+            // Arrange
+            // No repository lists the pack.
+            Pack lonely = pack("lonely", null, false, List.of());
+            theLivePacksAreTheTestPacks();
+            theRepositoriesList(List.of());
+
+            // Act: the change list counts the reach of the pack.
+            Map<UUID, Integer> counts = service.countComposingRepositories(ORGANIZATION, List.of(lonely.getId()));
+
+            // Assert: the pack reaches no repository.
+            assertEquals(0, counts.get(lonely.getId()));
+        }
+
+        private void theLivePacksAreTheTestPacks() {
+            List<PackResponse> live = new ArrayList<>();
+            for (Pack pack : packs) {
+                live.add(PackResponse.builder()
+                        .id(pack.getId())
+                        .name(pack.getName())
+                        .parentPackId(pack.getParentPackId())
+                        .currentVersionId(pack.getCurrentVersionId())
+                        .required(pack.isRequired())
+                        .mountPaths(List.of())
+                        .build());
+            }
+            when(packQueryService.getPacks(ORGANIZATION)).thenReturn(live);
+        }
+
+        private void theRepositoriesList(List<RepositoryPack> rows) {
+            when(repositoryPackRepository.findByPackIdIn(anyCollection())).thenAnswer(invocation -> {
+                Collection<UUID> asked = invocation.getArgument(0);
+                List<RepositoryPack> matching = new ArrayList<>();
+                for (RepositoryPack row : rows) {
+                    if (asked.contains(row.getPackId())) {
+                        matching.add(row);
+                    }
+                }
+                return matching;
+            });
+        }
+
+        private RepositoryPack aRow(UUID repositoryId, Pack pack) {
+            return RepositoryPack.builder().repositoryId(repositoryId).packId(pack.getId()).position(0).build();
+        }
+
+        private RepositoryResponse aRepository(RepositoryStatus status) {
+            return new RepositoryResponse(UUID.randomUUID(), "r", "github.com/o/r", null, status, null, null);
+        }
     }
 }

@@ -1,10 +1,11 @@
 name: Backend Build Test
 
 # Builds the Oba API and runs every unit test (surefire, *Test) and every integration test
-# (failsafe, *IT). The integration tests start the whole application against PostgreSQL and
-# Azurite from backend/docker-compose.ci.yaml, so Flyway migrates a real database and Hibernate
-# validates the entities against it. The job reads no secret: the values without a default are
-# generated or fixed in the test step. It publishes nothing.
+# (failsafe, *IT), in three jobs at the same time. The integration tests start the whole
+# application against PostgreSQL and Azurite from backend/docker-compose.ci.yaml, so Flyway
+# migrates a real database and Hibernate validates the entities against it. The jobs read no
+# secret: the values without a default are generated or fixed in the test step. They publish
+# nothing.
 #
 # Fork safety: `pull_request` only (never `pull_request_target` or `workflow_run`), so a run from a
 # fork gets a read-only token and no secret.
@@ -73,16 +74,38 @@ jobs:
             echo "relevant=false" >> "$GITHUB_OUTPUT"
           fi
 
-  test:
-    # The required check `backend-build-test` of the main branch ruleset. Renaming it
-    # leaves the ruleset waiting for a check that never reports.
-    name: backend-build-test
+  # Each part has its own runner with its own PostgreSQL and Azurite: the integration tests
+  # share one database and depend on running one after another, so they can only run at the
+  # same time against separate databases.
+  parts:
+    name: backend tests (${{ matrix.part }})
     needs: changes
     # Runs on every event but a pull request that touches none of the build
     # inputs; always() lets it run while `changes` is skipped outside pull requests.
     if: always() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.relevant == 'true')
     runs-on: ubuntu-latest
+    # The longest part takes about 8 minutes on a normal hosted runner and twice that on a slow
+    # one. 30 leaves room for a slow runner, so the merge queue does not drop an approved pull
+    # request whose tests were still passing.
     timeout-minutes: 30
+    strategy:
+      # A failure in one part does not hide the failures of the others.
+      fail-fast: false
+      matrix:
+        # The second and third part select on the same packages, once in and once out, so a new
+        # integration test always runs in exactly one of them. Kaya, Chat and Otak are about
+        # half of the integration test time.
+        include:
+          - part: unit
+            tests: -DskipITs
+          - part: integration kaya, chat, otak
+            tests: >-
+              -DskipUnitTests=true
+              -Dit.test=com/korur/oba/apps/kaya/**/*IT,com/korur/oba/apps/chat/**/*IT,com/korur/oba/apps/otak/**/*IT
+          - part: integration other
+            tests: >-
+              -DskipUnitTests=true
+              -Dit.test=**/*IT,!com/korur/oba/apps/kaya/**/*IT,!com/korur/oba/apps/chat/**/*IT,!com/korur/oba/apps/otak/**/*IT
     defaults:
       run:
         working-directory: backend
@@ -104,14 +127,16 @@ jobs:
           cache-dependency-path: backend/pom.xml
 
       - name: Start PostgreSQL and Azurite
+        if: matrix.part != 'unit'
         # The init container exits once it has created the blob containers, which --wait would
         # report as a failure, so it runs on its own after the two services are healthy.
         run: |
           docker compose -f docker-compose.ci.yaml up -d --wait --wait-timeout 120 postgres azurite
           docker compose -f docker-compose.ci.yaml run --rm azurite-init
 
-      - name: Unit and integration tests
+      - name: Run the tests of this part
         env:
+          TESTS: ${{ matrix.tests }}
           # The test profile lets the application sign with a key it generates at startup, which
           # it refuses in any other profile, so no signing key has to be supplied.
           SPRING_PROFILES_ACTIVE: test
@@ -123,13 +148,15 @@ jobs:
           # run is enough: the tests only decrypt what they encrypted in the same run.
           ENCRYPTION_SECRET="$(openssl rand -hex 32)"
           export ENCRYPTION_SECRET
-          mvn -B clean verify -Djacoco.skip=true
+          # Split into words, without expanding the asterisks to file names.
+          read -ra tests <<< "$TESTS"
+          mvn -B clean verify -Djacoco.skip=true "${tests[@]}"
 
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: backend-test-reports-${{ github.run_attempt }}
+          name: backend-test-reports-${{ strategy.job-index }}-${{ github.run_attempt }}
           path: |
             backend/target/surefire-reports
             backend/target/failsafe-reports
@@ -137,5 +164,23 @@ jobs:
           retention-days: 7
 
       - name: Stop PostgreSQL and Azurite
-        if: always()
+        if: always() && matrix.part != 'unit'
         run: docker compose -f docker-compose.ci.yaml down -v --remove-orphans
+
+  test:
+    # The required check `backend-build-test` of the main branch ruleset. Renaming it
+    # leaves the ruleset waiting for a check that never reports.
+    name: backend-build-test
+    needs: [changes, parts]
+    # Skipped, which counts as passed, only when `changes` found none of the build inputs.
+    # always() lets it report a failed or cancelled part, which would otherwise skip it too.
+    if: always() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.relevant == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every part to pass
+        env:
+          RESULT: ${{ needs.parts.result }}
+        run: |
+          echo "The three test parts together: $RESULT"
+          [ "$RESULT" = "success" ]

@@ -8,9 +8,6 @@ import org.springframework.util.StreamUtils;
 
 import com.korur.oba.connect.notification.constant.NotificationConstant;
 
-// 2. Third-party
-import lombok.Getter;
-
 // 3. Java SDK
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,7 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
 @Component
-@Getter
 public class EmailResourceManager {
 
     private static final String CSS_CLASSPATH = NotificationConstant.CSS_CLASSPATH;
@@ -30,6 +26,14 @@ public class EmailResourceManager {
     public EmailResourceManager(ResourceLoader resourceLoader) {
         this.css = loadCss(resourceLoader);
         this.logo = loadLogo();
+    }
+
+    public String getCss() {
+        return css;
+    }
+
+    public String getLogo() {
+        return logo;
     }
 
     private String loadCss(ResourceLoader resourceLoader) {

@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.release.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -14,6 +15,7 @@ import java.util.UUID;
 /**
  * One pack a repository composes, with the folder it is mounted in.
  */
+@Builder
 @Schema(description = "A pack a repository composes, at the root or mounted in a folder")
 public record RepositoryPackEntryResponse(
         @Schema(description = "Pack id", example = "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f")
