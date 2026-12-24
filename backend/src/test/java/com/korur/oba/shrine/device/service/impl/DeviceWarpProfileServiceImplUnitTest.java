@@ -121,15 +121,15 @@ class DeviceWarpProfileServiceImplUnitTest {
 
     // The Mac confirmed the given version of the profile.
     private void macConfirmedVersion(DeviceProfile warpProfile, Integer installedVersion) {
-        installRecord(warpProfile, DeviceProfileInstallStatus.INSTALLED, installedVersion);
+        installRecord(warpProfile, DeviceProfileInstallStatus.INSTALLED, installedVersion, installedVersion);
     }
 
-    // The Mac's install record of the profile stands at the status and names the confirmed version.
+    // The Mac's install record of the profile stands at the status and names the targeted and confirmed versions.
     private DeviceProfileInstall installRecord(DeviceProfile warpProfile, DeviceProfileInstallStatus status,
-            Integer installedVersion) {
+            Integer targetVersion, Integer installedVersion) {
         DeviceProfileInstall install = DeviceProfileInstall.builder().organizationId(organizationId)
-                .deviceId(deviceId).profileId(warpProfile.getId()).status(status).installedVersion(installedVersion)
-                .build();
+                .deviceId(deviceId).profileId(warpProfile.getId()).status(status).targetVersion(targetVersion)
+                .installedVersion(installedVersion).build();
         when(deviceProfileInstallRepository.findByDeviceIdAndProfileIdAndOrganizationId(deviceId,
                 warpProfile.getId(), organizationId)).thenReturn(Optional.of(install));
         return install;
@@ -152,6 +152,13 @@ class DeviceWarpProfileServiceImplUnitTest {
                 eq(DeviceCommandRequestType.INSTALL_PROFILE), eq(WARP_IDENTIFIER),
                 eq(DeviceBaselineConstant.WAITING_COMMAND_STATUSES), eq(DeviceCommandStatus.CANCELED),
                 any(Instant.class));
+    }
+
+    // Cancelling the waiting WARP commands of the kind on the enrollment ends as many as given.
+    private void waitingCommandsCanceled(DeviceCommandRequestType requestType, int canceled) {
+        when(deviceCommandRepository.cancelWaitingProfileCommands(eq(enrollmentId), eq(requestType),
+                eq(WARP_IDENTIFIER), eq(DeviceBaselineConstant.WAITING_COMMAND_STATUSES),
+                eq(DeviceCommandStatus.CANCELED), any(Instant.class))).thenReturn(canceled);
     }
 
     // The waiting WARP commands of the kind on the enrollment are cancelled as many times as given.
@@ -270,10 +277,10 @@ class DeviceWarpProfileServiceImplUnitTest {
             // Act
             int queuedInstalls = service.deliverWarpProfile(organizationId, deviceId, enrollmentId, List.of());
 
-            // Assert: no lock, no profile, no install; only waiting installs are cancelled.
+            // Assert: no lock, no profile built, no install; only waiting installs are cancelled.
             assertThat(queuedInstalls).isZero();
-            verifyNoInteractions(deviceBaselineProfileHelper, deviceProfileRepository, deviceProfileService,
-                    deviceProfileInstallRepository);
+            verify(deviceProfileRepository, never()).lockProfile(any());
+            verifyNoInteractions(deviceBaselineProfileHelper, deviceProfileService, deviceProfileInstallRepository);
             verifyWaitingCommandsCanceled(DeviceCommandRequestType.INSTALL_PROFILE, 1);
             verifyWaitingCommandsCanceled(DeviceCommandRequestType.REMOVE_PROFILE, 0);
         }
@@ -325,16 +332,14 @@ class DeviceWarpProfileServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A reconnect cancels a waiting removal, restores the install record and queues nothing")
+        @DisplayName("A reconnect cancels a waiting removal, restores the confirmed install record and queues nothing")
         void reconnectWithWaitingRemoval_cancelsRemovalAndInstallsNothing() {
             // Arrange: the team is connected again at version 2, the Mac lists version 2, and the removal queued
             // while the connection was gone still waits as NOT_NOW, so its record is REMOVE_PENDING.
             DeviceProfile warpProfile = storedWarpProfileAtVersion(2);
-            DeviceProfileInstall install = installRecord(warpProfile, DeviceProfileInstallStatus.REMOVE_PENDING, 2);
-            when(deviceCommandRepository.cancelWaitingProfileCommands(eq(enrollmentId),
-                    eq(DeviceCommandRequestType.REMOVE_PROFILE), eq(WARP_IDENTIFIER),
-                    eq(DeviceBaselineConstant.WAITING_COMMAND_STATUSES), eq(DeviceCommandStatus.CANCELED),
-                    any(Instant.class))).thenReturn(1);
+            DeviceProfileInstall install = installRecord(warpProfile, DeviceProfileInstallStatus.REMOVE_PENDING, 2,
+                    2);
+            waitingCommandsCanceled(DeviceCommandRequestType.REMOVE_PROFILE, 1);
 
             // Act
             int queuedCommands = service.deliverWarpProfile(organizationId, deviceId, enrollmentId,
@@ -352,24 +357,75 @@ class DeviceWarpProfileServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("No connection cancels a waiting install even when the Mac does not list the profile")
+        @DisplayName("A reconnect with an older confirmed version leaves the record to the install of the current one")
+        void reconnectWithWaitingRemoval_olderVersionConfirmed_installsCurrentVersion() {
+            // Arrange: the Mac confirmed version 1, an install of version 2 was cancelled for a removal that still
+            // waits, so the record is REMOVE_PENDING with target 2 and installed 1; no install is open.
+            DeviceProfile warpProfile = storedWarpProfileAtVersion(2);
+            DeviceProfileInstall install = installRecord(warpProfile, DeviceProfileInstallStatus.REMOVE_PENDING, 2,
+                    1);
+            waitingCommandsCanceled(DeviceCommandRequestType.REMOVE_PROFILE, 1);
+            installOpen(false);
+
+            // Act
+            int queuedCommands = service.deliverWarpProfile(organizationId, deviceId, enrollmentId,
+                    List.of(WARP_IDENTIFIER));
+
+            // Assert: the record is never set to INSTALLED with a version the Mac did not confirm, and version 2
+            // is queued, whose install step moves the record on.
+            assertThat(queuedCommands).isEqualTo(1);
+            assertThat(install.getStatus()).isEqualTo(DeviceProfileInstallStatus.REMOVE_PENDING);
+            verify(deviceProfileInstallRepository, never()).save(any());
+            verify(deviceProfileService).installProfile(organizationId, deviceId, warpProfile.getId(), false);
+        }
+
+        @Test
+        @DisplayName("A reconnect without a confirmed version leaves the record to the install")
+        void reconnectWithWaitingRemoval_noVersionConfirmed_installsCurrentVersion() {
+            // Arrange: the Mac never confirmed a version, and the removal queued while the connection was gone
+            // still waits, so the record is REMOVE_PENDING with target 2 and no installed version.
+            DeviceProfile warpProfile = storedWarpProfileAtVersion(2);
+            DeviceProfileInstall install = installRecord(warpProfile, DeviceProfileInstallStatus.REMOVE_PENDING, 2,
+                    null);
+            waitingCommandsCanceled(DeviceCommandRequestType.REMOVE_PROFILE, 1);
+            installOpen(false);
+
+            // Act
+            int queuedCommands = service.deliverWarpProfile(organizationId, deviceId, enrollmentId,
+                    List.of(WARP_IDENTIFIER));
+
+            // Assert: the record keeps its status for the install step, and version 2 is queued.
+            assertThat(queuedCommands).isEqualTo(1);
+            assertThat(install.getStatus()).isEqualTo(DeviceProfileInstallStatus.REMOVE_PENDING);
+            verify(deviceProfileInstallRepository, never()).save(any());
+            verify(deviceProfileService).installProfile(organizationId, deviceId, warpProfile.getId(), false);
+        }
+
+        @Test
+        @DisplayName("No connection cancels a waiting install and closes its record when the Mac lacks the profile")
         void noConnectionWithWaitingInstall_profileNotListed_cancelsInstall() {
-            // Arrange: the connection is gone and the Mac does not list the profile yet, while an install queued
-            // before the deletion still waits.
+            // Arrange: the connection is gone and the Mac does not list the profile, while an install of version 2
+            // queued before the deletion still waits, so the record is INSTALL_PENDING.
+            DeviceProfile warpProfile = aWarpProfileAtVersion(2);
             when(cloudflareConnectionQueryService.findTeamName(organizationId)).thenReturn(Optional.empty());
-            when(deviceCommandRepository.cancelWaitingProfileCommands(eq(enrollmentId),
-                    eq(DeviceCommandRequestType.INSTALL_PROFILE), eq(WARP_IDENTIFIER),
-                    eq(DeviceBaselineConstant.WAITING_COMMAND_STATUSES), eq(DeviceCommandStatus.CANCELED),
-                    any(Instant.class))).thenReturn(1);
+            when(deviceProfileRepository.findByOrganizationIdAndIdentifier(organizationId, WARP_IDENTIFIER))
+                    .thenReturn(Optional.of(warpProfile));
+            DeviceProfileInstall install = installRecord(warpProfile, DeviceProfileInstallStatus.INSTALL_PENDING, 2,
+                    1);
+            waitingCommandsCanceled(DeviceCommandRequestType.INSTALL_PROFILE, 1);
 
             // Act
             int queuedCommands = service.deliverWarpProfile(organizationId, deviceId, enrollmentId,
                     List.of("com.korur.ulak.baseline.firewall"));
 
-            // Assert: the waiting install is cancelled, and no removal is queued for a profile the Mac lacks.
+            // Assert: the waiting install is cancelled, its record is REMOVED with no installed version and
+            // stored, and no removal is queued for a profile the Mac lacks.
             assertThat(queuedCommands).isZero();
             verifyWaitingCommandsCanceled(DeviceCommandRequestType.INSTALL_PROFILE, 1);
-            verifyNoInteractions(deviceProfileService, deviceProfileRepository);
+            assertThat(install.getStatus()).isEqualTo(DeviceProfileInstallStatus.REMOVED);
+            assertThat(install.getInstalledVersion()).isNull();
+            verify(deviceProfileInstallRepository).save(install);
+            verifyNoInteractions(deviceProfileService);
         }
     }
 }

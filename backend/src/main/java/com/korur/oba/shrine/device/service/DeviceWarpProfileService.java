@@ -27,7 +27,8 @@ public interface DeviceWarpProfileService {
      * With a Cloudflare connection, saves the WARP profile from the team, cancels a waiting removal of it, and
      * queues InstallProfile when the Mac does not list it or never confirmed its current version, unless a sent
      * install of it is still open; a waiting install is replaced. Without one, cancels every waiting install of it
-     * and queues RemoveProfile when the Mac still lists it, unless a removal of it is still open.
+     * and queues RemoveProfile when the Mac still lists it, unless a removal of it is still open; a Mac that does
+     * not list it gets its waiting install record closed as removed.
      *
      * Bigger picture:
      * Runs in the check-in transaction, after its device-row lock; the save then takes the organization's WARP
