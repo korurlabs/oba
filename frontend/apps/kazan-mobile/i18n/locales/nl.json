@@ -449,7 +449,7 @@
   "chatChannelErrorMembersNotExpected": "Leden kunnen alleen worden gekozen als een kanaal privé wordt.",
   "chatChannelErrorNotPrivate": "Leden worden alleen in een privékanaal beheerd.",
   "chatChannelErrorPurposePrivate": "Stel dit kanaal in op Algemeen voordat je het privé maakt.",
-  "chatChannelErrorPurposeTaken": "Een ander kanaal heeft dit doel al. Zet dat kanaal eerst op Algemeen.",
+  "chatChannelErrorPurposeTaken": "Een ander kanaal heeft dit doel al. Verwijder dat kanaal eerst.",
   "chatChannelErrorMemberNotActive": "Iedereen die je toevoegt moet een actief lid van de organisatie zijn.",
   "chatChannelErrorNotFound": "Dit kanaal bestaat niet meer, of je hebt er geen toegang meer toe.",
   "chatChannelErrorNotAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen.",

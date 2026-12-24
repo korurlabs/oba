@@ -17,6 +17,11 @@ import java.util.UUID;
  * A general channel that is not a direct conversation must have a space
  * (chat_channels_space_ck), so a test that inserts one asks for the
  * organization's space first. The space is deleted with its organization.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 public final class ChatSpaceSeeds {
 
@@ -27,6 +32,10 @@ public final class ChatSpaceSeeds {
      * Returns the organization's first live space, storing one when it has
      * none, so every general channel a test inserts lands in the same space.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param jdbc           the template of the test database
      * @param organizationId ID of a stored organization
      * @return ID of the space
@@ -49,6 +58,10 @@ public final class ChatSpaceSeeds {
      * the organization's first live space for a general channel that is not
      * a direct conversation, null for every other channel.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param jdbc           the template of the test database
      * @param organizationId ID of a stored organization
      * @param visibility     the channel's visibility, as stored
