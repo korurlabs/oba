@@ -917,7 +917,9 @@
       "model": "Model",
       "osVersion": "macOS",
       "status": "Status",
-      "lastCheckIn": "Last check-in"
+      "lastCheckIn": "Last check-in",
+      "update": "Update",
+      "compliance": "Compliance"
     },
     "statuses": {
       "PENDING": "Pending",
@@ -988,6 +990,70 @@
         "on": "On",
         "off": "Off",
         "unknown": "Not reported"
+      }
+    },
+    "update": {
+      "title": "Software update",
+      "notReported": "The Mac has not reported an update state yet, and no update is enforced.",
+      "state": "State",
+      "installState": "Install state",
+      "pendingVersion": "Pending version",
+      "targetVersion": "Required version",
+      "deadline": "Install by",
+      "collectedAt": "Read",
+      "none": "None",
+      "notEnforced": "No update enforced",
+      "notReportedValue": "Not reported",
+      "installStates": {
+        "none": "Idle",
+        "downloading": "Downloading",
+        "prepared": "Ready to install",
+        "installing": "Installing",
+        "failed": "Failed"
+      },
+      "summary": {
+        "unknown": "Unknown",
+        "enrollmentPending": "Enrollment pending",
+        "unenrolled": "Not managed",
+        "failed": "Update failed",
+        "downloading": "Downloading {version}",
+        "downloadingNoVersion": "Downloading",
+        "installing": "Installing {version}",
+        "installingNoVersion": "Installing",
+        "overdue": "Overdue",
+        "due": "Due by {date}",
+        "available": "{version} available",
+        "upToDate": "Up to date"
+      }
+    },
+    "compliance": {
+      "compliant": "Compliant",
+      "openFindings": "{count, plural, one {# open finding} other {# open findings}}",
+      "unenrolled": "Not managed",
+      "enrollmentPending": "Enrollment pending",
+      "loading": "Checking",
+      "loadError": "Could not load",
+      "unknown": "Unknown"
+    },
+    "findings": {
+      "title": "Open findings",
+      "loading": "Loading findings",
+      "empty": "No open findings. The Mac passes every device rule Kazan last checked.",
+      "notChecked": "No open findings. Kazan checks enrolled Macs only, so this Mac may not have been checked.",
+      "openInKazan": "Open {ticket} in Kazan: {title}",
+      "rule": "Rule: {rule}",
+      "priority": "Priority {priority}",
+      "openedAt": "Opened {date}",
+      "rules": {
+        "FILEVAULT": "FileVault on",
+        "FILEVAULT_KEY_ESCROW": "Recovery key held by Ulak",
+        "FIREWALL": "Firewall on",
+        "OS_UPDATE": "Required update installed",
+        "OS_MINIMUM": "Minimum macOS version",
+        "SIP": "System Integrity Protection on",
+        "GATEKEEPER": "Gatekeeper on",
+        "CHECK_IN": "Recent check-in",
+        "BASELINE_PROFILES": "Baseline profiles installed"
       }
     },
     "profiles": {

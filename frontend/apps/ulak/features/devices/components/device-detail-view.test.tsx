@@ -5,7 +5,7 @@ import type { DeviceDetail } from "../schemas";
 
 // The device hook is replaced by a fixed answer; the profile status, the
 // command history and the owner dialog are stubs, so the test reads the view's
-// states and details.
+// states and details. The findings panel is a stub as well.
 type DeviceResult = { data?: { data: DeviceDetail }; isLoading: boolean; error: Error | null };
 let result: DeviceResult;
 
@@ -13,6 +13,7 @@ const actualIntl = { ...(await import("next-intl")) };
 const actualHooks = { ...(await import("../hooks/use-device")) };
 const actualCommands = { ...(await import("./device-commands")) };
 const actualProfiles = { ...(await import("./device-profiles")) };
+const actualFindings = { ...(await import("./device-findings")) };
 const actualDialog = { ...(await import("./device-owner-dialog")) };
 const actualDateFormat = { ...(await import("@oba/shared/i18n/use-date-format")) };
 const actualLoadError = {
@@ -21,6 +22,7 @@ const actualLoadError = {
 
 mock.module("next-intl", () => ({
   ...actualIntl,
+  useLocale: () => "en",
   useTranslations: () => (key: string, values?: Record<string, string>) =>
     values ? `${key}:${JSON.stringify(values)}` : key,
 }));
@@ -35,6 +37,10 @@ mock.module("./device-commands", () => ({
 mock.module("./device-profiles", () => ({
   ...actualProfiles,
   DeviceProfiles: () => <p>profiles</p>,
+}));
+mock.module("./device-findings", () => ({
+  ...actualFindings,
+  DeviceFindings: () => <p>findings</p>,
 }));
 mock.module("./device-owner-dialog", () => ({
   ...actualDialog,
@@ -57,6 +63,7 @@ afterAll(() => {
   mock.module("../hooks/use-device", () => actualHooks);
   mock.module("./device-commands", () => actualCommands);
   mock.module("./device-profiles", () => actualProfiles);
+  mock.module("./device-findings", () => actualFindings);
   mock.module("./device-owner-dialog", () => actualDialog);
   mock.module("@oba/shared/i18n/use-date-format", () => actualDateFormat);
   mock.module("@/features/organizations/components/organization-load-error", () => actualLoadError);
@@ -91,6 +98,7 @@ const device: DeviceDetail = {
   },
   belowMinimumMacos: false,
   fileVaultKeyMissing: false,
+  update: null,
 };
 
 const render = () =>
@@ -112,6 +120,7 @@ describe("DeviceDetailView", () => {
     expect(html).toContain("detail.assignOwner");
     expect(html).toContain("at(2026-12-20T09:15:00Z)");
     expect(html).toContain("on(2027-12-20T00:00:00Z)");
+    expect(html).toContain("findings");
     expect(html).toContain("profiles");
     expect(html).toContain("commands");
   });
@@ -120,6 +129,10 @@ describe("DeviceDetailView", () => {
     const html = render();
     expect(html).toContain("items.fileVault");
     expect(html).toContain("at(2026-12-20T09:01:05Z)");
+  });
+
+  test("shows the update state beside the security state", () => {
+    expect(render()).toContain("device-update-title");
   });
 
   test("flags a macOS version below the minimum, and only then", () => {

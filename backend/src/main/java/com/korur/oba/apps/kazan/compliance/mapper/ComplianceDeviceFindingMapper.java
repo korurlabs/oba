@@ -5,21 +5,23 @@ import org.springframework.stereotype.Component;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
-import org.apache.commons.codec.digest.DigestUtils;
 
 // 4. Internal
 import static com.korur.oba.apps.kazan.compliance.constant.ComplianceDeviceFindingConstant.*;
 
 import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceDeviceFindingServiceLogConstant;
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceFindingInternal;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
+import com.korur.oba.apps.kazan.compliance.util.ComplianceDeviceFindingKeyUtil;
 import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Puts together the incident ticket of one device rule a Mac fails.
+ * Puts together the incident ticket of one device rule a Mac fails, and reads such a ticket back as a finding.
  *
  * Bigger picture:
  * The ticket names the Mac by its serial number, so whoever works it finds the laptop, and says what the rule asks
@@ -28,7 +30,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Component
 @RequiredArgsConstructor
@@ -61,7 +63,7 @@ public class ComplianceDeviceFindingMapper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 ComplianceDeviceFindingServiceLogConstant.INCIDENT_REPORT_BUILDING, ruleKey);
         // One key per Mac and rule, within the key column, so a repeated failure finds the open ticket.
-        String incidentKey = buildIncidentKey(serialNumber, ruleKey);
+        String incidentKey = ComplianceDeviceFindingKeyUtil.buildIncidentKey(serialNumber, ruleKey);
         // The title names the Mac and the rule it fails.
         String title = TITLE_PREFIX + serialNumber + TITLE_FAILS + ruleKey.name();
         // The description says what the rule asks, which Mac fails it, and what to do.
@@ -74,30 +76,38 @@ public class ComplianceDeviceFindingMapper {
 
     /**
      * Purpose:
-     * Builds the incident key ulak-device:{serial}:{rule}.
+     * Reads an open device finding ticket back as the finding Ulak shows on its device page.
      *
      * Bigger picture:
-     * A serial too long for the key column is replaced by the start of its SHA-256, so the key stays the same for
-     * the same Mac and one open ticket per rule and Mac still holds. Real Apple serials are 10 to 12 characters and
-     * keep the readable key.
+     * The rule comes from the incident key, which the reporter built from the Mac and the rule; the opened date is
+     * when the ticket was made, so a Mac failing the same rule at every sync keeps the date of the first failure.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-22
-     * @updated 2026-12-22
-     * @param serialNumber the serial number of the Mac
-     * @param ruleKey      the rule the Mac fails
-     * @return the incident key, at most 64 characters
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param ticket an open ticket carrying a device finding incident key
+     * @return the finding
      */
-    private static String buildIncidentKey(String serialNumber, ComplianceDeviceRuleKey ruleKey) {
-        String ruleSuffix = INCIDENT_KEY_SEPARATOR + ruleKey.name();
-        String readableKey = INCIDENT_KEY_PREFIX + serialNumber + ruleSuffix;
-        // A key that fits the column names the Mac by its serial number.
-        if (readableKey.length() <= INCIDENT_KEY_MAX_LENGTH) {
-            return readableKey;
-        }
-        int hashLength = INCIDENT_KEY_MAX_LENGTH - INCIDENT_KEY_PREFIX.length() - ruleSuffix.length();
-        return INCIDENT_KEY_PREFIX + DigestUtils.sha256Hex(serialNumber).substring(0, hashLength) + ruleSuffix;
+    public ComplianceDeviceFindingInternal toFindingInternal(Ticket ticket) {
+        // Record which ticket is read back; its key names no Mac.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                ComplianceDeviceFindingServiceLogConstant.FINDING_READING, ticket.getKey());
+        // The incident key ends in the rule the Mac fails.
+        ComplianceDeviceRuleKey ruleKey = ComplianceDeviceFindingKeyUtil.readRuleKey(
+                ticket.getIncident().getIncidentKey());
+        // The rest is copied from the ticket; the opened date is when the ticket was made.
+        ComplianceDeviceFindingInternal finding = ComplianceDeviceFindingInternal.builder()
+                .ticketKey(ticket.getKey())
+                .title(ticket.getTitle())
+                .ruleKey(ruleKey)
+                .priority(ticket.getPriority())
+                .openedAt(ticket.getCreatedAt())
+                .build();
+        // Record that the finding is read back.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                ComplianceDeviceFindingServiceLogConstant.FINDING_READ, ticket.getKey(), ruleKey);
+        return finding;
     }
 
     /**

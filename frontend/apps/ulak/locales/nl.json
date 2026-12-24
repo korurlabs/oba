@@ -917,7 +917,9 @@
       "model": "Model",
       "osVersion": "macOS",
       "status": "Status",
-      "lastCheckIn": "Laatste check-in"
+      "lastCheckIn": "Laatste check-in",
+      "update": "Update",
+      "compliance": "Compliance"
     },
     "statuses": {
       "PENDING": "In afwachting",
@@ -988,6 +990,70 @@
         "on": "Aan",
         "off": "Uit",
         "unknown": "Niet gemeld"
+      }
+    },
+    "update": {
+      "title": "Software-update",
+      "notReported": "De Mac heeft nog geen updatestatus gemeld en er wordt geen update afgedwongen.",
+      "state": "Status",
+      "installState": "Installatiestatus",
+      "pendingVersion": "Wachtende versie",
+      "targetVersion": "Vereiste versie",
+      "deadline": "Uiterlijk installeren op",
+      "collectedAt": "Gelezen",
+      "none": "Geen",
+      "notEnforced": "Geen update afgedwongen",
+      "notReportedValue": "Niet gemeld",
+      "installStates": {
+        "none": "Inactief",
+        "downloading": "Bezig met downloaden",
+        "prepared": "Klaar om te installeren",
+        "installing": "Bezig met installeren",
+        "failed": "Mislukt"
+      },
+      "summary": {
+        "unknown": "Onbekend",
+        "enrollmentPending": "Aanmelding bezig",
+        "unenrolled": "Niet beheerd",
+        "failed": "Update mislukt",
+        "downloading": "{version} wordt gedownload",
+        "downloadingNoVersion": "Wordt gedownload",
+        "installing": "{version} wordt geïnstalleerd",
+        "installingNoVersion": "Wordt geïnstalleerd",
+        "overdue": "Te laat",
+        "due": "Uiterlijk {date}",
+        "available": "{version} beschikbaar",
+        "upToDate": "Up-to-date"
+      }
+    },
+    "compliance": {
+      "compliant": "Voldoet",
+      "openFindings": "{count, plural, one {# open bevinding} other {# open bevindingen}}",
+      "unenrolled": "Niet beheerd",
+      "enrollmentPending": "Aanmelding bezig",
+      "loading": "Wordt gecontroleerd",
+      "loadError": "Kon niet laden",
+      "unknown": "Onbekend"
+    },
+    "findings": {
+      "title": "Open bevindingen",
+      "loading": "Bevindingen laden",
+      "empty": "Geen open bevindingen. De Mac voldoet aan elke apparaatregel die Kazan als laatste controleerde.",
+      "notChecked": "Geen open bevindingen. Kazan controleert alleen ingeschreven Macs, dus deze Mac is mogelijk niet gecontroleerd.",
+      "openInKazan": "{ticket} openen in Kazan: {title}",
+      "rule": "Regel: {rule}",
+      "priority": "Prioriteit {priority}",
+      "openedAt": "Geopend op {date}",
+      "rules": {
+        "FILEVAULT": "FileVault aan",
+        "FILEVAULT_KEY_ESCROW": "Herstelsleutel in Ulak",
+        "FIREWALL": "Firewall aan",
+        "OS_UPDATE": "Vereiste update geïnstalleerd",
+        "OS_MINIMUM": "Minimale macOS-versie",
+        "SIP": "System Integrity Protection aan",
+        "GATEKEEPER": "Gatekeeper aan",
+        "CHECK_IN": "Recente check-in",
+        "BASELINE_PROFILES": "Basisprofielen geïnstalleerd"
       }
     },
     "profiles": {

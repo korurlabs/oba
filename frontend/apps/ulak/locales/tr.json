@@ -917,7 +917,9 @@
       "model": "Model",
       "osVersion": "macOS",
       "status": "Durum",
-      "lastCheckIn": "Son bağlantı"
+      "lastCheckIn": "Son bağlantı",
+      "update": "Güncelleme",
+      "compliance": "Uyumluluk"
     },
     "statuses": {
       "PENDING": "Beklemede",
@@ -988,6 +990,70 @@
         "on": "Açık",
         "off": "Kapalı",
         "unknown": "Bildirilmedi"
+      }
+    },
+    "update": {
+      "title": "Yazılım güncellemesi",
+      "notReported": "Mac henüz bir güncelleme durumu bildirmedi ve zorunlu bir güncelleme yok.",
+      "state": "Durum",
+      "installState": "Kurulum durumu",
+      "pendingVersion": "Bekleyen sürüm",
+      "targetVersion": "Zorunlu sürüm",
+      "deadline": "Son kurulum günü",
+      "collectedAt": "Okunma",
+      "none": "Yok",
+      "notEnforced": "Zorunlu güncelleme yok",
+      "notReportedValue": "Bildirilmedi",
+      "installStates": {
+        "none": "Boşta",
+        "downloading": "İndiriliyor",
+        "prepared": "Kuruluma hazır",
+        "installing": "Kuruluyor",
+        "failed": "Başarısız"
+      },
+      "summary": {
+        "unknown": "Bilinmiyor",
+        "enrollmentPending": "Kayıt tamamlanmadı",
+        "unenrolled": "Yönetilmiyor",
+        "failed": "Güncelleme başarısız",
+        "downloading": "{version} indiriliyor",
+        "downloadingNoVersion": "İndiriliyor",
+        "installing": "{version} kuruluyor",
+        "installingNoVersion": "Kuruluyor",
+        "overdue": "Süresi geçti",
+        "due": "Son gün {date}",
+        "available": "{version} mevcut",
+        "upToDate": "Güncel"
+      }
+    },
+    "compliance": {
+      "compliant": "Uyumlu",
+      "openFindings": "{count} açık bulgu",
+      "unenrolled": "Yönetilmiyor",
+      "enrollmentPending": "Kayıt tamamlanmadı",
+      "loading": "Kontrol ediliyor",
+      "loadError": "Yüklenemedi",
+      "unknown": "Bilinmiyor"
+    },
+    "findings": {
+      "title": "Açık bulgular",
+      "loading": "Bulgular yükleniyor",
+      "empty": "Açık bulgu yok. Mac, Kazan'ın son kontrol ettiği tüm cihaz kurallarını karşılıyor.",
+      "notChecked": "Açık bulgu yok. Kazan yalnızca kayıtlı Mac'leri kontrol eder, bu Mac kontrol edilmemiş olabilir.",
+      "openInKazan": "{ticket} kaydını Kazan'da aç: {title}",
+      "rule": "Kural: {rule}",
+      "priority": "Öncelik {priority}",
+      "openedAt": "Açılış: {date}",
+      "rules": {
+        "FILEVAULT": "FileVault açık",
+        "FILEVAULT_KEY_ESCROW": "Kurtarma anahtarı Ulak'ta",
+        "FIREWALL": "Güvenlik duvarı açık",
+        "OS_UPDATE": "Zorunlu güncelleme kurulu",
+        "OS_MINIMUM": "Asgari macOS sürümü",
+        "SIP": "Sistem Bütünlüğü Koruması açık",
+        "GATEKEEPER": "Gatekeeper açık",
+        "CHECK_IN": "Yakın zamanda bağlantı",
+        "BASELINE_PROFILES": "Temel profiller kurulu"
       }
     },
     "profiles": {

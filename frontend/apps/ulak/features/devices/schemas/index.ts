@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { instantSchema } from "@oba/shared/lib/date-schemas";
+import { dateOnlySchema, instantSchema } from "@oba/shared/lib/date-schemas";
 
 /**
  * Devices: the organization's managed Macs, read by an OWNER or ADMIN through
@@ -88,6 +88,35 @@ export const DeviceCommandSortBySchema = z.enum([
 ]);
 export type DeviceCommandSortBy = z.infer<typeof DeviceCommandSortBySchema>;
 
+/** A device rule of the organization's Kazan compliance checks that a Mac can fail. */
+export const DeviceRuleKeySchema = z.enum([
+  "FILEVAULT",
+  "FILEVAULT_KEY_ESCROW",
+  "FIREWALL",
+  "OS_UPDATE",
+  "OS_MINIMUM",
+  "SIP",
+  "GATEKEEPER",
+  "CHECK_IN",
+  "BASELINE_PROFILES",
+]);
+export type DeviceRuleKey = z.infer<typeof DeviceRuleKeySchema>;
+export const DeviceRuleKey = DeviceRuleKeySchema.enum;
+
+/** The priority of a Kazan ticket; findings are opened as P1. */
+export const TicketPrioritySchema = z.enum([
+  "LOWEST",
+  "LOW",
+  "MEDIUM",
+  "P3",
+  "HIGH",
+  "HIGHEST",
+  "P2",
+  "P1",
+]);
+export type TicketPriority = z.infer<typeof TicketPrioritySchema>;
+export const TicketPriority = TicketPrioritySchema.enum;
+
 export const SortDirectionSchema = z.enum(["asc", "desc"]);
 export type SortDirection = z.infer<typeof SortDirectionSchema>;
 
@@ -126,11 +155,28 @@ export const DeviceOwnerSchema = z.object({
 export type DeviceOwner = z.infer<typeof DeviceOwnerSchema>;
 
 /**
+ * The Mac's software update state. The install state (Apple's own word, such
+ * as `downloading`, kept verbatim) and the pending version are null when the
+ * Mac did not report them; the target version and the deadline day come from
+ * the organization's update enforcement and are null without one. The
+ * deadline is a calendar day, the same for every viewer.
+ */
+export const DeviceUpdateSchema = z.object({
+  installState: z.string().nullable(),
+  pendingVersion: z.string().nullable(),
+  targetVersion: z.string().nullable(),
+  deadlineDay: dateOnlySchema.nullable(),
+  collectedAt: instantSchema.nullable(),
+});
+export type DeviceUpdate = z.infer<typeof DeviceUpdateSchema>;
+
+/**
  * One row of the device list. Name, model and macOS version are null until
  * the Mac's first inventory; the suggested owner is the email the Mac
  * reports, never assigned on its own. `fileVaultKeyMissing` is true when
  * FileVault is on and Ulak holds no recovery key, false when it is off or the
- * key is held, and null until the Mac reports FileVault.
+ * key is held, and null until the Mac reports FileVault. `update` is null when
+ * the Mac never reported an update and the organization enforces none.
  */
 export const DeviceListItemSchema = z.object({
   id: z.string(),
@@ -143,6 +189,7 @@ export const DeviceListItemSchema = z.object({
   status: DeviceStatusSchema,
   lastCheckInAt: instantSchema.nullable(),
   fileVaultKeyMissing: z.boolean().nullable(),
+  update: DeviceUpdateSchema.nullable(),
 });
 export type DeviceListItem = z.infer<typeof DeviceListItemSchema>;
 
@@ -172,6 +219,7 @@ export type DeviceSecurity = z.infer<typeof DeviceSecuritySchema>;
  * report. `fileVaultKeyMissing` reads like the list's. `security` is null
  * before the Mac's first security answer; `belowMinimumMacos` is null when its
  * version is unknown or cannot be compared with the baseline's minimum.
+ * `update` reads like the list's.
  */
 export const DeviceDetailSchema = z.object({
   id: z.string(),
@@ -190,6 +238,7 @@ export const DeviceDetailSchema = z.object({
   security: DeviceSecuritySchema.nullable(),
   belowMinimumMacos: z.boolean().nullable(),
   fileVaultKeyMissing: z.boolean().nullable(),
+  update: DeviceUpdateSchema.nullable(),
 });
 export type DeviceDetail = z.infer<typeof DeviceDetailSchema>;
 
@@ -235,6 +284,31 @@ export const DeviceProfileStatusSchema = z.object({
   reportedAt: instantSchema.nullable(),
 });
 export type DeviceProfileStatus = z.infer<typeof DeviceProfileStatusSchema>;
+
+/**
+ * One open finding of a Mac: the Kazan ticket opened for a device rule it
+ * fails. The ticket key addresses the ticket's page in Kazan.
+ */
+export const DeviceFindingSchema = z.object({
+  ticketKey: z.string(),
+  title: z.string(),
+  ruleKey: DeviceRuleKeySchema,
+  priority: TicketPrioritySchema,
+  openedAt: instantSchema,
+});
+export type DeviceFinding = z.infer<typeof DeviceFindingSchema>;
+
+/**
+ * A Mac's compliance as Kazan sees it: its open findings, oldest first, and
+ * their count. A Mac without open findings passes every rule Kazan last
+ * checked it against. A finding is open while its ticket is not done.
+ */
+export const DeviceComplianceSchema = z.object({
+  deviceId: z.string(),
+  openFindingCount: z.number().int().min(0),
+  openFindings: z.array(DeviceFindingSchema),
+});
+export type DeviceCompliance = z.infer<typeof DeviceComplianceSchema>;
 
 /** The answer of an owner assignment. */
 export const DeviceOwnerResultSchema = z.object({
