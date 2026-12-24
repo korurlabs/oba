@@ -3,6 +3,7 @@ package com.korur.oba.shrine.device.repository.integration;
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-24
  */
 class DeviceProfileRepositoryIT extends ObaIntegrationTest {
 
@@ -45,6 +46,9 @@ class DeviceProfileRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private DeviceProfileRepository deviceProfileRepository;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     private Organization organization;
     private Organization otherOrganization;
@@ -142,5 +146,16 @@ class DeviceProfileRepositoryIT extends ObaIntegrationTest {
         assertEquals(List.of(firewall.getId(), passcode.getId()),
                 List.of(organizationProfiles.get(0).getId(), organizationProfiles.get(1).getId()));
         assertEquals(2, organizationProfiles.size());
+    }
+
+    @Test
+    @DisplayName("The profile lock is taken before the organization has a row for the profile")
+    void noProfileRow_lockIsTaken() {
+        // Act: take the advisory lock inside a transaction, as a caller does.
+        Long taken = transactionTemplate.execute(status ->
+                deviceProfileRepository.lockProfile("ulak-profile:" + organization.getId() + ":com.korur.ulak.warp"));
+
+        // Assert: the lock answers once.
+        assertEquals(1L, taken);
     }
 }

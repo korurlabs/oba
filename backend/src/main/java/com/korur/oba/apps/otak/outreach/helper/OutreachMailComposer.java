@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.aru.template.service.DocumentTemplateQueryService;
+import com.korur.oba.apps.drive.template.service.DocumentTemplateQueryService;
 import com.korur.oba.apps.otak.mail.entity.Mail;
 import com.korur.oba.apps.otak.mail.service.MailQueryService;
 import com.korur.oba.apps.otak.mailsender.entity.MailSender;
