@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
 import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
@@ -27,7 +28,6 @@ import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
 import { OrganizationGate } from "./organization-gate";
 import { UlakAccessGate } from "./ulak-access-gate";
-import { UlakLogo } from "./ulak-logo";
 
 /**
  * The notification bell of the organization in use. It is a component of its
@@ -97,7 +97,7 @@ export function UlakShell({
       <AccountSessionSync />
       <UlakAccessGate />
       <SkyAppShell
-        logo={<UlakLogo className="h-6 w-auto sm:h-7" />}
+        logo={<AppLogo appId="ulak" />}
         homeLabel={appName}
         menuWidthKey="ulak-sidebar-width"
         actions={

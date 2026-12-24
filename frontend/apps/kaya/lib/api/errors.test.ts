@@ -65,7 +65,7 @@ describe("toKayaApiError", () => {
   test("names the code when the envelope has no message", () => {
     const error = toKayaApiError(refused(404, { success: false, error: { code: "KAY_NF_001" } }));
     expect(error.failure).toBe("noMessage");
-    expect(errorMessage(t, error)).toBe("Kaya answered 404 (KAY_NF_001)");
+    expect(errorMessage(t, error)).toBe("The Agents app answered 404 (KAY_NF_001)");
     expect(error.errorValues).toEqual({});
   });
 
@@ -75,7 +75,7 @@ describe("toKayaApiError", () => {
     expect(error.status).toBe(502);
     expect(error.code).toBeNull();
     expect(error.failure).toBe("noMessage");
-    expect(errorMessage(t, error)).toBe("Kaya answered 502");
+    expect(errorMessage(t, error)).toBe("The Agents app answered 502");
   });
 
   /** A call without an answer is marked unreachable and reads with the network's reason. */
@@ -83,7 +83,9 @@ describe("toKayaApiError", () => {
     const error = toKayaApiError(new AxiosError("timeout of 10000ms exceeded", "ECONNABORTED"));
     expect(error.status).toBeNull();
     expect(error.failure).toBe("unreachable");
-    expect(errorMessage(t, error)).toBe("Kaya could not be reached: timeout of 10000ms exceeded");
+    expect(errorMessage(t, error)).toBe(
+      "The Agents app could not be reached: timeout of 10000ms exceeded"
+    );
   });
 
   test("returns a KayaApiError unchanged and wraps anything else", () => {
