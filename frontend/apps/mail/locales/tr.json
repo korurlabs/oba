@@ -106,8 +106,7 @@
       },
       "deleted": "Posta silindi",
       "mailSent": "Posta gönderildi",
-      "draftSaved": "Taslak kaydedildi",
-      "draftKept": "Başka bir posta yazdığınız için taslak Taslaklar klasöründe kaldı"
+      "draftSaved": "Taslak kaydedildi"
     },
     "response": {
       "title": "Yanıtınız",

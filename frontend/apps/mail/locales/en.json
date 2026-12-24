@@ -106,8 +106,7 @@
       },
       "deleted": "Mail deleted",
       "mailSent": "Mail sent",
-      "draftSaved": "Draft saved",
-      "draftKept": "The draft stays in Drafts, because you are writing another mail"
+      "draftSaved": "Draft saved"
     },
     "response": {
       "title": "Your reply",
