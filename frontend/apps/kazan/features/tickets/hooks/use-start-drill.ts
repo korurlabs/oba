@@ -5,8 +5,8 @@ import { isApiError } from "@oba/shared/api/axios";
 import { startTicketAgent, updateTicket } from "../api";
 import { toTicketUpdateRequest } from "../lib/ticket-update-payload";
 import type { TicketDetailResponse } from "../schemas";
-import { TICKET_MUTATION_KEY } from "./ticket-cache-updates";
-import { resyncTicketAction, TICKET_KEYS, ticketErrorMessage } from "./use-tickets";
+import { settleTicketMutation, TICKET_MUTATION_KEY } from "./ticket-cache-updates";
+import { TICKET_KEYS, TICKET_VERSION_OUTDATED_CODE, ticketErrorMessage } from "./use-tickets";
 
 /** The refusals of an agent start that have their own words, by error code. */
 const START_REFUSAL_KEYS: ReadonlyMap<string, string> = new Map([
@@ -22,11 +22,18 @@ const START_REFUSAL_KEYS: ReadonlyMap<string, string> = new Map([
  * to the people already there. Assigning one that is on it already would
  * change nothing, so that agent gets a start of its own.
  *
- * The agent first writes a plan, and nothing runs before a person approves
- * it. An assigned agent that cannot start leaves the ticket assigned; the
+ * The agent first writes a plan, and nothing runs before that is approved, by
+ * an admin or by the reviewer agent. An assigned agent that cannot start leaves the ticket assigned; the
  * server then notifies the person who assigned it with the reason.
+ *
+ * `onVersionConflict` loads the ticket again when someone else saved it since
+ * it was read, so the next start does not send the same outdated version.
  */
-export function useStartDrill(boardId: string, ticket: TicketDetailResponse) {
+export function useStartDrill(
+  boardId: string,
+  ticket: TicketDetailResponse,
+  onVersionConflict: (boardId: string, ticketId: string) => Promise<void>
+) {
   const queryClient = useQueryClient();
   const t = useTranslations("ticket.drill.start");
   const tKazan = useTranslations("kazan");
@@ -51,7 +58,16 @@ export function useStartDrill(boardId: string, ticket: TicketDetailResponse) {
     onError: (error: Error) => {
       const refusal = isApiError(error) ? START_REFUSAL_KEYS.get(error.code ?? "") : undefined;
       toast.error(refusal ? t(`refusals.${refusal}`) : ticketErrorMessage(error, tKazan));
+      // The reload reports its own failure.
+      if (isApiError(error, TICKET_VERSION_OUTDATED_CODE))
+        void onVersionConflict(boardId, ticket.id);
     },
-    onSettled: () => resyncTicketAction(queryClient),
+    // Not returned: that would keep the start pending for the whole refetch. A
+    // refetch error lands on its query, so a rejection is a programming error.
+    onSettled: () => {
+      settleTicketMutation(queryClient)?.catch((error: unknown) => {
+        console.error("[use-start-drill] resync after the start failed", error);
+      });
+    },
   });
 }

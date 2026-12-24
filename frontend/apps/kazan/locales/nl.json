@@ -505,13 +505,16 @@
       "start": {
         "button": "Oefening starten",
         "title": "Deze oefening starten",
-        "description": "De agent schrijft eerst een plan. Er wordt niets uitgevoerd tot jij het goedkeurt.",
+        "description": "De agent schrijft eerst een plan. Hij voert de oefening uit zodra een beheerder of de reviewer-agent dat plan goedkeurt.",
         "agent": "Agent",
         "agentPlaceholder": "Kies een agent",
         "confirm": "Starten",
         "noAgents": "Dit bord heeft nog geen agent. Voeg er eerst een toe aan het bord.",
-        "unsaved": "Dit ticket heeft niet-opgeslagen wijzigingen. Die gaan verloren als je de oefening start, dus sla ze eerst op.",
+        "unsaved": "De agent werkt met het opgeslagen ticket. Sla je wijzigingen eerst op als hij ze nodig heeft.",
         "requested": "De oefening is aan de agent gegeven. Volg het plan in de Agents-app.",
+        "loading": "De agents van het bord worden geladen",
+        "loadFailed": "De agents van het bord konden niet worden geladen.",
+        "retry": "Opnieuw proberen",
         "refusals": {
           "agentNotStartable": "Deze agent kan nu niet starten. Kies een andere agent.",
           "alreadyRunning": "Er werkt al een agent aan deze oefening.",

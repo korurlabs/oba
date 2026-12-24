@@ -107,6 +107,13 @@ import type { UserKindFields } from "@oba/shared/features/users/schema";
 export type TicketPickerUser = TicketUser &
   Pick<UserKindFields, "kind" | "agentRole" | "agentProvider"> & { kazanAccess: boolean };
 
+/** How far the read of the board's people and agents is. */
+export interface BoardMembersState {
+  isLoading: boolean;
+  isError: boolean;
+  retry: () => void;
+}
+
 export interface UseTicketFormProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -745,9 +752,10 @@ export function useTicketForm({
   // Fetch board members (deferred until form is open).
   // When no board context exists, use the selected board for member fetching.
   const membersBoardId = boardId || selectedBoardId;
-  const { data: boardMembersResponse } = useBoardMembers(membersBoardId, {
+  const boardMembersQuery = useBoardMembers(membersBoardId, {
     enabled: open && !!membersBoardId,
   });
+  const boardMembersResponse = boardMembersQuery.data;
   const availableUsers = useMemo(
     (): TicketPickerUser[] =>
       (boardMembersResponse?.data ?? []).map((m) => ({
@@ -817,6 +825,17 @@ export function useTicketForm({
    * created or moved (a move raises its version), or a sub-ticket of which
    * only the list row is cached. Rejects like the request does.
    */
+  /** Reads a ticket that someone else saved meanwhile and shows it in the form, or says that it could not. */
+  const reloadAfterConflict = async (targetBoardId: string, targetTicketId: string) => {
+    try {
+      const fresh = await fetchTicketDetail(targetBoardId, targetTicketId);
+      reloadTicketFormAfterConflict(form, fresh, prevDescriptionRef);
+    } catch (reloadError) {
+      devError("Reloading the ticket after a version conflict failed:", reloadError);
+      toast.error(t("kazan.tickets.messages.ticketLoadFailed"));
+    }
+  };
+
   const fetchTicketDetail = async (
     detailBoardId: string,
     detailTicketId: string,
@@ -1991,13 +2010,7 @@ export function useTicketForm({
       // toasted that it is reloaded; the form resets to the fresh detail so
       // the user applies the change again on current data.
       if (updatedOnBoardId && activeTicketId && isApiError(error, TICKET_VERSION_OUTDATED_CODE)) {
-        try {
-          const fresh = await fetchTicketDetail(updatedOnBoardId, activeTicketId);
-          reloadTicketFormAfterConflict(form, fresh, prevDescriptionRef);
-        } catch (reloadError) {
-          devError("Reloading the ticket after a version conflict failed:", reloadError);
-          toast.error(t("kazan.tickets.messages.ticketLoadFailed"));
-        }
+        await reloadAfterConflict(updatedOnBoardId, activeTicketId);
       }
       if (mode === "create" && isMissionRankRejected(error)) {
         form.setError("missionRank", { message: "ticket.fields.missionRankRequired" }, { shouldFocus: true });
@@ -2231,6 +2244,12 @@ export function useTicketForm({
 
     // Users & parent tickets
     availableUsers,
+    /** Whether the people and agents of the board are read, for a view that must not mistake "not read" for "none". */
+    boardMembersState: {
+      isLoading: boardMembersQuery.isPending,
+      isError: boardMembersQuery.isError,
+      retry: () => void boardMembersQuery.refetch(),
+    },
     availableParentTickets,
 
     // Form
@@ -2248,6 +2267,7 @@ export function useTicketForm({
 
     // Handlers
     handleFormSubmit,
+    reloadAfterConflict,
     handleDeleteTicket,
     handleCreateSubTicket,
     handleDeleteSubTicket,

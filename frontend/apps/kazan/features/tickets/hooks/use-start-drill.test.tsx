@@ -11,6 +11,7 @@ let updates: TicketUpdateRequest[];
 let starts: string[];
 let toasts: string[];
 let failure: Error | null;
+let reloads: string[];
 
 const actualApi = { ...(await import("../api")) };
 const actualSonner = { ...(await import("sonner")) };
@@ -61,7 +62,9 @@ const DRILL = {
 function start(queryClient: QueryClient, agentUserId: string): Promise<void> {
   let mutation: ReturnType<typeof useStartDrill> | undefined;
   function Probe() {
-    mutation = useStartDrill("board-1", DRILL);
+    mutation = useStartDrill("board-1", DRILL, async (boardId, ticketId) => {
+      reloads.push(`${boardId}/${ticketId}`);
+    });
     return null;
   }
   renderToStaticMarkup(
@@ -83,6 +86,7 @@ beforeEach(() => {
   starts = [];
   toasts = [];
   failure = null;
+  reloads = [];
 });
 
 describe("useStartDrill", () => {
@@ -108,6 +112,30 @@ describe("useStartDrill", () => {
     expect(starts).toEqual(["agent-1"]);
     expect(updates).toEqual([]);
     expect(toasts).toEqual([t.requested]);
+  });
+
+  test("marks the lists and boards stale, so they show the new assignee", async () => {
+    const queryClient = new QueryClient();
+    const listKey = TICKET_KEYS.list("board-1", {});
+    queryClient.setQueryData(listKey, { data: [] });
+    await start(queryClient, "agent-2");
+
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+  });
+
+  test("loads the ticket again when someone else saved it meanwhile", async () => {
+    failure = apiError("KAZ_STA_043");
+    await expect(start(new QueryClient(), "agent-2")).rejects.toBe(failure);
+
+    expect(reloads).toEqual(["board-1/ticket-1"]);
+    expect(toasts).toEqual([en.kazan.tickets.messages.versionOutdated]);
+  });
+
+  test("keeps the open form as it is after any other refusal", async () => {
+    failure = apiError("KAY_AGW_016");
+    await expect(start(new QueryClient(), "agent-2")).rejects.toBe(failure);
+
+    expect(reloads).toEqual([]);
   });
 
   test.each([

@@ -505,13 +505,16 @@
       "start": {
         "button": "Start drill",
         "title": "Start this drill",
-        "description": "The agent writes a plan first. Nothing runs until you approve it.",
+        "description": "The agent writes a plan first. It runs the drill once an admin or the reviewer agent approves that plan.",
         "agent": "Agent",
         "agentPlaceholder": "Choose an agent",
         "confirm": "Start",
         "noAgents": "This board has no agent yet. Add one to the board first.",
-        "unsaved": "This ticket has unsaved changes. They are lost when you start the drill, so save them first.",
+        "unsaved": "The agent works from the saved ticket. Save your changes first if it needs them.",
         "requested": "Drill handed to the agent. Follow its plan in the Agents app.",
+        "loading": "Loading the agents of the board",
+        "loadFailed": "The agents of the board could not be loaded.",
+        "retry": "Try again",
         "refusals": {
           "agentNotStartable": "This agent cannot be started now. Choose another agent.",
           "alreadyRunning": "An agent is already working on this drill.",

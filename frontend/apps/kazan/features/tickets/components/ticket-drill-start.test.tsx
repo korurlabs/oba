@@ -1,12 +1,23 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { useForm, type UseFormReturn } from "react-hook-form";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import shared from "@oba/shared/locales/en.json";
 import en from "@/locales/en.json";
-import type { TicketPickerUser } from "../hooks/use-ticket-form";
-import type { TicketDetailResponse } from "../schemas";
-import { DrillAgentForm, drillAgentOptions, isDrillStartable } from "./ticket-drill-start";
+import { ticketEditFormValues, type TicketPickerUser } from "../hooks/use-ticket-form";
+import { toTicketUpdateRequest } from "../lib/ticket-update-payload";
+import type { TicketDetailResponse, TicketFormValues } from "../schemas";
+import {
+  addAgentToTicketForm,
+  DrillAgentChoice,
+  DrillAgentForm,
+  drillAgentOptions,
+  isDrillStartable,
+} from "./ticket-drill-start";
+
+afterEach(cleanup);
 
 const t = en.ticket.drill.start;
 
@@ -31,6 +42,8 @@ function form(users: TicketPickerUser[], ticket = DRILL, hasUnsavedChanges = fal
           boardId="board-1"
           users={users}
           hasUnsavedChanges={hasUnsavedChanges}
+          onVersionConflict={async () => undefined}
+          onStarted={() => undefined}
           onClose={() => undefined}
         />
       </NextIntlClientProvider>
@@ -65,6 +78,75 @@ describe("drillAgentOptions", () => {
       "Builder",
       "Assigned",
     ]);
+  });
+});
+
+describe("addAgentToTicketForm", () => {
+  async function liveForm(ticket: TicketDetailResponse) {
+    let form: UseFormReturn<TicketFormValues> | undefined;
+    function Probe() {
+      form = useForm<TicketFormValues>({ defaultValues: ticketEditFormValues(ticket) });
+      return null;
+    }
+    const screen = await renderLive(<Probe />);
+    return { form: form!, screen };
+  }
+
+  const saved = {
+    ...DRILL,
+    title: "Saved",
+    assignees: [{ userId: "person-1" }],
+    version: 3,
+  } as TicketDetailResponse;
+
+  test("the save after a start keeps the agent, and unsaved changes stay", async () => {
+    const { form, screen } = await liveForm(saved);
+    await screen.act(() => form.setValue("title", "Typed, not saved", { shouldDirty: true }));
+    await screen.act(() => addAgentToTicketForm(form, "agent-1"));
+
+    const values = form.getValues();
+    const request = toTicketUpdateRequest(
+      { ...saved, version: 4 },
+      { title: values.title, assigneeIds: values.assigneeIds }
+    );
+    expect(request.assigneeIds).toEqual(["person-1", "agent-1"]);
+    expect(request.title).toBe("Typed, not saved");
+  });
+
+  test("does not add an agent twice", async () => {
+    const { form, screen } = await liveForm(saved);
+    await screen.act(() => addAgentToTicketForm(form, "person-1"));
+
+    expect(form.getValues("assigneeIds")).toEqual(["person-1"]);
+  });
+});
+
+describe("DrillAgentChoice", () => {
+  function choice(state: { isLoading: boolean; isError: boolean }): string {
+    return renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={{ ...shared, ...en }} timeZone="UTC">
+        <DrillAgentChoice members={{ ...state, retry: () => undefined }}>
+          the choice
+        </DrillAgentChoice>
+      </NextIntlClientProvider>
+    );
+  }
+
+  test("waits for the members of the board before it offers a choice", () => {
+    const html = choice({ isLoading: true, isError: false });
+    expect(html).toContain(t.loading);
+    expect(html).not.toContain("the choice");
+  });
+
+  test("says that the agents could not be loaded and offers a retry", () => {
+    const html = choice({ isLoading: false, isError: true });
+    expect(html).toContain(t.loadFailed);
+    expect(html).toContain(t.retry);
+    expect(html).not.toContain("the choice");
+  });
+
+  test("offers the choice once the members are read", () => {
+    expect(choice({ isLoading: false, isError: false })).toContain("the choice");
   });
 });
 

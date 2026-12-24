@@ -1,7 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { FormProvider, useForm, useFormContext, useWatch } from "react-hook-form";
+import { useMemo, useState, type ReactNode } from "react";
+import {
+  FormProvider,
+  useForm,
+  useFormContext,
+  useWatch,
+  type UseFormReturn,
+} from "react-hook-form";
 import { useTranslations } from "next-intl";
 import { AlertCircle, Loader2, Play } from "lucide-react";
 import { SelectField, type SelectOption } from "@oba/shared/features/form/components";
@@ -17,7 +23,7 @@ import {
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { isAgent } from "@/lib/agent-member";
 import { useStartDrill } from "../hooks/use-start-drill";
-import type { TicketPickerUser } from "../hooks/use-ticket-form";
+import type { BoardMembersState, TicketPickerUser } from "../hooks/use-ticket-form";
 import {
   TicketStatus,
   TicketType,
@@ -47,17 +53,41 @@ export function drillAgentOptions(
     }));
 }
 
+/**
+ * Adds a started agent to the assignees of the open ticket form. The form does
+ * not follow the saved ticket, and it sends every assignee it holds, so without
+ * this the next save would take the agent off the ticket and cancel its run.
+ * Every other field keeps what the user typed.
+ */
+export function addAgentToTicketForm(
+  form: Pick<UseFormReturn<TicketFormValues>, "getValues" | "setValue">,
+  agentUserId: string
+): void {
+  const assigneeIds = form.getValues("assigneeIds") ?? [];
+  if (assigneeIds.includes(agentUserId)) return;
+  form.setValue("assigneeIds", [...assigneeIds, agentUserId]);
+}
+
 interface TicketDrillStartProps {
   ticket: TicketDetailResponse;
   boardId: string;
   users: readonly TicketPickerUser[];
+  members: BoardMembersState;
+  onVersionConflict: (boardId: string, ticketId: string) => Promise<void>;
 }
 
 /** The Start drill button of a saved drill, which asks for the agent before it starts anything. */
-export function TicketDrillStart({ ticket, boardId, users }: TicketDrillStartProps) {
+export function TicketDrillStart({
+  ticket,
+  boardId,
+  users,
+  members,
+  onVersionConflict,
+}: TicketDrillStartProps) {
   const t = useTranslations("ticket.drill.start");
   const [open, setOpen] = useState(false);
-  const { isDirty } = useFormContext<TicketFormValues>().formState;
+  const ticketForm = useFormContext<TicketFormValues>();
+  const { isDirty } = ticketForm.formState;
 
   return (
     <>
@@ -77,35 +107,80 @@ export function TicketDrillStart({ ticket, boardId, users }: TicketDrillStartPro
             <DialogTitle>{t("title")}</DialogTitle>
             <DialogDescription>{t("description")}</DialogDescription>
           </DialogHeader>
-          <DrillAgentForm
-            ticket={ticket}
-            boardId={boardId}
-            users={users}
-            hasUnsavedChanges={isDirty}
-            onClose={() => setOpen(false)}
-          />
+          <DrillAgentChoice members={members}>
+            <DrillAgentForm
+              ticket={ticket}
+              boardId={boardId}
+              users={users}
+              onVersionConflict={onVersionConflict}
+              hasUnsavedChanges={isDirty}
+              onStarted={(agentUserId) => {
+                addAgentToTicketForm(ticketForm, agentUserId);
+                setOpen(false);
+              }}
+              onClose={() => setOpen(false)}
+            />
+          </DrillAgentChoice>
         </DialogContent>
       </Dialog>
     </>
   );
 }
 
-interface DrillAgentFormProps extends TicketDrillStartProps {
+/**
+ * Shows the agent choice once the board's members are read. Before that an
+ * empty list does not mean that the board has no agent, and the form sets its
+ * up-front choice only when it mounts.
+ */
+export function DrillAgentChoice({
+  members,
+  children,
+}: {
+  members: BoardMembersState;
+  children: ReactNode;
+}) {
+  const t = useTranslations("ticket.drill.start");
+
+  if (members.isLoading) {
+    return (
+      <div role="status" aria-label={t("loading")} className="flex justify-center py-8">
+        <Loader2 className="text-muted-foreground h-5 w-5 animate-spin" aria-hidden />
+      </div>
+    );
+  }
+  if (members.isError) {
+    return (
+      <div className="flex flex-col gap-4">
+        <InlineAlert variant="danger" icon={<AlertCircle />} description={t("loadFailed")} />
+        <DialogFooter>
+          <Button type="button" onClick={members.retry}>
+            {t("retry")}
+          </Button>
+        </DialogFooter>
+      </div>
+    );
+  }
+  return children;
+}
+
+interface DrillAgentFormProps extends Omit<TicketDrillStartProps, "members"> {
   hasUnsavedChanges: boolean;
+  onStarted: (agentUserId: string) => void;
   onClose: () => void;
 }
 
 /**
  * The agent choice. An agent already on the ticket is chosen up front, and so
  * is the only one there is. It is a form of its own, apart from the ticket's:
- * the start works on the saved ticket, and it reloads the ticket's form, so
- * unsaved changes are announced as lost.
+ * the agent works from the saved ticket, so unsaved changes are pointed out.
  */
 export function DrillAgentForm({
   ticket,
   boardId,
   users,
+  onVersionConflict,
   hasUnsavedChanges,
+  onStarted,
   onClose,
 }: DrillAgentFormProps) {
   const t = useTranslations("ticket.drill.start");
@@ -121,7 +196,7 @@ export function DrillAgentForm({
     defaultValues: { agentUserId: preselected ? String(preselected.value) : "" },
   });
   const agentUserId = useWatch({ control: form.control, name: "agentUserId" });
-  const startDrill = useStartDrill(boardId, ticket);
+  const startDrill = useStartDrill(boardId, ticket, onVersionConflict);
 
   if (options.length === 0) {
     return <InlineAlert variant="warning" icon={<AlertCircle />} description={t("noAgents")} />;
@@ -149,7 +224,9 @@ export function DrillAgentForm({
           <Button
             type="button"
             disabled={!agentUserId || startDrill.isPending}
-            onClick={() => startDrill.mutate(agentUserId, { onSuccess: onClose })}
+            onClick={() =>
+              startDrill.mutate(agentUserId, { onSuccess: () => onStarted(agentUserId) })
+            }
           >
             {startDrill.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {t("confirm")}
