@@ -14,6 +14,7 @@
     "integrations": "Integrations",
     "azureIntegration": "Azure",
     "appleIntegration": "Apple",
+    "cloudflareIntegration": "Cloudflare",
     "organizationSettings": "Organization settings",
     "language": "Language"
   },
@@ -199,6 +200,13 @@
       "apple": {
         "name": "Apple",
         "description": "Your Macs enroll in the Admin app through Apple Business and the Apple push service.",
+        "notSetUp": "Not set up",
+        "open": "Manage"
+      },
+      "cloudflare": {
+        "name": "Cloudflare Zero Trust",
+        "description": "Cloudflare Access checks your devices against Ulak's posture before it lets them in.",
+        "connected": "Connected",
         "notSetUp": "Not set up",
         "open": "Manage"
       }
@@ -413,6 +421,40 @@
         "confirmDescription": "The device CA, the FileVault escrow key and the Apple credentials are deleted for good and cannot be restored. Macs would have to enroll again through a new connection.",
         "cancel": "Cancel"
       }
+    },
+    "cloudflare": {
+      "title": "Cloudflare connection",
+      "description": "The connection names the Cloudflare Access application in front of Ulak's device posture API, so Ulak answers only posture checks that Cloudflare signed for this organization. Each organization has one.",
+      "loading": "Loading the Cloudflare connection",
+      "loadError": "The Cloudflare connection could not be loaded",
+      "setup": {
+        "application": "Under Access > Applications, add a self-hosted application for Ulak's device posture API path.",
+        "policy": "Give it a Service Auth policy that allows a service token, and use that token in the custom device posture integration.",
+        "values": "Copy your team domain and the application's AUD tag from its Overview tab, and paste them below."
+      },
+      "teamDomainLabel": "Team domain",
+      "teamDomainFormat": "Enter a host name ending in .cloudflareaccess.com",
+      "audTagLabel": "AUD tag",
+      "audTagFormat": "Enter the AUD tag as 64 hexadecimal characters",
+      "connect": "Connect",
+      "save": "Save",
+      "saving": "Saving...",
+      "edit": "Edit",
+      "createdAt": "Connected at",
+      "updatedAt": "Last changed at",
+      "cancel": "Cancel",
+      "createSuccess": "Cloudflare connection made",
+      "updateSuccess": "Cloudflare connection saved",
+      "deleteSuccess": "Cloudflare connection deleted",
+      "errors": {
+        "CFL_NOT_001": "This Cloudflare connection no longer exists.",
+        "CFL_STA_001": "This organization already has a Cloudflare connection.",
+        "CFL_STA_002": "This Access application is already connected to another organization. Use the AUD tag of an application of your own.",
+        "CFL_STA_003": "Someone else changed the Cloudflare connection. The page shows the new values; edit them again."
+      },
+      "deleteConnection": "Delete connection",
+      "deleteConfirmTitle": "Delete the Cloudflare connection?",
+      "deleteConfirmDescription": "Device posture checks through Cloudflare stop working for this organization until you connect again."
     }
   },
   "errors": {
@@ -1053,7 +1095,8 @@
         "SIP": "System Integrity Protection on",
         "GATEKEEPER": "Gatekeeper on",
         "CHECK_IN": "Recent check-in",
-        "BASELINE_PROFILES": "Baseline profiles installed"
+        "BASELINE_PROFILES": "Baseline profiles installed",
+        "MACOS_VULNERABILITIES": "macOS security updates installed"
       }
     },
     "profiles": {

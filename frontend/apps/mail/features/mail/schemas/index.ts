@@ -1,0 +1,126 @@
+import { z } from "zod";
+import { instantSchema } from "@oba/shared/lib/date-schemas";
+
+/** The folders of every mailbox, in the order of the menu. */
+export const MailFolderSchema = z.enum(["inbox", "later", "drafts", "sent", "archive", "blocked"]);
+export type MailFolder = z.infer<typeof MailFolderSchema>;
+export const MailFolder = MailFolderSchema.enum;
+
+/** The mailboxes a team shares, beside the user's own. */
+export const SharedMailboxSchema = z.enum(["info", "sales"]);
+export type SharedMailbox = z.infer<typeof SharedMailboxSchema>;
+export const SharedMailbox = SharedMailboxSchema.enum;
+
+/** What a mail list page can show: one of the user's folders, or the inbox of a shared mailbox. */
+export const MailViewSchema = z.enum([...MailFolderSchema.options, ...SharedMailboxSchema.options]);
+export type MailView = z.infer<typeof MailViewSchema>;
+
+/** The person or system on the other side of a mail: its sender, or the recipient of a sent mail. */
+export const mailContactSchema = z.object({
+  name: z.string(),
+  /** The customer or supplier the person belongs to; null for a colleague or an unknown sender. */
+  organization: z.string().nullable(),
+  address: z.string(),
+});
+export type MailContact = z.infer<typeof mailContactSchema>;
+
+/** How the user answered a mail; it stays in the inbox and no longer asks for an answer. */
+export const MailAnswerSchema = z.enum(["replied", "accepted", "declined"]);
+export type MailAnswer = z.infer<typeof MailAnswerSchema>;
+export const MailAnswer = MailAnswerSchema.enum;
+
+/** One row of a mail list. */
+export const mailSummarySchema = z.object({
+  id: z.string(),
+  folder: MailFolderSchema,
+  /** The shared mailbox the mail arrived in; null for the user's own. */
+  mailbox: SharedMailboxSchema.nullable(),
+  contact: mailContactSchema,
+  /** Whether the user's side sent it, so the contact is its recipient. */
+  isOutgoing: z.boolean(),
+  date: instantSchema,
+  subject: z.string(),
+  /** What the mail is about, in one line. */
+  preview: z.string(),
+  isUnread: z.boolean(),
+  needsAnswer: z.boolean(),
+  answer: MailAnswerSchema.nullable(),
+});
+export type MailSummary = z.infer<typeof mailSummarySchema>;
+
+/** The Oba app a record named in a summary is kept in. */
+export const LinkedAppSchema = z.enum(["otak", "kazan", "aru"]);
+
+/** The lengths and language the prepared reply comes in. */
+export const ReplyVersionSchema = z.enum(["normal", "shorter", "turkish"]);
+export type ReplyVersion = z.infer<typeof ReplyVersionSchema>;
+export const ReplyVersion = ReplyVersionSchema.enum;
+
+/**
+ * An address or file name beside the one it imitates, cut in three so the
+ * part that differs can be marked.
+ */
+export const lookalikeSchema = z.object({
+  label: z.string(),
+  start: z.string(),
+  different: z.string(),
+  end: z.string(),
+});
+export type Lookalike = z.infer<typeof lookalikeSchema>;
+
+/** A whole mail. The parts that are null do not apply to it. */
+export const mailSchema = mailSummarySchema.extend({
+  /** Plain text; an empty line parts two paragraphs. */
+  text: z.string(),
+  /** Sent by a system, so nobody reads an answer to it. */
+  isAutomatic: z.boolean(),
+  summary: z
+    .object({
+      text: z.string(),
+      links: z.array(z.object({ label: z.string(), app: LinkedAppSchema })),
+    })
+    .nullable(),
+  attachment: z.object({ name: z.string(), isSavedToAru: z.boolean() }).nullable(),
+  /** The reply AI prepared, and the file that goes with it. */
+  preparedReply: z
+    .object({
+      texts: z.record(ReplyVersionSchema, z.string()),
+      attachment: z.string().nullable(),
+    })
+    .nullable(),
+  invitation: z
+    .object({ startsAt: instantSchema, endsAt: instantSchema, isFree: z.boolean() })
+    .nullable(),
+  /** Why a dangerous mail was kept out of the inbox. */
+  block: z
+    .object({
+      title: z.string(),
+      text: z.string(),
+      trusted: lookalikeSchema,
+      received: lookalikeSchema,
+      reasons: z.array(z.string()),
+    })
+    .nullable(),
+  hasTicket: z.boolean(),
+});
+export type Mail = z.infer<typeof mailSchema>;
+
+/** The answer to a change of mail: the token that undoes it. */
+export const mailChangeSchema = z.object({ undoToken: z.string() });
+export type MailChange = z.infer<typeof mailChangeSchema>;
+
+/** What a mail list is asked for. */
+export const mailListRequestSchema = z.object({
+  view: MailViewSchema,
+  search: z.string().optional(),
+});
+export type MailListRequest = z.infer<typeof mailListRequestSchema>;
+
+/** The numbers beside the menu's folders: unread mail in the inbox, all mail in the others. */
+export const mailCountsSchema = z.object({
+  inbox: z.number().int(),
+  later: z.number().int(),
+  drafts: z.number().int(),
+  blocked: z.number().int(),
+});
+export type MailCounts = z.infer<typeof mailCountsSchema>;

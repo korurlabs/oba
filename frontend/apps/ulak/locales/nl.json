@@ -14,6 +14,7 @@
     "integrations": "Integraties",
     "azureIntegration": "Azure",
     "appleIntegration": "Apple",
+    "cloudflareIntegration": "Cloudflare",
     "organizationSettings": "Organisatie-instellingen",
     "language": "Taal"
   },
@@ -199,6 +200,13 @@
       "apple": {
         "name": "Apple",
         "description": "Je Macs worden via Apple Business en de pushdienst van Apple in de Admin-app ingeschreven.",
+        "notSetUp": "Niet ingesteld",
+        "open": "Beheren"
+      },
+      "cloudflare": {
+        "name": "Cloudflare Zero Trust",
+        "description": "Cloudflare Access toetst je apparaten aan de posture in Ulak voordat het ze toelaat.",
+        "connected": "Gekoppeld",
         "notSetUp": "Niet ingesteld",
         "open": "Beheren"
       }
@@ -413,6 +421,40 @@
         "confirmDescription": "De apparaat-CA, de FileVault-escrowsleutel en de Apple-gegevens worden definitief verwijderd en kunnen niet worden hersteld. Macs moeten zich dan via een nieuwe koppeling opnieuw inschrijven.",
         "cancel": "Annuleren"
       }
+    },
+    "cloudflare": {
+      "title": "Cloudflare-koppeling",
+      "description": "De koppeling noemt de Cloudflare Access-applicatie vóór de device posture-API van Ulak, zodat Ulak alleen posture-controles beantwoordt die Cloudflare voor deze organisatie heeft ondertekend. Elke organisatie heeft er één.",
+      "loading": "Cloudflare-koppeling laden",
+      "loadError": "De Cloudflare-koppeling kon niet worden geladen",
+      "setup": {
+        "application": "Voeg onder Access > Applications een self-hosted applicatie toe voor het pad van de device posture-API van Ulak.",
+        "policy": "Geef haar een Service Auth-beleid dat een service token toestaat, en gebruik dat token in de custom device posture-integratie.",
+        "values": "Kopieer je teamdomein en de AUD-tag van de applicatie uit het tabblad Overview en plak ze hieronder."
+      },
+      "teamDomainLabel": "Teamdomein",
+      "teamDomainFormat": "Vul een hostnaam in die eindigt op .cloudflareaccess.com",
+      "audTagLabel": "AUD-tag",
+      "audTagFormat": "Vul de AUD-tag in als 64 hexadecimale tekens",
+      "connect": "Koppelen",
+      "save": "Opslaan",
+      "saving": "Opslaan...",
+      "edit": "Bewerken",
+      "createdAt": "Gekoppeld op",
+      "updatedAt": "Laatst gewijzigd op",
+      "cancel": "Annuleren",
+      "createSuccess": "Cloudflare-koppeling gemaakt",
+      "updateSuccess": "Cloudflare-koppeling opgeslagen",
+      "deleteSuccess": "Cloudflare-koppeling verwijderd",
+      "errors": {
+        "CFL_NOT_001": "Deze Cloudflare-koppeling bestaat niet meer.",
+        "CFL_STA_001": "Deze organisatie heeft al een Cloudflare-koppeling.",
+        "CFL_STA_002": "Deze Access-applicatie is al aan een andere organisatie gekoppeld. Gebruik de AUD-tag van een eigen applicatie.",
+        "CFL_STA_003": "Iemand anders heeft de Cloudflare-koppeling gewijzigd. De pagina toont de nieuwe waarden; bewerk ze opnieuw."
+      },
+      "deleteConnection": "Koppeling verwijderen",
+      "deleteConfirmTitle": "De Cloudflare-koppeling verwijderen?",
+      "deleteConfirmDescription": "Device posture-controles via Cloudflare werken voor deze organisatie niet meer totdat je opnieuw koppelt."
     }
   },
   "errors": {
@@ -1053,7 +1095,8 @@
         "SIP": "System Integrity Protection aan",
         "GATEKEEPER": "Gatekeeper aan",
         "CHECK_IN": "Recente check-in",
-        "BASELINE_PROFILES": "Basisprofielen geïnstalleerd"
+        "BASELINE_PROFILES": "Basisprofielen geïnstalleerd",
+        "MACOS_VULNERABILITIES": "macOS-beveiligingsupdates geïnstalleerd"
       }
     },
     "profiles": {
