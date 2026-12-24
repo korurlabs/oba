@@ -33,6 +33,11 @@ public final class StalwartConstant {
     public static final String LIMIT_ERROR = "urn:ietf:params:jmap:error:limit";
     public static final Duration UPLOAD_RETRY_AFTER = Duration.ofSeconds(5);
 
+    // The server works on four requests of a person at a time, and an open page can ask for more than that at once.
+    public static final int REQUEST_ATTEMPTS = 10;
+    public static final Duration REQUEST_WAIT = Duration.ofMillis(250);
+    public static final Duration REQUEST_RETRY_AFTER = Duration.ofSeconds(5);
+
     public static final String CAPABILITY_CORE = "urn:ietf:params:jmap:core";
     public static final String CAPABILITY_MAIL = "urn:ietf:params:jmap:mail";
     public static final String CAPABILITY_SUBMISSION = "urn:ietf:params:jmap:submission";

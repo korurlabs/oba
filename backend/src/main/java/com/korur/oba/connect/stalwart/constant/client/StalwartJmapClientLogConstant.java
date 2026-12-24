@@ -26,5 +26,7 @@ public final class StalwartJmapClientLogConstant {
     public static final String TOKEN_REFUSED = "Stalwart did not accept the user's token: path={}";
     public static final String ACCESS_REFUSED = "Stalwart refused the user access: path={}";
     public static final String STATUS_REFUSED = "Stalwart answered an error status: path={}, status={}";
+    public static final String TURN_AWAITED = "Stalwart has too many requests of the user at once: path={}, attempt={}";
+    public static final String TURN_WAIT_INTERRUPTED = "The wait for Stalwart was interrupted: path={}";
     public static final String UNREACHABLE = "Stalwart could not be reached or understood: path={}, cause={}";
 }

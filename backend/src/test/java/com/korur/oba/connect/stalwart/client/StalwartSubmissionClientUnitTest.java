@@ -55,6 +55,10 @@ class StalwartSubmissionClientUnitTest {
     void setUp() throws IOException {
         stalwart = new StalwartServerStub();
         stalwart.allow("token", Map.entry("acc", "ayla@example.test"), Map.of());
+        setUpClient();
+    }
+
+    private void setUpClient() {
         StalwartProperties properties = new StalwartProperties();
         properties.setInternalUrl(stalwart.url());
         StalwartConfig config = new StalwartConfig(new LoggingService());
@@ -151,8 +155,9 @@ class StalwartSubmissionClientUnitTest {
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
                     .isInstanceOf(StalwartOutcomeUnknownException.class);
 
-            // Act and Assert: with nobody listening, the mail cannot be sent.
+            // Act and Assert: with nobody listening, the mail cannot be sent. No connection is open from before.
             stalwart.close();
+            setUpClient();
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
                     .isInstanceOf(BadGatewayException.class)
                     .isNotInstanceOf(StalwartOutcomeUnknownException.class);
