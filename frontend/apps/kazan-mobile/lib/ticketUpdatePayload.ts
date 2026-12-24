@@ -14,6 +14,9 @@ export interface TicketDrillRequest {
   allowedFaults: string | null;
   abortConditions: string | null;
   rollback: string | null;
+  scenario: string | null;
+  successCriteria: string | null;
+  outcome: string | null;
 }
 
 /**
@@ -73,6 +76,9 @@ function drillRequestOf(drill: TicketDrill | null | undefined): TicketDrillReque
     allowedFaults: drill.allowedFaults ?? null,
     abortConditions: drill.abortConditions ?? null,
     rollback: drill.rollback ?? null,
+    scenario: drill.scenario ?? null,
+    successCriteria: drill.successCriteria ?? null,
+    outcome: drill.outcome ?? null,
   };
 }
 

@@ -193,6 +193,9 @@ public class TicketMapper {
                 .allowedFaults(request.allowedFaults())
                 .abortConditions(request.abortConditions())
                 .rollback(request.rollback())
+                .scenario(request.scenario())
+                .successCriteria(request.successCriteria())
+                .outcome(request.outcome())
                 .intervalMonths(request.intervalMonths())
                 .build();
     }
@@ -221,6 +224,9 @@ public class TicketMapper {
         drill.setAllowedFaults(request.allowedFaults());
         drill.setAbortConditions(request.abortConditions());
         drill.setRollback(request.rollback());
+        drill.setScenario(request.scenario());
+        drill.setSuccessCriteria(request.successCriteria());
+        drill.setOutcome(request.outcome());
         drill.setIntervalMonths(request.intervalMonths());
     }
 
@@ -721,7 +727,10 @@ public class TicketMapper {
                 .scope(drill.getScope())
                 .allowedFaults(drill.getAllowedFaults())
                 .abortConditions(drill.getAbortConditions())
-                .rollback(drill.getRollback());
+                .rollback(drill.getRollback())
+                .scenario(drill.getScenario())
+                .successCriteria(drill.getSuccessCriteria())
+                .outcome(drill.getOutcome());
         // A procedure test names the runbook it follows while that runbook is live; a chaos experiment names none.
         if (drill.getRunbookId() != null) {
             Runbook runbook = runbookQueryService.getEntitiesByIds(organizationId, List.of(drill.getRunbookId()))

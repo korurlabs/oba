@@ -22,11 +22,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
-import com.korur.oba.apps.aru.core.enums.DocumentType;
-import com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError;
-import com.korur.oba.apps.aru.template.entity.DocumentTemplate;
-import com.korur.oba.apps.aru.template.service.DocumentTemplateQueryService;
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
+import com.korur.oba.apps.drive.core.enums.DocumentType;
+import com.korur.oba.apps.drive.exception.ExceptionDomainDocumentError;
+import com.korur.oba.apps.drive.template.entity.DocumentTemplate;
+import com.korur.oba.apps.drive.template.service.DocumentTemplateQueryService;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.mail.entity.Mail;
 import com.korur.oba.apps.otak.mail.repository.MailRepository;
