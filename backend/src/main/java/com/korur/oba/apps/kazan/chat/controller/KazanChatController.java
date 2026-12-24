@@ -159,8 +159,10 @@ public class KazanChatController {
      * Reads one live message as the caller sees it, as a client does after a realtime signal.
      *
      * Bigger picture:
-     * A realtime signal carries only the message id, so the client reads the message here to draw it with the caller's
-     * own view of its reactions and references. The work is done by {@link ChatMessageQueryService#getMessage}.
+     * A realtime signal for a created or edited message normally carries a reader-neutral copy, so an open client draws
+     * it without a read. This endpoint is the fallback for a signal that comes without that copy, because the copy
+     * would differ per reader or could not be built: the client then reads the message here, with the caller's own view
+     * of its reactions and references. The work is done by {@link ChatMessageQueryService#getMessage}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -199,8 +201,9 @@ public class KazanChatController {
      * Sends a message with its files to the channel or a thread. A failed upload saves nothing.
      *
      * Bigger picture:
-     * This is the only way a Kazan client writes a message, a reply or a daily update entry. The files are uploaded
-     * first, so a message never points to a file that is missing. The work is done by
+     * A Kazan client writes a new message, a reply or the chat entry of its own daily update here. The message is
+     * stored first, because the upload's access check refers to the stored row, and the files are uploaded afterwards.
+     * Both run in one transaction, so a failed upload rolls back the message and nothing is saved. The work is done by
      * {@link ChatMessageService#postMessage}.
      *
      * @docType STANDARD
@@ -648,8 +651,10 @@ public class KazanChatController {
      * for the agents as well, so a person can call on an agent in its thread; every other list shows people only.
      *
      * Bigger picture:
-     * Each member carries whether they may open Kazan and Chat, so the client can grey out a person who cannot be
-     * mentioned in the channel. The work is done by {@link ChatMemberQueryService#listMembers}.
+     * Each member carries two access flags. The first tells whether the member may open the app of the named channel
+     * (Kazan for a purpose channel or without a channel, Chat for any other channel), which decides whether they can be
+     * mentioned there, so the client can grey out a person who cannot. The second tells whether the member may open
+     * Chat, whatever channel is named. The work is done by {@link ChatMemberQueryService#listMembers}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
