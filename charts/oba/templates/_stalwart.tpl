@@ -24,7 +24,7 @@ data store, written by the plan below.
 {{- with .Values.stalwart.postgresql }}
 {{- if .host }}
 {{- $password := dict "@type" "EnvironmentVariable" "variableName" "POSTGRESQL_PASSWORD" }}
-{{- dict "@type" "PostgreSql" "host" .host "port" (int .port) "database" .database "authUsername" .username "authSecret" $password "useTls" .tls | toJson }}
+{{- dict "@type" "PostgreSql" "host" .host "port" (int .port) "database" (required "stalwart.postgresql.database is empty" .database) "authUsername" (required "stalwart.postgresql.username is empty" .username) "authSecret" $password "useTls" .tls | toJson }}
 {{- else }}
 {{- dict "@type" "RocksDb" "path" "/var/lib/stalwart" "bufferSize" 67108864 | toJson }}
 {{- end }}
@@ -152,16 +152,18 @@ guard Domain {{ $store }} {{ default "none" .newStore }} {}
 {{- if .blobStore.existingSecret }}
 {{- $auth = dict "@type" "SharedKey" "accountKey" (dict "@type" "EnvironmentVariable" "variableName" "AZURE_ACCOUNT_KEY") }}
 {{- end }}
-{{- $blob = dict "@type" "Azure" "storageAccount" .blobStore.azure.storageAccount "container" .blobStore.azure.container "auth" $auth }}
+{{- $blob = dict "@type" "Azure" "storageAccount" (required "stalwart.blobStore.type azure needs stalwart.blobStore.azure.storageAccount" .blobStore.azure.storageAccount) "container" (required "stalwart.blobStore.type azure needs stalwart.blobStore.azure.container" .blobStore.azure.container) "auth" $auth }}
 {{- $place = list (printf "%s/%s" .blobStore.azure.storageAccount .blobStore.azure.container) (omit $blob "auth") }}
 {{- else if eq .blobStore.type "s3" }}
 {{- $id := dict "@type" "EnvironmentVariable" "variableName" "S3_ACCESS_KEY_ID" }}
 {{- $key := dict "@type" "EnvironmentVariable" "variableName" "S3_SECRET_KEY" }}
-{{- $region := dict "@type" "Custom" "url" .blobStore.s3.url "region" .blobStore.s3.region }}
-{{- $blob = dict "@type" "S3" "bucket" .blobStore.s3.bucket "region" $region "accessKeyId" $id "secretKey" $key "sessionToken" (dict "@type" "None") }}
+{{- $region := dict "@type" "Custom" "url" (required "stalwart.blobStore.type s3 needs stalwart.blobStore.s3.url" .blobStore.s3.url) "region" .blobStore.s3.region }}
+{{- $blob = dict "@type" "S3" "bucket" (required "stalwart.blobStore.type s3 needs stalwart.blobStore.s3.bucket" .blobStore.s3.bucket) "region" $region "accessKeyId" $id "secretKey" $key "sessionToken" (dict "@type" "None") }}
 {{- $place = list .blobStore.s3.bucket (dict "@type" "S3" "bucket" .blobStore.s3.bucket "url" .blobStore.s3.url) }}
 {{- else if .blobStore.type }}
 {{- fail "stalwart.blobStore.type is empty, azure or s3" }}
+{{- else if or .blobStore.existingSecret .blobStore.azure.storageAccount .blobStore.s3.bucket }}
+{{- fail "stalwart.blobStore is set, but stalwart.blobStore.type is empty" }}
 {{- end }}
 guard BlobStore {{ index $place 0 }} {{ default "none" .newStore }} {{ index $place 1 | toJson }}
 set BlobStore - - {{ $blob | toJson }}
@@ -191,7 +193,7 @@ key ApiKey accounts {{ include "oba.stalwart.accountsSecret" $ }} {"description"
 {{- $directory := dict "directoryId" nil }}
 {{- if .oidc.issuer }}
 {{- $directory = dict "directoryId" "#sign-in" }}
-upsert Directory sign-in {} {{ dict "@type" "Oidc" "description" "Sign-in" "issuerUrl" .oidc.issuer "claimUsername" .oidc.usernameClaim "acceptedAudiences" (dict .oidc.audience true) "unscopedTokens" "reject" | toJson }}
+upsert Directory sign-in {} {{ dict "@type" "Oidc" "description" "Sign-in" "issuerUrl" .oidc.issuer "claimUsername" (required "stalwart.oidc.usernameClaim is empty" .oidc.usernameClaim) "acceptedAudiences" (dict (required "stalwart.oidc.audience is empty" .oidc.audience) true) "unscopedTokens" "reject" | toJson }}
 {{- end }}
 set Authentication - - {{ $directory | toJson }}
 {{- $certificate := dict "certificate" (dict "@type" "File" "filePath" "/tls/tls.crt") "privateKey" (dict "@type" "File" "filePath" "/tls/tls.key") }}
@@ -209,7 +211,9 @@ replace Certificate - - {{ ternary (dict "smtp" $certificate) dict (ne .tls.exis
 {{- $_ := required "stalwart.outgoing relay needs stalwart.relay.host" .relay.host }}
 {{- $auth := dict "@type" "None" }}
 {{- if .relay.existingSecret }}
-{{- $auth = dict "@type" "Basic" "username" .relay.username "secret" (dict "@type" "EnvironmentVariable" "variableName" "RELAY_PASSWORD") }}
+{{- $auth = dict "@type" "Basic" "username" (required "stalwart.relay.existingSecret needs stalwart.relay.username" .relay.username) "secret" (dict "@type" "EnvironmentVariable" "variableName" "RELAY_PASSWORD") }}
+{{- else if .relay.username }}
+{{- fail "stalwart.relay.username needs stalwart.relay.existingSecret" }}
 {{- end }}
 {{- $route = "relay" }}
 {{- $_ := set $routes $route (dict "@type" "Relay" "name" $route "host" .relay.host "port" (int .relay.port) "protocol" "smtp" "implicitTls" (eq (int .relay.port) 465) "auth" $auth) }}
