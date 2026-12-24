@@ -171,22 +171,6 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
     }
 
     @Override
-    @Transactional
-    public void removeLostReaders(UUID organizationId, UUID channelId) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_ACCESS_CHECKING,
-                channelId);
-        // Who is in the channel now
-        List<ChatVoiceParticipant> participants =
-                chatVoiceParticipantRepository.findByChannelIdOrderByJoinedAtAscUserIdAsc(channelId);
-        // Whoever can no longer read the channel loses their place in it
-        List<UUID> lostReaders = removeNonReaders(organizationId, channelId, participants);
-        // They are disconnected from the room once the change commits, and the readers see them gone
-        publishDisconnects(channelId, lostReaders);
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_ACCESS_CHECKED,
-                channelId, lostReaders);
-    }
-
-    @Override
     public List<UUID> listOpenRoomChannelIds() {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_ROOMS_LISTING);
         // The rooms LiveKit has open
@@ -224,32 +208,6 @@ public class ChatVoiceServiceImpl implements ChatVoiceService {
         disconnectLostReaders(roomName, connected, lostReaders);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_RECONCILED,
                 channelId, recorded.size(), connected.size(), removed, lostReaders.size());
-    }
-
-    /**
-     * Removes the participants who cannot read the channel, with the same check as reading it.
-     *
-     * @return the users removed
-     */
-    private List<UUID> removeNonReaders(UUID organizationId, UUID channelId, List<ChatVoiceParticipant> participants) {
-        List<UUID> lostReaders = new ArrayList<>();
-        for (ChatVoiceParticipant participant : participants) {
-            if (!chatChannelQueryService.canRead(organizationId, participant.getUserId(), channelId)) {
-                chatVoiceParticipantRepository.deleteByChannelIdAndUserId(channelId, participant.getUserId());
-                lostReaders.add(participant.getUserId());
-            }
-        }
-        return lostReaders;
-    }
-
-    /**
-     * Asks for the users who lost access to be disconnected after the commit; nothing when nobody did.
-     */
-    private void publishDisconnects(UUID channelId, List<UUID> lostReaders) {
-        if (lostReaders.isEmpty()) {
-            return;
-        }
-        applicationEventPublisher.publishEvent(new ChatVoiceChangedEvent(channelId, List.copyOf(lostReaders), false));
     }
 
     /**

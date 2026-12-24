@@ -21,6 +21,10 @@ import java.util.UUID;
  * can end a user's right to read the space's channels, so the realtime layer
  * checks those users' open subscriptions again.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  * @param type            what happened to the space
  * @param organizationId  organization of the space
  * @param spaceId         the space
@@ -32,7 +36,14 @@ public record ChatSpaceChangedEvent(Type type,
                                     UUID spaceId,
                                     List<UUID> affectedUserIds) {
 
-    /** What happened to a space. */
+    /**
+     * What happened to a space.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
     public enum Type {
         CREATED,
         UPDATED,

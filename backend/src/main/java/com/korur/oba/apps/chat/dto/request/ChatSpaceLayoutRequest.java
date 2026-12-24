@@ -20,6 +20,13 @@ import com.korur.oba.apps.chat.constant.ChatConstant;
  * channels on top, then the groups, each with its channels, all in order. It
  * names every live channel and group of the space exactly once, so a layout
  * built from an old list is refused rather than dropping a channel.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-23
+ * @updated 2026-12-24
+ * @param channelIds the channels without a group, first on top
+ * @param groups     every group of the space with its channels, first on top
  */
 @Schema(description = "Chat space layout request")
 public record ChatSpaceLayoutRequest(
@@ -27,7 +34,7 @@ public record ChatSpaceLayoutRequest(
         @Schema(description = "The channels without a group, first on top",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "[\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\"]")
         @NotNull(message = "Channel IDs are required")
-        @Size(max = ChatConstant.MAX_CHANNEL_MEMBERS_PER_REQUEST, message = "At most 200 channels")
+        @Size(max = ChatConstant.MAX_LAYOUT_CHANNELS_PER_LIST, message = "At most 200 channels")
         List<@NotNull UUID> channelIds,
 
         @Schema(description = "Every group of the space with its channels, first on top",
@@ -40,6 +47,10 @@ public record ChatSpaceLayoutRequest(
     /**
      * One group of the layout with its channels.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      * @param spaceGroupId the group
      * @param channelIds   its channels, first on top
      */
@@ -54,7 +65,7 @@ public record ChatSpaceLayoutRequest(
             @Schema(description = "The channels of the group, first on top",
                     requiredMode = Schema.RequiredMode.REQUIRED, example = "[\"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\"]")
             @NotNull(message = "Channel IDs are required")
-            @Size(max = ChatConstant.MAX_CHANNEL_MEMBERS_PER_REQUEST, message = "At most 200 channels")
+            @Size(max = ChatConstant.MAX_LAYOUT_CHANNELS_PER_LIST, message = "At most 200 channels")
             List<@NotNull UUID> channelIds
     ) {
     }

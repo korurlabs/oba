@@ -449,7 +449,7 @@
   "chatChannelErrorMembersNotExpected": "Members can only be chosen when a channel becomes private.",
   "chatChannelErrorNotPrivate": "Members are managed only in a private channel.",
   "chatChannelErrorPurposePrivate": "Set this channel to General before making it private.",
-  "chatChannelErrorPurposeTaken": "Another channel already has this purpose. Set that channel to General first.",
+  "chatChannelErrorPurposeTaken": "Another channel already has this purpose. Delete that channel first.",
   "chatChannelErrorMemberNotActive": "Everyone you add must be an active member of the organization.",
   "chatChannelErrorNotFound": "This channel no longer exists, or you no longer have access to it.",
   "chatChannelErrorNotAllowed": "Only an owner or admin of the organization can do this.",

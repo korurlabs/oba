@@ -89,6 +89,10 @@ public interface ChatSpaceQueryService {
      * Lists the spaces a user sees in the space rail, in the organization's
      * order: all for an owner or admin, the ones the user reads otherwise.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param user           the reader
      * @param organizationId the request's organization
      * @return the spaces, organization group names only for an owner or admin
@@ -98,6 +102,10 @@ public interface ChatSpaceQueryService {
     /**
      * Finds a live space of an organization.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the request's organization
      * @param spaceId        ID of the space
      * @return the space
@@ -109,6 +117,10 @@ public interface ChatSpaceQueryService {
     /**
      * Finds a live group (section) of one of an organization's spaces.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      * @param organizationId the request's organization
      * @param spaceGroupId   ID of the group
      * @return the group
@@ -121,6 +133,10 @@ public interface ChatSpaceQueryService {
      * Finds a live space of an organization that a user reads or sees as an
      * owner or admin; any other space is reported like a missing one.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the request's organization
      * @param userId         the reader
      * @param spaceId        ID of the space
@@ -134,6 +150,10 @@ public interface ChatSpaceQueryService {
      * Checks whether a user owns or administers the organization, and so
      * sees and manages every space.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the organization
      * @param userId         the user
      * @return true for an OWNER or ADMIN

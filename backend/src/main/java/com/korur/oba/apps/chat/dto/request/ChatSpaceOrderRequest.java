@@ -18,6 +18,12 @@ import com.korur.oba.apps.chat.constant.ChatConstant;
  * Request payload used to set the organization's shared space order. It
  * names every live space exactly once, so an order built from an old list is
  * refused rather than dropping a space.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-23
+ * @updated 2026-12-24
+ * @param spaceIds every live space of the organization, first on top
  */
 @Schema(description = "Chat space order request")
 public record ChatSpaceOrderRequest(

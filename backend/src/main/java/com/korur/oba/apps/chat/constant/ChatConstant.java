@@ -285,26 +285,62 @@ public final class ChatConstant {
 
     /**
      * Most live spaces an organization may have, so its space rail stays short enough to scan.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     public static final int MAX_SPACES_PER_ORGANIZATION = 50;
 
     /**
      * Most organization groups one request may assign to a space.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     public static final int MAX_SPACE_ORGANIZATION_GROUPS_PER_REQUEST = 200;
 
     /**
      * Most organization groups a space may carry, so an admin can still see who reads it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     public static final int MAX_ORGANIZATION_GROUPS_PER_SPACE = 50;
 
     /**
      * Most live groups (sections) a space may have, so its channel column stays short enough to scan.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      */
     public static final int MAX_GROUPS_PER_SPACE = 50;
 
     /**
+     * Most channels one list of a space layout may name: the ungrouped
+     * channels, or the channels of one group.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     */
+    public static final int MAX_LAYOUT_CHANNELS_PER_LIST = 200;
+
+    /**
      * Longest channel topic, the line under the channel name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      */
     public static final int MAX_CHANNEL_TOPIC_LENGTH = 250;
 
