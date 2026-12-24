@@ -13,8 +13,8 @@ import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
@@ -94,15 +94,53 @@ class StalwartManagementClientUnitTest {
         void account_tellsItsAccess() {
             // Arrange and act: an open account, then a blocked one.
             answerAccount("\"@type\":\"User\",\"permissions\":{\"@type\":\"Inherit\"}");
-            Optional<StalwartUserAccount> open = client.findAccount("d1", "ayla");
+            List<StalwartUserAccount> open = client.findAccounts("d1", "ayla");
             answerAccount("\"@type\":\"User\",\"permissions\":{\"@type\":\"Merge\","
                     + "\"disabledPermissions\":{\"authenticate\":true}}");
-            Optional<StalwartUserAccount> blocked = client.findAccount("d1", "Ayla");
+            List<StalwartUserAccount> blocked = client.findAccounts("d1", "Ayla");
 
             // Assert: each as it is.
-            assertThat(open).contains(new StalwartUserAccount("a1", false, false));
-            assertThat(blocked).contains(new StalwartUserAccount("a1", true, true));
-            assertThat(client.findAccount("d1", "berk")).isEmpty();
+            assertThat(open).containsExactly(new StalwartUserAccount("a1", "ayla", false, false));
+            assertThat(blocked).containsExactly(new StalwartUserAccount("a1", "ayla", true, true));
+            assertThat(client.findAccounts("d1", "berk")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Every spelling of the address is found, and no other name")
+        void capitalLetters_areFoundToo() {
+            // Arrange: a sign-in with a capital letter opened a second account.
+            stalwart.answerMethod("x:Account/query", "{\"ids\":[\"a2\",\"a3\",\"a1\"]}");
+            stalwart.answerMethod("x:Account/get", "{\"list\":[{\"id\":\"a2\",\"name\":\"Ayla\",\"@type\":\"User\"},"
+                    + "{\"id\":\"a3\",\"name\":\"ayla.demir\",\"@type\":\"User\"},"
+                    + "{\"id\":\"a1\",\"name\":\"ayla\",\"@type\":\"User\"}]}");
+
+            // Act and Assert: the right one first.
+            assertThat(client.findAccounts("d1", "ayla")).extracting(StalwartUserAccount::id)
+                    .containsExactly("a1", "a2");
+        }
+
+        @Test
+        @DisplayName("By its id an account is found whatever its address, until it is gone")
+        void accountById_isRead() {
+            // Arrange, Act and Assert: there, then gone.
+            answerAccount("\"@type\":\"User\"");
+            assertThat(client.readAccount("a1")).contains(new StalwartUserAccount("a1", "ayla", false, false));
+            stalwart.answerMethod("x:Account/get", "{\"list\":[],\"notFound\":[\"a1\"]}");
+            assertThat(client.readAccount("a1")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Another address is given to the same account, unless somebody has it")
+        void rename_changesTheName() {
+            // Arrange: taken, then refused.
+            stalwart.answerMethod("x:Account/set", "{\"updated\":{\"a1\":null}}",
+                    "{\"notUpdated\":{\"a1\":{\"type\":\"primaryKeyViolation\"}}}");
+
+            // Act and Assert: only the name is sent.
+            client.renameAccount("a1", "ayla.demir");
+            assertThat(stalwart.callsOf("x:Account/set").getFirst().path("update").path("a1").toString())
+                    .isEqualTo("{\"name\":\"ayla.demir\"}");
+            assertThatThrownBy(() -> client.renameAccount("a1", "berk")).isInstanceOf(BadGatewayException.class);
         }
 
         @Test
@@ -112,7 +150,7 @@ class StalwartManagementClientUnitTest {
             answerAccount("\"@type\":\"Group\"");
 
             // Act and Assert: a failure, so nobody gets or loses it.
-            assertThatThrownBy(() -> client.findAccount("d1", "ayla")).isInstanceOf(BadGatewayException.class);
+            assertThatThrownBy(() -> client.findAccounts("d1", "ayla")).isInstanceOf(BadGatewayException.class);
         }
     }
 
@@ -127,7 +165,7 @@ class StalwartManagementClientUnitTest {
             stalwart.answerMethod("x:Account/set", "{\"created\":{\"account\":{\"id\":\"a1\"}}}");
 
             // Act: create it.
-            client.createAccount("d1", "ayla", "Ayla Demir");
+            assertThat(client.createAccount("d1", "ayla", "Ayla Demir")).isEqualTo("a1");
 
             // Assert: what was sent, with Oba's own key.
             JsonNode account = stalwart.callsOf("x:Account/set").getFirst().path("create").path("account");
@@ -160,8 +198,8 @@ class StalwartManagementClientUnitTest {
             stalwart.answerMethod("x:Account/set", "{\"updated\":{\"a1\":null}}");
 
             // Act: block an account of plain rights, then open it.
-            client.changeAccess(new StalwartUserAccount("a1", false, false), true);
-            client.changeAccess(new StalwartUserAccount("a1", true, true), false);
+            client.changeAccess(new StalwartUserAccount("a1", "ayla", false, false), true);
+            client.changeAccess(new StalwartUserAccount("a1", "ayla", true, true), false);
 
             // Assert: the whole object first, then only Oba's three entries; nothing is ever destroyed.
             JsonNode block = stalwart.callsOf("x:Account/set").getFirst().path("update").path("a1");
