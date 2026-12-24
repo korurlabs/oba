@@ -1,0 +1,19 @@
+package com.korur.oba.apps.mail.constant.service;
+
+/**
+ * Log messages of the service that saves files of mails in Drive.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+public final class MailboxDriveServiceLogConstant {
+
+    private MailboxDriveServiceLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String FILE_SAVING = "Saving a file of mail {} in Drive";
+    public static final String FILE_SAVED = "Saved a file of mail {} in Drive as document {}";
+}

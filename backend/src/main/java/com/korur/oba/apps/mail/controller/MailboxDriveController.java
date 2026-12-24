@@ -1,0 +1,83 @@
+package com.korur.oba.apps.mail.controller;
+
+// 1. Framework-level
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
+import com.korur.oba.apps.mail.dto.request.MailboxDriveRequest;
+import com.korur.oba.apps.mail.dto.response.MailboxDriveResponse;
+import com.korur.oba.apps.mail.service.MailboxDriveService;
+import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.dojo.dto.CustomResponse;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.annotation.GetUser;
+import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
+import com.korur.oba.dojo.util.ResponseUtil;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+
+/**
+ * REST controller for saving files of mails in Drive.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/mail")
+@Tag(name = "Mail | Drive", description = "APIs that save files of mails in Drive")
+public class MailboxDriveController {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxDriveController.class);
+
+    private final MailboxDriveService mailboxDriveService;
+    private final LoggingService loggingService;
+
+    /**
+     * Saves a file of a mail in Drive.
+     */
+    @PostMapping("/messages/{mailId}/attachments/{attachmentId}/drive")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Save a file of a mail in Drive", description = "The user needs Mail and Drive")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Saved"),
+            @ApiResponse(responseCode = "403", description = "No access to Mail or to Drive (APP_SEC_001)"),
+            @ApiResponse(responseCode = "404", description = "No such mail, file or folder"),
+            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001)"),
+            @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)")
+    })
+    public ResponseEntity<CustomResponse<MailboxDriveResponse>> saveAttachment(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable String mailId,
+            @PathVariable String attachmentId,
+            @RequestBody MailboxDriveRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "drive");
+        MailboxDriveResponse response = mailboxDriveService.saveAttachment(organizationId, user, mailId,
+                attachmentId, request.folderId());
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "drive");
+        return ResponseUtil.created(MailboxControllerConstant.FILE_SAVED, response);
+    }
+}

@@ -18,6 +18,7 @@ import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailContent;
+import com.korur.oba.apps.mail.dto.internal.MailDriveUpload;
 import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailInvitation;
@@ -121,6 +122,15 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
                 file.blobId());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_OPENED, mailId, file.size());
         return new MailFile(MailFileNameHelper.clean(file.name()), file.size(), content);
+    }
+
+    @Override
+    public MailDriveUpload describeAttachment(String mailId, String attachmentId) {
+        // The file, among those of a mail of the user's own
+        FoundMail mail = mailLocator.find(mailboxAccessHelper.open(), mailId);
+        StalwartEmailPart file = findAttachment(mail, attachmentId);
+        mailboxValidator.ensureFileSize(file.size());
+        return new MailDriveUpload(this, mailId, attachmentId, MailFileNameHelper.clean(file.name()), file.size());
     }
 
     @Override
