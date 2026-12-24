@@ -3,6 +3,7 @@ package com.korur.oba.dojo.security.interceptor;
 // 1. Framework-level
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -253,24 +254,38 @@ class RequiredUserAccessInterceptorUnitTest {
         }
 
         @Test
-        void preHandle_cloudflarePostureAuthenticationOnItsPath_passes() throws Exception {
+        @DisplayName("Cloudflare's posture authentication passes on the posture path without a role check")
+        void cloudflarePostureAuthenticationOnItsPath_passes() throws Exception {
+            // Arrange: the posture chain's authentication on a POST of the posture path
             SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                     "cloudflare", null,
                     AuthorityUtils.createAuthorityList(SecurityConstant.AUTHORITY_INTEGRATION_CLOUDFLARE_POSTURE)));
             request.setMethod("POST");
             request.setRequestURI(SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH);
 
-            assertTrue(interceptor.preHandle(request, response, handler("unannotated")));
+            // Act
+            boolean passed = interceptor.preHandle(request, response, handler("unannotated"));
+
+            // Assert: passed, and no membership was checked
+            assertTrue(passed);
             verifyNoInteractions(validator);
         }
 
         @Test
+        @DisplayName("The posture path is an integration chain path and neither public nor organization exempt")
         void cloudflarePosturePath_isAnIntegrationChainPathAndNeitherPublicNorExempt() {
-            assertTrue(List.of(SecurityConstant.INTEGRATION_CHAIN_PATHS)
-                    .contains(SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH));
-            assertFalse(List.of(SecurityConstant.PUBLIC_PATHS).contains(SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH));
-            assertFalse(List.of(SecurityConstant.ORGANIZATION_EXEMPT_PATHS)
-                    .contains(SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH));
+            // Arrange: the posture path
+            String posturePath = SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH;
+
+            // Act
+            boolean integrationChainPath = List.of(SecurityConstant.INTEGRATION_CHAIN_PATHS).contains(posturePath);
+            boolean publicPath = List.of(SecurityConstant.PUBLIC_PATHS).contains(posturePath);
+            boolean exemptPath = List.of(SecurityConstant.ORGANIZATION_EXEMPT_PATHS).contains(posturePath);
+
+            // Assert: only on the integration chain list
+            assertTrue(integrationChainPath);
+            assertFalse(publicPath);
+            assertFalse(exemptPath);
         }
 
         @Test
@@ -338,15 +353,19 @@ class RequiredUserAccessInterceptorUnitTest {
         }
 
         @Test
-        void preHandle_cloudflarePostureAuthenticationOutsideItsPath_throwsForbidden() throws Exception {
+        @DisplayName("Cloudflare's posture authentication is refused GEN_SEC_002 outside the posture path")
+        void cloudflarePostureAuthenticationOutsideItsPath_throwsForbidden() {
+            // Arrange: the posture chain's authentication on a member endpoint
             SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                     "cloudflare", null,
                     AuthorityUtils.createAuthorityList(SecurityConstant.AUTHORITY_INTEGRATION_CLOUDFLARE_POSTURE)));
             request.setRequestURI("/ulak/devices");
 
+            // Act
             ForbiddenException exception = assertThrows(ForbiddenException.class,
                     () -> interceptor.preHandle(request, response, handler("guestOk")));
 
+            // Assert: refused, and no membership was checked
             assertEquals("GEN_SEC_002", exception.getErrorCode());
             verifyNoInteractions(validator);
         }

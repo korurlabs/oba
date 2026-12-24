@@ -93,7 +93,9 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
 
     /**
      * Purpose:
-     * Passes a request on, or answers 413 when it is a multipart body declared larger than its limit.
+     * Passes a request on, or answers 413 when it is a multipart body declared larger than its limit. The
+     * editor's save callback and Cloudflare's posture request are refused above their limits whatever their
+     * content type, whether the body declares a larger length or a chunked body runs past the limit.
      *
      * Bigger picture:
      * Runs before the multipart resolver, so a body refused here is never read or written to disk. A
@@ -103,7 +105,7 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-16
-     * @updated 2026-12-16
+     * @updated 2026-12-24
      */
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
@@ -146,8 +148,7 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
             return EDITOR_CALLBACK_LIMIT_BYTES;
         }
         // Cloudflare's posture request lists at most 1,000 devices, so it has its own limit
-        if (HttpMethod.POST.matches(request.getMethod())
-                && SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH.equals(RequestPathHelper.pathWithinApplication(request))) {
+        if (isCloudflarePosture(request)) {
             return CLOUDFLARE_POSTURE_LIMIT_BYTES;
         }
         if (HttpMethod.POST.matches(request.getMethod())

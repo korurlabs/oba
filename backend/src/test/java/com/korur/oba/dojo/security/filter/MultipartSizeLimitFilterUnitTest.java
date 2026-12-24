@@ -29,6 +29,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Proves the multipart size limits: 12 MiB for every path by default and 251 MiB for POST
  * /documents/files, each passing a body of exactly the limit and refusing one byte more with 413
  * GEN_API_008, a chunked body refused when its parts add up to more, while other bodies pass untouched.
+ * The editor's save callback (64 KiB) and Cloudflare's posture request (1 MiB) are held to their limits
+ * whatever their content type, declared or chunked.
  *
  * Bigger picture:
  * The servlet multipart ceiling is the largest override, so this filter keeps every other path at
@@ -37,7 +39,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-16
- * @updated 2026-12-16
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 class MultipartSizeLimitFilterUnitTest {
