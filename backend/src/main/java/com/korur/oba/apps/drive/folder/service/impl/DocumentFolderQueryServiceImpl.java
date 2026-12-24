@@ -41,7 +41,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-11
- * @updated 2026-12-11
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -69,7 +69,7 @@ public class DocumentFolderQueryServiceImpl implements DocumentFolderQueryServic
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-11
-     * @updated 2026-12-11
+     * @updated 2026-12-24
      * @param user           the caller
      * @param organizationId the organization from the checked request header
      * @return the folders, each with its direct document count and last editor

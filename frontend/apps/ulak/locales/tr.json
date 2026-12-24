@@ -14,12 +14,13 @@
     "integrations": "Entegrasyonlar",
     "azureIntegration": "Azure",
     "appleIntegration": "Apple",
+    "cloudflareIntegration": "Cloudflare",
     "organizationSettings": "Organizasyon ayarları",
     "language": "Dil"
   },
   "organizationGate": {
     "title": "Bir organizasyon seçin",
-    "description": "Ulak tek seferde bir organizasyonu yönetir. Sahibi veya yöneticisi olduğunuz birini seçin."
+    "description": "Admin uygulaması tek seferde bir organizasyonu yönetir. Sahibi veya yöneticisi olduğunuz birini seçin."
   },
   "agents": {
     "description": "Bu organizasyonda çalışan yapay zekâ ajanları; rolleri, uygulamaları ve token'larıyla.",
@@ -198,7 +199,14 @@
       },
       "apple": {
         "name": "Apple",
-        "description": "Mac'leriniz Apple Business ve Apple bildirim hizmeti üzerinden Ulak'a kaydolur.",
+        "description": "Mac'leriniz Apple Business ve Apple bildirim hizmeti üzerinden Admin uygulamasına kaydolur.",
+        "notSetUp": "Kurulmadı",
+        "open": "Yönet"
+      },
+      "cloudflare": {
+        "name": "Cloudflare Zero Trust",
+        "description": "Cloudflare Access, cihazlarınızı içeri almadan önce Admin uygulamasındaki duruş bilgisine göre denetler.",
+        "connected": "Bağlı",
         "notSetUp": "Kurulmadı",
         "open": "Yönet"
       }
@@ -371,7 +379,7 @@
       },
       "business": {
         "title": "Apple Business",
-        "description": "Bağlantıyı Apple Business'a bağlayın; böylece atanan Mac'ler Ulak'a kaydolur.",
+        "description": "Bağlantıyı Apple Business'a bağlayın; böylece atanan Mac'ler Admin uygulamasına kaydolur.",
         "downloadStep": "Sertifikayı indirin. Apple Business'ta bu sertifikayla bir MDM sunucusu ekleyin ve Mac'lerinizi ona atayın.",
         "download": "Sertifikayı indir",
         "downloading": "İndiriliyor...",
@@ -386,7 +394,7 @@
       },
       "push": {
         "title": "Apple Push",
-        "description": "Ulak'ın Mac'lerinizi komutlarını almaları için uyandırabilmesi için bağlantıya bir bildirim sertifikası verin.",
+        "description": "Admin uygulamasının Mac'lerinizi komutlarını almaları için uyandırabilmesi için bağlantıya bir bildirim sertifikası verin.",
         "certificateExpires": "Geçerli bildirim sertifikasının bitiş tarihi: {date}. Konu: {topic}.",
         "sameAccountTitle": "Aynı Apple Hesabıyla yenileyin",
         "sameAccountDescription": "identity.apple.com'da geçerli sertifikayı oluşturan Apple Hesabıyla oturum açın ve Oluştur yerine Yenile'yi seçin. Başka bir hesabın sertifikası reddedilir, çünkü kayıtlı hiçbir Mac artık bildirim alamaz. Geçerli sertifika, yenisini yükleyene kadar çalışmaya devam eder.",
@@ -413,6 +421,40 @@
         "confirmDescription": "Cihaz CA'sı, FileVault emanet anahtarı ve Apple kimlik bilgileri kalıcı olarak silinir ve geri getirilemez. Mac'lerin yeni bir bağlantı üzerinden yeniden kaydolması gerekir.",
         "cancel": "İptal"
       }
+    },
+    "cloudflare": {
+      "title": "Cloudflare bağlantısı",
+      "description": "Bağlantı, Admin uygulamasının cihaz duruşu API'sinin önündeki Cloudflare Access uygulamasını belirtir; böylece Admin uygulaması yalnızca Cloudflare'in bu kuruluş için imzaladığı duruş denetimlerini yanıtlar. Her kuruluşun bir bağlantısı vardır.",
+      "loading": "Cloudflare bağlantısı yükleniyor",
+      "loadError": "Cloudflare bağlantısı yüklenemedi",
+      "setup": {
+        "application": "Access > Applications altında Admin uygulamasının cihaz duruşu API yolu için self-hosted bir uygulama ekleyin.",
+        "policy": "Uygulamaya bir service token'a izin veren bir Service Auth ilkesi verin ve bu token'ı özel cihaz duruşu entegrasyonunda kullanın.",
+        "values": "Ekip alan adınızı ve uygulamanın AUD etiketini Overview sekmesinden kopyalayıp aşağıya yapıştırın."
+      },
+      "teamDomainLabel": "Ekip alan adı",
+      "teamDomainFormat": ".cloudflareaccess.com ile biten bir ana bilgisayar adı girin",
+      "audTagLabel": "AUD etiketi",
+      "audTagFormat": "AUD etiketini 64 onaltılık karakter olarak girin",
+      "connect": "Bağla",
+      "save": "Kaydet",
+      "saving": "Kaydediliyor...",
+      "edit": "Düzenle",
+      "createdAt": "Bağlanma zamanı",
+      "updatedAt": "Son değişiklik",
+      "cancel": "İptal",
+      "createSuccess": "Cloudflare bağlantısı kuruldu",
+      "updateSuccess": "Cloudflare bağlantısı kaydedildi",
+      "deleteSuccess": "Cloudflare bağlantısı silindi",
+      "errors": {
+        "CFL_NOT_001": "Bu Cloudflare bağlantısı artık yok.",
+        "CFL_STA_001": "Bu kuruluşun zaten bir Cloudflare bağlantısı var.",
+        "CFL_STA_002": "Bu Access uygulaması zaten başka bir kuruluşa bağlı. Kendi uygulamanızın AUD etiketini kullanın.",
+        "CFL_STA_003": "Cloudflare bağlantısını başka biri değiştirdi. Sayfa yeni değerleri gösteriyor; yeniden düzenleyin."
+      },
+      "deleteConnection": "Bağlantıyı sil",
+      "deleteConfirmTitle": "Cloudflare bağlantısı silinsin mi?",
+      "deleteConfirmDescription": "Cloudflare üzerinden cihaz duruşu denetimleri, yeniden bağlanana kadar bu kuruluş için çalışmaz."
     }
   },
   "errors": {
@@ -500,7 +542,7 @@
       "positionsNotSet": "Ayarlanmadı",
       "positionsEdit": "{name} kişisinin pozisyonlarını düzenle",
       "positionsTitle": "{name} kişisinin pozisyonları",
-      "positionsDescription": "Bu kişinin bu organizasyondaki pozisyonları, örneğin CISO. Kazan bunları kişinin sahibi olduğu risklerin yanında gösterir; bir iç denetçi risk sahibi olamaz ve risk onaylayamaz. Hepsini kaldırmak için hiçbirini seçmeyin.",
+      "positionsDescription": "Bu kişinin bu organizasyondaki pozisyonları, örneğin CISO. Operate bunları kişinin sahibi olduğu risklerin yanında gösterir; bir iç denetçi risk sahibi olamaz ve risk onaylayamaz. Hepsini kaldırmak için hiçbirini seçmeyin.",
       "positionsPlaceholder": "Pozisyon seçin",
       "positionsHint": "Geçerli olan her pozisyonu seçin.",
       "positionsInvalid": "Her pozisyonu en fazla bir kez seçin.",
@@ -736,7 +778,7 @@
       "noMembers": "Aktif üye bulunamadı",
       "membersLoadError": "Üyeler yüklenemedi",
       "groupsLoadError": "Gruplar yüklenemedi",
-      "ownerNote": "Sahip, erişim verilmeden tüm uygulamaları kullanır. Kaya, Otak ve Drive için Üye veya daha yüksek bir rol gerekir.",
+      "ownerNote": "Sahip, erişim verilmeden tüm uygulamaları kullanır. Agents, Relations ve Drive uygulamaları için Üye veya daha yüksek bir rol gerekir.",
       "grantSuccess": "Erişim verildi",
       "grantError": "Erişim verilemedi. Lütfen tekrar deneyin.",
       "revokeSuccess": "Erişim geri alındı",
@@ -818,7 +860,7 @@
   },
   "noAccess": {
     "title": "Yönettiğiniz bir organizasyon yok",
-    "description": "Ulak, sahibi veya yöneticisi olduğunuz aktif organizasyonları açar. Kendi profilinizi, ayarlarınızı ve davetlerinizi hesabınızda yönetebilir ya da orada bir organizasyon oluşturabilirsiniz.",
+    "description": "Admin uygulaması, sahibi veya yöneticisi olduğunuz aktif organizasyonları açar. Kendi profilinizi, ayarlarınızı ve davetlerinizi hesabınızda yönetebilir ya da orada bir organizasyon oluşturabilirsiniz.",
     "openAccount": "Hesabınızı açın",
     "createOrganization": "Organizasyon oluşturun"
   },
@@ -846,8 +888,8 @@
     "loadError": "Ayarlar yüklenemedi.",
     "retry": "Tekrar dene",
     "noAccess": {
-      "title": "Kazan erişimi yok",
-      "description": "Bu organizasyonda Kazan erişiminiz yok, bu yüzden ayarları gösterilmiyor.",
+      "title": "Operate erişimi yok",
+      "description": "Bu organizasyonda Operate erişiminiz yok, bu yüzden ayarları gösterilmiyor.",
       "action": "Erişimi aç"
     },
     "overview": {
@@ -863,7 +905,7 @@
       "openSettings": "Ayarları aç"
     },
     "kazan": {
-      "title": "Kazan ayarları",
+      "title": "Operate ayarları",
       "keysTitle": "Zafiyet anahtarları",
       "vulnerabilityKeyPrefix": "Zafiyet anahtarı öneki",
       "vulnerabilityKeyPrefixRule": "Harfle başlayan 2 ile 10 arası harf veya rakam. Büyük harfle kaydedilir.",
@@ -900,8 +942,8 @@
       "runbookKeyPrefixRule": "Harfle başlayan 2 ile 10 arası harf veya rakam. Büyük harfle kaydedilir.",
       "runbookKeyPrefixInvalid": "Bu önek yukarıdaki kurala uymuyor.",
       "runbookExistingKeys": "Mevcut runbook'lar KRBK-07 gibi anahtarlarını korur. Yeni önek yalnızca yeni runbook'lara verilir ve numaraları devam eder.",
-      "updateSuccess": "Kazan ayarları kaydedildi.",
-      "updateError": "Kazan ayarları kaydedilemedi."
+      "updateSuccess": "Operate ayarları kaydedildi.",
+      "updateError": "Operate ayarları kaydedilemedi."
     }
   },
   "devices": {
@@ -937,7 +979,7 @@
     "fileVaultKeyMissing": {
       "badge": "Kurtarma anahtarı yok",
       "title": "FileVault kurtarma anahtarı yok",
-      "description": "FileVault açık, ancak Ulak bu Mac'in kurtarma anahtarını tutmuyor; bu yüzden anahtar gösterilemez veya yenilenemez. FileVault'u kapatıp yeniden açın ya da kullanıcının yeni bir kurtarma anahtarı oluşturmasını sağlayın."
+      "description": "FileVault açık, ancak Admin uygulaması bu Mac'in kurtarma anahtarını tutmuyor; bu yüzden anahtar gösterilemez veya yenilenemez. FileVault'u kapatıp yeniden açın ya da kullanıcının yeni bir kurtarma anahtarı oluşturmasını sağlayın."
     },
     "pagination": {
       "label": "Cihaz sayfaları",
@@ -1038,22 +1080,24 @@
     "findings": {
       "title": "Açık bulgular",
       "loading": "Bulgular yükleniyor",
-      "empty": "Açık bulgu yok. Mac, Kazan'ın son kontrol ettiği tüm cihaz kurallarını karşılıyor.",
-      "notChecked": "Açık bulgu yok. Kazan yalnızca kayıtlı Mac'leri kontrol eder, bu Mac kontrol edilmemiş olabilir.",
-      "openInKazan": "{ticket} kaydını Kazan'da aç: {title}",
+      "empty": "Açık bulgu yok. Mac, Operate'in son kontrol ettiği tüm cihaz kurallarını karşılıyor.",
+      "notChecked": "Açık bulgu yok. Operate yalnızca kayıtlı Mac'leri kontrol eder, bu Mac kontrol edilmemiş olabilir.",
+      "openInKazan": "{ticket} kaydını Operate'te aç: {title}",
       "rule": "Kural: {rule}",
       "priority": "Öncelik {priority}",
       "openedAt": "Açılış: {date}",
       "rules": {
         "FILEVAULT": "FileVault açık",
-        "FILEVAULT_KEY_ESCROW": "Kurtarma anahtarı Ulak'ta",
+        "FILEVAULT_KEY_ESCROW": "Kurtarma anahtarı Admin uygulamasında",
         "FIREWALL": "Güvenlik duvarı açık",
         "OS_UPDATE": "Zorunlu güncelleme kurulu",
         "OS_MINIMUM": "Asgari macOS sürümü",
         "SIP": "Sistem Bütünlüğü Koruması açık",
         "GATEKEEPER": "Gatekeeper açık",
         "CHECK_IN": "Yakın zamanda bağlantı",
-        "BASELINE_PROFILES": "Temel profiller kurulu"
+        "BASELINE_PROFILES": "Temel profiller kurulu",
+        "MACOS_VULNERABILITIES": "macOS güvenlik güncellemeleri yüklü",
+        "APP_VULNERABILITIES": "Yüklü uygulamalarda bilinen CVE yok"
       }
     },
     "profiles": {
@@ -1093,7 +1137,7 @@
       "emptyTitle": "Henüz komut yok",
       "emptyDescription": "Bu Mac'e gönderilen komutlar burada görünür.",
       "errorReported": "Hata bildirildi",
-      "requestedBySystem": "Ulak",
+      "requestedBySystem": "Admin uygulaması",
       "columns": {
         "requestType": "Komut",
         "status": "Durum",
@@ -1170,7 +1214,7 @@
       "lock": {
         "button": "Kilitle",
         "title": "Bu Mac'i kilitle",
-        "description": "{serial} Mac'i, Ulak'ın oluşturduğu altı haneli bir PIN ile kilitlenir. Onaylamak için seri numarasını yazın.",
+        "description": "{serial} Mac'i, Admin uygulamasının oluşturduğu altı haneli bir PIN ile kilitlenir. Onaylamak için seri numarasını yazın.",
         "confirm": "Mac'i kilitle",
         "success": "Kilitleme sıraya alındı"
       },
@@ -1184,7 +1228,7 @@
       "retire": {
         "button": "Kullanımdan kaldır",
         "title": "Bu Mac'i kullanımdan kaldır",
-        "description": "Ulak, {serial} Mac'indeki profillerini kaldırır ve sahip bağlantısını sonlandırır. Mac, Apple Business'ta atanmış olarak kalır. Onaylamak için seri numarasını yazın.",
+        "description": "Admin uygulaması, {serial} Mac'indeki profillerini kaldırır ve sahip bağlantısını sonlandırır. Mac, Apple Business'ta atanmış olarak kalır. Onaylamak için seri numarasını yazın.",
         "confirm": "Mac'i kullanımdan kaldır",
         "success": "Kullanımdan kaldırma sıraya alındı"
       },
@@ -1236,7 +1280,7 @@
       "versionOutdated": "Başka bir sahip bu arada temel ayarları değiştirdi. Onun ayarları şimdi gösteriliyor; kontrol edip yeniden kaydedin.",
       "readOnly": "Cihaz temel ayarlarını yalnızca bir sahip değiştirebilir.",
       "effectTitle": "Bir değişiklik ne yapar",
-      "effectDelivery": "Ulak değişen ayarları yeniden imzalar ve yönetilen her Mac'e bir sonraki bağlantısında gönderir.",
+      "effectDelivery": "Admin uygulaması değişen ayarları yeniden imzalar ve yönetilen her Mac'e bir sonraki bağlantısında gönderir.",
       "effectMacosVersion": "En düşük macOS sürümünün kendisi Mac'lere gönderilmez, ancak ana sürümü Mac'lerin güncelleme son tarihine kadar hangi macOS sürümünü yüklemesi gerektiğini belirler.",
       "effectEmail": "Organizasyonun her sahibi değişiklikle ilgili bir e-posta alır.",
       "defaults": "Bu organizasyon varsayılan temel ayarları kullanıyor; henüz hiçbir sahip değiştirmedi.",

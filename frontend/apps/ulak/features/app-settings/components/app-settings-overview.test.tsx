@@ -115,7 +115,9 @@ describe("AppSettingsOverview", () => {
   test("lists the five grantable apps in catalogue order", async () => {
     const screen = await show();
     const text = screen.text();
-    const positions = ["Kazan", "Kaya", "Kalkan", "Otak", "Drive"].map((name) => text.indexOf(name));
+    const positions = (["kazan", "kaya", "kalkan", "otak", "drive"] as const).map((app) =>
+      text.indexOf(sharedEn.apps[app].name)
+    );
     expect(positions.every((position) => position > -1)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     expect(screen.byTag("h2")).toHaveLength(5);

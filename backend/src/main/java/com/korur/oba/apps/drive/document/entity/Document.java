@@ -60,7 +60,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-22
- * @updated 2026-12-16
+ * @updated 2026-12-24
  * @see com.korur.oba.apps.drive.document.service.DocumentQueryService
  */
 @Entity

@@ -55,7 +55,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Component
 @RequiredArgsConstructor

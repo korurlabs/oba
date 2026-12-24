@@ -14,6 +14,7 @@ const ENV_KEYS = [
   "KALKAN_URL",
   "OTAK_URL",
   "DRIVE_URL",
+  "MAIL_URL",
   "ULAK_URL",
   "ACCOUNT_URL",
 ] as const;
@@ -46,6 +47,7 @@ describe("appUrl", () => {
     expect(appUrl("kalkan")).toBe("https://kalkan.korur.com");
     expect(appUrl("otak")).toBe("https://otak.korur.com");
     expect(appUrl("drive")).toBe("https://drive.korur.com");
+    expect(appUrl("mail")).toBe("https://mail.korur.com");
     expect(appUrl("ulak")).toBe("https://ulak.korur.com");
     expect(appUrl("account")).toBe("https://account.korur.com");
   });
@@ -58,6 +60,7 @@ describe("appUrl", () => {
     expect(appUrl("kalkan")).toBe("http://localhost:3019");
     expect(appUrl("otak")).toBe("http://localhost:3018");
     expect(appUrl("drive")).toBe("http://localhost:3020");
+    expect(appUrl("mail")).toBe("http://localhost:3022");
     expect(appUrl("ulak")).toBe("http://localhost:3016");
     expect(appUrl("account")).toBe("http://localhost:3017");
   });
@@ -71,6 +74,7 @@ describe("appUrl", () => {
       OTAK_URL: "https://otak.example.test/",
       KALKAN_URL: "https://kalkan.example.test///",
       DRIVE_URL: "https://drive.example.test/",
+      MAIL_URL: "https://mail.example.test/",
     });
 
     expect(appUrl("ulak")).toBe("https://ulak.example.test");
@@ -79,6 +83,7 @@ describe("appUrl", () => {
     expect(appUrl("otak")).toBe("https://otak.example.test");
     expect(appUrl("kalkan")).toBe("https://kalkan.example.test");
     expect(appUrl("drive")).toBe("https://drive.example.test");
+    expect(appUrl("mail")).toBe("https://mail.example.test");
     expect(appUrl("kaya")).toBe("https://kaya.korur.com");
   });
 
@@ -148,13 +153,14 @@ describe("accountOnboardingUrl", () => {
 });
 
 describe("obaApps", () => {
-  test("lists Kazan, Kaya, Kalkan, Otak, Drive and Ulak in that order, each with its given origin and its mark, and leaves Account out", () => {
+  test("lists Kazan, Kaya, Kalkan, Otak, Drive and Ulak in that order, each with its given origin and its mark, and leaves Mail and Account out", () => {
     const appUrls = {
       kazan: "https://k.test",
       kaya: "https://y.test",
       kalkan: "https://l.test",
       otak: "https://o.test",
       drive: "https://r.test",
+      mail: "https://m.test",
       ulak: "https://a.test",
       account: "https://c.test",
     };

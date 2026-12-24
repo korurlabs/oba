@@ -81,7 +81,7 @@ function localMoment(
   hours: number,
   minutes: number,
   seconds: number,
-  ms: number,
+  ms: number
 ): Date {
   const date: Date = new Date(2000, 0, 1);
   date.setFullYear(fields.year, fields.month - 1, fields.day);
@@ -132,6 +132,33 @@ export function addDaysToDateOnly(value: string, days: number): string {
   const fields: DayFields | null = parseDayFields(value);
   if (!fields) return "";
   return formatDayFields(shiftDayFields(fields, days));
+}
+
+/**
+ * The Monday of the week a `YYYY-MM-DD` value is in, for weeks that start on
+ * Monday (ISO 8601). Returns an empty string for a value that is not a day.
+ */
+export function mondayOfDateOnly(value: string): string {
+  const fields: DayFields | null = parseDayFields(value);
+  if (!fields) return "";
+  const daysSinceMonday: number = (utcMidnight(fields).getUTCDay() + 6) % 7;
+  return formatDayFields(shiftDayFields(fields, -daysSinceMonday));
+}
+
+/**
+ * The ISO 8601 week number of a `YYYY-MM-DD` value: week 1 holds 4 January, so
+ * the first or last days of a year can belong to a week of the other year.
+ * Returns null for a value that is not a day.
+ */
+export function isoWeekOfDateOnly(value: string): number | null {
+  const monday: DayFields | null = parseDayFields(mondayOfDateOnly(value));
+  if (!monday) return null;
+  // The Thursday decides which year the week counts for.
+  const thursday: DayFields = shiftDayFields(monday, 3);
+  const newYear: DayFields = { year: thursday.year, month: 1, day: 1 };
+  const dayOfYear: number =
+    (utcMidnight(thursday).getTime() - utcMidnight(newYear).getTime()) / (24 * 60 * 60 * 1000);
+  return Math.floor(dayOfYear / 7) + 1;
 }
 
 /**
@@ -190,4 +217,51 @@ export function formatDateOnly(value: string, locale: string): string {
     return value;
   }
   return formatInstant(utcMidnight(fields), "date", { locale, timeZone: "UTC" }) ?? value;
+}
+
+/**
+ * Shows a range of calendar days with the parts both days share named once
+ * ("December 21 – 25, 2026"), the same days for every viewer and on the server.
+ *
+ * The runtimes disagree about the space around the dash: Node puts a thin space
+ * (U+2009) there and Chromium a normal one. React compares the server's text
+ * with the browser's and reports a hydration error for that one character, so
+ * both get the normal space.
+ *
+ * With a value that is not `YYYY-MM-DD` both values are returned unchanged
+ * with a warning, as `formatDateOnly` does for one.
+ */
+export function formatDateOnlyRange(from: string, to: string, locale: string): string {
+  const first: DayFields | null = parseDayFields(from);
+  const last: DayFields | null = parseDayFields(to);
+  if (!first || !last) {
+    console.warn("[formatDateOnlyRange] value is not a YYYY-MM-DD day", from, to);
+    return `${from} - ${to}`;
+  }
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  })
+    .formatRange(utcMidnight(first), utcMidnight(last))
+    .replaceAll("\u2009", " ");
+}
+
+/**
+ * Shows a calendar day as the head of a calendar column, its short weekday and
+ * its number ("21 Mon", "ma 21"), the same day for every viewer and on the server. A
+ * value that is not `YYYY-MM-DD` is returned unchanged with a warning.
+ */
+export function formatDateOnlyWeekday(value: string, locale: string): string {
+  const fields: DayFields | null = parseDayFields(value);
+  if (!fields) {
+    console.warn("[formatDateOnlyWeekday] value is not a YYYY-MM-DD day", value);
+    return value;
+  }
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(utcMidnight(fields));
 }

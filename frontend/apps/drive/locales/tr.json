@@ -32,7 +32,7 @@
   },
   "noAppAccess": {
     "title": "Drive bu kuruluşta size açık değil",
-    "description": "Drive erişimini kuruluşun sahibi veya yöneticisi Ulak'tan verir.",
+    "description": "Drive erişimini kuruluşun sahibi veya yöneticisi Admin uygulamasından verir.",
     "openAccount": "Hesabı aç"
   },
   "relations": {
@@ -45,7 +45,7 @@
       "notFound": "Bu ilişki artık yok.",
       "forbidden": "Bunu yapma yetkiniz yok.",
       "loadHint": "Bağlantınızı kontrol edip tekrar deneyin.",
-      "noOtakAccess": "İlişkiler Otak'tan okunur ve Otak bu kuruluşta size açık değil."
+      "noOtakAccess": "İlişkiler Relations uygulamasından okunur ve bu uygulama bu kuruluşta size açık değil."
     }
   },
   "documents": {

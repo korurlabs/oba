@@ -32,7 +32,7 @@
   },
   "noAppAccess": {
     "title": "Drive is niet voor je open in deze organisatie",
-    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Drive in Ulak.",
+    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Drive in de Admin-app.",
     "openAccount": "Account openen"
   },
   "relations": {
@@ -45,7 +45,7 @@
       "notFound": "Deze relatie bestaat niet meer.",
       "forbidden": "Je hebt geen toestemming om dit te doen.",
       "loadHint": "Controleer je verbinding en probeer het opnieuw.",
-      "noOtakAccess": "Relaties komen uit Otak, dat in deze organisatie niet voor je open is."
+      "noOtakAccess": "Relaties komen uit de Relations-app, die in deze organisatie niet voor je open is."
     }
   },
   "documents": {

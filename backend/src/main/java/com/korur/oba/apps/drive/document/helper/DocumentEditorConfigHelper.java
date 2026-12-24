@@ -42,7 +42,7 @@ import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-19
- * @updated 2026-12-19
+ * @updated 2026-12-24
  * @see com.korur.oba.apps.drive.document.service.impl.DocumentQueryServiceImpl
  */
 @Component

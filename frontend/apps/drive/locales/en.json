@@ -32,7 +32,7 @@
   },
   "noAppAccess": {
     "title": "Drive is not open to you in this organization",
-    "description": "An owner or admin of the organization grants Drive in Ulak.",
+    "description": "An owner or admin of the organization grants access to Drive in the Admin app.",
     "openAccount": "Open account"
   },
   "relations": {
@@ -45,7 +45,7 @@
       "notFound": "This relation no longer exists.",
       "forbidden": "You do not have permission to do this.",
       "loadHint": "Check your connection and try again.",
-      "noOtakAccess": "Relations are read from Otak, which is not open to you in this organization."
+      "noOtakAccess": "Relations are read from the Relations app, which is not open to you in this organization."
     }
   },
   "documents": {

@@ -45,7 +45,7 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-16
- * @updated 2026-12-21
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 class DocumentAccessHelperUnitTest {
@@ -131,7 +131,7 @@ class DocumentAccessHelperUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-16
-         * @updated 2026-12-16
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("Reading a FILE document needs the read role and Drive access in the organization")
@@ -184,7 +184,7 @@ class DocumentAccessHelperUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-16
-         * @updated 2026-12-16
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("A caller without Drive access is refused a FILE document")

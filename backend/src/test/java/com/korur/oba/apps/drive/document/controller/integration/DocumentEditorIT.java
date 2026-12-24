@@ -44,7 +44,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-19
- * @updated 2026-12-19
+ * @updated 2026-12-24
  */
 class DocumentEditorIT extends AbstractDocumentFolderIT {
 
@@ -162,7 +162,7 @@ class DocumentEditorIT extends AbstractDocumentFolderIT {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-19
-     * @updated 2026-12-19
+     * @updated 2026-12-24
      * @throws Exception when a request fails
      */
     @Test
@@ -239,7 +239,7 @@ class DocumentEditorIT extends AbstractDocumentFolderIT {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-19
-     * @updated 2026-12-19
+     * @updated 2026-12-24
      * @throws Exception when a request fails
      */
     @Test

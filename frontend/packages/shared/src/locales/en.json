@@ -97,19 +97,19 @@
   "apps": {
     "switchApp": "Switch app",
     "kazan": {
-      "name": "Kazan",
+      "name": "Operate",
       "description": "Operations, work and security"
     },
     "kaya": {
-      "name": "Kaya",
+      "name": "Agents",
       "description": "Agent governance and monitoring"
     },
     "kalkan": {
-      "name": "Kalkan",
+      "name": "Pages",
       "description": "Compliance and documentation"
     },
     "otak": {
-      "name": "Otak",
+      "name": "Relations",
       "description": "Contracts, SLAs and relations"
     },
     "drive": {
@@ -119,8 +119,12 @@
     "chat": {
       "name": "Chat"
     },
+    "mail": {
+      "name": "Mail",
+      "description": "Mail and calendar"
+    },
     "ulak": {
-      "name": "Ulak",
+      "name": "Admin",
       "description": "Agents, humans and permissions"
     },
     "account": {

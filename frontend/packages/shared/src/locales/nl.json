@@ -97,19 +97,19 @@
   "apps": {
     "switchApp": "Wissel van app",
     "kazan": {
-      "name": "Kazan",
+      "name": "Operate",
       "description": "Operaties, werk en beveiliging"
     },
     "kaya": {
-      "name": "Kaya",
+      "name": "Agents",
       "description": "Agentbeheer en monitoring"
     },
     "kalkan": {
-      "name": "Kalkan",
+      "name": "Pages",
       "description": "Compliance en documentatie"
     },
     "otak": {
-      "name": "Otak",
+      "name": "Relations",
       "description": "Contracten, SLA's en relaties"
     },
     "drive": {
@@ -119,8 +119,12 @@
     "chat": {
       "name": "Chat"
     },
+    "mail": {
+      "name": "Mail",
+      "description": "Mail en agenda"
+    },
     "ulak": {
-      "name": "Ulak",
+      "name": "Admin",
       "description": "Agents, mensen en rechten"
     },
     "account": {

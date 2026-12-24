@@ -34,7 +34,7 @@ import com.korur.oba.dojo.dto.QueryRequest;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-22
- * @updated 2026-12-11
+ * @updated 2026-12-24
  */
 @Schema(description = "Paging and filters of the document list; sortBy and sortDirection are ignored")
 public class DocumentQueryRequest extends QueryRequest {

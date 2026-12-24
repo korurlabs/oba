@@ -78,7 +78,7 @@ import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-22
- * @updated 2026-12-16
+ * @updated 2026-12-24
  * @see com.korur.oba.apps.drive.document.service.DocumentQueryService
  */
 @Service

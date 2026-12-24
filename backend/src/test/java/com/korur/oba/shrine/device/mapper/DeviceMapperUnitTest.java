@@ -37,13 +37,17 @@ import com.korur.oba.shrine.device.constant.DeviceUpdateDeclarationConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
+import com.korur.oba.shrine.device.dto.DevicePostureVerdict;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceComplianceResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
+import com.korur.oba.shrine.device.dto.response.DevicePostureCheckResponse;
+import com.korur.oba.shrine.device.dto.response.DevicePostureCheckResponse.DevicePostureScoreResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceFindingEmbeddedResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
@@ -69,7 +73,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 /**
  * Purpose:
  * Unit tests of {@link DeviceMapper}: the list rows, the owner response, the audit values of an owner
- * change and the compliance of a Mac with its open Kazan findings.
+ * change, the compliance of a Mac with its open Kazan findings and the answer to Cloudflare's posture check.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -1006,6 +1010,31 @@ class DeviceMapperUnitTest {
     }
 
     @Nested
+    @DisplayName("Handing the installed app versions to the compliance check")
+    class ToInstalledAppEntries {
+
+        @Test
+        @DisplayName("Copies the Mac, the bundle id and the version of each app, in the order the apps come")
+        void apps_copyMacBundleAndVersionInOrder() {
+            // Arrange: Chrome with a version on one Mac and Zoom without a version on another.
+            UUID firstMac = UUID.randomUUID();
+            UUID secondMac = UUID.randomUUID();
+            DeviceInstalledApp chrome = DeviceInstalledApp.builder().id(UUID.randomUUID()).deviceId(firstMac)
+                    .bundleId("com.google.Chrome").name("Google Chrome").version("120.0.6099.71").build();
+            DeviceInstalledApp zoom = DeviceInstalledApp.builder().id(UUID.randomUUID()).deviceId(secondMac)
+                    .bundleId("us.zoom.xos").name("zoom.us").build();
+
+            // Act
+            List<DeviceInstalledAppEntry> entries = mapper.toInstalledAppEntries(List.of(chrome, zoom));
+
+            // Assert: one entry per app in the same order, every carried field copied.
+            assertThat(entries).containsExactly(
+                    new DeviceInstalledAppEntry(firstMac, "com.google.Chrome", "120.0.6099.71"),
+                    new DeviceInstalledAppEntry(secondMac, "us.zoom.xos", null));
+        }
+    }
+
+    @Nested
     @DisplayName("Mapping a Mac with its open findings")
     class ToComplianceResponse {
 
@@ -1101,6 +1130,46 @@ class DeviceMapperUnitTest {
             // Assert
             assertThat(rows).isEmpty();
             verifyNoInteractions(complianceDeviceFindingQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Mapping the verdicts of Cloudflare's posture check to Cloudflare's answer")
+    class ToPostureCheckResponse {
+
+        @Test
+        @DisplayName("Each verdict becomes its score in verdict order: 100 for a passing Mac, 0 for a failing Mac, "
+                + "and 0 with an empty Ulak device ID for an unknown device")
+        void verdicts_becomeScoresInOrder() {
+            // Arrange: a passing Mac, a failing Mac and a device no Mac matched.
+            UUID passingMacId = UUID.randomUUID();
+            UUID failingMacId = UUID.randomUUID();
+            List<DevicePostureVerdict> verdicts = List.of(
+                    new DevicePostureVerdict("cf-pass", passingMacId, true),
+                    new DevicePostureVerdict("cf-fail", failingMacId, false),
+                    new DevicePostureVerdict("cf-unknown", null, false));
+
+            // Act
+            DevicePostureCheckResponse response = mapper.toPostureCheckResponse(verdicts);
+
+            // Assert: one score per device in verdict order, every field carried.
+            assertThat(response.scores()).containsExactly(
+                    Map.entry("cf-pass", DevicePostureScoreResponse.builder()
+                            .ulakDeviceId(passingMacId.toString()).score(100).build()),
+                    Map.entry("cf-fail", DevicePostureScoreResponse.builder()
+                            .ulakDeviceId(failingMacId.toString()).score(0).build()),
+                    Map.entry("cf-unknown", DevicePostureScoreResponse.builder()
+                            .ulakDeviceId("").score(0).build()));
+        }
+
+        @Test
+        @DisplayName("No verdict gives an empty answer")
+        void noVerdicts_giveEmptyAnswer() {
+            // Act
+            DevicePostureCheckResponse response = mapper.toPostureCheckResponse(List.of());
+
+            // Assert
+            assertThat(response.scores()).isEmpty();
         }
     }
 }
