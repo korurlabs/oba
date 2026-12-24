@@ -19,13 +19,13 @@ import java.util.UUID;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceEnrollmentQueryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceSignerEnrollment;
 import com.korur.oba.shrine.device.dto.LiveEnrollmentRequest;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceEnrollmentRequest;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
-import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.mapper.DeviceEnrollmentMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
@@ -51,9 +51,6 @@ public class DeviceEnrollmentQueryServiceImpl implements DeviceEnrollmentQuerySe
     // Every status in which a Mac still uses, or may start to use, an identity of the organization.
     private static final List<DeviceEnrollmentStatus> OPEN_STATUSES = List.of(DeviceEnrollmentStatus.PENDING,
             DeviceEnrollmentStatus.AUTHENTICATED, DeviceEnrollmentStatus.ACTIVE);
-    // A command still waiting for the Mac's answer.
-    private static final List<DeviceCommandStatus> OPEN_COMMAND_STATUSES =
-            List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
 
     // The statuses of a newer enrollment that is replacing an ACTIVE one.
     private static final List<DeviceEnrollmentStatus> RENEWING_STATUSES = List.of(DeviceEnrollmentStatus.PENDING,
@@ -101,7 +98,7 @@ public class DeviceEnrollmentQueryServiceImpl implements DeviceEnrollmentQuerySe
         // DeviceInformation sets the rhythm: an enrollment not asked since the cut-off and with none waiting.
         List<DeviceEnrollment> dueEnrollments = deviceEnrollmentRepository.findDueForInventory(
                 DeviceEnrollmentStatus.ACTIVE, DeviceCommandRequestType.DEVICE_INFORMATION, askedBefore,
-                OPEN_COMMAND_STATUSES, Limit.of(limit));
+                DeviceConstant.OPEN_COMMAND_STATUSES, Limit.of(limit));
         // Record the answer.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceEnrollmentQueryServiceLogConstant.DUE_INVENTORY_LISTED, dueEnrollments.size());

@@ -969,6 +969,37 @@
       "ownerNotFound": "This person is not an active member of the organization",
       "ownerError": "The owner could not be assigned"
     },
+    "profiles": {
+      "title": "Profiles",
+      "loading": "Loading profiles",
+      "emptyTitle": "No profiles yet",
+      "emptyDescription": "The profiles your organization sends to its Macs appear here.",
+      "versionCurrent": "v{version}",
+      "versionInstalled": "v{installed} of v{version}",
+      "versionNotInstalled": "v{version}, not installed",
+      "versionNotConfirmed": "v{version}, not confirmed",
+      "columns": {
+        "displayName": "Profile",
+        "state": "State",
+        "version": "Version",
+        "installStatus": "Last action",
+        "reportedAt": "Reported"
+      },
+      "states": {
+        "CURRENT": "Current",
+        "OUTDATED": "Outdated",
+        "MISSING": "Missing",
+        "NOT_REPORTED": "Not reported"
+      },
+      "installStatuses": {
+        "INSTALL_PENDING": "Install queued",
+        "INSTALLED": "Installed",
+        "INSTALL_FAILED": "Install failed",
+        "REMOVE_PENDING": "Removal queued",
+        "REMOVED": "Removed",
+        "REMOVE_FAILED": "Removal failed"
+      }
+    },
     "commands": {
       "title": "Command history",
       "loading": "Loading commands",
@@ -1042,6 +1073,8 @@
       "messageTooLong": "Use at most 200 characters",
       "noEnrollment": "This Mac has no active enrollment",
       "alreadyRetiring": "This Mac is already being retired",
+      "noRecoveryKey": "This Mac has not escrowed a recovery key",
+      "noAppleConnection": "The organization has no Apple connection",
       "budgetSpent": "Too many actions this hour. Try again later.",
       "error": "The action could not be sent",
       "lock": {
@@ -1064,6 +1097,25 @@
         "description": "Ulak removes its profiles from the Mac {serial} and ends its owner link. The Mac stays assigned in Apple Business. Type its serial number to confirm.",
         "confirm": "Retire Mac",
         "success": "Retirement queued"
+      },
+      "reveal": {
+        "button": "Reveal FileVault key",
+        "title": "Reveal the FileVault recovery key",
+        "description": "The recovery key of the Mac {serial} is shown once. The reveal is recorded with your reason and every owner gets an email.",
+        "confirm": "Reveal key",
+        "recoveryKey": "Recovery key",
+        "escrowedAt": "Escrowed {date}",
+        "close": "Close"
+      },
+      "sync": {
+        "button": "Sync now",
+        "title": "Sync this Mac",
+        "description": "The Mac {serial} is asked for its device information, security state, installed apps and profiles. The history shows when the Mac has answered each request.",
+        "confirm": "Sync now",
+        "sending": "Syncing...",
+        "success": "Inventory requested from the Mac",
+        "alreadyWaiting": "The Mac already has an inventory request waiting",
+        "needsEnrollment": "Sync needs an active enrollment."
       }
     }
   }

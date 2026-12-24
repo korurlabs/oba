@@ -22,6 +22,7 @@ import static org.mockito.Mockito.when;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -88,12 +89,30 @@ class DeviceSecretRevealValidatorUnitTest {
             DeviceFileVaultKey key = DeviceFileVaultKey.builder().deviceId(deviceId).build();
             when(deviceFileVaultKeyRepository.findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId,
                     organizationId)).thenReturn(Optional.of(key));
+            when(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId)))
+                    .thenReturn(List.of(deviceId));
 
             // Act
             DeviceFileVaultKey found = validator.ensureFileVaultKeyEscrowed(organizationId, deviceId);
 
             // Assert
             assertThat(found).isSameAs(key);
+        }
+
+        @Test
+        @DisplayName("A current key escrowed before the Mac enrolled anew answers 404 DEV_NOT_003")
+        void keyFromBeforeFreshEnrollment_answersNotFound() {
+            // Arrange: the Mac has a current key, but it predates the Mac's latest enrollment chain.
+            when(deviceFileVaultKeyRepository.findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId,
+                    organizationId)).thenReturn(Optional.of(DeviceFileVaultKey.builder().deviceId(deviceId).build()));
+            when(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId)))
+                    .thenReturn(List.of());
+
+            // Act and Assert: the old key is not revealed, since it may not unlock the disk any more.
+            assertThatThrownBy(() -> validator.ensureFileVaultKeyEscrowed(organizationId, deviceId))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainDeviceError.NOT_FILEVAULT_KEY_FOUND.getCode());
         }
 
         @Test

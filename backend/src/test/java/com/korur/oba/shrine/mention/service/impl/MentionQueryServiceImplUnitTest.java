@@ -38,6 +38,7 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.constant.MentionConstant;
+import com.korur.oba.shrine.mention.dto.internal.MentionRow;
 import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
 import com.korur.oba.shrine.mention.dto.request.MentionKeyRequest;
 import com.korur.oba.shrine.mention.dto.request.MentionResolveRequest;
@@ -59,7 +60,8 @@ import com.korur.oba.shrine.mention.validator.MentionValidator;
  * Pins that the mentioned-in list shows only sources the caller may read, newest first, and refuses an
  * unreadable target before any mention row is read. Pins too that resolving mentioned items to their names
  * answers only the items the caller may read, in the order asked, and leaves out the rest without a hint. Pins
- * too that searching for items to mention asks only the types asked for in apps open to the caller.
+ * too that searching for items to mention asks only the types asked for in apps open to the caller, and that
+ * the stored mentions of several sources are handed out per source.
  *
  * Bigger picture:
  * Readability is decided by app access and the provider of each type, scoped to the caller's organization, so
@@ -730,6 +732,51 @@ class MentionQueryServiceImplUnitTest {
         private void givenEveryAppOpen() {
             when(appAccessQueryService.hasAppAccess(eq(organizationId), eq(user.getId()), any(App.class)))
                     .thenReturn(true);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the stored mentions of several sources")
+    class ListBySources {
+
+        @Test
+        @DisplayName("Each source gets its own mentions in the order read, and a source without mentions no entry")
+        void severalSources_mentionsAreGroupedPerSource() {
+            // Arrange
+            // The rows of two sources come back mixed, and a third source has none.
+            UUID firstSource = UUID.randomUUID();
+            UUID secondSource = UUID.randomUUID();
+            List<UUID> askedSources = List.of(firstSource, secondSource, UUID.randomUUID());
+            Instant earliest = Instant.parse("2026-12-18T10:00:00Z");
+            Instant middle = Instant.parse("2026-12-19T10:00:00Z");
+            Instant latest = Instant.parse("2026-12-20T10:00:00Z");
+            when(entityMentionRepository
+                    .findByOrganizationIdAndSourceTypeAndSourceIdInOrderByPositionAscTargetTypeAscIdAsc(
+                            organizationId, MentionEntityType.TICKET, askedSources))
+                    .thenReturn(List.of(aMention(MentionEntityType.TICKET, firstSource, latest),
+                            aMention(MentionEntityType.TICKET, secondSource, middle),
+                            aMention(MentionEntityType.TICKET, firstSource, earliest)));
+
+            // Act
+            Map<UUID, List<MentionRow>> mentions =
+                    service.listBySources(organizationId, MentionEntityType.TICKET, askedSources);
+
+            // Assert: the creation times tell the rows apart.
+            assertThat(mentions).containsOnlyKeys(firstSource, secondSource);
+            assertThat(mentions.get(firstSource)).extracting(MentionRow::createdAt).containsExactly(latest, earliest);
+            assertThat(mentions.get(secondSource)).extracting(MentionRow::createdAt).containsExactly(middle);
+        }
+
+        @Test
+        @DisplayName("Asking about no source gives an empty answer without reading the database")
+        void noSources_returnsEmptyMapWithoutQuery() {
+            // Act
+            Map<UUID, List<MentionRow>> mentions =
+                    service.listBySources(organizationId, MentionEntityType.TICKET, List.of());
+
+            // Assert
+            assertThat(mentions).isEmpty();
+            verifyNoInteractions(entityMentionRepository);
         }
     }
 
