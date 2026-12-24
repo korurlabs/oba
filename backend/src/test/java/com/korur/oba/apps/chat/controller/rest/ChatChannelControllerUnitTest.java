@@ -53,8 +53,8 @@ class ChatChannelControllerUnitTest {
     private final UUID channelId = UUID.randomUUID();
     private final User user = ChatMocks.user("Ada", "Lovelace");
     private final ChatChannelResponse channelResponse = new ChatChannelResponse(channelId, "release",
-            "release", ChatChannelType.TEXT, ChatChannelPurpose.GENERAL, ChatChannelVisibility.PUBLIC, true, 3,
-            Instant.parse("2026-10-20T08:15:00Z"));
+            "release", ChatChannelType.TEXT, ChatChannelPurpose.GENERAL, ChatChannelVisibility.PUBLIC, null, null, 0,
+            null, true, 3, Instant.parse("2026-10-20T08:15:00Z"));
 
     @BeforeEach
     void setUp() {
