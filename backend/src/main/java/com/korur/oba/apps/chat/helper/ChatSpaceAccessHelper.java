@@ -21,13 +21,18 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * The one rule for who may read a chat space: its readers, by name or through an organization
- * group, and every active owner and admin of the organization.
+ * Decides who may read a chat space: its readers, by name or through an organization group, and
+ * every active owner and admin of the organization.
  *
  * Bigger picture:
- * The channel reads and the member list both decide with this rule who may see a space and its
- * channels, so they cannot drift apart and reveal a space's readers to someone the other refuses.
- * It checks no existence: the caller makes sure the space or channel belongs to the organization.
+ * The channel list, the access check before a channel is opened and the people a channel's
+ * messages reach decide with this helper who may see a space and its channels. The realtime
+ * subscription check and the search scope decide in SQL instead, through
+ * {@link com.korur.oba.apps.chat.repository.ChatChannelRepository#existsReadableChannel} and
+ * {@link com.korur.oba.apps.chat.repository.ChatChannelRepository#findReadableChannelIds}, which
+ * repeat the owner and admin rule; a change to the rule here must change those queries as well,
+ * or a space's channels would reach someone the other reads refuse. It checks no existence: the
+ * caller makes sure the space or channel belongs to the organization.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -50,6 +55,10 @@ public class ChatSpaceAccessHelper {
     /**
      * Finds the active owners and admins of the organization, who read every space.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      * @param organizationId the organization
      * @return the user IDs of its active owners and admins
      */
@@ -71,6 +80,10 @@ public class ChatSpaceAccessHelper {
      * by name or through an organization group. The role is asked first, so an owner or admin
      * costs no reader lookup.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      * @param organizationId the organization the space belongs to
      * @param spaceId        the space
      * @param userId         the user who asks
@@ -80,12 +93,45 @@ public class ChatSpaceAccessHelper {
         // Record the start.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatSpaceAccessHelperLogConstant.SPACE_READ_CHECKING,
                 spaceId, userId);
-        // Owners and admins read every space, everyone else only the spaces they are a reader of.
-        boolean allowed = organizationMemberQueryService.findActiveUserIdsByRoles(organizationId, SPACE_WIDE_ROLES)
-                .contains(userId) || chatSpaceQueryService.isMember(spaceId, userId);
+        // Owners and admins read every space, so they are looked up first.
+        Set<UUID> ownersAndAdmins = organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                SPACE_WIDE_ROLES);
+        // Everyone else reads only the spaces they are a reader of.
+        boolean allowed = isOwnerAdminOrReader(ownersAndAdmins, spaceId, userId);
         // Record the outcome.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatSpaceAccessHelperLogConstant.SPACE_READ_CHECKED,
                 spaceId, userId, allowed);
         return allowed;
+    }
+
+    /**
+     * Tells whether the user is an owner or admin, or else a reader of the space. The readers are
+     * looked up only for someone without a space-wide role.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param ownersAndAdmins the active owners and admins of the organization
+     * @param spaceId         the space
+     * @param userId          the user who asks
+     * @return true when the user is an owner, an admin or a reader of the space
+     */
+    private boolean isOwnerAdminOrReader(Set<UUID> ownersAndAdmins, UUID spaceId, UUID userId) {
+        // Record the start.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                ChatSpaceAccessHelperLogConstant.OWNER_ADMIN_OR_READER_CHECKING, spaceId, userId);
+        boolean ownerAdminOrReader;
+        // An owner or admin reads the space without a reader lookup.
+        if (ownersAndAdmins.contains(userId)) {
+            ownerAdminOrReader = true;
+        } else {
+            // Anyone else reads it only by name or through an organization group.
+            ownerAdminOrReader = chatSpaceQueryService.isMember(spaceId, userId);
+        }
+        // Record the outcome.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                ChatSpaceAccessHelperLogConstant.OWNER_ADMIN_OR_READER_CHECKED, spaceId, userId, ownerAdminOrReader);
+        return ownerAdminOrReader;
     }
 }
