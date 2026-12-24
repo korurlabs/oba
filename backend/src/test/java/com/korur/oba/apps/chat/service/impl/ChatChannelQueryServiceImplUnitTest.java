@@ -36,6 +36,7 @@ import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatChannelMapperImpl;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
@@ -76,6 +77,7 @@ class ChatChannelQueryServiceImplUnitTest {
     void setUp() {
         service = new ChatChannelQueryServiceImpl(chatChannelRepository, chatChannelMemberRepository,
                 chatMessageRepository, new ChatChannelMapperImpl(), chatSpaceQueryService,
+                new ChatSpaceAccessHelper(organizationMemberQueryService, chatSpaceQueryService, new LoggingService()),
                 organizationMemberQueryService, appAccessQueryService, new LoggingService());
         // Most readers may open both apps; a test about the app rule narrows this.
         givenApps(true, true);
