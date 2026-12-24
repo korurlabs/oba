@@ -28,6 +28,7 @@ public final class MailboxExceptionLogConstant {
     public static final String RECIPIENT_OUTSIDE = "The mail server sends no mail to {}";
     public static final String RECIPIENT_REFUSED = "The mail server refused {} recipients of mail {}";
     public static final String SENDING_UNCLEAR = "It is not known whether the mail server took mail {}";
+    public static final String SENDING_IN_HAND = "Mail {} is being sent by another request";
     public static final String SENDING_UNREAD = "Mail {} was sent, but its sending could not be read: cause={}";
     public static final String SEND_ID_MISSING = "A mail to send came without an id of its own";
     public static final String DRAFT_NOT_FOUND = "The user has no draft {}";

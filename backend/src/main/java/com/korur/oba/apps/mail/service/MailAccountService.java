@@ -5,6 +5,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -25,6 +26,7 @@ public interface MailAccountService {
      * @param user           the administrator who asked
      * @return how many members were queued
      * @throws ValidationException VAL_NO_MAIL_DOMAIN for an organization without a mail domain
+     * @throws ServiceUnavailableException UPS_MAIL_UNAVAILABLE while Oba has no key to manage accounts with
      */
     int queueAccounts(UUID organizationId, User user);
 
