@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from "bun:test";
 import type { Handle, Screen } from "@oba/shared/testing/live-render";
 import { changeMails, findMail } from "../__tests__/mail-store";
+import { lateRefusals } from "../__tests__/mail-routes";
 import { allowRequests, failRequests, Refusal, requests } from "../__tests__/fake-api";
 import { press, renderMail, restore, toasts, TwoPages, undo } from "../__tests__/harness";
 
@@ -39,6 +40,16 @@ async function written(to = "mert@korur.example") {
   await field(screen, "text").change("See you on 4 January.");
   return screen;
 }
+
+test("a mail that did not reach everybody says whom, and is not there to be sent again", async () => {
+  const screen = await written();
+  lateRefusals.push("mert@korur.example");
+  await submit(screen);
+  expect(toasts.map(({ text }) => text)).toEqual([
+    "The mail was sent, but these addresses did not get it: mert@korur.example",
+  ]);
+  expect(screen.byTag("form")).toEqual([]);
+});
 
 describe("sending once", () => {
   test("two presses before the page can react make one mail, one reply and one move", async () => {

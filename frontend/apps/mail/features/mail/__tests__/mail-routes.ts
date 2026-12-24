@@ -27,6 +27,7 @@ export function resetMailRoutes(): void {
   pageSize.current = 50;
   closedMailboxes.clear();
   sent.clear();
+  lateRefusals.length = 0;
 }
 
 const GONE = new Refusal(404, "MAIL_NOT_001");
@@ -93,13 +94,16 @@ function answerDraft(written: WrittenMail) {
   return { draftId: draft.id, undoToken };
 }
 
+/** Addresses the server finds out about after the others already have the mail. */
+export const lateRefusals: string[] = [];
+
 /** Sends once per id, as the server does, and refuses what it refuses. */
 function sendOnce(
   { sendId, text }: { sendId?: string | null; text: string },
   send: () => string
 ): unknown {
   if (!sendId || text.length > LONGEST.text) return new Refusal(422, "GEN_VAL_001");
-  const answer = sent.get(sendId) ?? { undoToken: send() };
+  const answer = sent.get(sendId) ?? { undoToken: send(), refusedRecipients: [...lateRefusals] };
   sent.set(sendId, answer);
   return answer;
 }

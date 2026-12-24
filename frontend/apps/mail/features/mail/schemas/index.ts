@@ -171,7 +171,11 @@ export type SentMail = WrittenMail & WithSendId;
 export type SentReply = WithSendId & { mailId: string; text: string; attachments: MailFile[] };
 
 /** The answer to a change of mail: the token that undoes it, or null when it can no longer be undone. */
-export type MailChange = { undoToken: string | null };
+export type MailChange = {
+  undoToken: string | null;
+  /** The addresses of a send that did not get the mail, when the others already had it. */
+  refusedRecipients?: string[];
+};
 
 /** What a mail list is asked for. */
 export type MailListRequest = {

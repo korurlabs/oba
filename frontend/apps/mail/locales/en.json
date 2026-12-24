@@ -107,7 +107,8 @@
         "notSent": "The mail server did not accept this mail. It was not sent.",
         "sendUnclear": "We could not confirm that this mail was sent. Check Sent before you try again.",
         "recipientOutside": "This mail was not sent. Mail to addresses outside Korur cannot be sent yet: {addresses}",
-        "recipientRefused": "This mail was not sent to anybody. These addresses cannot receive mail: {addresses}"
+        "recipientRefused": "This mail was not sent to anybody. These addresses cannot receive mail: {addresses}",
+        "partlyRefused": "The mail was sent, but these addresses did not get it: {addresses}"
       }
     },
     "response": {

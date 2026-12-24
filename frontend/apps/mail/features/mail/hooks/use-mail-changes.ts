@@ -141,9 +141,14 @@ export function useUndoableChange<Request>(
   const mutation = useMutation({
     mutationFn: change,
     onSuccess: (response, request) => {
-      const undoToken = response.data?.undoToken;
-      toast.success(done(request), {
+      const { undoToken, refusedRecipients = [] } = response.data ?? {};
+      // No button to send it again: that would give the mail twice to those who have it.
+      const isRefused = refusedRecipients.length > 0;
+      const addresses = refusedRecipients.join(", ");
+      const show = isRefused ? toast.error : toast.success;
+      show(isRefused ? t("errors.partlyRefused", { addresses }) : done(request), {
         id: messageId,
+        ...(isRefused && UNTIL_CLOSED),
         action: undoToken
           ? { label: t("undo"), onClick: () => undo.mutate({ undoToken, request }) }
           : undefined,
