@@ -11,6 +11,7 @@ const ORIGINS = {
   KALKAN_URL: "https://kalkan.example.test",
   OTAK_URL: "https://otak.example.test",
   ARU_URL: "https://aru.example.test",
+  MAIL_URL: "https://mail.example.test",
 };
 
 const saved = new Map(Object.keys(ORIGINS).map((key) => [key, process.env[key]]));
@@ -33,6 +34,7 @@ describe("appPathUrl", () => {
     ["KALKAN", ORIGINS.KALKAN_URL],
     ["OTAK", ORIGINS.OTAK_URL],
     ["ARU", ORIGINS.ARU_URL],
+    ["MAIL", ORIGINS.MAIL_URL],
   ])("links %s to its configured origin", (app, origin) => {
     expect(appPathUrl(app, "/items/1")).toBe(`${origin}/items/1`);
   });

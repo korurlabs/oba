@@ -114,7 +114,6 @@ export function obaApps(appUrls: Record<ObaAppId, string>): ObaApp[] {
 /**
  * The grant each web app needs, by app id. Ulak and Account have no entry:
  * Ulak is gated by the organization role and Account is open to every user.
- * Mail has none until the API knows a grant for it.
  */
 export const GRANTED_APP_OF: Partial<Record<ObaAppId, GrantedApp>> = {
   kazan: "KAZAN",
@@ -122,4 +121,5 @@ export const GRANTED_APP_OF: Partial<Record<ObaAppId, GrantedApp>> = {
   kalkan: "KALKAN",
   otak: "OTAK",
   aru: "ARU",
+  mail: "MAIL",
 };

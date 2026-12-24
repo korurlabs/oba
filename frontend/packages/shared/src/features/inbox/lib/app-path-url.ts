@@ -13,6 +13,7 @@ const APP_ID_OF_GRANT: Record<GrantedApp, ObaAppId> = {
   OTAK: "otak",
   ARU: "aru",
   CHAT: "kazan",
+  MAIL: "mail",
 };
 
 /**

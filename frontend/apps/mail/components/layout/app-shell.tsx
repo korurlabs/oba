@@ -10,6 +10,7 @@ import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switche
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
 import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
+import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { SkyAppShell, type SkyLinkProps } from "@oba/ui/sky/app-shell";
 import { MailMenu } from "@/features/mail/components/mail-menu";
@@ -32,8 +33,7 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
  * Page frame of every signed-in Mail page: the shared sky shell with Mail's
  * folders in the menu, and the organization selector, the app switcher and
  * the account menu in the top bar. A page fills the space beside the menu,
- * because the list and the mail scroll on their own. The selector offers
- * every organization: Mail is not an app an organization grants.
+ * because the list and the mail scroll on their own.
  * `organizationId` is the default organization of the session the server
  * rendered with; see `useOrganizationId`.
  */
@@ -58,7 +58,7 @@ export function MailAppShell({
         menuWidthKey="mail-sidebar-width"
         actions={
           <>
-            <OrganizationSelector />
+            <OrganizationSelector app={GrantedApp.MAIL} />
             <AppSwitcher currentAppId="mail" />
             <ProfileDropdown
               // Read on render, because the account origin arrives with the run-time config.

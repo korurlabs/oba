@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
+import { TableLoading } from "@oba/ui/sky/page-states";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { ToggleGroup, ToggleGroupItem } from "@oba/ui/sky/toggle-group";
 import { cn } from "@/lib/utils";
@@ -13,13 +13,15 @@ import {
   type MailSummary,
   type MailView,
 } from "../schemas";
+import { MailLoadError, MailRefreshError } from "./mail-load-error";
 import { MailRow } from "./mail-row";
 
 export type MailListProps = {
   view: MailView;
-  /** The mail the list shows; undefined while it loads. */
+  /** The mail the list shows; undefined while it loads or when it could not be loaded. */
   mails: MailSummary[] | undefined;
-  isError: boolean;
+  /** Why the last request failed; null after one that did not. */
+  error: Error | null;
   onRetry: () => void;
   selectedId: string | null;
   onSelect: (mailId: string) => void;
@@ -39,7 +41,7 @@ export function isIncoming(view: MailView): boolean {
 export function MailList({
   view,
   mails,
-  isError,
+  error,
   onRetry,
   selectedId,
   onSelect,
@@ -106,13 +108,9 @@ export function MailList({
         className="mx-3 mb-2 w-auto shrink-0 sm:w-auto"
       />
       <div className="min-h-0 flex-1 overflow-auto px-2 pb-3">
-        {isError ? (
-          <LoadError
-            title={t("loadError")}
-            message={t("loadErrorHint")}
-            retryLabel={t("retry")}
-            onRetry={onRetry}
-          />
+        {error && mails && <MailRefreshError onRetry={onRetry} />}
+        {error && !mails ? (
+          <MailLoadError error={error} onRetry={onRetry} isSharedMailbox={!folder} />
         ) : !mails ? (
           <TableLoading label={t("loading")} />
         ) : mails.length === 0 ? (
