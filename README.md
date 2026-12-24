@@ -77,7 +77,7 @@ cd apps/kazan
 bun run dev
 ```
 
-Each web app has a fixed dev port: `kazan` 3002, `kaya` 3014, `ulak` 3016, `account` 3017, `otak` 3018, `kalkan` 3019, `aru` 3020. An app reads `API_BASE_URL` (`http://localhost:8080`), `AUTH_URL` and `BASE_URL` (its own URL), `AUTH_SECRET`, `AUTH_KEYCLOAK_ISSUER` (`http://localhost:8086/realms/sensey`), `AUTH_KEYCLOAK_ID` (`oba`) and `AUTH_KEYCLOAK_SECRET` (the secret of the `oba` client in the imported realm) at run time. Kazan, Ulak, Account, Otak, Kalkan and Aru share one session cookie, so they need the same `AUTH_SECRET`. The URLs of the other apps go in `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `ARU_URL`, `ULAK_URL` and `ACCOUNT_URL`.
+Each web app has a fixed dev port: `kazan` 3002, `kaya` 3014, `ulak` 3016, `account` 3017, `otak` 3018, `kalkan` 3019, `aru` 3020, `mail` 3022. An app reads `API_BASE_URL` (`http://localhost:8080`), `AUTH_URL` and `BASE_URL` (its own URL), `AUTH_SECRET`, `AUTH_KEYCLOAK_ISSUER` (`http://localhost:8086/realms/sensey`), `AUTH_KEYCLOAK_ID` (`oba`) and `AUTH_KEYCLOAK_SECRET` (the secret of the `oba` client in the imported realm) at run time. Kazan, Ulak, Account, Otak, Kalkan, Aru and Mail share one session cookie, so they need the same `AUTH_SECRET`. The URLs of the other apps go in `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `ARU_URL`, `MAIL_URL`, `ULAK_URL` and `ACCOUNT_URL`.
 
 Build and test the CLI with `make build` and `make test` in `cli/oba`.
 
