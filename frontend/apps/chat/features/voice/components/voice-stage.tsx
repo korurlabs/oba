@@ -21,7 +21,7 @@ import { useVoiceSession } from "./voice-session-provider";
  * camera or their initials and a ring while they speak, and every shared
  * screen large above them. While the user is in another call or in none, it
  * lists who is in this one and offers to join. A channel the reader loses
- * (deleted, made private without them) sends them to the chat.
+ * (deleted, or of a space they left) sends them to the chat.
  */
 export function VoiceStage({ channelId }: { channelId: string }) {
   const t = useTranslations("voice");
@@ -30,7 +30,7 @@ export function VoiceStage({ channelId }: { channelId: string }) {
   const { data: channels, isSuccess, isError } = useChatChannels();
   const listed = useVoiceChannelParticipants(channelId);
   const channel = channels?.find((candidate) => candidate.id === channelId);
-  const lost = isSuccess && (!channel?.member || channel.type !== ChatChannelType.VOICE);
+  const lost = isSuccess && channel?.type !== ChatChannelType.VOICE;
 
   useEffect(() => {
     if (lost) router.replace(CHATS_PATH);

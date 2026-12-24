@@ -147,26 +147,19 @@ function ChannelRow({
 
   return (
     <li>
-      {channel.member ? (
-        <HoverPrefetchLink
-          href={chatChannelPath(channel)}
-          aria-current={active ? "page" : undefined}
-          title={voice ? t("joinVoice", { name: channel.name }) : undefined}
-          className={rowClass}
-          onClick={() => {
-            if (voice) join(channel);
-            onNavigate();
-          }}
-        >
-          {content}
-        </HoverPrefetchLink>
-      ) : (
-        // OWNER and ADMIN see the channels of every space; the channel pages still open only those they are on.
-        <span className={cn(rowClass, "opacity-60")} title={t("notMemberOfSpace")}>
-          {content}
-        </span>
-      )}
-      {voice && channel.member && (
+      <HoverPrefetchLink
+        href={chatChannelPath(channel)}
+        aria-current={active ? "page" : undefined}
+        title={voice ? t("joinVoice", { name: channel.name }) : undefined}
+        className={rowClass}
+        onClick={() => {
+          if (voice) join(channel);
+          onNavigate();
+        }}
+      >
+        {content}
+      </HoverPrefetchLink>
+      {voice && (
         <VoiceParticipantList channelId={channel.id} channelName={channel.name} className="pl-6" />
       )}
     </li>

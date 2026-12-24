@@ -6,11 +6,9 @@ import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import { usePathname } from "@oba/shared/libs/i18n/navigation";
 import {
-  addChatChannelMembers,
   createChatChannel,
   deleteChatChannel,
   listChatChannels,
-  removeChatChannelMember,
   requireChatData,
   updateChatChannel,
 } from "../api";
@@ -24,7 +22,7 @@ import {
   type ChatChannelUpdateRequest,
 } from "../schemas";
 import { CHAT_KEYS } from "./query-keys";
-import { useChatMeId, useChatOrganizationId } from "./use-chat-messages";
+import { useChatOrganizationId } from "./use-chat-messages";
 
 // Channel writes show their result in the channel list and the open dialog,
 // so they confirm nothing with a success toast. Every write is sent from a
@@ -162,9 +160,9 @@ export interface ChatChannelUpdateVariables {
 }
 
 /**
- * Renames a channel and sets its visibility and purpose. A visibility change
- * changes who reads the channel, so the list, the counts and the channel's
- * member lists are refetched.
+ * Renames a channel and sets its topic, space and group. A move to another
+ * space changes who reads the channel, so the list, the counts and the
+ * channel's member lists are refetched.
  */
 export function useUpdateChatChannel() {
   const queryClient = useQueryClient();
@@ -202,67 +200,6 @@ export function useDeleteChatChannel() {
         queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(organizationId) }),
         queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(organizationId) }),
         queryClient.invalidateQueries({ queryKey: CHAT_KEYS.searchAll(organizationId) }),
-      ]);
-    },
-    onError: toastError,
-  });
-}
-
-export interface ChatChannelMembersVariables {
-  channelId: string;
-  userIds: string[];
-}
-
-/** Adds users to a private channel's member list. */
-export function useAddChatChannelMembers() {
-  const queryClient = useQueryClient();
-  const orgId = useChatOrganizationId();
-
-  return useMutation({
-    mutationFn: async ({ channelId, userIds }: ChatChannelMembersVariables) =>
-      requireChatData(await addChatChannelMembers(channelId, { userIds })),
-    onSuccess: async (channel: ChatChannelResponse) => {
-      const organizationId = requireOrgId(orgId);
-      replaceChannel(queryClient, organizationId, channel);
-      // An admin who added themselves now reads the channel and has counts for it.
-      await Promise.all([
-        invalidateChannelMembers(queryClient, organizationId, channel.id),
-        queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(organizationId) }),
-      ]);
-    },
-    onError: toastError,
-  });
-}
-
-export interface ChatChannelMemberVariables {
-  channelId: string;
-  userId: string;
-}
-
-/**
- * Removes a user from a private channel's member list (OWNER and ADMIN), or
- * lets the reader leave it (`userId` is the reader). After leaving, the
- * reader's cached content of the channel is dropped.
- */
-export function useRemoveChatChannelMember() {
-  const queryClient = useQueryClient();
-  const orgId = useChatOrganizationId();
-  const meId = useChatMeId();
-
-  return useMutation({
-    mutationFn: async ({ channelId, userId }: ChatChannelMemberVariables) => {
-      await removeChatChannelMember(channelId, userId);
-    },
-    onSuccess: async (_: void, { channelId, userId }: ChatChannelMemberVariables) => {
-      const organizationId = requireOrgId(orgId);
-      if (userId === meId) {
-        removeChannelContent(queryClient, organizationId, channelId);
-      } else {
-        await invalidateChannelMembers(queryClient, organizationId, channelId);
-      }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(organizationId) }),
-        queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(organizationId) }),
       ]);
     },
     onError: toastError,

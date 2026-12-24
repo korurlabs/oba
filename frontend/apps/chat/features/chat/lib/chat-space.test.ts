@@ -93,9 +93,9 @@ describe("chatSpaceSections", () => {
     expect(sections[2]?.channels).toEqual([]);
   });
 
-  it("opens the first text channel the reader reads", () => {
+  it("opens the first text channel, also in a space an admin is not on", () => {
     const voiceFirst = [channel("v", { type: "VOICE" }), channel("x", { member: false, position: 1 }), channel("t", { position: 2 })];
-    expect(firstChatSpaceChannel(space("s1"), voiceFirst)?.id).toBe("t");
+    expect(firstChatSpaceChannel(space("s1"), voiceFirst)?.id).toBe("x");
     expect(firstChatSpaceChannel(space("s1"), [])).toBeUndefined();
   });
 });

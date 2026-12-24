@@ -415,32 +415,16 @@
       "new": "Yeni kanal",
       "unread": "{count} okunmamış",
       "unreadMentions": "{count} okunmamış, {mentions, plural, one {# bildirim} other {# bildirim}}",
-      "dailyUpdatesBadge": "Günlük güncellemeler",
-      "notMember": "Bu özel kanalın üyesi değilsiniz. Kendinizi eklemek için üyelerini açın.",
       "joinVoice": "{name} kanalındaki görüşmeye katıl",
-      "rowActions": "{name} için işlemler",
-      "moveUp": "Yukarı taşı",
-      "moveDown": "Aşağı taşı",
-      "orderSaveError": "Kanal sıranız kaydedilemedi.",
-      "drag": {
-        "picked": "{name} alındı.",
-        "over": "{name}, {total} kanal içinde {position}. sırada.",
-        "dropped": "{name}, {total} kanal içinde {position}. sıraya bırakıldı.",
-        "cancelled": "{name} taşınmadı."
-      },
-      "private": "Özel kanal",
       "menu": "Kanal ayarları",
       "change": "Kanalı değiştir",
-      "manageMembers": "Üyeleri yönet",
-      "leaveChannel": "Kanaldan ayrıl",
       "deleteChannel": "Kanalı sil",
       "created": "Kanal oluşturuldu.",
       "updated": "Kanal kaydedildi.",
       "deleted": "{name} silindi.",
-      "left": "{name} kanalından ayrıldınız.",
       "lost": {
         "title": "Bu kanala artık erişiminiz yok",
-        "description": "Kanal silindi veya özel yapıldı ya da kanaldan çıkarıldınız.",
+        "description": "Kanal silindi veya başka bir alana taşındı ya da artık alanını okuyamıyorsun.",
         "notice": "{name} kanalına artık erişiminiz yok. Şimdi başka bir kanal açık.",
         "dismiss": "Kapat"
       },
@@ -486,32 +470,6 @@
         "cancel": "İptal",
         "confirm": "Sil"
       },
-      "leave": {
-        "title": "{name} kanalından ayrılınsın mı?",
-        "description": "Bu özel kanalı artık görmezsiniz. Sizi yalnızca bir sahip veya yönetici yeniden ekleyebilir.",
-        "cancel": "İptal",
-        "confirm": "Ayrıl"
-      },
-      "members": {
-        "title": "{name} üyeleri",
-        "description": "Özel bir kanalın mesajlarını yalnızca üyeleri okur.",
-        "listLabel": "Kanal üyeleri",
-        "loading": "Üyeler yükleniyor…",
-        "loadError": "Üyeler yüklenemedi.",
-        "retry": "Tekrar dene",
-        "empty": "Üye yok",
-        "you": "Siz",
-        "me": "{name} (siz)",
-        "remove": "{name} kişisini çıkar",
-        "add": "Üye ekle",
-        "addPlaceholder": "Kişi seçin",
-        "addSearch": "Kişi ara",
-        "addButton": "Ekle",
-        "added": "{count, plural, one {# üye eklendi.} other {# üye eklendi.}}",
-        "removed": "{name} kanaldan çıkarıldı.",
-        "notOnList": "Bu özel kanalın üyesi olmadığınız için üyeleri size gizli.",
-        "addMe": "Beni ekle"
-      },
       "errors": {
         "membersNotExpected": "Üyeler yalnızca bir kanal özel yapılırken seçilebilir.",
         "notPrivate": "Üyeler yalnızca özel bir kanalda yönetilir.",
@@ -521,8 +479,7 @@
         "notFound": "Bu kanal artık yok veya artık erişiminiz yok.",
         "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
         "noChatAccess": "Eklediğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Ulak'tan verebilir."
-      },
-      "notMemberOfSpace": "Bu alanın üyesi değilsin, bu yüzden kanalları henüz açılmıyor."
+      }
     },
     "forward": {
       "title": "Mesajı ilet",

@@ -186,7 +186,7 @@ export function chatForwardTargets(
   }
   for (const channel of channels ?? []) {
     // A voice channel holds no messages, so nothing is forwarded there.
-    if (channel.member && channel.type === ChatChannelType.TEXT) {
+    if (channel.type === ChatChannelType.TEXT) {
       targets.push({ id: channel.id, title: channel.name, kind: "channel" });
     }
   }

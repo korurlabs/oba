@@ -879,9 +879,9 @@ export const chatPresenceSignalSchema = z.object({
 });
 
 /**
- * A channel was created, changed or deleted, or its member list changed. A
- * public channel's signal goes to the organization topic, a private
- * channel's to the own queue of the readers it concerns.
+ * A channel was created, changed, moved or deleted. A channel without a
+ * space signals on the organization topic, a space channel on the own queue
+ * of its space's readers.
  */
 export const chatChannelSignalSchema = z.object({
   type: z.literal("CHANNEL_CHANGED"),
@@ -926,11 +926,22 @@ export const chatReadReceiptSignalSchema = z.object({
   lastReadAt: z.string(),
 });
 
+/**
+ * A space, its groups, its readers or its layout changed, or the order of
+ * the spaces. It reaches the space's readers, the users it concerns and the
+ * online OWNER and ADMIN, on their own queues.
+ */
+export const chatSpaceSignalSchema = z.object({
+  type: z.literal("SPACE_CHANGED"),
+  spaceId: z.string(),
+});
+
 /** A frame of the reader's own queue. */
 export const chatUserSignalSchema = z.discriminatedUnion("type", [
   chatUnreadSignalSchema,
   chatThreadMembershipSignalSchema,
   chatChannelSignalSchema,
+  chatSpaceSignalSchema,
   chatVoiceStateSignalSchema,
 ]);
 
@@ -994,6 +1005,7 @@ export type ChatPinSignal = z.infer<typeof chatPinSignalSchema>;
 export type ChatTypingSignal = z.infer<typeof chatTypingSignalSchema>;
 export type ChatPresenceSignal = z.infer<typeof chatPresenceSignalSchema>;
 export type ChatChannelSignal = z.infer<typeof chatChannelSignalSchema>;
+export type ChatSpaceSignal = z.infer<typeof chatSpaceSignalSchema>;
 export type ChatSignal = z.infer<typeof chatSignalSchema>;
 export type ChatUnreadSignal = z.infer<typeof chatUnreadSignalSchema>;
 export type ChatThreadMembershipSignal = z.infer<typeof chatThreadMembershipSignalSchema>;

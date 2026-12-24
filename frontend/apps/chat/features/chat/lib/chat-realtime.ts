@@ -2,8 +2,8 @@ import { realtimeOrganizationTopic } from "@oba/shared/realtime";
 import type { ChatMessageResponse } from "../schemas";
 
 /**
- * The organization's chat signals: presence, and CHANNEL_CHANGED for public
- * channels. The server accepts it only from a session of that organization.
+ * The organization's chat signals: presence, and CHANNEL_CHANGED for the
+ * channels without a space. The server accepts it only from a session of that organization.
  */
 export function chatOrganizationDestination(organizationId: string): string {
   return realtimeOrganizationTopic(organizationId, "/chat");
@@ -28,9 +28,9 @@ export function chatChannelReadReceiptsDestination(organizationId: string, chann
 }
 
 /**
- * The reader's own chat signals: unread counts, thread membership, and
- * CHANNEL_CHANGED for private channels the reader is or was on (and for every
- * private channel when the reader is OWNER or ADMIN).
+ * The reader's own chat signals: unread counts, thread membership,
+ * CHANNEL_CHANGED for the channels of the spaces the reader reads or just
+ * stopped reading, and SPACE_CHANGED.
  */
 export const CHAT_USER_DESTINATION = "/user/queue/chat";
 

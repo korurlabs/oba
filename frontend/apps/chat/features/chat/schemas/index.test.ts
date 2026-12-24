@@ -74,6 +74,15 @@ describe("VOICE_STATE signal", () => {
   });
 });
 
+describe("SPACE_CHANGED signal", () => {
+  it("is read on the reader's queue only", () => {
+    const signal = { type: "SPACE_CHANGED", spaceId: "space-1" } as const;
+
+    expect(chatUserSignalSchema.parse(signal)).toEqual(signal);
+    expect(chatSignalSchema.safeParse(signal).success).toBe(false);
+  });
+});
+
 /** A distinct ID per number, with letters so that its case can differ. */
 const uuid = (index: number) => `abcdef00-0000-4000-8000-${String(index).padStart(12, "0")}`;
 

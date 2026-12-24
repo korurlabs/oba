@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Forward, Hash, Loader2, Lock, MessageCircle, Search, Users } from "lucide-react";
+import { Forward, Hash, Loader2, MessageCircle, Search, Users } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { Button } from "@oba/ui/sky/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,7 +13,7 @@ import { useChatChannels } from "../hooks/use-chat-channels";
 import { useChatDirectConversations, useForwardChatMessage } from "../hooks/use-chat-direct";
 import { useChatMeId } from "../hooks/use-chat-messages";
 import { chatDirectTitle, chatForwardTargets, type ChatForwardTarget } from "../lib/chat-direct";
-import { CHAT_FORWARD_MAX_TARGETS, ChatChannelVisibility, type ChatMessageResponse } from "../schemas";
+import { CHAT_FORWARD_MAX_TARGETS, type ChatMessageResponse } from "../schemas";
 
 interface ChatForwardDialogProps {
   /** The message to forward; null keeps the dialog closed. */
@@ -52,15 +52,6 @@ function ForwardBody({ message, onClose }: { message: ChatMessageResponse; onClo
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
 
-  const privateIds = useMemo(
-    () =>
-      new Set(
-        (channels ?? [])
-          .filter((channel) => channel.visibility === ChatChannelVisibility.PRIVATE)
-          .map((channel) => channel.id),
-      ),
-    [channels],
-  );
   const targets = useMemo(
     () =>
       chatForwardTargets(channels, conversations, (conversation) =>
@@ -99,7 +90,7 @@ function ForwardBody({ message, onClose }: { message: ChatMessageResponse; onClo
   const icon = (target: ChatForwardTarget) => {
     if (target.kind === "group") return Users;
     if (target.kind === "direct") return MessageCircle;
-    return privateIds.has(target.id) ? Lock : Hash;
+    return Hash;
   };
 
   return (

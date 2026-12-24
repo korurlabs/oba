@@ -415,32 +415,16 @@
       "new": "New channel",
       "unread": "{count} unread",
       "unreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
-      "dailyUpdatesBadge": "Daily updates",
-      "notMember": "You are not a member of this private channel. Open its members to add yourself.",
       "joinVoice": "Join the call in {name}",
-      "rowActions": "Actions for {name}",
-      "moveUp": "Move up",
-      "moveDown": "Move down",
-      "orderSaveError": "Your channel order could not be saved.",
-      "drag": {
-        "picked": "Picked up {name}.",
-        "over": "{name} is at position {position} of {total}.",
-        "dropped": "{name} was dropped at position {position} of {total}.",
-        "cancelled": "{name} was not moved."
-      },
-      "private": "Private channel",
       "menu": "Channel settings",
       "change": "Change channel",
-      "manageMembers": "Manage members",
-      "leaveChannel": "Leave channel",
       "deleteChannel": "Delete channel",
       "created": "Channel created.",
       "updated": "Channel saved.",
       "deleted": "{name} was deleted.",
-      "left": "You left {name}.",
       "lost": {
         "title": "You no longer have access to this channel",
-        "description": "It was deleted or made private, or you were removed from it.",
+        "description": "It was deleted or moved to another space, or you no longer read its space.",
         "notice": "You no longer have access to {name}. Another channel is open now.",
         "dismiss": "Dismiss"
       },
@@ -486,32 +470,6 @@
         "cancel": "Cancel",
         "confirm": "Delete"
       },
-      "leave": {
-        "title": "Leave {name}?",
-        "description": "You will no longer see this private channel. Only an owner or admin can add you again.",
-        "cancel": "Cancel",
-        "confirm": "Leave"
-      },
-      "members": {
-        "title": "Members of {name}",
-        "description": "Only the members of a private channel read its messages.",
-        "listLabel": "Channel members",
-        "loading": "Loading members…",
-        "loadError": "Members could not be loaded.",
-        "retry": "Try again",
-        "empty": "No members",
-        "you": "You",
-        "me": "{name} (you)",
-        "remove": "Remove {name}",
-        "add": "Add members",
-        "addPlaceholder": "Choose people",
-        "addSearch": "Search people",
-        "addButton": "Add",
-        "added": "{count, plural, one {# member added.} other {# members added.}}",
-        "removed": "{name} was removed from the channel.",
-        "notOnList": "You are not a member of this private channel, so its members are hidden from you.",
-        "addMe": "Add me"
-      },
       "errors": {
         "membersNotExpected": "Members can only be chosen when a channel becomes private.",
         "notPrivate": "Members are managed only in a private channel.",
@@ -521,8 +479,7 @@
         "notFound": "This channel no longer exists, or you no longer have access to it.",
         "notAllowed": "Only an owner or admin of the organization can do this.",
         "noChatAccess": "Everyone you add must have Chat access. An owner or admin can grant Chat in Ulak."
-      },
-      "notMemberOfSpace": "You are not a member of this space, so its channels do not open yet."
+      }
     },
     "forward": {
       "title": "Forward message",
