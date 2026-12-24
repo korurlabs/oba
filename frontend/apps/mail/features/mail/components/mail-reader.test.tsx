@@ -30,14 +30,16 @@ describe("reading a mail", () => {
     expect(mailRows(screen)[0]).not.toContain("Unread");
   });
 
-  test("archiving opens the next mail, and Undo brings the mail back", async () => {
+  test("archiving opens the next mail, and Undo brings the mail back into the list", async () => {
     const screen = await renderMail(<MailView view="inbox" />);
     await press(screen, "Archive");
     expect(toasts.map((toast) => toast.text)).toEqual(["Mail archived"]);
     expect(openSubject(screen)).toBe("Invitation: quarterly access review");
     expect(mailRows(screen)).toHaveLength(7);
     await undo(screen);
-    expect(openSubject(screen)).toBe("SLA appendix before go-live");
+    expect(mailRows(screen)[0]).toContain("SLA appendix before go-live");
+    // The user may be answering the next mail already, so that one stays open.
+    expect(openSubject(screen)).toBe("Invitation: quarterly access review");
     expect(mailRows(screen)).toHaveLength(8);
   });
 

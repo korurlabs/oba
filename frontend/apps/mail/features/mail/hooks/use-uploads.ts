@@ -13,9 +13,6 @@ const QUOTA_USED = "STW_API_001";
 
 type Upload = { id: string; name: string };
 
-/** At the top, because at the bottom the message would lie over the Send button. */
-const showError = (text: string) => toast.error(text, { position: "top-center" });
-
 /** The texts under `mail.files` for a file that was not attached. */
 function refusalOf(error: unknown): "tooLarge" | "quotaUsed" | null {
   if (!isApiError(error)) return null;
@@ -37,7 +34,7 @@ export function useUploads(attached: readonly MailFile[], onUploaded: (file: Mai
   useEffect(() => {
     const all = running.current;
     return () => {
-      if (all.size > 0) showError(t("stopped"));
+      if (all.size > 0) toast.error(t("stopped"));
       for (const upload of all.values()) upload.abort();
       all.clear();
     };
@@ -58,7 +55,7 @@ export function useUploads(attached: readonly MailFile[], onUploaded: (file: Mai
       const refusal = refusalOf(error);
       const problem = mailProblemOf(error);
       const reason = problem === "failed" ? "" : tProblem(`${problem}.title`);
-      showError(t(refusal ?? "failed", { name: file.name, reason }));
+      toast.error(t(refusal ?? "failed", { name: file.name, reason }));
     } finally {
       running.current.delete(id);
       if (!controller.signal.aborted) {
@@ -69,9 +66,9 @@ export function useUploads(attached: readonly MailFile[], onUploaded: (file: Mai
 
   const pick = (files: readonly File[]) => {
     const room = MAX_FILES - attached.length - running.current.size;
-    if (files.length > room) showError(t("tooMany", { count: MAX_FILES }));
+    if (files.length > room) toast.error(t("tooMany", { count: MAX_FILES }));
     for (const file of files.slice(0, Math.max(room, 0))) {
-      if (file.size > MAX_FILE_BYTES) showError(t("tooLarge", { name: file.name }));
+      if (file.size > MAX_FILE_BYTES) toast.error(t("tooLarge", { name: file.name }));
       else void upload(file);
     }
   };
