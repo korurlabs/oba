@@ -1265,7 +1265,7 @@ class ChatRealtimeListenerUnitTest {
         @Test
         @DisplayName("Readers, affected users and online owners and admins get SPACE_CHANGED on their own queue")
         void change_reachesReadersAffectedAndOnlineAdmins() {
-            // Arrange
+            // Arrange: the space has one reader, one admin is online and one is not, and a former reader is affected.
             UUID formerReaderId = UUID.randomUUID();
             when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId));
             when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
@@ -1273,11 +1273,11 @@ class ChatRealtimeListenerUnitTest {
                     .thenReturn(Set.of(adminId, offlineAdminId));
             when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(adminId, offlineId));
 
-            // Act
+            // Act: the space is deleted.
             listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.DELETED, organizationId,
                     spaceId, List.of(formerReaderId)));
 
-            // Assert
+            // Assert: the reader, the former reader and the online admin are told on their own queue, nobody else.
             ChatSpaceSignal signal = new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId);
             verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
             verify(realtimeSignalBus).publishToUser(formerReaderId, organizationId, ChatConstant.CHAT_USER_QUEUE,
@@ -1291,14 +1291,14 @@ class ChatRealtimeListenerUnitTest {
         @Test
         @DisplayName("A failed reader lookup tells nobody")
         void lookupFails_tellsNobody() {
-            // Arrange
+            // Arrange: the reader lookup fails.
             when(chatSpaceQueryService.findMemberIds(spaceId)).thenThrow(new IllegalStateException("database down"));
 
-            // Act
+            // Act: the space is renamed.
             listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.UPDATED, organizationId,
                     spaceId, List.of()));
 
-            // Assert
+            // Assert: nothing is published.
             verifyNoInteractions(realtimeSignalBus);
         }
     }

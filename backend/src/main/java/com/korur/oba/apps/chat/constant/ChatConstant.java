@@ -285,6 +285,11 @@ public final class ChatConstant {
 
     /**
      * Most live spaces an organization may have, so its space rail stays short enough to scan.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     public static final int MAX_SPACES_PER_ORGANIZATION = 50;
 

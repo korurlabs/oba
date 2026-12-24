@@ -289,17 +289,29 @@ public class ChatRealtimeListener {
      * it reload their spaces and channels. It goes to the user queues of the
      * space's readers, the users the change concerns (for a deletion the
      * readers it had) and the online owners and admins, who see every space;
-     * nobody else learns of the space. A deleted space held no channel, so no
-     * subscription needs checking again.
+     * nobody else learns of the space. A lookup that fails tells nobody. A
+     * deleted space held no channel, so no subscription needs checking again.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param event the committed change
      */
     @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSpaceChanged(ChatSpaceChangedEvent event) {
-        // The space's readers, the users the change concerns and the online owners and admins.
-        Set<UUID> recipients = findSpaceChangeRecipients(event);
-        publishToUsers(recipients, event.organizationId(), ChatSpaceSignal.of(event),
+        Set<UUID> recipients;
+        try {
+            // The space's readers, the users the change concerns and the online owners and admins.
+            recipients = findSpaceChangeRecipients(event);
+        } catch (RuntimeException failure) {
+            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_SPACE_SIGNAL_PUBLISH_FAILED,
+                    failure, event.type(), event.organizationId(), event.spaceId());
+            return;
+        }
+        // A space is never read by the whole organization, so without a channel the signal goes to each recipient's own queue.
+        publishToReaders(event.organizationId(), Optional.empty(), recipients, ChatSpaceSignal.of(event),
                 ChatConstant.SIGNAL_SPACE_CHANGED, event.spaceId());
     }
 
@@ -661,23 +673,26 @@ public class ChatRealtimeListener {
     }
 
     /**
-     * The users told of a space change. A lookup that fails tells nobody, so
-     * the change never reaches someone who does not see the space.
+     * The users told of a space change: the space's named readers, the users
+     * the change concerns, and the owners and admins who are online, since
+     * they see every space.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     private Set<UUID> findSpaceChangeRecipients(ChatSpaceChangedEvent event) {
-        Set<UUID> recipients = new LinkedHashSet<>();
-        try {
-            recipients.addAll(chatSpaceQueryService.findMemberIds(event.spaceId()));
-            recipients.addAll(event.affectedUserIds());
-            Set<UUID> ownersAndAdmins = new LinkedHashSet<>(organizationMemberQueryService.findActiveUserIdsByRoles(
-                    event.organizationId(), Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)));
-            ownersAndAdmins.retainAll(realtimeSessionRegistry.onlineUserIds(event.organizationId()));
-            recipients.addAll(ownersAndAdmins);
-        } catch (RuntimeException failure) {
-            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_SPACE_SIGNAL_PUBLISH_FAILED,
-                    failure, event.type(), event.organizationId(), event.spaceId());
-            return Set.of();
-        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_CHANGE_RECIPIENTS_FINDING,
+                event.spaceId(), event.type());
+        Set<UUID> recipients = new LinkedHashSet<>(chatSpaceQueryService.findMemberIds(event.spaceId()));
+        recipients.addAll(event.affectedUserIds());
+        Set<UUID> ownersAndAdmins = new LinkedHashSet<>(organizationMemberQueryService.findActiveUserIdsByRoles(
+                event.organizationId(), Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)));
+        ownersAndAdmins.retainAll(realtimeSessionRegistry.onlineUserIds(event.organizationId()));
+        recipients.addAll(ownersAndAdmins);
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_CHANGE_RECIPIENTS_FOUND,
+                event.spaceId(), recipients.size());
         return recipients;
     }
 

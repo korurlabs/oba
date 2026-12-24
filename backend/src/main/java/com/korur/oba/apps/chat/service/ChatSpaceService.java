@@ -47,6 +47,10 @@ public interface ChatSpaceService {
      * Creates a space at the end of the organization's order, with the
      * creator and the requested users named on it.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param user           the creator, an owner or admin
      * @param organizationId ID of the organization
      * @param request        name and the users to name besides the creator
@@ -59,6 +63,10 @@ public interface ChatSpaceService {
     /**
      * Renames a space.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param user           the caller, an owner or admin
      * @param organizationId ID of the organization
      * @param spaceId        ID of the space
@@ -71,6 +79,10 @@ public interface ChatSpaceService {
     /**
      * Deletes an empty space; its readers lose it.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param spaceId        ID of the space
      * @throws NotFoundException NOT_CHAT_SPACE_FOUND for a missing space or one of another organization

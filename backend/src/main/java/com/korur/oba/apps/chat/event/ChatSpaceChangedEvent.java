@@ -15,6 +15,10 @@ import java.util.UUID;
  * the commit and tell the space's readers, the users in affectedUserIds and
  * the online owners and admins, who see every space.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  * @param type            what happened to the space
  * @param organizationId  organization of the space
  * @param spaceId         the space
@@ -26,7 +30,14 @@ public record ChatSpaceChangedEvent(Type type,
                                     UUID spaceId,
                                     List<UUID> affectedUserIds) {
 
-    /** What happened to a space. */
+    /**
+     * What happened to a space.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
     public enum Type {
         CREATED,
         UPDATED,

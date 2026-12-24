@@ -2,7 +2,6 @@ package com.korur.oba.apps.chat.repository;
 
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -181,19 +180,4 @@ public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember
             ORDER BY s.position, s.id
             """, nativeQuery = true)
     List<UUID> findSpaceIdsByReader(@Param("organizationId") UUID organizationId, @Param("userId") UUID userId);
-
-    /**
-     * Names a user on a space unless the user is named already.
-     *
-     * @param spaceId ID of the space
-     * @param userId  ID of the user
-     * @return 1 when the user was named, 0 when the user was named already
-     */
-    @Modifying
-    @Query(value = """
-            INSERT INTO kazan.chat_space_members (id, space_id, user_id, created_at, updated_at)
-            VALUES (gen_random_uuid(), :spaceId, :userId, now(), now())
-            ON CONFLICT ON CONSTRAINT chat_space_members_space_id_user_id_uk DO NOTHING
-            """, nativeQuery = true)
-    int insertIfAbsent(@Param("spaceId") UUID spaceId, @Param("userId") UUID userId);
 }

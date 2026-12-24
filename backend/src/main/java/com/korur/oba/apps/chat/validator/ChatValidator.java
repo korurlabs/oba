@@ -767,6 +767,10 @@ public class ChatValidator {
      * Ensures every user named on a space is an ACTIVE member of its
      * organization, so a space never names someone who left or has not joined.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the space's organization, for the log
      * @param userIds        the users to name on the space
      * @param statuses       the membership status of each user who has a membership
@@ -774,7 +778,9 @@ public class ChatValidator {
      */
     public void ensureSpaceMembersActive(UUID organizationId, Collection<UUID> userIds,
                                          Map<UUID, OrganizationMemberStatus> statuses) {
+        // Every user to name is checked, in the order asked.
         for (UUID userId : userIds) {
+            // A user without a membership, or with one that is not ACTIVE, is refused.
             if (statuses.get(userId) != OrganizationMemberStatus.ACTIVE) {
                 loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                         ChatExceptionLogConstant.CHAT_SPACE_MEMBER_NOT_ACTIVE, userId, organizationId);
@@ -786,11 +792,16 @@ public class ChatValidator {
     /**
      * Ensures an organization stays within its space limit before it gets another space.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the organization
      * @param liveSpaces     the number of live spaces it has now
      * @throws ValidationException VAL_CHAT_SPACE_LIMIT_REACHED when it already has the most allowed
      */
     public void ensureSpaceLimitNotReached(UUID organizationId, int liveSpaces) {
+        // An organization at the limit gets no further space.
         if (liveSpaces >= ChatConstant.MAX_SPACES_PER_ORGANIZATION) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LIMIT_REACHED,
                     organizationId, liveSpaces);
@@ -802,11 +813,16 @@ public class ChatValidator {
      * Ensures a space holds no live channel before it is deleted: its
      * channels would stay readable only by owners and admins.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId       the space
      * @param holdsChannels true when a live channel is in the space
      * @throws ConflictException STA_CHAT_SPACE_NOT_EMPTY while the space holds a channel
      */
     public void ensureSpaceEmpty(UUID spaceId, boolean holdsChannels) {
+        // A space that still holds a live channel is kept.
         if (holdsChannels) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_NOT_EMPTY,
                     spaceId);

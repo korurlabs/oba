@@ -96,6 +96,10 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
     /**
      * Checks whether a space holds a live channel.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId ID of the space
      * @return true while a live channel is in the space
      */

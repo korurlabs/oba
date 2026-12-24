@@ -76,16 +76,16 @@ class ChatSpaceControllerUnitTest {
         @Test
         @DisplayName("The new space is answered with 201")
         void newSpace_isReturnedWith201() {
-            // Arrange
+            // Arrange: the service creates the space Board.
             ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("Board", List.of());
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(UUID.randomUUID()).name("Board").build();
             when(chatSpaceService.createSpace(user, organizationId, request)).thenReturn(space);
 
-            // Act
+            // Act: the controller handles the create.
             ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
                     controller.createSpace(user, organizationId, request);
 
-            // Assert
+            // Assert: the space is answered with 201.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
             assertThat(response.getBody().data()).isSameAs(space);
         }
@@ -98,17 +98,17 @@ class ChatSpaceControllerUnitTest {
         @Test
         @DisplayName("The renamed space is answered with 200")
         void renamedSpace_isReturnedWith200() {
-            // Arrange
+            // Arrange: the service renames the space to Design.
             UUID spaceId = UUID.randomUUID();
             ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design");
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Design").build();
             when(chatSpaceService.updateSpace(user, organizationId, spaceId, request)).thenReturn(space);
 
-            // Act
+            // Act: the controller handles the rename.
             ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
                     controller.updateSpace(user, organizationId, spaceId, request);
 
-            // Assert
+            // Assert: the renamed space is answered with 200.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(response.getBody().data()).isSameAs(space);
         }
@@ -121,13 +121,13 @@ class ChatSpaceControllerUnitTest {
         @Test
         @DisplayName("The space is deleted and 200 is answered")
         void space_isDeletedWith200() {
-            // Arrange
+            // Arrange: a space to delete.
             UUID spaceId = UUID.randomUUID();
 
-            // Act
+            // Act: the controller handles the delete.
             ResponseEntity<CustomResponse<Void>> response = controller.deleteSpace(organizationId, spaceId);
 
-            // Assert
+            // Assert: the service deletes the space and 200 is answered.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             verify(chatSpaceService).deleteSpace(organizationId, spaceId);
         }
