@@ -1185,6 +1185,20 @@ Of the `kazan` commands, a cloud session runs `comment list` and `comment add`. 
 
 `comment list` (with `--json` too) and `comment add` keep their flags, output and exit status (0, 2 for a 404, 3 for a 403, 1 otherwise); they are how a run reads what people wrote on its ticket and reports there, and the API records the comment as the agent's. The agent must be a MEMBER of the ticket's board, as a person must: without that the ticket reads as not found, with exit 2. Every other `kazan` command, `comment update` and `comment delete` included, signs in only with the stored session or `OBA_TOKEN`, which a cloud session does not hold, so it fails there with `You are not logged in`.
 
+## Chat
+
+```sh
+oba chat space list
+oba chat channel list --space Engineering
+oba chat read general --limit 10                # newest 10, oldest first
+oba chat read general --thread <messageId>      # the thread of that message
+```
+
+- `oba chat` works in the current organization against the Chat API (`/chat/...`); the member needs the Chat app.
+- A channel is named by id, by its slug as `channel list` prints it (`general` or `#general`, case ignored), or by exact name, then by name with case ignored; a space by id or name the same way. A partial name never matches. No match exits 2 and lists the candidates; several matches are refused with their ids. A channel id is used as it is, so a direct message channel can be read too.
+- `read` prints each message with its local time, author and id, then its text with mentions as `@name`; `--limit` is 1 to 50 (default 20). `--thread <messageId>` reads the thread started on that message or the thread it is in; the message must be in the channel.
+- `--json` prints the API data of the command's result only: the spaces, the channels (filtered by `--space`) or the message page (`items`, `hasOlder`, `hasNewer`). Lookups stay out of it.
+
 ## Token storage
 
 The session (access and refresh tokens, expiry, API URL, issuer, client id, user id and default organization id) is stored in the OS secret service through go-keyring: GNOME Keyring or KWallet through Secret Service on Linux, the Keychain on macOS, under service `oba-cli` and user `default`. Tokens are refreshed when they expire and are never printed.
