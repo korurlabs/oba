@@ -12,7 +12,6 @@ import { ListRow, ListSection, ListSectionRow } from "@/components/kazan/List";
 import { SearchField } from "@/components/kazan/SearchField";
 import { IconButton } from "@/components/ui/icon-button";
 import { SkeletonRow } from "@/components/ui/skeleton";
-import { hasKazanAccess } from "@/lib/kazanAccess";
 import { useChatMeId, useChatMembers } from "@/hooks/queries/chat";
 import {
   useChatDirectConversations,
@@ -79,7 +78,7 @@ export default function ChatDirectInboxScreen() {
           member.userId !== meId &&
           !inShown.has(member.userId) &&
           member.role !== "GUEST" &&
-          hasKazanAccess(member) &&
+          member.chatAccess === true &&
           (chatMemberName(member).toLowerCase().includes(needle) ||
             (member.email ?? "").toLowerCase().includes(needle))
       )

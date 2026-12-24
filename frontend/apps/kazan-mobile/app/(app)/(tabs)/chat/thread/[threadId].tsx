@@ -466,6 +466,7 @@ export default function ThreadScreen() {
             onSaveEdit={onSaveEdit}
             onTyping={publishTyping}
             members={members}
+            channelPurpose={channel?.purpose ?? null}
             membersError={membersQuery.isError}
             onRetryMembers={() => void membersQuery.refetch()}
           />
