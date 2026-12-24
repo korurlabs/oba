@@ -38,7 +38,7 @@ public final class MailboxExceptionLogConstant {
     public static final String INVITATION_UNREADABLE = "Mail {} is shown without its invitation: the calendar failed";
     public static final String ATTACHMENT_TOO_LARGE = "A file of {} bytes is over the limit of {}";
     public static final String TRANSFERS_BUSY =
-            "Mailbox {} got no turn: uploads={}, mails with files={}";
+            "Mailbox {} got no turn: uploads={}, mails with files={}, waiting={}";
     public static final String MEMBER_UNKNOWN = "Mail was asked for by a request without a checked member";
     public static final String MAILBOX_SHUT = "The mail server knows the sign-in, but the mailbox is shut";
     public static final String MAILBOX_NOT_OWN =
