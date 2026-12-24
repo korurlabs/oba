@@ -22,4 +22,5 @@ public final class MailAccountLogConstant {
     public static final String ACCOUNT_OF_ANOTHER_USER =
             "User {} has the address of mail account {}, which was opened for somebody else; it is left alone";
     public static final String SKIPPED = "User {} gets no mail account in organization {}";
+    public static final String NOT_MANAGED = "Mail accounts are not managed here";
 }

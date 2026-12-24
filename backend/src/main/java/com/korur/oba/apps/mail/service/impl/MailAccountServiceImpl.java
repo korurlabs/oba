@@ -28,8 +28,10 @@ import com.korur.oba.apps.mail.repository.MailAccountRepository;
 import com.korur.oba.apps.mail.service.MailAccountService;
 import com.korur.oba.connect.stalwart.client.StalwartManagementClient;
 import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
+import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.external.InternalProcessException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -65,6 +67,7 @@ public class MailAccountServiceImpl implements MailAccountService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailAccountServiceImpl.class);
 
+    private final StalwartProperties stalwartProperties;
     private final MailAccountProperties mailAccountProperties;
     private final MailAccountRepository mailAccountRepository;
     private final MailAccountRecorder mailAccountRecorder;
@@ -83,6 +86,11 @@ public class MailAccountServiceImpl implements MailAccountService {
         if (mailAccountProperties.findDomain(organizationId).isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.NO_DOMAIN, organizationId);
             throw new ValidationException(ExceptionDomainMailError.VAL_NO_MAIL_DOMAIN);
+        }
+        // Without the key every one of them would fail, hours after the administrator was told that it runs
+        if (!stalwartProperties.canManageAccounts()) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.NOT_MANAGED);
+            throw new ServiceUnavailableException(ExceptionDomainMailError.UPS_MAIL_UNAVAILABLE);
         }
         // Every active member, in this transaction
         return mailAccountQueueHelper.queue(null, organizationId);
