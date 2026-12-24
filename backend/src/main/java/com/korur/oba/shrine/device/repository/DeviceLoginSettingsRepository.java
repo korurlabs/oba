@@ -2,6 +2,7 @@ package com.korur.oba.shrine.device.repository;
 
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -23,7 +24,8 @@ import com.korur.oba.shrine.device.entity.DeviceLoginSettings;
  * @updated 2026-12-24
  */
 @Repository
-public interface DeviceLoginSettingsRepository extends JpaRepository<DeviceLoginSettings, UUID> {
+public interface DeviceLoginSettingsRepository extends JpaRepository<DeviceLoginSettings, UUID>,
+        JpaSpecificationExecutor<DeviceLoginSettings> {
 
     /**
      * Purpose:

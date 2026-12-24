@@ -21,7 +21,8 @@ public record DeviceLoginSettingsResponse(
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "https://auth.example.com/realms/staff")
         String issuer,
 
-        @Schema(description = "Apple team ID that signs the login app", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Apple team ID that signs the login app", requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "TEAMID0000")
         String teamId,
 
         @Schema(description = "The version a change must send back", requiredMode = Schema.RequiredMode.REQUIRED,

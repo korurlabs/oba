@@ -37,7 +37,7 @@ public record DeviceLoginSettingsUpdateRequest(
         String issuer,
 
         @Schema(description = "Apple team ID that signs the login app", requiredMode = Schema.RequiredMode.REQUIRED,
-                pattern = DeviceLoginSettingsConstant.TEAM_ID_REGEX)
+                pattern = DeviceLoginSettingsConstant.TEAM_ID_REGEX, example = "TEAMID0000")
         @NotBlank(message = DeviceLoginSettingsConstant.TEAM_ID_FORMAT_MESSAGE)
         @Pattern(regexp = DeviceLoginSettingsConstant.TEAM_ID_REGEX,
                 message = DeviceLoginSettingsConstant.TEAM_ID_FORMAT_MESSAGE)
