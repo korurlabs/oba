@@ -116,8 +116,6 @@ export function AppSwitcher({ currentAppId, className }: AppSwitcherProps) {
             const tile = (
               <>
                 <span className="flex items-center gap-2">
-                  {/* As tall as the name's line, as wide as the mark is: the
-                      eagle and the yurt stay legible beside the narrow shield. */}
                   <Mark className="h-5 w-auto shrink-0" />
                   <span>{t(`${app.id}.name`)}</span>
                 </span>

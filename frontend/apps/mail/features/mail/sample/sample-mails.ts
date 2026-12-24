@@ -1,4 +1,4 @@
-import { MailFolder, SharedMailbox, type Mail } from "../schemas";
+import { MailFolder, SharedMailbox, type DraftProposal, type Mail } from "../schemas";
 
 /** The parts most sample mails do without. */
 const PLAIN_MAIL = {
@@ -16,6 +16,13 @@ const PLAIN_MAIL = {
   block: null,
   hasTicket: false,
 } satisfies Partial<Mail>;
+
+/** The mail AI writes in the sample. */
+export const SAMPLE_PROPOSAL: DraftProposal = {
+  to: "mert@korur.example",
+  subject: "Proposal for Ege Medikal",
+  text: "Hi Mert,\n\nThanks for the notes on Ege Medikal. Can you send me the proposal with the yearly invoice by Thursday?\n\nKind regards,\nAyla",
+};
 
 /**
  * The mail Mail shows until it is connected to a mail server. The people,

@@ -561,34 +561,6 @@ public class ChatValidator {
     }
 
     /**
-     * Ensures a channel's members are given only where they are taken: on
-     * creating a private channel, and on switching a public channel to
-     * private. Elsewhere the member list is managed through the member
-     * endpoints, so a list sent with the update would be silently ignored.
-     *
-     * @param channel    the stored channel; null while creating
-     * @param visibility the visibility the request asks for
-     * @param memberIds  the members the request names; null or empty for none
-     * @throws ValidationException VAL_CHAT_CHANNEL_MEMBERS_NOT_EXPECTED when members are given elsewhere
-     */
-    public void ensureChannelMembersExpected(ChatChannel channel, ChatChannelVisibility visibility,
-                                             List<UUID> memberIds) {
-        if (memberIds == null || memberIds.isEmpty()) {
-            return;
-        }
-        boolean becomesPrivate = visibility == ChatChannelVisibility.PRIVATE
-                && (channel == null || channel.getVisibility() == ChatChannelVisibility.PUBLIC);
-        if (!becomesPrivate) {
-            UUID channelId = channel == null ? null : channel.getId();
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                    ChatExceptionLogConstant.CHAT_CHANNEL_MEMBERS_NOT_EXPECTED, channelId, visibility);
-            Map<String, Object> values = new HashMap<>();
-            values.put(ChatConstant.FIELD_MEMBER_IDS, memberIds.size());
-            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_MEMBERS_NOT_EXPECTED, values);
-        }
-    }
-
-    /**
      * Refuses a change to a system message of a group chat: an edit, a
      * deletion, a reaction, a pin, a reply to it or a thread on it. The server
      * alone writes it, as the record of a change to the group.
@@ -607,7 +579,7 @@ public class ChatValidator {
 
     /**
      * Refuses an operation that direct messages and group chats do not have:
-     * the channel endpoints (create, change, delete, members), threads, and a
+     * the channel endpoints (create, change, delete), threads, and a
      * channel asking to become one. They are managed only through their own
      * endpoints.
      *
@@ -622,46 +594,6 @@ public class ChatValidator {
             Map<String, Object> values = new HashMap<>();
             values.put(ChatConstant.FIELD_CHANNEL_ID, channelId);
             throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_DIRECT_NOT_ALLOWED, values);
-        }
-    }
-
-    /**
-     * Ensures a channel is private before its member list is changed; a
-     * public channel is read by every member of the organization and has no
-     * list.
-     *
-     * @param channel the channel
-     * @throws ValidationException VAL_CHAT_CHANNEL_NOT_PRIVATE for a public channel
-     */
-    public void ensureChannelPrivate(ChatChannel channel) {
-        if (channel.getVisibility() != ChatChannelVisibility.PRIVATE) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                    ChatExceptionLogConstant.CHAT_CHANNEL_NOT_PRIVATE, channel.getId());
-            throw new ValidationException(
-                    ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_PRIVATE,
-                    Map.of(ChatConstant.FIELD_CHANNEL_ID, channel.getId()));
-        }
-    }
-
-    /**
-     * Ensures a purpose other than {@link ChatChannelPurpose#GENERAL} stays on
-     * a public channel: such a channel is a fixed place every member of the
-     * organization reads, such as the one receiving the daily update cards.
-     * The database check chat_channels_purpose_ck holds the same rule.
-     *
-     * @param channelId  the channel; null while creating
-     * @param visibility the visibility the request asks for
-     * @param purpose    the purpose the request asks for
-     * @throws ValidationException VAL_CHAT_CHANNEL_PURPOSE_PRIVATE for a private channel with such a purpose
-     */
-    public void ensureAutoPostChannelPublic(UUID channelId, ChatChannelVisibility visibility,
-                                            ChatChannelPurpose purpose) {
-        if (purpose != ChatChannelPurpose.GENERAL && visibility == ChatChannelVisibility.PRIVATE) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                    ChatExceptionLogConstant.CHAT_CHANNEL_PURPOSE_PRIVATE, purpose, channelId);
-            throw new ValidationException(
-                    ExceptionDomainKazanError.VAL_CHAT_CHANNEL_PURPOSE_PRIVATE,
-                    Map.of(ChatConstant.FIELD_PURPOSE, purpose.name()));
         }
     }
 

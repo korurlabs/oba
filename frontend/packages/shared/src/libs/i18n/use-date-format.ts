@@ -22,6 +22,11 @@ export interface UseDateFormat {
   formatDay: (value: string | Date) => string;
   /** An instant's time of day on the 24 hour clock ("09:05", "21:05"), for a message in a feed. */
   formatTime: (value: string | Date) => string;
+  /**
+   * The viewer's time of day in hours (15.5 for half past three), for drawing an event at its
+   * place in a day. NaN for a value that is not an instant.
+   */
+  hoursOfDay: (value: string | Date) => number;
 }
 
 /**
@@ -41,7 +46,7 @@ const DAY_KEY_LOCALE: string = "en-CA";
 function buildFeedFormats(
   locale: string,
   timeZone: string | undefined,
-): { dayKey: Intl.DateTimeFormat; day: Intl.DateTimeFormat; time: Intl.DateTimeFormat } {
+): Record<"dayKey" | "day" | "time" | "clock", Intl.DateTimeFormat> {
   return {
     dayKey: new Intl.DateTimeFormat(DAY_KEY_LOCALE, {
       timeZone,
@@ -60,6 +65,12 @@ function buildFeedFormats(
       timeZone,
       hour: "2-digit",
       minute: "2-digit",
+    }),
+    clock: new Intl.DateTimeFormat(DAY_KEY_LOCALE, {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: HOUR_CYCLE,
     }),
   };
 }
@@ -89,6 +100,17 @@ function formatDayKey(formatter: Intl.DateTimeFormat, value: string | Date): str
   const part = (type: Intl.DateTimeFormatPartTypes, length: number): string =>
     (parts.find((candidate) => candidate.type === type)?.value ?? "").padStart(length, "0");
   return `${part("year", 4)}-${part("month", 2)}-${part("day", 2)}`;
+}
+
+// Read from the parts and not from the text of `formatTime`, whose separator
+// follows the region: Danish English writes "15.30".
+function hoursOfDay(formatter: Intl.DateTimeFormat, value: string | Date): number {
+  const date: Date | null = parseFeedValue(value);
+  if (date === null) return Number.NaN;
+  const parts: Intl.DateTimeFormatPart[] = formatter.formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes): number =>
+    Number(parts.find((candidate) => candidate.type === type)?.value);
+  return part("hour") + part("minute") / 60;
 }
 
 // The day before today, or null when today's key is not a calendar day. The
@@ -193,6 +215,7 @@ export function useDateFormat(): UseDateFormat {
         key === todayKey ? "today" : key === yesterdayKey ? "yesterday" : null,
       formatDay: (value: string | Date): string => formatFeedValue(feedFormats.day, value),
       formatTime: (value: string | Date): string => formatFeedValue(feedFormats.time, value),
+      hoursOfDay: (value: string | Date): number => hoursOfDay(feedFormats.clock, value),
     };
   }, [format, locale, timeZone]);
 }

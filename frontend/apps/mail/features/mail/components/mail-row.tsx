@@ -27,7 +27,8 @@ export function MailRow({ mail, isSelected, onSelect }: MailRowProps) {
       : day === "yesterday"
         ? t("yesterday")
         : formatDate(mail.date, "monthDay");
-  const name = contactLabel(mail.contact);
+  // A draft can still be without a recipient.
+  const name = contactLabel(mail.contact) || t("noRecipient");
 
   return (
     <button
@@ -48,7 +49,7 @@ export function MailRow({ mail, isSelected, onSelect }: MailRowProps) {
               mail.isUnread || isSelected ? "font-semibold" : "font-medium"
             )}
           >
-            {mail.isOutgoing ? t("to", { name }) : name}
+            {mail.isOutgoing && mail.contact.name ? t("to", { name }) : name}
           </span>
           {mail.isUnread && (
             <span className="bg-primary size-2 rounded-full">
@@ -60,7 +61,7 @@ export function MailRow({ mail, isSelected, onSelect }: MailRowProps) {
           </time>
         </span>
         <span className={cn("truncate text-[13.5px]", mail.isUnread && "font-medium")}>
-          {mail.subject}
+          {mail.subject || t("noSubject")}
         </span>
         <span
           className={cn(

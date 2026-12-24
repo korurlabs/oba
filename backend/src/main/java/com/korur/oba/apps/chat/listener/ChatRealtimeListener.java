@@ -59,8 +59,6 @@ import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Turns committed chat changes into realtime signals.
@@ -105,7 +103,6 @@ public class ChatRealtimeListener {
     private final ChatThreadMemberRepository chatThreadMemberRepository;
     private final ChatChannelRepository chatChannelRepository;
     private final ChatChannelMemberRepository chatChannelMemberRepository;
-    private final OrganizationMemberQueryService organizationMemberQueryService;
     private final ChatVoiceQueryService chatVoiceQueryService;
     private final LoggingService loggingService;
 
@@ -214,12 +211,9 @@ public class ChatRealtimeListener {
      * Signals a created, changed or deleted channel, or a changed member list,
      * so the clients that list the channel reload their channel list.
      *
-     * A public channel's change goes to the organization topic. So does every
-     * visibility change: until it, or from it on, every member lists the
-     * channel, and a member who no longer may see it must drop it. Any other
-     * change of a private channel goes to the user queues of its members, of
-     * the users just added or removed, and of the online owners and admins,
-     * who list every private channel.
+     * A public channel's change goes to the organization topic. A change of
+     * a direct message or group chat goes to the user queues of its members
+     * and of the users just added or removed.
      *
      * The open subscriptions the change may end are checked by
      * {@link #onChannelAccessChanged(ChatChannelChangedEvent)}.
@@ -230,15 +224,14 @@ public class ChatRealtimeListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onChannelChanged(ChatChannelChangedEvent event) {
         ChatChannelSignal signal = ChatChannelSignal.of(event);
-        if (event.visibility() == ChatChannelVisibility.PUBLIC
-                || event.type() == ChatChannelChangedEvent.Type.VISIBILITY_CHANGED) {
+        if (event.visibility() == ChatChannelVisibility.PUBLIC) {
             publishToTopic(organizationChatTopic(event.organizationId()), event.organizationId(), signal,
                     ChatConstant.SIGNAL_CHANNEL_CHANGED, event.channelId());
             return;
         }
         Set<UUID> recipients;
         try {
-            recipients = privateChannelAudience(event);
+            recipients = memberAudience(event);
         } catch (RuntimeException failure) {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER,
                     ChatExceptionLogConstant.CHAT_CHANNEL_SIGNAL_PUBLISH_FAILED,
@@ -253,11 +246,9 @@ public class ChatRealtimeListener {
 
     /**
      * Checks again the open subscriptions of the users a channel change may
-     * have cut off from the channel's topic. A removal, a switch to private and
-     * a deletion can end a user's right to read the channel while subscribed:
-     * the removed users are checked, or for the other two every user online in
-     * the organization. A switch to public ends nobody's right and checks
-     * nothing.
+     * have cut off from the channel's topic. A removal and a deletion can end
+     * a user's right to read the channel while subscribed: the removed users
+     * are checked, or for a deletion every user online in the organization.
      *
      * Runs on the committing thread, as
      * {@link RealtimeSessionRegistry#onAccessRevoked} does, and not on the
@@ -474,22 +465,14 @@ public class ChatRealtimeListener {
     }
 
     /**
-     * The users told of a private channel's change: its members, the users
-     * the change added or removed, and the online owners and admins. A direct
-     * message or group chat is no business of owners and admins, so only its
-     * members and the users added or removed hear of it.
+     * The users told of a direct message's or group chat's change: its
+     * members and the users the change added or removed. Owners and admins
+     * have no business with it, so they hear of it only as members.
      */
-    private Set<UUID> privateChannelAudience(ChatChannelChangedEvent event) {
+    private Set<UUID> memberAudience(ChatChannelChangedEvent event) {
         Set<UUID> recipients =
                 new LinkedHashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(event.channelId()));
         recipients.addAll(event.affectedUserIds());
-        if (event.visibility() == ChatChannelVisibility.DIRECT) {
-            return recipients;
-        }
-        Set<UUID> managers = new LinkedHashSet<>(organizationMemberQueryService.findActiveUserIdsByRoles(
-                event.organizationId(), Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)));
-        managers.retainAll(realtimeSessionRegistry.onlineUserIds(event.organizationId()));
-        recipients.addAll(managers);
         return recipients;
     }
 
@@ -505,11 +488,6 @@ public class ChatRealtimeListener {
             switch (event.type()) {
                 case MEMBERS_REMOVED -> users = event.affectedUserIds();
                 case DELETED -> users = realtimeSessionRegistry.onlineUserIds(event.organizationId());
-                case VISIBILITY_CHANGED -> {
-                    if (event.visibility() == ChatChannelVisibility.PRIVATE) {
-                        users = realtimeSessionRegistry.onlineUserIds(event.organizationId());
-                    }
-                }
                 default -> {
                     // Creations, renames and additions end nobody's right to read.
                 }
