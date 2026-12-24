@@ -23,7 +23,7 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
     /**
      * Finds the first live space of an organization in its shared order, the
      * one a general channel goes into when no space is named. The order
-     * matches the one the V1_2_281 backfill used.
+     * matches the one the V1_2_292 backfill used.
      *
      * @param organizationId ID of the organization
      * @return the space, empty when the organization has no live space
