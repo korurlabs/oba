@@ -24,6 +24,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import com.korur.oba.connect.nvd.dto.NvdAffectedVersion;
 import com.korur.oba.connect.nvd.dto.NvdCveEntry;
 import com.korur.oba.connect.nvd.dto.NvdCvssScore;
+import com.korur.oba.connect.nvd.dto.projection.NvdApplicationCveProjection;
 import com.korur.oba.connect.nvd.entity.NvdCpeProduct;
 import com.korur.oba.connect.nvd.entity.NvdCve;
 import com.korur.oba.connect.nvd.entity.NvdCveAffectedVersion;
@@ -294,6 +295,65 @@ class NvdCveRepositoryIT extends ObaIntegrationTest {
                     .containsExactly("2.0");
             assertThat(endBounds(affectedVersionRepository.findAllByNvdCveIdAndProductId(nvdCveId, second.getId())))
                     .containsExactly("9.0");
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading every application's CVEs for the device check")
+    class FindAllApplicationCves {
+
+        @Test
+        @DisplayName("Each affected version comes with its application, its CVE id and every bound as stored")
+        void storedAffectedVersions_comeWithTheirCveIdAndBounds() {
+            // Arrange: one CVE affects a range of one application and an exact version of another.
+            NvdCpeProduct ranged = aProduct(Instant.parse("2026-12-01T00:00:00Z"));
+            NvdCpeProduct exact = aProduct(null);
+            String cveId = aCveId();
+            UUID nvdCveId = cveRepository.saveAndFlush(aCve(cveId)).getId();
+            affectedVersionRepository.saveAndFlush(NvdCveAffectedVersion.builder().nvdCveId(nvdCveId)
+                    .productId(ranged.getId()).versionStartIncluding("120.0").versionEndExcluding("120.0.6099.71")
+                    .build());
+            affectedVersionRepository.saveAndFlush(NvdCveAffectedVersion.builder().nvdCveId(nvdCveId)
+                    .productId(exact.getId()).exactVersion("3.4.1").build());
+            affectedVersionRepository.saveAndFlush(NvdCveAffectedVersion.builder().nvdCveId(nvdCveId)
+                    .productId(exact.getId()).versionStartExcluding("1.0").versionEndIncluding("2.0").build());
+
+            // Act: the whole feed is read.
+            List<NvdApplicationCveProjection> applicationCves = affectedVersionRepository.findAllApplicationCves();
+
+            // Assert: the three rows of this CVE carry their application, CVE id and bounds; the feed is global,
+            // so rows of other tests are left out of the check.
+            List<String> rows = new ArrayList<>();
+            for (NvdApplicationCveProjection applicationCve : applicationCves) {
+                if (cveId.equals(applicationCve.getCveId())) {
+                    rows.add(applicationCve.getProductId() + "|" + applicationCve.getExactVersion() + "|"
+                            + applicationCve.getVersionStartIncluding() + "|"
+                            + applicationCve.getVersionStartExcluding() + "|"
+                            + applicationCve.getVersionEndIncluding() + "|" + applicationCve.getVersionEndExcluding());
+                }
+            }
+            assertThat(rows).containsExactlyInAnyOrder(
+                    ranged.getId() + "|null|120.0|null|null|120.0.6099.71",
+                    exact.getId() + "|3.4.1|null|null|null|null",
+                    exact.getId() + "|null|null|1.0|2.0|null");
+        }
+
+        @Test
+        @DisplayName("A CVE without affected versions, such as a rejected one, gives no row")
+        void cveWithoutAffectedVersions_givesNoRow() {
+            // Arrange: a CVE is stored without any affected version.
+            String cveId = aCveId();
+            cveRepository.saveAndFlush(aCve(cveId));
+
+            // Act: the whole feed is read.
+            List<NvdApplicationCveProjection> applicationCves = affectedVersionRepository.findAllApplicationCves();
+
+            // Assert: no row names the CVE.
+            List<String> cveIds = new ArrayList<>();
+            for (NvdApplicationCveProjection applicationCve : applicationCves) {
+                cveIds.add(applicationCve.getCveId());
+            }
+            assertThat(cveIds).doesNotContain(cveId);
         }
     }
 }
