@@ -1,0 +1,258 @@
+package com.korur.oba.apps.mail.service.impl;
+
+// 1. Framework-level
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
+
+// 2. Third-party
+import tools.jackson.databind.JsonNode;
+
+// 3. Java SDK
+import java.io.IOException;
+import java.util.List;
+
+// 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.dto.request.MailboxFileRequest;
+import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
+import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
+import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
+import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.mock_data.MailTestBench;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@DisplayName("Writing and sending mail")
+class MailboxWriteServiceImplUnitTest {
+
+    private static final String CREATED = "{\"created\":{\"mail\":{\"id\":\"m9\"}}}";
+    private static final String SENT = "{\"created\":{\"sending\":{\"id\":\"s1\"}}}";
+    private static final String UPDATED = "{\"updated\":{\"m9\":null,\"m1\":null}}";
+
+    private MailTestBench bench;
+    private MailboxWriteServiceImpl service;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        bench = new MailTestBench();
+        service = bench.writeService;
+        bench.stalwart.answerMethod("Email/set", CREATED, UPDATED);
+        bench.stalwart.answerMethod("EmailSubmission/set", SENT);
+    }
+
+    @AfterEach
+    void tearDown() {
+        bench.close();
+    }
+
+    private static MailboxWriteRequest mailTo(MailboxKey from, String recipient, String draftId) {
+        return new MailboxWriteRequest(from, recipient, "Offer", "Dear Berk", draftId, List.of());
+    }
+
+    private static String mailIn(String id, String folderId, String fields) {
+        return "{\"list\":[{\"id\":\"" + id + "\",\"mailboxIds\":{\"" + folderId + "\":true}" + fields + "}]}";
+    }
+
+    private JsonNode createdMail() {
+        return bench.stalwart.callsOf("Email/set").getFirst().path("create").path("mail");
+    }
+
+    @Nested
+    @DisplayName("Saving a draft")
+    class SaveDraft {
+
+        @Test
+        @DisplayName("An unfinished draft is saved as it is")
+        void unfinishedDraft_isSaved() {
+            // Act: no recipient yet.
+            MailboxDraftResponse draft = service.saveDraft(mailTo(MailboxKey.OWN, "", null));
+
+            // Assert: in Drafts, from the user's own address, and nothing sent.
+            assertThat(draft.draftId()).isEqualTo("own.m9");
+            assertThat(createdMail().path("mailboxIds").toString()).isEqualTo("{\"f-drafts\":true}");
+            assertThat(createdMail().path("from").path(0).path("email").asString()).isEqualTo("ayla@example.test");
+            assertThat(createdMail().path("keywords").path("$draft").asBoolean()).isTrue();
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("The draft it continues goes to the trash only after the new one is there")
+        void earlierDraft_isReplaced() {
+            // Arrange: a draft that was saved before.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-drafts", ""));
+
+            // Act: save it again.
+            service.saveDraft(mailTo(MailboxKey.OWN, "berk@example.test", "own.m1"));
+
+            // Assert: first the new one, then the old one leaves.
+            List<JsonNode> changes = bench.stalwart.callsOf("Email/set");
+            assertThat(changes.get(0).has("create")).isTrue();
+            assertThat(changes.get(1).path("update").path("m1").toString())
+                    .isEqualTo("{\"mailboxIds\":{\"f-trash\":true}}");
+        }
+
+        @Test
+        @DisplayName("A mail that is no draft cannot be replaced")
+        void receivedMail_isNotReplaced() {
+            // Arrange: a mail in the inbox.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-inbox", ""));
+
+            // Act and Assert: refused, and nothing changed.
+            assertThatThrownBy(() -> service.saveDraft(mailTo(MailboxKey.OWN, "", "own.m1")))
+                    .isInstanceOf(NotFoundException.class);
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Sending a mail")
+    class SendMail {
+
+        @Test
+        @DisplayName("The server keeps it back, and the undo makes it a draft again")
+        void send_canBeUndone() {
+            // Arrange: the server lets the sending be canceled, and the mail is in Sent by then.
+            bench.stalwart.answerMethod("EmailSubmission/set", SENT, "{\"updated\":{\"s1\":null}}");
+            bench.stalwart.answerMethod("Email/get", mailIn("m9", "f-sent", ""));
+
+            // Act: send, then undo.
+            String undoToken = service.sendMail(mailTo(MailboxKey.OWN, "berk@example.test", null)).undoToken();
+            bench.changeService.undoChange(undoToken);
+
+            // Assert: held back, canceled, and in Drafts.
+            JsonNode sending = bench.stalwart.callsOf("EmailSubmission/set").getFirst().path("create").path("sending");
+            assertThat(sending.path("envelope").path("mailFrom").path("parameters").path("HOLDFOR").asString())
+                    .isEqualTo(String.valueOf(MailboxConstant.SEND_HOLD_SECONDS));
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set").getLast().toString()).contains("canceled");
+            JsonNode restored = bench.stalwart.callsOf("Email/set").getLast().path("update").path("m9");
+            assertThat(restored.path("mailboxIds").toString()).isEqualTo("{\"f-drafts\":true}");
+            assertThat(restored.path("keywords/$draft").asBoolean()).isTrue();
+        }
+
+        @Test
+        @DisplayName("A mail that has left cannot be undone, and stays in Sent")
+        void leftMail_cannotBeUndone() {
+            // Arrange: the server refuses the cancel.
+            bench.stalwart.answerMethod("EmailSubmission/set", SENT,
+                    "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
+            String undoToken = service.sendMail(mailTo(MailboxKey.OWN, "berk@example.test", null)).undoToken();
+
+            // Act and Assert: said plainly, and the mail is not touched.
+            assertThatThrownBy(() -> bench.changeService.undoChange(undoToken)).isInstanceOf(NotFoundException.class)
+                    .hasMessageContaining("no longer be undone");
+            assertThat(bench.stalwart.callsOf("Email/set")).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("A shared address is used only by those who are in it")
+        void foreignSender_isRefused() {
+            // Act: Ayla sends from info, which she is in.
+            service.sendMail(mailTo(MailboxKey.INFO, "berk@example.test", null));
+
+            // Assert: from info, but Berk may not do the same, and nobody may from an address the server left out.
+            assertThat(createdMail().path("from").path(0).path("email").asString()).isEqualTo("info@example.test");
+            bench.stalwart.answerMethod("Identity/get", "{\"list\":[]}");
+            assertThatThrownBy(() -> service.sendMail(mailTo(MailboxKey.INFO, "berk@example.test", null)))
+                    .isInstanceOf(ValidationException.class);
+            bench.signIn(MailTestBench.BERK);
+            assertThatThrownBy(() -> service.sendMail(mailTo(MailboxKey.INFO, "ayla@example.test", null)))
+                    .isInstanceOf(ValidationException.class);
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set")).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("Only one real address is a recipient")
+        void wrongRecipients_areRefused() {
+            // Act and Assert: nothing, half an address, a list, a name, and a second header.
+            for (String recipient : List.of("", "berk", "berk@", "a@example.test,b@example.test",
+                    "Berk <berk@example.test>", "berk@example.test\nBcc: eve@example.test")) {
+                assertThatThrownBy(() -> service.sendMail(mailTo(MailboxKey.OWN, recipient, null)))
+                        .isInstanceOf(ValidationException.class);
+            }
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail the server refuses to send is not left behind")
+        void refusedMail_isCleanedUp() {
+            // Arrange: the mail is created, but not taken to be sent.
+            bench.stalwart.answerMethod("EmailSubmission/set",
+                    "{\"notCreated\":{\"sending\":{\"type\":\"forbiddenToSend\"}}}");
+
+            // Act and Assert: refused, and the copy is in the trash.
+            assertThatThrownBy(() -> service.sendMail(mailTo(MailboxKey.OWN, "berk@example.test", null)))
+                    .isInstanceOf(ValidationException.class).hasMessageContaining("not sent");
+            assertThat(bench.stalwart.callsOf("Email/set").getLast().path("update").path("m9").toString())
+                    .isEqualTo("{\"mailboxIds\":{\"f-trash\":true}}");
+        }
+
+        @Test
+        @DisplayName("A draft that cannot be removed does not make a sent mail look unsent")
+        void draftLeftBehind_isStillSent() {
+            // Arrange: the draft it came from is gone by the time it is to be removed.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-drafts", ""));
+            bench.stalwart.answerMethod("Email/set", CREATED, "{\"notUpdated\":{\"m1\":{\"type\":\"notFound\"}}}");
+
+            // Act and Assert: the answer is that of a sent mail.
+            assertThat(service.sendMail(mailTo(MailboxKey.OWN, "berk@example.test", "own.m1")).undoToken())
+                    .isNotEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Replying to a mail")
+    class ReplyToMail {
+
+        @Test
+        @DisplayName("It goes from the shared address to the sender, in the same conversation")
+        void reply_staysInTheConversation() {
+            // Arrange: a mail to info with an answer address of its own.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-inbox", ",\"subject\":\"Question\","
+                    + "\"messageId\":[\"id-2\"],\"references\":[\"id-1\"],"
+                    + "\"from\":[{\"email\":\"no-reply@shop.test\"}],\"replyTo\":[{\"email\":\"help@shop.test\"}]"));
+
+            // Act: reply with a file.
+            service.replyToMail("info.m1", new MailboxReplyRequest("Here it is.",
+                    List.of(new MailboxFileRequest("b1", "../offer.pdf", "application/pdf"))));
+
+            // Assert: the headers other programs need, and the mail marked as answered.
+            JsonNode reply = createdMail();
+            assertThat(reply.path("from").path(0).path("email").asString()).isEqualTo("info@example.test");
+            assertThat(reply.path("to").path(0).path("email").asString()).isEqualTo("help@shop.test");
+            assertThat(reply.path("subject").asString()).isEqualTo("Re: Question");
+            assertThat(reply.path("inReplyTo").toString()).isEqualTo("[\"id-2\"]");
+            assertThat(reply.path("references").toString()).isEqualTo("[\"id-1\",\"id-2\"]");
+            assertThat(reply.path("attachments").path(0).path("name").asString()).doesNotContain("/");
+            JsonNode mark = bench.stalwart.callsOf("Email/set").getLast();
+            assertThat(mark.path("accountId").asString()).isEqualTo(MailTestBench.INFO_ACCOUNT);
+            assertThat(mark.path("update").path("m1").toString()).isEqualTo("{\"keywords/$answered\":true}");
+        }
+    }
+
+    @Nested
+    @DisplayName("Uploading a file")
+    class UploadFile {
+
+        @Test
+        @DisplayName("The answer is what a mail names the file by")
+        void file_isUploaded() {
+            // Act: upload a file whose type is no type.
+            MailboxAttachmentResponse file = service.uploadFile(new MockMultipartFile("file", "a/offer.pdf",
+                    "not a type", new byte[]{1, 2, 3}));
+
+            // Assert: a safe type and name.
+            assertThat(file.id()).isEqualTo("blob-new");
+            assertThat(file.contentType()).isEqualTo("application/octet-stream");
+            assertThat(file.name()).doesNotContain("/");
+            assertThat(bench.stalwart.requests().getLast().body()).containsExactly(1, 2, 3);
+        }
+    }
+}

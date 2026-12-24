@@ -15,6 +15,7 @@ import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.apps.mail.helper.MailChangeHelper;
+import com.korur.oba.apps.mail.helper.MailComposeHelper;
 import com.korur.oba.apps.mail.helper.MailContentReader;
 import com.korur.oba.apps.mail.helper.MailHtmlFilter;
 import com.korur.oba.apps.mail.helper.MailLocator;
@@ -23,6 +24,7 @@ import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
 import com.korur.oba.apps.mail.service.impl.MailboxChangeServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxQueryServiceImpl;
+import com.korur.oba.apps.mail.service.impl.MailboxWriteServiceImpl;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
@@ -72,6 +74,7 @@ public final class MailTestBench implements AutoCloseable {
     public final MailChangeHelper changeHelper;
     public final MailboxChangeServiceImpl changeService;
     public final StalwartSubmissionClient submissionClient;
+    public final MailboxWriteServiceImpl writeService;
     public final MailboxQueryServiceImpl queryService;
 
     public MailTestBench() throws IOException {
@@ -97,6 +100,9 @@ public final class MailTestBench implements AutoCloseable {
         submissionClient = config.stalwartSubmissionClient(jmapClient, JsonMapper.builder().build());
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
                 submissionClient, validator, loggingService);
+        writeService = new MailboxWriteServiceImpl(accessHelper, mailLocator, changeHelper,
+                new MailComposeHelper(submissionClient, loggingService), undoTokenHelper, validator, mailClient,
+                submissionClient, fileClient, loggingService);
         signIn(AYLA);
     }
 
