@@ -134,7 +134,7 @@ export const APP_MARKS: Record<ObaAppId | MenuAppId, AppMark> = {
 };
 
 /** The page of Kazan that holds the chat. */
-const CHAT_PATH = "/chats";
+export const CHAT_PATH = "/chats";
 
 function menuAppUrl(id: MenuAppId, { appUrls, vaultUrl }: RuntimeConfig): string {
   switch (id) {
