@@ -1033,6 +1033,8 @@ function keepFocusInText(event: React.MouseEvent<HTMLDivElement>): void {
  * handle on this one, as the link can lead anywhere.
  */
 function openClickedLink(event: React.MouseEvent): void {
+  // A mention chip inside a link has already refused to open that link.
+  if (event.defaultPrevented) return;
   const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
   if (!(link instanceof HTMLAnchorElement) || !link.isContentEditable) return;
   if (window.getSelection()?.isCollapsed === false) return;
