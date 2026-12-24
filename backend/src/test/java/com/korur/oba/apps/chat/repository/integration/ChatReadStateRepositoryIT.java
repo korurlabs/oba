@@ -23,6 +23,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.projection.ChatReadReceiptProjection;
+import com.korur.oba.apps.chat.mock_data.ChatSpaceSeeds;
 import com.korur.oba.apps.chat.repository.ChatReadStateRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
@@ -258,9 +259,11 @@ class ChatReadStateRepositoryIT extends ObaIntegrationTest {
     private UUID insertChannel(String visibility) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, organization_id)
-                VALUES (?, ?, ?, 'TEXT', 'GENERAL', CAST(? AS kazan_chat_channel_visibility_enum), ?)
-                """, id, "c " + id, "c-" + id, visibility, organizationId);
+                INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, organization_id,
+                    space_id)
+                VALUES (?, ?, ?, 'TEXT', 'GENERAL', CAST(? AS kazan_chat_channel_visibility_enum), ?, ?)
+                """, id, "c " + id, "c-" + id, visibility, organizationId,
+                ChatSpaceSeeds.spaceFor(jdbc, organizationId, visibility, "GENERAL"));
         return id;
     }
 

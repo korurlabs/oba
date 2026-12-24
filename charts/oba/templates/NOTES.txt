@@ -35,7 +35,7 @@ Voice and video calls (LiveKit): Service {{ $livekit }}-service {{ $url }}
 Document editing (Euro Office): Service {{ include "oba.componentName" (dict "root" . "name" "euro-office") }}-service {{ $url }}
 {{- if not $url }}
   Documents do not open in the editor yet. Missing: the address browsers load it
-  from. Enable aru.ingress with a host, or set euroOffice.publicUrl.
+  from. Enable drive.ingress with a host, or set euroOffice.publicUrl.
 {{- end }}
   It uses about 1 GB of memory and a {{ .Values.euroOffice.persistence.size }} volume. Set euroOffice.enabled=false if
   you do not want it.

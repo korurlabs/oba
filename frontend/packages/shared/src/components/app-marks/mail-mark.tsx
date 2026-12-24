@@ -1,8 +1,5 @@
 import { AppMarkSvg, MARK_BODY, type AppMarkProps } from "./app-mark";
 
-/** Where the Mail wordmark places its mark, in units of the wordmark's own drawing. */
-export const MAIL_MARK_BOX = { x: 32, y: 18, width: 142, height: 134 };
-
 /** The Mail mark: a closed envelope. */
 export function MailMark(props: AppMarkProps) {
   return (
