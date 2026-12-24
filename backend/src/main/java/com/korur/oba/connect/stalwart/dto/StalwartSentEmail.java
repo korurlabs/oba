@@ -8,7 +8,9 @@ package com.korur.oba.connect.stalwart.dto;
  * @since 2026-12-24
  * @updated 2026-12-24
  * @param emailId      the mail
- * @param submissionId its sending, which can be canceled for a short time; null when the server refused to send it
+ * @param submissionId its sending, which can be canceled for a short time; null when the server refused to send it, or
+ *                     no longer knows it
+ * @param refusal      why the server refused to send it, in its own words; empty when it did not
  */
-public record StalwartSentEmail(String emailId, String submissionId) {
+public record StalwartSentEmail(String emailId, String submissionId, String refusal) {
 }

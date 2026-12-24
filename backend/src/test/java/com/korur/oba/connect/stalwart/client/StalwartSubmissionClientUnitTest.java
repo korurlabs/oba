@@ -25,7 +25,10 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartSubmission;
+import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
@@ -79,7 +82,7 @@ class StalwartSubmissionClientUnitTest {
             StalwartSentEmail sent = client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20);
 
             // Assert: both ids, the hold, the envelope and the move.
-            assertThat(sent).isEqualTo(new StalwartSentEmail("m9", "s9"));
+            assertThat(sent).isEqualTo(new StalwartSentEmail("m9", "s9", ""));
             JsonNode call = stalwart.callsOf("EmailSubmission/set").getFirst();
             JsonNode sending = call.path("create").path("sending");
             assertThat(sending.path("emailId").asString()).isEqualTo("#mail");
@@ -98,11 +101,11 @@ class StalwartSubmissionClientUnitTest {
             // Arrange: the mail exists, its sending does not.
             stalwart.answerMethod("Email/set", "{\"created\":{\"mail\":{\"id\":\"m9\"}}}");
             stalwart.answerMethod("EmailSubmission/set",
-                    "{\"notCreated\":{\"sending\":{\"type\":\"forbiddenFrom\"}}}");
+                    "{\"notCreated\":{\"sending\":{\"type\":\"forbiddenFrom\",\"description\":\"Not yours.\"}}}");
 
             // Act and Assert: no submission.
             assertThat(client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
-                    .isEqualTo(new StalwartSentEmail("m9", null));
+                    .isEqualTo(new StalwartSentEmail("m9", null, "Not yours."));
         }
 
         @Test
@@ -115,6 +118,67 @@ class StalwartSubmissionClientUnitTest {
             // Act and Assert: the mail server's failure.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
                     .isInstanceOf(BadGatewayException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Sending without an answer")
+    class SendWithoutAnswer {
+
+        @Test
+        @DisplayName("A server that failed may have sent the mail, one that was never reached has not")
+        void failure_tellsWhetherItMayBeSent() {
+            // Arrange: the server fails after it got the request.
+            stalwart.failWith(500);
+
+            // Act and Assert: nobody knows.
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+                    .isInstanceOf(StalwartOutcomeUnknownException.class);
+
+            // Act and Assert: with nobody listening, the mail cannot be sent.
+            stalwart.close();
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+                    .isInstanceOf(BadGatewayException.class)
+                    .isNotInstanceOf(StalwartOutcomeUnknownException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding a mail that was sent before")
+    class FindRecentEmail {
+
+        @Test
+        @DisplayName("It is found by the id it carries, among the latest mails of the folders")
+        void email_isFoundByItsId() {
+            // Arrange: two mails.
+            stalwart.answerMethod("Email/query", "{\"ids\":[\"m1\",\"m2\"]}");
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"messageId\":[\"a@x\"]},"
+                    + "{\"id\":\"m2\",\"messageId\":[\"b@x\"]}]}");
+
+            // Act and Assert: the second one, and none for another id.
+            assertThat(client.findRecentEmail("token", "acc", List.of("f1", "f2"), "b@x").orElseThrow().id())
+                    .isEqualTo("m2");
+            assertThat(client.findRecentEmail("token", "acc", List.of("f1", "f2"), "c@x")).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the sending of a mail")
+    class FindSubmission {
+
+        @Test
+        @DisplayName("A canceled one does not count, and refused addresses are named")
+        void submission_namesRefusedAddresses() {
+            // Arrange: one canceled, and one with an address the server does not know.
+            stalwart.answerMethod("EmailSubmission/query", "{\"ids\":[\"s1\",\"s2\"]}");
+            stalwart.answerMethod("EmailSubmission/get", """
+                    {"list":[{"id":"s1","undoStatus":"canceled"},{"id":"s2","undoStatus":"pending","deliveryStatus":{
+                      "nobody@example.test":{"delivered":"no","smtpReply":"550 5.1.2 Mailbox does not exist."},
+                      "berk@example.test":{"delivered":"unknown","smtpReply":"250 2.1.5 Queued"}}}]}""");
+
+            // Act and Assert: the second, with one refused address.
+            assertThat(client.findSubmission("token", "acc", "m9"))
+                    .contains(new StalwartSubmission("s2", List.of("nobody@example.test")));
         }
     }
 
@@ -169,6 +233,17 @@ class StalwartSubmissionClientUnitTest {
             assertThat(request.path()).isEqualTo("/jmap/upload/acc/");
             assertThat(request.authorization()).isEqualTo("Bearer token");
             assertThat(request.body()).containsExactly(1, 2, 3);
+        }
+
+        @Test
+        @DisplayName("A user who uploaded too much is told to wait")
+        void tooManyUploads_areToldApart() {
+            // Arrange: the server's own limit.
+            stalwart.failWith(429);
+
+            // Act and Assert: not a failure of the server.
+            assertThatThrownBy(() -> fileClient.uploadFile("token", "acc", MediaType.APPLICATION_PDF,
+                    new ByteArrayResource(new byte[1]))).isInstanceOf(TooManyRequestsException.class);
         }
 
         @Test
