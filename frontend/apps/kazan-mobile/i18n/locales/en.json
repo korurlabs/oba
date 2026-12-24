@@ -562,7 +562,7 @@
   "accountInvitationsPending_other": "{{count}} pending",
   "accountOrganizations": "Organizations",
   "accountSettings": "Settings",
-  "accountWebFooter": "My Invitations opens Account and Organizations opens Admin in the in-app browser.",
+  "accountWebFooter": "My Invitations opens Account and Organizations opens the Admin app in the in-app browser.",
   "accountWebFooterInvitations": "My Invitations opens Account in the in-app browser.",
   "accountOpenWeb": "Open Operate on the web",
   "accountOpenFailed": "The page could not be opened. Try again.",
