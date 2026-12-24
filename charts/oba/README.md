@@ -121,10 +121,10 @@ The install succeeds without them, and the notes Helm prints say what is missing
 | `stalwart.hostname`, `stalwart.domains` | empty | Public name, and the domains it receives mail for. The first domain is the default. |
 | `stalwart.oidc.issuer`, `audience`, `usernameClaim` | empty, `stalwart`, `email` | Who signs people in. |
 | `stalwart.tls.existingSecret` | empty | Certificate for port 25. |
-| `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587` | Server that takes all outgoing mail, with a Secret that holds `password`. Its certificate must be valid, or nothing is sent. Empty sends directly to each domain. |
+| `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587`, empty, empty | Server that takes all outgoing mail, with a Secret that holds `password`. Its certificate must be valid, or nothing is sent. Empty sends directly to each domain. |
 | `stalwart.smtp.service.type`, `externalTrafficPolicy`, `annotations` | `LoadBalancer`, `Local`, `{}` | Service for port 25. `Local` keeps the sender's address, which the spam checks need. |
-| `stalwart.persistence.size`, `storageClass`, `existingClaim` | `20Gi`, the cluster's default | Volume with all mail. |
-| `stalwart.postgresql.host`, `port`, `database`, `username`, `tls`, `existingSecret` | empty | A database instead of the volume, with a Secret that holds `password`. The user must own the database. |
+| `stalwart.persistence.size`, `storageClass`, `existingClaim` | `20Gi`, the cluster's default, empty | Volume with all mail. |
+| `stalwart.postgresql.host`, `port`, `database`, `username`, `tls`, `existingSecret` | empty, `5432`, `stalwart`, `stalwart`, `true`, empty | A database instead of the volume, with a Secret that holds `password`. The user must own the database. |
 | `stalwart.newStore` | `volume` | The one data store that may start empty: `volume`, the name of your `existingClaim`, or `host/database` of PostgreSQL. |
 | `stalwart.blobStore.type`, `existingSecret`, `azure.*`, `s3.*` | empty | `azure` or `s3` for message contents. The container or bucket must exist. The Secret holds `accessKeyId` and `secretKey` for S3, or `accountKey` for Azure, where workload identity works without one. |
 | `stalwart.serviceAccount.annotations` | `{}` | For the ServiceAccount `<fullname>-stalwart`. |
