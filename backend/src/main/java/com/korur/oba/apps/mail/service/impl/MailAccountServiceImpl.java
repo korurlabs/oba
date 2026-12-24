@@ -21,6 +21,7 @@ import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
 import com.korur.oba.apps.mail.entity.MailAccount;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.helper.MailAccountQueueHelper;
+import com.korur.oba.apps.mail.helper.MailAccountRecorder;
 import com.korur.oba.apps.mail.helper.MailAddressHelper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.repository.MailAccountRepository;
@@ -30,6 +31,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.external.InternalProcessException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -51,6 +53,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * A new address gets an account of its own: a user can change their address in Oba themselves, so mail never moves
  * along.
  *
+ * Comparing one does not join the caller's transaction: that is the outbox's own, in which it must still be able to count a
+ * failed attempt.
+ *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
@@ -65,6 +70,7 @@ public class MailAccountServiceImpl implements MailAccountService {
     private final StalwartProperties stalwartProperties;
     private final MailAccountProperties mailAccountProperties;
     private final MailAccountRepository mailAccountRepository;
+    private final MailAccountRecorder mailAccountRecorder;
     private final UserQueryService userQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final StalwartManagementClient stalwartManagementClient;
@@ -80,6 +86,11 @@ public class MailAccountServiceImpl implements MailAccountService {
         if (mailAccountProperties.findDomain(organizationId).isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.NO_DOMAIN, organizationId);
             throw new ValidationException(ExceptionDomainMailError.VAL_NO_MAIL_DOMAIN);
+        }
+        // Without the key every one of them would fail, hours after the administrator was told that it runs
+        if (!stalwartProperties.canManageAccounts()) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.NOT_MANAGED);
+            throw new ServiceUnavailableException(ExceptionDomainMailError.UPS_MAIL_UNAVAILABLE);
         }
         // Every active member, in this transaction
         return mailAccountQueueHelper.queue(null, organizationId);
@@ -100,7 +111,6 @@ public class MailAccountServiceImpl implements MailAccountService {
     }
 
     @Override
-    @Transactional
     public void syncAccount(UUID organizationId, UUID userId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.SYNCING, userId, organizationId);
         // Only a person has an account, and only in an organization with a mail domain
@@ -185,8 +195,7 @@ public class MailAccountServiceImpl implements MailAccountService {
         Optional<MailAccount> stored = mailAccountRepository.findByAccountId(account.id());
         // One that Oba gave to nobody can hold only mail that was sent to this address since it appeared
         if (stored.isEmpty()) {
-            mailAccountRepository.save(MailAccount.builder().userId(userId).mailDomain(domain.mailDomain())
-                    .accountId(account.id()).build());
+            mailAccountRecorder.record(userId, domain.mailDomain(), account.id());
             return;
         }
         if (!userId.equals(stored.get().getUserId())) {

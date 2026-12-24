@@ -55,9 +55,12 @@ public final class MailboxConstant {
     // killed, and mail stops for everybody. They count for this instance: while a new version of Oba replaces the old
     // one, two run and the mail server can get twice as much.
     public static final int UPLOADS_MAX = 4;
-    // The mail server refuses a second file of the same person, and the web app sends all of them at once.
+    // The mail server refuses a second file of the same person, and the web app may send the next ones already.
     public static final int UPLOADS_PER_PERSON_MAX = 1;
     public static final int MAILS_WITH_FILES_MAX = 1;
+    // Tomcat has 200 threads for all of Oba, and a request that waits holds one of them the whole time.
+    public static final int TRANSFERS_WAITING_MAX = 20;
+    public static final int TRANSFERS_WAITING_PER_PERSON_MAX = 3;
     // Long enough for the files of one mail to go one after the other, and short enough for a page to wait.
     public static final Duration TRANSFER_WAIT = Duration.ofSeconds(20);
     public static final Duration TRANSFER_RETRY_AFTER = Duration.ofSeconds(5);
