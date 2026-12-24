@@ -38,6 +38,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ErrorResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.constant.SecurityConstant;
 import com.korur.oba.dojo.security.constant.SecurityLogConstant;
 import com.korur.oba.dojo.security.helper.RequestPathHelper;
 
@@ -45,7 +46,7 @@ import com.korur.oba.dojo.security.helper.RequestPathHelper;
  * Purpose:
  * Keeps every multipart request at the default limit of 12 MiB, except the paths in the short
  * override list below, and refuses a larger declared body with 413 before it is parsed. The editor's save
- * callback is held to its own limit for a body of any content type.
+ * callback and Cloudflare's posture request are held to their own limits for a body of any content type.
  *
  * Bigger picture:
  * The servlet multipart limits are the ceiling of the largest override. A multipart body without a
@@ -58,7 +59,7 @@ import com.korur.oba.dojo.security.helper.RequestPathHelper;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-16
- * @updated 2026-12-16
+ * @updated 2026-12-24
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
@@ -81,6 +82,10 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
     // callback of record; the body only repeats it as a small JSON, far below 64 KiB.
     static final String EDITOR_CALLBACK_PATH_PATTERN = "/documents/integrations/euro-office/*/*/callback";
     static final long EDITOR_CALLBACK_LIMIT_BYTES = 64L * 1024;
+
+    // Override, for a body of any content type: POST of Cloudflare's posture request. It lists at most 1,000
+    // devices of about 700 bytes each at the longest email and hostname, so 1 MiB leaves headroom.
+    static final long CLOUDFLARE_POSTURE_LIMIT_BYTES = 1024L * 1024;
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
 
     private final ObjectMapper objectMapper;
@@ -88,7 +93,9 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
 
     /**
      * Purpose:
-     * Passes a request on, or answers 413 when it is a multipart body declared larger than its limit.
+     * Passes a request on, or answers 413 when it is a multipart body declared larger than its limit. The
+     * editor's save callback and Cloudflare's posture request are refused above their limits whatever their
+     * content type, whether the body declares a larger length or a chunked body runs past the limit.
      *
      * Bigger picture:
      * Runs before the multipart resolver, so a body refused here is never read or written to disk. A
@@ -98,7 +105,7 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-16
-     * @updated 2026-12-16
+     * @updated 2026-12-24
      */
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
@@ -107,16 +114,17 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
         long limitBytes = selectLimit(request);
         // Only multipart bodies are held to this limit; other bodies keep their own limits
         boolean multipart = StringUtils.startsWithIgnoreCase(request.getContentType(), MULTIPART_PREFIX);
-        // The editor's save callback is held to its limit whatever its content type
-        boolean editorCallback = isEditorCallback(request);
+        // The editor's save callback and Cloudflare's posture request are held to their limits whatever
+        // their content type
+        boolean anyContentType = isEditorCallback(request) || isCloudflarePosture(request);
         // A body held to the limit and declared larger than it is refused unread
-        if ((multipart || editorCallback) && request.getContentLengthLong() > limitBytes) {
+        if ((multipart || anyContentType) && request.getContentLengthLong() > limitBytes) {
             refuse(request, response, limitBytes);
             return;
         }
-        // The editor's callback body is read within the limit, so a chunked one is cut off at the limit
-        if (editorCallback) {
-            passEditorCallbackWithinLimit(request, response, filterChain, limitBytes);
+        // Such a body is read within the limit, so a chunked one is cut off at the limit
+        if (anyContentType) {
+            passBodyWithinLimit(request, response, filterChain, limitBytes);
             return;
         }
         // A multipart body without a declared length has its parts counted when they are parsed
@@ -131,11 +139,17 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-16
-     * @updated 2026-12-16
+     * @updated 2026-12-24
+     * @param request the incoming request
+     * @return the limit in bytes, {@link #CLOUDFLARE_POSTURE_LIMIT_BYTES} for Cloudflare's posture request
      */
     private static long selectLimit(HttpServletRequest request) {
         if (isEditorCallback(request)) {
             return EDITOR_CALLBACK_LIMIT_BYTES;
+        }
+        // Cloudflare's posture request lists at most 1,000 devices, so it has its own limit
+        if (isCloudflarePosture(request)) {
+            return CLOUDFLARE_POSTURE_LIMIT_BYTES;
         }
         if (HttpMethod.POST.matches(request.getMethod())
                 && DOCUMENT_FILE_UPLOAD_PATH.equals(RequestPathHelper.pathWithinApplication(request))) {
@@ -160,8 +174,25 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
 
     /**
      * Purpose:
-     * Reads the editor's callback body up to one byte over its limit and passes it on from memory, or
-     * answers 413 when it is larger.
+     * Tells whether the request is a POST of Cloudflare's device posture request, on
+     * {@link SecurityConstant#ULAK_CLOUDFLARE_POSTURE_PATH}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param request the incoming request
+     * @return true for a POST of the posture path within the application
+     */
+    private static boolean isCloudflarePosture(HttpServletRequest request) {
+        return HttpMethod.POST.matches(request.getMethod())
+                && SecurityConstant.ULAK_CLOUDFLARE_POSTURE_PATH.equals(RequestPathHelper.pathWithinApplication(request));
+    }
+
+    /**
+     * Purpose:
+     * Reads a body held to its limit whatever its content type, the editor's callback or Cloudflare's posture
+     * request, up to one byte over its limit and passes it on from memory, or answers 413 when it is larger.
      *
      * Bigger picture:
      * A chunked body declares no length, so reading stops at the limit plus one byte instead of taking the
@@ -170,15 +201,22 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-19
-     * @updated 2026-12-19
+     * @updated 2026-12-24
+     * @param request     the incoming request
+     * @param response    its response, which gets the 413 when the body is too large
+     * @param filterChain the rest of the chain, which gets the body from memory
+     * @param limitBytes  the limit of the request's method and path
+     * @throws ServletException when the rest of the chain fails
+     * @throws IOException      when the body cannot be read or the refusal cannot be written
      */
-    private void passEditorCallbackWithinLimit(HttpServletRequest request, HttpServletResponse response,
-                                               FilterChain filterChain, long limitBytes)
+    private void passBodyWithinLimit(HttpServletRequest request, HttpServletResponse response,
+                                     FilterChain filterChain, long limitBytes)
             throws ServletException, IOException {
         byte[] body;
         try (InputStream input = request.getInputStream()) {
             body = input.readNBytes((int) limitBytes + 1);
         }
+        // A body longer than its limit is refused; the bytes read so far are dropped
         if (body.length > limitBytes) {
             refuse(request, response, limitBytes);
             return;

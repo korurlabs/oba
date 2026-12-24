@@ -1,30 +1,17 @@
-import { MARK_BLUE, viewBoxOf, type AppMarkProps, type MarkBox } from "./app-mark";
+import { AppMarkSvg, MARK_BODY, type AppMarkProps } from "./app-mark";
 
-/** The letter's place in the Mail wordmark: the open envelope with the heavy stroke around it. */
-export const MAIL_MARK_BOX: MarkBox = { x: 32, y: 18, width: 142, height: 134 };
+/** Where the Mail wordmark places its mark, in units of the wordmark's own drawing. */
+export const MAIL_MARK_BOX = { x: 32, y: 18, width: 142, height: 134 };
 
-/**
- * The Mail mark: an opened envelope with its letter standing out of it. The
- * envelope is a heavy outline, so it still reads at header height; the lines
- * of text on the letter are fine, like the inner lines of the other marks.
- */
+/** The Mail mark: a closed envelope. */
 export function MailMark(props: AppMarkProps) {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox={viewBoxOf(MAIL_MARK_BOX)}
-      width={MAIL_MARK_BOX.width}
-      height={MAIL_MARK_BOX.height}
-      aria-hidden="true"
-      focusable="false"
-      {...props}
-    >
-      <g fill="none" stroke={MARK_BLUE} strokeLinecap="round" strokeLinejoin="round">
-        {/* The envelope, its opened flap and the fold in front of the letter. */}
-        <path strokeWidth={7} d="M36 66V148H170V66L103 22ZM36 66L103 112L170 66" />
-        {/* The lines of text on the letter. */}
-        <path strokeWidth={3} d="M82 62H124M90 74H116" />
-      </g>
-    </svg>
+    <AppMarkSvg {...props}>
+      <path
+        {...MARK_BODY}
+        d="M5 5.5H19A2 2 0 0 1 21 7.5V16.5A2 2 0 0 1 19 18.5H5A2 2 0 0 1 3 16.5V7.5A2 2 0 0 1 5 5.5Z"
+      />
+      <path d="M3.6 7L12 13L20.4 7" />
+    </AppMarkSvg>
   );
 }
