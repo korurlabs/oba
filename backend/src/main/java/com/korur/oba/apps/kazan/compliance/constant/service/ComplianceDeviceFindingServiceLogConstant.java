@@ -38,6 +38,21 @@ public final class ComplianceDeviceFindingServiceLogConstant {
     public static final String FINDINGS_REPORTED =
             "Device findings reported: organizationId={}, failedReports={}";
 
+    // Logged when the passed rules of an organization's Macs start to close their open findings.
+    public static final String FINDINGS_CLOSING = "Closing passed device findings: organizationId={}, devices={}";
+
+    // Logged for each open finding whose rule passes again, with whether its ticket was closed.
+    public static final String FINDING_CLOSED =
+            "Passed device finding handled: organizationId={}, deviceId={}, ticketKey={}, closed={}";
+
+    // Logged when closing the finding of a passed rule fails; the cause is logged with it.
+    public static final String FINDING_CLOSE_FAILED =
+            "Closing a passed device finding failed: organizationId={}, deviceId={}, ticketKey={}";
+
+    // Logged after every open finding whose rule passes again was handed to Kazan.
+    public static final String FINDINGS_CLOSED =
+            "Passed device findings handled: organizationId={}, openFindings={}, failedCloses={}";
+
     // Logged when the ticket of one failed rule starts to be put together.
     public static final String INCIDENT_REPORT_BUILDING = "Building a device finding ticket: ruleKey={}";
 

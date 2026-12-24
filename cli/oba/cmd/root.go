@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/korurlabs/oba-cli/cmd/apps/drive"
 	"github.com/korurlabs/oba-cli/cmd/apps/kalkan"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan"
@@ -46,6 +47,7 @@ func init() {
 	rootCmd.AddCommand(ulak.NewCmd())
 	rootCmd.AddCommand(kaya.NewCmd())
 	rootCmd.AddCommand(kalkan.NewCmd())
+	rootCmd.AddCommand(drive.NewCmd())
 	for _, child := range rootCmd.Commands() {
 		rejectUnknownSubcommands(child)
 	}

@@ -18,7 +18,7 @@ import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDevicePostureI
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public interface ComplianceDeviceFindingService {
 
@@ -29,15 +29,33 @@ public interface ComplianceDeviceFindingService {
      * Bigger picture:
      * The key keeps one open ticket per rule and Mac, so a Mac failing daily opens no second ticket. Each report runs
      * in a transaction of its own, never in the caller's, so a refused report (no board takes Ulak incidents, for
-     * example) cannot roll back what the caller stored; it is logged at WARN, any other failure at ERROR, and the next
-     * finding is still reported.
+     * example) cannot roll back what the caller stored; it is logged at ERROR, and the next finding is still reported.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the organization of the Macs
      * @param postures       how each Mac did on every device rule
      */
     void reportFailedRules(UUID organizationId, List<ComplianceDevicePostureInternal> postures);
+
+    /**
+     * Purpose:
+     * Closes the open finding ticket of each rule a Mac passes again.
+     *
+     * Bigger picture:
+     * Only a PASS closes a finding; a rule that cannot be judged says nothing about the Mac, so its ticket stays open.
+     * The open tickets of every passed rule are read in one query, and each close runs in a transaction of its own,
+     * never in the caller's, so a failed close is logged at ERROR, rolls back only itself and never what the caller
+     * stored; the next sync tries it again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization of the Macs
+     * @param postures       how each Mac did on every device rule
+     */
+    void closePassedRules(UUID organizationId, List<ComplianceDevicePostureInternal> postures);
 }
