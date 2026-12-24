@@ -121,9 +121,9 @@ The install succeeds without them, and the notes Helm prints say what is missing
 | `stalwart.hostname`, `stalwart.domains` | empty | Public name, and the domains it receives mail for. The first domain is the default. |
 | `stalwart.oidc.issuer`, `audience`, `usernameClaim` | empty, `stalwart`, `email` | Who signs people in. |
 | `stalwart.tls.existingSecret` | empty | Certificate for port 25. |
-| `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587` | Server that takes all outgoing mail, with a Secret that holds `password`. Its certificate must be valid, or nothing is sent. Empty sends directly to each domain. |
+| `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587`, empty, empty | Server that takes all outgoing mail, with a Secret that holds `password`. Its certificate must be valid, or nothing is sent. Empty sends directly to each domain. |
 | `stalwart.smtp.service.type`, `externalTrafficPolicy`, `annotations` | `LoadBalancer`, `Local`, `{}` | Service for port 25. `Local` keeps the sender's address, which the spam checks need. |
-| `stalwart.persistence.size`, `storageClass`, `existingClaim` | `20Gi`, the cluster's default | Volume with all mail. |
+| `stalwart.persistence.size`, `storageClass`, `existingClaim` | `20Gi`, the cluster's default, empty | Volume with all mail. |
 | `stalwart.serviceAccount.annotations` | `{}` | For the ServiceAccount `<fullname>-stalwart`. |
 | `stalwart.resources` | 512 MiB requested, 1 GiB at most | Stalwart sizes its caches from the limit. |
 | `stalwart.image`, `podSecurityContext`, `securityContext`, `podLabels`, `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | see `values.yaml` | As for the components. |

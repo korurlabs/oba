@@ -105,7 +105,7 @@ set SystemSettings - - {{ dict "defaultHostname" .hostname "defaultDomainId" "#d
 {{- $directory := dict "directoryId" nil }}
 {{- if .oidc.issuer }}
 {{- $directory = dict "directoryId" "#sign-in" }}
-upsert Directory sign-in {} {{ dict "@type" "Oidc" "description" "Sign-in" "issuerUrl" .oidc.issuer "claimUsername" .oidc.usernameClaim "acceptedAudiences" (dict .oidc.audience true) "unscopedTokens" "reject" | toJson }}
+upsert Directory sign-in {} {{ dict "@type" "Oidc" "description" "Sign-in" "issuerUrl" .oidc.issuer "claimUsername" (required "stalwart.oidc.usernameClaim is empty" .oidc.usernameClaim) "acceptedAudiences" (dict (required "stalwart.oidc.audience is empty" .oidc.audience) true) "unscopedTokens" "reject" | toJson }}
 {{- end }}
 set Authentication - - {{ $directory | toJson }}
 {{- $certificate := dict "certificate" (dict "@type" "File" "filePath" "/tls/tls.crt") "privateKey" (dict "@type" "File" "filePath" "/tls/tls.key") }}
@@ -119,7 +119,9 @@ replace Certificate - - {{ ternary (dict "smtp" $certificate) dict (ne .tls.exis
 {{- if .relay.host }}
 {{- $auth := dict "@type" "None" }}
 {{- if .relay.existingSecret }}
-{{- $auth = dict "@type" "Basic" "username" .relay.username "secret" (dict "@type" "EnvironmentVariable" "variableName" "RELAY_PASSWORD") }}
+{{- $auth = dict "@type" "Basic" "username" (required "stalwart.relay.existingSecret needs stalwart.relay.username" .relay.username) "secret" (dict "@type" "EnvironmentVariable" "variableName" "RELAY_PASSWORD") }}
+{{- else if .relay.username }}
+{{- fail "stalwart.relay.username needs stalwart.relay.existingSecret" }}
 {{- end }}
 {{- $route = "relay" }}
 {{- $_ := set $routes $route (dict "@type" "Relay" "name" $route "host" .relay.host "port" (int .relay.port) "protocol" "smtp" "implicitTls" (eq (int .relay.port) 465) "auth" $auth) }}

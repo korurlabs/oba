@@ -16,15 +16,14 @@ set -eu
 # Stalwart gives up on the issuer after half a minute and then refuses every
 # sign-in until it restarts. After a node restart both start together, so wait.
 issuer="$(sed -n 's/.*"issuerUrl":"\([^"]*\)".*/\1/p' "${CONFIG_PATH%/*}/plan")"
-waited=0
+start="$(date +%s)"
 while [ -n "$issuer" ] && ! curl -sSf -o /dev/null --max-time 10 "${issuer%/}/.well-known/openid-configuration"; do
-  if [ "$waited" -ge 300 ]; then
+  if [ "$(($(date +%s) - start))" -ge 300 ]; then
     echo "Stopped: the issuer $issuer (stalwart.oidc.issuer) did not answer, so nobody could sign in." >&2
     exit 1
   fi
   echo "Waiting for the issuer $issuer"
   sleep 5
-  waited=$((waited + 5))
 done
 
 port=8081
@@ -37,7 +36,7 @@ STALWART_RECOVERY_MODE=1 STALWART_RECOVERY_MODE_BIND=127.0.0.1 \
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT
 
-until curl -sf -o /dev/null "http://127.0.0.1:$port/healthz/live"; do
+until curl -sf -o /dev/null --max-time 10 "http://127.0.0.1:$port/healthz/live"; do
   kill -0 "$server" || { echo "Stalwart stopped before it could be set up." >&2; exit 1; }
   sleep 1
 done
@@ -73,6 +72,7 @@ while read -r verb object reference filter value; do
         call "[\"x:$object/set\",{\"create\":{\"new\":$value}},\"0\"]"
         id="$(printf '%s' "$answer" | sed -n 's/.*"id":"\([^"]*\)"}}}.*/\1/p')"
       fi
+      [ -n "$id" ] || { echo "Stalwart gave no id for $object $reference: $answer" >&2; exit 1; }
       created="$created${created:+,}\"$reference\":\"$id\""
       ;;
     replace)
