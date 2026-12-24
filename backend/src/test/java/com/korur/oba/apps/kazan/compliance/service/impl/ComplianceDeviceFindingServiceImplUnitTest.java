@@ -11,7 +11,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -19,12 +21,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.alertroute.helper.ObaIncidentReporter;
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceDeviceFindingConstant;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDevicePostureInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceRuleResultInternal;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
@@ -32,18 +37,23 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceDeviceFindingMapper;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Pins the device findings: each FAIL opens a P1 incident through the reporter under the Ulak system, PASS and
- * UNKNOWN report nothing, and a refused report neither stops the other findings nor reaches the caller.
+ * UNKNOWN report nothing, a refused report is logged at ERROR and neither stops the other findings nor reaches the
+ * caller, and only a PASS closes a Mac's open finding.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @DisplayName("Reporting the device rules Macs fail")
 class ComplianceDeviceFindingServiceImplUnitTest {
@@ -52,10 +62,18 @@ class ComplianceDeviceFindingServiceImplUnitTest {
 
     private final ObaIncidentReporter obaIncidentReporter = mock(ObaIncidentReporter.class);
 
+    private final TicketQueryService ticketQueryService = mock(TicketQueryService.class);
+
+    private final TicketService ticketService = mock(TicketService.class);
+
     private final LoggingService loggingService = mock(LoggingService.class);
 
     private final ComplianceDeviceFindingServiceImpl service = new ComplianceDeviceFindingServiceImpl(
-            obaIncidentReporter, new ComplianceDeviceFindingMapper(loggingService), loggingService);
+            obaIncidentReporter, ticketQueryService, ticketService, new ComplianceDeviceFindingMapper(loggingService),
+            loggingService);
+
+    // The instant of the check, which the review of a closed finding names.
+    private static final Instant CHECKED_AT = Instant.parse("2026-12-24T09:30:00Z");
 
     /**
      * A Mac with the given serial number and one result per given rule, all with the same outcome.
@@ -75,7 +93,25 @@ class ComplianceDeviceFindingServiceImplUnitTest {
                 .deviceId(UUID.randomUUID())
                 .serialNumber(serialNumber)
                 .results(results)
+                .checkedAt(CHECKED_AT)
                 .build();
+    }
+
+    /**
+     * An open finding ticket under the given incident key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private static Ticket anOpenFinding(String incidentKey) {
+        Ticket ticket = Ticket.builder()
+                .key("OPS-1")
+                .incident(TicketIncident.builder().incidentKey(incidentKey).build())
+                .build();
+        ticket.setId(UUID.randomUUID());
+        return ticket;
     }
 
     @Nested
@@ -147,8 +183,10 @@ class ComplianceDeviceFindingServiceImplUnitTest {
             // Act and Assert: the caller gets no exception.
             assertThatCode(() -> service.reportFailedRules(organizationId, List.of(mac))).doesNotThrowAnyException();
 
-            // Assert: both rules were tried.
+            // Assert: both rules were tried, and the refusal is logged at ERROR with its error code.
             verify(obaIncidentReporter, times(2)).report(eq(organizationId), eq("ulak"), any());
+            verify(loggingService).error(any(), any(), anyString(), eq(organizationId), eq(mac.deviceId()),
+                    eq(ComplianceDeviceRuleKey.FILEVAULT), eq(refusal.getErrorCode()));
         }
 
         @Test
@@ -166,6 +204,74 @@ class ComplianceDeviceFindingServiceImplUnitTest {
 
             // Assert: both rules were tried.
             verify(obaIncidentReporter, times(2)).report(eq(organizationId), eq("ulak"), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Closing the findings of passed rules")
+    class ClosePassedRules {
+
+        @Test
+        @DisplayName("A rule that passes again closes its open finding, with a review naming the check's instant")
+        void passedRuleWithOpenFinding_closesItWithAReview() {
+            // Arrange: two Macs pass FileVault; only the first has an open finding for it.
+            ComplianceDevicePostureInternal first = aMac("C02TEST0001", ComplianceDeviceRuleOutcome.PASS,
+                    ComplianceDeviceRuleKey.FILEVAULT);
+            ComplianceDevicePostureInternal second = aMac("C02TEST0002", ComplianceDeviceRuleOutcome.PASS,
+                    ComplianceDeviceRuleKey.FILEVAULT);
+            Ticket openFinding = anOpenFinding("ulak-device:C02TEST0001:FILEVAULT");
+            when(ticketQueryService.getOpenIncidentTicketsByKeys(eq(organizationId), any()))
+                    .thenReturn(List.of(openFinding));
+
+            // Act
+            service.closePassedRules(organizationId, List.of(first, second));
+
+            // Assert: one query asks for the keys of both Macs, and the open finding is closed with its review.
+            ArgumentCaptor<Collection<String>> keys = ArgumentCaptor.captor();
+            verify(ticketQueryService).getOpenIncidentTicketsByKeys(eq(organizationId), keys.capture());
+            assertThat(keys.getValue()).containsExactlyInAnyOrder("ulak-device:C02TEST0001:FILEVAULT",
+                    "ulak-device:C02TEST0002:FILEVAULT");
+            verify(ticketService).closeResolvedIncident(eq(organizationId), eq(openFinding.getId()),
+                    eq("Ulak found the Mac passing this device rule again at 2026-12-24T09:30:00Z."),
+                    eq(ComplianceDeviceFindingConstant.LESSONS_LEARNED_PASSED_AGAIN));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = ComplianceDeviceRuleOutcome.class, names = {"FAIL", "UNKNOWN"})
+        @DisplayName("A rule that fails or cannot be judged closes nothing")
+        void failOrUnknown_closesNothing(ComplianceDeviceRuleOutcome outcome) {
+            // Arrange: a Mac with every rule in the given outcome.
+            ComplianceDevicePostureInternal mac = aMac("C02TEST0001", outcome, ComplianceDeviceRuleKey.values());
+
+            // Act
+            service.closePassedRules(organizationId, List.of(mac));
+
+            // Assert: no ticket is read or closed.
+            verifyNoInteractions(ticketQueryService, ticketService);
+        }
+
+        @Test
+        @DisplayName("A failed close is logged at ERROR, never reaches the caller, and the next finding is closed")
+        void failedClose_isLoggedAndTheNextFindingIsClosed() {
+            // Arrange: a Mac passes two rules with open findings; the first close fails.
+            ComplianceDevicePostureInternal mac = aMac("C02TEST0001", ComplianceDeviceRuleOutcome.PASS,
+                    ComplianceDeviceRuleKey.FILEVAULT, ComplianceDeviceRuleKey.FIREWALL);
+            Ticket fileVault = anOpenFinding("ulak-device:C02TEST0001:FILEVAULT");
+            Ticket firewall = anOpenFinding("ulak-device:C02TEST0001:FIREWALL");
+            when(ticketQueryService.getOpenIncidentTicketsByKeys(eq(organizationId), any()))
+                    .thenReturn(List.of(fileVault, firewall));
+            IllegalStateException failure = new IllegalStateException("the database went away");
+            when(ticketService.closeResolvedIncident(eq(organizationId), eq(fileVault.getId()), anyString(),
+                    anyString())).thenThrow(failure);
+
+            // Act and Assert: the caller gets no exception.
+            assertThatCode(() -> service.closePassedRules(organizationId, List.of(mac))).doesNotThrowAnyException();
+
+            // Assert: the second finding is still closed, and the failure is logged at ERROR with its cause.
+            verify(ticketService).closeResolvedIncident(eq(organizationId), eq(firewall.getId()), anyString(),
+                    anyString());
+            verify(loggingService).error(any(), any(), anyString(), same(failure), eq(organizationId),
+                    eq(mac.deviceId()), eq("OPS-1"));
         }
     }
 }

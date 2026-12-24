@@ -117,7 +117,8 @@
       "description": "Files, folders and document templates"
     },
     "chat": {
-      "name": "Chat"
+      "name": "Chat",
+      "description": "Spaces, channels and direct messages"
     },
     "mail": {
       "name": "Mail",

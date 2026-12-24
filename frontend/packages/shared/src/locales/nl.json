@@ -117,7 +117,8 @@
       "description": "Bestanden, mappen en documentsjablonen"
     },
     "chat": {
-      "name": "Chat"
+      "name": "Chat",
+      "description": "Ruimtes, kanalen en directe berichten"
     },
     "mail": {
       "name": "Mail",

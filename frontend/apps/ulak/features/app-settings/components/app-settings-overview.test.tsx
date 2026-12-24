@@ -112,13 +112,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("AppSettingsOverview", () => {
-  test("lists the five grantable apps in catalogue order", async () => {
+  test("lists the six grantable apps in catalogue order", async () => {
     const screen = await show();
     const text = screen.text();
-    const positions = ["Kazan", "Kaya", "Kalkan", "Otak", "Aru"].map((name) => text.indexOf(name));
+    const positions = ["Kazan", "Kaya", "Kalkan", "Otak", "Aru", "Chat"].map((name) => text.indexOf(name));
     expect(positions.every((position) => position > -1)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-    expect(screen.byTag("h2")).toHaveLength(5);
+    expect(screen.byTag("h2")).toHaveLength(6);
   });
 
   test("marks an app Granted with its grant count, and one without grants Not granted", async () => {
@@ -132,7 +132,7 @@ describe("AppSettingsOverview", () => {
     expect(text.match(/Granted(?! through)/g)).toHaveLength(2);
     expect(text).toContain("Granted through 2 grants.");
     expect(text).toContain("Granted through 1 grant.");
-    expect(text.match(/Not granted(?! to)/g)).toHaveLength(3);
+    expect(text.match(/Not granted(?! to)/g)).toHaveLength(4);
   });
 
   test("a Not granted card says only owners can open it and links to /access", async () => {
@@ -141,8 +141,8 @@ describe("AppSettingsOverview", () => {
     expect(screen.text()).toContain(overview.ownersOnly);
     const links = screen.byAttribute("href", "/access");
     expect(links.map((link) => link.text)).toContain(overview.grantAccess);
-    // Kaya, Kalkan, Otak and Aru are not granted: one link each.
-    expect(links.filter((link) => link.text === overview.grantAccess)).toHaveLength(4);
+    // Kaya, Kalkan, Otak, Aru and Chat are not granted: one link each.
+    expect(links.filter((link) => link.text === overview.grantAccess)).toHaveLength(5);
   });
 
   test("the Kazan summary shows the seven prefixes in card order and a link to its settings", async () => {
@@ -164,9 +164,9 @@ describe("AppSettingsOverview", () => {
     expect(link?.text).toBe(overview.openSettings);
   });
 
-  test("Kaya, Kalkan, Otak and Aru show No settings yet.", async () => {
+  test("Kaya, Kalkan, Otak, Aru and Chat show No settings yet.", async () => {
     const screen = await show();
-    expect(screen.text().match(/No settings yet\./g)).toHaveLength(4);
+    expect(screen.text().match(/No settings yet\./g)).toHaveLength(5);
   });
 
   test("shows the loading outline while the grants load", async () => {
@@ -188,9 +188,9 @@ describe("AppSettingsOverview", () => {
   test("a Kazan load error stays on its card, with Try again, and the other cards remain", async () => {
     prefixes = { data: undefined, isError: true, error: new ApiError("down", { status: 500 }) };
     const screen = await show();
-    expect(screen.byTag("h2")).toHaveLength(5);
+    expect(screen.byTag("h2")).toHaveLength(6);
     expect(screen.text()).toContain(texts.loadError);
-    expect(screen.text().match(/No settings yet\./g)).toHaveLength(4);
+    expect(screen.text().match(/No settings yet\./g)).toHaveLength(5);
     await screen.byText(texts.retry)?.click();
     expect(prefixesRefetches).toBe(1);
   });
@@ -200,7 +200,7 @@ describe("AppSettingsOverview", () => {
     const screen = await show();
     expect(screen.text()).toContain(texts.loadingSettings);
     expect(screen.text()).not.toContain(`${texts.kazan.vulnerabilityKeyPrefix}: KSE`);
-    expect(screen.byTag("h2")).toHaveLength(5);
+    expect(screen.byTag("h2")).toHaveLength(6);
   });
 
   test("a viewer without the Kazan app sees the no-access line and no settings request", async () => {
@@ -215,14 +215,14 @@ describe("AppSettingsOverview", () => {
     canOpenKazan = false;
     grants = loadedGrants([]);
     const screen = await show();
-    // One link on each of the five cards' own access lines, none from the summary.
-    expect(screen.byAttribute("href", "/access")).toHaveLength(5);
+    // One link on each of the six cards' own access lines, none from the summary.
+    expect(screen.byAttribute("href", "/access")).toHaveLength(6);
   });
 
   test("the no-access line leads to Access on a granted Kazan card", async () => {
     canOpenKazan = false;
     grants = loadedGrants([{ id: "g1", app: "KAZAN" }]);
     const screen = await show();
-    expect(screen.byAttribute("href", "/access")).toHaveLength(4 + 1);
+    expect(screen.byAttribute("href", "/access")).toHaveLength(5 + 1);
   });
 });
