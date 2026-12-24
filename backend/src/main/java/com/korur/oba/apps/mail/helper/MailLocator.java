@@ -47,7 +47,7 @@ public class MailLocator {
     private final LoggingService loggingService;
 
     /**
-     * Finds a mail with its text.
+     * Finds a mail, without its text.
      *
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param mailId    the id the web app sent
@@ -60,7 +60,7 @@ public class MailLocator {
                 .orElseThrow(() -> refuse(mailId));
         // The mail itself
         StalwartEmail email = stalwartMailClient.findEmail(mailboxes.accessToken(), location.accountId(),
-                location.emailId(), MailboxConstant.TEXT_MAX_BYTES).orElseThrow(() -> refuse(mailId));
+                location.emailId()).orElseThrow(() -> refuse(mailId));
         // The folder it is in; a deleted mail is in none of them
         MailFolders folders = new MailFolders(stalwartMailClient.listMailboxes(mailboxes.accessToken(),
                 location.accountId()));

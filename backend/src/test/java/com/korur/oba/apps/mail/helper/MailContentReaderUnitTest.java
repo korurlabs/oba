@@ -6,12 +6,12 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
-import java.util.Collections;
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailHtmlConstant;
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.dto.internal.MailContent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
@@ -28,13 +28,13 @@ class MailContentReaderUnitTest {
 
     private final MailContentReader reader = new MailContentReader(new MailHtmlFilter());
 
-    private StalwartEmail mail(List<StalwartEmailPart> textBody, List<StalwartEmailPart> htmlBody, String plain,
-                               String html, boolean isTruncated) {
-        Map<String, StalwartEmailText> values = new HashMap<>();
-        values.put("1", new StalwartEmailText(plain, isTruncated));
-        values.put("2", new StalwartEmailText(html, false));
-        return new StalwartEmail("m1", null, null, null, null, null, null, null, null, null, null, textBody,
-                htmlBody, null, values, null, null);
+    private StalwartEmail mail(List<StalwartEmailPart> textBody, List<StalwartEmailPart> htmlBody) {
+        return new StalwartEmail("m1", null, null, null, null, null, null, null, "The beginning", null, null, textBody,
+                htmlBody, null, null, null);
+    }
+
+    private Map<String, StalwartEmailText> texts(String plain, String html, boolean isTruncated) {
+        return Map.of("1", new StalwartEmailText(plain, isTruncated), "2", new StalwartEmailText(html, false));
     }
 
     @Nested
@@ -45,11 +45,11 @@ class MailContentReaderUnitTest {
         @DisplayName("A mail with both kinds shows its own text and its filtered HTML")
         void bothKinds_readsEach() {
             // Arrange: a text, and an HTML with a script.
-            StalwartEmail email = mail(List.of(PLAIN), List.of(HTML), "Hello\n\nBye",
-                    "<p>Hello</p><script>steal()</script>", false);
+            StalwartEmail email = mail(List.of(PLAIN), List.of(HTML));
 
             // Act: read it.
-            MailContent content = reader.read(email, false);
+            MailContent content = reader.read(email, texts("Hello\n\nBye", "<p>Hello</p><script>steal()</script>",
+                    false), false);
 
             // Assert: both, without the script.
             assertThat(content).isEqualTo(new MailContent("Hello\n\nBye", "<p>Hello</p>\n", false, false));
@@ -59,48 +59,109 @@ class MailContentReaderUnitTest {
         @DisplayName("A mail of HTML only gets its text from the HTML, without scripts and styles")
         void htmlOnly_readsItsText() {
             // Arrange: the server names the HTML as the text too, as JMAP does.
-            StalwartEmail email = mail(List.of(HTML), List.of(HTML), "", "<style>p{color:red}</style><p>Hello</p>"
+            StalwartEmail email = mail(List.of(HTML), List.of(HTML));
+            Map<String, StalwartEmailText> texts = texts("", "<style>p{color:red}</style><p>Hello</p>"
                     + "<table><tr><td> </td></tr><tr><td> </td></tr></table><p>Bye<br>Selin</p><script>x()</script>",
                     false);
 
             // Act and Assert: the words only, with one empty line at most between two of them.
-            assertThat(reader.read(email, false).text()).isEqualTo("Hello\n\nBye\nSelin");
+            assertThat(reader.read(email, texts, false).text()).isEqualTo("Hello\n\nBye\nSelin");
         }
 
         @Test
         @DisplayName("A mail of text only has no HTML")
         void textOnly_hasNoHtml() {
             // Arrange: JMAP names the plain part as the HTML body too.
-            StalwartEmail email = mail(List.of(PLAIN), List.of(PLAIN), "Hello <b>", "", false);
+            StalwartEmail email = mail(List.of(PLAIN), List.of(PLAIN));
 
             // Act and Assert: the text stays as it is and is not taken for HTML.
-            assertThat(reader.read(email, false)).isEqualTo(new MailContent("Hello <b>", null, false, false));
+            assertThat(reader.read(email, texts("Hello <b>", "", false), false))
+                    .isEqualTo(new MailContent("Hello <b>", null, false, false));
         }
 
         @Test
         @DisplayName("A text the server cut says so")
         void truncatedText_isCut() {
             // Arrange: the server stopped at the size asked for.
-            StalwartEmail email = mail(List.of(PLAIN), List.of(), "Hello", "", true);
+            StalwartEmail email = mail(List.of(PLAIN), List.of());
 
             // Act and Assert: the reader is told.
-            assertThat(reader.read(email, false).isCut()).isTrue();
+            assertThat(reader.read(email, texts("Hello", "", true), false).isCut()).isTrue();
         }
 
         @Test
-        @DisplayName("A mail of many large parts is not read beyond the limit")
-        void manyLargeParts_stopsAtTheLimit() {
-            // Arrange: twenty times the same part of half the limit.
-            String half = "a".repeat(MailboxConstant.TEXT_MAX_BYTES / 2);
-            List<StalwartEmailPart> parts = Collections.nCopies(20, PLAIN);
-            StalwartEmail email = mail(parts, List.of(), half, "", false);
+        @DisplayName("Large parts are joined up to one limit for all of them")
+        void largeParts_stopAtTheLimit() {
+            // Arrange: two parts that fit by themselves and not together.
+            String large = "a".repeat(MailboxConstant.TEXT_MAX_BYTES - 10);
+            StalwartEmail email = mail(List.of(PLAIN, new StalwartEmailPart("2", "b2", 10, null, "text/plain")),
+                    List.of());
 
             // Act: read it.
-            MailContent content = reader.read(email, false);
+            MailContent content = reader.read(email, texts(large, large, false), false);
 
-            // Assert: it stops, and says so.
-            assertThat(content.text().length()).isLessThan(2 * MailboxConstant.TEXT_MAX_BYTES);
+            // Assert: it stops at the limit, and says so.
+            assertThat(content.text()).hasSize(MailboxConstant.TEXT_MAX_BYTES);
             assertThat(content.isCut()).isTrue();
+        }
+
+        @Test
+        @DisplayName("HTML that would grow in memory is not parsed; the text is shown in its place")
+        void htmlOfTooManyTags_showsTheText() {
+            // Arrange: bold tags that are never closed, which a parser repeats in every paragraph after them.
+            StringBuilder html = new StringBuilder();
+            for (int number = 0; html.length() < MailboxConstant.TEXT_MAX_BYTES; number++) {
+                html.append("<b a").append(number).append("><p>");
+            }
+            Map<String, StalwartEmailText> texts = texts("Hello", html.toString(), false);
+
+            // Act and Assert: with a text of its own, and with the beginning when there is none.
+            assertThat(reader.read(mail(List.of(PLAIN), List.of(HTML)), texts, false))
+                    .isEqualTo(new MailContent("Hello", null, false, true));
+            assertThat(reader.read(mail(List.of(HTML), List.of(HTML)), texts, false))
+                    .isEqualTo(new MailContent("The beginning", null, false, true));
+        }
+
+        @Test
+        @DisplayName("The most tags that are parsed keep the result small")
+        void htmlAtTheTagLimit_staysSmall() {
+            // Arrange: the same mail, just within the limit.
+            StringBuilder html = new StringBuilder();
+            for (int number = 0; number < MailHtmlConstant.TAGS_MAX / 2; number++) {
+                html.append("<b a").append(number).append("><p>");
+            }
+
+            // Act: read it.
+            MailContent content = reader.read(mail(List.of(HTML), List.of(HTML)), texts("", html.toString(), false),
+                    false);
+
+            // Assert: a few megabytes, not hundreds.
+            assertThat(content.isCut()).isFalse();
+            assertThat(content.html().length()).isLessThan(8 * 1024 * 1024);
+        }
+    }
+
+    @Nested
+    @DisplayName("Deciding whether to fetch the text")
+    class IsReadable {
+
+        @Test
+        @DisplayName("A part that is both the text and the HTML counts once, and many parts are added up")
+        void sizes_areAddedUp() {
+            // Arrange: one part of the whole limit, and five parts of half of it.
+            StalwartEmailPart whole = new StalwartEmailPart("1", "b1", MailboxConstant.TEXT_TOTAL_MAX_BYTES, null,
+                    "text/plain");
+            List<StalwartEmailPart> halves = new ArrayList<>();
+            for (int number = 0; number < 5; number++) {
+                halves.add(new StalwartEmailPart(String.valueOf(number), "b" + number,
+                        MailboxConstant.TEXT_TOTAL_MAX_BYTES / 2, null, "text/plain"));
+            }
+
+            // Act and Assert: the first is read, the second shows its beginning.
+            assertThat(reader.isReadable(mail(List.of(whole), List.of(whole)))).isTrue();
+            assertThat(reader.isReadable(mail(halves, List.of()))).isFalse();
+            assertThat(reader.read(mail(halves, List.of()), Map.of(), false))
+                    .isEqualTo(new MailContent("The beginning", null, false, true));
         }
     }
 }

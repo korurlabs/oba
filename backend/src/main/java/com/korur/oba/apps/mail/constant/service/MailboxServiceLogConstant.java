@@ -25,4 +25,5 @@ public final class MailboxServiceLogConstant {
     public static final String MAIL_READ = "Read mail {}: attachments={}";
     public static final String FILE_OPENING = "Opening a file of mail {}";
     public static final String FILE_OPENED = "Opened a file of mail {}: size={}";
+    public static final String PAGE_START_ELSEWHERE = "Mail {} is not in the mailbox of view {}";
 }
