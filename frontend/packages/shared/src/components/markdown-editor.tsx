@@ -51,9 +51,10 @@ import Placeholder from "@tiptap/extension-placeholder";
 import Image from "@tiptap/extension-image";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
-import { Extension } from "@tiptap/core";
+import { Extension, type Attributes } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Markdown } from "tiptap-markdown";
+import { UnknownTagsAsText } from "./markdown-editor-unknown-tags";
 import { common, createLowlight } from "lowlight";
 import { ImageNodeView } from "./markdown-editor-image-node-view";
 import {
@@ -1047,6 +1048,18 @@ function MarkdownEditorInner({
     extensions: [
       hasMentions ? mentionStarterKit : markdownStarterKit,
       CodeBlockLowlight.extend({
+        addAttributes() {
+          const attributes: Attributes = this.parent?.() ?? {};
+          return {
+            ...attributes,
+            language: {
+              ...attributes.language,
+              // The default language is for a new block. A stored block without
+              // one stays without, or a save would label every such block.
+              parseHTML: (element) => attributes.language?.parseHTML?.(element) ?? "",
+            },
+          };
+        },
         addNodeView() {
           return ReactNodeViewRenderer(CodeBlockNodeView);
         },
@@ -1143,6 +1156,7 @@ function MarkdownEditorInner({
         transformPastedText: true,
         transformCopiedText: true,
       }),
+      UnknownTagsAsText,
       createSlashLinkExtension(handleOpenLinkPopover),
       ...(mentionSetup ? [mentionSetup.extension] : []),
     ],

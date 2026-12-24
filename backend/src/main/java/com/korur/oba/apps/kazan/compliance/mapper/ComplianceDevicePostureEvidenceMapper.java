@@ -44,7 +44,7 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Component
 @RequiredArgsConstructor
@@ -153,7 +153,7 @@ public class ComplianceDevicePostureEvidenceMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param results     one result per rule
      * @param observation what the Mac last reported
      * @return the entries, in the order of the results
@@ -164,12 +164,12 @@ public class ComplianceDevicePostureEvidenceMapper {
         // Every rule gets the value it was judged on.
         for (ComplianceDeviceRuleResultInternal result : results) {
             String observed = null;
-            // Each rule reads its own reported value; both version rules read the macOS version.
+            // Each rule reads its own reported value; the three version rules read the macOS version.
             switch (result.ruleKey()) {
                 case FILEVAULT -> observed = Objects.toString(observation.fileVaultEnabled(), null);
                 case FILEVAULT_KEY_ESCROW -> observed = Boolean.toString(observation.fileVaultKeyEscrowed());
                 case FIREWALL -> observed = Objects.toString(observation.firewallEnabled(), null);
-                case OS_UPDATE, OS_MINIMUM -> observed = observation.osVersion();
+                case OS_UPDATE, OS_MINIMUM, MACOS_VULNERABILITIES -> observed = observation.osVersion();
                 case SIP -> observed = Objects.toString(observation.systemIntegrityProtectionEnabled(), null);
                 case GATEKEEPER -> observed = Objects.toString(observation.gatekeeperEnabled(), null);
                 case CHECK_IN -> observed = Objects.toString(observation.lastCheckInAt(), null);

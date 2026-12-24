@@ -29,9 +29,11 @@ describe("runStateLabel", () => {
 
 describe("failureReasonText", () => {
   test("a server code reads as its sentence", () => {
-    expect(failureReasonText(t, "CANCELLED_BY_USER")).toBe("A person cancelled the run in Kaya.");
+    expect(failureReasonText(t, "CANCELLED_BY_USER")).toBe(
+      "A person cancelled the run in the Agents app."
+    );
     expect(failureReasonText(t, "FIRE_LOST")).toBe(
-      "Kaya started the agent's routine twice, but no session picked up the run."
+      "The Agents app started the agent's routine twice, but no session picked up the run."
     );
   });
 

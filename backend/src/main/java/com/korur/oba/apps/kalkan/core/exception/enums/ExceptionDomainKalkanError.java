@@ -21,7 +21,7 @@ public enum ExceptionDomainKalkanError implements ExceptionDomainError {
 
     // ── Security (KLK_SEC) ───────────────────────────────────────────────────
     SEC_LEVEL_TOO_LOW("KLK_SEC_001", "Your access level on this page or your organization role is too low for this action.", ExceptionCategory.SEC),
-    SEC_ATTACHMENT_DELETE_REFUSED("KLK_SEC_002", "Attachments of a Kalkan page are kept as a record and are never deleted.", ExceptionCategory.SEC),
+    SEC_ATTACHMENT_DELETE_REFUSED("KLK_SEC_002", "Attachments of a page in the Pages app are kept as a record and are never deleted.", ExceptionCategory.SEC),
 
     // ── Not Found (KLK_NOT) ──────────────────────────────────────────────────
     NOT_PAGE_FOUND("KLK_NOT_001", "Page not found.", ExceptionCategory.NOT),
@@ -31,7 +31,7 @@ public enum ExceptionDomainKalkanError implements ExceptionDomainError {
     STA_SLUG_TAKEN("KLK_STA_001", "A page with this slug already exists at this place.", ExceptionCategory.STA),
     STA_VERSION_OUTDATED("KLK_STA_002", "The page was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     STA_PARENT_DELETED("KLK_STA_003", "The parent page is deleted; restore the parent first.", ExceptionCategory.STA),
-    STA_CHANGED_SINCE_PUSH("KLK_STA_004", "The page was changed in Kalkan since the last push.", ExceptionCategory.STA),
+    STA_CHANGED_SINCE_PUSH("KLK_STA_004", "The page was changed in the Pages app since the last push.", ExceptionCategory.STA),
 
     // ── Validation (KLK_VAL) ─────────────────────────────────────────────────
     VAL_PARENT_PATH_MISSING("KLK_VAL_001", "A page of the parent path does not exist.", ExceptionCategory.VAL),
