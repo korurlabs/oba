@@ -8,6 +8,8 @@ import {
   browserResponseHeaders,
   isFromMail,
 } from "@/lib/api/oba-forward";
+import { PAGE_USER_HEADER, USER_CHANGED } from "@/lib/api/page-user";
+import { readRequestUser } from "@/lib/api/request-user";
 
 /**
  * Mail's way to the Oba API. The access token opens the user's mailbox, so it
@@ -32,6 +34,10 @@ async function forward(request: NextRequest): Promise<Response> {
 
   const token = await readRequestToken(request);
   if (!token) return refuse(401, "UNAUTHORIZED", "Unauthorized");
+  const pageUser = request.headers.get(PAGE_USER_HEADER);
+  if (pageUser && pageUser !== (await readRequestUser(request))) {
+    return refuse(409, USER_CHANGED, "Another user is signed in");
+  }
 
   const response = await callApi(request, target, token.accessToken);
   for (const cookie of token.setCookies) response.headers.append("Set-Cookie", cookie);

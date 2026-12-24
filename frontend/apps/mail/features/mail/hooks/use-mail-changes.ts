@@ -9,7 +9,6 @@ import {
 } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import type { ApiResponse } from "@oba/shared/schema";
 import {
   answerInvitation,
@@ -26,21 +25,22 @@ import { changeErrorKey, isMailGone, isSendUnclear, refusedAddresses } from "../
 import { mailProblemOf } from "../lib/mail-problem";
 import type { Mail, MailChange, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
+import { useMailOwner } from "./use-mail-owner";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
 function useReloadMail() {
   const queryClient = useQueryClient();
-  const organizationId = useOrganizationId();
-  return () => queryClient.invalidateQueries({ queryKey: MAIL_KEYS.all(organizationId ?? "") });
+  const owner = useMailOwner();
+  return () => queryClient.invalidateQueries({ queryKey: MAIL_KEYS.all(owner ?? "") });
 }
 
 /** Changes what the page holds of one mail, so the user need not wait for the lists to load again. */
 function useMailCache() {
   const queryClient = useQueryClient();
-  const organizationId = useOrganizationId() ?? "";
+  const owner = useMailOwner() ?? "";
   const changeLists = (change: (items: MailPage["items"]) => MailPage["items"]) =>
     queryClient.setQueriesData<InfiniteData<ApiResponse<MailPage>>>(
-      { queryKey: MAIL_KEYS.lists(organizationId) },
+      { queryKey: MAIL_KEYS.lists(owner) },
       (list) =>
         list && {
           ...list,
@@ -56,13 +56,13 @@ function useMailCache() {
       changeLists((items) => items.filter((mail) => mail.id !== mailId)),
     /** The mail is gone. Its old text must not come back with the browser's Back button. */
     forget: (mailId: string) =>
-      queryClient.removeQueries({ queryKey: MAIL_KEYS.detail(organizationId, mailId) }),
+      queryClient.removeQueries({ queryKey: MAIL_KEYS.detail(owner, mailId) }),
     markRead: (mailId: string) => {
       changeLists((items) =>
         items.map((mail) => (mail.id === mailId ? { ...mail, isUnread: false } : mail))
       );
       queryClient.setQueryData<ApiResponse<Mail>>(
-        MAIL_KEYS.detail(organizationId, mailId),
+        MAIL_KEYS.detail(owner, mailId),
         (mail) => mail && { ...mail, data: mail.data && { ...mail.data, isUnread: false } }
       );
     },
@@ -252,13 +252,13 @@ export function dropDraftUndo(): void {
 export function useMarkMailRead() {
   const cache = useMailCache();
   const queryClient = useQueryClient();
-  const organizationId = useOrganizationId() ?? "";
+  const owner = useMailOwner() ?? "";
   const onError = useChangeError();
   return useMutation({
     mutationFn: markMailRead,
     onSuccess: (_, mailId) => {
       cache.markRead(mailId);
-      return queryClient.invalidateQueries({ queryKey: MAIL_KEYS.counts(organizationId) });
+      return queryClient.invalidateQueries({ queryKey: MAIL_KEYS.counts(owner) });
     },
     onError,
   });

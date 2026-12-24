@@ -198,6 +198,10 @@
       "title": "Je sessie is verlopen",
       "hint": "Log opnieuw in om je mail en agenda te zien."
     },
+    "userChanged": {
+      "title": "Er is nu iemand anders ingelogd",
+      "hint": "Mail opent nu het postvak van die persoon."
+    },
     "noAccess": {
       "title": "Mail is niet voor je open in deze organisatie",
       "hint": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Mail in de Admin-app."
