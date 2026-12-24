@@ -1,6 +1,6 @@
 # Oba Helm chart
 
-Runs Oba on Kubernetes: the Spring Boot API (`api`), the eight Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `aru`, `ulak`, `account` and `mail`, LiveKit, the media server of the voice and video calls, Euro Office, the document editor, and Stalwart, the mail server. Each component is one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget.
+Runs Oba on Kubernetes: the Spring Boot API (`api`), the eight Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak`, `account` and `mail`, LiveKit, the media server of the voice and video calls, Euro Office, the document editor, and Stalwart, the mail server. Each component is one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget.
 
 The chart creates no database or identity provider, and no Secret but the keys of the [bundled servers](#secrets-of-the-bundled-servers). You bring PostgreSQL, an OpenID Connect issuer (Oba is developed against Keycloak) and the environment of each component.
 
@@ -18,7 +18,7 @@ Every object is named `<fullname>-<component>`, and each Service `<fullname>-<co
 
 ## Values
 
-Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak`, `aru`, `ulak`, `account` and `mail`:
+Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak`, `account` and `mail`:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -38,7 +38,7 @@ Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`
 | `nodeSelector`, `tolerations`, `affinity` | empty | Scheduling. |
 | `serviceAccount.create`, `serviceAccount.annotations` | `true`, `{}` | ServiceAccount. Its token for the Kubernetes API is never mounted; the workload identity webhook can still mount its Azure token. |
 | `service.type`, `service.port`, `service.annotations` | `ClusterIP`, `80`, `{}` | Service. The container listens on 8080. |
-| `ingress.enabled`, `className`, `annotations`, `hosts`, `tls` | off | A standard Ingress. `hosts` is a list of `{host, paths: [{path, pathType}]}`; `paths` defaults to `/` with `Prefix`. The Ingress of `api` also carries `/rtc` for LiveKit, and that of `aru` `/office` for Euro Office. |
+| `ingress.enabled`, `className`, `annotations`, `hosts`, `tls` | off | A standard Ingress. `hosts` is a list of `{host, paths: [{path, pathType}]}`; `paths` defaults to `/` with `Prefix`. The Ingress of `api` also carries `/rtc` for LiveKit, and that of `drive` `/office` for Euro Office. |
 | `pdb.enabled`, `pdb.maxUnavailable` | `false`, `1` | PodDisruptionBudget. |
 
 Top level: `nameOverride`, `fullnameOverride`, `imagePullSecrets` and `commonLabels`.
@@ -78,22 +78,22 @@ To use a LiveKit server of your own, set `livekit.enabled: false` and give `api`
 
 The chart runs one [Euro Office](https://github.com/Euro-Office/DocumentServer) document server (AGPL-3.0, `ghcr.io/euro-office/documentserver`), in which Oba opens Word and Excel documents, and points the API at it: internal addresses and JWT secret need nothing from you. It is on by default and renders only while `api` does.
 
-Browsers load the editor under `/office` on the Aru host. With `aru.ingress` on, that is already done: the Ingress of Aru also sends `/office` to the editor. Otherwise set `euroOffice.publicUrl` and route its host yourself, with WebSocket support, to the Service `<fullname>-euro-office-service`:
+Browsers load the editor under `/office` on the Drive host. With `drive.ingress` on, that is already done: the Ingress of Drive also sends `/office` to the editor. Otherwise set `euroOffice.publicUrl` and route its host yourself, with WebSocket support, to the Service `<fullname>-euro-office-service`:
 
 - `https://<host>/office`: port 8080, with the path unchanged. No prefix has to be removed.
 - `https://<host>` without a path: port 80.
 
-The editor serves only from its root, and an Ingress has no standard way to remove a path prefix, so a small nginx in the editor's pod does it. The Ingress therefore needs no rewrite annotation and no controller of a certain kind. What still depends on the controller, through `aru.ingress.annotations`:
+The editor serves only from its root, and an Ingress has no standard way to remove a path prefix, so a small nginx in the editor's pod does it. The Ingress therefore needs no rewrite annotation and no controller of a certain kind. What still depends on the controller, through `drive.ingress.annotations`:
 
 - **ingress-nginx** refuses a request body above 1 MB, such as a pasted picture, unless you set `nginx.ingress.kubernetes.io/proxy-body-size: 100m`.
 - **AWS Load Balancer Controller** reaches the `ClusterIP` Services of this chart only with `alb.ingress.kubernetes.io/target-type: ip`.
 - **GKE Ingress** needs container-native load balancing for them, and closes a WebSocket after 30 seconds unless a BackendConfig raises `timeoutSec` on the editor's Service, for which the chart has no value. Use another controller there, or route the editor yourself.
-- A rewrite or login annotation on Aru's Ingress also applies to `/office`; a rewrite breaks the editor.
+- A rewrite or login annotation on Drive's Ingress also applies to `/office`; a rewrite breaks the editor.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `euroOffice.enabled` | `true` | Render the editor and connect the API to it. |
-| `euroOffice.publicUrl` | `https://<first Aru host>/office` | Address browsers load the editor from. |
+| `euroOffice.publicUrl` | `https://<first Drive host>/office` | Address browsers load the editor from. |
 | `euroOffice.existingSecret` | empty: generated | Secret with `JWT_SECRET` (at least 32 bytes). |
 | `euroOffice.persistence.size`, `euroOffice.persistence.storageClass` | `10Gi`, the cluster's default | Volume of the editor's database and working files. |
 | `euroOffice.persistence.existingClaim` | empty | A claim you manage. The chart uses its folders `postgresql`, `data` and `lib`. |
@@ -179,6 +179,8 @@ Without an `existingSecret`, the chart creates the Secrets `<fullname>-livekit-k
 | `OBA_OIDC_SIGNING_KEY`, `OBA_OIDC_SIGNING_KEY_ID`, `OBA_OIDC_PUBLISHED_PUBLIC_KEY`, `OBA_OIDC_PUBLISHED_KEY_ID` | with `OBA_OIDC_ISSUER_URL` | The RSA key (PKCS#8, at least 2048 bits, base64 DER or PEM) and id that sign the assertions, for example from `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`. Whoever holds it can act as every connection, so keep it in a secret only the API reads. The published key (X.509 public key) and id are optional and listed in the key set during a rotation: publish the next key, sign with it at least a day later, then drop the old one. |
 | `ULAK_MDM_VENDOR_CERTIFICATE`, `ULAK_MDM_VENDOR_KEY` | no | Korur's Apple MDM vendor certificate and its unencrypted private key, PEM raw or base64, from Kagi through the `oba-api` secret (`envFrom` `secretRef`). Ulak signs every organization's APNs request with them. Both empty turns APNs requests off; one alone, an unreadable value or a key of another certificate stops the API at startup with a message that names the key, never the value. |
 | `ULAK_NVD_API_KEY` | no | NVD API key for the import of Mac application CVEs, from Kagi through the `oba-api` secret (`envFrom` `secretRef`). It raises NVD's rate limit from 5 to 50 requests per 30 seconds. Empty imports without a key, more slowly; a run that hits the limit stops and the next one resumes. |
+| `ULAK_LOGIN_REGISTRAR_CLIENT_SECRET` | no | Secret of the Keycloak client that requests the registration token of each Mac for the Korur login, from Kagi through the `oba-api` secret (`envFrom` `secretRef`). The client's service account holds the realm role `platform-sso-registrar` and nothing else. Without it no Mac gets its login profile, and the log names this key. |
+| `ULAK_LOGIN_REGISTRAR_ISSUER`, `ULAK_LOGIN_REGISTRAR_CLIENT_ID`, `ULAK_LOGIN_REGISTRAR_ORGANIZATION_IDS` | with `ULAK_LOGIN_REGISTRAR_CLIENT_SECRET` | The realm that client lives in, such as `https://auth.example.com/realms/staff` (https, no trailing slash), its client id, and the comma-separated ids of the organizations whose Macs may be registered there. The secret is only ever sent to this issuer. Plain values in the API `env` list of the deployment's values. |
 | `ULAK_ACME_BASE_URL` | no | Public https origin of the API, such as `https://api.example.com`, without a path or trailing slash, at which Macs reach the Ulak device paths. A plain value in the API `env` list of the production deployment's values, not in the chart defaults and not a secret. Empty turns the device paths off; any other shape stops the API at startup. |
 | `KAYA_SESSION_RETENTION_CRON` | no | Schedule of the Kaya session clean-up, default `0 30 3 * * *`. |
 | `KAYA_REQUIRE_RUN_SESSION` | no | `true` refuses an agent's push allowance request that carries no session id, which an oba older than the one that sends it makes, and an agent run start from another session than the one the run's fire started, or of a run no fire named a session for (409 `KAY_AGW_044`); default `false`, which allows both and logs `Push asked without a session id`, `Agent run start from another session than the one the fire started` or `Agent run start without a fired session id`. Turn it on once every cloud VM runs the new oba and none of these warnings shows. |
@@ -201,7 +203,7 @@ Every web app reads the same keys:
 | `AUTH_SECRET` | Auth.js session secret, for example `openssl rand -base64 32`. |
 | `AUTH_KEYCLOAK_ISSUER` | Issuer URL of the OpenID Connect realm. |
 | `AUTH_KEYCLOAK_ID`, `AUTH_KEYCLOAK_SECRET` | The OpenID Connect client of this app. |
-| `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `ARU_URL`, `ULAK_URL`, `ACCOUNT_URL`, `MAIL_URL` | Public URLs of the other apps, for the app switcher. |
+| `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `DRIVE_URL`, `ULAK_URL`, `ACCOUNT_URL`, `MAIL_URL` | Public URLs of the other apps, for the app switcher. |
 
 The chart sets `HOSTNAME=0.0.0.0`, so that Next.js listens on every interface of the pod.
 
@@ -248,6 +250,19 @@ The release that adds `mail` and Stalwart starts neither: `mail.enabled` is `fal
 Set `livekit.enabled: false` and `euroOffice.enabled: false` before the upgrade to keep an install as it was. Do so too if `api` already reads the `LIVEKIT_*` or `EURO_OFFICE_*` keys of another server through `envFrom`: the chart's values win over those. A key set in `api.env` wins over the chart's.
 
 The API migrates the database when it starts, and a rolling update starts the new pod before the old one stops, so for a short time the previous release runs on the new schema. Every Oba release keeps its migrations compatible with the release before it. Flyway never rolls back: to go back a release, the schema must still suit it.
+
+The upgrade notes below name the releases that break this rule.
+
+### Upgrade to the release after v0.48.3
+
+This release renames the documents app from Aru to Drive, and migration `V1_2_305` renames the stored app value `ARU` to `DRIVE` in the app grants and inbox notifications. Releases v0.48.0 to v0.48.3 cannot read `DRIVE`, so during the rolling update the app list fails for every user until the old pod has stopped, which takes about a minute. Do not roll back below this release: Flyway does not undo the rename, so v0.48.x stays broken on the migrated database. If the upgrade fails, fix it forward with a newer release.
+
+The rename also changes the chart. Take these steps before the upgrade:
+
+- Rename the `aru:` block in your values to `drive:`. The chart reads only the component names it knows, so Helm ignores an old `aru:` block without an error, and its `enabled`, `envFrom`, `ingress` and other settings are lost: the `drive` Deployment then starts with the defaults, without your environment and without an Ingress.
+- Rename `ARU_URL` to `DRIVE_URL` in the environment of every web app. When only `ARU_URL` is set, the apps fall back to `https://drive.korur.com`, and Otak answers `/documents` and `/templates` with a permanent (308) redirect to that host, which browsers cache.
+- Update a custom `image.repository` (the image is now `ghcr.io/korurlabs/oba-drive`), `command` (now `["node", ".next/standalone/apps/drive/server.js"]`) or Next.js cache mount path (now `/app/.next/standalone/apps/drive/.next/cache`) that still names `aru`.
+- Update anything outside the chart that points at the old object names. The Deployment, ServiceAccount and Ingress `<fullname>-aru` become `<fullname>-drive`, the Service `<fullname>-aru-service` becomes `<fullname>-drive-service`, and the PodDisruptionBudget `<fullname>-aru-pdb` becomes `<fullname>-drive-pdb`. Helm deletes the old objects on `helm upgrade`; Argo CD deletes them only when pruning is on.
 
 ## License
 
