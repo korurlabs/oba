@@ -1,0 +1,28 @@
+package com.korur.oba.connect.stalwart.constant.client;
+
+/**
+ * Log messages of managing accounts on Stalwart. They name ids and domains, never a person's address.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+public final class StalwartManagementClientLogConstant {
+
+    private StalwartManagementClientLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String DOMAIN_FINDING = "Finding the mail domain {}";
+    public static final String DOMAIN_FOUND = "Found the mail domain {}";
+    public static final String DOMAIN_MISSING = "Stalwart does not have the mail domain {}";
+    public static final String ACCOUNT_FINDING = "Finding an account in mail domain {}";
+    public static final String ACCOUNT_FOUND = "Looked for an account in mail domain {}: found={}";
+    public static final String ACCOUNT_CREATING = "Creating an account in mail domain {}";
+    public static final String ACCOUNT_CREATED = "Created account {}";
+    public static final String ACCOUNT_BLOCKING = "Changing the access of account {}: blocked={}";
+    public static final String ACCOUNT_BLOCKED = "Changed the access of account {}: blocked={}";
+    public static final String CHANGE_REFUSED = "Stalwart refused an account change: type={}";
+    public static final String NOT_CONFIGURED = "Stalwart accounts cannot be managed: no address or no management key";
+}

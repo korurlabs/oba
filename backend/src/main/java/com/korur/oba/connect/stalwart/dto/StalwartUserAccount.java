@@ -1,0 +1,15 @@
+package com.korur.oba.connect.stalwart.dto;
+
+/**
+ * A person's account as the mail server's administration sees it. It says nothing about the mail in it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ * @param id                 the server's id
+ * @param hasOwnPermissions  whether its permissions differ from those of its role
+ * @param isBlocked          whether signing in is taken away
+ */
+public record StalwartUserAccount(String id, boolean hasOwnPermissions, boolean isBlocked) {
+}

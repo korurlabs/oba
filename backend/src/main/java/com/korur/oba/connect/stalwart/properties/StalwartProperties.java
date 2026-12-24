@@ -21,6 +21,19 @@ public class StalwartProperties {
     // The address Oba reaches the mail server at, inside the cluster. Its public address is never used here.
     private String internalUrl = "";
 
+    // The key Oba manages accounts with. It is never used for a person's mail. Never logged; the class has no
+    // toString on purpose.
+    private String managementApiKey = "";
+
+    /**
+     * Tells whether Oba can create and block accounts.
+     *
+     * @return true when the address and the key are set
+     */
+    public boolean canManageAccounts() {
+        return isConfigured() && managementApiKey != null && !managementApiKey.isBlank();
+    }
+
     /**
      * Tells whether there is a mail server to call.
      *

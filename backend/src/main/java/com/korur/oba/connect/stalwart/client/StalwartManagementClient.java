@@ -1,0 +1,225 @@
+package com.korur.oba.connect.stalwart.client;
+
+// 2. Third-party
+import tools.jackson.databind.JsonNode;
+
+// 3. Java SDK
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+// 4. Internal
+import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
+import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
+import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+import static com.korur.oba.connect.stalwart.constant.StalwartManagementConstant.*;
+import static com.korur.oba.connect.stalwart.constant.client.StalwartManagementClientLogConstant.*;
+
+/**
+ * Creates and blocks accounts on the Stalwart server with Oba's own management key.
+ *
+ * The key is for this class alone and is never used to read or send mail. It needs permission to see domains and to
+ * see, create and change accounts; it must not be allowed to act as another user or to delete an account, so that
+ * a mistake here can neither open nor lose a mailbox.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+public class StalwartManagementClient {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(StalwartManagementClient.class);
+
+    private static final String CALL = "call";
+    private static final String FOUND = "found";
+    private static final String NEW_ACCOUNT = "account";
+    private static final String NAME = "name";
+    private static final String PERMISSIONS = "permissions";
+    private static final String DISABLED_PERMISSIONS = "disabledPermissions";
+
+    private final StalwartJmapClient jmapClient;
+    private final StalwartProperties properties;
+    private final LoggingService loggingService;
+
+    /**
+     * Creates the client.
+     *
+     * @param jmapClient     sends the methods
+     * @param properties     the mail server's settings, with the management key
+     * @param loggingService the logging service
+     */
+    public StalwartManagementClient(StalwartJmapClient jmapClient, StalwartProperties properties,
+                                    LoggingService loggingService) {
+        this.jmapClient = jmapClient;
+        this.properties = properties;
+        this.loggingService = loggingService;
+    }
+
+    /**
+     * Finds a mail domain.
+     *
+     * @param domain the domain name
+     * @return the server's id of it
+     * @throws BadGatewayException when the server does not have it
+     */
+    public String findDomainId(String domain) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, DOMAIN_FINDING, domain);
+        JsonNode domains = query("x:Domain", Map.of(NAME, domain));
+        // The filter may match more than the exact name
+        String domainId = selectByName(domains, domain).path("id").asString("");
+        if (domainId.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, DOMAIN_MISSING, domain);
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, DOMAIN_FOUND, domain);
+        return domainId;
+    }
+
+    /**
+     * Finds a person's account.
+     *
+     * @param domainId  the server's id of the domain
+     * @param localPart the part of the address before the @
+     * @return the account, or empty when there is none
+     */
+    public Optional<StalwartUserAccount> findAccount(String domainId, String localPart) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_FINDING, domainId);
+        JsonNode accounts = query("x:Account", Map.of(NAME, localPart, "domainId", domainId));
+        Optional<StalwartUserAccount> account = readAccount(selectByName(accounts, localPart));
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_FOUND, domainId, account.isPresent());
+        return account;
+    }
+
+    /**
+     * Creates a person's account. It gets no password: the person signs in with Oba's own login only.
+     *
+     * @param domainId    the server's id of the domain
+     * @param localPart   the part of the address before the @
+     * @param displayName the name others see
+     * @throws BadGatewayException when the server refuses it
+     */
+    public void createAccount(String domainId, String localPart, String displayName) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_CREATING, domainId);
+        JsonNode answer = call("x:Account/set", Map.of("create",
+                Map.of(NEW_ACCOUNT, buildAccount(domainId, localPart, displayName))));
+        String accountId = answer.path("created").path(NEW_ACCOUNT).path("id").asString("");
+        ensureAccepted(!accountId.isEmpty(), answer.path("notCreated").path(NEW_ACCOUNT));
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_CREATED, accountId);
+    }
+
+    /**
+     * Blocks a person's account or opens it again. A blocked account keeps its mail.
+     *
+     * @param account   the account
+     * @param isBlocked whether to block it
+     * @throws BadGatewayException when the server refuses it
+     */
+    public void changeAccess(StalwartUserAccount account, boolean isBlocked) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_BLOCKING, account.id(), isBlocked);
+        JsonNode answer = call("x:Account/set", Map.of("update",
+                Map.of(account.id(), buildAccessPatch(account, isBlocked))));
+        ensureAccepted(answer.path("updated").has(account.id()), answer.path("notUpdated").path(account.id()));
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_BLOCKED, account.id(), isBlocked);
+    }
+
+    private JsonNode query(String object, Map<String, Object> filter) {
+        ensureConfigured();
+        // Find the ids and read what they name in one request
+        StalwartMethodCall find = new StalwartMethodCall(object + "/query", Map.of("filter", filter), FOUND);
+        StalwartMethodCall read = new StalwartMethodCall(object + "/get", Map.of(
+                "#ids", Map.of("resultOf", FOUND, NAME, object + "/query", "path", "/ids")), CALL);
+        return jmapClient.call(properties.getManagementApiKey(), USING_MANAGEMENT, List.of(find, read)).find(CALL)
+                .path("list");
+    }
+
+    private JsonNode call(String method, Map<String, Object> arguments) {
+        ensureConfigured();
+        return jmapClient.call(properties.getManagementApiKey(), USING_MANAGEMENT,
+                List.of(new StalwartMethodCall(method, arguments, CALL))).find(CALL);
+    }
+
+    private void ensureConfigured() {
+        if (!properties.canManageAccounts()) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, NOT_CONFIGURED);
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        }
+    }
+
+    private JsonNode selectByName(JsonNode objects, String name) {
+        for (JsonNode object : objects) {
+            if (name.equalsIgnoreCase(object.path(NAME).asString(""))) {
+                return object;
+            }
+        }
+        return objects.path("none");
+    }
+
+    private Optional<StalwartUserAccount> readAccount(JsonNode account) {
+        if (account.isMissingNode()) {
+            return Optional.empty();
+        }
+        // A group or a resource with this address is not a person's to block or to open
+        ensureAccepted(VARIANT_USER.equals(account.path(VARIANT).asString("")), account);
+        JsonNode permissions = account.path(PERMISSIONS);
+        boolean hasOwnPermissions = !VARIANT_INHERIT.equals(permissions.path(VARIANT).asString(VARIANT_INHERIT));
+        boolean isBlocked = permissions.path(DISABLED_PERMISSIONS).path(BLOCKED_PERMISSIONS.getFirst())
+                .asBoolean(false);
+        return Optional.of(new StalwartUserAccount(account.path("id").asString(""), hasOwnPermissions, isBlocked));
+    }
+
+    private Map<String, Object> buildAccount(String domainId, String localPart, String displayName) {
+        Map<String, Object> account = new HashMap<>();
+        account.put(VARIANT, VARIANT_USER);
+        account.put(NAME, localPart);
+        account.put("domainId", domainId);
+        account.put("description", displayName);
+        account.put("credentials", Map.of());
+        account.put("aliases", Map.of());
+        account.put("memberGroupIds", Map.of());
+        account.put("roles", Map.of(VARIANT, VARIANT_USER));
+        account.put(PERMISSIONS, Map.of(VARIANT, VARIANT_INHERIT));
+        account.put("quotas", Map.of());
+        account.put("encryptionAtRest", Map.of(VARIANT, VARIANT_DISABLED));
+        return account;
+    }
+
+    private Map<String, Object> buildAccessPatch(StalwartUserAccount account, boolean isBlocked) {
+        Map<String, Object> patch = new HashMap<>();
+        if (!account.hasOwnPermissions()) {
+            Map<String, Object> disabled = new HashMap<>();
+            if (isBlocked) {
+                for (String permission : BLOCKED_PERMISSIONS) {
+                    disabled.put(permission, true);
+                }
+            }
+            patch.put(PERMISSIONS, Map.of(VARIANT, VARIANT_MERGE, "enabledPermissions", Map.of(),
+                    DISABLED_PERMISSIONS, disabled));
+            return patch;
+        }
+        // Whatever else an administrator set for this account stays as it is
+        for (String permission : BLOCKED_PERMISSIONS) {
+            Boolean value = null;
+            if (isBlocked) {
+                value = true;
+            }
+            patch.put(PERMISSIONS + "/" + DISABLED_PERMISSIONS + "/" + permission, value);
+        }
+        return patch;
+    }
+
+    private void ensureAccepted(boolean isAccepted, JsonNode refusal) {
+        if (!isAccepted) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, refusal.path("type").asString(
+                    refusal.path(VARIANT).asString("")));
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        }
+    }
+}
