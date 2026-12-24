@@ -65,7 +65,7 @@ class ChatSpaceMapperUnitTest {
         @Test
         @DisplayName("An owner or admin gets every field, the organization group names included")
         void ownerOrAdmin_getsEveryFieldWithGroupNames() {
-            // Arrange
+            // Arrange: a space the reader reads, with two readers, one space group and one organization group.
             ChatSpace space = space("Engineering", 2);
             ChatSpaceGroup group = ChatSpaceGroup.builder().name("Releases").position(1).spaceId(space.getId())
                     .organizationId(organizationId).build();
@@ -80,10 +80,10 @@ class ChatSpaceMapperUnitTest {
             when(chatSpaceOrganizationGroupRepository.findOrganizationGroupsBySpaceIds(List.of(space.getId())))
                     .thenReturn(List.of(new GroupRow(space.getId(), organizationGroupId, "Developers", "CUSTOM")));
 
-            // Act
+            // Act: map the space for an owner or admin.
             List<ChatSpaceResponse> responses = mapper.toListResponses(readerId, true, List.of(space));
 
-            // Assert
+            // Assert: every field is filled, the organization group name included.
             assertThat(responses).containsExactly(ChatSpaceResponse.builder()
                     .id(space.getId())
                     .name("Engineering")
@@ -101,17 +101,17 @@ class ChatSpaceMapperUnitTest {
         @Test
         @DisplayName("A reader who is not an owner or admin gets no organization group names")
         void member_getsNoGroupNames() {
-            // Arrange
+            // Arrange: a space without groups that the reader does not read.
             ChatSpace space = space("Engineering", 0);
             when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId)).thenReturn(List.of());
             when(chatSpaceMemberRepository.findReaderIds(space.getId())).thenReturn(List.of());
             when(chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(List.of(space.getId())))
                     .thenReturn(List.of());
 
-            // Act
+            // Act: map the space for a reader who is not an owner or admin.
             List<ChatSpaceResponse> responses = mapper.toListResponses(readerId, false, List.of(space));
 
-            // Assert
+            // Assert: no group lists, member false, and the organization groups are never read.
             assertThat(responses.getFirst().organizationGroups()).isEmpty();
             assertThat(responses.getFirst().groups()).isEmpty();
             assertThat(responses.getFirst().member()).isFalse();
@@ -121,10 +121,10 @@ class ChatSpaceMapperUnitTest {
         @Test
         @DisplayName("No spaces map to no responses without a lookup")
         void noSpaces_mapToNothing() {
-            // Act
+            // Act: map an empty list of spaces.
             List<ChatSpaceResponse> responses = mapper.toListResponses(readerId, true, List.of());
 
-            // Assert
+            // Assert: nothing is mapped and no repository is asked.
             assertThat(responses).isEmpty();
             verifyNoInteractions(chatSpaceMemberRepository, chatSpaceGroupRepository,
                     chatSpaceOrganizationGroupRepository);

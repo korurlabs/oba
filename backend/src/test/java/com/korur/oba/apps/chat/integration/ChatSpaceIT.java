@@ -26,7 +26,8 @@ import com.korur.oba.support.AbstractTenantIT;
  * Purpose:
  * Proves the space list over HTTP: a member sees the spaces they read and not the others, an admin sees
  * every space with member false where they do not read it and with the assigned organization group names,
- * a member never sees those names, and the member list of a space the caller does not read answers 404.
+ * a member never sees those names, and the member list of a space answers 404 to a member who does not
+ * read it and to anyone for an unknown space, while an admin outside a space sees its readers.
  * Proves the writes: an admin creates a space that a named member then lists, renames it, and deletes it
  * only once it holds no channel, after which the member no longer lists it; a member may not create one.
  *
@@ -37,7 +38,7 @@ import com.korur.oba.support.AbstractTenantIT;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @DisplayName("Chat space list and writes")
 class ChatSpaceIT extends AbstractTenantIT {
@@ -74,6 +75,9 @@ class ChatSpaceIT extends AbstractTenantIT {
     @Test
     @DisplayName("A member lists the spaces they read, without organization group names")
     void member_listsTheSpacesTheyRead() throws Exception {
+        // Arrange: the member is named on the team space only, as set up above.
+
+        // Act and Assert: the team space is listed as read, with one reader and no group names; the board is not.
         mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].id").value(hasItem(teamSpaceId.toString())))
@@ -86,6 +90,9 @@ class ChatSpaceIT extends AbstractTenantIT {
     @Test
     @DisplayName("An admin lists every space, with member false and the organization group names")
     void admin_listsEverySpaceWithGroupNames() throws Exception {
+        // Arrange: the admin is named on neither space.
+
+        // Act and Assert: both spaces are listed, the board with member false and the team with its group name.
         mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].id").value(hasItem(boardSpaceId.toString())))
@@ -97,6 +104,9 @@ class ChatSpaceIT extends AbstractTenantIT {
     @Test
     @DisplayName("The member list of a space the caller does not read answers 404 with the space code")
     void membersOfAnUnreadSpace_areNotFound() throws Exception {
+        // Arrange: the member reads the board space neither by name nor through a group.
+
+        // Act and Assert: its member list answers as a missing space.
         mockMvc.perform(in(tenant, get("/chat/members").param("spaceId", boardSpaceId.toString()),
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isNotFound())
@@ -165,5 +175,30 @@ class ChatSpaceIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].id").value(not(hasItem(spaceId))));
+    }
+
+    @Test
+    @DisplayName("An admin lists the readers of a space the admin does not read")
+    void membersOfASpace_areListedToAnAdminOutsideIt() throws Exception {
+        // Arrange: the admin is named on neither space; the member is named on the team space.
+
+        // Act and Assert: the member list of the team space shows its named reader.
+        mockMvc.perform(in(tenant, get("/chat/members").param("spaceId", teamSpaceId.toString()),
+                        jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].userId").value(contains(tenant.member().getUser().getId().toString())));
+    }
+
+    @Test
+    @DisplayName("The member list of an unknown space answers 404 with the space code, even for an admin")
+    void membersOfAnUnknownSpace_areNotFound() throws Exception {
+        // Arrange: a space ID that names no space of the organization.
+        UUID unknownSpaceId = UUID.randomUUID();
+
+        // Act and Assert: the member list answers as a missing space.
+        mockMvc.perform(in(tenant, get("/chat/members").param("spaceId", unknownSpaceId.toString()),
+                        jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
     }
 }

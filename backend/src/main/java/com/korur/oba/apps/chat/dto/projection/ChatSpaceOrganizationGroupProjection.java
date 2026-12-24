@@ -9,7 +9,14 @@ import java.util.UUID;
 
 // 4. Internal
 
-/** A live organization group assigned to a space, with its name and type. */
+/**
+ * A live organization group assigned to a space, with its name and type.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
+ */
 public interface ChatSpaceOrganizationGroupProjection {
 
     UUID getSpaceId();

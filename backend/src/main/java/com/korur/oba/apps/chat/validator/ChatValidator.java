@@ -720,8 +720,8 @@ public class ChatValidator {
      * Ensures a channel asking for a purpose other than
      * {@link ChatChannelPurpose#GENERAL} does not take it from another
      * channel: only one live channel of an organization holds such a
-     * purpose, and an admin gives it up explicitly by setting that channel to
-     * GENERAL first, so posts and readers never move to a channel by
+     * purpose, and an admin gives it up explicitly by deleting that channel
+     * first, so posts and readers never move to a channel by
      * surprise. The channel that already holds the purpose may keep it.
      *
      * @param organizationId the request's organization, for the log
@@ -745,12 +745,17 @@ public class ChatValidator {
      * the user neither reads nor sees as an owner or admin is reported like
      * a missing one, so its existence is not revealed.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId the space
      * @param userId  the user
      * @param sees    true when the user reads the space or owns or administers the organization
      * @throws NotFoundException NOT_CHAT_SPACE_FOUND when the user does not see the space
      */
     public void ensureSpaceSeen(UUID spaceId, UUID userId, boolean sees) {
+        // A space the user does not see answers exactly like a missing one.
         if (!sees) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_NOT_READ,
                     spaceId, userId);
