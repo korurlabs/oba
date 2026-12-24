@@ -26,6 +26,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.constant.AccessConstant;
 import com.korur.oba.shrine.access.constant.exception.AccessExceptionLogConstant;
+import com.korur.oba.shrine.access.constant.service.OrganizationGroupServiceLogConstant;
 import com.korur.oba.shrine.access.dto.response.OrganizationGroupMemberResponse;
 import com.korur.oba.shrine.access.dto.response.OrganizationGroupResponse;
 import com.korur.oba.shrine.access.entity.AppGrant;
@@ -137,13 +138,38 @@ public class OrganizationGroupQueryServiceImpl implements OrganizationGroupQuery
 
     @Override
     public Optional<UUID> findEveryoneGroupId(UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.EVERYONE_GROUP_FINDING, organizationId);
+
         // An organization has at most one live Everyone group.
         Optional<OrganizationGroup> everyone = organizationGroupRepository.findFirstByOrganization_IdAndType(
                 organizationId, OrganizationGroupType.EVERYONE);
+        UUID everyoneGroupId = selectEveryoneGroup(organizationId, everyone);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.EVERYONE_GROUP_FOUND, organizationId, everyoneGroupId);
+        return Optional.ofNullable(everyoneGroupId);
+    }
+
+    /**
+     * Answers which Everyone group the organization has: the ID of the live
+     * group the lookup found, or null when the organization has none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
+     * @param organizationId ID of the organization
+     * @param everyone       the Everyone group the lookup found, empty when there is none
+     * @return the ID of the Everyone group, or null when the organization has none
+     */
+    private UUID selectEveryoneGroup(UUID organizationId, Optional<OrganizationGroup> everyone) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.EVERYONE_GROUP_SELECTING, organizationId, everyone.isPresent());
         if (everyone.isEmpty()) {
-            return Optional.empty();
+            return null;
         }
-        return Optional.of(everyone.get().getId());
+        return everyone.get().getId();
     }
 
     @Override
