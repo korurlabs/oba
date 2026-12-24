@@ -114,7 +114,8 @@ func creatorName(t client.Ticket) string {
 // printDrill writes the drill of a DRILL ticket: the drill type, the runbook of a procedure test
 // and the playbook of a response exercise or chaos experiment by key and title (by id when it was
 // deleted), the interval, the previous and next drill tickets of its series, and the five
-// experiment fields of a chaos experiment in full, line breaks kept. A ticket without a drill
+// experiment fields of a chaos experiment in full, line breaks kept, and on any type its outcome,
+// scenario and success criteria. A ticket without a drill
 // writes nothing.
 func printDrill(line func(label, value string), t client.TicketDetail) {
 	d := t.Drill
@@ -139,17 +140,24 @@ func printDrill(line func(label, value string), t client.TicketDetail) {
 	if key := ticketLink(d.NextTicketKey, d.NextTicketID); key != "" {
 		line("Next Drill:", key)
 	}
-	experiment := []struct {
+	if d.Outcome != nil {
+		line("Outcome:", cell(*d.Outcome))
+	} else {
+		line("Outcome:", "not recorded")
+	}
+	texts := []struct {
 		label string
 		value *string
 	}{
+		{"Scenario:", d.Scenario},
+		{"Success Criteria:", d.SuccessCriteria},
 		{"Hypothesis:", d.Hypothesis},
 		{"Scope:", d.Scope},
 		{"Allowed Faults:", d.AllowedFaults},
 		{"Abort Conditions:", d.AbortConditions},
 		{"Rollback:", d.Rollback},
 	}
-	for _, f := range experiment {
+	for _, f := range texts {
 		if f.value != nil {
 			line(f.label, text(*f.value))
 		}

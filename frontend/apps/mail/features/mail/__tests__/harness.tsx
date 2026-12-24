@@ -73,7 +73,7 @@ const actualAuth = { ...(await import("@oba/shared/libs/auth")) };
 mock.module("@oba/shared/libs/auth", () => ({ ...actualAuth, auth: async () => SESSION }));
 connectFakeApi();
 
-const APPS = ["kazan", "kaya", "kalkan", "otak", "aru", "mail", "ulak", "account"] as const;
+const APPS = ["kazan", "kaya", "kalkan", "otak", "drive", "mail", "ulak", "account"] as const;
 const origin = (app: string) => `https://${app}.example.test`;
 const CONFIG = {
   apiBaseUrl: origin("api"),

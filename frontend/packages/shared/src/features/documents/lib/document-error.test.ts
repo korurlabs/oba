@@ -32,7 +32,7 @@ describe("documentErrorText", () => {
   });
 
   test.each([
-    ["ARU", "t:errors.noAruAccess"],
+    ["DRIVE", "t:errors.noDriveAccess"],
     ["OTAK", "t:errors.noOtakAccess"],
   ])("APP_SEC_001 for %s names the missing app", (app, text) => {
     expect(documentErrorText(apiError("APP_SEC_001", { App: app }), t, "toast.saveError")).toBe(
@@ -40,9 +40,9 @@ describe("documentErrorText", () => {
     );
   });
 
-  test("APP_SEC_001 without an app falls back to the Aru text", () => {
+  test("APP_SEC_001 without an app falls back to the Drive text", () => {
     expect(documentErrorText(apiError("APP_SEC_001"), t, "toast.saveError")).toBe(
-      "t:errors.noAruAccess"
+      "t:errors.noDriveAccess"
     );
   });
 

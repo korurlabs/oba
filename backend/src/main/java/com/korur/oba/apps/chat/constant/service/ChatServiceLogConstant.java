@@ -62,8 +62,16 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_CHANNEL_DELETED = "Chat channel deleted: {} by {}";
     public static final String CHAT_CHANNELS_LISTING = "Chat channels listing for user {} in organization {}";
     public static final String CHAT_CHANNELS_LISTED = "Chat channels listed for user {} in organization {}: {}";
-    public static final String CHAT_PUBLIC_CHANNELS_MAPPING = "Chat public channels mapping: organizationId={}, channels={}";
-    public static final String CHAT_PUBLIC_CHANNELS_MAPPED = "Chat public channels mapped: organizationId={}, responses={}";
+    public static final String CHAT_CHANNEL_READERS_LISTING = "Chat channel readers requested: channel {}";
+    public static final String CHAT_CHANNEL_READERS_LISTED = "Chat channel readers listed: channel {}, readers: {}";
+    public static final String CHAT_CHANNEL_RESPONSES_BUILDING = "Chat channel responses building: channels={}";
+    public static final String CHAT_CHANNEL_RESPONSES_BUILT = "Chat channel responses built: responses={}";
+    public static final String CHAT_SPACE_CHANNELS_SELECTING = "Chat space channels selecting: channels={}, ownerOrAdmin={}";
+    public static final String CHAT_SPACE_CHANNELS_SELECTED = "Chat space channels selected: channels={}, readable={}";
+    public static final String CHAT_READABLE_CHANNEL_FINDING = "Chat readable channel finding: channelId={}, userId={}";
+    public static final String CHAT_READABLE_CHANNEL_FOUND = "Chat readable channel found: channelId={}, userId={}, readable={}";
+    public static final String CHAT_CHANNEL_PLACE_READERS_FINDING = "Chat channel place readers finding: channelId={}";
+    public static final String CHAT_CHANNEL_PLACE_READERS_FOUND = "Chat channel place readers found: channelId={}, readers={}";
     public static final String CHAT_READABLE_CHANNELS_FINDING = "Chat readable channels finding: userId={}";
     public static final String CHAT_READABLE_CHANNELS_FOUND = "Chat readable channels found: userId={}, channels={}, kazan={}, chat={}";
     public static final String CHAT_READER_APP_FINDING = "Chat reader app finding: channelId={}";
@@ -93,6 +101,14 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACES_OF_USER_LISTED = "Chat spaces of user listed: organization {}, user {}, spaces: {}";
     public static final String CHAT_SPACES_OF_GROUP_LISTING = "Chat spaces of organization group requested: organization {}, group {}";
     public static final String CHAT_SPACES_OF_GROUP_LISTED = "Chat spaces of organization group listed: organization {}, group {}, spaces: {}";
+    public static final String CHAT_DEFAULT_SPACE_FINDING = "Chat default space requested: organization {}";
+    public static final String CHAT_DEFAULT_SPACE_FOUND = "Chat default space found: organization {}, space {}";
+    public static final String CHAT_DEFAULT_SPACE_SELECTING = "Chat default space selecting: organization {}, live space found: {}";
+    public static final String CHAT_DEFAULT_SPACE_CREATED = "Chat default space created: organization {}, space {}, everyone group assigned: {}";
+    public static final String CHAT_CHANNEL_SPACE_SELECTING = "Chat channel space requested: organization {}, purpose {}, space {}";
+    public static final String CHAT_CHANNEL_POSITION_SELECTING = "Chat channel position requested: organization {}, space {}";
+    public static final String CHAT_CHANNEL_POSITION_SELECTED = "Chat channel position selected: organization {}, space {}, position {}";
+    public static final String CHAT_CHANNEL_SPACE_SELECTED = "Chat channel space selected: organization {}, purpose {}, space {}";
 
     // ── Direct messages ──────────────────────────────────────────────────────
     public static final String CHAT_DIRECT_OPENED = "Chat direct message opened: channelId={}, organizationId={}, created={}";

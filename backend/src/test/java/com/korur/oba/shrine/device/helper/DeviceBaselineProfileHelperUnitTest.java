@@ -30,12 +30,13 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
  * Purpose:
  * Pins the firewall, passcode, FileVault and FileVault escrow profiles built from the device baseline: their
  * fixed identifiers, the enforced values, the stripped firewall and FileVault profiles, the escrow payload
- * naming its certificate and the same bytes for the same baseline.
+ * naming its certificate and the same bytes for the same baseline; and the Cloudflare WARP profile built from
+ * the organization's team.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Building the baseline profiles")
@@ -410,6 +411,78 @@ class DeviceBaselineProfileHelperUnitTest {
             NSDictionary theirCertificate = (NSDictionary) payloadsIn(theirs).objectAtIndex(0);
             assertThat(theirCertificate.objectForKey("PayloadUUID").toString())
                     .isNotEqualTo(ourCertificate.objectForKey("PayloadUUID").toString());
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the Cloudflare WARP profile")
+    class BuildWarpProfile {
+
+        @Test
+        @DisplayName("The WARP payload enrolls the client in the organization's team and keeps it switched on")
+        void teamName_enrollsClientInTeam() throws Exception {
+            // Act: the profile is built for the korur team.
+            NSDictionary profile = aParsedProfile(helper.buildWarpProfile(organizationId, "korur"));
+
+            // Assert: one payload with Cloudflare's managed parameters and the team name.
+            NSArray payloads = payloadsIn(profile);
+            assertThat(payloads.count()).isEqualTo(1);
+            NSDictionary warp = (NSDictionary) payloads.objectAtIndex(0);
+            assertThat(warp.objectForKey("PayloadType").toString()).isEqualTo("com.cloudflare.warp");
+            assertThat(warp.objectForKey("PayloadIdentifier").toString()).isEqualTo("com.korur.ulak.warp.settings");
+            assertThat(warp.objectForKey("PayloadDisplayName").toString()).isEqualTo("Cloudflare WARP");
+            assertThat(numberIn(warp, "PayloadVersion")).isEqualTo(1);
+            assertThat(warp.objectForKey("organization").toString()).isEqualTo("korur");
+            assertThat(numberIn(warp, "auto_connect")).isEqualTo(1);
+            assertThat(booleanIn(warp, "onboarding")).isFalse();
+            assertThat(booleanIn(warp, "switch_locked")).isFalse();
+            assertThat(warp.objectForKey("service_mode").toString()).isEqualTo("warp");
+        }
+
+        @Test
+        @DisplayName("The WARP profile carries its fixed identifier and may not be removed by the user")
+        void warpProfile_hasItsFixedIdentifier() throws Exception {
+            // Act: the profile is built.
+            NSDictionary profile = aParsedProfile(helper.buildWarpProfile(organizationId, "korur"));
+
+            // Assert: the identifier a changed team replaces, a system profile that stays.
+            assertThat(profile.objectForKey("PayloadIdentifier").toString()).isEqualTo("com.korur.ulak.warp");
+            assertThat(profile.objectForKey("PayloadDisplayName").toString()).isEqualTo("Ulak Cloudflare WARP");
+            assertThat(profile.objectForKey("PayloadType").toString()).isEqualTo("Configuration");
+            assertThat(profile.objectForKey("PayloadScope").toString()).isEqualTo("System");
+            assertThat(booleanIn(profile, "PayloadRemovalDisallowed")).isTrue();
+        }
+
+        @Test
+        @DisplayName("The WARP profile holds no service token, so a copy lets no one into the team")
+        void warpProfile_holdsNoServiceToken() {
+            // Act: the profile is built.
+            String plist = helper.buildWarpProfile(organizationId, "korur");
+
+            // Assert: none of the client's service token keys.
+            assertThat(plist).doesNotContain("auth_client_id").doesNotContain("auth_client_secret");
+        }
+
+        @Test
+        @DisplayName("The same team gives the same bytes, so the stored version is kept")
+        void sameTeam_givesSameBytes() {
+            // Act: the profile is built twice for the same organization and team.
+            String first = helper.buildWarpProfile(organizationId, "korur");
+            String second = helper.buildWarpProfile(organizationId, "korur");
+
+            // Assert: both builds are identical.
+            assertThat(second).isEqualTo(first);
+        }
+
+        @Test
+        @DisplayName("Another team gives different bytes, so a new version reaches the Macs")
+        void changedTeam_givesDifferentBytes() {
+            // Act: the profile is built for two teams of the same organization.
+            String korur = helper.buildWarpProfile(organizationId, "korur");
+            String korurays = helper.buildWarpProfile(organizationId, "korurays");
+
+            // Assert: the builds differ.
+            assertThat(korurays).isNotEqualTo(korur);
         }
     }
 }
