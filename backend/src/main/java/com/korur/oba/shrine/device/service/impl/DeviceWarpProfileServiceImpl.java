@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -58,6 +59,10 @@ public class DeviceWarpProfileServiceImpl implements DeviceWarpProfileService {
     // Tags every log line of this service with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceWarpProfileServiceImpl.class);
 
+    // A record in one of these states belongs to a removal, which a Mac that kept the profile survived.
+    private static final Set<DeviceProfileInstallStatus> REMOVAL_STATUSES = Set.of(
+            DeviceProfileInstallStatus.REMOVE_PENDING, DeviceProfileInstallStatus.REMOVE_FAILED);
+
     // Reads the team the organization's Macs join.
     private final CloudflareConnectionQueryService cloudflareConnectionQueryService;
 
@@ -94,13 +99,18 @@ public class DeviceWarpProfileServiceImpl implements DeviceWarpProfileService {
         // With a connection the profile saved from the team; without one the stored profile the Mac must lose.
         Optional<DeviceProfile> warpProfile = saveOrFindWarpProfile(organizationId, teamName);
         // A removal not yet sent would take the profile off a Mac whose organization connected Cloudflare again.
-        cancelWaitingWarpRemovals(organizationId, deviceId, enrollmentId, cloudflareConnected, warpProfile);
+        cancelWaitingWarpRemovals(enrollmentId, cloudflareConnected, warpProfile);
+        // A Mac that kept the profile through a cancelled or failed removal runs it again as installed.
+        restoreKeptWarpInstall(organizationId, deviceId, enrollmentId, cloudflareConnected, profileListed,
+                warpProfile);
         // Only the Mac's install record names the version it confirmed; the listed identifier is the same for each.
         boolean currentVersionConfirmed = isCurrentVersionConfirmed(organizationId, deviceId, cloudflareConnected,
                 profileListed, warpProfile);
         // A waiting install carries an older version or, without a connection, a team the organization left.
-        cancelStaleWarpInstalls(organizationId, deviceId, enrollmentId, cloudflareConnected, profileListed,
-                currentVersionConfirmed, warpProfile);
+        cancelStaleWarpInstalls(enrollmentId, cloudflareConnected, currentVersionConfirmed);
+        // Without a connection a Mac that lacks the profile keeps no record that expects it.
+        closeUnlistedWarpInstall(organizationId, deviceId, enrollmentId, cloudflareConnected, profileListed,
+                warpProfile);
         // With a connection the Mac gets the profile when it lacks it or never confirmed the current version.
         int queuedInstalls = queueWarpInstallWhenNeeded(organizationId, deviceId, enrollmentId, cloudflareConnected,
                 currentVersionConfirmed, warpProfile);
@@ -136,13 +146,9 @@ public class DeviceWarpProfileServiceImpl implements DeviceWarpProfileService {
         return Optional.of(storedProfile);
     }
 
-    /**
-     * With a connection, cancels the unsent WARP removals and sets a REMOVE_PENDING install record back to INSTALLED
-     * when the Mac confirmed the version the record targets, the only INSTALLED state the database accepts; any
-     * other record is left to the install step. A sent removal stays and decides the record by its answer.
-     */
-    private void cancelWaitingWarpRemovals(UUID organizationId, UUID deviceId, UUID enrollmentId,
-            boolean cloudflareConnected, Optional<DeviceProfile> warpProfile) {
+    /** With a connection, cancels the unsent WARP removals; a sent removal stays and decides by its answer. */
+    private void cancelWaitingWarpRemovals(UUID enrollmentId, boolean cloudflareConnected,
+            Optional<DeviceProfile> warpProfile) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "cancelWaitingWarpRemovals");
         // Without a connection the removal is wanted, so it stays.
         if (!cloudflareConnected || warpProfile.isEmpty()) {
@@ -154,14 +160,35 @@ public class DeviceWarpProfileServiceImpl implements DeviceWarpProfileService {
                 DeviceBaselineConstant.WAITING_COMMAND_STATUSES, DeviceCommandStatus.CANCELED, Instant.now());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, WARP_WAITING_COMMANDS_CANCELED, enrollmentId,
                 DeviceCommandRequestType.REMOVE_PROFILE, canceled);
-        Optional<DeviceProfileInstall> install = Optional.empty();
-        // Only a cancelled removal can leave the record waiting for nothing, so it is read only then.
-        if (canceled > 0) {
-            install = deviceProfileInstallRepository.findByDeviceIdAndProfileIdAndOrganizationId(deviceId,
-                    warpProfile.get().getId(), organizationId);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "cancelWaitingWarpRemovals");
+    }
+
+    /**
+     * With a connection, sets a REMOVE_PENDING or REMOVE_FAILED record back to INSTALLED when the Mac lists the
+     * profile, no removal of it is open, and the Mac confirmed the version the record targets, the only INSTALLED
+     * state the database accepts; any other record is left to the install step.
+     */
+    private void restoreKeptWarpInstall(UUID organizationId, UUID deviceId, UUID enrollmentId,
+            boolean cloudflareConnected, boolean profileListed, Optional<DeviceProfile> warpProfile) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "restoreKeptWarpInstall");
+        // Without a connection the profile goes, and a Mac that does not list it did not keep it.
+        if (!cloudflareConnected || !profileListed || warpProfile.isEmpty()) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "restoreKeptWarpInstall");
+            return;
         }
-        // Only a confirmed target version goes back to installed; an older or no version needs the install step.
-        if (install.isPresent() && install.get().getStatus() == DeviceProfileInstallStatus.REMOVE_PENDING
+        // Waiting removals are cancelled by now, so an open one was sent and its answer decides the record.
+        if (deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndProfileIdentifierAndStatusIn(enrollmentId,
+                DeviceCommandRequestType.REMOVE_PROFILE, DeviceWarpProfileConstant.WARP_PROFILE_IDENTIFIER,
+                DeviceConstant.OPEN_COMMAND_STATUSES)) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, WARP_COMMAND_STILL_OPEN, enrollmentId,
+                    DeviceCommandRequestType.REMOVE_PROFILE);
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "restoreKeptWarpInstall");
+            return;
+        }
+        Optional<DeviceProfileInstall> install = deviceProfileInstallRepository
+                .findByDeviceIdAndProfileIdAndOrganizationId(deviceId, warpProfile.get().getId(), organizationId);
+        // Only a removal state with the target version confirmed goes back to installed.
+        if (install.isPresent() && REMOVAL_STATUSES.contains(install.get().getStatus())
                 && install.get().getInstalledVersion() != null
                 && install.get().getInstalledVersion().equals(install.get().getTargetVersion())) {
             install.get().setStatus(DeviceProfileInstallStatus.INSTALLED);
@@ -169,7 +196,7 @@ public class DeviceWarpProfileServiceImpl implements DeviceWarpProfileService {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, WARP_INSTALL_RESTORED, enrollmentId,
                     install.get().getInstalledVersion());
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "cancelWaitingWarpRemovals");
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "restoreKeptWarpInstall");
     }
 
     /** With a connection, whether the Mac lists the WARP profile and confirmed its current version. */
@@ -189,14 +216,9 @@ public class DeviceWarpProfileServiceImpl implements DeviceWarpProfileService {
         return currentVersionConfirmed;
     }
 
-    /**
-     * Cancels the unsent WARP installs, unless the Mac runs the current version of a connected team's profile.
-     * Without a connection, an INSTALL_PENDING record of a Mac that does not list the profile is set to REMOVED,
-     * because no removal follows that would answer it and the Mac would keep showing the profile as expected.
-     */
-    private void cancelStaleWarpInstalls(UUID organizationId, UUID deviceId, UUID enrollmentId,
-            boolean cloudflareConnected, boolean profileListed, boolean currentVersionConfirmed,
-            Optional<DeviceProfile> warpProfile) {
+    /** Cancels the unsent WARP installs, unless the Mac runs the current version of a connected team's profile. */
+    private void cancelStaleWarpInstalls(UUID enrollmentId, boolean cloudflareConnected,
+            boolean currentVersionConfirmed) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "cancelStaleWarpInstalls");
         // A Mac of a connected organization that runs the current version has no stale install to replace.
         if (cloudflareConnected && currentVersionConfirmed) {
@@ -208,20 +230,41 @@ public class DeviceWarpProfileServiceImpl implements DeviceWarpProfileService {
                 DeviceBaselineConstant.WAITING_COMMAND_STATUSES, DeviceCommandStatus.CANCELED, Instant.now());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, WARP_WAITING_COMMANDS_CANCELED, enrollmentId,
                 DeviceCommandRequestType.INSTALL_PROFILE, canceled);
-        Optional<DeviceProfileInstall> install = Optional.empty();
-        // Only a cancelled install without a connection on a Mac that lacks the profile leaves the record waiting.
-        if (!cloudflareConnected && !profileListed && canceled > 0 && warpProfile.isPresent()) {
-            install = deviceProfileInstallRepository.findByDeviceIdAndProfileIdAndOrganizationId(deviceId,
-                    warpProfile.get().getId(), organizationId);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "cancelStaleWarpInstalls");
+    }
+
+    /**
+     * Without a connection, sets the install record of a Mac that does not list the profile to REMOVED with no
+     * installed version, unless an install of it is open; nothing would move the record again, and the device
+     * page would keep showing the profile as expected.
+     */
+    private void closeUnlistedWarpInstall(UUID organizationId, UUID deviceId, UUID enrollmentId,
+            boolean cloudflareConnected, boolean profileListed, Optional<DeviceProfile> warpProfile) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "closeUnlistedWarpInstall");
+        // A connected organization still wants the profile, and a listing Mac gets a removal that moves the record.
+        if (cloudflareConnected || profileListed || warpProfile.isEmpty()) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "closeUnlistedWarpInstall");
+            return;
         }
-        // The Mac never got the profile, so the record ends with no installed version.
-        if (install.isPresent() && install.get().getStatus() == DeviceProfileInstallStatus.INSTALL_PENDING) {
+        // Waiting installs are cancelled by now, so an open one was sent and its answer decides the record.
+        if (deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndProfileIdentifierAndStatusIn(enrollmentId,
+                DeviceCommandRequestType.INSTALL_PROFILE, DeviceWarpProfileConstant.WARP_PROFILE_IDENTIFIER,
+                DeviceConstant.OPEN_COMMAND_STATUSES)) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, WARP_COMMAND_STILL_OPEN, enrollmentId,
+                    DeviceCommandRequestType.INSTALL_PROFILE);
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "closeUnlistedWarpInstall");
+            return;
+        }
+        Optional<DeviceProfileInstall> install = deviceProfileInstallRepository
+                .findByDeviceIdAndProfileIdAndOrganizationId(deviceId, warpProfile.get().getId(), organizationId);
+        // The Mac runs no WARP profile, so the record ends with no installed version.
+        if (install.isPresent() && install.get().getStatus() != DeviceProfileInstallStatus.REMOVED) {
             install.get().setStatus(DeviceProfileInstallStatus.REMOVED);
             install.get().setInstalledVersion(null);
             deviceProfileInstallRepository.save(install.get());
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, WARP_INSTALL_CLOSED, enrollmentId);
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "cancelStaleWarpInstalls");
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "closeUnlistedWarpInstall");
     }
 
     /** With a connection, queues InstallProfile, no push, unless the Mac is current or one is open; 1 if queued. */
