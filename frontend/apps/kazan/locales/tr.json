@@ -502,6 +502,23 @@
     },
     "drill": {
       "section": "Tatbikat",
+      "start": {
+        "button": "Tatbikatı başlat",
+        "title": "Bu tatbikatı başlat",
+        "description": "Ajan önce bir plan yazar. Siz onaylayana kadar hiçbir şey çalıştırılmaz.",
+        "agent": "Ajan",
+        "agentPlaceholder": "Bir ajan seçin",
+        "confirm": "Başlat",
+        "noAgents": "Bu panoda henüz ajan yok. Önce panoya bir ajan ekleyin.",
+        "unsaved": "Bu bilette kaydedilmemiş değişiklikler var. Tatbikatı başlatırsanız kaybolurlar, bu yüzden önce kaydedin.",
+        "requested": "Tatbikat ajana verildi. Planını Agents uygulamasından takip edin.",
+        "refusals": {
+          "agentNotStartable": "Bu ajan şu anda başlatılamıyor. Başka bir ajan seçin.",
+          "alreadyRunning": "Bu tatbikat üzerinde zaten bir ajan çalışıyor.",
+          "notToDo": "Yalnızca Yapılacak durumundaki bir tatbikat başlatılabilir.",
+          "planApproved": "Bu tatbikatın zaten onaylanmış bir planı var. Agents uygulamasından takip edin."
+        }
+      },
       "type": "Tatbikat türü",
       "typePlaceholder": "Bir tatbikat türü seçin",
       "runbook": "Runbook",

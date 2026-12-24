@@ -72,6 +72,7 @@ import { useBoardRole } from "@/features/boards/hooks/use-board-role";
 import { useMemo, useCallback, type ReactNode } from "react";
 import { PANEL_CONTROL_CLASS, PanelSection } from "./ticket-panel-section";
 import { TicketDrillBrief, TicketDrillSection } from "./ticket-drill-section";
+import { isDrillStartable, TicketDrillStart } from "./ticket-drill-start";
 import { TicketExpirationSection } from "./ticket-expiration-section";
 import { TicketExpirationReminders } from "./ticket-expiration-reminders";
 import { TicketVulnerabilityField } from "./ticket-vulnerability-field";
@@ -1064,6 +1065,9 @@ export function TicketFormFields({
       </PanelSection>
       {watchedType === TicketType.DRILL && shows("drill") && (
         <TicketDrillSection control={control} ticket={ticket} disabled={isReadOnly} />
+      )}
+      {mode === "edit" && ticket?.board && isDrillStartable(ticket) && !isReadOnly && (
+        <TicketDrillStart ticket={ticket} boardId={ticket.board.id} users={availableUsers} />
       )}
       {watchedType === TicketType.EXPIRATION && shows("expiration") && (
         <TicketExpirationSection control={control} ticket={ticket} disabled={isReadOnly} />
