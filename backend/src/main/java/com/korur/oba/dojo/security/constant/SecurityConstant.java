@@ -161,6 +161,18 @@ public class SecurityConstant {
     // parse of an unsigned caller's header.
     public static final int ULAK_MDM_SIGNATURE_MAX_CHARS = 16 * 1024;
 
+    // --- Ulak Cloudflare posture chain ---
+    // Cloudflare's custom device posture integration asks for the scores of an organization's Macs on its own
+    // chain, authenticated by the token Cloudflare Access signs and forwards, never by a user. The token's
+    // issuer and AUD tag name the Cloudflare connection, the only source of the organization.
+    public static final String ULAK_CLOUDFLARE_POSTURE_PATH = "/ulak/cloudflare/posture";
+    // Granted only to a request whose Access token verifies for a stored Cloudflare connection
+    public static final String AUTHORITY_INTEGRATION_CLOUDFLARE_POSTURE = "INTEGRATION_CLOUDFLARE_POSTURE";
+    // The header in which Access forwards its signed application token
+    public static final String CLOUDFLARE_ACCESS_TOKEN_HEADER = "Cf-Access-Jwt-Assertion";
+    // An Access token is about 1 KiB; 16 KiB bounds the parse of an unauthenticated caller's header.
+    public static final int CLOUDFLARE_ACCESS_TOKEN_MAX_CHARS = 16 * 1024;
+
     // Paths whose own security chain authenticates the caller with a credential that is neither a JWT
     // nor an API token, and checks what it may do. Only there does the RequiredUserAccess check let such
     // an authentication through; anywhere else it is refused.
@@ -171,7 +183,8 @@ public class SecurityConstant {
         LIVEKIT_WEBHOOK_PATH_PATTERN,
         ULAK_ACME_PATH_PATTERN,
         ULAK_MDM_CHECKIN_PATH,
-        ULAK_MDM_CONNECT_PATH
+        ULAK_MDM_CONNECT_PATH,
+        ULAK_CLOUDFLARE_POSTURE_PATH
     };
 
     // --- API token chain ---

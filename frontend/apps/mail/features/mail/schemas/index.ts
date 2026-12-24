@@ -105,6 +105,40 @@ export const mailSchema = mailSummarySchema.extend({
 });
 export type Mail = z.infer<typeof mailSchema>;
 
+/** The address a new mail is sent from: the user's own, or a shared mailbox. */
+export const MailSenderSchema = z.enum(["own", ...SharedMailboxSchema.options]);
+
+/** What stands in a mail being written; a draft may be incomplete. */
+export const composeValuesSchema = z.object({
+  from: MailSenderSchema,
+  to: z.string(),
+  subject: z.string(),
+  text: z.string(),
+});
+export type ComposeValues = z.infer<typeof composeValuesSchema>;
+
+/** The same mail when it is sent, which needs a full address. */
+export const composeFormSchema = (t: (key: "toRequired" | "toInvalid") => string) =>
+  composeValuesSchema.extend({
+    to: z.string().trim().min(1, t("toRequired")).email(t("toInvalid")),
+  });
+
+/** A written mail, to send or to keep as a draft. */
+export const writtenMailSchema = composeValuesSchema.extend({
+  /** The draft it continues; null when it was never saved. */
+  draftId: z.string().nullable(),
+  attachment: z.string().nullable(),
+});
+export type WrittenMail = z.infer<typeof writtenMailSchema>;
+
+/** What AI wrote from a few words of the user. */
+export const draftProposalSchema = composeValuesSchema.pick({
+  to: true,
+  subject: true,
+  text: true,
+});
+export type DraftProposal = z.infer<typeof draftProposalSchema>;
+
 /** The answer to a change of mail: the token that undoes it. */
 export const mailChangeSchema = z.object({ undoToken: z.string() });
 export type MailChange = z.infer<typeof mailChangeSchema>;

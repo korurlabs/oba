@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentType } from "react";
-import { Archive, ArrowLeft, Clock, Inbox, Ticket } from "lucide-react";
+import { Archive, ArrowLeft, Clock, Forward, Inbox, Ticket } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
 import { useCreateTicket, useMoveMail } from "../hooks/use-mail-changes";
@@ -14,7 +14,15 @@ type Action = { label: string; icon: ComponentType<{ className?: string }>; run:
  * there, except a sent one, which was never in it. A ticket is offered once,
  * and only for mail a person wrote.
  */
-export function MailToolbar({ mail, onClose }: { mail: Mail; onClose: () => void }) {
+export function MailToolbar({
+  mail,
+  onForward,
+  onClose,
+}: {
+  mail: Mail;
+  onForward: () => void;
+  onClose: () => void;
+}) {
   const t = useTranslations("mail.actions");
   const move = useMoveMail();
   const createTicket = useCreateTicket();
@@ -32,6 +40,7 @@ export function MailToolbar({ mail, onClose }: { mail: Mail; onClose: () => void
   } else if (!mail.isOutgoing) {
     actions.push({ label: t("toInbox"), icon: Inbox, run: moveTo("inbox") });
   }
+  actions.push({ label: t("forward"), icon: Forward, run: onForward });
   if (inInbox && !mail.isAutomatic && !mail.invitation && !mail.hasTicket) {
     actions.push({
       label: t("createTicket"),

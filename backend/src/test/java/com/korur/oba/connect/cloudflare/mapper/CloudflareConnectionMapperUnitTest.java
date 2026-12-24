@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.cloudflare.dto.CloudflarePosturePrincipal;
 import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionCreateRequest;
 import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionUpdateRequest;
 import com.korur.oba.connect.cloudflare.dto.response.CloudflareConnectionResponse;
@@ -22,7 +23,7 @@ import com.korur.oba.connect.cloudflare.fixture.CloudflareConnectionTestData;
 /**
  * Purpose:
  * The Cloudflare connection mapper copies every field between the requests, the entity, the response and
- * the audit values.
+ * the audit values, and builds the caller of the posture API.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -66,6 +67,26 @@ class CloudflareConnectionMapperUnitTest {
             assertThat(response.version()).isEqualTo(3L);
             assertThat(response.createdAt()).isEqualTo(createdAt);
             assertThat(response.updatedAt()).isEqualTo(updatedAt);
+        }
+    }
+
+    @Nested
+    @DisplayName("toPosturePrincipal")
+    class ToPosturePrincipal {
+
+        @Test
+        @DisplayName("The connection's id, organization, team domain and AUD tag reach the posture caller")
+        void storedConnection_mapsCaller() {
+            // Arrange: a stored connection.
+            CloudflareConnection connection = CloudflareConnectionTestData.aStoredConnection(connectionId,
+                    organizationId);
+
+            // Act: map it.
+            CloudflarePosturePrincipal caller = mapper.toPosturePrincipal(connection);
+
+            // Assert: every field is copied.
+            assertThat(caller).isEqualTo(new CloudflarePosturePrincipal(connectionId, organizationId,
+                    CloudflareConnectionTestData.TEAM_DOMAIN, CloudflareConnectionTestData.AUD_TAG));
         }
     }
 
