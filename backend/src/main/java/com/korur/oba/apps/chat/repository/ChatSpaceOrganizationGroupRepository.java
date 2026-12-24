@@ -19,11 +19,20 @@ import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjecti
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
 
 /**
- * Repository interface for {@link ChatSpaceOrganizationGroup} entity database operations.
+ * Purpose:
+ * Database access for {@link ChatSpaceOrganizationGroup}.
  *
- * A link counts only while its group is live and belongs to the space's
- * organization, so a deleted group stops reaching a space without its links
- * being removed.
+ * Bigger picture:
+ * An assignment row is a link without soft delete, so unassigning deletes it.
+ * A link counts only while its group is live and of the space's organization,
+ * so a deleted group stops reaching a space without its links being removed.
+ * Only the lookup of the spaces a member change touches still follows a
+ * deleted group, so its last change still reaches those spaces.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Repository
 public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<ChatSpaceOrganizationGroup, UUID> {
@@ -34,6 +43,10 @@ public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<Chat
      * the group's members changed. A deleted group counts too: its change is
      * applied after the deletion committed, and its links stay.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param groupId        ID of the organization group
      * @return the space IDs in the organization's order, the ID breaking ties

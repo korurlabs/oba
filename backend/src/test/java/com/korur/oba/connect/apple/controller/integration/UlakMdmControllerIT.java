@@ -6,6 +6,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import com.dd.plist.NSArray;
@@ -42,6 +45,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 
 // 4. Internal
 import com.korur.oba.connect.apple.entity.AppleConnection;
@@ -52,9 +57,12 @@ import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.dojo.security.constant.SecurityConstant;
 import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.device.constant.DeviceCheckInConstant;
+import com.korur.oba.shrine.device.constant.DeviceConstant;
+import com.korur.oba.shrine.device.constant.DeviceUpdateDeclarationConstant;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceProfile;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
@@ -62,6 +70,7 @@ import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.support.ObaIntegrationTest;
@@ -78,7 +87,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 class UlakMdmControllerIT extends ObaIntegrationTest {
 
@@ -89,6 +98,16 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
     private static final String OLDER_PUSH_TOKEN = "0a0b0c0d";
     private static final Instant FAR_FUTURE = Instant.parse("2036-12-20T00:00:00Z");
     private static final AppleCredentialTestData.Credential DEVICE_CA = UlakMdmSignatureTestData.deviceCa();
+    // A real profile signer and escrow certificate, so a promotion can regenerate and sign the baseline profiles.
+    private static final AppleCredentialTestData.Credential PROFILE_SIGNER =
+            AppleCredentialTestData.rsa("Ulak Profile Signing", FAR_FUTURE);
+    private static final AppleCredentialTestData.Credential ESCROW =
+            AppleCredentialTestData.rsa("Ulak FileVault Escrow", FAR_FUTURE);
+    private static final String BASELINE_PROFILES = "SELECT version || ':' || signed_profile_base64 "
+            + "FROM shrine.device_profiles WHERE organization_id = ? AND identifier LIKE 'com.korur.ulak.baseline.%' "
+            + "ORDER BY identifier";
+    private static final String UPDATE_DECLARATIONS = "SELECT identifier || ':' || server_token "
+            + "FROM shrine.device_declarations WHERE organization_id = ? AND identifier IN (?, ?) ORDER BY identifier";
 
     @Autowired
     private AppleConnectionRepository appleConnectionRepository;
@@ -103,7 +122,14 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
     private DeviceCommandRepository deviceCommandRepository;
 
     @Autowired
+    private DeviceProfileRepository deviceProfileRepository;
+
+    @Autowired
     private AESEncryptionService aesEncryptionService;
+
+    // Runs the parallel message that holds the device row, in a transaction of its own.
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     // A new identity per test: its fingerprint is unique across the shared database.
     private AppleCredentialTestData.Credential identity;
@@ -124,11 +150,11 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
                 .deviceCaCertificate(DEVICE_CA.certificatePem())
                 .deviceCaKeyEncrypted("device-ca-key")
                 .deviceCaNotAfter(FAR_FUTURE)
-                .profileSigningCertificate("profile-signing-certificate")
-                .profileSigningKeyEncrypted("profile-signing-key")
+                .profileSigningCertificate(PROFILE_SIGNER.certificatePem())
+                .profileSigningKeyEncrypted(aesEncryptionService.encrypt(PROFILE_SIGNER.pkcs8KeyPem()))
                 .profileSigningNotAfter(FAR_FUTURE)
-                .filevaultEscrowCertificate("filevault-escrow-certificate")
-                .filevaultEscrowKeyEncrypted("filevault-escrow-key")
+                .filevaultEscrowCertificate(ESCROW.certificatePem())
+                .filevaultEscrowKeyEncrypted(aesEncryptionService.encrypt(ESCROW.pkcs8KeyPem()))
                 .filevaultEscrowNotAfter(FAR_FUTURE)
                 .abmCertificate("abm-certificate")
                 .abmKeyEncrypted("abm-key")
@@ -141,6 +167,20 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
                 .build());
         identity = UlakMdmSignatureTestData.identity(DEVICE_CA);
         enrollment = saveEnrollment(identity, DeviceEnrollmentStatus.PENDING, null);
+        // The organization's baseline profiles were stored for an earlier Mac, with content from before a baseline
+        // change; a ProfileList answer of an ACTIVE Mac uses them as they are, a promotion without another ACTIVE
+        // Mac regenerates them.
+        for (String identifier : DeviceConstant.BASELINE_PROFILE_INSTALL_ORDER) {
+            deviceProfileRepository.saveAndFlush(DeviceProfile.builder()
+                    .organizationId(organization.getId())
+                    .identifier(identifier)
+                    .displayName(identifier)
+                    .version(1)
+                    .payloadPlist("<plist/>")
+                    .payloadSha256("b".repeat(64))
+                    .signedProfileBase64("c2lnbmVk")
+                    .build());
+        }
     }
 
     private DeviceEnrollment saveEnrollment(AppleCredentialTestData.Credential signer,
@@ -230,6 +270,70 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
         return deviceEnrollmentRepository.findById(enrollment.getId()).orElseThrow();
     }
 
+    /**
+     * Sends a TokenUpdate while a parallel transaction holds the device row, as a CheckOut or another TokenUpdate
+     * of the same Mac does, and lets that transaction change the enrollment and commit only once the TokenUpdate
+     * waits on the row. The TokenUpdate has decided on the baseline lock by then, so it proves that its read
+     * under the device-row lock sees the committed change. Returns the TokenUpdate's HTTP status.
+     */
+    private int tokenUpdateWhileDeviceRowHeld(String enrollmentChange) throws Exception {
+        byte[] body = tokenUpdateBody();
+        String signature = UlakMdmSignatureTestData.sign(identity, body);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch commit = new CountDownLatch(1);
+        AtomicInteger holderPid = new AtomicInteger();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            // The parallel message locks the device row first, as every check-in does.
+            Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager)
+                    .executeWithoutResult((TransactionStatus transaction) -> {
+                        holderPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                        jdbcTemplate.queryForObject("SELECT id FROM shrine.devices WHERE id = ? FOR UPDATE",
+                                UUID.class, device.getId());
+                        locked.countDown();
+                        awaitOrFail(commit);
+                        jdbcTemplate.update(enrollmentChange, enrollment.getId());
+                    }));
+            assertTrue(locked.await(30, TimeUnit.SECONDS), "the parallel message holds the device row");
+            Future<Integer> tokenUpdate = executor.submit(() -> mockMvc.perform(checkIn(body)
+                    .header(SecurityConstant.ULAK_MDM_SIGNATURE_HEADER, signature)).andReturn().getResponse()
+                    .getStatus());
+            // Release the parallel message only once the TokenUpdate waits on the device row.
+            awaitBlockedBy(holderPid.get());
+            commit.countDown();
+            holder.get(60, TimeUnit.SECONDS);
+            return tokenUpdate.get(60, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /** Waits until a session of this database waits on a lock the given backend holds; only PostgreSQL knows. */
+    private void awaitBlockedBy(int holderPid) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (count("SELECT count(*) FROM pg_stat_activity WHERE ? = ANY (pg_blocking_pids(pid))", holderPid) == 0) {
+            assertTrue(System.nanoTime() < deadline, "waiting for a session blocked by backend " + holderPid);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
+    }
+
+    /** Holds the parallel transaction until the test releases it, so a failed test never leaves the row locked. */
+    private static void awaitOrFail(CountDownLatch latch) {
+        try {
+            if (!latch.await(60, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("the test never released its transaction");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private Integer countInstallsOfEnrollment() {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM shrine.device_commands WHERE enrollment_id = ? "
+                + "AND request_type = 'INSTALL_PROFILE'", Integer.class, enrollment.getId());
+    }
+
     @Nested
     @DisplayName("The enrollment lifecycle")
     class Lifecycle {
@@ -254,9 +358,22 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
             // The new Mac's first inventory is queued with the promotion, not left to the daily run.
             List<String> queuedTypes = jdbcTemplate.queryForList(
                     "SELECT request_type FROM shrine.device_commands WHERE enrollment_id = ? AND status = 'QUEUED' "
+                            + "AND profile_identifier IS NULL AND request_type <> 'DECLARATIVE_MANAGEMENT' "
                             + "ORDER BY request_type", String.class, enrollment.getId());
             assertEquals(List.of("DEVICE_INFORMATION", "SECURITY_INFO", "INSTALLED_APPLICATION_LIST",
                     "PROFILE_LIST"), queuedTypes);
+            // So is every baseline profile and one declaration synchronisation.
+            List<String> queuedProfiles = jdbcTemplate.queryForList("SELECT profile_identifier FROM "
+                    + "shrine.device_commands WHERE enrollment_id = ? AND status = 'QUEUED' "
+                    + "AND request_type = 'INSTALL_PROFILE' ORDER BY profile_identifier", String.class,
+                    enrollment.getId());
+            assertEquals(List.of(DeviceConstant.BASELINE_FILEVAULT_PROFILE_IDENTIFIER,
+                    DeviceConstant.BASELINE_FILEVAULT_ESCROW_PROFILE_IDENTIFIER,
+                    DeviceConstant.BASELINE_FIREWALL_PROFILE_IDENTIFIER,
+                    DeviceConstant.BASELINE_PASSCODE_PROFILE_IDENTIFIER), queuedProfiles);
+            assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM shrine.device_commands "
+                    + "WHERE enrollment_id = ? AND status = 'QUEUED' AND request_type = 'DECLARATIVE_MANAGEMENT'",
+                    Integer.class, enrollment.getId()));
 
             // Act
             ResultActions checkOut = sendSigned(identity, checkOutBody());
@@ -272,6 +389,44 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
                     "SELECT COUNT(*) FROM dojo.audit_logs WHERE entity_id = ? AND user_id IS NULL", Integer.class,
                     enrollment.getId());
             assertEquals(3, auditRows);
+        }
+
+        @Test
+        @DisplayName("A Mac enrolling with no other Mac ACTIVE gets regenerated profiles and the update declarations; "
+                + "enrolling again with unchanged content keeps every version and token")
+        void promotionWithoutAnotherActiveMac_regeneratesOnceThenKeepsVersions() throws Exception {
+            // Arrange: the stored profiles predate a baseline change made while no Mac was ACTIVE.
+            UUID organizationId = device.getOrganizationId();
+
+            // Act: the Mac enrolls.
+            sendSigned(identity, authenticateBody(device.getSerialNumber())).andExpect(status().isOk());
+            sendSigned(identity, tokenUpdateBody()).andExpect(status().isOk());
+
+            // Assert: every profile got a new version, and the declarations its synchronisation serves are stored.
+            List<String> regenerated = jdbcTemplate.queryForList(BASELINE_PROFILES, String.class, organizationId);
+            assertEquals(4, regenerated.size());
+            for (String profile : regenerated) {
+                assertTrue(profile.startsWith("2:"), profile);
+            }
+            List<String> declarations = jdbcTemplate.queryForList(UPDATE_DECLARATIONS, String.class, organizationId,
+                    DeviceUpdateDeclarationConstant.ACTIVATION_IDENTIFIER,
+                    DeviceUpdateDeclarationConstant.STATUS_SUBSCRIPTIONS_IDENTIFIER);
+            assertEquals(2, declarations.size());
+
+            // Act: the Mac leaves and enrolls again with a new identity, while the baseline stays the same.
+            sendSigned(identity, checkOutBody()).andExpect(status().isOk());
+            AppleCredentialTestData.Credential nextIdentity = UlakMdmSignatureTestData.identity(DEVICE_CA);
+            DeviceEnrollment next = saveEnrollment(nextIdentity, DeviceEnrollmentStatus.PENDING, null);
+            sendSigned(nextIdentity, authenticateBody(device.getSerialNumber())).andExpect(status().isOk());
+            sendSigned(nextIdentity, tokenUpdateBody()).andExpect(status().isOk());
+
+            // Assert: nothing was signed or tokenised again, and the new enrollment still gets every profile.
+            assertEquals(regenerated, jdbcTemplate.queryForList(BASELINE_PROFILES, String.class, organizationId));
+            assertEquals(declarations, jdbcTemplate.queryForList(UPDATE_DECLARATIONS, String.class, organizationId,
+                    DeviceUpdateDeclarationConstant.ACTIVATION_IDENTIFIER,
+                    DeviceUpdateDeclarationConstant.STATUS_SUBSCRIPTIONS_IDENTIFIER));
+            assertEquals(4, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM shrine.device_commands "
+                    + "WHERE enrollment_id = ? AND request_type = 'INSTALL_PROFILE'", Integer.class, next.getId()));
         }
 
         @Test
@@ -542,6 +697,47 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
                 executor.shutdownNow();
             }
         }
+
+        @Test
+        @DisplayName("A TokenUpdate waiting on the device row while a CheckOut voids the enrollment answers 401 "
+                + "and leaves it voided")
+        void tokenUpdateWaitingOnCheckOut_leavesTheEnrollmentVoided() throws Exception {
+            // Arrange: the Mac has presented itself, so the TokenUpdate takes the baseline lock before the row.
+            sendSigned(identity, authenticateBody(device.getSerialNumber())).andExpect(status().isOk());
+
+            // Act: a CheckOut voids the enrollment while the TokenUpdate waits on the device row.
+            int tokenUpdateStatus = tokenUpdateWhileDeviceRowHeld("UPDATE shrine.device_enrollments "
+                    + "SET status = 'INACTIVE', deactivation_reason = 'VOIDED', deactivated_at = now() WHERE id = ?");
+
+            // Assert: nothing promotes after management ended, and no baseline is queued for the voided identity.
+            assertEquals(401, tokenUpdateStatus);
+            DeviceEnrollment voided = reloadEnrollment();
+            assertEquals(DeviceEnrollmentStatus.INACTIVE, voided.getStatus());
+            assertEquals(DeviceDeactivationReason.VOIDED, voided.getDeactivationReason());
+            assertEquals(0, countActiveEnrollments());
+            assertEquals(0, countInstallsOfEnrollment());
+        }
+
+        @Test
+        @DisplayName("A first TokenUpdate waiting on the device row while another one promotes the enrollment "
+                + "neither replaces it nor delivers the baseline again")
+        void tokenUpdateWaitingOnParallelPromotion_keepsTheEnrollmentActive() throws Exception {
+            // Arrange: the Mac has presented itself, so the TokenUpdate takes the baseline lock before the row.
+            sendSigned(identity, authenticateBody(device.getSerialNumber())).andExpect(status().isOk());
+
+            // Act: a parallel TokenUpdate promotes the enrollment while this one waits on the device row.
+            int tokenUpdateStatus = tokenUpdateWhileDeviceRowHeld("UPDATE shrine.device_enrollments "
+                    + "SET status = 'ACTIVE', enrolled_at = now() WHERE id = ?");
+
+            // Assert: the waiting TokenUpdate finds the enrollment ACTIVE, so it only stores its push values.
+            assertEquals(200, tokenUpdateStatus);
+            DeviceEnrollment active = reloadEnrollment();
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
+            assertNull(active.getDeactivationReason());
+            assertEquals(HexFormat.of().formatHex(PUSH_TOKEN), active.getPushToken());
+            assertEquals(1, countActiveEnrollments());
+            assertEquals(0, countInstallsOfEnrollment());
+        }
     }
 
     /** Makes the test enrollment the Mac's ACTIVE one, as after its first TokenUpdate. */
@@ -637,6 +833,48 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
             assertEquals("25B78", reported.getOsBuild());
             assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM shrine.device_inventory WHERE device_id = ? "
                     + "AND kind = 'DEVICE_INFORMATION' AND collected_at IS NOT NULL", Integer.class, device.getId()));
+        }
+
+        @Test
+        @DisplayName("A ProfileList lacking a baseline profile queues its install, which the Mac gets right away")
+        void profileListLackingABaselineProfile_installsItInTheSameSession() throws Exception {
+            // Arrange: the Mac lists every baseline profile except the FileVault one.
+            activateEnrollment();
+            DeviceCommand sent = saveCommand(enrollment, DeviceCommandRequestType.PROFILE_LIST,
+                    DeviceCommandStatus.SENT, Instant.now(), null);
+            NSArray listedProfiles = new NSArray(3);
+            List<String> installed = List.of(DeviceConstant.BASELINE_FIREWALL_PROFILE_IDENTIFIER,
+                    DeviceConstant.BASELINE_PASSCODE_PROFILE_IDENTIFIER,
+                    DeviceConstant.BASELINE_FILEVAULT_ESCROW_PROFILE_IDENTIFIER);
+            for (int index = 0; index < installed.size(); index++) {
+                NSDictionary listedProfile = new NSDictionary();
+                listedProfile.put("PayloadIdentifier", installed.get(index));
+                listedProfiles.setValue(index, listedProfile);
+            }
+
+            // Act
+            ResultActions report = connectSigned(identity, connectBody("Acknowledged", sent.getCommandUuid(),
+                    "ProfileList", listedProfiles));
+
+            // Assert: the install is handed out in the answer, so no push is needed.
+            report.andExpect(status().isOk());
+            assertEquals("InstallProfile",
+                    ((NSDictionary) readCommand(report).objectForKey("Command")).objectForKey("RequestType")
+                            .toJavaObject());
+            List<String> installs = jdbcTemplate.queryForList("SELECT profile_identifier FROM shrine.device_commands "
+                    + "WHERE enrollment_id = ? AND request_type = 'INSTALL_PROFILE'", String.class, enrollment.getId());
+            assertEquals(List.of(DeviceConstant.BASELINE_FILEVAULT_PROFILE_IDENTIFIER), installs);
+
+            // Act: the Mac reports the same list again before it ran the install.
+            DeviceCommand sentAgain = saveCommand(enrollment, DeviceCommandRequestType.PROFILE_LIST,
+                    DeviceCommandStatus.SENT, Instant.now(), null);
+            connectSigned(identity, connectBody("Acknowledged", sentAgain.getCommandUuid(), "ProfileList",
+                    listedProfiles)).andExpect(status().isOk());
+
+            // Assert: the open install is not queued twice.
+            assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM shrine.device_commands "
+                    + "WHERE enrollment_id = ? AND request_type = 'INSTALL_PROFILE'", Integer.class,
+                    enrollment.getId()));
         }
 
         @Test

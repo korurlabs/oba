@@ -32,7 +32,7 @@ import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Repository
 public interface DeviceCommandRepository
@@ -90,6 +90,28 @@ public interface DeviceCommandRepository
 
     /**
      * Purpose:
+     * Tells whether an enrollment has a command of the given kind for one profile in one of the given statuses.
+     *
+     * Bigger picture:
+     * Called with the open statuses before a missing baseline profile is queued, so a Mac that reports the
+     * same profile list again before it ran the install never gets a second one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param enrollmentId      the enrollment
+     * @param requestType       the kind of command, INSTALL_PROFILE
+     * @param profileIdentifier the PayloadIdentifier of the profile
+     * @param statuses          the statuses that count
+     * @return true when the enrollment has such a command
+     */
+    boolean existsByEnrollmentIdAndRequestTypeAndProfileIdentifierAndStatusIn(UUID enrollmentId,
+            DeviceCommandRequestType requestType, String profileIdentifier,
+            Collection<DeviceCommandStatus> statuses);
+
+    /**
+     * Purpose:
      * Cancels every command of an enrollment that is still open.
      *
      * Bigger picture:
@@ -111,6 +133,65 @@ public interface DeviceCommandRepository
             + " WHERE c.enrollmentId = :enrollmentId AND c.status IN :openStatuses")
     int cancelOpenCommands(@Param("enrollmentId") UUID enrollmentId,
             @Param("openStatuses") Collection<DeviceCommandStatus> openStatuses,
+            @Param("canceled") DeviceCommandStatus canceled, @Param("now") Instant now);
+
+    /**
+     * Purpose:
+     * Cancels an enrollment's commands of one kind for one profile that are still waiting to be sent.
+     *
+     * Bigger picture:
+     * Runs before a newer version of a baseline profile is queued, so an offline Mac never installs a
+     * superseded version first and repeated baseline changes never build a backlog ahead of a lock or an
+     * erase. A command already sent stays, as the Mac may be running it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param enrollmentId      the enrollment
+     * @param requestType       the kind of command, INSTALL_PROFILE
+     * @param profileIdentifier the PayloadIdentifier of the profile
+     * @param waitingStatuses   the statuses of a command not yet sent: QUEUED and NOT_NOW
+     * @param canceled          the CANCELED status
+     * @param now               the time of the change
+     * @return the number of commands cancelled
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE DeviceCommand c SET c.status = :canceled, c.completedAt = :now, c.updatedAt = :now"
+            + " WHERE c.enrollmentId = :enrollmentId AND c.requestType = :requestType"
+            + " AND c.profileIdentifier = :profileIdentifier AND c.status IN :waitingStatuses")
+    int cancelWaitingProfileCommands(@Param("enrollmentId") UUID enrollmentId,
+            @Param("requestType") DeviceCommandRequestType requestType,
+            @Param("profileIdentifier") String profileIdentifier,
+            @Param("waitingStatuses") Collection<DeviceCommandStatus> waitingStatuses,
+            @Param("canceled") DeviceCommandStatus canceled, @Param("now") Instant now);
+
+    /**
+     * Purpose:
+     * Cancels an enrollment's commands of one kind that name no profile and are still waiting to be sent.
+     *
+     * Bigger picture:
+     * Runs before a DeclarativeManagement is queued for a changed baseline, so a Mac that was offline through
+     * several changes synchronises its declarations once. A command already sent stays.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param enrollmentId    the enrollment
+     * @param requestType     the kind of command, DECLARATIVE_MANAGEMENT
+     * @param waitingStatuses the statuses of a command not yet sent: QUEUED and NOT_NOW
+     * @param canceled        the CANCELED status
+     * @param now             the time of the change
+     * @return the number of commands cancelled
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE DeviceCommand c SET c.status = :canceled, c.completedAt = :now, c.updatedAt = :now"
+            + " WHERE c.enrollmentId = :enrollmentId AND c.requestType = :requestType"
+            + " AND c.profileIdentifier IS NULL AND c.status IN :waitingStatuses")
+    int cancelWaitingCommands(@Param("enrollmentId") UUID enrollmentId,
+            @Param("requestType") DeviceCommandRequestType requestType,
+            @Param("waitingStatuses") Collection<DeviceCommandStatus> waitingStatuses,
             @Param("canceled") DeviceCommandStatus canceled, @Param("now") Instant now);
 
     /**
@@ -193,6 +274,26 @@ public interface DeviceCommandRepository
      */
     Optional<DeviceCommand> findByCommandUuidAndEnrollmentIdAndOrganizationId(UUID commandUuid, UUID enrollmentId,
             UUID organizationId);
+
+    /**
+     * Purpose:
+     * Tells whether the organization has a command of the given kind with the CommandUUID a Mac reports on.
+     *
+     * Bigger picture:
+     * Read before the device-row lock, only to decide whether a ProfileList answer needs the baseline lock
+     * first; it reads no enrollment, so a report on a command a renewal takes over is recognised as well.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param commandUuid    the CommandUUID the Mac reports on
+     * @param organizationId the organization of the path connection
+     * @param requestType    the kind of command, PROFILE_LIST
+     * @return true when the organization has such a command
+     */
+    boolean existsByCommandUuidAndOrganizationIdAndRequestType(UUID commandUuid, UUID organizationId,
+            DeviceCommandRequestType requestType);
 
     /**
      * Purpose:

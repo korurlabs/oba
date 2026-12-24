@@ -3,9 +3,12 @@ import { API_ROUTES } from "@/lib/api-routes";
 import type { ApiResponse } from "@oba/shared/schema";
 import type {
   DeviceActionRequest,
+  DeviceBaseline,
+  DeviceBaselineUpdateRequest,
   DeviceActionResult,
   DeviceCommand,
   DeviceCommandQueryRequest,
+  DeviceCompliance,
   DeviceDetail,
   DeviceFileVaultKey,
   DeviceListItem,
@@ -55,6 +58,32 @@ export async function listDeviceProfiles(organizationId: string, deviceId: strin
       headers: { "X-Organization-ID": organizationId },
     }
   );
+  return res.data;
+}
+
+/** A Mac's open Kazan findings, oldest first; another organization's id answers 404 `DEV_NOT_001`. */
+export async function getDeviceFindings(organizationId: string, deviceId: string) {
+  const res = await api.get<ApiResponse<DeviceCompliance>>(
+    API_ROUTES.devices.deviceFindings(deviceId),
+    {
+      headers: { "X-Organization-ID": organizationId },
+    }
+  );
+  return res.data;
+}
+
+/**
+ * The open findings of up to 50 Macs in one call, such as one page of the
+ * list, in no set order. The ids go as repeated `deviceIds` keys, without
+ * brackets, which is how the API binds a list; an id of another organization
+ * or of a deleted Mac is left out of the answer.
+ */
+export async function listDeviceFindings(organizationId: string, deviceIds: string[]) {
+  const res = await api.get<ApiResponse<DeviceCompliance[]>>(API_ROUTES.devices.findings, {
+    params: { deviceIds },
+    paramsSerializer: { indexes: null },
+    headers: { "X-Organization-ID": organizationId },
+  });
   return res.data;
 }
 
@@ -122,5 +151,27 @@ export async function revealFileVaultKey(
       headers: { "X-Organization-ID": organizationId },
     }
   );
+  return res.data;
+}
+
+/** The organization's effective baseline: its own, or the defaults with version 0 while it set none. */
+export async function getDeviceBaseline(organizationId: string) {
+  const res = await api.get<ApiResponse<DeviceBaseline>>(API_ROUTES.devices.baseline, {
+    headers: { "X-Organization-ID": organizationId },
+  });
+  return res.data;
+}
+
+/**
+ * Replaces the baseline as a whole; OWNER only. A version other than the
+ * stored one answers 409 `DEV_STA_005`.
+ */
+export async function updateDeviceBaseline(
+  organizationId: string,
+  data: DeviceBaselineUpdateRequest
+) {
+  const res = await api.put<ApiResponse<DeviceBaseline>>(API_ROUTES.devices.baseline, data, {
+    headers: { "X-Organization-ID": organizationId },
+  });
   return res.data;
 }

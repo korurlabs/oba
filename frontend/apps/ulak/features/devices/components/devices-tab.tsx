@@ -15,6 +15,7 @@ import {
 } from "@/components/list-labels";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
 import { useOrganizationMembers } from "@/features/organizations/hooks/use-organization-members";
+import { useDeviceCompliance } from "../hooks/use-device-findings";
 import { useDevices } from "../hooks/use-devices";
 import { AppleCredentialBanner } from "./apple-credential-banner";
 import { useDeviceColumns } from "../hooks/use-device-columns";
@@ -30,7 +31,8 @@ import { DeviceStatusSchema, type DeviceListItem, type DeviceSortBy } from "../s
 /**
  * The organization's Macs, a page at a time, with the search, the status and
  * owner filters, the sort and the page in the URL. Paging, sorting and
- * filtering run on the server, so the list scales with the fleet.
+ * filtering run on the server, so the list scales with the fleet. The
+ * compliance of the page's Macs arrives in one request for the page.
  */
 export function DevicesTab({ organizationId }: { organizationId: string }) {
   const t = useTranslations("devices");
@@ -56,7 +58,22 @@ export function DevicesTab({ organizationId }: { organizationId: string }) {
     },
     [sortBy, sortDirection, setFilters]
   );
-  const columns = useDeviceColumns({ sortBy, sortDirection, onSort: handleSort });
+
+  // One compliance request for the Macs the page shows, not one per row.
+  const deviceIds = useMemo(
+    () => (response?.data ?? []).map((device) => device.id),
+    [response?.data]
+  );
+  const complianceQuery = useDeviceCompliance(organizationId, deviceIds);
+  const compliance = useMemo(
+    () => ({
+      byDevice: complianceQuery.data,
+      isLoading: complianceQuery.isLoading,
+      isError: complianceQuery.isError,
+    }),
+    [complianceQuery.data, complianceQuery.isLoading, complianceQuery.isError]
+  );
+  const columns = useDeviceColumns({ sortBy, sortDirection, onSort: handleSort, compliance });
 
   const ownerOptions = useMemo(
     () =>

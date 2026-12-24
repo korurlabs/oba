@@ -4,6 +4,7 @@ package com.korur.oba.apps.chat.repository.integration;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+// 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,32 +14,36 @@ import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
-import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * Runs the space reader queries against the Flyway-migrated PostgreSQL schema,
- * because the organization group rule they repeat (Everyone without agents,
- * live custom group members, live groups of the space's organization only)
- * cannot be checked on a mock. It also proves that the space entities and the
- * new channel columns pass Hibernate's schema validation, since the context
- * starts against the migrated schema.
+ * Purpose:
+ * Runs the space reader queries against the Flyway-migrated PostgreSQL schema.
  *
- * Each test creates its own organizations and users and removes them in the
- * cleanup, so a database shared with a running backend is not disturbed.
+ * Bigger picture:
+ * The organization group rule the queries repeat (Everyone without agents,
+ * live custom group members, live groups of the space's organization only)
+ * cannot be checked on a mock. Starting the context also proves that the space
+ * entities and the space columns of chat channels pass Hibernate's schema
+ * validation. Each test creates its own organizations and users and removes
+ * them in the cleanup, so a database shared with a running backend is not
+ * disturbed.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 class ChatSpaceMemberRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private ChatSpaceMemberRepository chatSpaceMemberRepository;
-
-    @Autowired
-    private ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -73,92 +78,144 @@ class ChatSpaceMemberRepositoryIT extends ObaIntegrationTest {
         @Test
         @DisplayName("A user named on the space reads it")
         void namedMember_isReader() {
-            // Arrange
+            // Arrange: Ada is an active member of the organization and named on the space.
             UUID ada = insertMember(insertUser("ada"), "ACTIVE");
             insertSpaceMember(spaceId, ada);
 
-            // Act
+            // Act: ask whether Ada reads the space.
             boolean reader = chatSpaceMemberRepository.existsReader(spaceId, ada);
 
-            // Assert
+            // Assert: she does.
             assertThat(reader).isTrue();
         }
 
         @Test
-        @DisplayName("Every person reads a space with the Everyone group, an agent does not")
-        void everyoneGroup_reachesPeopleButNotAgents() {
-            // Arrange
+        @DisplayName("Every person of the organization reads a space with the Everyone group")
+        void everyoneGroup_reachesAPerson() {
+            // Arrange: Ada is an active member, and the space has the organization's Everyone group.
             UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            insertSpaceGroupLink(spaceId, insertGroup(organizationId, "EVERYONE", false));
+
+            // Act: ask whether Ada reads the space.
+            boolean reader = chatSpaceMemberRepository.existsReader(spaceId, ada);
+
+            // Assert: she does, without being named on it.
+            assertThat(reader).isTrue();
+        }
+
+        @Test
+        @DisplayName("An agent does not read a space through the Everyone group")
+        void everyoneGroup_skipsAnAgent() {
+            // Arrange: an agent is an active member, and the space has the organization's Everyone group.
             UUID agent = insertMember(insertAgent(), "ACTIVE");
             insertSpaceGroupLink(spaceId, insertGroup(organizationId, "EVERYONE", false));
 
-            // Act
-            boolean personReads = chatSpaceMemberRepository.existsReader(spaceId, ada);
-            boolean agentReads = chatSpaceMemberRepository.existsReader(spaceId, agent);
+            // Act: ask whether the agent reads the space.
+            boolean reader = chatSpaceMemberRepository.existsReader(spaceId, agent);
 
-            // Assert
-            assertThat(personReads).isTrue();
-            assertThat(agentReads).isFalse();
-        }
-
-        @Test
-        @DisplayName("A custom group reaches only its live members")
-        void customGroup_reachesOnlyLiveMembers() {
-            // Arrange
-            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
-            UUID alan = insertMember(insertUser("alan"), "ACTIVE");
-            UUID grace = insertMember(insertUser("grace"), "ACTIVE");
-            UUID groupId = insertGroup(organizationId, "CUSTOM", false);
-            insertGroupMember(groupId, ada, false);
-            insertGroupMember(groupId, alan, true);
-            insertSpaceGroupLink(spaceId, groupId);
-
-            // Act
-            boolean adaReads = chatSpaceMemberRepository.existsReader(spaceId, ada);
-            boolean alanReads = chatSpaceMemberRepository.existsReader(spaceId, alan);
-            boolean graceReads = chatSpaceMemberRepository.existsReader(spaceId, grace);
-
-            // Assert
-            assertThat(adaReads).isTrue();
-            assertThat(alanReads).isFalse();
-            assertThat(graceReads).isFalse();
-        }
-
-        @Test
-        @DisplayName("A deleted group or a group of another organization reaches nobody")
-        void deletedOrForeignGroup_reachesNobody() {
-            // Arrange
-            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
-            UUID deletedGroup = insertGroup(organizationId, "CUSTOM", true);
-            insertGroupMember(deletedGroup, ada, false);
-            insertSpaceGroupLink(spaceId, deletedGroup);
-            UUID foreignGroup = insertGroup(insertOrganization(), "EVERYONE", false);
-            insertSpaceGroupLink(spaceId, foreignGroup);
-
-            // Act
-            boolean reader = chatSpaceMemberRepository.existsReader(spaceId, ada);
-
-            // Assert
+            // Assert: it does not.
             assertThat(reader).isFalse();
         }
 
         @Test
-        @DisplayName("A disabled membership or a deleted space has no readers")
-        void disabledMemberOrDeletedSpace_isNoReader() {
-            // Arrange
+        @DisplayName("A live member of a custom group on the space reads it")
+        void customGroupMember_isReader() {
+            // Arrange: Ada is a live member of a custom group that the space has.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            insertSpaceGroupLink(spaceId, aCustomGroupWith(ada, false));
+
+            // Act: ask whether Ada reads the space.
+            boolean reader = chatSpaceMemberRepository.existsReader(spaceId, ada);
+
+            // Assert: she does.
+            assertThat(reader).isTrue();
+        }
+
+        @Test
+        @DisplayName("A person removed from the custom group does not read the space through it")
+        void deletedGroupMember_isNoReader() {
+            // Arrange: Alan was removed from a custom group that the space has.
+            UUID alan = insertMember(insertUser("alan"), "ACTIVE");
+            insertSpaceGroupLink(spaceId, aCustomGroupWith(alan, true));
+
+            // Act: ask whether Alan reads the space.
+            boolean reader = chatSpaceMemberRepository.existsReader(spaceId, alan);
+
+            // Assert: he does not.
+            assertThat(reader).isFalse();
+        }
+
+        @Test
+        @DisplayName("A person outside the custom group does not read the space through it")
+        void personOutsideTheGroup_isNoReader() {
+            // Arrange: Grace is an active member, but not in the custom group that the space has.
+            UUID grace = insertMember(insertUser("grace"), "ACTIVE");
+            insertSpaceGroupLink(spaceId, insertGroup(organizationId, "CUSTOM", false));
+
+            // Act: ask whether Grace reads the space.
+            boolean reader = chatSpaceMemberRepository.existsReader(spaceId, grace);
+
+            // Assert: she does not.
+            assertThat(reader).isFalse();
+        }
+
+        @Test
+        @DisplayName("A deleted group reaches nobody")
+        void deletedGroup_reachesNobody() {
+            // Arrange: Ada is a live member of a deleted custom group that the space still has.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            UUID deletedGroup = insertGroup(organizationId, "CUSTOM", true);
+            insertGroupMember(deletedGroup, ada, false);
+            insertSpaceGroupLink(spaceId, deletedGroup);
+
+            // Act: ask whether Ada reads the space.
+            boolean reader = chatSpaceMemberRepository.existsReader(spaceId, ada);
+
+            // Assert: she does not.
+            assertThat(reader).isFalse();
+        }
+
+        @Test
+        @DisplayName("A group of another organization reaches nobody")
+        void foreignGroup_reachesNobody() {
+            // Arrange: Ada is an active member, and the space has the Everyone group of another organization.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            insertSpaceGroupLink(spaceId, insertGroup(insertOrganization(), "EVERYONE", false));
+
+            // Act: ask whether Ada reads the space.
+            boolean reader = chatSpaceMemberRepository.existsReader(spaceId, ada);
+
+            // Assert: she does not.
+            assertThat(reader).isFalse();
+        }
+
+        @Test
+        @DisplayName("A user with a disabled membership does not read the space")
+        void disabledMembership_isNoReader() {
+            // Arrange: Alan is named on the space, but his membership of the organization is disabled.
             UUID alan = insertMember(insertUser("alan"), "DISABLED");
             insertSpaceMember(spaceId, alan);
+
+            // Act: ask whether Alan reads the space.
+            boolean reader = chatSpaceMemberRepository.existsReader(spaceId, alan);
+
+            // Assert: he does not.
+            assertThat(reader).isFalse();
+        }
+
+        @Test
+        @DisplayName("Nobody reads a deleted space")
+        void deletedSpace_hasNoReader() {
+            // Arrange: Ada is an active member named on a deleted space.
             UUID ada = insertMember(insertUser("ada"), "ACTIVE");
             UUID deletedSpace = insertSpace(organizationId, 1, true);
             insertSpaceMember(deletedSpace, ada);
 
-            // Act
-            boolean disabledReads = chatSpaceMemberRepository.existsReader(spaceId, alan);
-            boolean deletedSpaceReads = chatSpaceMemberRepository.existsReader(deletedSpace, ada);
+            // Act: ask whether Ada reads the deleted space.
+            boolean reader = chatSpaceMemberRepository.existsReader(deletedSpace, ada);
 
-            // Assert
-            assertThat(disabledReads).isFalse();
-            assertThat(deletedSpaceReads).isFalse();
+            // Assert: she does not.
+            assertThat(reader).isFalse();
         }
     }
 
@@ -167,24 +224,144 @@ class ChatSpaceMemberRepositoryIT extends ObaIntegrationTest {
     class FindReaderIds {
 
         @Test
-        @DisplayName("Named members and group members are listed once each")
-        void namedAndGroupMembers_areListedOnce() {
+        @DisplayName("A reader who is both named and in a group is listed once")
+        void namedAndGroupMember_isListedOnce() {
             // Arrange
+            // Ada is named on the space and in its custom group; Grace is only in the group.
             UUID ada = insertMember(insertUser("ada"), "ACTIVE");
             UUID grace = insertMember(insertUser("grace"), "ACTIVE");
-            UUID outsider = insertMember(insertUser("alan"), "ACTIVE");
-            UUID groupId = insertGroup(organizationId, "CUSTOM", false);
-            insertGroupMember(groupId, ada, false);
+            UUID groupId = aCustomGroupWith(ada, false);
             insertGroupMember(groupId, grace, false);
             insertSpaceGroupLink(spaceId, groupId);
             insertSpaceMember(spaceId, ada);
+            // Alan is an active member with no link to the space.
+            UUID outsider = insertMember(insertUser("alan"), "ACTIVE");
 
-            // Act
+            // Act: list the readers of the space.
             List<UUID> readers = chatSpaceMemberRepository.findReaderIds(spaceId);
 
-            // Assert
+            // Assert: Ada and Grace, each once, and not Alan.
             assertThat(readers).containsExactlyInAnyOrder(ada, grace);
             assertThat(readers).doesNotContain(outsider);
+        }
+
+        @Test
+        @DisplayName("The readers come ordered by ID")
+        void readers_comeInIdOrder() {
+            // Arrange: four active members are named on the space, in random ID order.
+            for (String name : List.of("ada", "alan", "grace", "linus")) {
+                insertSpaceMember(spaceId, insertMember(insertUser(name), "ACTIVE"));
+            }
+
+            // Act: list the readers of the space.
+            List<UUID> readers = chatSpaceMemberRepository.findReaderIds(spaceId);
+
+            // Assert: all four, in the database's UUID order, which is the order of their text form.
+            assertThat(readers).hasSize(4);
+            assertThat(readers).isSortedAccordingTo(Comparator.comparing(UUID::toString));
+        }
+
+        @Test
+        @DisplayName("The Everyone group lists every person of the organization")
+        void everyoneGroup_listsEveryPerson() {
+            // Arrange: Ada and Grace are active members, and the space has the Everyone group.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            UUID grace = insertMember(insertUser("grace"), "ACTIVE");
+            insertSpaceGroupLink(spaceId, insertGroup(organizationId, "EVERYONE", false));
+
+            // Act: list the readers of the space.
+            List<UUID> readers = chatSpaceMemberRepository.findReaderIds(spaceId);
+
+            // Assert: both are listed.
+            assertThat(readers).containsExactlyInAnyOrder(ada, grace);
+        }
+
+        @Test
+        @DisplayName("The Everyone group leaves agents out")
+        void everyoneGroup_leavesOutAgents() {
+            // Arrange: an agent is an active member, and the space has the Everyone group.
+            UUID agent = insertMember(insertAgent(), "ACTIVE");
+            insertSpaceGroupLink(spaceId, insertGroup(organizationId, "EVERYONE", false));
+
+            // Act: list the readers of the space.
+            List<UUID> readers = chatSpaceMemberRepository.findReaderIds(spaceId);
+
+            // Assert: the agent is not listed.
+            assertThat(readers).doesNotContain(agent);
+        }
+
+        @Test
+        @DisplayName("A person removed from the custom group is not listed")
+        void deletedGroupMember_isLeftOut() {
+            // Arrange: Alan was removed from a custom group that the space has.
+            UUID alan = insertMember(insertUser("alan"), "ACTIVE");
+            insertSpaceGroupLink(spaceId, aCustomGroupWith(alan, true));
+
+            // Act: list the readers of the space.
+            List<UUID> readers = chatSpaceMemberRepository.findReaderIds(spaceId);
+
+            // Assert: nobody is listed.
+            assertThat(readers).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A deleted group lists nobody")
+        void deletedGroup_listsNobody() {
+            // Arrange: Ada is a live member of a deleted custom group that the space still has.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            UUID deletedGroup = insertGroup(organizationId, "CUSTOM", true);
+            insertGroupMember(deletedGroup, ada, false);
+            insertSpaceGroupLink(spaceId, deletedGroup);
+
+            // Act: list the readers of the space.
+            List<UUID> readers = chatSpaceMemberRepository.findReaderIds(spaceId);
+
+            // Assert: nobody is listed.
+            assertThat(readers).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A group of another organization lists nobody")
+        void foreignGroup_listsNobody() {
+            // Arrange: Ada is an active member, and the space has the Everyone group of another organization.
+            insertMember(insertUser("ada"), "ACTIVE");
+            insertSpaceGroupLink(spaceId, insertGroup(insertOrganization(), "EVERYONE", false));
+
+            // Act: list the readers of the space.
+            List<UUID> readers = chatSpaceMemberRepository.findReaderIds(spaceId);
+
+            // Assert: nobody is listed.
+            assertThat(readers).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A user with a disabled membership is not listed")
+        void disabledMembership_isLeftOut() {
+            // Arrange: Alan is named on the space, but his membership of the organization is disabled.
+            UUID alan = insertMember(insertUser("alan"), "DISABLED");
+            insertSpaceMember(spaceId, alan);
+
+            // Act: list the readers of the space.
+            List<UUID> readers = chatSpaceMemberRepository.findReaderIds(spaceId);
+
+            // Assert: nobody is listed.
+            assertThat(readers).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A deleted space has no readers")
+        void deletedSpace_hasNoReaders() {
+            // Arrange: Ada is named on a deleted space that also has the Everyone group.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            UUID deletedSpace = insertSpace(organizationId, 1, true);
+            insertSpaceMember(deletedSpace, ada);
+            insertSpaceGroupLink(deletedSpace, insertGroup(organizationId, "EVERYONE", false));
+
+            // Act: list the readers of the deleted space.
+            List<UUID> readers = chatSpaceMemberRepository.findReaderIds(deletedSpace);
+
+            // Assert: nobody is listed.
+            assertThat(readers).isEmpty();
         }
     }
 
@@ -193,51 +370,142 @@ class ChatSpaceMemberRepositoryIT extends ObaIntegrationTest {
     class FindSpaceIdsByReader {
 
         @Test
-        @DisplayName("The user's live spaces come in the organization's order")
-        void liveSpaces_inOrder() {
+        @DisplayName("The spaces a user reads by name or through the Everyone group come in the organization's order")
+        void readSpaces_comeInTheOrganizationsOrder() {
             // Arrange
+            // Ada is named on the space at position 0.
             UUID ada = insertMember(insertUser("ada"), "ACTIVE");
-            UUID first = insertSpace(organizationId, -1, false);
-            UUID deleted = insertSpace(organizationId, 2, true);
-            UUID notRead = insertSpace(organizationId, 3, false);
             insertSpaceMember(spaceId, ada);
-            insertSpaceMember(deleted, ada);
+            // A space before it, at position -1, has the Everyone group.
+            UUID first = insertSpace(organizationId, -1, false);
             insertSpaceGroupLink(first, insertGroup(organizationId, "EVERYONE", false));
 
-            // Act
+            // Act: list the spaces Ada reads.
             List<UUID> spaces = chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, ada);
 
-            // Assert
+            // Assert: both spaces, the one at position -1 first.
             assertThat(spaces).containsExactly(first, spaceId);
-            assertThat(spaces).doesNotContain(deleted, notRead);
+        }
+
+        @Test
+        @DisplayName("A space the user has no link to is not listed")
+        void unlinkedSpace_isLeftOut() {
+            // Arrange: Ada is an active member, and the organization has a space she is not linked to.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+
+            // Act: list the spaces Ada reads.
+            List<UUID> spaces = chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, ada);
+
+            // Assert: no space is listed.
+            assertThat(spaces).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A deleted space is not listed")
+        void deletedSpace_isLeftOut() {
+            // Arrange: Ada is named only on a deleted space.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            insertSpaceMember(insertSpace(organizationId, 1, true), ada);
+
+            // Act: list the spaces Ada reads.
+            List<UUID> spaces = chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, ada);
+
+            // Assert: no space is listed.
+            assertThat(spaces).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An agent does not read a space through the Everyone group")
+        void everyoneGroup_skipsAnAgent() {
+            // Arrange: an agent is an active member, and the space has the Everyone group.
+            UUID agent = insertMember(insertAgent(), "ACTIVE");
+            insertSpaceGroupLink(spaceId, insertGroup(organizationId, "EVERYONE", false));
+
+            // Act: list the spaces the agent reads.
+            List<UUID> spaces = chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, agent);
+
+            // Assert: no space is listed.
+            assertThat(spaces).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A live member of a custom group reads the spaces of that group")
+        void customGroupMember_readsTheGroupsSpace() {
+            // Arrange: Ada is a live member of a custom group that the space has.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            insertSpaceGroupLink(spaceId, aCustomGroupWith(ada, false));
+
+            // Act: list the spaces Ada reads.
+            List<UUID> spaces = chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, ada);
+
+            // Assert: the space is listed.
+            assertThat(spaces).containsExactly(spaceId);
+        }
+
+        @Test
+        @DisplayName("A person removed from the custom group does not read its spaces")
+        void deletedGroupMember_readsNoSpace() {
+            // Arrange: Alan was removed from a custom group that the space has.
+            UUID alan = insertMember(insertUser("alan"), "ACTIVE");
+            insertSpaceGroupLink(spaceId, aCustomGroupWith(alan, true));
+
+            // Act: list the spaces Alan reads.
+            List<UUID> spaces = chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, alan);
+
+            // Assert: no space is listed.
+            assertThat(spaces).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A deleted group gives access to no space")
+        void deletedGroup_givesNoSpace() {
+            // Arrange: Ada is a live member of a deleted custom group that the space still has.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            UUID deletedGroup = insertGroup(organizationId, "CUSTOM", true);
+            insertGroupMember(deletedGroup, ada, false);
+            insertSpaceGroupLink(spaceId, deletedGroup);
+
+            // Act: list the spaces Ada reads.
+            List<UUID> spaces = chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, ada);
+
+            // Assert: no space is listed.
+            assertThat(spaces).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A group of another organization gives access to no space")
+        void foreignGroup_givesNoSpace() {
+            // Arrange: Ada is an active member, and the space has the Everyone group of another organization.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            insertSpaceGroupLink(spaceId, insertGroup(insertOrganization(), "EVERYONE", false));
+
+            // Act: list the spaces Ada reads.
+            List<UUID> spaces = chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, ada);
+
+            // Assert: no space is listed.
+            assertThat(spaces).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A user with a disabled membership reads no space")
+        void disabledMembership_readsNoSpace() {
+            // Arrange: Alan is named on the space, but his membership of the organization is disabled.
+            UUID alan = insertMember(insertUser("alan"), "DISABLED");
+            insertSpaceMember(spaceId, alan);
+
+            // Act: list the spaces Alan reads.
+            List<UUID> spaces = chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, alan);
+
+            // Assert: no space is listed.
+            assertThat(spaces).isEmpty();
         }
     }
 
-    @Nested
-    @DisplayName("findSpaceIdsByOrganizationIdAndGroupId: the spaces a group is assigned to")
-    class FindSpaceIdsByOrganizationIdAndGroupId {
-
-        @Test
-        @DisplayName("Only the live spaces of a group are found, also once the group is deleted")
-        void group_findsItsLiveSpacesAlsoOnceDeleted() {
-            // Arrange
-            UUID groupId = insertGroup(organizationId, "CUSTOM", false);
-            UUID deletedSpace = insertSpace(organizationId, 1, true);
-            insertSpaceGroupLink(spaceId, groupId);
-            insertSpaceGroupLink(deletedSpace, groupId);
-            UUID deletedGroup = insertGroup(organizationId, "CUSTOM", true);
-            insertSpaceGroupLink(spaceId, deletedGroup);
-
-            // Act
-            List<UUID> liveGroupSpaces = chatSpaceOrganizationGroupRepository
-                    .findSpaceIdsByOrganizationIdAndGroupId(organizationId, groupId);
-            List<UUID> deletedGroupSpaces = chatSpaceOrganizationGroupRepository
-                    .findSpaceIdsByOrganizationIdAndGroupId(organizationId, deletedGroup);
-
-            // Assert
-            assertThat(liveGroupSpaces).containsExactly(spaceId);
-            assertThat(deletedGroupSpaces).containsExactly(spaceId);
-        }
+    /** A live custom group of the organization with this user as a member, live or removed. */
+    private UUID aCustomGroupWith(UUID userId, boolean memberRemoved) {
+        UUID groupId = insertGroup(organizationId, "CUSTOM", false);
+        insertGroupMember(groupId, userId, memberRemoved);
+        return groupId;
     }
 
     private UUID insertOrganization() {

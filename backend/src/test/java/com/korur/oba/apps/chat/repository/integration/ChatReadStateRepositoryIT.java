@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
@@ -121,17 +122,19 @@ class ChatReadStateRepositoryIT extends ObaIntegrationTest {
     }
 
     @Test
-    void groupChat_listsOnlyItsMembersFromTheLaterJoin() {
+    @DisplayName("A group chat member reads from the later of joining the organization and joining the group")
+    void groupChat_memberSinceIsTheLaterJoin() {
         // Arrange
+        // A group chat: ada joined it after joining the organization, alan before.
         UUID channelId = insertGroupChat();
         insertChannelMember(channelId, ada, CHANNEL_JOIN);
         insertChannelMember(channelId, alan, ORGANIZATION_JOIN.minusSeconds(3600));
 
-        // Act
+        // Act: the read receipts of the group chat are read.
         List<ChatReadReceiptProjection> readers = chatReadStateRepository.findChannelReadReceipts(organizationId,
                 channelId);
 
-        // Assert
+        // Assert: ada reads from joining the group, alan from joining the organization.
         assertThat(readers)
                 .extracting(ChatReadReceiptProjection::getUserId, ChatReadReceiptProjection::getMemberSince)
                 .containsExactlyElementsOf(sorted(List.of(
@@ -164,8 +167,10 @@ class ChatReadStateRepositoryIT extends ObaIntegrationTest {
     }
 
     @Test
+    @DisplayName("A thread lists its members who still read the group chat, each with the thread's own read position")
     void thread_listsItsMembersWhoStillReadTheChannelWithTheThreadPosition() {
         // Arrange
+        // A group chat of ada and alan with a thread both follow.
         UUID channelId = insertGroupChat();
         insertChannelMember(channelId, ada, CHANNEL_JOIN);
         insertChannelMember(channelId, alan, CHANNEL_JOIN);
@@ -180,11 +185,11 @@ class ChatReadStateRepositoryIT extends ObaIntegrationTest {
         // A channel position is not a thread position.
         insertChannelReadState(ada, channelId, root, THREAD_CREATED);
 
-        // Act
+        // Act: the read receipts of the thread are read.
         List<ChatReadReceiptProjection> readers = chatReadStateRepository.findThreadReadReceipts(organizationId,
                 threadId);
 
-        // Assert
+        // Assert: ada and alan are listed from the thread's creation, alan at his reply position; grace is not.
         assertThat(readers)
                 .extracting(ChatReadReceiptProjection::getUserId, ChatReadReceiptProjection::getMemberSince,
                         ChatReadReceiptProjection::getLastReadMessageId, ChatReadReceiptProjection::getLastReadAt)
@@ -262,6 +267,7 @@ class ChatReadStateRepositoryIT extends ObaIntegrationTest {
         return id;
     }
 
+    // A group chat of the organization, with no members yet.
     private UUID insertGroupChat() {
         UUID id = UUID.randomUUID();
         jdbc.update("""

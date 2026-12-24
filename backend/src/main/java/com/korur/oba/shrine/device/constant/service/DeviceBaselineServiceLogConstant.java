@@ -16,7 +16,8 @@ public final class DeviceBaselineServiceLogConstant {
     }
 
     public static final String BASELINE_UPDATING = "Updating the device baseline";
-    public static final String BASELINE_UPDATED = "Updated the device baseline: changed={}, ownerEmails={}";
+    public static final String BASELINE_UPDATED = "Updated the device baseline: changed={}, commands={}, "
+            + "ownerEmails={}";
     public static final String BASELINE_CHANGED = "Changed the device baseline: baselineId={}";
     public static final String BASELINE_UNCHANGED = "The device baseline request equals the effective baseline; "
             + "nothing is written";

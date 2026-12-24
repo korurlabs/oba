@@ -51,6 +51,7 @@ public class DeviceActionCommandBuilder {
     private static final String REQUEST_TYPE_DEVICE_LOCK = "DeviceLock";
     private static final String REQUEST_TYPE_ERASE_DEVICE = "EraseDevice";
     private static final String REQUEST_TYPE_ROTATE_FILEVAULT_KEY = "RotateFileVaultKey";
+    private static final String REQUEST_TYPE_DECLARATIVE_MANAGEMENT = "DeclarativeManagement";
     private static final String KEY_KEY_TYPE = "KeyType";
     private static final String KEY_FILEVAULT_UNLOCK = "FileVaultUnlock";
     private static final String KEY_PASSWORD = "Password";
@@ -108,6 +109,30 @@ public class DeviceActionCommandBuilder {
         command.put(KEY_REQUEST_TYPE, REQUEST_TYPE_ERASE_DEVICE);
         String commandPlist = command.toXMLPropertyList();
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceActionCommandBuilderLogConstant.ERASE_DEVICE_BUILT);
+        return commandPlist;
+    }
+
+    /**
+     * Builds the Command dictionary of a DeclarativeManagement that makes the Mac synchronise its declarations.
+     *
+     * Bigger picture:
+     * The command carries no Data, so the Mac fetches the current sync tokens itself when it runs the
+     * command: a command that waited while the declarations changed again never points at old tokens.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @return the Command dictionary as an XML property list
+     */
+    public String buildDeclarativeManagement() {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                DeviceActionCommandBuilderLogConstant.BUILDING_DECLARATIVE_MANAGEMENT);
+        NSDictionary command = new NSDictionary();
+        command.put(KEY_REQUEST_TYPE, REQUEST_TYPE_DECLARATIVE_MANAGEMENT);
+        String commandPlist = command.toXMLPropertyList();
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                DeviceActionCommandBuilderLogConstant.DECLARATIVE_MANAGEMENT_BUILT);
         return commandPlist;
     }
 
