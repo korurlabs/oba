@@ -7,6 +7,7 @@
 {{- $env := include "oba.stalwart.env" . }}
 {{- with .Values.stalwart }}
 {{- $image := printf "%s:%s" .image.repository .image.tag }}
+{{- $local := not .postgresql.host }}
 {{- $claim := default (printf "%s-data" $name) .persistence.existingClaim }}
 apiVersion: v1
 kind: ConfigMap
@@ -20,7 +21,7 @@ data:
     {{- $plan | nindent 4 }}
   setup.sh: |
     {{- $setup | nindent 4 }}
-{{- if not .persistence.existingClaim }}
+{{- if and $local (not .persistence.existingClaim) }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -101,8 +102,12 @@ spec:
         {{- toYaml .podSecurityContext | nindent 8 }}
       volumes:
         - name: data
+          {{- if $local }}
           persistentVolumeClaim:
             claimName: {{ $claim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
         - name: config
           configMap:
             name: {{ $name }}-config

@@ -124,6 +124,8 @@ The install succeeds without them, and the notes Helm prints say what is missing
 | `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587` | Server that takes all outgoing mail, with a Secret that holds `password`. Its certificate must be valid. Empty sends directly to each domain. |
 | `stalwart.smtp.service.type`, `externalTrafficPolicy`, `annotations` | `LoadBalancer`, `Local`, `{}` | Service for port 25. `Local` keeps the sender's address, which the spam checks need. |
 | `stalwart.persistence.size`, `storageClass`, `existingClaim` | `20Gi`, the cluster's default | Volume with all mail. |
+| `stalwart.postgresql.host`, `port`, `database`, `username`, `tls`, `existingSecret` | empty | A database instead of the volume, with a Secret that holds `password`. The user must own the database. |
+| `stalwart.blobStore.type`, `existingSecret`, `azure.*`, `s3.*` | empty | `azure` or `s3` for message contents. The container or bucket must exist. The Secret holds `accessKeyId` and `secretKey` for S3, or `accountKey` for Azure, where workload identity works without one. |
 | `stalwart.serviceAccount.annotations` | `{}` | For the ServiceAccount `<fullname>-stalwart`. |
 | `stalwart.resources` | 512 MiB requested, 1 GiB at most | Stalwart sizes its caches from the limit. |
 | `stalwart.image`, `podSecurityContext`, `securityContext`, `podLabels`, `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | see `values.yaml` | As for the components. |
@@ -131,7 +133,8 @@ The install succeeds without them, and the notes Helm prints say what is missing
 - **Ports.** The server listens on 25 and 8080 only: no IMAP, POP3, ManageSieve or submission. Port 8080 has a `ClusterIP` Service for the API, answers only `/jmap` and the probes, and refuses passwords. Never give it an Ingress.
 - **No open relay.** Only a signed-in sender may write to other domains (`MtaStageRcpt.allowRelaying`), and port 25 offers no sign-in.
 - **Settings.** Stalwart keeps its settings with the mail. An init container writes the chart's values there at every start, so they win over a change made by hand. A domain you remove from the values stays in the server.
-- **Back up the volume**. Helm keeps the volume on uninstall and when you turn the server off.
+- **Back up the volume**, or the database and the object storage together. Helm keeps the volume on uninstall and when you turn the server off. Changing `postgresql` or `blobStore` later does not move the mail there is.
+- **Azure without a key.** Give an identity the role Storage Blob Data Contributor on the container and a federated credential for the ServiceAccount `<fullname>-stalwart`. Then set the annotation `azure.workload.identity/client-id` in `stalwart.serviceAccount.annotations` and the label `azure.workload.identity/use: "true"` in `stalwart.podLabels`, and leave `stalwart.blobStore.existingSecret` empty.
 - **Restarts.** There is one pod. A release of Oba does not restart it; a change of its own values does, and mail then waits at the sending servers. If the issuer cannot be reached while Stalwart starts, sign-in fails until you restart it.
 - Port 25 inside the pod needs the sysctl `net.ipv4.ip_unprivileged_port_start`, which Kubernetes counts as safe. The pod meets the restricted Pod Security Standard.
 - At start and every day Stalwart downloads its spam rules and network lists from GitHub. It works without them, but filters less.

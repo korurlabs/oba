@@ -11,7 +11,14 @@ What Stalwart reads from its file: where its data is. Everything else is in the
 data store, written by the plan below.
 */}}
 {{- define "oba.stalwart.config" -}}
+{{- with .Values.stalwart.postgresql }}
+{{- if .host }}
+{{- $password := dict "@type" "EnvironmentVariable" "variableName" "POSTGRESQL_PASSWORD" }}
+{{- dict "@type" "PostgreSql" "host" .host "port" (int .port) "database" .database "authUsername" .username "authSecret" $password "useTls" .tls | toJson }}
+{{- else }}
 {{- dict "@type" "RocksDb" "path" "/var/lib/stalwart" "bufferSize" 67108864 | toJson }}
+{{- end }}
+{{- end }}
 {{- end }}
 
 {{/*
@@ -20,6 +27,15 @@ The variables with the secrets the settings refer to, as a list of env entries.
 {{- define "oba.stalwart.env" -}}
 {{- $env := list }}
 {{- with .Values.stalwart }}
+{{- if .postgresql.host }}
+{{- $env = append $env (list "POSTGRESQL_PASSWORD" (required "stalwart.postgresql.host needs stalwart.postgresql.existingSecret" .postgresql.existingSecret) "password") }}
+{{- end }}
+{{- if and (eq .blobStore.type "azure") .blobStore.existingSecret }}
+{{- $env = append $env (list "AZURE_ACCOUNT_KEY" .blobStore.existingSecret "accountKey") }}
+{{- else if eq .blobStore.type "s3" }}
+{{- $secret := required "stalwart.blobStore.type s3 needs stalwart.blobStore.existingSecret" .blobStore.existingSecret }}
+{{- $env = concat $env (list (list "S3_ACCESS_KEY_ID" $secret "accessKeyId") (list "S3_SECRET_KEY" $secret "secretKey")) }}
+{{- end }}
 {{- if and .relay.host .relay.existingSecret }}
 {{- $env = append $env (list "RELAY_PASSWORD" .relay.existingSecret "password") }}
 {{- end }}
@@ -102,6 +118,23 @@ set Authentication - - {"directoryId":"#sign-in"}
 {{- end }}
 {{- $certificate := dict "certificate" (dict "@type" "File" "filePath" "/tls/tls.crt") "privateKey" (dict "@type" "File" "filePath" "/tls/tls.key") }}
 replace Certificate - - {{ ternary (dict "smtp" $certificate) dict (ne .tls.existingSecret "") | toJson }}
+{{- $blob := dict "@type" "Default" }}
+{{- if eq .blobStore.type "azure" }}
+{{- /* Without ids or a token file, Stalwart reads those the workload identity webhook sets. */}}
+{{- $auth := dict "@type" "WorkloadIdentity" }}
+{{- if .blobStore.existingSecret }}
+{{- $auth = dict "@type" "SharedKey" "accountKey" (dict "@type" "EnvironmentVariable" "variableName" "AZURE_ACCOUNT_KEY") }}
+{{- end }}
+{{- $blob = dict "@type" "Azure" "storageAccount" .blobStore.azure.storageAccount "container" .blobStore.azure.container "auth" $auth }}
+{{- else if eq .blobStore.type "s3" }}
+{{- $id := dict "@type" "EnvironmentVariable" "variableName" "S3_ACCESS_KEY_ID" }}
+{{- $key := dict "@type" "EnvironmentVariable" "variableName" "S3_SECRET_KEY" }}
+{{- $region := dict "@type" "Custom" "url" .blobStore.s3.url "region" .blobStore.s3.region }}
+{{- $blob = dict "@type" "S3" "bucket" .blobStore.s3.bucket "region" $region "accessKeyId" $id "secretKey" $key "sessionToken" (dict "@type" "None") }}
+{{- else if .blobStore.type }}
+{{- fail "stalwart.blobStore.type is empty, azure or s3" }}
+{{- end }}
+set BlobStore - - {{ $blob | toJson }}
 {{- /* A route name Stalwart does not know falls back to direct delivery, so it is written once. */}}
 {{- $routes := dict "local" (dict "@type" "Local" "name" "local") "mx" (dict "@type" "Mx" "name" "mx") }}
 {{- $tls := dict "default" (dict "name" "default") "invalid" (dict "name" "invalid-tls" "allowInvalidCerts" true) }}

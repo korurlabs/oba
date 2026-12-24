@@ -1057,13 +1057,37 @@ stalwart:
       externalTrafficPolicy: Local
       # For example those of your cloud that attach a static address.
       annotations: {}
-  # The volume with all mail. Helm never deletes it.
+  # The volume with all mail, unless PostgreSQL below is set. Helm never deletes it.
   persistence:
     size: 20Gi
     # Empty uses the cluster's default class.
     storageClass: ""
     # A claim you manage. The chart then creates none.
     existingClaim: ""
+  # A database instead of the volume. Set it before the first mail: none moves over.
+  postgresql:
+    host: ""
+    port: 5432
+    database: stalwart
+    username: stalwart
+    tls: true
+    # A Secret with the key password.
+    existingSecret: ""
+  # Object storage for message contents. Set it before the first mail too.
+  blobStore:
+    # Empty, azure or s3.
+    type: ""
+    # A Secret with the key accountKey (azure), or accessKeyId and secretKey (s3).
+    # Empty with azure signs in with workload identity, which needs the
+    # annotation and the pod label below.
+    existingSecret: ""
+    azure:
+      storageAccount: ""
+      container: ""
+    s3:
+      url: ""
+      region: ""
+      bucket: ""
   # Stalwart sizes its database cache from the memory limit.
   resources:
     requests:
