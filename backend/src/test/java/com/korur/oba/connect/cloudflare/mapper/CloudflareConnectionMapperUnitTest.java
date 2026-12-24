@@ -13,7 +13,9 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.cloudflare.dto.CloudflarePosturePrincipal;
 import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionCreateRequest;
+import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionUpdateRequest;
 import com.korur.oba.connect.cloudflare.dto.response.CloudflareConnectionResponse;
 import com.korur.oba.connect.cloudflare.entity.CloudflareConnection;
 import com.korur.oba.connect.cloudflare.fixture.CloudflareConnectionTestData;
@@ -21,7 +23,7 @@ import com.korur.oba.connect.cloudflare.fixture.CloudflareConnectionTestData;
 /**
  * Purpose:
  * The Cloudflare connection mapper copies every field between the requests, the entity, the response and
- * the audit values.
+ * the audit values, and builds the caller of the posture API.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -69,6 +71,26 @@ class CloudflareConnectionMapperUnitTest {
     }
 
     @Nested
+    @DisplayName("toPosturePrincipal")
+    class ToPosturePrincipal {
+
+        @Test
+        @DisplayName("The connection's id, organization, team domain and AUD tag reach the posture caller")
+        void storedConnection_mapsCaller() {
+            // Arrange: a stored connection.
+            CloudflareConnection connection = CloudflareConnectionTestData.aStoredConnection(connectionId,
+                    organizationId);
+
+            // Act: map it.
+            CloudflarePosturePrincipal caller = mapper.toPosturePrincipal(connection);
+
+            // Assert: every field is copied.
+            assertThat(caller).isEqualTo(new CloudflarePosturePrincipal(connectionId, organizationId,
+                    CloudflareConnectionTestData.TEAM_DOMAIN, CloudflareConnectionTestData.AUD_TAG));
+        }
+    }
+
+    @Nested
     @DisplayName("toEntity")
     class ToEntity {
 
@@ -88,6 +110,30 @@ class CloudflareConnectionMapperUnitTest {
             assertThat(connection.getOrganizationId()).isEqualTo(organizationId);
             assertThat(connection.getId()).isNull();
             assertThat(connection.getCreatedById()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("updateEntity")
+    class UpdateEntity {
+
+        @Test
+        @DisplayName("A full update replaces both values and keeps the owner")
+        void updateRequest_replacesBothValues() {
+            // Arrange: a stored connection and new values.
+            CloudflareConnection connection = CloudflareConnectionTestData.aStoredConnection(connectionId,
+                    organizationId);
+            CloudflareConnectionUpdateRequest request = new CloudflareConnectionUpdateRequest(
+                    CloudflareConnectionTestData.OTHER_TEAM_DOMAIN, CloudflareConnectionTestData.OTHER_AUD_TAG, 3L);
+
+            // Act: apply the update.
+            mapper.updateEntity(connection, request);
+
+            // Assert: both values changed, the owner and the id did not.
+            assertThat(connection.getTeamDomain()).isEqualTo(CloudflareConnectionTestData.OTHER_TEAM_DOMAIN);
+            assertThat(connection.getAudTag()).isEqualTo(CloudflareConnectionTestData.OTHER_AUD_TAG);
+            assertThat(connection.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(connection.getId()).isEqualTo(connectionId);
         }
     }
 

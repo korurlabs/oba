@@ -66,10 +66,10 @@ export interface KorurApp {
  * release, not at runtime. Kazan web follows the build profile.
  */
 export const KORUR_APPS: readonly KorurApp[] = [
-  { id: "kagi", name: "Kagi", url: "https://kagi.pw" },
-  { id: "kaya", name: "Kaya", url: "https://kaya.korur.com" },
-  { id: "kazan", name: "Kazan", url: ENV.kazanWebUrl },
-  { id: "kalkan", name: "Kalkan", url: "https://kalkan.korur.com" },
+  { id: "kagi", name: "Vault", url: "https://kagi.pw" },
+  { id: "kaya", name: "Agents", url: "https://kaya.korur.com" },
+  { id: "kazan", name: "Operate", url: ENV.kazanWebUrl },
+  { id: "kalkan", name: "Pages", url: "https://kalkan.korur.com" },
   { id: "betiks", name: "Betiks", url: "https://betiks.korur.com" },
 ];
 

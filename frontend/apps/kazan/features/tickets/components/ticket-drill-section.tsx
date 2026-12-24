@@ -25,7 +25,10 @@ import {
   TICKET_DRILL_INTERVAL_MONTHS_MAX,
   TICKET_DRILL_INTERVAL_MONTHS_MIN,
   TICKET_DRILL_ROLLBACK_MAX_LENGTH,
+  TICKET_DRILL_SCENARIO_MAX_LENGTH,
   TICKET_DRILL_SCOPE_MAX_LENGTH,
+  TICKET_DRILL_SUCCESS_CRITERIA_MAX_LENGTH,
+  TicketDrillOutcomeSchema,
   TicketDrillType,
   TicketDrillTypeSchema,
   type TicketDetailResponse,
@@ -98,7 +101,8 @@ function LinkRow({ label, children }: { label: string; children: ReactNode }) {
  * under an optional playbook whose response the experiment puts under test.
  * A change of drill type empties the fields the new type does not take,
  * because the server refuses them. The control the drill exercises is the
- * ticket's own control field. For a saved drill the section also links the
+ * ticket's own control field. For a saved drill the section also takes the
+ * outcome, which the server requires before the ticket is Done, and links the
  * stored runbook or playbook and the previous and next tickets of the series.
  *
  * The runbook and playbook lists are not loaded for a guest of the
@@ -133,6 +137,15 @@ export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSec
   const typeOptions = useMemo(
     (): SelectOption[] =>
       TicketDrillTypeSchema.options.map((type) => ({ value: type, label: t(`types.${type}`) })),
+    [t]
+  );
+
+  const outcomeOptions = useMemo(
+    (): SelectOption[] =>
+      TicketDrillOutcomeSchema.options.map((outcome) => ({
+        value: outcome,
+        label: t(`outcomes.${outcome}`),
+      })),
     [t]
   );
 
@@ -177,9 +190,6 @@ export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSec
         disabled={disabled}
         onValueChange={clearFieldsOfOtherTypes}
       />
-      {drillType && (
-        <p className="text-muted-foreground col-span-full text-xs">{t(`typeHints.${drillType}`)}</p>
-      )}
       {isProcedureTest && (
         <SharedSelectField
           name="drillRunbookId"
@@ -228,6 +238,19 @@ export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSec
         className={PANEL_CONTROL_CLASS}
         disabled={disabled}
       />
+      {ticket && (
+        <SharedSelectField
+          name="drillOutcome"
+          label={t("outcome")}
+          control={control}
+          options={outcomeOptions}
+          placeholder={t("outcomePlaceholder")}
+          orientation="horizontal"
+          className={PANEL_CONTROL_CLASS}
+          clearable
+          disabled={disabled}
+        />
+      )}
       {isChaosExperiment && (
         <div className="col-span-full flex flex-col gap-2">
           {CHAOS_FIELDS.map((field) => (
@@ -297,5 +320,39 @@ export function TicketDrillSection({ control, ticket, disabled }: TicketDrillSec
           </div>
         )}
     </PanelSection>
+  );
+}
+
+/**
+ * The situation a drill rehearses and when it counts as passed. In the
+ * ticket's content below the description, not in the narrow properties panel:
+ * both are text that the people and agents running the drill read.
+ */
+export function TicketDrillBrief({
+  control,
+  disabled,
+}: Pick<TicketDrillSectionProps, "control" | "disabled">) {
+  const t = useTranslations("ticket.drill");
+  return (
+    <div className="flex flex-col gap-4">
+      <TextareaField
+        name="drillScenario"
+        label={t("scenario")}
+        control={control}
+        placeholder={t("scenarioPlaceholder")}
+        maxLength={TICKET_DRILL_SCENARIO_MAX_LENGTH}
+        rows={4}
+        disabled={disabled}
+      />
+      <TextareaField
+        name="drillSuccessCriteria"
+        label={t("successCriteria")}
+        control={control}
+        placeholder={t("successCriteriaPlaceholder")}
+        maxLength={TICKET_DRILL_SUCCESS_CRITERIA_MAX_LENGTH}
+        rows={4}
+        disabled={disabled}
+      />
+    </div>
   );
 }

@@ -32,11 +32,162 @@
     "shared": "Gedeelde postbussen",
     "planning": "Planning",
     "calendar": "Agenda",
-    "language": "Taal"
+    "language": "Taal",
+    "preview": "Dit is een preview met voorbeeldmail. Er wordt niets verstuurd of in een andere app bewaard."
   },
   "organizationGate": {
     "title": "Nog geen organisatie",
     "description": "Mail toont de postbussen van een organisatie. Maak er eerst een aan of word lid van een organisatie in je account.",
     "action": "Open je account"
+  },
+  "mail": {
+    "search": "Zoek in mail",
+    "clearSearch": "Zoekopdracht wissen",
+    "filter": {
+      "label": "Filter",
+      "all": "Alles",
+      "unread": "Ongelezen"
+    },
+    "needsAnswer": "Wacht op antwoord",
+    "otherMail": "Overige mail",
+    "unread": "Ongelezen",
+    "yesterday": "Gisteren",
+    "to": "Aan {name}",
+    "reader": "Geopende mail",
+    "chooseMail": "Kies een mail om die hier te lezen.",
+    "loading": "Mail laden",
+    "loadError": "De mail kon niet worden geladen",
+    "loadErrorHint": "Controleer je verbinding en probeer het opnieuw.",
+    "retry": "Opnieuw proberen",
+    "answers": {
+      "replied": "Je hebt geantwoord",
+      "accepted": "Je hebt deze uitnodiging geaccepteerd",
+      "declined": "Je hebt deze uitnodiging afgewezen"
+    },
+    "empty": {
+      "inbox": "Je Postvak IN is leeg.",
+      "later": "Mail die je met Later opzijzet, staat morgenochtend weer in je Postvak IN.",
+      "drafts": "Mail die je als concept bewaart, verschijnt hier.",
+      "sent": "Mail die je verstuurt, verschijnt hier.",
+      "archive": "Mail die je archiveert, verschijnt hier.",
+      "blocked": "Er is geen gevaarlijke mail geblokkeerd.",
+      "unread": "Je hebt geen ongelezen mail.",
+      "search": "Geen mail gevonden voor deze zoekopdracht."
+    },
+    "todayAt": "Vandaag, {time}",
+    "summary": "Samenvatting door AI",
+    "saveToDrive": "Bewaren in Drive",
+    "savedToDrive": "Bewaard in Drive",
+    "openError": "Deze mail kon niet worden geopend",
+    "openErrorHint": "Misschien is hij verwijderd. Probeer het opnieuw of kies een andere mail.",
+    "actions": {
+      "label": "Acties voor deze mail",
+      "back": "Terug naar de lijst",
+      "archive": "Archiveren",
+      "later": "Later",
+      "toInbox": "Naar Postvak IN",
+      "createTicket": "Ticket maken",
+      "forward": "Doorsturen"
+    },
+    "changes": {
+      "undo": "Ongedaan maken",
+      "error": "Dat is niet gelukt. Probeer het opnieuw.",
+      "moved": {
+        "inbox": "Verplaatst naar Postvak IN",
+        "later": "Morgen weer in je Postvak IN",
+        "archive": "Mail gearchiveerd"
+      },
+      "ticketCreated": "Ticket gemaakt in Operate",
+      "attachmentSaved": "Bewaard in Drive",
+      "replySent": "Antwoord verzonden",
+      "invitation": {
+        "accepted": "Uitnodiging geaccepteerd",
+        "declined": "Uitnodiging afgewezen"
+      },
+      "deleted": "Mail verwijderd",
+      "mailSent": "Mail verzonden",
+      "draftSaved": "Concept bewaard"
+    },
+    "response": {
+      "title": "Je antwoord",
+      "replyTo": "Je antwoord aan {name}",
+      "prepared": "opgesteld door AI",
+      "placeholder": "Schrijf je antwoord",
+      "versions": {
+        "label": "Versie van het concept",
+        "normal": "Normaal",
+        "shorter": "Korter",
+        "turkish": "Turks"
+      },
+      "clear": "Wissen",
+      "removeAttachment": "{name} verwijderen",
+      "send": "Versturen"
+    },
+    "invitation": {
+      "label": "Uitnodiging",
+      "when": "{day}, {start} tot {end}",
+      "free": "Je agenda is vrij op dit moment.",
+      "busy": "Je hebt al iets op dit moment.",
+      "accept": "Accepteren",
+      "decline": "Afwijzen"
+    },
+    "blocked": {
+      "back": "Terug naar de lijst",
+      "notice": "Geblokkeerd voordat hij in je Postvak IN kwam",
+      "reasons": "Waarom hij is geblokkeerd",
+      "deletedLater": "Geblokkeerde mail wordt na 30 dagen verwijderd.",
+      "release": "Hij is veilig, naar Postvak IN",
+      "delete": "Nu verwijderen"
+    },
+    "noRecipient": "Geen ontvanger",
+    "noSubject": "Geen onderwerp",
+    "compose": {
+      "from": "Van",
+      "new": "Nieuwe mail",
+      "draft": "Concept",
+      "close": "Sluiten",
+      "delete": "Concept verwijderen",
+      "ownAddress": "Mijn eigen adres",
+      "to": "Aan",
+      "toPlaceholder": "Adres",
+      "toRequired": "Vul in voor wie de mail is.",
+      "toInvalid": "Dit is geen volledig mailadres.",
+      "subject": "Onderwerp",
+      "subjectPlaceholder": "Waar gaat het over?",
+      "text": "Bericht",
+      "textPlaceholder": "Schrijf je mail",
+      "ai": {
+        "label": "Vertel AI wat het moet schrijven",
+        "write": "Concept schrijven",
+        "writing": "Bezig met schrijven"
+      },
+      "save": "Bewaren als concept",
+      "send": "Versturen",
+      "forwarded": "Doorgestuurde mail van {name}:",
+      "forwardedTo": "Doorgestuurde mail aan {name}:"
+    }
+  },
+  "calendar": {
+    "week": "Week {number}",
+    "today": "Vandaag",
+    "previous": "Vorige week",
+    "next": "Volgende week",
+    "event": "Afspraak",
+    "empty": "Er is deze week niets gepland.",
+    "loading": "Agenda laden",
+    "loadError": "De agenda kon niet worden geladen",
+    "loadErrorHint": "Controleer je verbinding en probeer het opnieuw.",
+    "retry": "Opnieuw proberen",
+    "time": "{start} tot {end}",
+    "notAnswered": "Nog niet beantwoord",
+    "people": "Personen",
+    "notes": "Notities",
+    "places": {
+      "chat": "Gesprek in Chat",
+      "office": "Kantoor",
+      "private": "Privé"
+    },
+    "accept": "Accepteren",
+    "decline": "Afwijzen"
   }
 }

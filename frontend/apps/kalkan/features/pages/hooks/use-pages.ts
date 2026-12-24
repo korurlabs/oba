@@ -137,14 +137,23 @@ export function useCreatePage() {
   });
 }
 
+/**
+ * A save puts the page the server answered with in the cache at once, so the
+ * page view never falls back to the text from before the save.
+ */
 export function useUpdatePage() {
+  const queryClient = useQueryClient();
+  const organizationId = useOrganizationId();
   const invalidate = useInvalidatePages();
   const t = useTranslations("pages");
 
   return useMutation({
     mutationFn: ({ pageId, data }: { pageId: string; data: PageUpdateRequest }) =>
       updatePage(pageId, data),
-    onSuccess: () => {
+    onSuccess: (response, { pageId }) => {
+      if (organizationId && response.data) {
+        queryClient.setQueryData(PAGE_KEYS.detail(organizationId, pageId), response);
+      }
       toast.success(t("toast.updated"));
       invalidate();
     },

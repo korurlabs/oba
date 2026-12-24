@@ -60,7 +60,7 @@ export interface AppSwitcherProps {
  *
  * Account is not listed: the profile menu leads to the user's own pages.
  * An app is listed only when it has something to show the user: Ulak for a
- * user who manages an organization, Kazan, Kaya, Kalkan, Otak, Aru and Chat for a user
+ * user who manages an organization, Kazan, Kaya, Kalkan, Otak, Drive and Chat for a user
  * with an ACTIVE organization that grants them. The current app is always listed.
  *
  * While the user is unknown (loading, or the load failed) Ulak stays hidden,
@@ -116,8 +116,6 @@ export function AppSwitcher({ currentAppId, className }: AppSwitcherProps) {
             const tile = (
               <>
                 <span className="flex items-center gap-2">
-                  {/* As tall as the name's line, as wide as the mark is: the
-                      eagle and the yurt stay legible beside the narrow shield. */}
                   <Mark className="h-5 w-auto shrink-0" />
                   <span>{t(`${app.id}.name`)}</span>
                 </span>

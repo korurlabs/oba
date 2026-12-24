@@ -75,7 +75,7 @@ describe("api client", () => {
     await expect(call).rejects.toMatchObject({ status: null, failure: "session" });
     const failure: unknown = await call.catch((error: unknown) => error);
     expect(errorMessage(t, failure)).toBe(
-      "Kaya could not read your session. Check your connection and try again."
+      "The Agents app could not read your session. Check your connection and try again."
     );
     expect(sent).toHaveLength(0);
   });
