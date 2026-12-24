@@ -347,6 +347,12 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_VOICE_DISCONNECT_FAILED = "Chat voice disconnect failed: channelId={}, userIds={}, roomClosed={}";
 
     /**
+     * Log message for when Chat could not apply a committed change of an organization group's members.
+     */
+    public static final String CHAT_SPACE_GROUP_MEMBERS_CHANGE_FAILED =
+            "Applying the member change of organization group {} to chat spaces failed: added={}, removed={}";
+
+    /**
      * Log message for when one voice channel could not be reconciled against LiveKit.
      */
     public static final String CHAT_VOICE_RECONCILE_FAILED = "Chat voice reconciliation failed: channelId={}";

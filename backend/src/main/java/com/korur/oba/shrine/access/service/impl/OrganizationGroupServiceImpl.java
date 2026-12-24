@@ -67,8 +67,8 @@ import com.korur.oba.shrine.organization.validator.OrganizationValidator;
  * differs from another only in surrounding spaces is refused too. Removing a group or a member row can
  * take the group's apps from a user, so those writes hand the affected users to
  * {@link AppAccessRevocationService}. Every write that changes the member rows publishes
- * {@link OrganizationGroupMembersChangedEvent} with the users who joined or left, after the rows are flushed,
- * so other apps that a group reaches see the new members while the transaction is still open.
+ * {@link OrganizationGroupMembersChangedEvent} with the users who joined or left, for other apps that a group
+ * reaches to apply after the commit.
  */
 @Service
 @RequiredArgsConstructor
@@ -166,7 +166,6 @@ public class OrganizationGroupServiceImpl implements OrganizationGroupService {
                 apps.stream().map(App::name).toList());
 
         organizationGroupMemberRepository.deleteAll(memberRows);
-        // Published while the group is still live, so a consumer finds what it reaches without its members.
         publishMembersLeft(organizationId, groupId, accessHelper.userIdsOf(memberRows));
         appGrantRepository.deleteAll(grants);
         organizationGroupRepository.delete(group);
@@ -211,7 +210,7 @@ public class OrganizationGroupServiceImpl implements OrganizationGroupService {
         }
 
         if (!newRows.isEmpty()) {
-            organizationGroupMemberRepository.saveAllAndFlush(newRows);
+            organizationGroupMemberRepository.saveAll(newRows);
             applicationEventPublisher.publishEvent(new OrganizationGroupMembersChangedEvent(organizationId, groupId,
                     accessHelper.userIdsOf(newRows), Set.of()));
 
@@ -287,13 +286,12 @@ public class OrganizationGroupServiceImpl implements OrganizationGroupService {
     }
 
     /**
-     * Writes the removed member rows and tells other apps which users left the group, when any did.
+     * Tells other apps which users left the group, when any did.
      */
     private void publishMembersLeft(UUID organizationId, UUID groupId, Set<UUID> removedUserIds) {
         if (removedUserIds.isEmpty()) {
             return;
         }
-        organizationGroupMemberRepository.flush();
         applicationEventPublisher.publishEvent(new OrganizationGroupMembersChangedEvent(organizationId, groupId,
                 Set.of(), removedUserIds));
     }

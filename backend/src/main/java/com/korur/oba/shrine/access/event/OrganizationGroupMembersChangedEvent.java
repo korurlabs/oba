@@ -12,9 +12,9 @@ import java.util.UUID;
 
 /**
  * Published inside the writing transaction when users joined or left an organization group: members added,
- * a member removed, or the group deleted, which removes all of its members. It is published after the member
- * rows changed and before the group itself is deleted, so a synchronous consumer still finds what the group
- * reaches while it reads the new member list. Nothing is published when no row changed.
+ * a member removed, or the group deleted, which removes all of its members. Consumers react after the commit,
+ * so a failure of theirs never undoes the group change; the event therefore names every user who joined or
+ * left, because after a deletion the group's member rows are gone. Nothing is published when no row changed.
  *
  * Other apps that let a group reach their resources, as Chat does with spaces, use it to tell the users who
  * gained or lost those resources and to end what the removed users may no longer hold.

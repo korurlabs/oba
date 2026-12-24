@@ -304,7 +304,7 @@ class OrganizationGroupServiceImplUnitTest {
 
             assertEquals("APP_STA_001", exception.getErrorCode());
             verifyNoInteractions(organizationValidator);
-            verify(organizationGroupMemberRepository, never()).saveAllAndFlush(any());
+            verify(organizationGroupMemberRepository, never()).saveAll(any());
         }
 
         @Test
@@ -351,13 +351,8 @@ class OrganizationGroupServiceImplUnitTest {
             order.verify(appAccessRevocationService).publishLostAppAccess(organizationId, holders);
             verify(organizationGroupMemberRepository).deleteAll(List.of(row));
             verify(appGrantRepository).deleteAll(List.of(kazan, kaya));
-            // The members leave while the group is still live, so other apps still find what it reaches.
-            org.mockito.InOrder leaving = org.mockito.Mockito.inOrder(organizationGroupMemberRepository,
-                    applicationEventPublisher, organizationGroupRepository);
-            leaving.verify(organizationGroupMemberRepository).flush();
-            leaving.verify(applicationEventPublisher).publishEvent(new OrganizationGroupMembersChangedEvent(
+            verify(applicationEventPublisher).publishEvent(new OrganizationGroupMembersChangedEvent(
                     organizationId, groupId, Set.of(), Set.of(member.getId())));
-            leaving.verify(organizationGroupRepository).delete(group);
         }
 
         @Test
@@ -397,7 +392,7 @@ class OrganizationGroupServiceImplUnitTest {
                     new OrganizationGroupMemberAddRequest(List.of(fresh.getId(), already.getId(), fresh.getId())));
 
             ArgumentCaptor<List<OrganizationGroupMember>> saved = ArgumentCaptor.forClass(List.class);
-            verify(organizationGroupMemberRepository).saveAllAndFlush(saved.capture());
+            verify(organizationGroupMemberRepository).saveAll(saved.capture());
             assertEquals(1, saved.getValue().size());
             assertSame(fresh, saved.getValue().get(0).getUser());
             verify(applicationEventPublisher).publishEvent(new OrganizationGroupMembersChangedEvent(
@@ -418,7 +413,7 @@ class OrganizationGroupServiceImplUnitTest {
             organizationGroupServiceImpl.addMembers(actor(), organizationId, groupId,
                     new OrganizationGroupMemberAddRequest(List.of(already.getId())));
 
-            verify(organizationGroupMemberRepository, never()).saveAllAndFlush(any());
+            verify(organizationGroupMemberRepository, never()).saveAll(any());
             verifyNoInteractions(applicationEventPublisher);
         }
 
@@ -435,7 +430,7 @@ class OrganizationGroupServiceImplUnitTest {
             assertThrows(NotFoundException.class, () -> organizationGroupServiceImpl.addMembers(actor(),
                     organizationId, groupId, new OrganizationGroupMemberAddRequest(List.of(stranger))));
 
-            verify(organizationGroupMemberRepository, never()).saveAllAndFlush(any());
+            verify(organizationGroupMemberRepository, never()).saveAll(any());
         }
 
         @Test
@@ -461,7 +456,7 @@ class OrganizationGroupServiceImplUnitTest {
                     exception.getErrorValues().get(AgentConstant.FIELD_ACTION));
             assertEquals(agent.getId().toString(), exception.getErrorValues().get(AgentConstant.FIELD_USER_ID));
             verify(organizationGroupMemberRepository, never()).existsByGroup_IdAndUser_Id(any(), any());
-            verify(organizationGroupMemberRepository, never()).saveAllAndFlush(any());
+            verify(organizationGroupMemberRepository, never()).saveAll(any());
             verifyNoInteractions(auditService);
         }
     }
@@ -511,10 +506,7 @@ class OrganizationGroupServiceImplUnitTest {
             order.verify(appAccessQueryService).findAppHolders(organizationId, List.of(App.KAYA), Set.of(userId));
             order.verify(organizationGroupMemberRepository).delete(row);
             order.verify(appAccessRevocationService).publishLostAppAccess(organizationId, holders);
-            org.mockito.InOrder leaving = org.mockito.Mockito.inOrder(organizationGroupMemberRepository,
-                    applicationEventPublisher);
-            leaving.verify(organizationGroupMemberRepository).flush();
-            leaving.verify(applicationEventPublisher).publishEvent(new OrganizationGroupMembersChangedEvent(
+            verify(applicationEventPublisher).publishEvent(new OrganizationGroupMembersChangedEvent(
                     organizationId, groupId, Set.of(), Set.of(userId)));
         }
     }

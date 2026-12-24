@@ -2,8 +2,8 @@ package com.korur.oba.apps.chat.service.impl;
 
 // 1. Framework-level
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
@@ -73,9 +73,9 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * A group write names as concerned the users whose reading it changed,
  * found by comparing the space's readers before and after it, so a user who
  * still reads the space by name or through another group does not lose it.
- * A change of an assigned group's members is applied the same way, inside
- * the transaction that changed them, so a user who left the group leaves the
- * space's voice calls together with the group.
+ * A change of an assigned group's members is applied after it committed, in
+ * a transaction of its own, so a failure in Chat never undoes the group
+ * change; a user who left the group then leaves the space's voice calls.
  *
  * The space order and a space's layout are shared by everyone, so a write
  * must name every live item it arranges; one built from an old list is
@@ -303,9 +303,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     }
 
     @Override
-    @EventListener
-    @Transactional
-    public void onOrganizationGroupMembersChanged(OrganizationGroupMembersChangedEvent event) {
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void applyOrganizationGroupMembersChange(OrganizationGroupMembersChangedEvent event) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_MEMBERS_CHANGE_APPLYING,
                 event.organizationId(), event.groupId(), event.addedUserIds().size(), event.removedUserIds().size());
 

@@ -135,14 +135,15 @@ public interface ChatSpaceService {
     void removeOrganizationGroup(UUID organizationId, UUID spaceId, UUID groupId);
 
     /**
-     * Applies a change of an organization group's members to the spaces the
-     * group is assigned to, inside the transaction that changed them. In each
-     * space, the users who left the group and read it by no other path leave
-     * its voice calls, and the users who gained or lost it hear of it.
+     * Applies a committed change of an organization group's members to the
+     * spaces the group is assigned to, deleted group included, in a
+     * transaction of its own. In each space, the users who left the group and
+     * read it by no other path leave its voice calls, and the users who
+     * gained or lost it hear of it.
      *
      * @param event the users who joined or left the group
      */
-    void onOrganizationGroupMembersChanged(OrganizationGroupMembersChangedEvent event);
+    void applyOrganizationGroupMembersChange(OrganizationGroupMembersChangedEvent event);
 
     /**
      * Sets the organization's shared space order.

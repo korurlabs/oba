@@ -757,8 +757,8 @@ class ChatSpaceServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("onOrganizationGroupMembersChanged: applying a group's new members to the spaces it reaches")
-    class OnOrganizationGroupMembersChanged {
+    @DisplayName("applyOrganizationGroupMembersChange: applying a group's committed member change to the spaces it reaches")
+    class ApplyOrganizationGroupMembersChange {
 
         private final UUID groupId = UUID.randomUUID();
         private final UUID spaceId = UUID.randomUUID();
@@ -776,7 +776,7 @@ class ChatSpaceServiceImplUnitTest {
             when(chatChannelRepository.findBySpaceIdAndType(spaceId, ChatChannelType.VOICE)).thenReturn(List.of(voice));
 
             // Act
-            service.onOrganizationGroupMembersChanged(new OrganizationGroupMembersChangedEvent(organizationId,
+            service.applyOrganizationGroupMembersChange(new OrganizationGroupMembersChangedEvent(organizationId,
                     groupId, Set.of(), Set.of(leaverId)));
 
             // Assert
@@ -797,7 +797,7 @@ class ChatSpaceServiceImplUnitTest {
             when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(joinerId));
 
             // Act
-            service.onOrganizationGroupMembersChanged(new OrganizationGroupMembersChangedEvent(organizationId,
+            service.applyOrganizationGroupMembersChange(new OrganizationGroupMembersChangedEvent(organizationId,
                     groupId, Set.of(joinerId), Set.of()));
 
             // Assert
@@ -815,7 +815,7 @@ class ChatSpaceServiceImplUnitTest {
             when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(namedId));
 
             // Act
-            service.onOrganizationGroupMembersChanged(new OrganizationGroupMembersChangedEvent(organizationId,
+            service.applyOrganizationGroupMembersChange(new OrganizationGroupMembersChangedEvent(organizationId,
                     groupId, Set.of(), Set.of(namedId)));
 
             // Assert

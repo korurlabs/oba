@@ -218,8 +218,8 @@ class ChatSpaceMemberRepositoryIT extends ObaIntegrationTest {
     class FindSpaceIdsByOrganizationIdAndGroupId {
 
         @Test
-        @DisplayName("Only the live spaces of a live group are found")
-        void liveGroup_findsItsLiveSpaces() {
+        @DisplayName("Only the live spaces of a group are found, also once the group is deleted")
+        void group_findsItsLiveSpacesAlsoOnceDeleted() {
             // Arrange
             UUID groupId = insertGroup(organizationId, "CUSTOM", false);
             UUID deletedSpace = insertSpace(organizationId, 1, true);
@@ -236,7 +236,7 @@ class ChatSpaceMemberRepositoryIT extends ObaIntegrationTest {
 
             // Assert
             assertThat(liveGroupSpaces).containsExactly(spaceId);
-            assertThat(deletedGroupSpaces).isEmpty();
+            assertThat(deletedGroupSpaces).containsExactly(spaceId);
         }
     }
 

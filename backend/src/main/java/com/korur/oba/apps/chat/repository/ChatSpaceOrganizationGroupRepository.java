@@ -29,9 +29,10 @@ import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
 public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<ChatSpaceOrganizationGroup, UUID> {
 
     /**
-     * Finds the live spaces of an organization that a live group of the same
-     * organization is assigned to, for the spaces whose readers change when
-     * the group's members change.
+     * Finds the live spaces of an organization that a group of the same
+     * organization is assigned to, for the spaces whose readers changed when
+     * the group's members changed. A deleted group counts too: its change is
+     * applied after the deletion committed, and its links stay.
      *
      * @param organizationId ID of the organization
      * @param groupId        ID of the organization group
@@ -46,7 +47,6 @@ public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<Chat
             JOIN shrine.organization_groups g
               ON g.id = sog.group_id
              AND g.organization_id = s.organization_id
-             AND g.deleted = false
             WHERE s.organization_id = :organizationId
               AND sog.group_id = :groupId
             ORDER BY s.position, s.id
