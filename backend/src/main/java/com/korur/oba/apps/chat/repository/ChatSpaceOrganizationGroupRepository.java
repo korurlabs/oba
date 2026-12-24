@@ -69,6 +69,10 @@ public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<Chat
      * Finds the live groups of the spaces' organization assigned to the
      * given spaces, with their names, for owners and admins.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceIds IDs of the spaces
      * @return one row per assignment, by group name, the ID breaking ties
      */
@@ -88,43 +92,85 @@ public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<Chat
             @Param("spaceIds") Collection<UUID> spaceIds);
 
     /**
-     * Counts the live groups assigned to a space. A link to a deleted group
-     * is ignored everywhere, so it does not count toward the space's limit.
+     * Finds which of the given groups are live groups of the organization, so
+     * a group that is missing, deleted or of another organization is refused
+     * before it is assigned.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId ID of the organization
+     * @param groupIds       IDs of the organization groups
+     * @return the IDs of the live groups of the organization among them
+     */
+    @Query(value = """
+            SELECT g.id
+            FROM shrine.organization_groups g
+            WHERE g.organization_id = :organizationId
+              AND g.deleted = false
+              AND g.id IN (:groupIds)
+            """, nativeQuery = true)
+    List<UUID> findLiveGroupIdsByOrganizationIdAndIds(@Param("organizationId") UUID organizationId,
+                                                      @Param("groupIds") Collection<UUID> groupIds);
+
+    /**
+     * Counts the live groups of the space's organization assigned to a space.
+     * A link to a deleted group is ignored everywhere, so it does not count
+     * toward the space's limit.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId ID of the space
      * @return the number of live assigned groups
      */
     @Query(value = """
             SELECT count(*)
             FROM kazan.chat_space_organization_groups sog
+            JOIN kazan.chat_spaces s
+              ON s.id = sog.space_id
             JOIN shrine.organization_groups g
               ON g.id = sog.group_id
+             AND g.organization_id = s.organization_id
              AND g.deleted = false
             WHERE sog.space_id = :spaceId
             """, nativeQuery = true)
     int countLiveGroupsBySpaceId(@Param("spaceId") UUID spaceId);
 
     /**
-     * Assigns a group to a space unless it is assigned already.
+     * Assigns groups to a space in one statement; a group assigned already
+     * stays as it is, also when two requests assign the same group at once.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId     ID of the space
-     * @param groupId     ID of the organization group
-     * @param createdById the user who assigns it
-     * @return 1 when the group was assigned, 0 when it was assigned already
+     * @param groupIds    IDs of the organization groups
+     * @param createdById the user who assigns them
+     * @return how many groups were newly assigned
      */
     @Modifying
     @Query(value = """
             INSERT INTO kazan.chat_space_organization_groups (id, space_id, group_id, created_by_id, created_at,
                                                               updated_at)
-            VALUES (gen_random_uuid(), :spaceId, :groupId, :createdById, now(), now())
+            SELECT gen_random_uuid(), :spaceId, g.id, :createdById, now(), now()
+            FROM shrine.organization_groups g
+            WHERE g.id IN (:groupIds)
             ON CONFLICT ON CONSTRAINT chat_space_organization_groups_space_id_group_id_uk DO NOTHING
             """, nativeQuery = true)
-    int insertIfAbsent(@Param("spaceId") UUID spaceId, @Param("groupId") UUID groupId,
-                       @Param("createdById") UUID createdById);
+    int insertGroupsIfAbsent(@Param("spaceId") UUID spaceId, @Param("groupIds") Collection<UUID> groupIds,
+                             @Param("createdById") UUID createdById);
 
     /**
      * Takes a group off a space.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId ID of the space
      * @param groupId ID of the organization group
      * @return 1 when the group was taken off, 0 when it was not assigned

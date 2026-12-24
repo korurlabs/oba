@@ -43,14 +43,14 @@ func drillDetail(drill string) string {
 const responseDrill = `{"type":"RESPONSE_EXERCISE","runbookId":null,"runbookKey":null,"runbookTitle":null,` +
 	`"playbookId":"` + idPlaybook1 + `","playbookKey":"KPBK-01","playbookTitle":"Ransomware","intervalMonths":12,` +
 	`"previousTicketId":null,"previousTicketKey":null,"nextTicketId":null,"nextTicketKey":null,"hypothesis":null,` +
-	`"scope":null,"allowedFaults":null,"abortConditions":null,"rollback":null}`
+	`"scope":null,"allowedFaults":null,"abortConditions":null,"rollback":null` + outcomeKeys + `}`
 
 // chaosWithPlaybook is a one-off chaos experiment that puts KPBK-01 under test.
 const chaosWithPlaybook = `{"type":"CHAOS_EXPERIMENT","runbookId":null,"playbookId":"` + idPlaybook1 + `",` +
 	`"playbookKey":"KPBK-01","playbookTitle":"Ransomware","intervalMonths":null,` +
 	`"hypothesis":"Writes resume within 60 seconds","scope":"Staging database cluster",` +
 	`"allowedFaults":"Stop the primary node","abortConditions":"Errors above 5% for 2 minutes",` +
-	`"rollback":"Start the primary node again"}`
+	`"rollback":"Start the primary node again"` + outcomeKeys + `}`
 
 // incidentDetail is OPS-42 as an INCIDENT ticket worked by KPBK-01.
 func incidentDetail() string {
@@ -182,6 +182,9 @@ func TestUpdateDrillKeepsOrDropsTheStoredPlaybook(t *testing.T) {
 			if chaos {
 				want[k] = chaosBody[k]
 			}
+		}
+		for _, k := range []string{"scenario", "successCriteria", "outcome"} {
+			want[k] = nil
 		}
 		return want
 	}

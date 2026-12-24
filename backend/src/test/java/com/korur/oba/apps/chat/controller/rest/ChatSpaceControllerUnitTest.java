@@ -57,15 +57,15 @@ class ChatSpaceControllerUnitTest {
         @Test
         @DisplayName("The query service's spaces are answered with 200")
         void spaces_areReturnedWith200() {
-            // Arrange
+            // Arrange: the query service lists one space for the caller.
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(UUID.randomUUID()).name("Board").build();
             when(chatSpaceQueryService.listSpaces(user, organizationId)).thenReturn(List.of(space));
 
-            // Act
+            // Act: the caller lists the spaces.
             ResponseEntity<CustomResponse<List<ChatSpaceResponse>>> response =
                     controller.listSpaces(user, organizationId);
 
-            // Assert
+            // Assert: the answer is 200 with that space.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(response.getBody().data()).containsExactly(space);
         }
@@ -78,16 +78,16 @@ class ChatSpaceControllerUnitTest {
         @Test
         @DisplayName("The new space is answered with 201")
         void newSpace_isReturnedWith201() {
-            // Arrange
+            // Arrange: the service creates the space Board.
             ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("Board", List.of());
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(UUID.randomUUID()).name("Board").build();
             when(chatSpaceService.createSpace(user, organizationId, request)).thenReturn(space);
 
-            // Act
+            // Act: the controller handles the create.
             ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
                     controller.createSpace(user, organizationId, request);
 
-            // Assert
+            // Assert: the space is answered with 201.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
             assertThat(response.getBody().data()).isSameAs(space);
         }
@@ -100,17 +100,17 @@ class ChatSpaceControllerUnitTest {
         @Test
         @DisplayName("The renamed space is answered with 200")
         void renamedSpace_isReturnedWith200() {
-            // Arrange
+            // Arrange: the service renames the space to Design.
             UUID spaceId = UUID.randomUUID();
             ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design");
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Design").build();
             when(chatSpaceService.updateSpace(user, organizationId, spaceId, request)).thenReturn(space);
 
-            // Act
+            // Act: the controller handles the rename.
             ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
                     controller.updateSpace(user, organizationId, spaceId, request);
 
-            // Assert
+            // Assert: the renamed space is answered with 200.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(response.getBody().data()).isSameAs(space);
         }
@@ -123,13 +123,13 @@ class ChatSpaceControllerUnitTest {
         @Test
         @DisplayName("The space is deleted and 200 is answered")
         void space_isDeletedWith200() {
-            // Arrange
+            // Arrange: a space to delete.
             UUID spaceId = UUID.randomUUID();
 
-            // Act
+            // Act: the controller handles the delete.
             ResponseEntity<CustomResponse<Void>> response = controller.deleteSpace(organizationId, spaceId);
 
-            // Assert
+            // Assert: the service deletes the space and 200 is answered.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             verify(chatSpaceService).deleteSpace(organizationId, spaceId);
         }
@@ -142,17 +142,17 @@ class ChatSpaceControllerUnitTest {
         @Test
         @DisplayName("The space is answered with 200 after its members are added")
         void addedMembers_returnSpaceWith200() {
-            // Arrange
+            // Arrange: the service names one user on the space and answers the space.
             UUID spaceId = UUID.randomUUID();
             ChatChannelMembersRequest request = new ChatChannelMembersRequest(List.of(UUID.randomUUID()));
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Board").build();
             when(chatSpaceService.addMembers(user, organizationId, spaceId, request)).thenReturn(space);
 
-            // Act
+            // Act: the admin calls the endpoint.
             ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
                     controller.addMembers(user, organizationId, spaceId, request);
 
-            // Assert
+            // Assert: 200 with the space.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(response.getBody().data()).isSameAs(space);
         }
@@ -165,15 +165,15 @@ class ChatSpaceControllerUnitTest {
         @Test
         @DisplayName("The user is taken off and 200 is answered")
         void member_isRemovedWith200() {
-            // Arrange
+            // Arrange: a space and the user to take off it.
             UUID spaceId = UUID.randomUUID();
             UUID userId = UUID.randomUUID();
 
-            // Act
+            // Act: the caller calls the endpoint.
             ResponseEntity<CustomResponse<Void>> response =
                     controller.removeMember(user, organizationId, spaceId, userId);
 
-            // Assert
+            // Assert: 200, and the service took the user off.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             verify(chatSpaceService).removeMember(user, organizationId, spaceId, userId);
         }
@@ -186,18 +186,18 @@ class ChatSpaceControllerUnitTest {
         @Test
         @DisplayName("The space is answered with 200 after its groups are assigned")
         void assignedGroups_returnSpaceWith200() {
-            // Arrange
+            // Arrange: the service assigns one group and answers the space.
             UUID spaceId = UUID.randomUUID();
             ChatSpaceOrganizationGroupsRequest request =
                     new ChatSpaceOrganizationGroupsRequest(List.of(UUID.randomUUID()));
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Board").build();
             when(chatSpaceService.addOrganizationGroups(user, organizationId, spaceId, request)).thenReturn(space);
 
-            // Act
+            // Act: the admin assigns the group.
             ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
                     controller.addOrganizationGroups(user, organizationId, spaceId, request);
 
-            // Assert
+            // Assert: 200 with the space the service answered.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(response.getBody().data()).isSameAs(space);
         }
@@ -210,15 +210,15 @@ class ChatSpaceControllerUnitTest {
         @Test
         @DisplayName("The group is taken off and 200 is answered")
         void group_isRemovedWith200() {
-            // Arrange
+            // Arrange: a space and the group to take off it.
             UUID spaceId = UUID.randomUUID();
             UUID groupId = UUID.randomUUID();
 
-            // Act
+            // Act: the admin takes the group off.
             ResponseEntity<CustomResponse<Void>> response =
                     controller.removeOrganizationGroup(organizationId, spaceId, groupId);
 
-            // Assert
+            // Assert: 200, and the service took that group off that space.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             verify(chatSpaceService).removeOrganizationGroup(organizationId, spaceId, groupId);
         }
