@@ -121,7 +121,8 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         mailboxValidator.ensureFileSize(file.size());
         InputStream content = stalwartFileClient.openFile(mailboxes.accessToken(), mail.location().accountId(),
                 file.blobId());
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_OPENED, mailId, file.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_OPENED, mailId,
+                file.size());
         return new MailFile(MailFileNameHelper.clean(file.name()), file.size(), content);
     }
 
