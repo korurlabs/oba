@@ -1,15 +1,15 @@
 -- Oba Database Schema - Kazan Require Chat Channel Space
--- V1_2_299__Kazan_Require_Chat_Channel_Space.sql
+-- V1_2_301__Kazan_Require_Chat_Channel_Space.sql
 --
 -- space_id stays nullable: direct conversations and purpose channels have no
 -- space. Every other channel, soft-deleted ones included, must have one, and
 -- only a channel in a space can be in a space group. That the group belongs to
 -- the channel's space is an application rule. The file may run again.
 --
--- Organizations and channels created after V1_2_298 ran, by an application
+-- Organizations and channels created after V1_2_300 ran, by an application
 -- that did not yet place them, would fail the check. So before it is added:
 --
---   1. An organization without a live space gets one exactly as in V1_2_298:
+--   1. An organization without a live space gets one exactly as in V1_2_300:
 --      named after it, its EVERYONE group assigned and its agents named.
 --   2. Every channel that is neither a direct conversation nor a purpose
 --      channel and still has no space goes to the end of its organization's
