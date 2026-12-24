@@ -30,7 +30,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DevicePackageConstant;
 import com.korur.oba.shrine.device.constant.service.DevicePackageServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DevicePackageDefinition;
-import com.korur.oba.shrine.device.dto.request.CompanyPortalPackageUpdateRequest;
+import com.korur.oba.shrine.device.dto.request.DevicePackageUpdateRequest;
 import com.korur.oba.shrine.device.dto.response.DevicePackageResponse;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DevicePackage;
@@ -124,30 +124,52 @@ public class DevicePackageServiceImpl implements DevicePackageService {
 
     @Override
     @Transactional
-    public DevicePackageResponse saveCompanyPortal(User actor, UUID organizationId,
-            CompanyPortalPackageUpdateRequest request) {
-        // Record which version is registered; the caller is on every line of the request already.
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.COMPANY_PORTAL_SAVING,
-                request.bundleVersion());
-        // Serialise the registrations of Company Portal, so parallel requests cannot both insert the first row
-        // or both audit the same old file as replaced.
+    public DevicePackageResponse registerRequiredApp(User actor, UUID organizationId,
+            DevicePackageUpdateRequest request) {
+        // Record which app and version are registered; the caller is on every line of the request already.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.APP_REGISTERING,
+                request.identifier(), request.bundleVersion());
+        // Serialise the registrations of the app, so parallel requests cannot both insert the first row or
+        // both audit the same old file as replaced.
         devicePackageRepository.lockPackage(String.format(DevicePackageConstant.PACKAGE_LOCK_KEY, organizationId,
-                DevicePackageConstant.COMPANY_PORTAL_IDENTIFIER));
+                request.identifier()));
         // The file registered before, if any, is what the audit row shows as replaced.
         Optional<DevicePackage> storedPackage = devicePackageRepository.findByOrganizationIdAndIdentifier(
-                organizationId, DevicePackageConstant.COMPANY_PORTAL_IDENTIFIER);
+                organizationId, request.identifier());
         Map<String, Object> valuesBefore = buildValuesBefore(storedPackage);
-        // Company Portal is stored under its fixed bundle identifier and name, with the manifest the Macs receive.
-        DevicePackageDefinition definition = devicePackageMapper.toCompanyPortalDefinition(request);
+        // Store the package with the manifest the Macs receive.
+        DevicePackageDefinition definition = devicePackageMapper.toDefinition(request);
         DevicePackage savedPackage = savePackage(organizationId, definition);
         // One audit row for the change, committed with it, because the file reaches every Mac of the organization.
         auditService.logInCurrentTransaction(auditLogMapper.toRequest(organizationId, actor.getId(),
                 DevicePackageConstant.AUDIT_ACTION_PACKAGE_SAVED, DevicePackageConstant.AUDIT_ENTITY_TYPE,
                 savedPackage.getId(), valuesBefore, devicePackageMapper.toAuditValues(savedPackage)));
         // Record the registered version.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.COMPANY_PORTAL_SAVED,
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.APP_REGISTERED,
                 savedPackage.getId(), savedPackage.getBundleVersion());
         return devicePackageMapper.toResponse(savedPackage);
+    }
+
+    @Override
+    @Transactional
+    public void stopRequiringApp(User actor, UUID organizationId, UUID packageId) {
+        // Record which app is no longer required; the caller is on every line of the request already.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.APP_NOT_REQUIRING,
+                packageId);
+        // Only an app the organization requires now can be dropped; its row stays locked until the end.
+        DevicePackage devicePackage = devicePackageValidator.ensureRequiredPackageExistsForUpdate(organizationId,
+                packageId);
+        Map<String, Object> valuesBefore = devicePackageMapper.toAuditValues(devicePackage);
+        // The row stays, so the Macs' install rows and the audit trail keep pointing at it.
+        devicePackage.setRequired(false);
+        devicePackageRepository.save(devicePackage);
+        // One audit row for the change, committed with it.
+        auditService.logInCurrentTransaction(auditLogMapper.toRequest(organizationId, actor.getId(),
+                DevicePackageConstant.AUDIT_ACTION_PACKAGE_NOT_REQUIRED, DevicePackageConstant.AUDIT_ENTITY_TYPE,
+                devicePackage.getId(), valuesBefore, devicePackageMapper.toAuditValues(devicePackage)));
+        // Record the app no Mac is sent any more.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.APP_NOT_REQUIRED,
+                devicePackage.getId(), devicePackage.getIdentifier());
     }
 
     /** The audit values of the file registered before; none for a first registration. */
@@ -186,6 +208,8 @@ public class DevicePackageServiceImpl implements DevicePackageService {
         devicePackage.setPackageUrl(definition.packageUrl());
         devicePackage.setPackageSha256(definition.packageSha256());
         devicePackage.setPackageSizeBytes(definition.packageSizeBytes());
+        // Registering an app is what makes it required, also after an OWNER stopped requiring it.
+        devicePackage.setRequired(true);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_FINISHED,
                 "buildPackageToStore");
         return devicePackage;
