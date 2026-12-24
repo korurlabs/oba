@@ -1,8 +1,11 @@
 package com.korur.oba.connect.cloudflare.constant;
 
+// 3. Java SDK
+import java.time.Duration;
+
 /**
- * Request paths, value formats, audit names and constraint names of an organization's Cloudflare
- * connection.
+ * Request paths, value formats, audit names, constraint names and Access token rules of an organization's
+ * Cloudflare connection.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class CloudflareConnectionConstant {
@@ -40,4 +43,25 @@ public final class CloudflareConnectionConstant {
     // Back the one-connection and one-organization-per-application checks against a concurrent write.
     public static final String ORGANIZATION_UNIQUE_CONSTRAINT = "cloudflare_connections_organization_id_uk";
     public static final String AUD_TAG_UNIQUE_CONSTRAINT = "cloudflare_connections_aud_tag_uk";
+
+    // ── Access tokens ───────────────────────────────────────────────────────
+    // Access issues its tokens as https://{team domain}, and the team domain is the issuer without this prefix.
+    public static final String ISSUER_PREFIX = "https://";
+    // Where Access publishes the public keys of a team; it rotates them, so they are cached and re-read for an
+    // unknown key id.
+    public static final String CERTS_URL_FORMAT = "https://%s/cdn-cgi/access/certs";
+    // Clock difference allowed between Access and Oba on exp and nbf; small, as a stolen token stays short-lived.
+    public static final Duration TOKEN_CLOCK_SKEW = Duration.ofSeconds(30);
+    // Access names one audience; a few are read at most, so a crafted token cannot make many connection lookups.
+    public static final int TOKEN_MAX_AUDIENCES = 5;
+    // The key read runs while Cloudflare waits for scores, so it fails fast rather than hold the request.
+    public static final int CERTS_CONNECT_TIMEOUT_MILLIS = 5_000;
+    public static final int CERTS_READ_TIMEOUT_MILLIS = 5_000;
+    // A key set holds a few public keys, a few KiB; a larger answer is refused rather than read into memory.
+    public static final int CERTS_SIZE_LIMIT_BYTES = 64 * 1024;
+    // At most two key reads per team and application in this interval, so tokens with made-up key ids cannot
+    // make Oba read Cloudflare's keys once per request.
+    public static final Duration CERTS_REFRESH_MIN_INTERVAL = Duration.ofSeconds(30);
+    // A stored team domain passed its pattern on save, so an address that does not form is a broken invariant.
+    public static final String CERTS_URL_INVALID_MESSAGE = "Stored Cloudflare team domain does not form a key set address";
 }

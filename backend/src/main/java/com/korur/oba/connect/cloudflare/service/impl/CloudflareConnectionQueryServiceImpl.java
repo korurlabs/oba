@@ -15,6 +15,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.cloudflare.constant.service.CloudflareConnectionQueryServiceLogConstant;
+import com.korur.oba.connect.cloudflare.dto.CloudflarePosturePrincipal;
 import com.korur.oba.connect.cloudflare.dto.response.CloudflareConnectionResponse;
 import com.korur.oba.connect.cloudflare.entity.CloudflareConnection;
 import com.korur.oba.connect.cloudflare.mapper.CloudflareConnectionMapper;
@@ -64,17 +65,43 @@ public class CloudflareConnectionQueryServiceImpl implements CloudflareConnectio
     }
 
     @Override
-    public Optional<UUID> findOrganizationIdByAccessApplication(String teamDomain, String audTag) {
+    public Optional<CloudflarePosturePrincipal> findAccessApplication(String teamDomain, String audTag) {
         // Record what was asked, without the values, which identify the organization's Cloudflare account.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 CloudflareConnectionQueryServiceLogConstant.ORGANIZATION_FINDING);
         // Both values must match one connection; the tag alone is unique, the team domain pins its issuer.
-        Optional<UUID> organizationId = cloudflareConnectionRepository.findOrganizationIdByAudTagAndTeamDomain(
+        Optional<CloudflareConnection> connection = cloudflareConnectionRepository.findByAudTagAndTeamDomain(
                 audTag, teamDomain);
+        // The matched connection becomes the caller of the posture API.
+        Optional<CloudflarePosturePrincipal> caller = buildPosturePrincipal(connection);
         // Record whether an organization was found.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                CloudflareConnectionQueryServiceLogConstant.ORGANIZATION_FOUND, organizationId.isPresent());
-        return organizationId;
+                CloudflareConnectionQueryServiceLogConstant.ORGANIZATION_FOUND, caller.isPresent());
+        return caller;
+    }
+
+    /**
+     * Purpose:
+     * Turns the connection an Access application matched into the caller of the posture API.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param connection the matched connection, or empty
+     * @return the caller, empty when no connection matched
+     */
+    private Optional<CloudflarePosturePrincipal> buildPosturePrincipal(Optional<CloudflareConnection> connection) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                CloudflareConnectionQueryServiceLogConstant.PRINCIPAL_BUILDING, connection.isPresent());
+        Optional<CloudflarePosturePrincipal> caller = Optional.empty();
+        // No matching connection means no caller.
+        if (connection.isPresent()) {
+            caller = Optional.of(cloudflareConnectionMapper.toPosturePrincipal(connection.get()));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                CloudflareConnectionQueryServiceLogConstant.PRINCIPAL_BUILT, caller.isPresent());
+        return caller;
     }
 
     private List<CloudflareConnectionResponse> buildConnectionResponses(Optional<CloudflareConnection> connection) {

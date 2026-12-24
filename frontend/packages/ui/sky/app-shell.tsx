@@ -290,6 +290,8 @@ export type SkyAppShellProps = Omit<SkyTopBarProps, "linkComponent"> &
      * width per app.
      */
     menuWidthKey: string;
+    /** Menu width in px until the viewer drags it; the shared default when left out. */
+    menuDefaultWidth?: number;
   };
 
 /**
@@ -303,9 +305,9 @@ export type SkyAppShellProps = Omit<SkyTopBarProps, "linkComponent"> &
  * takes the place of the rail unless the app passes its own `edge`), and the
  * width is remembered in this browser under `menuWidthKey`.
  */
-export function SkyAppShell({ menuWidthKey, ...props }: SkyAppShellProps) {
+export function SkyAppShell({ menuWidthKey, menuDefaultWidth, ...props }: SkyAppShellProps) {
   return (
-    <SidebarWidthProvider storageKey={menuWidthKey}>
+    <SidebarWidthProvider storageKey={menuWidthKey} defaultWidth={menuDefaultWidth}>
       <SkyFrame {...props} />
     </SidebarWidthProvider>
   );
@@ -328,7 +330,7 @@ function SkyFrame({
   onNavClick,
   edge,
   fill = false,
-}: Omit<SkyAppShellProps, "menuWidthKey">) {
+}: Omit<SkyAppShellProps, "menuWidthKey" | "menuDefaultWidth">) {
   const { providerStyle, providerClassName } = useSidebarWidthContext();
   return (
     <SidebarProvider style={providerStyle} className={providerClassName}>
