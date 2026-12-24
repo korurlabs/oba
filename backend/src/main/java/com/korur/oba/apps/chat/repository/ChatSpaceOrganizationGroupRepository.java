@@ -13,7 +13,16 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
 
 /**
- * Repository interface for {@link ChatSpaceOrganizationGroup} entity database operations.
+ * Purpose:
+ * Database access for {@link ChatSpaceOrganizationGroup}.
+ *
+ * Bigger picture:
+ * A plain {@link JpaRepository}: an assignment row is a link without soft delete, so unassigning deletes it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Repository
 public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<ChatSpaceOrganizationGroup, UUID> {

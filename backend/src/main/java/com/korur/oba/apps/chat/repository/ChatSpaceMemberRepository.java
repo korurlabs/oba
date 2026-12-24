@@ -13,7 +13,16 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.entity.ChatSpaceMember;
 
 /**
- * Repository interface for {@link ChatSpaceMember} entity database operations.
+ * Purpose:
+ * Database access for {@link ChatSpaceMember}.
+ *
+ * Bigger picture:
+ * A plain {@link JpaRepository}: a member row is a link without soft delete, so removing a member deletes it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Repository
 public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember, UUID> {
