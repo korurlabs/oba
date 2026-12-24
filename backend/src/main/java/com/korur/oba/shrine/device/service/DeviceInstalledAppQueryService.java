@@ -6,9 +6,12 @@ import org.springframework.data.domain.Page;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppEntry;
 import com.korur.oba.shrine.device.dto.request.DeviceInstalledAppQueryRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 
@@ -20,7 +23,7 @@ import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-24
  * @see com.korur.oba.shrine.device.service.impl.DeviceInstalledAppQueryServiceImpl
  */
 public interface DeviceInstalledAppQueryService {
@@ -46,4 +49,39 @@ public interface DeviceInstalledAppQueryService {
      */
     Page<DeviceInstalledAppResponse> listInstalledApps(UUID organizationId, UUID deviceId,
             DeviceInstalledAppQueryRequest request);
+
+    /**
+     * Purpose:
+     * Lists the apps with one of the given bundle ids on every Mac of the organization, with their versions.
+     *
+     * Bigger picture:
+     * Kazan's device check matches these versions against the CVE feed for all Macs at once, so this is one query
+     * for the organization, never one per Mac. No bundle id asks for nothing and reads nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization whose Macs are read
+     * @param bundleIds      the bundle ids asked for, such as com.google.Chrome; may be empty
+     * @return one entry per listed app with such a bundle id, in no particular order
+     */
+    List<DeviceInstalledAppEntry> listInstalledAppVersions(UUID organizationId, Set<String> bundleIds);
+
+    /**
+     * Purpose:
+     * Lists the Macs of the organization that have listed their installed apps at least once.
+     *
+     * Bigger picture:
+     * A Mac that never answered has no apps on record, which says nothing about its versions; Kazan leaves such a
+     * Mac unjudged instead of passing it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization whose Macs are read
+     * @return the device IDs of those Macs
+     */
+    Set<UUID> listDevicesWithInstalledApps(UUID organizationId);
 }

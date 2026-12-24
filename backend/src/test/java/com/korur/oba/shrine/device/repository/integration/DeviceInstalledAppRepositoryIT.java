@@ -18,6 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.entity.Device;
@@ -39,7 +42,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-24
  */
 class DeviceInstalledAppRepositoryIT extends ObaIntegrationTest {
 
@@ -148,5 +151,51 @@ class DeviceInstalledAppRepositoryIT extends ObaIntegrationTest {
 
         // Assert
         assertThat(refusal.getMostSpecificCause().getMessage()).contains(DEVICE_FOREIGN_KEY);
+    }
+
+    @Test
+    @DisplayName("The apps of the asked bundle ids are read for every Mac of the organization only")
+    void appsOfAskedBundles_areReadInOrganizationOnly() {
+        // Arrange: Chrome and Zoom on the first Mac, Chrome on the second, Safari not asked, and Chrome on a Mac of
+        // the other organization.
+        Device foreignDevice = deviceRepository.saveAndFlush(Device.builder()
+                .organizationId(otherOrganization.getId())
+                .serialNumber("C02" + uniqueSuffix().toUpperCase())
+                .build());
+        deviceInstalledAppRepository.saveAndFlush(anApp(device, organization, "Chrome"));
+        deviceInstalledAppRepository.saveAndFlush(anApp(device, organization, "Zoom"));
+        deviceInstalledAppRepository.saveAndFlush(anApp(otherDevice, organization, "Chrome"));
+        deviceInstalledAppRepository.saveAndFlush(anApp(otherDevice, organization, "Safari"));
+        deviceInstalledAppRepository.saveAndFlush(anApp(foreignDevice, otherOrganization, "Chrome"));
+        Set<String> askedBundles = Set.of("com.example.chrome", "com.example.zoom");
+
+        // Act
+        List<DeviceInstalledApp> apps = deviceInstalledAppRepository.findAllByOrganizationIdAndBundleIdIn(
+                organization.getId(), askedBundles);
+
+        // Assert: the three asked apps of the organization's Macs, none of the other organization.
+        assertThat(apps).extracting(app -> app.getDeviceId() + "=" + app.getBundleId()).containsExactlyInAnyOrder(
+                device.getId() + "=com.example.chrome", device.getId() + "=com.example.zoom",
+                otherDevice.getId() + "=com.example.chrome");
+    }
+
+    @Test
+    @DisplayName("Each Mac of the organization that listed apps is found once, no Mac of another organization")
+    void macsWithListedApps_areFoundOnceInOrganizationOnly() {
+        // Arrange: the first Mac listed two apps, the second none, and a Mac of the other organization one.
+        Device foreignDevice = deviceRepository.saveAndFlush(Device.builder()
+                .organizationId(otherOrganization.getId())
+                .serialNumber("C02" + uniqueSuffix().toUpperCase())
+                .build());
+        deviceInstalledAppRepository.saveAndFlush(anApp(device, organization, "Chrome"));
+        deviceInstalledAppRepository.saveAndFlush(anApp(device, organization, "Zoom"));
+        deviceInstalledAppRepository.saveAndFlush(anApp(foreignDevice, otherOrganization, "Chrome"));
+
+        // Act
+        List<UUID> reportingDevices = deviceInstalledAppRepository.findDistinctDeviceIdsByOrganizationId(
+                organization.getId());
+
+        // Assert: only the first Mac, once.
+        assertThat(reportingDevices).containsExactly(device.getId());
     }
 }
