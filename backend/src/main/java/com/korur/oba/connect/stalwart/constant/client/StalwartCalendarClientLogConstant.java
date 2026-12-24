@@ -25,4 +25,5 @@ public final class StalwartCalendarClientLogConstant {
     public static final String ANSWERING = "Answering event {} with {}";
     public static final String ANSWERED = "Answered event {}: found={}";
     public static final String CHANGE_REFUSED = "Stalwart refused a calendar change in account {}: type={}";
+    public static final String INVITATION_UNREADABLE = "Failed to read the invitation in file {}: cause={}";
 }

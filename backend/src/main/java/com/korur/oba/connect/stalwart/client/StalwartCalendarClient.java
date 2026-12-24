@@ -1,16 +1,21 @@
 package com.korur.oba.connect.stalwart.client;
 
 // 2. Third-party
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 // 3. Java SDK
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,6 +23,7 @@ import java.util.Optional;
 // 4. Internal
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
+import com.korur.oba.connect.stalwart.dto.StalwartDuration;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
@@ -41,14 +47,17 @@ public class StalwartCalendarClient {
 
     private static final String ACCOUNT_ID = "accountId";
     private static final String PROPERTIES = "properties";
+    private static final String UTC_START = "utcStart";
+    private static final String UTC_END = "utcEnd";
     private static final String FOUND = "found";
     private static final String EVENTS = "events";
     private static final String NEW_EVENT = "event";
-    private static final List<String> EVENT_PROPERTIES = List.of("id", "uid", "title", "description", "utcStart",
-            "utcEnd", "status", "freeBusyStatus", "locations", "virtualLocations", "participants");
+    private static final List<String> EVENT_PROPERTIES = List.of("id", "uid", "title", "description", "method",
+            UTC_START, UTC_END, "start", "duration", "timeZone", "showWithoutTime", "status", "freeBusyStatus",
+            "locations", "virtualLocations", "participants");
     // What the server itself sets on an event, which a new one must not bring.
     private static final List<String> SERVER_SET_PROPERTIES = List.of("id", "baseEventId", "isDraft", "isOrigin",
-            "utcStart", "utcEnd", "calendarIds", "method", "created", "updated");
+            UTC_START, UTC_END, "calendarIds", "method", "created", "updated");
 
     private final StalwartJmapClient jmapClient;
     private final ObjectMapper objectMapper;
@@ -87,6 +96,9 @@ public class StalwartCalendarClient {
                 "sort", List.of(Map.of("property", "start", "isAscending", true)),
                 "expandRecurrences", true, "limit", limit), FOUND);
         List<StalwartCalendarEvent> events = findAndRead(accessToken, accountId, find);
+        // The server reads them in an order of its own
+        events.sort(Comparator.comparing(StalwartCalendarEvent::utcStart,
+                Comparator.nullsLast(Comparator.naturalOrder())));
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, EVENTS_LISTED, events.size(), accountId);
         return events;
     }
@@ -98,11 +110,12 @@ public class StalwartCalendarClient {
      * @param accountId   the mailbox
      * @param blobId      the calendar file of the mail
      * @return the event, or empty when the file holds none
+     * @throws BadGatewayException when its times make no sense
      */
     public Optional<StalwartCalendarEvent> readInvitation(String accessToken, String accountId, String blobId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, INVITATION_READING, blobId, accountId);
         JsonNode parsed = parse(accessToken, accountId, blobId, EVENT_PROPERTIES);
-        Optional<StalwartCalendarEvent> event = readEvent(parsed);
+        Optional<StalwartCalendarEvent> event = readEvent(blobId, parsed);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, INVITATION_READ, blobId, event.isPresent());
         return event;
     }
@@ -212,11 +225,31 @@ public class StalwartCalendarClient {
         return parsed;
     }
 
-    private Optional<StalwartCalendarEvent> readEvent(JsonNode event) {
-        if (!event.isObject()) {
+    private Optional<StalwartCalendarEvent> readEvent(String blobId, JsonNode parsed) {
+        if (!(parsed instanceof ObjectNode event)) {
             return Optional.empty();
         }
-        return Optional.of(objectMapper.treeToValue(event, StalwartCalendarEvent.class));
+        try {
+            setInstants(event);
+            return Optional.of(objectMapper.treeToValue(event, StalwartCalendarEvent.class));
+        } catch (DateTimeException | JacksonException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, INVITATION_UNREADABLE, blobId,
+                    exception.getClass().getSimpleName());
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        }
+    }
+
+    // The server gives the instants of an event in a calendar, but not of one in a file.
+    private void setInstants(ObjectNode event) {
+        String zone = event.path("timeZone").asString("");
+        if (zone.isEmpty()) {
+            // Without a time zone, the server's own calendar counts in UTC as well
+            zone = ZoneOffset.UTC.getId();
+        }
+        ZonedDateTime start = LocalDateTime.parse(event.path("start").asString("")).atZone(ZoneId.of(zone));
+        StalwartDuration duration = StalwartDuration.parse(event.path("duration").asString(""));
+        event.put(UTC_START, start.toInstant().toString());
+        event.put(UTC_END, start.plus(duration.days()).plus(duration.time()).toInstant().toString());
     }
 
     private ObjectNode toNewEvent(JsonNode parsed) {
