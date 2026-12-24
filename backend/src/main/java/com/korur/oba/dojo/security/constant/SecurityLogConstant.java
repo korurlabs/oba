@@ -93,6 +93,10 @@ public final class SecurityLogConstant {
     public static final String ULAK_MDM_ERROR_WRITE_FAILED = "Writing the refusal of Ulak MDM request {} {} failed";
     public static final String OUTCOME_SIGNATURE_REFUSED = "REJECTED_SIGNATURE_REFUSED";
 
+    // --- Ulak Cloudflare posture filter: one line per request with the method, the URI and the outcome; the
+    // Access token is never part of it ---
+    public static final String CLOUDFLARE_POSTURE_AUTHENTICATION = "Cloudflare posture request {} {}: {}";
+
     // --- Multipart size filter: method, path, declared length and limit; nothing of the body ---
     public static final String MULTIPART_TOO_LARGE = "Multipart body of {} {} refused: declared {} bytes, limit {} bytes";
     public static final String MULTIPART_COUNTED_TOO_LARGE = "Multipart body of {} {} refused: counted {} bytes, limit {} bytes";

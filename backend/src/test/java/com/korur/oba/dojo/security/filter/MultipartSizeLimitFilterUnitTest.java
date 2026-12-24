@@ -401,6 +401,39 @@ class MultipartSizeLimitFilterUnitTest {
             assertThat(chain.getRequest()).isNotNull();
             assertThat(chain.getRequest().getInputStream().readAllBytes()).isEqualTo(body);
         }
+
+        @Test
+        @DisplayName("Cloudflare's posture request refuses a chunked JSON body one byte above 1 MiB")
+        void cloudflarePostureAboveTheLimit_isRefusedWith413() throws Exception {
+            // Arrange: a chunked JSON body one byte above the limit.
+            MockHttpServletRequest request = declaring("POST", "/ulak/cloudflare/posture", "application/json", -1);
+            request.setContent(new byte[(int) MultipartSizeLimitFilter.CLOUDFLARE_POSTURE_LIMIT_BYTES + 1]);
+
+            // Act: filter it.
+            filter.doFilter(request, response, chain);
+
+            // Assert: refused before any chain runs.
+            assertThat(chain.getRequest()).isNull();
+            assertThat(response.getStatus()).isEqualTo(413);
+        }
+
+        @Test
+        @DisplayName("Cloudflare's posture request passes a JSON body of exactly 1 MiB intact")
+        void cloudflarePostureAtTheLimit_passesIntact() throws Exception {
+            // Arrange: a JSON body of exactly the limit.
+            byte[] body = new byte[(int) MultipartSizeLimitFilter.CLOUDFLARE_POSTURE_LIMIT_BYTES];
+            body[body.length - 1] = 7;
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ulak/cloudflare/posture");
+            request.setContentType("application/json");
+            request.setContent(body);
+
+            // Act: filter it.
+            filter.doFilter(request, response, chain);
+
+            // Assert: the same bytes reach the chain.
+            assertThat(chain.getRequest()).isNotNull();
+            assertThat(chain.getRequest().getInputStream().readAllBytes()).isEqualTo(body);
+        }
     }
 
     private static final String CALLBACK_PATH = "/documents/integrations/euro-office/"
