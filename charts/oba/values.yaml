@@ -522,17 +522,17 @@ otak:
     enabled: false
     maxUnavailable: 1
 
-aru:
+drive:
   enabled: true
   replicas: 1
   image:
-    repository: ghcr.io/korurlabs/oba-aru
+    repository: ghcr.io/korurlabs/oba-drive
     # Defaults to the chart's appVersion.
     tag: ""
     pullPolicy: IfNotPresent
   # The image's command, written out so that a pod-mutating webhook that wraps
   # the command sees it.
-  command: ["node", ".next/standalone/apps/aru/server.js"]
+  command: ["node", ".next/standalone/apps/drive/server.js"]
   args: []
   containerPort: 8080
   env:
@@ -596,7 +596,7 @@ aru:
     - name: tmp-volume
       mountPath: /tmp
     - name: next-cache
-      mountPath: /app/.next/standalone/apps/aru/.next/cache
+      mountPath: /app/.next/standalone/apps/drive/.next/cache
   podLabels: {}
   podAnnotations: {}
   nodeSelector: {}
@@ -886,8 +886,8 @@ euroOffice:
     tag: v9.3.9@sha256:3ec9b42a7cae7eddea198a458a0ad1bb3aaf660a878b00ebe610030a580ae152
     pullPolicy: IfNotPresent
   # Address browsers load the editor from, such as
-  # https://aru.example.com/office. Empty uses /office on the first host of
-  # aru.ingress, which then also carries that path. Without either, documents
+  # https://drive.example.com/office. Empty uses /office on the first host of
+  # drive.ingress, which then also carries that path. Without either, documents
   # do not open in the editor.
   publicUrl: ""
   # A Secret with the key JWT_SECRET (at least 32 bytes). Empty lets the chart

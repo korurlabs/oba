@@ -76,8 +76,8 @@
     },
     "todayAt": "Vandaag, {time}",
     "summary": "Samenvatting door AI",
-    "saveToAru": "Bewaren in Aru",
-    "savedToAru": "Bewaard in Aru",
+    "saveToDrive": "Bewaren in Drive",
+    "savedToDrive": "Bewaard in Drive",
     "openError": "Deze mail kon niet worden geopend",
     "openErrorHint": "Misschien is hij verwijderd. Probeer het opnieuw of kies een andere mail.",
     "actions": {
@@ -97,8 +97,8 @@
         "later": "Morgen weer in je Postvak IN",
         "archive": "Mail gearchiveerd"
       },
-      "ticketCreated": "Ticket gemaakt in Kazan",
-      "attachmentSaved": "Bewaard in Aru",
+      "ticketCreated": "Ticket gemaakt in Operate",
+      "attachmentSaved": "Bewaard in Drive",
       "replySent": "Antwoord verzonden",
       "invitation": {
         "accepted": "Uitnodiging geaccepteerd",

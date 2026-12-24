@@ -2,7 +2,7 @@
 The components, in the order they render.
 */}}
 {{- define "oba.components" -}}
-api kazan kaya kalkan otak aru ulak account
+api kazan kaya kalkan otak drive ulak account
 {{- end }}
 
 {{- define "oba.name" -}}
@@ -123,13 +123,13 @@ API, so it follows the API.
 
 {{/*
 Address browsers load the editor from: the value, or /office on the host of
-Aru's Ingress. Empty when neither is set.
+Drive's Ingress. Empty when neither is set.
 */}}
 {{- define "oba.euroOffice.publicUrl" -}}
 {{- if .Values.euroOffice.publicUrl }}
 {{- .Values.euroOffice.publicUrl }}
 {{- else }}
-{{- with include "oba.ingressHost" (dict "root" . "name" "aru") }}https://{{ . }}/office{{ end }}
+{{- with include "oba.ingressHost" (dict "root" . "name" "drive") }}https://{{ . }}/office{{ end }}
 {{- end }}
 {{- end }}
 
@@ -188,7 +188,7 @@ give every Ingress a load balancer of its own. Takes "root" and "name".
 path: /rtc
 service: {{ include "oba.componentName" (dict "root" .root "name" "livekit") }}-service
 port: http
-{{- else if and (eq .name "aru") (include "oba.euroOffice.enabled" .root) }}
+{{- else if and (eq .name "drive") (include "oba.euroOffice.enabled" .root) }}
 path: /office
 service: {{ include "oba.componentName" (dict "root" .root "name" "euro-office") }}-service
 port: office
