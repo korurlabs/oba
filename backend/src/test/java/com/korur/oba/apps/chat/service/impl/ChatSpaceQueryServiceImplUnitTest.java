@@ -9,11 +9,11 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -25,6 +25,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.entity.ChatSpace;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
@@ -32,7 +33,6 @@ import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
@@ -52,12 +52,20 @@ class ChatSpaceQueryServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
-    @InjectMocks
     private ChatSpaceQueryServiceImpl service;
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID spaceId = UUID.randomUUID();
     private final UUID userId = UUID.randomUUID();
+
+    @BeforeEach
+    void setUp() {
+        // The real access rule over the mocks, so each test proves the rule the service decides with.
+        service = new ChatSpaceQueryServiceImpl(chatSpaceRepository, chatSpaceMemberRepository,
+                chatSpaceOrganizationGroupRepository, chatValidator,
+                new ChatSpaceAccessHelper(organizationMemberQueryService, chatSpaceMemberRepository, loggingService),
+                loggingService);
+    }
 
     @Nested
     @DisplayName("isMember: checking whether a user reads a space")
@@ -192,7 +200,7 @@ class ChatSpaceQueryServiceImplUnitTest {
             ChatSpace space = space();
             when(chatSpaceRepository.findByIdAndOrganizationId(space.getId(), organizationId))
                     .thenReturn(Optional.of(space));
-            givenRole(userId, OrganizationMemberRole.MEMBER);
+            givenOwnersAndAdmins(Set.of());
             when(chatSpaceMemberRepository.existsReader(space.getId(), userId)).thenReturn(true);
 
             // Act: chat checks the member's access to the space.
@@ -210,7 +218,7 @@ class ChatSpaceQueryServiceImplUnitTest {
             ChatSpace space = space();
             when(chatSpaceRepository.findByIdAndOrganizationId(space.getId(), organizationId))
                     .thenReturn(Optional.of(space));
-            givenRole(userId, OrganizationMemberRole.ADMIN);
+            givenOwnersAndAdmins(Set.of(userId));
 
             // Act: chat checks the admin's access to the space.
             ChatSpace found = service.verifySpaceAccess(organizationId, userId, space.getId());
@@ -228,7 +236,7 @@ class ChatSpaceQueryServiceImplUnitTest {
             ChatSpace space = space();
             when(chatSpaceRepository.findByIdAndOrganizationId(space.getId(), organizationId))
                     .thenReturn(Optional.of(space));
-            givenRole(userId, OrganizationMemberRole.MEMBER);
+            givenOwnersAndAdmins(Set.of());
             when(chatSpaceMemberRepository.existsReader(space.getId(), userId)).thenReturn(false);
             doThrow(new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND))
                     .when(chatValidator).ensureSpaceSeen(space.getId(), userId, false);
@@ -247,7 +255,7 @@ class ChatSpaceQueryServiceImplUnitTest {
         @DisplayName("An owner reads every space")
         void owner_isTrue() {
             // Arrange: the user owns the organization.
-            givenRole(userId, OrganizationMemberRole.OWNER);
+            givenOwnersAndAdmins(Set.of(userId));
 
             // Act: chat asks whether the user reads every space.
             boolean everySpace = service.readsEverySpace(organizationId, userId);
@@ -260,7 +268,7 @@ class ChatSpaceQueryServiceImplUnitTest {
         @DisplayName("A guest does not")
         void guest_isFalse() {
             // Arrange: the user is a guest of the organization.
-            givenRole(userId, OrganizationMemberRole.GUEST);
+            givenOwnersAndAdmins(Set.of());
 
             // Act: chat asks whether the user reads every space.
             boolean everySpace = service.readsEverySpace(organizationId, userId);
@@ -273,7 +281,7 @@ class ChatSpaceQueryServiceImplUnitTest {
         @DisplayName("A user without a membership does not")
         void noMembership_isFalse() {
             // Arrange: the user is no member of the organization.
-            when(organizationMemberQueryService.findMember(organizationId, userId)).thenReturn(Optional.empty());
+            givenOwnersAndAdmins(Set.of(UUID.randomUUID()));
 
             // Act: chat asks whether the user reads every space.
             boolean everySpace = service.readsEverySpace(organizationId, userId);
@@ -283,9 +291,9 @@ class ChatSpaceQueryServiceImplUnitTest {
         }
     }
 
-    private void givenRole(UUID memberId, OrganizationMemberRole role) {
-        when(organizationMemberQueryService.findMember(organizationId, memberId))
-                .thenReturn(Optional.of(OrganizationMember.builder().role(role).build()));
+    private void givenOwnersAndAdmins(Set<UUID> ownersAndAdmins) {
+        when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN))).thenReturn(ownersAndAdmins);
     }
 
     private ChatSpace space() {
