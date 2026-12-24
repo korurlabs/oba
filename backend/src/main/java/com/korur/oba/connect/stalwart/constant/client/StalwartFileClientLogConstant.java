@@ -18,4 +18,7 @@ public final class StalwartFileClientLogConstant {
     public static final String FILE_OPENED = "Opened file {} of mailbox {}";
     public static final String FILE_REFUSED = "Stalwart did not give file {} of mailbox {}: status={}";
     public static final String FILE_UNREACHABLE = "Stalwart could not be reached for file {} of mailbox {}: cause={}";
+    public static final String FILE_UPLOADING = "Uploading a file to mailbox {}";
+    public static final String FILE_UPLOADED = "Uploaded file {} to mailbox {}";
+    public static final String UPLOAD_REFUSED = "Stalwart did not take a file for mailbox {}: cause={}";
 }

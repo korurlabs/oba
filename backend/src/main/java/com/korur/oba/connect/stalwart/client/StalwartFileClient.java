@@ -1,9 +1,14 @@
 package com.korur.oba.connect.stalwart.client;
 
 // 1. Framework-level
+import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+
+// 2. Third-party
+import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -21,7 +26,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import static com.korur.oba.connect.stalwart.constant.client.StalwartFileClientLogConstant.*;
 
 /**
- * Fetches files from the Stalwart mail server with the signed-in user's own token.
+ * Fetches files from the Stalwart mail server and brings them there, with the signed-in user's own token.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -64,6 +69,49 @@ public class StalwartFileClient {
         InputStream content = fetch(accessToken, accountId, blobId);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FILE_OPENED, blobId, accountId);
         return content;
+    }
+
+    /**
+     * Uploads a file, to attach it to a mail. The server drops a file that no mail uses within its own period.
+     *
+     * @param accessToken the signed-in user's own access token
+     * @param accountId   the user's own mailbox
+     * @param contentType the file's type
+     * @param file        the content, sent on as it is read
+     * @return the server's id of the file
+     * @throws BadGatewayException when the server does not take the file
+     */
+    public String uploadFile(String accessToken, String accountId, MediaType contentType, Resource file) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FILE_UPLOADING, accountId);
+        // Send the file; a server that does not take it is a failure
+        JsonNode answer = send(accessToken, accountId, contentType, file);
+        String blobId = readBlobId(accountId, answer);
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FILE_UPLOADED, blobId, accountId);
+        return blobId;
+    }
+
+    private JsonNode send(String accessToken, String accountId, MediaType contentType, Resource file) {
+        try {
+            return restClient.post()
+                    .uri(properties.buildAddress(StalwartConstant.UPLOAD_PATH) + "{accountId}/", accountId)
+                    .headers(headers -> headers.setBearerAuth(accessToken))
+                    .contentType(contentType)
+                    .body(file)
+                    .retrieve()
+                    .body(JsonNode.class);
+        } catch (RestClientException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_REFUSED, accountId,
+                    exception.getClass().getSimpleName());
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        }
+    }
+
+    private String readBlobId(String accountId, JsonNode answer) {
+        if (answer == null || answer.path("blobId").asString("").isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_REFUSED, accountId, "no blobId");
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        }
+        return answer.path("blobId").asString("");
     }
 
     private InputStream fetch(String accessToken, String accountId, String blobId) {
