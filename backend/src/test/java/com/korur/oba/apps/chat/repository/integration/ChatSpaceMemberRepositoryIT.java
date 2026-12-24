@@ -22,15 +22,22 @@ import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * Runs the space reader queries against the Flyway-migrated PostgreSQL schema,
- * because the organization group rule they repeat (Everyone without agents,
- * live custom group members, live groups of the space's organization only)
- * cannot be checked on a mock. It also proves that the space entities and the
- * new channel columns pass Hibernate's schema validation, since the context
- * starts against the migrated schema.
+ * Purpose:
+ * Runs the space reader queries against the Flyway-migrated PostgreSQL schema.
  *
- * Each test creates its own organizations and users and removes them in the
- * cleanup, so a database shared with a running backend is not disturbed.
+ * Bigger picture:
+ * The organization group rule the queries repeat (Everyone without agents,
+ * live custom group members, live groups of the space's organization only)
+ * cannot be checked on a mock. Starting the context also proves that the space
+ * entities and the space columns of chat channels pass Hibernate's schema
+ * validation. Each test creates its own organizations and users and removes
+ * them in the cleanup, so a database shared with a running backend is not
+ * disturbed.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 class ChatSpaceMemberRepositoryIT extends ObaIntegrationTest {
 

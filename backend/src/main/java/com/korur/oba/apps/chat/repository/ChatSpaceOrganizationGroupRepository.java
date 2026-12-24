@@ -37,6 +37,10 @@ public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<Chat
      * organization is assigned to, for the spaces whose readers change when
      * the group's members change.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param groupId        ID of the organization group
      * @return the space IDs in the organization's order, the ID breaking ties

@@ -23,12 +23,19 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Implementation of the chat space reader reads.
+ * Purpose:
+ * Implementation of {@link ChatSpaceQueryService}.
  *
+ * Bigger picture:
  * Each read is one native query that resolves named members and organization
- * groups together, so the access domain's repositories are never read from
- * chat and the group rule cannot drift between the Java reads and the
- * channel queries that repeat it.
+ * groups together, so chat never reads the access domain's repositories and
+ * the group rule is written only in the queries of the chat space
+ * repositories.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor

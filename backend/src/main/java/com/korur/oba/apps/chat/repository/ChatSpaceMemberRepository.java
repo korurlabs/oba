@@ -42,6 +42,10 @@ public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember
      * Checks whether a user reads a live space, by name or through an
      * assigned organization group.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId ID of the space
      * @param userId  ID of the user
      * @return true when the user is a reader of the space
@@ -87,6 +91,10 @@ public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember
      * Finds the readers of a live space, by name and through assigned
      * organization groups, each user once.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId ID of the space
      * @return the user IDs, ordered by ID; empty for a deleted or unknown space
      */
@@ -129,6 +137,10 @@ public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember
      * Finds the live spaces of an organization that a user reads, by name or
      * through an assigned organization group.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param userId         ID of the user
      * @return the space IDs in the organization's order, the ID breaking ties
