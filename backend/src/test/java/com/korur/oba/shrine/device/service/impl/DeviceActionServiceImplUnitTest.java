@@ -122,7 +122,7 @@ class DeviceActionServiceImplUnitTest {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
                 deviceEnrollmentRequestRepository, mock(DeviceProfileRepository.class), loggingService);
         service = new DeviceActionServiceImpl(deviceCommandRepository, deviceCommandService, deviceValidator,
-                new DeviceActionValidator(loggingService), new DeviceActionMapper(new DeviceHelper()),
+                new DeviceActionValidator(loggingService), new DeviceActionMapper(new DeviceHelper(loggingService)),
                 new DeviceActionCommandBuilder(loggingService), auditService, auditLogMapper,
                 organizationMemberQueryService, userQueryService, outboxEventService, loggingService,
                 Clock.fixed(NOW, ZoneOffset.UTC));

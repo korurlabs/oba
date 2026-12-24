@@ -46,7 +46,7 @@ public class ComplianceDeviceFindingMapper {
      *
      * Bigger picture:
      * The title stays far below the ticket limit: a serial number holds at most 64 characters and the longest rule
-     * key 17, so no cut is needed.
+     * key, FILEVAULT_KEY_ESCROW, 20, so a title has at most 111 of the 500 characters and no cut is needed.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -119,6 +119,7 @@ public class ComplianceDeviceFindingMapper {
         // Each rule has its own requirement sentence.
         String requirement = switch (ruleKey) {
             case FILEVAULT -> REQUIREMENT_FILEVAULT;
+            case FILEVAULT_KEY_ESCROW -> REQUIREMENT_FILEVAULT_KEY_ESCROW;
             case FIREWALL -> REQUIREMENT_FIREWALL;
             case OS_UPDATE -> REQUIREMENT_OS_UPDATE;
             case OS_MINIMUM -> REQUIREMENT_OS_MINIMUM;

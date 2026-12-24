@@ -136,28 +136,48 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
 
     @Override
     public List<UUID> findReadableChannelIds(UUID organizationId, UUID userId) {
+        // Record the start; the reader may be someone other than the caller, such as a mention recipient.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_READABLE_CHANNELS_FINDING,
+                userId);
         // The channels with a purpose belong to Kazan.
         boolean includePurpose = appAccessQueryService.hasAppAccess(organizationId, userId, App.KAZAN);
         // Every other channel belongs to Chat.
         boolean includeChat = appAccessQueryService.hasAppAccess(organizationId, userId, App.CHAT);
-        return chatChannelRepository.findReadableChannelIds(organizationId, userId, includePurpose, includeChat);
+        // Find the channels the reader may see among those of the apps the reader may open.
+        List<UUID> readableChannelIds = chatChannelRepository.findReadableChannelIds(organizationId, userId,
+                includePurpose, includeChat);
+        // Record how many channels the reader may search.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_READABLE_CHANNELS_FOUND,
+                userId, readableChannelIds.size(), includePurpose, includeChat);
+        return readableChannelIds;
     }
 
     @Override
     public App findReaderApp(ChatChannel channel) {
-        if (channel.getPurpose() == ChatChannelPurpose.GENERAL) {
-            return App.CHAT;
-        }
-        return App.KAZAN;
+        // Record the start.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_READER_APP_FINDING,
+                channel.getId());
+        // A channel with a purpose belongs to Kazan, every other channel to Chat.
+        App readerApp = selectReaderApp(channel.getPurpose());
+        // Record the app its readers need.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_READER_APP_FOUND,
+                channel.getId(), readerApp);
+        return readerApp;
     }
 
     @Override
     public App findReaderApp(UUID channelId) {
-        Optional<ChatChannel> channel = chatChannelRepository.findById(channelId);
-        if (channel.isEmpty()) {
-            return App.CHAT;
-        }
-        return findReaderApp(channel.get());
+        // Record the start.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_READER_APP_FINDING,
+                channelId);
+        // Find the channel's purpose; a channel no longer found counts as a Chat channel.
+        ChatChannelPurpose purpose = findPurposeOrGeneral(channelId);
+        // A channel with a purpose belongs to Kazan, every other channel to Chat.
+        App readerApp = selectReaderApp(purpose);
+        // Record the app its readers need.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_READER_APP_FOUND,
+                channelId, readerApp);
+        return readerApp;
     }
 
     @Override
@@ -203,6 +223,44 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
                 .map(OrganizationMember::getRole)
                 .orElse(null);
         return role == OrganizationMemberRole.OWNER || role == OrganizationMemberRole.ADMIN;
+    }
+
+    /**
+     * The app a reader of a channel with this purpose must be allowed to
+     * open: Chat for a general channel, Kazan for the daily updates and pull
+     * requests channels.
+     */
+    private App selectReaderApp(ChatChannelPurpose purpose) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_READER_APP_SELECTING,
+                purpose);
+        App readerApp = App.KAZAN;
+        if (purpose == ChatChannelPurpose.GENERAL) {
+            readerApp = App.CHAT;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_READER_APP_SELECTED,
+                purpose, readerApp);
+        return readerApp;
+    }
+
+    /**
+     * The purpose of a channel, or GENERAL when the channel is no longer
+     * found (deleted after the event that asks), so that its notifications
+     * follow the Chat rule. The fallback is logged because it decides who is
+     * notified.
+     */
+    private ChatChannelPurpose findPurposeOrGeneral(UUID channelId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_PURPOSE_FINDING,
+                channelId);
+        Optional<ChatChannel> channel = chatChannelRepository.findById(channelId);
+        if (channel.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_READER_APP_CHANNEL_MISSING,
+                    channelId);
+            return ChatChannelPurpose.GENERAL;
+        }
+        ChatChannelPurpose purpose = channel.get().getPurpose();
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_PURPOSE_FOUND,
+                channelId, purpose);
+        return purpose;
     }
 
     /**

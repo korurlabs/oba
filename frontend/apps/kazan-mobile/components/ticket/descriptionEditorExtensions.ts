@@ -1,9 +1,11 @@
+import { EntityMention } from "@oba/shared/components/markdown-editor-mention";
+import { markdownTable } from "@oba/shared/components/markdown-editor-serializers";
 import { Extension, type AnyExtension, type Editor, type NodeViewRenderer } from "@tiptap/core";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import { Image } from "@tiptap/extension-image";
 import { Link } from "@tiptap/extension-link";
 import { Placeholder } from "@tiptap/extension-placeholder";
-import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
+import { TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { TaskList } from "@tiptap/extension-task-list";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
@@ -340,11 +342,16 @@ export function createDescriptionExtensions({
         decoding: "async",
       },
     }),
-    // GFM tables survive an edit as pipe tables instead of being flattened.
-    Table,
+    // GFM tables survive an edit as pipe tables instead of being flattened. The
+    // web's own table also keeps the mentions of a table that pipes cannot hold.
+    markdownTable,
     TableRow,
     TableHeader,
     TableCell,
+    // Without this node a saved mention token is plain text: the editor would
+    // write its `<` as `&lt;`, and the mention would be lost for good. There is
+    // no suggestion list here, and a mention shows as its token.
+    EntityMention,
     Placeholder.configure({
       placeholder,
     }),

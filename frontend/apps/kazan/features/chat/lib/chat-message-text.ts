@@ -1,15 +1,20 @@
+import { replaceMentions, type MentionTokenTargetType } from "@oba/shared/lib/mention-tokens";
 import { chatUserDisplayName } from "./render-chat-markdown";
-import {
-  CHAT_MENTION_EVERYONE,
-  CHAT_MENTION_HERE,
-  CHAT_TICKET_TOKEN_PATTERN,
-  CHAT_USER_TOKEN_PATTERN,
-  maskChatCode,
-  type ChatMessageResponse,
-} from "../schemas";
+import type { ChatMessageResponse } from "../schemas";
 
-/** A user token (group 1: `everyone`, `here` or a user ID) or a ticket token (group 2: a ticket ID). */
-const CHAT_TOKEN_PATTERN = new RegExp(`${CHAT_USER_TOKEN_PATTERN.source}|${CHAT_TICKET_TOKEN_PATTERN.source}`, "g");
+/** The translated names a one-line text uses for a target it cannot name. */
+export interface ChatTextLabels {
+  unknownMember: string;
+  /** A ticket without a snapshot. */
+  unknownTicket: string;
+  /** Any other item; the chat has no names for those. */
+  linkedItem: string;
+}
+
+/** The text of an item the message holds no name for, with the `#` that the chips and the server write too. */
+function unnamedItemText(type: MentionTokenTargetType, labels: ChatTextLabels): string {
+  return `#${type === "TICKET" ? labels.unknownTicket : labels.linkedItem}`;
+}
 
 /**
  * True for an entry the chat renders as a card and that changes only through
@@ -33,31 +38,33 @@ export function chatEntrySummary(message: ChatMessageResponse): string | null {
 
 /**
  * The readable text of a message with its line breaks kept: mention tokens
- * as `@Name`, ticket tokens as ticket keys, a daily update or a shared pull
- * request as its summary. Tokens inside code stay literal, as they render.
+ * as `@Name`, ticket tokens as ticket keys, other items by their label, a
+ * daily update or a shared pull request as its summary. Tokens inside code
+ * stay literal, as they render.
  */
-export function chatMessageText(message: ChatMessageResponse, unknownMember: string): string {
+export function chatMessageText(message: ChatMessageResponse, labels: ChatTextLabels): string {
   const summary = chatEntrySummary(message);
   if (summary !== null) return summary;
   const usersById = new Map(Object.entries(message.users).map(([id, user]) => [id.toLowerCase(), user]));
-  const refsById = new Map(
-    message.ticketRefs.flatMap((ref) => (ref.ticketId ? [[ref.ticketId.toLowerCase(), ref] as const] : [])),
+  const keysById = new Map(
+    message.ticketRefs.flatMap((ref) => (ref.ticketId ? [[ref.ticketId.toLowerCase(), ref.ticketKey] as const] : [])),
   );
-  // Code is blanked with spaces of the same length, so a token found in the
-  // content is outside code exactly when the masked text still holds it. Both
-  // kinds of token are replaced in one pass, so every offset is an offset in
-  // the original content that the mask was made from.
-  const masked = maskChatCode(message.content);
-  return message.content.replace(
-    CHAT_TOKEN_PATTERN,
-    (token: string, target: string | undefined, ticketId: string | undefined, offset: number) => {
-      if (!masked.startsWith(token, offset)) return token;
-      if (ticketId !== undefined) return refsById.get(ticketId.toLowerCase())?.ticketKey ?? token;
-      if (target === undefined) return token;
-      return target === CHAT_MENTION_EVERYONE || target === CHAT_MENTION_HERE
-        ? `@${target}`
-        : `@${chatUserDisplayName(usersById.get(target.toLowerCase()), unknownMember)}`;
-    },
+  return replaceMentions(message.content, (target) => {
+    if (target.kind === "broadcast") return `@${target.audience}`;
+    if (target.kind === "user") return `@${chatUserDisplayName(usersById.get(target.id), labels.unknownMember)}`;
+    const ticketKey = target.type === "TICKET" ? keysById.get(target.id) : undefined;
+    return ticketKey ?? unnamedItemText(target.type, labels);
+  });
+}
+
+/**
+ * The server's snippet of a quoted message, ready to show. The server names
+ * users and tickets in it but leaves the tokens of other items as written. A
+ * user token is kept: the server already named every user, so it is plain text.
+ */
+export function chatSnippetText(snippet: string, labels: ChatTextLabels): string {
+  return replaceMentions(snippet, (target, token) =>
+    target.kind === "entity" ? unnamedItemText(target.type, labels) : token,
   );
 }
 
@@ -72,10 +79,10 @@ export interface ChatPlainTextOptions {
  */
 export function chatMessagePlainText(
   message: ChatMessageResponse,
-  unknownMember: string,
+  labels: ChatTextLabels,
   { withFileNames = true }: ChatPlainTextOptions = {},
 ): string {
-  const text = chatMessageText(message, unknownMember).replace(/\s+/g, " ").trim();
+  const text = chatMessageText(message, labels).replace(/\s+/g, " ").trim();
   if (text || !withFileNames) return text;
   return message.attachments.map((attachment) => attachment.fileName).join(", ");
 }
@@ -93,8 +100,8 @@ const EMPHASIS_DELIMITERS = /\*\*|__|~~/g;
  * markdown, and `<url>` without its brackets; cut at `max` characters with
  * an ellipsis.
  */
-export function chatMessageSnippet(message: ChatMessageResponse, unknownMember: string, max: number): string {
-  const text = chatMessageText(message, unknownMember)
+export function chatMessageSnippet(message: ChatMessageResponse, labels: ChatTextLabels, max: number): string {
+  const text = chatMessageText(message, labels)
     .replace(MARKDOWN_ESCAPE, "$1")
     .replace(FENCE_OPENING, " ")
     .replace(/`+/g, "")

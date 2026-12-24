@@ -75,7 +75,7 @@ import {
   type ChatThreadTitleFormValues,
   type ChatUserResponse,
 } from "../schemas";
-import { chatEntrySummary } from "../lib/chat-message-text";
+import { chatEntrySummary, type ChatTextLabels } from "../lib/chat-message-text";
 import { CHAT_THREAD_PANEL_ATTRIBUTE } from "../lib/chat-shortcuts";
 import { ChatComposer, useChatCanWrite, type ChatComposerHandle } from "./chat-composer";
 import { ChatMessage } from "./chat-message";
@@ -86,6 +86,7 @@ import { ChatReactions } from "./chat-reactions";
 import { chatReplyPreviewOf } from "./chat-reply-preview";
 import { ChatThreadStatusChip, chatPastTime } from "./chat-thread-summary";
 import { useChatPresence } from "../hooks/use-chat-presence";
+import { useChatTextLabels } from "../hooks/use-chat-text-labels";
 
 // ── Default title ───────────────────────────────────────────────────
 
@@ -111,8 +112,7 @@ function shortenTitle(text: string, length: number): string {
  */
 export function chatThreadDefaultTitle(
   message: ChatMessageResponse,
-  labels: {
-    unknownMember: string;
+  labels: ChatTextLabels & {
     fallback: string;
     dailyUpdate: (values: { name: string; day: string }) => string;
   },
@@ -138,7 +138,7 @@ export function chatThreadDefaultTitle(
     const firstLine = (chatEntrySummary(message) ?? "").split("\n", 1)[0]?.trim();
     return firstLine ? shortenTitle(firstLine, DEFAULT_TITLE_LENGTH) : labels.fallback;
   }
-  const text = chatReplyPreviewOf(message, labels.unknownMember).snippet;
+  const text = chatReplyPreviewOf(message, labels).snippet;
   if (text) return shortenTitle(text, DEFAULT_TITLE_LENGTH);
   const fileName = message.attachments[0]?.fileName;
   if (fileName) return shortenTitle(fileName, DEFAULT_TITLE_LENGTH);
@@ -870,7 +870,7 @@ type ThreadDraftProps = Omit<
  */
 function ThreadDraft({ root, onClose, onOpenThread, onJumpToChannelMessage }: ThreadDraftProps) {
   const t = useTranslations("chat.thread");
-  const tMessage = useTranslations("chat.message");
+  const textLabels = useChatTextLabels();
   const locale = useLocale();
   const create = useCreateChatThread();
 
@@ -879,13 +879,13 @@ function ThreadDraft({ root, onClose, onOpenThread, onJumpToChannelMessage }: Th
       chatThreadDefaultTitle(
         root,
         {
-          unknownMember: tMessage("unknownMember"),
+          ...textLabels,
           fallback: t("defaultTitle"),
           dailyUpdate: (values) => t("dailyUpdateTitle", values),
         },
         locale,
       ),
-    [root, t, tMessage, locale],
+    [root, t, textLabels, locale],
   );
 
   const form = useForm<DraftFormValues>({

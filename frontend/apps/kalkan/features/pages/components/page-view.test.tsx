@@ -9,9 +9,9 @@ import tr from "@/locales/tr.json";
 import type { PageDetail, PageListItem, PageTrashItem } from "../schemas";
 
 // The page, the tree, the trash and the role are fixed values; the view, its
-// states and the messages are real. The editor body and the attachment list
-// are stand-ins: the first loads Tiptap lazily in the browser only, the second
-// is the shared component with its own tests.
+// states and the messages are real. The editor body, the attachment list and
+// the mentions panel are stand-ins: the first loads Tiptap lazily in the
+// browser only, the other two are shared components with their own tests.
 type PageState = { data?: PageDetail; error?: unknown };
 
 let pageState: PageState;
@@ -24,6 +24,7 @@ const actualRoles = { ...(await import("@/hooks/use-is-organization-admin")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualBody = { ...(await import("./page-markdown-body")) };
 const actualAttachments = { ...(await import("./page-attachments-card")) };
+const actualMentions = { ...(await import("@oba/shared/features/mentions")) };
 
 const idleMutation = { mutate: () => undefined, isPending: false, error: null };
 
@@ -74,6 +75,12 @@ mock.module("./page-attachments-card", () => ({
   ...actualAttachments,
   PageAttachmentsCard: ({ pageId }: { pageId: string }) => <div data-attachments={pageId} />,
 }));
+mock.module("@oba/shared/features/mentions", () => ({
+  ...actualMentions,
+  MentionedInPanel: ({ type, id }: { type: string; id: string }) => (
+    <div data-mentioned-in={`${type}:${id}`} />
+  ),
+}));
 
 afterAll(() => {
   mock.module("../hooks/use-pages", () => actualPages);
@@ -81,6 +88,7 @@ afterAll(() => {
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("./page-markdown-body", () => actualBody);
   mock.module("./page-attachments-card", () => actualAttachments);
+  mock.module("@oba/shared/features/mentions", () => actualMentions);
 });
 
 const { PageView } = await import("./page-view");
@@ -237,6 +245,12 @@ describe("page content", () => {
     expect(column).toContain('role="note"');
     expect(column).toContain('<article><div data-body="">');
     expect(column).toContain('data-attachments="child"');
+  });
+
+  test("shows what mentions the page below its attachments", () => {
+    const html = render();
+    const panel = html.indexOf('data-mentioned-in="KALKAN_PAGE:child"');
+    expect(panel).toBeGreaterThan(html.indexOf('data-attachments="child"'));
   });
 
   test("says when the page has no body yet", () => {
