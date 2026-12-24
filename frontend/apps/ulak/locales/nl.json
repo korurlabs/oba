@@ -1013,6 +1013,8 @@
       "summary": {
         "unknown": "Onbekend",
         "failed": "Update mislukt",
+        "downloading": "{version} wordt gedownload",
+        "downloadingNoVersion": "Wordt gedownload",
         "installing": "{version} wordt geïnstalleerd",
         "installingNoVersion": "Wordt geïnstalleerd",
         "overdue": "Te laat",

@@ -1013,6 +1013,8 @@
       "summary": {
         "unknown": "Bilinmiyor",
         "failed": "Güncelleme başarısız",
+        "downloading": "{version} indiriliyor",
+        "downloadingNoVersion": "İndiriliyor",
         "installing": "{version} kuruluyor",
         "installingNoVersion": "Kuruluyor",
         "overdue": "Süresi geçti",

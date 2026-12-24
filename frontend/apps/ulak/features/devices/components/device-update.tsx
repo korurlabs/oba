@@ -34,6 +34,10 @@ export function DeviceUpdateBadge({ update, osVersion }: DeviceUpdateProps) {
 
   const label = (() => {
     switch (summary.kind) {
+      case "downloading":
+        return summary.version
+          ? t("downloading", { version: summary.version })
+          : t("downloadingNoVersion");
       case "installing":
         return summary.version
           ? t("installing", { version: summary.version })

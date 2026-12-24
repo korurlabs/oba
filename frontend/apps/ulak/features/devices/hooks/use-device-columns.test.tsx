@@ -181,6 +181,12 @@ describe("useDeviceColumns", () => {
         update: { ...enforced, installState: "installing", pendingVersion: "26.2" },
       })
     ).toContain("installing:{&quot;version&quot;:&quot;26.2&quot;}");
+    expect(
+      cell("update", {
+        ...device,
+        update: { ...enforced, installState: "downloading", pendingVersion: "26.2" },
+      })
+    ).toContain("downloading:{&quot;version&quot;:&quot;26.2&quot;}");
     expect(cell("update", { ...device, update: enforced })).toContain(">due:{");
     expect(
       cell("update", { ...device, update: { ...enforced, deadlineDay: "2020-01-07" } })

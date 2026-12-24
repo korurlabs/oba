@@ -44,10 +44,17 @@ describe("DeviceUpdate", () => {
   test("shows the verdict, the install state and both versions", () => {
     const html = render(update);
 
-    expect(valueOf(html, "state")).toContain("installing:{&quot;version&quot;:&quot;26.2&quot;}");
+    expect(valueOf(html, "state")).toContain("downloading:{&quot;version&quot;:&quot;26.2&quot;}");
     expect(valueOf(html, "installState")).toContain("<dd>installStates.downloading");
     expect(valueOf(html, "pendingVersion")).toContain("26.2");
     expect(valueOf(html, "targetVersion")).toContain("26.2");
+  });
+
+  test("says installing only once the Mac installs, not while it downloads", () => {
+    const html = render({ ...update, installState: "installing" });
+
+    expect(valueOf(html, "state")).toContain("installing:{&quot;version&quot;:&quot;26.2&quot;}");
+    expect(valueOf(html, "state")).not.toContain("downloading");
   });
 
   test("shows the deadline as the same calendar day for every viewer", () => {

@@ -1013,6 +1013,8 @@
       "summary": {
         "unknown": "Unknown",
         "failed": "Update failed",
+        "downloading": "Downloading {version}",
+        "downloadingNoVersion": "Downloading",
         "installing": "Installing {version}",
         "installingNoVersion": "Installing",
         "overdue": "Overdue",

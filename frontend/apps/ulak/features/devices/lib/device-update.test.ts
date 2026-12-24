@@ -55,14 +55,24 @@ describe("summarizeUpdate", () => {
     expect(summarizeUpdate(enforced, null, TODAY).kind).toBe("due");
   });
 
-  test("an install under way or a failure comes before the deadline", () => {
+  test("a download, an install under way or a failure comes before the deadline", () => {
     expect(
       summarizeUpdate(
         { ...enforced, installState: "downloading", pendingVersion: "26.2.1" },
         "15.7",
         "2027-02-01"
       )
+    ).toEqual({ kind: "downloading", version: "26.2.1" });
+    expect(
+      summarizeUpdate(
+        { ...enforced, installState: "installing", pendingVersion: "26.2.1" },
+        "15.7",
+        "2027-02-01"
+      )
     ).toEqual({ kind: "installing", version: "26.2.1" });
+    expect(
+      summarizeUpdate({ ...enforced, installState: "downloading" }, "15.7", "2027-02-01")
+    ).toEqual({ kind: "downloading", version: "26.2" });
     expect(summarizeUpdate({ ...enforced, installState: "failed" }, "15.7", TODAY)).toEqual({
       kind: "failed",
     });
