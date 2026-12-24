@@ -1,10 +1,13 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useEffect } from "react";
 import { useMailParams } from "../hooks/use-mail-params";
-import { useMails } from "../hooks/use-mails";
+import { useMarkMailRead } from "../hooks/use-mail-changes";
+import { useMail, useMails } from "../hooks/use-mails";
 import type { MailView as View } from "../schemas";
+import { cn } from "@/lib/utils";
 import { MailList } from "./mail-list";
+import { MailReader } from "./mail-reader";
 
 /**
  * One folder or shared mailbox: its list, with the open mail beside it. The
@@ -12,7 +15,6 @@ import { MailList } from "./mail-list";
  * the two fits, so the list gives way once a mail is picked.
  */
 export function MailView({ view }: { view: View }) {
-  const t = useTranslations("mail");
   const [{ search, filter, mail: pickedId }, setParams] = useMailParams();
   const list = useMails({ view, search: search ?? undefined });
   // An unread mail stays in the unread list while it is open, although opening it marks it read.
@@ -20,6 +22,14 @@ export function MailView({ view }: { view: View }) {
     (mail) => filter !== "unread" || mail.isUnread || mail.id === pickedId
   );
   const selectedId = pickedId ?? mails?.[0]?.id ?? null;
+
+  const { mutate: markRead } = useMarkMailRead();
+  const isPickedUnread = useMail(pickedId).data?.data?.isUnread ?? false;
+  // A mail counts as read once the user picked it, by a click or by its link;
+  // the first mail that merely stands open does not.
+  useEffect(() => {
+    if (pickedId && isPickedUnread) markRead(pickedId);
+  }, [pickedId, isPickedUnread, markRead]);
 
   return (
     <div className="flex min-h-0 flex-1 gap-3 p-3 pl-0 max-md:pl-3">
@@ -31,14 +41,13 @@ export function MailView({ view }: { view: View }) {
         selectedId={selectedId}
         // A pushed entry lets the browser's Back button return to the previous mail.
         onSelect={(mailId) => void setParams({ mail: mailId }, { history: "push" })}
-        className="w-full lg:w-[392px] lg:shrink-0"
+        className={cn("w-full lg:w-[392px] lg:shrink-0", pickedId && "max-lg:hidden")}
       />
-      <section
-        aria-label={t("reader")}
-        className="bg-card hidden min-w-0 flex-1 flex-col overflow-hidden rounded-[20px] lg:flex"
-      >
-        <p className="text-muted-foreground m-auto text-sm">{t("chooseMail")}</p>
-      </section>
+      <MailReader
+        mailId={selectedId}
+        onClose={() => void setParams({ mail: null })}
+        className={cn("min-w-0 flex-1", !pickedId && "max-lg:hidden")}
+      />
     </div>
   );
 }

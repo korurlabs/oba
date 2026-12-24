@@ -1,0 +1,125 @@
+"use client";
+
+import { ArrowLeft, FileText } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
+import { Button } from "@oba/ui/sky/button";
+import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
+import { cn } from "@/lib/utils";
+import { useSaveAttachment } from "../hooks/use-mail-changes";
+import { useMail } from "../hooks/use-mails";
+import { contactLabel } from "../lib/contact";
+import type { Mail } from "../schemas";
+import { MailAvatar } from "./mail-avatar";
+import { MailSummary } from "./mail-summary";
+import { MailToolbar } from "./mail-toolbar";
+
+export type MailReaderProps = {
+  /** The open mail, or null when the list has none. */
+  mailId: string | null;
+  onClose: () => void;
+  className?: string;
+};
+
+/** The pane beside the list: the open mail, or why there is none. */
+export function MailReader({ mailId, onClose, className }: MailReaderProps) {
+  const t = useTranslations("mail");
+  const { data, isError, refetch } = useMail(mailId);
+  const mail = data?.data;
+
+  return (
+    <section
+      aria-label={t("reader")}
+      className={cn("bg-card flex min-h-0 flex-col overflow-hidden rounded-[20px]", className)}
+    >
+      {!mailId ? (
+        <p className="text-muted-foreground m-auto text-sm">{t("chooseMail")}</p>
+      ) : mail ? (
+        <>
+          <MailToolbar mail={mail} onClose={onClose} />
+          <MailContent key={mail.id} mail={mail} />
+        </>
+      ) : isError ? (
+        <div className="p-7">
+          <Button variant="ghost" onClick={onClose} className="mb-3 -ml-3 lg:hidden">
+            <ArrowLeft aria-hidden />
+            {t("actions.back")}
+          </Button>
+          <LoadError
+            title={t("openError")}
+            message={t("openErrorHint")}
+            retryLabel={t("retry")}
+            onRetry={() => void refetch()}
+          />
+        </div>
+      ) : (
+        <div className="p-7">
+          <TableLoading label={t("loading")} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function MailContent({ mail }: { mail: Mail }) {
+  const t = useTranslations("mail");
+  const { dayKey, relativeDay, formatDateTime, formatTime } = useDateFormat();
+  const name = contactLabel(mail.contact);
+  const isToday = relativeDay(dayKey(mail.date)) === "today";
+
+  return (
+    <article className="min-h-0 flex-1 overflow-auto px-5 pt-[18px] pb-4 sm:px-7">
+      <h2 className="text-[23px] leading-[1.3]">{mail.subject}</h2>
+      <div className="mt-4 flex items-center gap-3">
+        <MailAvatar name={mail.contact.name} className="size-10 rounded-[13px] text-[13px]" />
+        <p className="min-w-0 flex-1 text-sm leading-[1.45]">
+          <span className="font-medium">{mail.isOutgoing ? t("to", { name }) : name}</span>
+          <br />
+          <span className="text-muted-foreground text-[13px] break-all">
+            {mail.contact.address}
+          </span>
+        </p>
+        <time dateTime={mail.date} className="text-muted-foreground shrink-0 text-[13px]">
+          {isToday ? t("todayAt", { time: formatTime(mail.date) }) : formatDateTime(mail.date)}
+        </time>
+      </div>
+      {mail.summary && <MailSummary summary={mail.summary} />}
+      <div className="mt-[18px] flex max-w-[670px] flex-col gap-2.5 text-base leading-[1.6]">
+        {mail.text.split(/\n{2,}/).map((paragraph, index) => (
+          <p key={index} className="text-pretty whitespace-pre-line">
+            {paragraph}
+          </p>
+        ))}
+      </div>
+      {mail.attachment && <Attachment mailId={mail.id} attachment={mail.attachment} />}
+    </article>
+  );
+}
+
+/** The attached file, which can be kept in the company library with one press. */
+function Attachment({
+  mailId,
+  attachment,
+}: {
+  mailId: string;
+  attachment: NonNullable<Mail["attachment"]>;
+}) {
+  const t = useTranslations("mail");
+  const save = useSaveAttachment();
+  const { name, isSavedToAru } = attachment;
+  return (
+    <div className="mt-3.5 inline-flex max-w-full items-center gap-3 rounded-[13px] border py-[5px] pr-1.5 pl-3.5 text-sm">
+      <FileText aria-hidden className="text-muted-foreground size-[17px] shrink-0" />
+      <span className="truncate">{name}</span>
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={isSavedToAru || save.isPending}
+        onClick={() => save.mutate(mailId)}
+        className="rounded-[9px]"
+      >
+        {isSavedToAru ? t("savedToAru") : t("saveToAru")}
+      </Button>
+    </div>
+  );
+}

@@ -105,6 +105,10 @@ export const mailSchema = mailSummarySchema.extend({
 });
 export type Mail = z.infer<typeof mailSchema>;
 
+/** The answer to a change of mail: the token that undoes it. */
+export const mailChangeSchema = z.object({ undoToken: z.string() });
+export type MailChange = z.infer<typeof mailChangeSchema>;
+
 /** What a mail list is asked for. */
 export const mailListRequestSchema = z.object({
   view: MailViewSchema,
