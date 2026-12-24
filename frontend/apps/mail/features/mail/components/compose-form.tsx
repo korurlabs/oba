@@ -6,6 +6,7 @@ import { Paperclip, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { FormProvider, useForm, type FieldPath } from "react-hook-form";
 import { Button } from "@oba/ui/sky/button";
+import { Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@oba/ui/components/form";
 import { cn } from "@/lib/utils";
 import { useDeleteMail, useSaveDraft, useSendMail, useWriteDraft } from "../hooks/use-mail-changes";
@@ -13,7 +14,7 @@ import { useUnsentMail } from "../hooks/use-unsent";
 import { composeFormSchema, MailSenderSchema, type ComposeValues } from "../schemas";
 
 const FIELD =
-  "placeholder:text-muted-foreground h-11 min-w-0 flex-1 border-0 bg-transparent text-sm outline-none focus-visible:ring-0 focus-visible:ring-offset-0";
+  "placeholder:text-muted-foreground h-11 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0";
 
 /** A field has no border of its own, so the row it stands in shows that it has the focus. */
 const FOCUSED_ROW = "focus-within:border-ring focus-within:shadow-[inset_0_-1px_0_var(--ring)]";
@@ -105,23 +106,23 @@ export function ComposeForm({ unsentId, initial, draftId, attachment, onClose }:
         <div className="px-5 sm:px-7">
           <ComposeRow name="from" label={t("from")}>
             {(field) => (
-              <select {...field} className={FIELD}>
+              <NativeSelect {...field} className={FIELD}>
                 {MailSenderSchema.options.map((sender) => (
                   <option key={sender} value={sender} className="bg-popover">
                     {sender === "own" ? t("ownAddress") : sender}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             )}
           </ComposeRow>
           <ComposeRow name="to" label={t("to")}>
             {(field) => (
-              <input {...field} type="email" placeholder={t("toPlaceholder")} className={FIELD} />
+              <Input {...field} type="email" placeholder={t("toPlaceholder")} className={FIELD} />
             )}
           </ComposeRow>
           <ComposeRow name="subject" label={t("subject")}>
             {(field) => (
-              <input
+              <Input
                 {...field}
                 type="text"
                 placeholder={t("subjectPlaceholder")}
@@ -134,11 +135,11 @@ export function ComposeForm({ unsentId, initial, draftId, attachment, onClose }:
           control={form.control}
           name="text"
           render={({ field }) => (
-            <textarea
+            <Textarea
               {...field}
               aria-label={t("text")}
               placeholder={t("textPlaceholder")}
-              className="placeholder:text-muted-foreground focus-visible:border-ring mx-2 my-2 min-h-32 flex-1 resize-none rounded-[14px] border border-transparent bg-transparent px-3 py-2 text-base leading-[1.6] outline-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:mx-4"
+              className="placeholder:text-muted-foreground focus-visible:border-ring mx-2 my-2 min-h-32 w-auto flex-1 resize-none rounded-[14px] border border-transparent bg-transparent px-3 py-2 text-base leading-[1.6] shadow-none focus-visible:ring-0 sm:mx-4"
             />
           )}
         />
@@ -158,7 +159,7 @@ export function ComposeForm({ unsentId, initial, draftId, attachment, onClose }:
         className="bg-summary focus-within:border-ring mx-4 mb-2.5 flex shrink-0 items-center gap-2.5 rounded-[18px] border border-transparent py-2.5 pr-2.5 pl-4"
       >
         <Sparkles aria-hidden className="text-link size-[17px] shrink-0" />
-        <input
+        <Input
           type="text"
           value={brief}
           onChange={(event) => setBrief(event.target.value)}
