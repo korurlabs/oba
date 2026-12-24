@@ -1,6 +1,6 @@
 # Oba Helm chart
 
-Runs Oba on Kubernetes: the Spring Boot API (`api`), the seven Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak` and `account`, and LiveKit, the media server of the voice and video calls. Each component is one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget.
+Runs Oba on Kubernetes: the Spring Boot API (`api`), the seven Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak` and `account`, and LiveKit, the media server of the voice and video calls. The API and each web app are one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget. LiveKit is one Deployment with two Services.
 
 The chart creates no database or identity provider, and no Secret but the keys of the [bundled servers](#secrets-of-the-bundled-servers). You bring PostgreSQL, an OpenID Connect issuer (Oba is developed against Keycloak) and the environment of each component.
 
