@@ -249,6 +249,8 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
         // Every command of these tests is answered well before this time.
         private static final Instant RETRY_BEFORE = Instant.parse("2027-01-10T00:00:00Z");
         private static final long LANDING_GRACE_SECONDS = DevicePackageConstant.INSTALL_LANDING_GRACE.toSeconds();
+        // After the first enrollment began and before the Mac was enrolled again.
+        private static final Instant LISTED_AT = Instant.parse("2026-12-20T12:00:00Z");
 
         // Other tests share the database, so only this organization's Macs are looked at.
         private List<DevicePackageTargetProjection> findMacsMissing() {
@@ -463,6 +465,96 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
             Instant installedAt = Instant.parse("2027-01-01T08:00:00Z");
             sendAndAnswer(DeviceCommandStatus.ACKNOWLEDGED, installedAt);
             listApp("com.example.other", "1.0", installedAt.minusSeconds(60));
+
+            // Act and Assert: the Mac is not listed.
+            assertThat(findMacsMissing()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac never sent the package that lists the app in the registered version is not listed")
+        void neverSentSameVersionListed_isNotListed() {
+            // Arrange: the Mac already runs the registered version before the app is sent.
+            listApp(devicePackage.getIdentifier(), devicePackage.getBundleVersion(), LISTED_AT);
+
+            // Act and Assert: the Mac is not listed.
+            assertThat(findMacsMissing()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac never sent the package that lists a newer numeric version is not listed")
+        void neverSentNewerNumericVersionListed_isNotListed() {
+            // Arrange: the Mac already runs a newer version before the app is sent.
+            listApp(devicePackage.getIdentifier(), "5.2410.0", LISTED_AT);
+
+            // Act and Assert: the Mac is not listed, so the newer app is not downgraded.
+            assertThat(findMacsMissing()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac never sent the package that lists an older version is listed")
+        void neverSentOlderVersionListed_isListed() {
+            // Arrange: the Mac runs an older version than the registered one.
+            listApp(devicePackage.getIdentifier(), "5.2408.0", LISTED_AT);
+
+            // Act and Assert: the Mac is listed.
+            assertThat(findMacsMissing()).extracting(DevicePackageTargetProjection::getDeviceId)
+                    .containsExactly(device.getId());
+        }
+
+        @Test
+        @DisplayName("A Mac without any app list is listed")
+        void noAppList_isListed() {
+            // Arrange: the Mac has sent no app list, and another Mac lists the app.
+            Device otherMac = deviceRepository.saveAndFlush(Device.builder()
+                    .organizationId(organization.getId())
+                    .serialNumber("C02" + uniqueSuffix().toUpperCase())
+                    .status(DeviceStatus.ENROLLED)
+                    .build());
+            deviceInstalledAppRepository.saveAndFlush(DeviceInstalledApp.builder()
+                    .organizationId(organization.getId())
+                    .deviceId(otherMac.getId())
+                    .bundleId(devicePackage.getIdentifier())
+                    .name("Some App")
+                    .version(devicePackage.getBundleVersion())
+                    .collectedAt(LISTED_AT)
+                    .build());
+
+            // Act and Assert: the Mac is listed.
+            assertThat(findMacsMissing()).extracting(DevicePackageTargetProjection::getDeviceId)
+                    .containsExactly(device.getId());
+        }
+
+        @Test
+        @DisplayName("A Mac that updated the app itself is not sent a newly registered older file")
+        void newFileAfterSelfUpdate_isNotListed() {
+            // Arrange: the Mac was sent the first file, updated the app itself, then a new file was registered.
+            devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, saveCommand().getId()));
+            listApp(devicePackage.getIdentifier(), "5.2410.0", LISTED_AT);
+            devicePackage.setPackageSha256("b".repeat(64));
+            devicePackageRepository.saveAndFlush(devicePackage);
+
+            // Act and Assert: the Mac is not listed.
+            assertThat(findMacsMissing()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An app list collected before a wipe does not count for the new enrollment")
+        void appListBeforeWipe_isListed() {
+            // Arrange: the Mac listed the app under its first enrollment, then was wiped and enrolled anew.
+            listApp(devicePackage.getIdentifier(), devicePackage.getBundleVersion(), LISTED_AT);
+            enrollAgain(null, DeviceDeactivationReason.REPLACED);
+
+            // Act and Assert: the Mac is listed.
+            assertThat(findMacsMissing()).extracting(DevicePackageTargetProjection::getDeviceId)
+                    .containsExactly(device.getId());
+        }
+
+        @Test
+        @DisplayName("An app list collected under the enrollment a renewal renews still counts")
+        void appListBeforeRenewal_isNotListed() {
+            // Arrange: the Mac listed the app under its first enrollment, then renewed its identity.
+            listApp(devicePackage.getIdentifier(), devicePackage.getBundleVersion(), LISTED_AT);
+            enrollAgain(enrollment.getId(), DeviceDeactivationReason.RENEWED);
 
             // Act and Assert: the Mac is not listed.
             assertThat(findMacsMissing()).isEmpty();
