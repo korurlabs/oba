@@ -95,7 +95,8 @@ public class StalwartJmapClient {
      * @param capabilities the capabilities the methods belong to
      * @param calls        the methods
      * @return the answer to each call
-     * @throws NotFoundException   when a call names a mailbox the user may not open
+     * @throws NotFoundException   when a call names a mailbox the user may not open, or a list is to go on after
+     *                             something it no longer has
      * @throws BadGatewayException when the server refuses a method or leaves one unanswered
      */
     public StalwartMethodAnswers call(String accessToken, List<String> capabilities, List<StalwartMethodCall> calls) {
@@ -193,6 +194,10 @@ public class StalwartJmapClient {
                 if (StalwartConstant.MAILBOX_OUT_OF_REACH_ERRORS.contains(error)) {
                     loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, METHOD_OUT_OF_REACH, callId, error);
                     throw new NotFoundException(ExceptionDomainStalwartError.NOT_MAILBOX_FOUND);
+                }
+                if (StalwartConstant.PAGE_START_MISSING_ERROR.equals(error)) {
+                    loggingService.info(LOG_PREFIX, LogLayer.CLIENT, METHOD_OUT_OF_REACH, callId, error);
+                    throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
                 }
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, METHOD_FAILED, callId, error);
                 throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);

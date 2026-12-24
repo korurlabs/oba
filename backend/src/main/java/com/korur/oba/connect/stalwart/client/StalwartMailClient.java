@@ -19,6 +19,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailText;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -80,23 +81,23 @@ public class StalwartMailClient {
     }
 
     /**
-     * Lists the newest mails of a folder, without their text.
+     * Lists the mails of a folder from the newest on, or those after a given one, without their text.
      *
      * @param accessToken the signed-in user's own access token
      * @param accountId   the mailbox
      * @param mailboxId   the folder
      * @param search      words to find in the names and the text, or blank for every mail
+     * @param olderThanId the mail the list goes on after, or null to start at the newest
      * @param limit       the most mails to return
      * @return the mails, newest first
+     * @throws NotFoundException when the list no longer has the mail it should go on after
      */
     public List<StalwartEmail> listEmails(String accessToken, String accountId, String mailboxId, String search,
-                                          int limit) {
+                                          String olderThanId, int limit) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAILS_LISTING, mailboxId, accountId);
         // Find the newest mails of the folder that match
-        StalwartMethodCall findNewest = new StalwartMethodCall("Email/query", Map.of(ACCOUNT_ID, accountId,
-                "filter", buildFilter(mailboxId, search),
-                "sort", List.of(Map.of("property", "receivedAt", "isAscending", false)),
-                "limit", limit), "newest");
+        StalwartMethodCall findNewest = new StalwartMethodCall("Email/query",
+                buildQuery(accountId, buildFilter(mailboxId, search), olderThanId, limit), "newest");
         // Read them in the same request, by the ids just found
         StalwartMethodCall readFound = new StalwartMethodCall("Email/get", Map.of(ACCOUNT_ID, accountId,
                 "#ids", Map.of("resultOf", "newest", "name", "Email/query", "path", "/ids"),
@@ -173,6 +174,21 @@ public class StalwartMailClient {
             folders.add(objectMapper.treeToValue(folder, StalwartMailbox.class));
         }
         return folders;
+    }
+
+    private Map<String, Object> buildQuery(String accountId, Map<String, Object> filter, String olderThanId,
+                                           int limit) {
+        Map<String, Object> query = new HashMap<>();
+        query.put(ACCOUNT_ID, accountId);
+        query.put("filter", filter);
+        query.put("sort", List.of(Map.of("property", "receivedAt", "isAscending", false)));
+        query.put("limit", limit);
+        if (olderThanId != null) {
+            // Counted from that mail and not from the top, so mail that arrives meanwhile shifts nothing
+            query.put("anchor", olderThanId);
+            query.put("anchorOffset", 1);
+        }
+        return query;
     }
 
     private Map<String, Object> buildFilter(String mailboxId, String search) {

@@ -11,10 +11,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 // 4. Internal
-import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxView;
@@ -26,6 +27,8 @@ import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -51,7 +54,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     private final LoggingService loggingService;
 
     @Override
-    public List<MailboxMessageSummaryResponse> listMail(MailboxView view, String search) {
+    public MailboxMessagePageResponse listMail(MailboxView view, String search, String before, int limit) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTING, view);
         // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
@@ -61,10 +64,13 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         // The folder the view shows
         StalwartMailbox folder = findFolder(stalwartMailClient.listMailboxes(mailboxes.accessToken(), account.id()),
                 view.getFolder());
-        // Its newest mails
-        List<MailboxMessageSummaryResponse> mails = listFolder(mailboxes, account, folder, view, search);
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTED, view, mails.size());
-        return mails;
+        // One mail more than the page holds tells whether there are older ones
+        List<StalwartEmail> emails = listFolder(mailboxes, account, folder, search, readPageStart(view, before),
+                limit + 1);
+        MailboxMessagePageResponse page = toPage(emails, account, view, limit);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTED, view,
+                page.items().size());
+        return page;
     }
 
     @Override
@@ -86,18 +92,35 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         return counts;
     }
 
-    private List<MailboxMessageSummaryResponse> listFolder(OpenMailboxes mailboxes, StalwartAccount account,
-                                                           StalwartMailbox folder, MailboxView view, String search) {
-        List<MailboxMessageSummaryResponse> mails = new ArrayList<>();
-        if (folder.id().isEmpty()) {
-            return mails;
+    private String readPageStart(MailboxView view, String before) {
+        if (before == null) {
+            return null;
         }
-        List<StalwartEmail> emails = stalwartMailClient.listEmails(mailboxes.accessToken(), account.id(), folder.id(),
-                search, MailboxConstant.LIST_LIMIT);
-        for (StalwartEmail email : emails) {
+        String prefix = view.getMailbox().getValue() + MailLocation.SEPARATOR;
+        if (!before.startsWith(prefix)) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.PAGE_START_ELSEWHERE, before,
+                    view);
+            throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
+        }
+        return before.substring(prefix.length());
+    }
+
+    private List<StalwartEmail> listFolder(OpenMailboxes mailboxes, StalwartAccount account, StalwartMailbox folder,
+                                           String search, String olderThanId, int limit) {
+        if (folder.id().isEmpty()) {
+            return List.of();
+        }
+        return stalwartMailClient.listEmails(mailboxes.accessToken(), account.id(), folder.id(), search, olderThanId,
+                limit);
+    }
+
+    private MailboxMessagePageResponse toPage(List<StalwartEmail> emails, StalwartAccount account, MailboxView view,
+                                              int limit) {
+        List<MailboxMessageSummaryResponse> mails = new ArrayList<>();
+        for (StalwartEmail email : emails.subList(0, Math.min(limit, emails.size()))) {
             mails.add(mailboxMessageMapper.toSummaryResponse(view.getMailbox(), account, view.getFolder(), email));
         }
-        return mails;
+        return new MailboxMessagePageResponse(mails, emails.size() > limit);
     }
 
     private StalwartMailbox findFolder(List<StalwartMailbox> folders, MailboxFolder wanted) {
