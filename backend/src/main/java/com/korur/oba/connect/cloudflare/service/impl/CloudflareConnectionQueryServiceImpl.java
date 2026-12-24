@@ -32,8 +32,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  *
  * Bigger picture:
  * The admin's read goes through the organization of the request, so another organization's connection is
- * never listed, and so does the team name lookup for WARP. The posture lookup has no organization of its
- * own: there the Access application decides it.
+ * never listed. The team name lookup for WARP goes through the organization its caller passes, which is
+ * that of the managed Mac. The posture lookup has no organization of its own: there the Access application
+ * decides it.
  *
  * @docType STANDARD
  * @author Merthan Tukus
