@@ -159,11 +159,9 @@ public interface ChatReadStateRepository extends JpaRepository<ChatReadState, UU
      * channel itself, for its read receipts.
      *
      * The readers are the people (kind HUMAN, so no agent) with an ACTIVE
-     * membership and an ACTIVE account who can read the channel: everyone of
-     * a channel without a space, the owners, admins and readers of the
-     * channel's live space for a space channel (named, or through a live
-     * organization group, resolved as app grants resolve groups), the member
-     * list of a direct conversation. memberSince is the later of the
+     * membership and an ACTIVE account who can read the channel under the
+     * rule of {@link ChatChannelRepository#existsReadableChannel}, apps
+     * aside. memberSince is the later of the
      * organization membership's created_at and the earliest join of the
      * channel's place, the same join time the unread counts start from (see
      * {@link ChatMessageRepository#findUnreadCountsByUsers}), so a reader who
@@ -171,6 +169,10 @@ public interface ChatReadStateRepository extends JpaRepository<ChatReadState, UU
      * without a read state has null position fields. One row per reader,
      * each read state found through chat_read_states_channel_uk.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization of the channel
      * @param channelId      ID of the channel; the caller has checked that it is live and readable
      * @return the readers ordered by user ID
@@ -189,37 +191,27 @@ public interface ChatReadStateRepository extends JpaRepository<ChatReadState, UU
                    ON cm.channel_id = c.id
                   AND cm.user_id = om.user_id
             LEFT JOIN LATERAL (
-                -- The earliest path of the reader into the channel's live space; null when there is none.
+                -- The earliest path of the reader into the live space of the channel; null when there is none.
                 SELECT MIN(p.joined_at) AS joined_at
                 FROM (
                     SELECT om.created_at AS joined_at
                     FROM kazan.chat_spaces s
-                    WHERE s.id = c.space_id
-                      AND s.deleted = false
-                      AND om.role IN ('OWNER', 'ADMIN')
+                    WHERE s.id = c.space_id AND s.deleted = false AND om.role IN ('OWNER', 'ADMIN')
                     UNION ALL
                     SELECT sm.created_at
                     FROM kazan.chat_spaces s
-                    JOIN kazan.chat_space_members sm
-                      ON sm.space_id = s.id
-                     AND sm.user_id = om.user_id
-                    WHERE s.id = c.space_id
-                      AND s.deleted = false
+                    JOIN kazan.chat_space_members sm ON sm.space_id = s.id AND sm.user_id = om.user_id
+                    WHERE s.id = c.space_id AND s.deleted = false
                     UNION ALL
                     SELECT CASE WHEN g.type = 'EVERYONE' THEN sog.created_at
                                 ELSE GREATEST(sog.created_at, gm.created_at) END
                     FROM kazan.chat_spaces s
                     JOIN kazan.chat_space_organization_groups sog ON sog.space_id = s.id
                     JOIN shrine.organization_groups g
-                      ON g.id = sog.group_id
-                     AND g.organization_id = s.organization_id
-                     AND g.deleted = false
+                      ON g.id = sog.group_id AND g.organization_id = s.organization_id AND g.deleted = false
                     LEFT JOIN shrine.organization_group_members gm
-                           ON gm.group_id = g.id
-                          AND gm.user_id = om.user_id
-                          AND gm.deleted = false
-                    WHERE s.id = c.space_id
-                      AND s.deleted = false
+                           ON gm.group_id = g.id AND gm.user_id = om.user_id AND gm.deleted = false
+                    WHERE s.id = c.space_id AND s.deleted = false
                       AND ((g.type = 'EVERYONE' AND u.kind <> 'AGENT')
                            OR (g.type = 'CUSTOM' AND gm.id IS NOT NULL))
                 ) p
@@ -253,6 +245,10 @@ public interface ChatReadStateRepository extends JpaRepository<ChatReadState, UU
      * creation for every reader. A reader without a read state has null
      * position fields.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization of the thread
      * @param threadId       ID of the thread; the caller has checked that it is live and readable
      * @return the readers ordered by user ID
@@ -285,20 +281,13 @@ public interface ChatReadStateRepository extends JpaRepository<ChatReadState, UU
                    OR (c.visibility <> 'DIRECT'
                        AND (c.space_id IS NULL
                             OR om.role IN ('OWNER', 'ADMIN')
-                            OR EXISTS (SELECT 1
-                                       FROM kazan.chat_spaces s
-                                       WHERE s.id = c.space_id
-                                         AND s.deleted = false
-                                         AND (EXISTS (SELECT 1
-                                                      FROM kazan.chat_space_members sm
-                                                      WHERE sm.space_id = s.id
-                                                        AND sm.user_id = om.user_id)
-                                              OR EXISTS (SELECT 1
-                                                         FROM kazan.chat_space_organization_groups sog
-                                                         JOIN shrine.organization_groups g
-                                                           ON g.id = sog.group_id
-                                                          AND g.organization_id = s.organization_id
-                                                          AND g.deleted = false
+                            OR EXISTS (SELECT 1 FROM kazan.chat_spaces s
+                                       WHERE s.id = c.space_id AND s.deleted = false
+                                         AND (EXISTS (SELECT 1 FROM kazan.chat_space_members sm
+                                                      WHERE sm.space_id = s.id AND sm.user_id = om.user_id)
+                                              OR EXISTS (SELECT 1 FROM kazan.chat_space_organization_groups sog
+                                                         JOIN shrine.organization_groups g ON g.id = sog.group_id
+                                                          AND g.organization_id = s.organization_id AND g.deleted = false
                                                          WHERE sog.space_id = s.id
                                                            AND ((g.type = 'EVERYONE' AND u.kind <> 'AGENT')
                                                                 OR (g.type = 'CUSTOM'

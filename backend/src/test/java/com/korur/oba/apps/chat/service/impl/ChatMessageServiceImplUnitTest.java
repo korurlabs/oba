@@ -107,6 +107,7 @@ import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.mention.helper.MentionParser;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -115,7 +116,6 @@ import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentQueryService;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
-import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 
 @ExtendWith(MockitoExtension.class)
 class ChatMessageServiceImplUnitTest {
@@ -221,13 +221,20 @@ class ChatMessageServiceImplUnitTest {
      * The readers the channel query service would find: the organization's
      * active members, kept to the member list of a direct conversation and
      * to those who may open the channel's app, from the same mocks.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     private Set<UUID> readersOf(ChatChannel readChannel) {
         Set<UUID> readers = new LinkedHashSet<>();
+        // Every active member of the organization.
         for (OrganizationMemberSummaryProjection member
                 : organizationMemberQueryService.listActiveMemberSummaries(organizationId, Instant.now())) {
             readers.add(member.getUserId());
         }
+        // A direct conversation keeps those on its member list.
         if (readChannel.getVisibility() == ChatChannelVisibility.DIRECT) {
             readers.retainAll(new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(readChannel.getId())));
         }

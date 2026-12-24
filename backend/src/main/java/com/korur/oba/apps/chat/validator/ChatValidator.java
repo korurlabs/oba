@@ -719,8 +719,8 @@ public class ChatValidator {
      * Ensures a channel asking for a purpose other than
      * {@link ChatChannelPurpose#GENERAL} does not take it from another
      * channel: only one live channel of an organization holds such a
-     * purpose, and an admin gives it up explicitly by setting that channel to
-     * GENERAL first, so posts and readers never move to a channel by
+     * purpose, and an admin gives it up explicitly by deleting that channel
+     * first, so posts and readers never move to a channel by
      * surprise. The channel that already holds the purpose may keep it.
      *
      * @param organizationId the request's organization, for the log

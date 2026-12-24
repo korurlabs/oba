@@ -575,6 +575,33 @@ class ChatChannelServiceImplUnitTest {
             assertThat(savedChannel().getSpaceId()).isNull();
             verifyNoInteractions(chatSpaceService);
         }
+
+        @Test
+        @DisplayName("A General channel is placed after the last ungrouped channel of its space")
+        void generalChannel_isPlacedAfterTheLastUngroupedChannel() {
+            // Arrange: the last ungrouped channel of the organization's first space is at position 4.
+            when(chatChannelRepository.findLastUngroupedPosition(defaultSpaceId)).thenReturn(4);
+
+            // Act: the admin creates a General channel without naming a space.
+            service.createChannel(admin, organizationId, aCreateRequestInSpace(ChatChannelPurpose.GENERAL, null));
+
+            // Assert: the channel is stored at position 5.
+            assertThat(savedChannel().getPosition()).isEqualTo(5);
+        }
+
+        @Test
+        @DisplayName("A purpose channel keeps position 0 and no space order is looked up")
+        void purposeChannel_keepsPositionZero() {
+            // Arrange: a daily updates channel names no space.
+            ChatChannelCreateRequest request = aCreateRequestInSpace(ChatChannelPurpose.DAILY_UPDATES, null);
+
+            // Act: the admin creates the channel.
+            service.createChannel(admin, organizationId, request);
+
+            // Assert: the channel is stored at position 0 without a position lookup.
+            assertThat(savedChannel().getPosition()).isZero();
+            verify(chatChannelRepository, never()).findLastUngroupedPosition(any());
+        }
     }
 
     @Nested

@@ -10,6 +10,7 @@ import lombok.Builder;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 
 /**
@@ -33,6 +34,9 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
  * @param allowedFaults     the allowed faults of a chaos experiment, or null
  * @param abortConditions   the abort conditions of a chaos experiment, or null
  * @param rollback          the rollback of a chaos experiment, or null
+ * @param scenario          the situation the drill rehearses, or null
+ * @param successCriteria   what must be true for the drill to count as passed, or null
+ * @param outcome           how the drill ended, or null while it is not judged
  */
 @Builder
 @Schema(description = "Drill details of a DRILL ticket")
@@ -100,6 +104,18 @@ public record TicketDrillResponse(
 
         @Schema(description = "Rollback of a chaos experiment; null on another drill type", nullable = true,
                 example = "Remove the latency rule and scale the deployment back to three pods")
-        String rollback
+        String rollback,
+
+        @Schema(description = "Scenario the drill rehearses", nullable = true,
+                example = "An attacker deleted the production PostgreSQL server")
+        String scenario,
+
+        @Schema(description = "Success criteria of the drill", nullable = true,
+                example = "All rows are back within four hours")
+        String successCriteria,
+
+        @Schema(description = "Outcome: PASSED, PARTIALLY_PASSED or FAILED; null while the drill is not judged",
+                nullable = true, example = "PASSED")
+        TicketDrillOutcome outcome
 ) {
 }

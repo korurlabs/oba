@@ -33,6 +33,11 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * organizations, so an organization reads the same whether it was created
  * before or after spaces existed. No agent is named on it: a new
  * organization has none yet.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -49,7 +54,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Override
     @Transactional
     public UUID findOrCreateDefaultSpace(UUID organizationId) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_DEFAULT_SPACE_FINDING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_DEFAULT_SPACE_FINDING,
                 organizationId);
 
         // An organization that has a live space keeps using its first one.
@@ -59,7 +64,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // Otherwise it gets the space every organization starts with.
         UUID spaceId = selectOrCreateDefaultSpace(organizationId, firstSpace);
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_DEFAULT_SPACE_FOUND,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_DEFAULT_SPACE_FOUND,
                 organizationId, spaceId);
         return spaceId;
     }
@@ -69,8 +74,15 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
      * the organization's name cut to the longest space name, at the top of
      * the order, created by nobody, with the Everyone group assigned when the
      * organization has one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     private UUID selectOrCreateDefaultSpace(UUID organizationId, Optional<ChatSpace> firstSpace) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_DEFAULT_SPACE_SELECTING,
+                organizationId, firstSpace.isPresent());
         if (firstSpace.isPresent()) {
             return firstSpace.get().getId();
         }

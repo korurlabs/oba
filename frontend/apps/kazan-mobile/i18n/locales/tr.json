@@ -449,7 +449,7 @@
   "chatChannelErrorMembersNotExpected": "Üyeler yalnızca bir kanal özel yapılırken seçilebilir.",
   "chatChannelErrorNotPrivate": "Üyeler yalnızca özel bir kanalda yönetilir.",
   "chatChannelErrorPurposePrivate": "Bu kanalı özel yapmadan önce Genel olarak ayarlayın.",
-  "chatChannelErrorPurposeTaken": "Bu amaç zaten başka bir kanala ait. Önce o kanalı Genel olarak ayarlayın.",
+  "chatChannelErrorPurposeTaken": "Bu amaç zaten başka bir kanala ait. Önce o kanalı silin.",
   "chatChannelErrorMemberNotActive": "Eklediğiniz herkes kuruluşun aktif bir üyesi olmalıdır.",
   "chatChannelErrorNotFound": "Bu kanal artık yok veya artık erişiminiz yok.",
   "chatChannelErrorNotAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
