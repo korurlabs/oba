@@ -1,0 +1,22 @@
+package com.korur.oba.apps.mail.constant.service;
+
+/**
+ * Log messages of the Mail app's services and helpers. They name ids and counts only: never an address, a subject
+ * or a word of a mail.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+public final class MailboxServiceLogConstant {
+
+    private MailboxServiceLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String MAILBOXES_OPENING = "Opening the user's mailboxes";
+    public static final String MAILBOXES_OPENED = "Opened the user's mailboxes: {}";
+    public static final String COUNTS_READING = "Reading the mail counts";
+    public static final String COUNTS_READ = "Read the mail counts: folders={}";
+}

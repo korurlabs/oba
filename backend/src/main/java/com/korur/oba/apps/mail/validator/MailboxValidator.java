@@ -1,0 +1,63 @@
+package com.korur.oba.apps.mail.validator;
+
+// 1. Framework-level
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.stereotype.Component;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+/**
+ * The checks of the Mail app.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+@Component
+@RequiredArgsConstructor
+public class MailboxValidator {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxValidator.class);
+
+    private final LoggingService loggingService;
+
+    /**
+     * Ensures there is a mail server, so the user learns that mail is off instead of getting an error.
+     *
+     * @param properties the mail server's settings
+     * @throws ServiceUnavailableException UPS_MAIL_UNAVAILABLE while no server is set
+     */
+    public void ensureConfigured(StalwartProperties properties) {
+        if (!properties.isConfigured()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_CONFIGURED);
+            throw new ServiceUnavailableException(ExceptionDomainMailError.UPS_MAIL_UNAVAILABLE);
+        }
+    }
+
+    /**
+     * Ensures the request carries the user's own sign-in, which is what opens their mailbox. An API token acts for
+     * a user without it, and Oba has no other way into a mailbox.
+     *
+     * @param authentication how the request was authenticated, or null
+     * @throws ForbiddenException SEC_SIGN_IN_REQUIRED for anything but the user's own sign-in
+     */
+    public void ensureSignedInUser(Authentication authentication) {
+        if (!(authentication instanceof JwtAuthenticationToken)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SIGN_IN_REQUIRED);
+            throw new ForbiddenException(ExceptionDomainMailError.SEC_SIGN_IN_REQUIRED);
+        }
+    }
+}

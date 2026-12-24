@@ -1,0 +1,79 @@
+package com.korur.oba.apps.mail.mock_data;
+
+// 1. Framework-level
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.client.RestClient;
+
+// 2. Third-party
+import tools.jackson.databind.json.JsonMapper;
+
+// 3. Java SDK
+import java.io.IOException;
+import java.util.Map;
+
+// 4. Internal
+import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
+import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
+import com.korur.oba.connect.stalwart.client.StalwartMailClient;
+import com.korur.oba.connect.stalwart.config.StalwartConfig;
+import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.support.StalwartServerStub;
+
+/**
+ * The Mail app's own classes around the real JMAP client and a stub mail server, for tests that follow a request
+ * from the signed-in user to the wire. Ayla has her own mailbox and the shared info; Berk has only his own.
+ */
+public final class MailTestBench implements AutoCloseable {
+
+    public static final String AYLA = "token-of-ayla";
+    public static final String BERK = "token-of-berk";
+    public static final String AYLA_ACCOUNT = "acc-ayla";
+    public static final String INFO_ACCOUNT = "acc-info";
+
+    /** The folders a new mailbox has, with some mail in them. */
+    public static final String FOLDERS = """
+            {"list":[
+              {"id":"f-inbox","role":"inbox","totalEmails":9,"unreadEmails":4},
+              {"id":"f-drafts","role":"drafts","totalEmails":2,"unreadEmails":0},
+              {"id":"f-sent","role":"sent","totalEmails":7,"unreadEmails":0},
+              {"id":"f-junk","role":"junk","totalEmails":3,"unreadEmails":3},
+              {"id":"f-trash","role":"trash","totalEmails":5,"unreadEmails":0}]}""";
+
+    public final StalwartServerStub stalwart;
+    public final LoggingService loggingService = new LoggingService();
+    public final StalwartProperties properties = new StalwartProperties();
+    public final StalwartJmapClient jmapClient;
+    public final StalwartMailClient mailClient;
+    public final MailboxValidator validator = new MailboxValidator(loggingService);
+    public final MailboxAccessHelper accessHelper;
+
+    public MailTestBench() throws IOException {
+        stalwart = new StalwartServerStub();
+        stalwart.allow(AYLA, Map.entry(AYLA_ACCOUNT, "ayla@example.test"),
+                Map.of(INFO_ACCOUNT, "info@example.test", "acc-foreign", "sales@other.test"));
+        stalwart.allow(BERK, Map.entry("acc-berk", "berk@example.test"), Map.of());
+        stalwart.answerMethod("Mailbox/get", FOLDERS);
+        properties.setInternalUrl(stalwart.url());
+        StalwartConfig config = new StalwartConfig(loggingService);
+        jmapClient = config.stalwartJmapClient(RestClient.builder(), properties);
+        mailClient = config.stalwartMailClient(jmapClient, JsonMapper.builder().build());
+        accessHelper = new MailboxAccessHelper(properties, jmapClient, validator, loggingService);
+        signIn(AYLA);
+    }
+
+    /** Signs a user in with the access token Keycloak gave them. */
+    public void signIn(String token) {
+        Jwt jwt = Jwt.withTokenValue(token).header("alg", "none").subject("subject").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+    }
+
+    @Override
+    public void close() {
+        SecurityContextHolder.clearContext();
+        stalwart.close();
+    }
+}
