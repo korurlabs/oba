@@ -115,15 +115,17 @@ class ChatSignalWireShapeUnitTest {
     @Test
     void unreadSignal() throws JacksonException {
         ChatUnreadResponse unread = new ChatUnreadResponse(
-                List.of(new ChatConversationUnreadResponse(CHANNEL_ID, CHANNEL_ID, 3, 1, MESSAGE_ID, CREATED_AT)),
-                List.of(new ChatConversationUnreadResponse(THREAD_ID, CHANNEL_ID, 2, 1, null, null)), 5, 2);
+                List.of(new ChatConversationUnreadResponse(CHANNEL_ID, CHANNEL_ID, null, 3, 1, MESSAGE_ID,
+                        CREATED_AT)),
+                List.of(new ChatConversationUnreadResponse(THREAD_ID, CHANNEL_ID, null, 2, 1, null, null)), 5, 2);
 
         assertThat(objectMapper.writeValueAsString(ChatUnreadSignal.of(unread))).isEqualTo(
                 "{\"type\":\"UNREAD_CHANGED\",\"unread\":{\"channels\":[{\"id\":\"" + CHANNEL_ID
-                        + "\",\"channelId\":\"" + CHANNEL_ID + "\",\"unread\":3,\"mentionCount\":1,"
+                        + "\",\"channelId\":\"" + CHANNEL_ID + "\",\"spaceId\":null,\"unread\":3,\"mentionCount\":1,"
                         + "\"lastReadMessageId\":\"" + MESSAGE_ID + "\",\"lastReadAt\":\"2026-10-20T09:15:30Z\"}],"
                         + "\"threads\":[{\"id\":\"" + THREAD_ID + "\",\"channelId\":\"" + CHANNEL_ID
-                        + "\",\"unread\":2,\"mentionCount\":1,\"lastReadMessageId\":null,\"lastReadAt\":null}],"
+                        + "\",\"spaceId\":null,\"unread\":2,\"mentionCount\":1,\"lastReadMessageId\":null,"
+                        + "\"lastReadAt\":null}],"
                         + "\"total\":5,\"mentionTotal\":2}}");
     }
 
