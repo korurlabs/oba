@@ -289,7 +289,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             List<UUID> joining = new ArrayList<>();
             joining.add(user.getId());
             joining.addAll(tokens.userIds());
-            quotedAuthorToJoin(organizationId, channel, user, tokens, replyTarget).ifPresent(joining::add);
+            quotedAuthorToJoin(channel, user, tokens, replyTarget).ifPresent(joining::add);
             addThreadMembers(thread, joining);
             recordThreadReply(user, thread, message);
         }
@@ -813,8 +813,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * the thread. Empty without a quote, for a quote of the sender's own
      * message, and for an author who can no longer read the channel.
      */
-    private Optional<UUID> quotedAuthorToJoin(UUID organizationId, ChatChannel channel, User sender,
-                                              ParsedMentions tokens, ChatMessage replyTarget) {
+    private Optional<UUID> quotedAuthorToJoin(ChatChannel channel, User sender, ParsedMentions tokens,
+                                              ChatMessage replyTarget) {
         if (replyTarget == null) {
             return Optional.empty();
         }
