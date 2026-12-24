@@ -22,6 +22,20 @@ describe("SidebarWidthProvider", () => {
     expect(await widthAfterRestore(null)).toBe("236");
   });
 
+  test("starts at the app's own default, and a stored width still wins", async () => {
+    const widthWithDefault = async (stored: Array<[string, string]>, defaultWidth: number) => {
+      storage.store = new Map(stored);
+      const screen = await renderLive(tree(<Probe />, defaultWidth));
+      await screen.settle();
+      const width = probe(screen).attribute("data-width");
+      await cleanup();
+      return width;
+    };
+    expect(await widthWithDefault([], 300)).toBe("300");
+    expect(await widthWithDefault([], 900)).toBe("480");
+    expect(await widthWithDefault([[STORAGE_KEY, "250"]], 300)).toBe("250");
+  });
+
   test("reads a stored width", async () => {
     expect(await widthAfterRestore("272")).toBe("272");
   });
@@ -30,8 +44,8 @@ describe("SidebarWidthProvider", () => {
     expect(await widthAfterRestore("100")).toBe("206");
   });
 
-  test("clamps a stored width to 320 at the high end", async () => {
-    expect(await widthAfterRestore("999")).toBe("320");
+  test("clamps a stored width to 480 at the high end", async () => {
+    expect(await widthAfterRestore("999")).toBe("480");
   });
 
   test("ignores a stored value that is not a number", async () => {

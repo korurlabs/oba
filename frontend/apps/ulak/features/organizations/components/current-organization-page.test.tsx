@@ -52,6 +52,9 @@ const actualIntegrations = {
 const actualAzure = {
   ...(await import("@/features/integrations/components/azure-connections-tab")),
 };
+const actualCloudflare = {
+  ...(await import("@/features/integrations/components/cloudflare-connection-tab")),
+};
 const actualApple = {
   ...(await import("@/features/integrations/components/apple-connection-tab")),
 };
@@ -131,6 +134,10 @@ mock.module("@/features/integrations/components/apple-connection-tab", () => ({
   ...actualApple,
   AppleConnectionTab: body("appleIntegration"),
 }));
+mock.module("@/features/integrations/components/cloudflare-connection-tab", () => ({
+  ...actualCloudflare,
+  CloudflareConnectionTab: body("cloudflareIntegration"),
+}));
 mock.module("@/features/devices/components/device-detail-view", () => ({
   ...actualDeviceDetail,
   DeviceDetailView: (props: { deviceId: string; isOwner?: boolean }) => (
@@ -172,6 +179,10 @@ afterAll(() => {
   mock.module("@/features/integrations/components/integrations-tab", () => actualIntegrations);
   mock.module("@/features/integrations/components/azure-connections-tab", () => actualAzure);
   mock.module("@/features/integrations/components/apple-connection-tab", () => actualApple);
+  mock.module(
+    "@/features/integrations/components/cloudflare-connection-tab",
+    () => actualCloudflare
+  );
   mock.module("@/features/devices/components/device-detail-view", () => actualDeviceDetail);
   mock.module("@/features/devices/components/devices-tab", () => actualDevicesTab);
   mock.module("@/features/devices/components/device-baseline-form", () => actualBaselineForm);
@@ -194,6 +205,7 @@ const SECTIONS: Array<{ section: OrganizationSection; title: string }> = [
   { section: "integrations", title: en.sidebar.integrations },
   { section: "azureIntegration", title: en.sidebar.azureIntegration },
   { section: "appleIntegration", title: en.sidebar.appleIntegration },
+  { section: "cloudflareIntegration", title: en.sidebar.cloudflareIntegration },
   { section: "settings", title: en.sidebar.organizationSettings },
   { section: "appSettings", title: en.sidebar.organizationSettings },
   { section: "kazanSettings", title: en.appSettings.kazan.title },
@@ -258,6 +270,7 @@ describe("CurrentOrganizationPage sections", () => {
     "integrations",
     "azureIntegration",
     "appleIntegration",
+    "cloudflareIntegration",
   ] as const) {
     test(`${section} answers not found for a MEMBER and a GUEST, without its body`, () => {
       for (const role of ["MEMBER", "GUEST"] as const) {

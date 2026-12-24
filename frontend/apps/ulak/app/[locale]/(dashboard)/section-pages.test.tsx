@@ -39,6 +39,11 @@ const PAGES: Array<{ route: string; section: OrganizationSection; title: string 
   { route: "integrations", section: "integrations", title: "integrations" },
   { route: "integrations/azure", section: "azureIntegration", title: "azureIntegration" },
   { route: "integrations/apple", section: "appleIntegration", title: "appleIntegration" },
+  {
+    route: "integrations/cloudflare",
+    section: "cloudflareIntegration",
+    title: "cloudflareIntegration",
+  },
   { route: "settings", section: "settings", title: "organizationSettings" },
   { route: "settings/apps", section: "appSettings", title: "overview.title" },
   { route: "settings/apps/kazan", section: "kazanSettings", title: "kazan.title" },

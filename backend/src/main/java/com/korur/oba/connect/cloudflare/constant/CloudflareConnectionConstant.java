@@ -1,7 +1,7 @@
 package com.korur.oba.connect.cloudflare.constant;
 
 /**
- * Value formats, audit names and constraint names of an organization's Cloudflare
+ * Request paths, value formats, audit names and constraint names of an organization's Cloudflare
  * connection.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -10,6 +10,11 @@ public final class CloudflareConnectionConstant {
     private CloudflareConnectionConstant() {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
+
+    // ── Paths ───────────────────────────────────────────────────────────────
+    // Under no app: the connection belongs to the organization, like its Apple connection.
+    public static final String CONNECTIONS_PATH = "/cloudflare/connections";
+    public static final String CONNECTION_PATH = "/{connectionId}";
 
     // ── Formats ─────────────────────────────────────────────────────────────
     // A hostname label under cloudflareaccess.com, the only domain Access issues team domains on. Lower case
@@ -26,6 +31,7 @@ public final class CloudflareConnectionConstant {
     // ── Audit ───────────────────────────────────────────────────────────────
     public static final String AUDIT_ENTITY_TYPE = "CloudflareConnection";
     public static final String AUDIT_ACTION_CONNECTION_CREATED = "CLOUDFLARE_CONNECTION_CREATED";
+    public static final String AUDIT_ACTION_CONNECTION_UPDATED = "CLOUDFLARE_CONNECTION_UPDATED";
     public static final String AUDIT_ACTION_CONNECTION_DELETED = "CLOUDFLARE_CONNECTION_DELETED";
     public static final String AUDIT_FIELD_TEAM_DOMAIN = "teamDomain";
     public static final String AUDIT_FIELD_AUD_TAG = "audTag";
