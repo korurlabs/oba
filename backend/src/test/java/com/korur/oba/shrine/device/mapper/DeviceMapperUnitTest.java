@@ -24,6 +24,10 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceFindingInternal;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceDeviceFindingQueryService;
+import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.connect.apple.helper.AppleMdmPlistHelper;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
@@ -33,10 +37,12 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
+import com.korur.oba.shrine.device.dto.response.DeviceComplianceResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
+import com.korur.oba.shrine.device.dto.response.embedded.DeviceFindingEmbeddedResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
@@ -58,13 +64,13 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
- * Unit tests of {@link DeviceMapper}: the list rows, the owner response and the audit values of an owner
- * change.
+ * Unit tests of {@link DeviceMapper}: the list rows, the owner response, the audit values of an owner
+ * change and the compliance of a Mac with its open Kazan findings.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Mapping a managed Mac")
@@ -97,6 +103,10 @@ class DeviceMapperUnitTest {
     @Mock
     private AppleMdmPlistHelper appleMdmPlistHelper;
 
+    // Answers the open Kazan findings of each Mac by serial number.
+    @Mock
+    private ComplianceDeviceFindingQueryService complianceDeviceFindingQueryService;
+
     // Takes the logs.
     @Mock
     private LoggingService loggingService;
@@ -116,7 +126,8 @@ class DeviceMapperUnitTest {
     @BeforeEach
     void setUp() {
         mapper = new DeviceMapper(userQueryService, deviceEnrollmentQueryService, deviceInventoryQueryService,
-                deviceFileVaultKeyQueryService, deviceBaselineQueryService, appleMdmPlistHelper, new DeviceHelper(loggingService), loggingService);
+                deviceFileVaultKeyQueryService, deviceBaselineQueryService, appleMdmPlistHelper, new DeviceHelper(loggingService),
+                complianceDeviceFindingQueryService, loggingService);
     }
 
     /**
@@ -857,6 +868,105 @@ class DeviceMapperUnitTest {
 
             // Assert
             assertThat(rows).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Mapping a Mac with its open findings")
+    class ToComplianceResponse {
+
+        @Test
+        @DisplayName("Every field of every finding is carried, in Kazan's order, with the count of findings")
+        void macWithFindings_carriesEveryFieldAndTheCount() {
+            // Arrange: a Mac for which Kazan holds two open findings.
+            Device device = Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID())
+                    .serialNumber("C02A").build();
+            Instant openedAt = Instant.parse("2026-12-22T09:00:00Z");
+            ComplianceDeviceFindingInternal fileVault = ComplianceDeviceFindingInternal.builder()
+                    .ticketKey("OPS-4").title("Mac C02A fails the device rule FILEVAULT")
+                    .ruleKey(ComplianceDeviceRuleKey.FILEVAULT).priority(TicketPriority.P1).openedAt(openedAt).build();
+            ComplianceDeviceFindingInternal firewall = ComplianceDeviceFindingInternal.builder()
+                    .ticketKey("OPS-9").title("Mac C02A fails the device rule FIREWALL")
+                    .ruleKey(ComplianceDeviceRuleKey.FIREWALL).priority(TicketPriority.P1).openedAt(openedAt).build();
+            when(complianceDeviceFindingQueryService.getOpenFindingsBySerialNumber(device.getOrganizationId(),
+                    List.of("C02A"))).thenReturn(Map.of("C02A", List.of(fileVault, firewall)));
+
+            // Act
+            DeviceComplianceResponse compliance = mapper.toComplianceResponse(device);
+
+            // Assert: the Mac, the count and the first finding in full; the second keeps its place.
+            assertThat(compliance.deviceId()).isEqualTo(device.getId());
+            assertThat(compliance.openFindingCount()).isEqualTo(2);
+            DeviceFindingEmbeddedResponse first = compliance.openFindings().get(0);
+            assertThat(first.ticketKey()).isEqualTo("OPS-4");
+            assertThat(first.title()).isEqualTo("Mac C02A fails the device rule FILEVAULT");
+            assertThat(first.ruleKey()).isEqualTo(ComplianceDeviceRuleKey.FILEVAULT);
+            assertThat(first.priority()).isEqualTo(TicketPriority.P1);
+            assertThat(first.openedAt()).isEqualTo(openedAt);
+            assertThat(compliance.openFindings().get(1).ticketKey()).isEqualTo("OPS-9");
+        }
+
+        @Test
+        @DisplayName("A Mac without open findings counts zero and has an empty list")
+        void macWithoutFindings_countsZero() {
+            // Arrange: Kazan holds no open finding for the Mac.
+            Device device = Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID())
+                    .serialNumber("C02B").build();
+            when(complianceDeviceFindingQueryService.getOpenFindingsBySerialNumber(device.getOrganizationId(),
+                    List.of("C02B"))).thenReturn(Map.of("C02B", List.of()));
+
+            // Act
+            DeviceComplianceResponse compliance = mapper.toComplianceResponse(device);
+
+            // Assert
+            assertThat(compliance.openFindingCount()).isZero();
+            assertThat(compliance.openFindings()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Mapping a page of Macs with their open findings")
+    class ToComplianceResponses {
+
+        @Test
+        @DisplayName("Kazan is asked once for every Mac on the page, and each Mac gets its own findings in page order")
+        void pageOfMacs_readsFindingsOnceInPageOrder() {
+            // Arrange: two Macs of the organization, only the second with an open finding.
+            UUID organizationId = UUID.randomUUID();
+            Device first = Device.builder().id(UUID.randomUUID()).organizationId(organizationId).serialNumber("C02A")
+                    .build();
+            Device second = Device.builder().id(UUID.randomUUID()).organizationId(organizationId).serialNumber("C02B")
+                    .build();
+            Instant openedAt = Instant.parse("2026-12-23T10:00:00Z");
+            ComplianceDeviceFindingInternal sip = ComplianceDeviceFindingInternal.builder()
+                    .ticketKey("OPS-12").title("Mac C02B fails the device rule SIP")
+                    .ruleKey(ComplianceDeviceRuleKey.SIP).priority(TicketPriority.P1).openedAt(openedAt).build();
+            when(complianceDeviceFindingQueryService.getOpenFindingsBySerialNumber(organizationId,
+                    List.of("C02A", "C02B"))).thenReturn(Map.of("C02A", List.of(), "C02B", List.of(sip)));
+
+            // Act
+            List<DeviceComplianceResponse> rows = mapper.toComplianceResponses(List.of(first, second));
+
+            // Assert: one row per Mac in page order, every field of the finding carried.
+            assertThat(rows).containsExactly(
+                    DeviceComplianceResponse.builder().deviceId(first.getId()).openFindingCount(0)
+                            .openFindings(List.of()).build(),
+                    DeviceComplianceResponse.builder().deviceId(second.getId()).openFindingCount(1)
+                            .openFindings(List.of(DeviceFindingEmbeddedResponse.builder().ticketKey("OPS-12")
+                                    .title("Mac C02B fails the device rule SIP").ruleKey(ComplianceDeviceRuleKey.SIP)
+                                    .priority(TicketPriority.P1).openedAt(openedAt).build()))
+                            .build());
+        }
+
+        @Test
+        @DisplayName("An empty page has no rows and does not ask Kazan")
+        void emptyPage_hasNoRowsAndAsksNothing() {
+            // Act
+            List<DeviceComplianceResponse> rows = mapper.toComplianceResponses(new ArrayList<>());
+
+            // Assert
+            assertThat(rows).isEmpty();
+            verifyNoInteractions(complianceDeviceFindingQueryService);
         }
     }
 }
