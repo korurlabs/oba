@@ -86,4 +86,38 @@ class DevicePackageValidatorUnitTest {
                             ExceptionDomainDeviceError.NOT_DEVICE_PACKAGE_FOUND.getCode());
         }
     }
+
+    @Nested
+    @DisplayName("Checking that the organization requires the app")
+    class EnsureRequiredPackageExistsForUpdate {
+
+        @Test
+        @DisplayName("A required app of the organization is returned locked")
+        void requiredApp_isReturned() {
+            // Arrange: the organization requires the app.
+            DevicePackage stored = DevicePackage.builder().organizationId(ORGANIZATION_ID).required(true).build();
+            when(devicePackageRepository.findRequiredForUpdate(PACKAGE_ID, ORGANIZATION_ID))
+                    .thenReturn(Optional.of(stored));
+
+            // Act: the app is checked.
+            DevicePackage checked = validator.ensureRequiredPackageExistsForUpdate(ORGANIZATION_ID, PACKAGE_ID);
+
+            // Assert: the stored package comes back.
+            assertThat(checked).isSameAs(stored);
+        }
+
+        @Test
+        @DisplayName("Another organization's app and one no longer required are refused with DEV_NOT_006")
+        void appNotRequired_isRefused() {
+            // Arrange: the scoped lookup finds nothing.
+            when(devicePackageRepository.findRequiredForUpdate(PACKAGE_ID, ORGANIZATION_ID))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert: the check refuses with 404 and the package code.
+            assertThatThrownBy(() -> validator.ensureRequiredPackageExistsForUpdate(ORGANIZATION_ID, PACKAGE_ID))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainDeviceError.NOT_DEVICE_PACKAGE_FOUND.getCode());
+        }
+    }
 }

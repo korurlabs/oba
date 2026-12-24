@@ -25,7 +25,7 @@ import { SIDEBAR_SCALE, SIDEBAR_WIDTH, useSidebar } from "./sidebar";
  */
 export const SIDEBAR_WIDTH_MIN_PX = Math.round(224 * SIDEBAR_SCALE);
 /** Widest sidebar a viewer can drag to. */
-export const SIDEBAR_WIDTH_MAX_PX = 320;
+export const SIDEBAR_WIDTH_MAX_PX = 480;
 /** Pixels in one rem: the sky theme keeps the browser's default root font size. */
 const PX_PER_REM = 16;
 /**
@@ -69,16 +69,22 @@ function writeStoredWidth(storageKey: string, width: number): void {
  * default, one out of range is clamped. When storage is unavailable a chosen
  * width lasts until the page is left.
  *
+ * An app whose menu holds long names, such as page titles, passes a wider
+ * `defaultWidth`; it applies until the viewer chooses a width.
+ *
  * `preview` changes the width without remembering it (every pointer move of a
  * drag); `commit` changes and remembers it.
  */
-export function useSidebarWidth(storageKey: string): {
+export function useSidebarWidth(
+  storageKey: string,
+  defaultWidth: number = SIDEBAR_WIDTH_DEFAULT_PX
+): {
   width: number;
   isRestored: boolean;
   preview: (width: number) => void;
   commit: (width: number) => void;
 } {
-  const [width, setWidth] = useState(SIDEBAR_WIDTH_DEFAULT_PX);
+  const [width, setWidth] = useState(() => clampSidebarWidth(defaultWidth));
   const [isRestored, setIsRestored] = useState(false);
 
   useEffect(() => {
@@ -135,13 +141,16 @@ const SidebarWidthContext = createContext<SidebarWidthContextValue | null>(null)
  */
 export function SidebarWidthProvider({
   storageKey,
+  defaultWidth,
   children,
 }: {
   /** Where this browser remembers the width; one key per app. */
   storageKey: string;
+  /** Width in px before the viewer chooses one; the shared default when left out. */
+  defaultWidth?: number;
   children: ReactNode;
 }) {
-  const { width, isRestored, preview, commit } = useSidebarWidth(storageKey);
+  const { width, isRestored, preview, commit } = useSidebarWidth(storageKey, defaultWidth);
   const [isResizing, setResizing] = useState(false);
   const [isSettled, setIsSettled] = useState(false);
 

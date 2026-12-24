@@ -19,17 +19,20 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceDevicePostureServiceLogConstant.*;
 
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceFixedCvesInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceObservationInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDevicePostureInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceRuleResultInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceSecurityReleaseInternal;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceDeviceRule;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceDeviceVulnerabilityRule;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDeviceFindingService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDevicePostureEvidenceService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDevicePostureService;
 import com.korur.oba.apps.kazan.compliance.util.ComplianceDeviceVersionUtil;
 import com.korur.oba.connect.apple.security.dto.AppleSecurityReleaseEntry;
+import com.korur.oba.connect.apple.security.dto.AppleSecurityReleaseFixedCvesEntry;
 import com.korur.oba.connect.apple.security.service.AppleSecurityReleaseQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -44,7 +47,7 @@ import com.korur.oba.shrine.device.service.DeviceQueryService;
 /**
  * Purpose:
  * Implements {@link ComplianceDevicePostureService}: reads the inputs of the device rules once per organization and
- * checks each enrolled Mac with {@link ComplianceDeviceRule}.
+ * checks each enrolled Mac with {@link ComplianceDeviceRule} and {@link ComplianceDeviceVulnerabilityRule}.
  *
  * Bigger picture:
  * The device data, the baseline and Apple's releases belong to other domains and are read only through their query
@@ -57,7 +60,7 @@ import com.korur.oba.shrine.device.service.DeviceQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -75,8 +78,11 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
     // Reads Apple's security releases of the Macs' major versions.
     private final AppleSecurityReleaseQueryService appleSecurityReleaseQueryService;
 
-    // Judges one Mac against every device rule.
+    // Judges one Mac against every device rule but the vulnerability rule.
     private final ComplianceDeviceRule deviceRule;
+
+    // Judges one Mac's macOS against the CVEs Apple's releases of its major version fix.
+    private final ComplianceDeviceVulnerabilityRule deviceVulnerabilityRule;
 
     // Records each Mac's check as a snapshot and its evidence on the DEVICES controls.
     private final ComplianceDevicePostureEvidenceService devicePostureEvidenceService;
@@ -97,13 +103,15 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
      * Checks every enrolled Mac of the organization against the device rules.
      *
      * Step 1 - Read the inputs once:
-     * The enrolled Macs, the effective baseline and every stored release of the Macs' major versions.
+     * The enrolled Macs, the effective baseline, and every stored release of the Macs' major versions with the CVEs
+     * each fixes.
      *
      * Step 2 - Stamp the check:
      * One instant and its business day serve every Mac, so two Macs in the same state get the same results.
      *
      * Step 3 - Judge each Mac:
-     * Each Mac gets one result per rule; a Mac whose major version was read but has no known release is logged.
+     * Each Mac gets one result per rule, the vulnerability rule last; a Mac whose major version was read but has no
+     * known release is logged.
      *
      * Step 4 - Record the evidence:
      * Each Mac's check is stored as a snapshot and cited by DEVICE_POSTURE evidence on every DEVICES control, before
@@ -128,8 +136,12 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
         List<DevicePostureEntry> enrolledMacs = deviceQueryService.listPostureDevices(organizationId);
         // The baseline the organization set, or the defaults when it set none.
         DeviceBaselineEntry baseline = deviceBaselineQueryService.getEffectiveBaseline(organizationId);
+        // The major versions the Macs run, the versions Apple publishes security releases per.
+        Set<Integer> macMajorVersions = selectMacMajorVersions(enrolledMacs);
         // Every release of the major versions the Macs run, so the oldest one a Mac misses can be found.
-        List<ComplianceDeviceSecurityReleaseInternal> securityReleases = findSecurityReleasesForTheMacs(enrolledMacs);
+        List<ComplianceDeviceSecurityReleaseInternal> securityReleases = findSecurityReleases(macMajorVersions);
+        // The CVEs each of those releases fixes, so a Mac below a release is told which ones it still carries.
+        List<ComplianceDeviceFixedCvesInternal> fixedCves = findFixedCves(macMajorVersions);
         // The major versions with a known release; a Mac on any other version cannot have its update state judged.
         Set<Integer> majorVersionsWithKnownReleases = selectMajorVersionsWithKnownReleases(securityReleases);
         // One moment and its business day for the whole check.
@@ -137,7 +149,7 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
         LocalDate today = businessCalendar.dayOf(now);
         // Judge each Mac with the same inputs and record how it did.
         List<ComplianceDevicePostureInternal> postures = buildPostureForEachMac(organizationId, enrolledMacs, baseline,
-                securityReleases, majorVersionsWithKnownReleases, today, now);
+                securityReleases, fixedCves, majorVersionsWithKnownReleases, today, now);
         // Keep each check as evidence on the controls that state the device policy.
         devicePostureEvidenceService.recordPostures(organizationId, postures);
         // Open a ticket for every rule a Mac fails, so someone fixes the Mac.
@@ -151,29 +163,50 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
 
     /**
      * Purpose:
-     * Finds every stored security release of the major versions the Macs run.
+     * Selects the major versions the Macs run.
      *
      * Bigger picture:
-     * One read for the whole organization; a Mac without a readable version adds no major version and its update
-     * rule is UNKNOWN.
+     * A Mac without a readable version adds no major version, so its update and vulnerability rules are UNKNOWN.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
+     * @since 2026-12-24
+     * @updated 2026-12-24
      * @param enrolledMacs the Macs under management
-     * @return the releases as the device rule reads them
+     * @return the major versions, each once
      */
-    private List<ComplianceDeviceSecurityReleaseInternal> findSecurityReleasesForTheMacs(
-            List<DevicePostureEntry> enrolledMacs) {
+    private Set<Integer> selectMacMajorVersions(List<DevicePostureEntry> enrolledMacs) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "selectMacMajorVersions");
         Set<Integer> majorVersions = new HashSet<>();
         // Each Mac that reported a readable version adds its major version once.
         for (DevicePostureEntry mac : enrolledMacs) {
             Integer majorVersion = ComplianceDeviceVersionUtil.findMajorVersion(mac.osVersion());
+            // An unreadable version names no major version.
             if (majorVersion != null) {
                 majorVersions.add(majorVersion);
             }
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "selectMacMajorVersions");
+        return majorVersions;
+    }
+
+    /**
+     * Purpose:
+     * Finds every stored security release of the major versions the Macs run.
+     *
+     * Bigger picture:
+     * One read for the whole organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-24
+     * @param majorVersions the major versions the Macs run
+     * @return the releases as the device rule reads them
+     */
+    private List<ComplianceDeviceSecurityReleaseInternal> findSecurityReleases(Set<Integer> majorVersions) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "findSecurityReleases");
+        // Every stored release of those major versions, read once for the whole organization.
         List<AppleSecurityReleaseEntry> releases =
                 appleSecurityReleaseQueryService.listReleasesOfMajorVersions(majorVersions);
         List<ComplianceDeviceSecurityReleaseInternal> securityReleases = new ArrayList<>();
@@ -182,7 +215,38 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
             securityReleases.add(new ComplianceDeviceSecurityReleaseInternal(release.productVersion(),
                     release.releaseDate()));
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "findSecurityReleases");
         return securityReleases;
+    }
+
+    /**
+     * Purpose:
+     * Finds the CVEs each stored security release of the Macs' major versions fixes.
+     *
+     * Bigger picture:
+     * One read for the whole organization; a release whose notes are still to be read keeps that fact, so the
+     * vulnerability rule does not count it as fixing nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param majorVersions the major versions the Macs run
+     * @return the releases with their CVEs as the vulnerability rule reads them
+     */
+    private List<ComplianceDeviceFixedCvesInternal> findFixedCves(Set<Integer> majorVersions) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "findFixedCves");
+        // The CVEs of every stored release of those major versions, read once for the whole organization.
+        List<AppleSecurityReleaseFixedCvesEntry> releases =
+                appleSecurityReleaseQueryService.listFixedCvesOfMajorVersions(majorVersions);
+        List<ComplianceDeviceFixedCvesInternal> fixedCves = new ArrayList<>();
+        // Keep the version, whether its notes were read and the CVEs, which is all the vulnerability rule reads.
+        for (AppleSecurityReleaseFixedCvesEntry release : releases) {
+            fixedCves.add(new ComplianceDeviceFixedCvesInternal(release.productVersion(), release.notesRead(),
+                    release.cveIds()));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "findFixedCves");
+        return fixedCves;
     }
 
     /**
@@ -226,11 +290,12 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId                 the organization
      * @param enrolledMacs                   the Macs under management
      * @param baseline                       the effective baseline
      * @param securityReleases               the releases read for the organization
+     * @param fixedCves                      the CVEs each of those releases fixes
      * @param majorVersionsWithKnownReleases the major versions with at least one known release
      * @param today                          the business day of the check
      * @param now                            the instant of the check
@@ -238,7 +303,8 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
      */
     private List<ComplianceDevicePostureInternal> buildPostureForEachMac(
             UUID organizationId, List<DevicePostureEntry> enrolledMacs, DeviceBaselineEntry baseline,
-            List<ComplianceDeviceSecurityReleaseInternal> securityReleases, Set<Integer> majorVersionsWithKnownReleases,
+            List<ComplianceDeviceSecurityReleaseInternal> securityReleases,
+            List<ComplianceDeviceFixedCvesInternal> fixedCves, Set<Integer> majorVersionsWithKnownReleases,
             LocalDate today, Instant now) {
         List<ComplianceDevicePostureInternal> postures = new ArrayList<>();
         // Every Mac is judged with the same inputs.
@@ -253,8 +319,10 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
                     mac.fileVaultEnabled(), mac.firewallEnabled(), mac.osVersion(), mac.installedProfileIdentifiers(),
                     mac.systemIntegrityProtectionEnabled(), mac.gatekeeperEnabled(), mac.lastCheckInAt(),
                     mac.fileVaultKeyEscrowed());
-            List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, baseline,
-                    DeviceConstant.BASELINE_PROFILE_IDENTIFIERS, securityReleases, today, now);
+            List<ComplianceDeviceRuleResultInternal> results = new ArrayList<>(deviceRule.checkDevice(observation,
+                    baseline, DeviceConstant.BASELINE_PROFILE_IDENTIFIERS, securityReleases, today, now));
+            // The vulnerability rule comes last, in the order of the rule keys.
+            results.add(deviceVulnerabilityRule.checkVulnerabilities(mac.osVersion(), fixedCves));
             int failed = 0;
             int unknown = 0;
             // Count the rules the Mac failed and the ones that could not be judged.
