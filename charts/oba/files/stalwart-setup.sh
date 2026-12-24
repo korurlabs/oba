@@ -22,15 +22,14 @@ set -eu
 # Stalwart gives up on the issuer after half a minute and then refuses every
 # sign-in until it restarts. After a node restart both start together, so wait.
 issuer="$(sed -n 's/.*"issuerUrl":"\([^"]*\)".*/\1/p' "${CONFIG_PATH%/*}/plan")"
-waited=0
+start="$(date +%s)"
 while [ -n "$issuer" ] && ! curl -sSf -o /dev/null --max-time 10 "${issuer%/}/.well-known/openid-configuration"; do
-  if [ "$waited" -ge 300 ]; then
+  if [ "$(($(date +%s) - start))" -ge 300 ]; then
     echo "Stopped: the issuer $issuer (stalwart.oidc.issuer) did not answer, so nobody could sign in." >&2
     exit 1
   fi
   echo "Waiting for the issuer $issuer"
   sleep 5
-  waited=$((waited + 5))
 done
 
 port=8081
@@ -44,7 +43,7 @@ STALWART_RECOVERY_MODE=1 STALWART_RECOVERY_MODE_BIND=127.0.0.1 \
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT
 
-until curl -sf -o /dev/null "http://127.0.0.1:$port/healthz/live"; do
+until curl -sf -o /dev/null --max-time 10 "http://127.0.0.1:$port/healthz/live"; do
   kill -0 "$server" || { echo "Stalwart stopped before it could be set up." >&2; exit 1; }
   sleep 1
 done
@@ -80,6 +79,7 @@ refuse() {
 
 while read -r verb object reference filter value; do
   echo "Setting $object"
+  [ -n "$value" ] || { echo "Stopped: the step $verb $object lacks a part. One of the values in it is empty." >&2; exit 1; }
   case "$verb" in
     set)
       call "[\"x:$object/set\",{\"update\":{\"singleton\":$value}},\"0\"]"
@@ -93,6 +93,7 @@ while read -r verb object reference filter value; do
         call "[\"x:$object/set\",{\"create\":{\"new\":$value}},\"0\"]"
         id="$(printf '%s' "$answer" | sed -n 's/.*"id":"\([^"]*\)"}}}.*/\1/p')"
       fi
+      [ -n "$id" ] || { echo "Stalwart gave no id for $object $reference: $answer" >&2; exit 1; }
       created="$created${created:+,}\"$reference\":\"$id\""
       ;;
     replace)
@@ -102,8 +103,12 @@ while read -r verb object reference filter value; do
       if [ "$reference" != - ]; then
         held="$(secret "$reference")" || { echo "The Secret $reference could not be read." >&2; exit 1; }
         key="$(printf '%s' "$held" | tr -d ' \n' | sed -n 's/.*"api-key":"\([^"]*\)".*/\1/p' | base64 -d)"
-        session="$(printf 'Authorization: Bearer %s' "$key" | curl -s -H @- "http://127.0.0.1:$port/jmap/session")" || session=""
-        case "$session" in *"\"username\":\"$value@"*) continue ;; esac
+        session="$(printf 'Authorization: Bearer %s' "$key" | curl -s --max-time 30 -w '%{http_code}' -H @- "http://127.0.0.1:$port/jmap/session")" || session=500
+        case "$session" in
+          *"\"username\":\"$value@"*) continue ;;
+          # No verdict on the key, which may well be good.
+          *429 | *5??) echo "Stalwart could not check the key in the Secret $reference: $session" >&2; exit 1 ;;
+        esac
       fi
       call "[\"x:$object/query\",{\"filter\":$filter},\"0\"],[\"x:$object/set\",{\"#destroy\":{\"resultOf\":\"0\",\"name\":\"x:$object/query\",\"path\":\"/ids\"}},\"1\"]"
       ;;

@@ -1,6 +1,6 @@
 # Oba Helm chart
 
-Runs Oba on Kubernetes: the Spring Boot API (`api`), the eight Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak`, `account` and `mail`, LiveKit, the media server of the voice and video calls, Euro Office, the document editor, and Stalwart, the mail server. Each component is one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget.
+Runs Oba on Kubernetes: the Spring Boot API (`api`), the eight Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak`, `account` and `mail`, LiveKit, the media server of the voice and video calls, Euro Office, the document editor, and Stalwart, the mail server. The API and each web app are one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget. LiveKit is one Deployment with two Services, Euro Office one Deployment with one Service and a volume, and Stalwart one Deployment with two Services, a ServiceAccount and a volume.
 
 The chart creates no database or identity provider, and no Secret but the keys of the [bundled servers](#secrets-of-the-bundled-servers). You bring PostgreSQL, an OpenID Connect issuer (Oba is developed against Keycloak) and the environment of each component.
 
@@ -124,10 +124,10 @@ The install succeeds without them, and the notes Helm prints say what is missing
 | `stalwart.tls.existingSecret` | empty | Certificate for port 25. |
 | `stalwart.spamScore` | `5` | Mail that scores this much or more goes to Junk. |
 | `stalwart.outgoing` | `direct` | How mail to other domains leaves: `direct` to their servers, through the `relay` below, or `none`. |
-| `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587` | Server that takes all outgoing mail with `outgoing: relay`, with a Secret that holds `password`. Its certificate must be valid, or nothing is sent. |
+| `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587`, empty, empty | Server that takes all outgoing mail with `outgoing: relay`, with a Secret that holds `password`. Its certificate must be valid, or nothing is sent. |
 | `stalwart.smtp.service.type`, `externalTrafficPolicy`, `annotations` | `LoadBalancer`, `Local`, `{}` | Service for port 25. `Local` keeps the sender's address, which the spam checks need. |
-| `stalwart.persistence.size`, `storageClass`, `existingClaim` | `20Gi`, the cluster's default | Volume with all mail. |
-| `stalwart.postgresql.host`, `port`, `database`, `username`, `tls`, `existingSecret` | empty | A database instead of the volume, with a Secret that holds `password`. The user must own the database. |
+| `stalwart.persistence.size`, `storageClass`, `existingClaim` | `20Gi`, the cluster's default, empty | Volume with all mail. |
+| `stalwart.postgresql.host`, `port`, `database`, `username`, `tls`, `existingSecret` | empty, `5432`, `stalwart`, `stalwart`, `true`, empty | A database instead of the volume, with a Secret that holds `password`. The user must own the database. |
 | `stalwart.newStore` | `volume` | The one data store that may start empty: `volume`, the name of your `existingClaim`, or `host/database` of PostgreSQL. |
 | `stalwart.blobStore.type`, `existingSecret`, `azure.*`, `s3.*` | empty | `azure` or `s3` for message contents. The container or bucket must exist. The Secret holds `accessKeyId` and `secretKey` for S3, or `accountKey` for Azure, where workload identity works without one. |
 | `stalwart.serviceAccount.annotations` | `{}` | For the ServiceAccount `<fullname>-stalwart`. |

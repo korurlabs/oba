@@ -95,7 +95,8 @@ spec:
       # never runs initdb, so PostgreSQL does not start on an empty volume. A
       # Kubernetes volume, unlike a Docker named volume, is not filled from the
       # image, so this copies the cluster onto it once. Same image as the
-      # server, so the cluster matches its PostgreSQL version.
+      # server, so the cluster matches its PostgreSQL version. The rename comes
+      # last, so a copy that was cut off is never taken for a complete one.
       initContainers:
         - name: seed-postgresql
           image: {{ $image }}
@@ -104,11 +105,17 @@ spec:
             - sh
             - -c
             - |
-              if [ -e /seed/16/main/PG_VERSION ]; then
+              set -e
+              if [ -e /seed/16 ]; then
                 echo "PostgreSQL data present, nothing to seed."
               else
                 echo "Seeding the PostgreSQL data directory from the image."
-                cp -a /var/lib/postgresql/. /seed/
+                rm -rf /seed/.seeding
+                cp -a /var/lib/postgresql/16 /seed/.seeding
+                chown --reference=/var/lib/postgresql /seed
+                chmod --reference=/var/lib/postgresql /seed
+                sync -f /seed
+                mv /seed/.seeding /seed/16
               fi
           securityContext:
             allowPrivilegeEscalation: false
