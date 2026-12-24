@@ -34,11 +34,13 @@ function refusalOf(error: unknown): "tooLarge" | "quotaUsed" | null {
  * Uploads the files the user picks, a few at a time, and hands each on when it
  * is stored. A file the server would refuse is refused here before anything is
  * sent. While the server is busy no further file is sent. Leaving the page
- * stops what is not stored yet and says so.
+ * stops what is not stored yet and says so. `changeLost` keeps the names of
+ * those files with the text, so they are asked for when the text comes back.
  */
 export function useUploads(
   attached: readonly Attachment[],
-  onUploaded: (file: Attachment) => void
+  onUploaded: (file: Attachment) => void,
+  changeLost: (change: (files: Attachment[]) => Attachment[]) => void
 ) {
   const t = useTranslations("mail.files");
   const tProblem = useTranslations("problems");
@@ -59,6 +61,12 @@ export function useUploads(
 
   const show = () =>
     setUploads([...jobs.current.values()].map(({ id, name, state }) => ({ id, name, state })));
+
+  /** The file is stored, refused or taken away, so nobody has to attach it again. */
+  const settle = (id: string) => {
+    jobs.current.delete(id);
+    changeLost((files) => files.filter((file) => file.id !== id));
+  };
 
   /** Starts the files whose turn it is; after a busy answer once the server can be asked again. */
   const next = () => {
@@ -81,8 +89,8 @@ export function useUploads(
     try {
       const { data } = await uploadFile(file, controller.signal);
       if (controller.signal.aborted) return;
-      jobs.current.delete(id);
       if (data) onUploaded(data);
+      settle(id);
     } catch (error) {
       // The page told the user when it stopped the upload.
       if (controller.signal.aborted) return;
@@ -94,7 +102,7 @@ export function useUploads(
         job.repeats += 1;
       } else {
         console.error("[mail] upload failed:", error);
-        jobs.current.delete(id);
+        settle(id);
         const problem = mailProblemOf(error);
         const reason = problem === "failed" ? "" : tProblem(`${problem}.title`);
         toast.error(t(refusalOf(error) ?? "failed", { name, reason }));
@@ -106,6 +114,7 @@ export function useUploads(
   const pick = (files: readonly File[]) => {
     const room = MAX_FILES - attached.length - jobs.current.size;
     if (files.length > room) toast.error(t("tooMany", { count: MAX_FILES }));
+    const picked: Attachment[] = [];
     for (const file of files.slice(0, Math.max(room, 0))) {
       const { name, size } = file;
       const total = sizeOf(attached) + sizeOf(jobs.current.values()) + size;
@@ -115,8 +124,10 @@ export function useUploads(
         const id = crypto.randomUUID();
         const controller = new AbortController();
         jobs.current.set(id, { id, name, size, file, controller, state: "waiting", repeats: 0 });
+        picked.push({ id, name, size, contentType: file.type });
       }
     }
+    if (picked.length > 0) changeLost((lost) => [...lost, ...picked]);
     next();
   };
 
@@ -131,7 +142,7 @@ export function useUploads(
 
   /** Takes a file away that is not on its way. */
   const drop = (id: string) => {
-    if (jobs.current.get(id)?.state !== "running") jobs.current.delete(id);
+    if (jobs.current.get(id)?.state !== "running") settle(id);
     next();
   };
 

@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { FormProvider, useForm, type ControllerRenderProps } from "react-hook-form";
+import { toast } from "sonner";
 import { Button } from "@oba/ui/sky/button";
 import { Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@oba/ui/components/form";
@@ -43,8 +44,8 @@ export type ComposeFormProps = {
 
 /**
  * Writes one mail. Sending needs a recipient, saving a draft needs nothing.
- * Closing a form with changes saves them as a draft, so no text is lost without
- * the user asking for it.
+ * Closing a form with changes saves them as a draft, or keeps them in this tab
+ * while that is not possible, so no text is lost without the user asking for it.
  */
 export function ComposeForm({
   unsentId,
@@ -61,7 +62,8 @@ export function ComposeForm({
   const { lostFiles: lostBefore, ...written } = unsent ?? { ...initial, lostFiles: [] };
   const isOwn = ({ id }: Attachment) => initial.attachments.some((file) => file.id === id);
   const ownFiles = lostBefore.filter(isOwn);
-  const [lostFiles] = useState(lostBefore.filter((file) => !isOwn(file)));
+  const [lostFiles, setLostFiles] = useState(lostBefore.filter((file) => !isOwn(file)));
+  const latestLost = useRef(lostFiles);
   const form = useForm<ComposeValues>({
     resolver: zodResolver(composeFormSchema(t)),
     defaultValues: { ...written, attachments: [...ownFiles, ...written.attachments] },
@@ -77,8 +79,15 @@ export function ComposeForm({
   const senders = new Set([initial.from, "own" as const, ...useSharedMailboxes()]);
   const { watch, getValues, setValue } = form;
   const attachments = watch("attachments");
-  const { uploads, isUploading, pick, retry, drop } = useUploads(attachments, (file) =>
-    setValue("attachments", [...getValues("attachments"), file])
+  const { uploads, isUploading, pick, retry, drop } = useUploads(
+    attachments,
+    (file) => setValue("attachments", [...getValues("attachments"), file]),
+    (change) => {
+      latestLost.current = change(latestLost.current);
+      setLostFiles(latestLost.current);
+      setUnsent({ ...getValues(), lostFiles: latestLost.current });
+      dropDraftUndo();
+    }
   );
   const isOnItsWay = send.isPending || save.isPending || remove.isPending;
   const isBusy = isOnItsWay || isUploading || send.mustWait;
@@ -93,19 +102,26 @@ export function ComposeForm({
 
   useEffect(() => {
     const subscription = watch(() => {
-      setUnsent({ ...getValues(), lostFiles });
+      setUnsent({ ...getValues(), lostFiles: latestLost.current });
       dropDraftUndo();
     });
     return () => subscription.unsubscribe();
-  }, [watch, getValues, setUnsent, lostFiles]);
+  }, [watch, getValues, setUnsent]);
 
   const saveAndClose = () => save.mutate({ ...getValues(), draftId });
   const close = () => {
+    // Sending, saving and deleting go on without the form, and each says how it went.
+    if (isOnItsWay) return onClose();
     const values = getValues();
     const names = ["from", "to", "subject", "text"] as const;
     const fileIds = ({ attachments }: ComposeValues) => attachments.map(({ id }) => id).join();
     const isChanged =
       names.some((name) => values[name] !== initial[name]) || fileIds(values) !== fileIds(initial);
+    if (isUploading || (isChanged && send.mustWait)) {
+      // It cannot be saved now, and the user must not have to wait to get out.
+      toast.info(t("kept"));
+      return onClose();
+    }
     if (isChanged) return saveAndClose();
     forget();
     onClose();
@@ -127,7 +143,7 @@ export function ComposeForm({
             {t("delete")}
           </Button>
         )}
-        <Button variant="ghost" disabled={isBusy} onClick={close}>
+        <Button variant="ghost" onClick={close}>
           {t("close")}
         </Button>
       </div>
@@ -207,7 +223,12 @@ export function ComposeForm({
             }
             className="mb-3 shrink-0 px-5 sm:px-7"
           />
-          <LostFiles files={lostFiles} attached={attachments} className="mb-3 px-5 sm:px-7" />
+          <LostFiles
+            files={lostFiles}
+            attached={attachments}
+            uploads={uploads}
+            className="mb-3 px-5 sm:px-7"
+          />
           {leftOut.length > 0 && (
             <p className="text-muted-foreground mb-3 px-5 text-[13.5px] sm:px-7">
               {t("leftOut", { files: leftOut.join(", ") })}

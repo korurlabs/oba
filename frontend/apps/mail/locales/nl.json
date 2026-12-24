@@ -170,7 +170,8 @@
       "send": "Versturen",
       "forwarded": "Doorgestuurde mail van {name}:",
       "forwardedTo": "Doorgestuurde mail aan {name}:",
-      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde mailbox staan: {files}"
+      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde mailbox staan: {files}",
+      "kept": "Je tekst blijft in dit tabblad staan, maar is nog niet als concept bewaard. Open de mail opnieuw om verder te gaan."
     },
     "showOlder": "Oudere mail tonen",
     "olderError": "Oudere mail kon niet worden geladen.",
@@ -180,7 +181,7 @@
       "attach": "Bestanden bijvoegen",
       "limit": "Tot 20 bestanden van elk 12 MB en samen 25 MB. Je kunt 300 MB per uur uploaden.",
       "remove": "{name} verwijderen",
-      "attachAgain": "De pagina is opnieuw geladen. Voeg deze bestanden nog een keer toe: {files}",
+      "attachAgain": "Voeg deze bestanden nog een keer toe: {files}",
       "tooLarge": "{name} is niet bijgevoegd. Een bestand mag maximaal 12 MB zijn.",
       "tooMany": "Een mail kan maximaal {count} bestanden hebben.",
       "quotaUsed": "{name} is niet bijgevoegd. Je hebt in een uur 300 MB geüpload, en meer mag niet. Probeer het later opnieuw.",

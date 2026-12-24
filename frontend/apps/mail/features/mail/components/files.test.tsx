@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock }
 import type { Screen } from "@oba/shared/testing/live-render";
 import { allowRequests, failRequests, holdAnswers, Refusal, requests } from "../__tests__/fake-api";
 import {
+  DraftsWithNewMail,
   leavePage,
   press,
   renderMail,
@@ -213,6 +214,46 @@ describe("files of a new mail", () => {
   });
 });
 
+describe("Close", () => {
+  const closed = (screen: Screen) => screen.byAttribute("name", "to").length === 0;
+
+  test("works while files wait, and the text and their names are there again", async () => {
+    const screen = await renderMail(<DraftsWithNewMail />, "?compose=new");
+    await screen.byAttribute("name", "text")[0]?.change("Hello");
+    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", {}, 30));
+    await attach(screen, file("a.txt"), file("b.txt"));
+    expect(screen.byText("Save as draft")?.disabled).toBe(true);
+    await press(screen, "Close");
+    expect(screen.byAttribute("name", "text")[0]?.value).not.toBe("Hello");
+    expect(texts()[0]).toContain("Your text is kept in this tab");
+    expect(requests.some(({ line }) => line === "post /mail/drafts")).toBe(false);
+    await press(screen, "New mail");
+    expect(screen.byAttribute("name", "text")[0]?.value).toBe("Hello");
+    expect(screen.text()).toContain("Attach these files once more: a.txt, b.txt");
+  });
+
+  test("works while a busy server wants no draft yet", async () => {
+    const screen = await compose();
+    failRequests("post /mail/drafts", new Refusal(429, "STW_API_003", {}, 30));
+    await press(screen, "Close");
+    expect(closed(screen)).toBe(false);
+    await press(screen, "Close");
+    expect(closed(screen)).toBe(true);
+    expect(requests.filter(({ line }) => line === "post /mail/drafts")).toHaveLength(1);
+  });
+
+  test("lets a mail that is on its way go on", async () => {
+    const screen = await compose();
+    const letGo = holdAnswers("post /mail/messages");
+    await submit(screen);
+    await press(screen, "Close");
+    expect(closed(screen)).toBe(true);
+    letGo();
+    await screen.settle();
+    expect(texts()).toEqual(["Mail sent"]);
+  });
+});
+
 describe("files of a reply", () => {
   test("go with it and are still there after a look at another folder", async () => {
     const screen = await renderMail(<TwoPages views={["inbox", "sent"]} />, "?mail=atlas-network");
@@ -271,6 +312,40 @@ describe("files after a new load of the page", () => {
     expect(again.text()).toContain(`${AGAIN}a.txt, b.txt`);
     await submit(again);
     expect(sentFiles("post /mail/messages")).toEqual([]);
+  });
+
+  const busy = new Refusal(429, "MAIL_API_001", {}, 30);
+
+  test("are named as well when they waited or failed", async () => {
+    const before = await compose();
+    await attach(before, file("stored.txt"));
+    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", {}, 0.05));
+    await attach(before, file("failed.txt"));
+    await before.act(() => Bun.sleep(500));
+    await before.settle();
+    expect(before.text()).toContain("failed.txt was not attached");
+    failRequests(UPLOAD, busy);
+    await attach(before, file("a.txt"), file("b.txt"), file("c.txt"), file("dropped.txt"));
+    await press(before, "Remove dropped.txt");
+    expect(before.text()).not.toContain(AGAIN);
+    await leavePage();
+
+    const screen = await renderMail(<MailView view="sent" />, "?compose=new");
+    expect(screen.text()).toContain(`${AGAIN}failed.txt, a.txt, b.txt, c.txt, stored.txt`);
+    allowRequests();
+    await attach(screen, file("a.txt"));
+    expect(screen.text()).toContain(`${AGAIN}failed.txt, b.txt, c.txt, stored.txt`);
+  });
+
+  test("are named with a reply when they waited", async () => {
+    const open = () => renderMail(<MailView view="inbox" />, "?mail=atlas-network");
+    const before = await open();
+    failRequests(UPLOAD, busy);
+    await attach(before, file("a.txt"), file("b.txt"));
+    await press(before, "Clear");
+    expect(before.text()).not.toContain(AGAIN);
+    await leavePage();
+    expect((await open()).text()).toContain(`${AGAIN}a.txt, b.txt`);
   });
 
   test("of a forwarded mail still go along", async () => {
