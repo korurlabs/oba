@@ -95,12 +95,12 @@ const adapter: AxiosAdapter = async (config) => {
       data: { success: true, message: "", data: data ?? null },
     };
   }
-  const { status, code, errorValues } = data;
+  const { status, code, errorValues, retryAfter } = data;
   const error = code && { code, message: "Refused", errorValues };
   const response = {
     status,
     statusText: "",
-    headers: {},
+    headers: retryAfter === undefined ? {} : { "retry-after": String(retryAfter) },
     config,
     data: { success: false, message: "Refused", error },
   };

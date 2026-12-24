@@ -43,7 +43,8 @@ export function useMails(filter: MailListFilter) {
     older: {
       exists: hasNextPage,
       isLoading: isFetchingNextPage,
-      hasFailed: isFetchNextPageError,
+      /** Why the last request for it failed; null after one that did not. */
+      error: isFetchNextPageError ? error : null,
       load: () => void loadOlder(),
     },
   };

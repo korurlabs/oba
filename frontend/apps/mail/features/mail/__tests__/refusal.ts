@@ -1,9 +1,10 @@
-/** A refusal of the API: its status and error code. */
+/** A refusal of the API: its status and error code, and the seconds to wait. */
 export class Refusal {
   constructor(
     readonly status: number,
     readonly code?: string,
-    readonly errorValues: Record<string, unknown> = {}
+    readonly errorValues: Record<string, unknown> = {},
+    readonly retryAfter?: number
   ) {}
 }
 

@@ -16,7 +16,7 @@ export type InvitationBarProps = {
 export function InvitationBar({ mailId, invitation, onAnswered }: InvitationBarProps) {
   const t = useTranslations("mail.invitation");
   const { days, hours } = useEventWhen()(invitation);
-  const { mutate, isPending } = useAnswerInvitation();
+  const { mutate, isPending, mustWait } = useAnswerInvitation();
   const respond = (answer: "accepted" | "declined") => () =>
     mutate({ mailId, answer }, { onSuccess: onAnswered });
 
@@ -35,7 +35,7 @@ export function InvitationBar({ mailId, invitation, onAnswered }: InvitationBarP
       <Button
         variant="outline"
         size="lg"
-        disabled={isPending}
+        disabled={isPending || mustWait}
         onClick={respond("declined")}
         className="bg-card"
       >
@@ -43,7 +43,7 @@ export function InvitationBar({ mailId, invitation, onAnswered }: InvitationBarP
       </Button>
       <Button
         size="lg"
-        disabled={isPending}
+        disabled={isPending || mustWait}
         onClick={respond("accepted")}
         className="font-semibold"
       >

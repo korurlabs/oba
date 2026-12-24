@@ -65,7 +65,7 @@ export function MailToolbar({
           key={label}
           variant="ghost"
           onClick={run}
-          disabled={move.isPending || remove.isPending}
+          disabled={move.isPending || remove.isPending || (move.mustWait && run !== onForward)}
           className="font-normal"
         >
           <Icon className="text-muted-foreground" />

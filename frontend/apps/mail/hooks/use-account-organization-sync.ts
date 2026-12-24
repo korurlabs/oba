@@ -30,7 +30,8 @@ export function useAccountOrganizationSync() {
   }, [refetch]);
 
   useEffect(() => {
-    if (!hasBoth || accountOrganizationId === sessionOrganizationId || isUpdatingRef.current) return;
+    if (!hasBoth || accountOrganizationId === sessionOrganizationId || isUpdatingRef.current)
+      return;
 
     isUpdatingRef.current = true;
     // The empty object makes next-auth send the POST that reads the user from

@@ -8,9 +8,11 @@ import {
   type MutateOptions,
 } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
+import { toast, type ExternalToast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
+import { useSecondsUntil } from "@/hooks/use-seconds-until";
+import { busyUntil } from "@/lib/api/busy";
 import {
   answerInvitation,
   deleteMail,
@@ -79,12 +81,36 @@ function useMailCache() {
   };
 }
 
+/** Whether a busy mail server asked to wait before the next change, so the buttons rest. */
+function useMustWait(): boolean {
+  return useSecondsUntil(useOnItsWay().busyUntil) > 0;
+}
+
+type BusyKey = "busy" | "busySend";
+
+/** A calm word for a change a busy mail server turned away. False when that was not the reason. */
+function useBusyMessage() {
+  const t = useTranslations("mail.changes.errors");
+  const { setBusyUntil } = useOnItsWay();
+  return (error: Error, key: BusyKey, options?: ExternalToast): boolean => {
+    const until = busyUntil(error);
+    if (until === null) return false;
+    console.warn("[mail] the mail server is busy:", error.message);
+    setBusyUntil(until);
+    const seconds = Math.max(1, Math.ceil((until - Date.now()) / 1000));
+    toast.info(t(key, { seconds }), options);
+    return true;
+  };
+}
+
 /** Says why a change failed. A mail that is gone also leaves the screen. */
 function useChangeError() {
   const t = useTranslations("mail.changes");
   const tProblem = useTranslations("problems");
   const reload = useReloadMail();
+  const showBusy = useBusyMessage();
   return (error: Error) => {
+    if (showBusy(error, "busy")) return;
     console.error("[mail] change failed:", error);
     const key = changeErrorKey(error);
     const problem = mailProblemOf(error);
@@ -105,7 +131,9 @@ const UNTIL_CLOSED = { duration: Infinity };
 function useSendError(messageId: string) {
   const t = useTranslations("mail.changes.errors");
   const onError = useChangeError();
+  const showBusy = useBusyMessage();
   return (error: Error) => {
+    if (showBusy(error, "busySend", { id: messageId })) return;
     const key = isSendUnclear(error) ? "sendUnclear" : changeErrorKey(error);
     if (!key) return onError(error);
     console.error("[mail] send failed:", error);
@@ -130,7 +158,8 @@ type ChangeOptions<Request> = {
 /**
  * A change that says what it did, with an Undo in the message: mail is moved
  * and answered with one press, so a wrong press must be easy to take back. A
- * second press while the first is on its way does nothing.
+ * second press while the first is on its way does nothing, and neither does one
+ * while a busy mail server wants to be left alone.
  */
 export function useUndoableChange<Request>(
   change: (request: Request) => Promise<ApiResponse<MailChange>>,
@@ -140,7 +169,9 @@ export function useUndoableChange<Request>(
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
   const showError = useChangeError();
+  const showBusy = useBusyMessage();
   const onItsWay = useOnItsWay();
+  const mustWait = useMustWait();
   const ownKey = useId();
   const key = textKey ?? ownKey;
 
@@ -151,7 +182,11 @@ export function useUndoableChange<Request>(
       afterUndo?.(request);
       return reload();
     },
-    onError: showError,
+    onError: (error, again) => {
+      // The message with the Undo closed when it was pressed, so this one offers it again.
+      const action = { label: t("undo"), onClick: () => undo.mutate(again) };
+      if (!showBusy(error, "busy", { action })) showError(error);
+    },
   });
   const mutation = useMutation({
     mutationFn: change,
@@ -176,9 +211,9 @@ export function useUndoableChange<Request>(
 
   type Options = MutateOptions<ApiResponse<MailChange>, Error, Request>;
   const mutate = (request: Request, options?: Options) => {
-    if (onItsWay.start(key)) mutation.mutate(request, options);
+    if (!mustWait && onItsWay.start(key)) mutation.mutate(request, options);
   };
-  return { mutate, isPending: onItsWay.keys.has(key) };
+  return { mutate, isPending: onItsWay.keys.has(key), mustWait };
 }
 
 /** The folders a mail is moved to by hand. */
@@ -326,7 +361,8 @@ export function useSaveToDrive(mailId: string, fileId: string) {
   const queryClient = useQueryClient();
   const owner = useMailOwner() ?? "";
   const onError = useChangeError();
-  return useMutation({
+  const mustWait = useMustWait();
+  const save = useMutation({
     mutationFn: () => saveToDrive({ mailId, fileId }),
     onSuccess: () => {
       queryClient.setQueryData(MAIL_KEYS.savedFile(owner, mailId, fileId), true);
@@ -338,6 +374,7 @@ export function useSaveToDrive(mailId: string, fileId: string) {
       toast.error(t("errors.noDrive"));
     },
   });
+  return { ...save, mustWait };
 }
 
 /** Gives an attached file to the browser to keep. */
@@ -365,6 +402,9 @@ export function useMarkMailRead() {
   const onError = useChangeError();
   return useMutation({
     mutationFn: markMailRead,
+    // The user did not ask for this, so a busy server is asked once more before they hear of it.
+    retry: (failures, error) => failures === 0 && busyUntil(error) !== null,
+    retryDelay: (_, error) => Math.max(0, (busyUntil(error) ?? 0) - Date.now()),
     onSuccess: (_, mailId) => {
       cache.markRead(mailId);
       return queryClient.invalidateQueries({ queryKey: MAIL_KEYS.counts(owner) });

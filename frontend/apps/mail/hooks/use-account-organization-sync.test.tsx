@@ -21,7 +21,10 @@ mock.module("next-auth/react", () => ({
 }));
 mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
   ...actualGetMe,
-  useGetMe: () => ({ data: { data: { defaultOrganizationId: accountOrganization } }, refetch: async () => undefined }),
+  useGetMe: () => ({
+    data: { data: { defaultOrganizationId: accountOrganization } },
+    refetch: async () => undefined,
+  }),
 }));
 afterAll(() => {
   mock.module("next-auth/react", () => actualReact);

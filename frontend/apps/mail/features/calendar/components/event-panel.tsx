@@ -10,7 +10,7 @@ import type { CalendarEvent } from "../schemas";
 /** The picked event, and the answer to it while its invitation is still open. */
 export function EventPanel({ event }: { event: CalendarEvent }) {
   const t = useTranslations("calendar");
-  const { mutate, isPending } = useAnswerInvitation();
+  const { mutate, isPending, mustWait } = useAnswerInvitation();
   const { invitation } = event;
   const mailId = invitation?.mailId;
   const { days, hours } = useEventWhen()(event);
@@ -59,14 +59,14 @@ export function EventPanel({ event }: { event: CalendarEvent }) {
           <Button
             variant="secondary"
             size="lg"
-            disabled={isPending}
+            disabled={isPending || mustWait}
             onClick={() => mutate({ mailId, answer: "declined" })}
           >
             {t("decline")}
           </Button>
           <Button
             size="lg"
-            disabled={isPending}
+            disabled={isPending || mustWait}
             onClick={() => mutate({ mailId, answer: "accepted" })}
             className="font-semibold"
           >

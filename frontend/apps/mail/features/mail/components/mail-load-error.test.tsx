@@ -48,7 +48,9 @@ describe("MailLoadError", () => {
 describe("MailRefreshError", () => {
   test("says that what is shown may be old, and refreshes when asked", async () => {
     let tries = 0;
-    const screen = await renderMail(<MailRefreshError onRetry={() => (tries += 1)} />);
+    const screen = await renderMail(
+      <MailRefreshError error={new Error("late")} onRetry={() => (tries += 1)} />
+    );
     expect(screen.byAttribute("role", "status")[0]?.text).toContain("This may be out of date");
     await press(screen, "Try again");
     expect(tries).toBe(1);

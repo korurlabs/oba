@@ -228,7 +228,7 @@ function AttachedFile({ mailId, file }: { mailId: string; file: Attachment }) {
       <Button
         variant="secondary"
         size="sm"
-        disabled={isSaved || save.isPending}
+        disabled={isSaved || save.isPending || save.mustWait}
         onClick={() => save.mutate()}
         className="rounded-[9px]"
       >

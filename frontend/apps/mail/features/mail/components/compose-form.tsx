@@ -81,7 +81,7 @@ export function ComposeForm({
     setValue("attachments", [...getValues("attachments"), file])
   );
   const isOnItsWay = send.isPending || save.isPending || remove.isPending;
-  const isBusy = isOnItsWay || isUploading;
+  const isBusy = isOnItsWay || isUploading || send.mustWait;
 
   // The form that started the change may be gone, so any open form with this text closes.
   const doneBefore = useRef(doneCount);

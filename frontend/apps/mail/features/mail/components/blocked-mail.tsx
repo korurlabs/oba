@@ -23,7 +23,7 @@ export function BlockedMail({ mail, onClose }: BlockedMailProps) {
   const { id: mailId, block } = mail;
   const move = useMoveMail();
   const remove = useDeleteMail();
-  const isBusy = move.isPending || remove.isPending;
+  const isBusy = move.isPending || remove.isPending || move.mustWait;
 
   return (
     <>

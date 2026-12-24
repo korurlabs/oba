@@ -81,7 +81,7 @@ export function CalendarView({ today }: { today: string }) {
         </div>
         {data && error && (
           <div className="px-2">
-            <MailRefreshError onRetry={() => void refetch()} />
+            <MailRefreshError error={error} onRetry={() => void refetch()} />
           </div>
         )}
         {data ? (

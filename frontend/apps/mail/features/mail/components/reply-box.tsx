@@ -24,14 +24,14 @@ export type ReplyBoxProps = {
 export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
   const t = useTranslations("mail.response");
   const [{ version, text, attachments, lostFiles }, change] = useUnsentReply(mail.id);
-  const { mutate, isPending } = useReplyToMail(mail.id);
+  const { mutate, isPending, mustWait } = useReplyToMail(mail.id);
   const prepared = mail.preparedReply;
   const isPrepared = prepared !== null && text === undefined;
   const reply = text ?? prepared?.texts[version] ?? "";
   const { uploads, isUploading, pick } = useUploads(attachments, (file) =>
     change((now) => ({ attachments: [...now.attachments, file] }))
   );
-  const canSend = reply.trim() !== "" && !isPending && !isUploading;
+  const canSend = reply.trim() !== "" && !isPending && !mustWait && !isUploading;
 
   return (
     <form
