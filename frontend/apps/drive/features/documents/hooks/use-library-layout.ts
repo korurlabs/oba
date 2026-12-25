@@ -13,11 +13,10 @@ function read(): LibraryLayout {
   if (chosen !== null) return chosen;
   try {
     return window.localStorage.getItem(STORAGE_KEY) === "grid" ? "grid" : "list";
-  } catch (error) {
-    console.warn("[library-layout] the stored layout could not be read:", error);
-    chosen = "list";
-    return chosen;
-  }
+    // eslint-disable-next-line no-empty -- reason: a browser that refuses storage (a private window) still shows every file, as the list
+  } catch {}
+  chosen = "list";
+  return chosen;
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -35,10 +34,8 @@ export function useLibraryLayout(): [LibraryLayout, (layout: LibraryLayout) => v
     chosen = next;
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
-    } catch (error) {
-      // The choice still holds for this visit; only the next one starts as a list.
-      console.warn("[library-layout] the layout could not be stored:", error);
-    }
+      // eslint-disable-next-line no-empty -- reason: the choice still holds for this visit; only the next one starts as a list
+    } catch {}
     listeners.forEach((listener) => listener());
   }, []);
   return [layout, setLayout];

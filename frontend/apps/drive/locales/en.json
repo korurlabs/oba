@@ -61,7 +61,6 @@
     "subtitle": "Every company file in one library, in folders. Upload files here, or drop them on the list.",
     "new": "New document",
     "newTitle": "New document",
-    "newDescription": "Pick the relation, the legal entity that issues it and optionally a template to start from. You edit the content afterwards with the CLI.",
     "editTitle": "Edit document",
     "editDescription": "Change the title, type, language or issuing legal entity. The files stay as they are.",
     "filesTitle": "Replace files",
@@ -125,10 +124,6 @@
       "titlePlaceholder": "Such as Proposal penetration test",
       "type": "Type",
       "language": "Language",
-      "template": "Template",
-      "templateHint": "Optional. The document starts with a copy of the template's files and takes its type and language.",
-      "templatePlaceholder": "Start without a template",
-      "templateSearchPlaceholder": "Search templates",
       "htmlFile": "HTML file",
       "pdfFile": "PDF file",
       "create": "Create document",
@@ -337,6 +332,29 @@
       "excel": "Excel workbook",
       "powerpoint": "PowerPoint presentation",
       "file": "File"
+    },
+    "create": {
+      "fromTemplate": "New document from",
+      "withoutTemplate": "Without a template",
+      "backToTemplates": "Back to the templates",
+      "loadingTemplate": "Loading the template",
+      "madeFor": "Who it is for",
+      "document": "Document",
+      "place": "Where it goes",
+      "folder": "Folder",
+      "folderPlaceholder": "Choose a folder",
+      "missing": "{count, plural, one {# field is} other {# fields are}} still empty",
+      "back": "Back",
+      "continue": "Continue",
+      "startsEmpty": "The document starts without files. You add them on its page.",
+      "signature": "A signature is pasted under a mail, so no document is made from it.",
+      "chooseTemplate": "Choose a template",
+      "steps": {
+        "label": "Steps",
+        "template": "Template",
+        "fields": "Fill fields",
+        "place": "Place and create"
+      }
     }
   },
   "documentTemplates": {
@@ -356,10 +374,6 @@
     "emptyHintMember": "An admin of the organization adds the templates.",
     "emptyFiltered": "No templates match these filters",
     "emptyFilteredHint": "Try another name, type or language, or clear the filters.",
-    "tableLabel": "Templates",
-    "preview": "Preview {name}",
-    "edit": "Edit {name}",
-    "delete": "Delete {name}",
     "deleteTitle": "Delete template",
     "deleteConfirm": "Delete {name}? Attachments copied from it stay as they are. This cannot be undone.",
     "deleteAction": "Delete",
@@ -389,18 +403,12 @@
       "yes": "Ready",
       "no": "Needs files"
     },
-    "updated": {
-      "today": "Today",
-      "yesterday": "Yesterday"
-    },
     "columns": {
-      "name": "Name",
       "type": "Type",
       "language": "Language",
       "legalEntity": "Legal entity",
       "ready": "Status",
-      "updatedAt": "Updated",
-      "actions": "Actions"
+      "updatedAt": "Updated"
     },
     "filters": {
       "searchLabel": "Search document templates",
@@ -470,7 +478,24 @@
     },
     "legalEntityAll": "All",
     "previewHtmlOnly": "This signature has no PDF. Download its HTML and open it in a browser to view it.",
-    "downloadHtml": "Download the HTML"
+    "downloadHtml": "Download the HTML",
+    "use": "Use",
+    "useNamed": "Use {name}",
+    "useTemplate": "Use template",
+    "editAction": "Edit",
+    "previewAction": "Preview",
+    "details": "Template details",
+    "closeDetails": "Close",
+    "changed": {
+      "today": "updated today",
+      "yesterday": "updated yesterday",
+      "on": "updated {date}"
+    },
+    "categories": {
+      "label": "Types",
+      "all": "All"
+    },
+    "needsFilesTag": "{type}, needs files"
   },
   "filterPopover": {
     "trigger": "Filter",

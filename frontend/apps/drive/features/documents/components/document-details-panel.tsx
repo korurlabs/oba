@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
@@ -9,7 +8,7 @@ import { useDocumentTemplate } from "@oba/shared/features/document-templates/hoo
 import { useDownloadDocumentFile } from "@oba/shared/features/documents/hooks/use-documents";
 import { isFileDocument, type DocumentListItem } from "@oba/shared/features/documents/schemas";
 import { Button } from "@oba/ui/sky/button";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@oba/ui/sky/sheet";
+import { DetailsFrame, DetailsRow } from "@/components/details-frame";
 import { PaperSheet, PaperSurface } from "@/components/paper-sheet";
 import { ancestorsOf, documentFolderHref } from "@/features/document-folders/lib/folder-tree";
 import type { DocumentFolder } from "@/features/document-folders/schemas";
@@ -18,21 +17,6 @@ import { otakRelationUrl } from "@/lib/otak-links";
 import { useFileKindText } from "../hooks/use-file-kind-text";
 import { documentPageHref, fileFamily } from "../lib/document-file";
 import { FileTypeTile } from "./file-type-tile";
-
-/** Below this width the list needs the whole page, so the details open over it. */
-const OVERLAY_QUERY = "(max-width: 1099px)";
-
-function useIsOverlay(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia(OVERLAY_QUERY);
-      query.addEventListener("change", onChange);
-      return () => query.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(OVERLAY_QUERY).matches,
-    () => false
-  );
-}
 
 interface DetailsProps {
   document: DocumentListItem;
@@ -46,42 +30,17 @@ interface DetailsProps {
  */
 export function DocumentDetailsPanel(props: DetailsProps) {
   const t = useTranslations("documents");
-  const isOverlay = useIsOverlay();
-
-  if (isOverlay) return <DetailsSheet key={props.document.id} {...props} />;
   return (
-    <aside
-      aria-label={t("detail.details")}
-      className="bg-card flex w-80 shrink-0 flex-col border-l"
+    <DetailsFrame
+      // The details over the page wait again for the double click of another file.
+      key={props.document.id}
+      label={t("detail.details")}
+      subject={props.document.title}
+      hasDoubleClick
+      onClose={props.onClose}
     >
       <DetailsContent {...props} />
-    </aside>
-  );
-}
-
-/** How long after a click a second one still makes it a double click, as Windows has it by default. */
-const DOUBLE_CLICK_MS = 500;
-
-/**
- * The details over the page. They wait until no second click can follow, as
- * the page behind them would no longer get the double click that opens a file.
- */
-function DetailsSheet(props: DetailsProps) {
-  const t = useTranslations("documents");
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setOpen(true), DOUBLE_CLICK_MS);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  return (
-    <Sheet open={open} onOpenChange={(open) => !open && props.onClose()}>
-      <SheetContent showCloseButton={false} className="w-[min(320px,100vw-2.5rem)] gap-0">
-        <SheetTitle className="sr-only">{t("detail.details")}</SheetTitle>
-        <SheetDescription className="sr-only">{props.document.title}</SheetDescription>
-        <DetailsContent {...props} />
-      </SheetContent>
-    </Sheet>
+    </DetailsFrame>
   );
 }
 
@@ -94,7 +53,7 @@ function DetailsContent({ document, folders, onClose }: DetailsProps) {
   const openHref = documentPageHref(document);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-auto px-[22px] py-5">
+    <>
       <div className="relative shrink-0">
         <PaperSurface className="h-[150px] rounded-lg border">
           <PaperSheet
@@ -145,7 +104,7 @@ function DetailsContent({ document, folders, onClose }: DetailsProps) {
           {t("detail.allDetails")}
         </Link>
       )}
-    </div>
+    </>
   );
 }
 
@@ -163,21 +122,21 @@ function DetailsList({ document, folders }: Omit<DetailsProps, "onClose">) {
 
   return (
     <dl className="text-[13px] leading-[1.45]">
-      <Detail label={t("columns.updatedBy")}>
+      <DetailsRow label={t("columns.updatedBy")}>
         {document.updatedBy?.displayName ?? t("modified.unknownEditor")}
-      </Detail>
-      <Detail label={t("columns.updatedAt")}>
+      </DetailsRow>
+      <DetailsRow label={t("columns.updatedAt")}>
         <span className="font-mono text-xs">{formatDateTime(document.updatedAt)}</span>
-      </Detail>
-      <Detail label={t("detail.location")}>
+      </DetailsRow>
+      <DetailsRow label={t("detail.location")}>
         <Link
           href={documentFolderHref(folder?.id ?? null)}
           className="text-link wrap-anywhere hover:underline"
         >
           {location}
         </Link>
-      </Detail>
-      <Detail label={t("detail.relation")}>
+      </DetailsRow>
+      <DetailsRow label={t("detail.relation")}>
         {document.relationId === null ? (
           <span className="text-muted-foreground">{t("notLinked")}</span>
         ) : canOpenRelation ? (
@@ -187,31 +146,24 @@ function DetailsList({ document, folders }: Omit<DetailsProps, "onClose">) {
         ) : (
           relationName
         )}
-      </Detail>
+      </DetailsRow>
       {document.legalEntityShortName && (
-        <Detail label={t("detail.legalEntity")}>{document.legalEntityShortName}</Detail>
+        <DetailsRow label={t("detail.legalEntity")}>{document.legalEntityShortName}</DetailsRow>
       )}
       {document.type && (
-        <Detail label={t("detail.type")}>{tTemplates(`types.${document.type}`)}</Detail>
+        <DetailsRow label={t("detail.type")}>{tTemplates(`types.${document.type}`)}</DetailsRow>
       )}
       {document.language && (
-        <Detail label={t("detail.language")}>{tTemplates(`languages.${document.language}`)}</Detail>
+        <DetailsRow label={t("detail.language")}>
+          {tTemplates(`languages.${document.language}`)}
+        </DetailsRow>
       )}
       {document.templateId !== null && (
-        <Detail label={t("detail.template")}>
+        <DetailsRow label={t("detail.template")}>
           {template.data?.data?.name ??
             t(template.isError ? "detail.templateUnavailable" : "detail.templateLoading")}
-        </Detail>
+        </DetailsRow>
       )}
     </dl>
-  );
-}
-
-function Detail({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 py-1.5">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="wrap-anywhere">{children}</dd>
-    </div>
   );
 }

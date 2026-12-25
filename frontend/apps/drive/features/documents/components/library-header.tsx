@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { FilePlus, FolderPlus, LayoutGrid, List, Upload } from "lucide-react";
+import { Link } from "@oba/shared/libs/i18n/navigation";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { useSearchClearLabel } from "@/components/list-labels";
 import { cn } from "@/lib/utils";
@@ -39,7 +40,7 @@ export function LibraryHeader({
 }) {
   const t = useTranslations("documents");
   const clearLabel = useSearchClearLabel();
-  const { upload, pickFiles, openNewFolder, openNewDocument } = useLibraryActions();
+  const { upload, pickFiles, openNewFolder, newDocument } = useLibraryActions();
 
   return (
     <div className="bg-card shrink-0 border-b px-4 pt-3.5 pb-1.5 sm:px-6">
@@ -74,10 +75,14 @@ export function LibraryHeader({
             <Command icon={<FolderPlus aria-hidden="true" />} onClick={openNewFolder}>
               {t("folders.newFolder")}
             </Command>
-            {openNewDocument && (
-              <Command icon={<FilePlus aria-hidden="true" />} onClick={openNewDocument}>
+            {newDocument && (
+              <Link
+                href={newDocument.templatesHref}
+                className={cn(COMMAND_CLASS, "hover:bg-accent")}
+              >
+                <FilePlus aria-hidden="true" />
                 {t("newFromTemplate")}
-              </Command>
+              </Link>
             )}
           </>
         )}

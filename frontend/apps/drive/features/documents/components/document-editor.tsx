@@ -4,10 +4,10 @@ import { useEffect, useId, useState } from "react";
 import Script from "next/script";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, RotateCw } from "lucide-react";
-import { Link } from "@oba/shared/libs/i18n/navigation";
+import { RotateCw } from "lucide-react";
 import { Button } from "@oba/ui/sky/button";
 import { EmptyState, TableLoading } from "@oba/ui/sky/page-states";
+import { TaskHeader } from "@/components/task-header";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { useDocumentEditor } from "../hooks/use-document-editor";
 import { DOCUMENT_KEYS, useDocument } from "@oba/shared/features/documents/hooks/use-documents";
@@ -110,17 +110,12 @@ export function DocumentEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-w-0 items-center gap-3 border-b px-2 py-1.5">
-        <Button asChild variant="ghost" size="sm">
-          <Link href={`/documents/${documentId}`}>
-            <ArrowLeft aria-hidden="true" />
-            {t("editor.back")}
-          </Link>
-        </Button>
-        <h1 className="min-w-0 text-lg leading-snug font-medium wrap-anywhere">
-          {document.data?.data?.title}
-        </h1>
-      </div>
+      <TaskHeader
+        backHref={`/documents/${documentId}`}
+        backLabel={t("editor.back")}
+        kicker={t("editor.title")}
+        title={document.data?.data?.title}
+      />
       {editorData && (
         <Script
           src={editorScriptUrl(editorData.documentServerUrl)}

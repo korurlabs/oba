@@ -61,7 +61,6 @@
     "subtitle": "Alle bedrijfsbestanden in één bibliotheek, in mappen. Upload hier bestanden of sleep ze op de lijst.",
     "new": "Nieuw document",
     "newTitle": "Nieuw document",
-    "newDescription": "Kies de relatie, de rechtspersoon die het uitgeeft en eventueel een sjabloon om mee te beginnen. De inhoud bewerk je daarna met de CLI.",
     "editTitle": "Document bewerken",
     "editDescription": "Wijzig de titel, het type, de taal of de uitgevende rechtspersoon. De bestanden blijven zoals ze zijn.",
     "filesTitle": "Bestanden vervangen",
@@ -125,10 +124,6 @@
       "titlePlaceholder": "Zoals Offerte penetratietest",
       "type": "Type",
       "language": "Taal",
-      "template": "Sjabloon",
-      "templateHint": "Optioneel. Het document begint met een kopie van de bestanden van het sjabloon en neemt het type en de taal over.",
-      "templatePlaceholder": "Beginnen zonder sjabloon",
-      "templateSearchPlaceholder": "Sjablonen zoeken",
       "htmlFile": "HTML-bestand",
       "pdfFile": "PDF-bestand",
       "create": "Document aanmaken",
@@ -337,6 +332,29 @@
       "excel": "Excel-werkmap",
       "powerpoint": "PowerPoint-presentatie",
       "file": "Bestand"
+    },
+    "create": {
+      "fromTemplate": "Nieuw document van",
+      "withoutTemplate": "Zonder sjabloon",
+      "backToTemplates": "Terug naar de sjablonen",
+      "loadingTemplate": "Sjabloon laden",
+      "madeFor": "Voor wie het is",
+      "document": "Document",
+      "place": "Waar het komt",
+      "folder": "Map",
+      "folderPlaceholder": "Kies een map",
+      "missing": "{count, plural, one {# veld is} other {# velden zijn}} nog leeg",
+      "back": "Terug",
+      "continue": "Doorgaan",
+      "startsEmpty": "Het document begint zonder bestanden. Je voegt ze toe op de pagina van het document.",
+      "signature": "Een handtekening komt onder een mail, dus er wordt geen document van gemaakt.",
+      "chooseTemplate": "Kies een sjabloon",
+      "steps": {
+        "label": "Stappen",
+        "template": "Sjabloon",
+        "fields": "Velden invullen",
+        "place": "Plaatsen en maken"
+      }
     }
   },
   "documentTemplates": {
@@ -356,10 +374,6 @@
     "emptyHintMember": "Een beheerder van de organisatie voegt de sjablonen toe.",
     "emptyFiltered": "Geen sjablonen voor deze filters",
     "emptyFilteredHint": "Probeer een andere naam, type of taal, of wis de filters.",
-    "tableLabel": "Sjablonen",
-    "preview": "Voorbeeld van {name}",
-    "edit": "{name} bewerken",
-    "delete": "{name} verwijderen",
     "deleteTitle": "Sjabloon verwijderen",
     "deleteConfirm": "{name} verwijderen? Bijlagen die ervan gekopieerd zijn blijven zoals ze zijn. Dit kan niet ongedaan worden gemaakt.",
     "deleteAction": "Verwijderen",
@@ -389,18 +403,12 @@
       "yes": "Klaar",
       "no": "Bestanden nodig"
     },
-    "updated": {
-      "today": "Vandaag",
-      "yesterday": "Gisteren"
-    },
     "columns": {
-      "name": "Naam",
       "type": "Type",
       "language": "Taal",
       "legalEntity": "Rechtspersoon",
       "ready": "Status",
-      "updatedAt": "Bijgewerkt",
-      "actions": "Acties"
+      "updatedAt": "Bijgewerkt"
     },
     "filters": {
       "searchLabel": "Documentsjablonen zoeken",
@@ -470,7 +478,24 @@
     },
     "legalEntityAll": "Alle",
     "previewHtmlOnly": "Deze handtekening heeft geen PDF. Download de HTML en open die in een browser om haar te bekijken.",
-    "downloadHtml": "De HTML downloaden"
+    "downloadHtml": "De HTML downloaden",
+    "use": "Gebruiken",
+    "useNamed": "{name} gebruiken",
+    "useTemplate": "Sjabloon gebruiken",
+    "editAction": "Bewerken",
+    "previewAction": "Voorbeeld",
+    "details": "Sjabloongegevens",
+    "closeDetails": "Sluiten",
+    "changed": {
+      "today": "vandaag bijgewerkt",
+      "yesterday": "gisteren bijgewerkt",
+      "on": "bijgewerkt op {date}"
+    },
+    "categories": {
+      "label": "Types",
+      "all": "Alle"
+    },
+    "needsFilesTag": "{type}, bestanden nodig"
   },
   "filterPopover": {
     "trigger": "Filteren",
