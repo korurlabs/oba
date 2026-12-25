@@ -11,7 +11,6 @@ import type {
   ChatSpaceCreateRequest,
   ChatSpaceLayoutRequest,
   ChatSpaceNameRequest,
-  ChatSpaceOrderRequest,
   ChatSpaceOrganizationGroupsRequest,
   ChatSpaceResponse,
   ChatDirectConversationResponse,
@@ -114,12 +113,6 @@ export async function addChatSpaceOrganizationGroups(spaceId: string, data: Chat
 
 export async function removeChatSpaceOrganizationGroup(spaceId: string, groupId: string): Promise<void> {
   await api.delete(API_ROUTES.chat.spaceOrganizationGroup(spaceId, groupId));
-}
-
-/** 409 `KAZ_STA_048` when the list is not exactly the live spaces. */
-export async function orderChatSpaces(data: ChatSpaceOrderRequest) {
-  const res = await api.put<ApiResponse<ChatSpaceResponse[]>>(API_ROUTES.chat.spacesOrder, data);
-  return res.data;
 }
 
 /** 409 `KAZ_STA_048` when the layout is stale. */
