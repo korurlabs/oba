@@ -11,26 +11,31 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.EventAnswer;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailInvitation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.util.MailEventUtil;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartCalendarClient;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
+import com.korur.oba.connect.stalwart.dto.StalwartParticipant;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Reads the invitation in a mail and compares it with the user's own calendar.
+ * Reads the invitation in a mail and answers it in the user's own calendar.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -43,6 +48,7 @@ public class MailInvitationHelper {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailInvitationHelper.class);
 
+    private final MailboxValidator mailboxValidator;
     private final StalwartCalendarClient stalwartCalendarClient;
     private final LoggingService loggingService;
 
@@ -86,6 +92,76 @@ public class MailInvitationHelper {
         boolean isFree = !hasOther(events, event, mailboxes.ownAddress(), zone);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.TIME_CHECKED, isFree);
         return isFree;
+    }
+
+    /**
+     * Answers an invitation. The event is put in the calendar first when it is not there yet.
+     *
+     * @param mailboxes  the mailboxes the user's sign-in opened
+     * @param invitation the invitation
+     * @param status     the answer
+     * @return the answer the user had given before, which undoes this one
+     * @throws NotFoundException NOT_INVITATION_FOUND when the calendar does not have the user in it
+     */
+    public EventAnswer answer(OpenMailboxes mailboxes, MailInvitation invitation, String status) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.EVENT_ANSWERING, status);
+        // The event in the user's own calendar
+        StalwartCalendarEvent event = findOrAddEvent(mailboxes, invitation);
+        // The user among its participants, with the answer so far
+        Map.Entry<String, StalwartParticipant> user = mailboxValidator.ensureInvited(
+                MailEventUtil.findParticipant(event, mailboxes.ownAddress()), event.id());
+        // The mail server tells the organizer
+        boolean isFound = stalwartCalendarClient.answerEvent(mailboxes.accessToken(), mailboxes.ownAccountId(),
+                event.id(), user.getKey(), status);
+        // Nobody was told about an event that is gone
+        mailboxValidator.ensureAnswered(isFound, event.id());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.EVENT_ANSWERED, event.id(),
+                status);
+        // A calendar need not say that nobody answered yet
+        return new EventAnswer(event.uid(), Objects.requireNonNullElse(user.getValue().participationStatus(),
+                MailboxConstant.EVENT_UNANSWERED));
+    }
+
+    /**
+     * Gives an earlier answer again. It comes back from the web app, so it is only ever the user's own answer.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param answer    the event and the answer
+     * @throws NotFoundException NOT_INVITATION_FOUND when the answer is none, or the calendar no longer has the event
+     *                           with the user in it
+     */
+    public void restore(OpenMailboxes mailboxes, EventAnswer answer) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.ANSWER_RESTORING,
+                answer.status());
+        // Only what an undo of Oba can hold
+        mailboxValidator.ensureKnownAnswer(answer);
+        // The event in the user's own calendar
+        StalwartCalendarEvent event = mailboxValidator.ensureEvent(stalwartCalendarClient.findEvent(
+                mailboxes.accessToken(), mailboxes.ownAccountId(), answer.uid()), answer.uid());
+        // The user among its participants
+        Map.Entry<String, StalwartParticipant> user = mailboxValidator.ensureInvited(
+                MailEventUtil.findParticipant(event, mailboxes.ownAddress()), event.id());
+        // The mail server tells the organizer again
+        boolean isFound = stalwartCalendarClient.answerEvent(mailboxes.accessToken(), mailboxes.ownAccountId(),
+                event.id(), user.getKey(), answer.status());
+        // Nobody was told about an event that is gone
+        mailboxValidator.ensureAnswered(isFound, event.id());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.ANSWER_RESTORED, event.id(),
+                answer.status());
+    }
+
+    private StalwartCalendarEvent findOrAddEvent(OpenMailboxes mailboxes, MailInvitation invitation) {
+        String uid = invitation.event().uid();
+        Optional<StalwartCalendarEvent> event = stalwartCalendarClient.findEvent(mailboxes.accessToken(),
+                mailboxes.ownAccountId(), uid);
+        // The mail server adds an invitation by itself only when it trusts the sender
+        if (event.isEmpty()) {
+            stalwartCalendarClient.addInvitation(mailboxes.accessToken(), mailboxes.ownAccountId(),
+                    invitation.blobId());
+            // As the server saved it, with its own id of the user
+            event = stalwartCalendarClient.findEvent(mailboxes.accessToken(), mailboxes.ownAccountId(), uid);
+        }
+        return mailboxValidator.ensureEvent(event, uid);
     }
 
     private Optional<StalwartEmailPart> findCalendarFile(FoundMail mail) {

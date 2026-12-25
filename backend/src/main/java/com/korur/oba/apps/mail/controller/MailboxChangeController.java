@@ -24,6 +24,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
+import com.korur.oba.apps.mail.dto.request.MailboxInvitationAnswerRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxMoveRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxUndoRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
@@ -133,6 +134,36 @@ public class MailboxChangeController {
         MailboxChangeResponse response = mailboxChangeService.markRead(mailId);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.READ_COMPLETED);
         return ResponseUtil.ok(MailboxControllerConstant.MAIL_MARKED_READ, response);
+    }
+
+    /**
+     * Answers the invitation in a mail.
+     */
+    @PostMapping("/messages/{mailId}/invitation-answer")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Answer an invitation",
+            description = "The organizer is told. An event the calendar does not have yet is put in it")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Not one of the answers (GEN_API_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
+            @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001), no mailbox "
+                    + "(STW_NOT_001), or there is no invitation to answer (MAIL_NOT_004)"),
+            @ApiResponse(responseCode = "422",
+                    description = "No answer (GEN_VAL_001), or a full mailbox (STW_VAL_003)"),
+            @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
+            @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
+    })
+    public ResponseEntity<CustomResponse<MailboxChangeResponse>> answerInvitation(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Parameter(description = "The mail, as a list named it", example = "own.eaaaaab")
+            @PathVariable String mailId,
+            @Valid @RequestBody MailboxInvitationAnswerRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.ANSWER_REQUEST);
+        MailboxChangeResponse response = mailboxChangeService.answerInvitation(mailId, request.answer());
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.ANSWER_COMPLETED);
+        return ResponseUtil.ok(MailboxControllerConstant.INVITATION_ANSWERED, response);
     }
 
     /**

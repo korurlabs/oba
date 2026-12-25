@@ -4,6 +4,7 @@ package com.korur.oba.apps.mail.constant;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -106,4 +107,7 @@ public final class MailboxConstant {
     public static final String EVENT_DECLINED = "declined";
     public static final String EVENT_FREE = "free";
     public static final String EVENT_ORGANIZER = "owner";
+    public static final String EVENT_UNANSWERED = "needs-action";
+    // Every answer a calendar can hold, "tentative" from another mail program included.
+    public static final Set<String> EVENT_ANSWERS = Set.of("accepted", EVENT_DECLINED, "tentative", EVENT_UNANSWERED);
 }

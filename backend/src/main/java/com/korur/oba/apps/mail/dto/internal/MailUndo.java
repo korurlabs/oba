@@ -14,10 +14,11 @@ import com.korur.oba.apps.mail.constant.MailUndoConstant;
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-24
- * @param submissionId the sending to cancel first, or null when nothing was sent
- * @param restores     the mails to put back, in order
+ * @param submissionId  the sending to cancel first, or null when nothing was sent
+ * @param earlierAnswer the answer to give an event again, or null when none was given
+ * @param restores      the mails to put back, in order
  */
-public record MailUndo(String submissionId, List<MailRestore> restores) {
+public record MailUndo(String submissionId, EventAnswer earlierAnswer, List<MailRestore> restores) {
 
     // A change touches a few mails at most.
     private static final int MAX_RESTORES = 4;

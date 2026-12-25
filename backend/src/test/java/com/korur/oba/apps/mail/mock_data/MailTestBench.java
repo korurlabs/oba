@@ -123,7 +123,7 @@ public final class MailTestBench implements AutoCloseable {
                 loggingService);
         fileClient = config.stalwartFileClient(RestClient.builder(), properties);
         mailLocator = new MailLocator(validator, mailClient, loggingService);
-        invitationHelper = new MailInvitationHelper(
+        invitationHelper = new MailInvitationHelper(validator,
                 config.stalwartCalendarClient(jmapClient, JsonMapper.builder().build()), loggingService);
         queryService = new MailboxQueryServiceImpl(accessHelper, mailLocator,
                 new MailContentReader(new MailHtmlFilter(loggingService), loggingService), invitationHelper, validator,
@@ -132,7 +132,7 @@ public final class MailTestBench implements AutoCloseable {
         changeHelper = new MailChangeHelper(validator, mailClient, config.stalwartMailWriteClient(jmapClient),
                 mailLocator, loggingService);
         submissionClient = config.stalwartSubmissionClient(jmapClient, JsonMapper.builder().build());
-        changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
+        changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, invitationHelper, undoTokenHelper,
                 submissionClient, validator, new MailboxMapper(), loggingService);
         sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService);
         sendHelper = new MailSendHelper(new MailSendRegister(loggingService), sentHelper, changeHelper, validator,

@@ -43,4 +43,5 @@ public final class MailboxExceptionLogConstant {
     public static final String MAILBOX_NOT_OWN =
             "The sign-in does not name the mailbox of the member: hasMailbox={}, claimSet={}";
     public static final String PAGE_START_ELSEWHERE = "Mail {} is not in the mailbox of view {}";
+    public static final String INVITATION_NOT_FOUND = "The mail or the calendar has no invitation to answer: {}";
 }

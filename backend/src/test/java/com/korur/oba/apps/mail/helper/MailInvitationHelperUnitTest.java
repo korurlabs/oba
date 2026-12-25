@@ -20,15 +20,18 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.EventAnswer;
 import com.korur.oba.apps.mail.dto.internal.MailInvitation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 
 import static com.korur.oba.apps.mail.mock_data.MailTestBench.event;
 import static com.korur.oba.apps.mail.mock_data.MailTestBench.listed;
 import static com.korur.oba.apps.mail.mock_data.MailTestBench.parsed;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("The invitation in a mail")
 class MailInvitationHelperUnitTest {
@@ -211,6 +214,141 @@ class MailInvitationHelperUnitTest {
             JsonNode filter = bench.stalwart.callsOf("CalendarEvent/query").getFirst().path("filter");
             assertThat(filter.path("after").asString()).isEqualTo("2026-12-27T08:00:00");
             assertThat(filter.path("before").asString()).isEqualTo("2026-12-29T09:00:00");
+        }
+    }
+
+    @Nested
+    @DisplayName("Answering it")
+    class Answer {
+
+        private EventAnswer accept() {
+            OpenMailboxes mailboxes = bench.accessHelper.open();
+            MailInvitation invitation = helper.find(mailboxes, bench.mailLocator.find(mailboxes, "own.m1"))
+                    .orElseThrow();
+            return helper.answer(mailboxes, invitation, "accepted");
+        }
+
+        private JsonNode changesOfEvent() {
+            return bench.stalwart.callsOf("CalendarEvent/set").getLast().path("update").path("e1");
+        }
+
+        @BeforeEach
+        void setUp() {
+            bench.stalwart.answerMethod("CalendarEvent/set", "{\"updated\":{\"e1\":null}}");
+        }
+
+        @Test
+        @DisplayName("Only the user's own answer in the calendar changes")
+        void answer_isSaved() {
+            // Arrange: the server put the invitation in the calendar.
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(event("e1", DAY, "needs-action", "")));
+
+            // Act: accept it.
+            accept();
+
+            // Assert: the slash in the user's id is escaped, because the change is named by a path.
+            assertThat(changesOfEvent().toString())
+                    .isEqualTo("{\"participants/p~12/participationStatus\":\"accepted\"}");
+        }
+
+        @Test
+        @DisplayName("The answer the user gave before is kept for the undo")
+        void earlierAnswer_isReturned() {
+            // Arrange: they had declined.
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(event("e1", DAY, "declined", "")));
+
+            // Act and Assert: the event by the id every calendar knows.
+            assertThat(accept()).isEqualTo(new EventAnswer("uid-e1", "declined"));
+        }
+
+        @Test
+        @DisplayName("A calendar that does not say what the user answered has no answer yet")
+        void missingStatus_isNoAnswer() {
+            // Arrange: the field is not there.
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(event("e1", DAY, "needs-action", "")
+                    .replace("\"participationStatus\":\"needs-action\",", "")));
+
+            // Act and Assert: the undo asks again.
+            assertThat(accept().status()).isEqualTo("needs-action");
+        }
+
+        @Test
+        @DisplayName("An event the calendar does not have yet is added first")
+        void missingEvent_isAdded() {
+            // Arrange: the server did not trust the sender.
+            bench.stalwart.answerMethod("Calendar/get", "{\"list\":[{\"id\":\"c1\",\"isDefault\":true}]}");
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(), listed(event("e1", DAY, "needs-action", "")));
+            bench.stalwart.answerMethod("CalendarEvent/set", "{\"created\":{\"event\":{\"id\":\"e1\"}}}",
+                    "{\"updated\":{\"e1\":null}}");
+
+            // Act: accept it.
+            accept();
+
+            // Assert: added, and then answered.
+            assertThat(bench.stalwart.callsOf("CalendarEvent/set")).hasSize(2);
+            assertThat(changesOfEvent()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("An event the organizer took the user off cannot be answered")
+        void uninvitedUser_isRefused() {
+            // Arrange: the calendar has the later version.
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(event("e1", DAY, "needs-action", "")
+                    .replace("Ayla@example.test", "can@example.test")));
+
+            // Act and Assert: there is no answer of the user to change.
+            assertThatThrownBy(this::accept).isInstanceOf(NotFoundException.class)
+                    .hasMessageContaining("no invitation");
+            assertThat(bench.stalwart.callsOf("CalendarEvent/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An event that was deleted meanwhile cannot be answered")
+        void deletedEvent_isRefused() {
+            // Arrange: gone between the look and the answer.
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(event("e1", DAY, "needs-action", "")));
+            bench.stalwart.answerMethod("CalendarEvent/set", "{\"notUpdated\":{\"e1\":{\"type\":\"notFound\"}}}");
+
+            // Act and Assert: the organizer was not told.
+            assertThatThrownBy(this::accept).isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Giving an earlier answer again")
+    class Restore {
+
+        @Test
+        @DisplayName("The event has the answer again")
+        void earlierAnswer_isGiven() {
+            // Arrange: the user accepted meanwhile.
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(event("e1", DAY, "accepted", "")));
+            bench.stalwart.answerMethod("CalendarEvent/set", "{\"updated\":{\"e1\":null}}");
+
+            // Act: give the first answer again.
+            helper.restore(bench.accessHelper.open(), new EventAnswer("uid-e1", "needs-action"));
+
+            // Assert: that one, for this user.
+            assertThat(bench.stalwart.callsOf("CalendarEvent/set").getFirst().path("update").path("e1").toString())
+                    .isEqualTo("{\"participants/p~12/participationStatus\":\"needs-action\"}");
+        }
+
+        @Test
+        @DisplayName("An event that is gone has no answer to give again")
+        void missingEvent_isRefused() {
+            // Act and Assert: the calendar is empty.
+            assertThatThrownBy(() -> helper.restore(bench.accessHelper.open(), new EventAnswer("uid-e1", "accepted")))
+                    .isInstanceOf(NotFoundException.class).hasMessageContaining("no invitation");
+        }
+
+        @ParameterizedTest(name = "event={0}, status={1}")
+        @CsvSource({"uid-e1,delegated", "uid-e1,", ",accepted"})
+        @DisplayName("A changed token gives no answer")
+        void changedAnswer_isRefused(String uid, String status) {
+            // Act and Assert: refused before the calendar is asked.
+            assertThatThrownBy(() -> helper.restore(bench.accessHelper.open(), new EventAnswer(uid, status)))
+                    .isInstanceOf(NotFoundException.class);
+            assertThat(bench.stalwart.callsOf("CalendarEvent/query")).isEmpty();
         }
     }
 }

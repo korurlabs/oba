@@ -7,19 +7,24 @@ import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxChangeServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.EventAnswer;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailInvitation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 import com.korur.oba.apps.mail.helper.MailChangeHelper;
+import com.korur.oba.apps.mail.helper.MailInvitationHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
@@ -51,6 +56,7 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     private final MailboxAccessHelper mailboxAccessHelper;
     private final MailLocator mailLocator;
     private final MailChangeHelper mailChangeHelper;
+    private final MailInvitationHelper mailInvitationHelper;
     private final MailUndoTokenHelper mailUndoTokenHelper;
     private final StalwartSubmissionClient stalwartSubmissionClient;
     private final MailboxValidator mailboxValidator;
@@ -106,6 +112,28 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     }
 
     @Override
+    public MailboxChangeResponse answerInvitation(String mailId, MailboxInvitationAnswer answer) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.INVITATION_ANSWERING,
+                mailId, answer);
+        // The mailboxes this user's sign-in opens
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // The mail, in one of them
+        FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // The invitation in it, which must be one to this user
+        MailInvitation invitation = mailboxValidator.ensureInvitation(mailInvitationHelper.find(mailboxes, mail),
+                mail);
+        // Answer it in the calendar, which tells the organizer
+        EventAnswer earlierAnswer = mailInvitationHelper.answer(mailboxes, invitation, answer.getValue());
+        // The mail shows the answer and no longer asks
+        MailRestore restore = mailChangeHelper.mark(mailboxes, mail, selectMarks(answer));
+        // The undo gives the earlier answer again and takes the mark away
+        String undoToken = mailUndoTokenHelper.write(new MailUndo(null, earlierAnswer, List.of(restore)));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.INVITATION_ANSWERED,
+                mailId, answer);
+        return mailboxMapper.toChangeResponse(undoToken);
+    }
+
+    @Override
     public void undoChange(String undoToken) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.CHANGE_UNDOING);
         // What the change was
@@ -114,6 +142,8 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // A mail that was sent is called back first; once it has left there is nothing to undo
         cancelSending(mailboxes, undo);
+        // The organizer hears the answer the user gave before
+        restoreAnswer(mailboxes, undo);
         // Each mail goes back to where it was
         restoreMails(mailboxes, undo);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.CHANGE_UNDONE,
@@ -121,7 +151,7 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     }
 
     private MailboxChangeResponse toResponse(MailRestore restore) {
-        return mailboxMapper.toChangeResponse(mailUndoTokenHelper.write(new MailUndo(null, List.of(restore))));
+        return mailboxMapper.toChangeResponse(mailUndoTokenHelper.write(new MailUndo(null, null, List.of(restore))));
     }
 
     private void cancelSending(OpenMailboxes mailboxes, MailUndo undo) {
@@ -132,6 +162,22 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         boolean isInTime = stalwartSubmissionClient.cancelSending(mailboxes.accessToken(), mailboxes.ownAccountId(),
                 undo.submissionId());
         mailboxValidator.ensureCanceled(isInTime, undo.submissionId());
+    }
+
+    private Map<String, Boolean> selectMarks(MailboxInvitationAnswer answer) {
+        Map<String, Boolean> marks = new HashMap<>();
+        // The mark of the other answer goes, so the mail shows one
+        for (MailboxInvitationAnswer possible : MailboxInvitationAnswer.values()) {
+            marks.put(possible.getKeyword(), possible == answer);
+        }
+        return marks;
+    }
+
+    private void restoreAnswer(OpenMailboxes mailboxes, MailUndo undo) {
+        // Most changes answered nothing
+        if (undo.earlierAnswer() != null) {
+            mailInvitationHelper.restore(mailboxes, undo.earlierAnswer());
+        }
     }
 
     private void restoreMails(OpenMailboxes mailboxes, MailUndo undo) {

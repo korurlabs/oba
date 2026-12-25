@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 // 2. Third-party
@@ -21,6 +22,7 @@ import java.util.Map;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -180,6 +182,60 @@ class MailboxChangeServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Answering an invitation")
+    class AnswerInvitation {
+
+        @BeforeEach
+        void setUp() {
+            bench.stalwart.answerMethod("Email/get", MailTestBench.INVITING_MAIL);
+            bench.stalwart.answerMethod("CalendarEvent/parse",
+                    MailTestBench.parsed(MailTestBench.event("e1", "2026-12-28", "needs-action", "")));
+            bench.stalwart.answerMethod("CalendarEvent/query", "{\"ids\":[\"e1\"]}");
+            bench.stalwart.answerMethod("CalendarEvent/get",
+                    MailTestBench.listed(MailTestBench.event("e1", "2026-12-28", "needs-action", "")));
+            bench.stalwart.answerMethod("CalendarEvent/set", "{\"updated\":{\"e1\":null}}");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"ACCEPTED,oba-accepted,oba-declined", "DECLINED,oba-declined,oba-accepted"})
+        @DisplayName("The mail gets the mark of the answer and loses the other one")
+        void answer_marksTheMail(MailboxInvitationAnswer answer, String given, String other) {
+            // Act: answer it.
+            service.answerInvitation("own.m1", answer);
+
+            // Assert: a mark that is null is taken away.
+            assertThat(changeOfMail(0).path("keywords/" + given).asBoolean()).isTrue();
+            assertThat(changeOfMail(0).path("keywords/" + other).isNull()).isTrue();
+        }
+
+        @Test
+        @DisplayName("The undo gives the earlier answer again")
+        void undo_restoresTheAnswer() {
+            // Arrange: an accepted invitation.
+            String undoToken = service.answerInvitation("own.m1", MailboxInvitationAnswer.ACCEPTED).undoToken();
+
+            // Act: take it back.
+            service.undoChange(undoToken);
+
+            // Assert: the organizer hears that there is no answer yet.
+            assertThat(bench.stalwart.callsOf("CalendarEvent/set").getLast().path("update").path("e1").toString())
+                    .contains("needs-action");
+        }
+
+        @Test
+        @DisplayName("A mail without an invitation has nothing to answer")
+        void otherMail_isRefused() {
+            // Arrange: a mail with text only.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-inbox", ""));
+
+            // Act and Assert: neither the calendar nor the mail changes.
+            assertThatThrownBy(() -> service.answerInvitation("own.m1", MailboxInvitationAnswer.ACCEPTED))
+                    .isInstanceOf(NotFoundException.class).hasMessageContaining("no invitation");
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+        }
+    }
+
+    @Nested
     @DisplayName("Undoing a change")
     class UndoChange {
 
@@ -214,7 +270,7 @@ class MailboxChangeServiceImplUnitTest {
         @DisplayName("A sent mail that was called back but not put back is brought back by a second undo")
         void undoThatGotStuck_isFinished() {
             // Arrange: the cancel works once, and the server fails when the mail is to go back to Drafts.
-            String undoToken = bench.undoTokenHelper.write(new MailUndo("s1", List.of(new MailRestore("own.m1",
+            String undoToken = bench.undoTokenHelper.write(new MailUndo("s1", null, List.of(new MailRestore("own.m1",
                     List.of("f-drafts"), "f-sent", Map.of("$draft", true)))));
             bench.stalwart.answerMethod("Email/get", mailIn("f-sent", ""));
             bench.stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s1\":null}}",
@@ -236,7 +292,7 @@ class MailboxChangeServiceImplUnitTest {
         @DisplayName("An undo that put back one of its changes is finished by a second one")
         void undoneHalf_isFinished() {
             // Arrange: the mail is back in the inbox already, and still marked.
-            String undoToken = bench.undoTokenHelper.write(new MailUndo(null, List.of(
+            String undoToken = bench.undoTokenHelper.write(new MailUndo(null, null, List.of(
                     new MailRestore("own.m1", List.of("f-inbox"), "f-trash", Map.of()),
                     new MailRestore("own.m1", List.of(), null, Map.of("$answered", false)))));
             bench.stalwart.answerMethod("Email/get", mailIn("f-inbox", ""));
