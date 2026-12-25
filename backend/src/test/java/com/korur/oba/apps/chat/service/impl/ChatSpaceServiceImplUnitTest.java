@@ -910,7 +910,7 @@ class ChatSpaceServiceImplUnitTest {
             // Arrange: two groups and three channels, and a layout that moves two channels and swaps the groups.
             givenTheSpaceHasTwoGroupsAndThreeChannels();
             ChatSpaceResponse spaceAnswer = ChatSpaceResponse.builder().name("Space 0").build();
-            when(chatSpaceQueryService.readsEverySpace(organizationId, admin.getId())).thenReturn(true);
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
             when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(spaceAnswer);
 
             // Act: the admin saves the layout.

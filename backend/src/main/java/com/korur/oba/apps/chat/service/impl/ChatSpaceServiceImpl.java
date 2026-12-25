@@ -359,12 +359,12 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // The space's readers reload its groups and channels.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.LAYOUT_CHANGED,
                 organizationId, spaceId, List.of()));
-        // The caller sees the space as a reader who sees every space.
-        boolean callerReadsEverySpace = chatSpaceQueryService.readsEverySpace(organizationId, user.getId());
+        // An owner or admin reads every space, which the response tells the client.
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_LAYOUT_UPDATED,
                 spaceId, channels.size());
-        return chatSpaceMapper.toResponse(user.getId(), callerReadsEverySpace, space);
+        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
     }
 
     /**
