@@ -79,7 +79,6 @@ public class ChatSpaceValidator {
     /**
      * Ensures every user named on a space is an ACTIVE member of its
      * organization, so a space never names someone who left or has not joined.
-     * A refusal answers a request the rules do not allow, so it is logged at warn.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -94,7 +93,7 @@ public class ChatSpaceValidator {
         for (UUID userId : userIds) {
             // A user without a membership, or with one that is not ACTIVE, is refused.
             if (statuses.get(userId) != OrganizationMemberStatus.ACTIVE) {
-                loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                         ChatExceptionLogConstant.CHAT_SPACE_MEMBER_NOT_ACTIVE, userId);
                 throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID);
             }
@@ -103,8 +102,7 @@ public class ChatSpaceValidator {
 
     /**
      * Ensures an organization stays within its space limit before it gets
-     * another space. A refusal answers a request the rules do not allow, so it
-     * is logged at warn.
+     * another space.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -116,7 +114,7 @@ public class ChatSpaceValidator {
     public void ensureSpaceLimitNotReached(int liveSpaces) {
         // An organization at the limit gets no further space.
         if (liveSpaces >= ChatConstant.MAX_SPACES_PER_ORGANIZATION) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LIMIT_REACHED,
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LIMIT_REACHED,
                     liveSpaces);
             throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_LIMIT_REACHED);
         }
