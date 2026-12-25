@@ -122,7 +122,7 @@ public class ChatSpaceController {
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing memberIds or more than 200 "
+            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing memberIds, a null entry or more than 200 "
                     + "(GEN_VAL_001), space limit reached (KAZ_VAL_121), a named user who is no ACTIVE member "
                     + "(KAZ_VAL_122) or may not open Chat (APP_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

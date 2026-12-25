@@ -36,8 +36,8 @@ import com.korur.oba.support.RequestStatements;
  * five spaces runs as many statements as a list of two.
  * Proves the writes: an admin creates a space that a named member then lists, renames it, and deletes it
  * only once it holds no channel, after which the member no longer lists it; a member may not create one.
- * A create past 50 spaces, naming a non-member or a member without Chat, or with a blank name is refused,
- * and an unknown space answers 404 to a rename and a delete.
+ * A create past 50 spaces, naming a non-member or a member without Chat, with a blank name or with a null
+ * member ID is refused, and an unknown space answers 404 to a rename and a delete.
  *
  * Bigger picture:
  * The space rail of the Chat client is built from this list, so a space must never reach a user who
@@ -46,7 +46,7 @@ import com.korur.oba.support.RequestStatements;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @DisplayName("Chat space list and writes")
 class ChatSpaceIT extends AbstractTenantIT {
@@ -261,8 +261,18 @@ class ChatSpaceIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("Renaming or deleting an unknown space answers 404 with the space code")
-    void unknownSpace_isNotFoundForRenameAndDelete() throws Exception {
+    @DisplayName("A null entry among the member IDs is refused by the request validation")
+    void nullMemberId_isRefused() throws Exception {
+        // Act and Assert: the create is refused before any membership lookup.
+        mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Mine\",\"memberIds\":[null]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+    }
+
+    @Test
+    @DisplayName("Renaming an unknown space answers 404 with the space code")
+    void unknownSpace_isNotFoundForRename() throws Exception {
         // Arrange: a space ID that names no space of the organization.
         UUID unknownSpaceId = UUID.randomUUID();
 
@@ -271,6 +281,13 @@ class ChatSpaceIT extends AbstractTenantIT {
                         "{\"name\":\"Directors\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
+    }
+
+    @Test
+    @DisplayName("Deleting an unknown space answers 404 with the space code")
+    void unknownSpace_isNotFoundForDelete() throws Exception {
+        // Arrange: a space ID that names no space of the organization.
+        UUID unknownSpaceId = UUID.randomUUID();
 
         // Act and Assert: the delete answers as a missing space.
         mockMvc.perform(in(tenant, delete("/chat/spaces/" + unknownSpaceId), jwtOf(tenant.admin().getUser()), null))

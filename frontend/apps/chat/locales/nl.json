@@ -1,0 +1,37 @@
+{
+  "metadata": {
+    "description": "Ruimtes, kanalen en directe berichten van je organisatie"
+  },
+  "errors": {
+    "somethingWentWrong": "Er is iets misgegaan",
+    "unexpectedError": "Er is een onverwachte fout opgetreden. Probeer de pagina te vernieuwen of neem contact op met support als het probleem aanhoudt.",
+    "tryAgain": "Opnieuw proberen",
+    "goHome": "Naar Home",
+    "errorDetails": "Foutdetails (alleen tijdens ontwikkeling):",
+    "notFound": {
+      "title": "Pagina niet gevonden",
+      "description": "Deze pagina bestaat niet, of je hebt er geen toegang toe. Controleer de link of ga terug naar Home."
+    },
+    "signInFailed": {
+      "title": "Inloggen mislukt",
+      "description": "Je aanmelding kon niet worden voltooid. Probeer het opnieuw; neem contact op met support als het blijft mislukken.",
+      "action": "Opnieuw inloggen",
+      "code": "Foutcode: {code}"
+    }
+  },
+  "sidebar": {
+    "navigation": "Navigatie",
+    "chats": "Chats",
+    "language": "Taal"
+  },
+  "organizationGate": {
+    "title": "Nog geen organisatie",
+    "description": "Chat bevat de ruimtes en kanalen van een organisatie. Maak er eerst een aan of word lid van een organisatie in je account.",
+    "action": "Open je account"
+  },
+  "noAppAccess": {
+    "title": "Chat is niet voor je open in deze organisatie",
+    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Chat in de Admin-app.",
+    "openAccount": "Account openen"
+  }
+}
