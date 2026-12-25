@@ -167,7 +167,7 @@ function answerReply(mail: Mail, reply: SentReply) {
 
 function answerUpload(form: FormData) {
   const file = form.get("file");
-  if (!(file instanceof File)) return new Refusal(400, "GEN_VAL_001");
+  if (!(file instanceof File)) return new Refusal(422, "MAIL_VAL_006");
   return { id: `upload-${file.name}`, name: file.name, contentType: file.type, size: file.size };
 }
 
