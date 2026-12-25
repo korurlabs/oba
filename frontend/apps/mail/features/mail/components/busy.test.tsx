@@ -7,7 +7,7 @@ import { press, renderMail, restore, toasts, undo } from "../__tests__/harness";
 import { MailView } from "./mail-view";
 
 const WAIT_S = 0.3;
-const busy = (code = "STW_API_003") => new Refusal(429, code, {}, WAIT_S);
+const busy = (code = "STW_API_003") => new Refusal(429, code, WAIT_S);
 const waitOut = async (screen: Screen) => {
   await screen.act(() => Bun.sleep(WAIT_S * 1000 + 250));
   await screen.settle();
