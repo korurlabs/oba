@@ -40,6 +40,7 @@ import { DOUBLE_CLICK_MS } from "@/lib/double-click";
 import { useRelationOptions } from "../hooks/use-relation-options";
 import { templateChoiceHref } from "../lib/document-create-link";
 import { CreateSteps, type CreateStep } from "./document-create-steps";
+import { TemplatePreview } from "./template-preview";
 
 /** The root of the library, an option of its own beside the folders. */
 const ROOT_FOLDER = "root";
@@ -152,6 +153,7 @@ export function DocumentCreateView({ templateId, folderId, relationId }: Documen
           )}
           folderId={folderId}
           relationId={relationId}
+          templatesHref={templatesHref}
           step={step}
           onStepChange={setStep}
         />
@@ -165,6 +167,7 @@ function CreateForm({
   legalEntities,
   folderId,
   relationId,
+  templatesHref,
   step,
   onStepChange,
 }: {
@@ -172,6 +175,7 @@ function CreateForm({
   legalEntities: LegalEntityListItem[];
   folderId: string | null;
   relationId: string | null;
+  templatesHref: string;
   step: CreateStep;
   onStepChange: (step: CreateStep) => void;
 }) {
@@ -243,6 +247,7 @@ function CreateForm({
           onBack={() => onStepChange("fields")}
         />
       </ObaForm>
+      <TemplatePreview template={template} templatesHref={templatesHref} />
     </div>
   );
 }

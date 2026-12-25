@@ -78,7 +78,7 @@ export function DocumentTemplatesView() {
     setFormOpen(true);
   };
   // The server makes no document from a signature.
-  const useHref = (template: DocumentTemplateListItem) =>
+  const createHrefOf = (template: DocumentTemplateListItem) =>
     canPickRelation && !isSignatureType(template.type)
       ? documentCreateHref({
           template: template.id,
@@ -135,7 +135,8 @@ export function DocumentTemplatesView() {
   // A template that left the list, such as a deleted one, takes its details with it.
   const selected = rows.find((template) => template.id === selectedId);
   const pagination = templates.data?.pagination;
-  const isFiltered = hasActiveDocumentTemplateFilter(filters);
+  // A page past the last one, such as from an old link, has no templates either.
+  const isFiltered = hasActiveDocumentTemplateFilter(filters) || filters.page > 1;
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -229,7 +230,7 @@ export function DocumentTemplatesView() {
                       <TemplateCard
                         template={template}
                         selected={template.id === selected?.id}
-                        useHref={useHref(template)}
+                        createHref={createHrefOf(template)}
                         onSelect={() => setSelectedId(template.id)}
                       />
                     </li>
@@ -259,7 +260,7 @@ export function DocumentTemplatesView() {
         <TemplateDetailsPanel
           key={selected.id}
           template={selected}
-          useHref={useHref(selected)}
+          createHref={createHrefOf(selected)}
           onPreview={() => setPreviewId(selected.id)}
           onEdit={isAdmin ? () => openForm(selected.id) : null}
           onDelete={isAdmin ? () => setDeleting(selected) : null}

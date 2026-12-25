@@ -59,6 +59,7 @@ mock.module("@oba/ui/sky/dialog", () => ({
 let stored: DocumentTemplateDetail;
 let loadFails: boolean;
 let folder: string | null;
+let page: number;
 let canPickRelation: boolean;
 const refetched: string[] = [];
 const idle = { isPending: false, mutate: () => undefined };
@@ -67,7 +68,7 @@ mock.module("@oba/shared/features/document-templates/hooks/use-document-template
   ...actualTemplates,
   useDocumentTemplates: () => ({
     data: {
-      data: [stored],
+      data: page === 1 ? [stored] : [],
       pagination: { currentPage: 1, totalPages: 1, totalElements: 1 },
     },
     isError: false,
@@ -99,7 +100,7 @@ mock.module("../hooks/use-document-template-filter-params", () => ({
       type: null,
       language: null,
       legalEntity: null,
-      page: 1,
+      page,
       folder,
       relation: null,
     },
@@ -174,6 +175,7 @@ beforeEach(() => {
   };
   loadFails = false;
   folder = null;
+  page = 1;
   canPickRelation = false;
   refetched.length = 0;
 });
@@ -290,4 +292,12 @@ describe("document templates gallery", () => {
     stored = { ...stored, type: "SIGNATURE" };
     expect(useLinks(await renderLive(withMessages(<DocumentTemplatesView />)))).toEqual([]);
   });
+});
+
+test("a page past the last one offers the way back instead of a library without templates", async () => {
+  page = 9;
+  const screen = await renderLive(withMessages(<DocumentTemplatesView />));
+
+  expect(screen.text()).not.toContain(tr.empty);
+  expect(screen.byText(tr.filters.clear)).not.toBeNull();
 });

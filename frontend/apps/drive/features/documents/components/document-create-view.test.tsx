@@ -305,11 +305,12 @@ describe("DocumentCreateView", () => {
     expect(screen.byTag("form")).toHaveLength(0);
   });
 
-  test("without a template a single choice of its fields is left to make", async () => {
+  test("without a template the document starts empty, and a single choice is left to make", async () => {
     const screen = await render({ templateId: null });
 
     expect(screen.byTag("h1")[0]?.text).toBe(en.documents.newTitle);
     expect(screen.byText("Korur")).not.toBeNull();
+    expect(screen.text()).toContain(tr.startsEmpty);
   });
 
   test("a double click on Continue does not make the document", async () => {

@@ -346,6 +346,7 @@
       "missing": "{count, plural, one {# alan} other {# alan}} hâlâ boş",
       "back": "Geri",
       "continue": "Devam",
+      "startsEmpty": "Belge dosyasız başlar. Dosyaları belgenin sayfasında eklersiniz.",
       "signature": "İmza bir e-postanın altına eklenir, bu yüzden ondan belge oluşturulmaz.",
       "chooseTemplate": "Şablon seç",
       "steps": {
