@@ -826,12 +826,14 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
             List<UUID> concerned = new ArrayList<>();
             // A user who joined the group and reads the space gained it.
             for (UUID userId : event.addedUserIds()) {
+                // Only a joined user who reads the space now is told.
                 if (readers.contains(userId)) {
                     concerned.add(userId);
                 }
             }
             // A user who left the group and reads the space by no other path lost it.
             for (UUID userId : event.removedUserIds()) {
+                // Only a user who left and no longer reads the space is told.
                 if (!readers.contains(userId)) {
                     concerned.add(userId);
                 }
