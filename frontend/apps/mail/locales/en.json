@@ -102,7 +102,6 @@
       "draftSaved": "Draft saved",
       "errors": {
         "undoTooLate": "It is too late to undo this.",
-        "noDrive": "You have no access to Drive. Ask your administrator for it.",
         "senderRefused": "You cannot send from this address.",
         "recipientInvalid": "This is not a full mail address.",
         "notSent": "The mail server did not accept this mail. It was not sent.",
