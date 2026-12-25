@@ -30,7 +30,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.Mock;
-import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
@@ -1170,11 +1169,11 @@ class ChatRealtimeListenerUnitTest {
         @Test
         @DisplayName("A moved channel checks the live subscriptions of the readers of the space it left")
         void channelMoved_checksTheSubscriptionsOfTheEarlierReaders() {
-            // Act
+            // Act: the move is committed, naming a reader of the space the channel left.
             listener.onChannelAccessChanged(channelEvent(ChatChannelChangedEvent.Type.MOVED,
                     ChatChannelVisibility.PUBLIC, List.of(removedId)));
 
-            // Assert
+            // Assert: only that reader's subscriptions to the channel are checked again, and no signal is sent.
             verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(removedId), channelTopic);
             verifyNoInteractions(realtimeSignalBus);
         }
