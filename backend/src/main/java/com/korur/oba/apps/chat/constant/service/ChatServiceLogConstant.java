@@ -117,12 +117,12 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_DEFAULT_SPACE_FOUND = "Chat default space found: organization {}, space {}";
     public static final String CHAT_DEFAULT_SPACE_SELECTING = "Chat default space selecting: organization {}, live space found: {}";
     public static final String CHAT_DEFAULT_SPACE_CREATED = "Chat default space created: organization {}, space {}, everyone group assigned: {}";
-    public static final String CHAT_SPACES_LISTING = "Chat spaces requested: organization {}, user {}";
-    public static final String CHAT_SPACES_LISTED = "Chat spaces listed: organization {}, user {}, spaces: {}";
+    public static final String CHAT_SPACES_LISTING = "Chat spaces requested";
+    public static final String CHAT_SPACES_LISTED = "Chat spaces listed: {}";
     public static final String CHAT_SPACES_MAPPING = "Mapping chat spaces: {}";
     public static final String CHAT_SPACES_MAPPED = "Mapped chat spaces: {}";
-    public static final String CHAT_SPACE_CREATING = "Chat space create requested: organization {}, named members: {}";
-    public static final String CHAT_SPACE_CREATED = "Chat space created: space {}, organization {}, position {}";
+    public static final String CHAT_SPACE_CREATING = "Chat space create requested: named members: {}";
+    public static final String CHAT_SPACE_CREATED = "Chat space created: space {}, position {}";
     public static final String CHAT_SPACE_UPDATING = "Chat space rename requested: space {}";
     public static final String CHAT_SPACE_UPDATED = "Chat space renamed: space {}";
     public static final String CHAT_SPACE_DELETING = "Chat space delete requested: space {}";
@@ -171,8 +171,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_GROUP_UPDATED = "Chat space group renamed: group {}";
     public static final String CHAT_SPACE_GROUP_DELETING = "Chat space group delete requested: group {}";
     public static final String CHAT_SPACE_GROUP_DELETED = "Chat space group deleted: group {}, space {}, channels moved out of it: {}";
-    public static final String CHAT_SPACE_GROUP_FINDING = "Chat space group requested: organization {}, group {}";
-    public static final String CHAT_SPACE_GROUP_FOUND = "Chat space group found: organization {}, group {}, space {}";
+    public static final String CHAT_SPACE_GROUP_FINDING = "Chat space group requested: group {}";
+    public static final String CHAT_SPACE_GROUP_FOUND = "Chat space group found: group {}, space {}";
     public static final String CHAT_SPACE_GROUP_CHANNELS_BUILDING = "Chat space group channels placing: channels {}, after position {}";
     public static final String CHAT_SPACE_GROUP_CHANNELS_BUILT = "Chat space group channels placed: channels {}";
 
