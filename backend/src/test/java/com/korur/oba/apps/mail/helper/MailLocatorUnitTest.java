@@ -74,7 +74,10 @@ class MailLocatorUnitTest {
         @Test
         @DisplayName("A mail that does not exist is not found")
         void unknownMail_isNotFound() {
-            // Act and Assert: the server has none.
+            // Arrange: the server has none.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[],\"notFound\":[\"m1\"]}");
+
+            // Act and Assert: the same answer as for a deleted one.
             assertThatThrownBy(() -> bench.mailLocator.find(bench.accessHelper.open(), "own.m1"))
                     .isInstanceOf(NotFoundException.class);
         }
