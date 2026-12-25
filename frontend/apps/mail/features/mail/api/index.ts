@@ -8,6 +8,7 @@ import {
   newMailId,
   undoChange,
 } from "../sample/mail-store";
+import { MAIL_NOT_FOUND } from "../lib/mail-problem";
 import { SAMPLE_PROPOSAL } from "../sample/sample-mails";
 import {
   MailAnswer,
@@ -28,9 +29,6 @@ import {
  * envelope of the Oba API. They are the only code that knows, so connecting a
  * server changes this file and no hook or component.
  */
-
-/** The code of a mail that does not exist or is not the user's. */
-export const MAIL_NOT_FOUND = "MAIL_NOT_001";
 
 /** The code of an undo that comes too late or twice. */
 export const CHANGE_NOT_FOUND = "MAIL_NOT_002";

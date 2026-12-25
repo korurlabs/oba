@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { ChatChannelPurpose, type ChatChannelResponse } from "../schemas";
+import { ChatChannelPurpose, ChatChannelType, type ChatChannelResponse } from "../schemas";
 import { chatRouteChannel, defaultChatChannel, isChatServedChannel } from "./chat-route";
 
 const channel = (
   slug: string,
   purpose: ChatChannelResponse["purpose"] = ChatChannelPurpose.GENERAL,
   member = true
-) => ({ id: `id-${slug}`, slug, purpose, member }) as ChatChannelResponse;
+) => ({ id: `id-${slug}`, slug, type: ChatChannelType.TEXT, purpose, member }) as ChatChannelResponse;
 
 const updates = channel("updates", ChatChannelPurpose.DAILY_UPDATES);
 const pulls = channel("pulls", ChatChannelPurpose.PULL_REQUESTS);
@@ -50,6 +50,12 @@ describe("defaultChatChannel", () => {
     const order = saved([updates.id, hidden.id, releases.id]);
     expect(defaultChatChannel(channels, order, "org-1")).toBe(releases);
     expect(defaultChatChannel(channels, order, "org-2")).toBe(general);
+  });
+
+  test("never is a voice channel, which holds no messages to open", () => {
+    const lounge = { ...channel("lounge"), type: ChatChannelType.VOICE };
+    expect(defaultChatChannel([lounge, general], saved([lounge.id]), "org-1")).toBe(general);
+    expect(defaultChatChannel([lounge], null, "org-1")).toBeUndefined();
   });
 
   test("is undefined when no channel can be opened", () => {
