@@ -30,12 +30,12 @@ import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.helper.MailContentReader;
-import com.korur.oba.apps.mail.helper.MailFileListHelper;
-import com.korur.oba.apps.mail.helper.MailFileNameHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
 import com.korur.oba.apps.mail.service.MailboxQueryService;
+import com.korur.oba.apps.mail.util.MailFileListUtil;
+import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
@@ -80,6 +80,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // A shared mailbox is shown to its members only
         mailboxValidator.ensureOpen(mailboxes, view.getMailbox());
+        // The mail server's name for that mailbox
         StalwartAccount account = mailboxes.accounts().get(view.getMailbox());
         // The folder the view shows
         StalwartMailbox folder = findFolder(stalwartMailClient.listMailboxes(mailboxes.accessToken(), account.id()),
@@ -102,6 +103,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Its text, and its HTML without anything that could harm the reader
         MailContent content = readContent(mailboxes, mail, showRemoteImages);
+        // What the web app shows of it
         MailboxMessageResponse response = mailboxMessageMapper.toMessageResponse(mail,
                 mailboxes.accounts().get(mail.location().mailbox()), content);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAIL_READ, mailId,
@@ -114,16 +116,18 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_OPENING, mailId);
         // The mail the file belongs to, among the user's own
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // The mail itself; one of somebody else is not found
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Only a file of that mail is opened, so the id cannot reach another one
         StalwartEmailPart file = findAttachment(mail, attachmentId);
         // A file over the limit is refused before a byte of it is fetched
         mailboxValidator.ensureFileSize(file.size());
+        // The bytes go on to the user as they come in, and are never held here
         InputStream content = stalwartFileClient.openFile(mailboxes.accessToken(), mail.location().accountId(),
                 file.blobId());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_OPENED, mailId,
                 file.size());
-        return new MailFile(MailFileNameHelper.clean(file.name()), file.size(), content);
+        return new MailFile(MailFileNameUtil.clean(file.name()), file.size(), content);
     }
 
     @Override
@@ -147,6 +151,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
 
     private MailContent readContent(OpenMailboxes mailboxes, FoundMail mail, boolean showRemoteImages) {
         Map<String, StalwartEmailText> texts = Map.of();
+        // A mail over the limit is shown with its first lines only
         if (mailContentReader.isReadable(mail.email())) {
             texts = stalwartMailClient.readTexts(mailboxes.accessToken(), mail.location().accountId(),
                     mail.location().emailId(), MailboxConstant.TEXT_MAX_BYTES);
@@ -155,7 +160,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     }
 
     private StalwartEmailPart findAttachment(FoundMail mail, String attachmentId) {
-        for (StalwartEmailPart attachment : MailFileListHelper.list(mail.email())) {
+        for (StalwartEmailPart attachment : MailFileListUtil.list(mail.email())) {
             if (attachmentId.equals(attachment.blobId())) {
                 return attachment;
             }

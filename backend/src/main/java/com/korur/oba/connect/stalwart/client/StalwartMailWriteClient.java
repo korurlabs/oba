@@ -16,6 +16,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
+import static com.korur.oba.connect.stalwart.constant.StalwartJmapConstant.*;
 import static com.korur.oba.connect.stalwart.constant.client.StalwartMailWriteClientLogConstant.*;
 
 /**
@@ -30,10 +31,6 @@ import static com.korur.oba.connect.stalwart.constant.client.StalwartMailWriteCl
 public class StalwartMailWriteClient {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(StalwartMailWriteClient.class);
-
-    private static final String ACCOUNT_ID = "accountId";
-    private static final String CHANGE = "change";
-    private static final String NEW_FOLDER = "folder";
 
     private final StalwartJmapClient jmapClient;
     private final LoggingService loggingService;
@@ -62,10 +59,10 @@ public class StalwartMailWriteClient {
     public boolean updateEmail(String accessToken, String accountId, String emailId, Map<String, Object> changes) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_UPDATING, emailId, accountId);
         // Send the change
-        JsonNode answer = change(accessToken, "Email/set", Map.of(ACCOUNT_ID, accountId,
-                "update", Map.of(emailId, changes)));
+        JsonNode answer = change(accessToken, METHOD_EMAIL_SET, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_UPDATE, Map.of(emailId, changes)));
         // A mail that is gone is an answer, any other refusal is a failure
-        boolean isFound = isFound(accountId, answer.path("notUpdated").path(emailId));
+        boolean isFound = isFound(accountId, answer.path(FIELD_NOT_UPDATED).path(emailId));
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_UPDATED, emailId, isFound);
         return isFound;
     }
@@ -82,34 +79,37 @@ public class StalwartMailWriteClient {
      */
     public String createFolder(String accessToken, String accountId, String role, String name) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FOLDER_CREATING, role, accountId);
-        JsonNode answer = change(accessToken, "Mailbox/set", Map.of(ACCOUNT_ID, accountId,
-                "create", Map.of(NEW_FOLDER, Map.of("name", name, "role", role))));
-        String folderId = readCreatedId(accountId, answer, NEW_FOLDER);
+        JsonNode answer = change(accessToken, METHOD_MAILBOX_SET, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_CREATE, Map.of(CALL_FOLDER, Map.of(FIELD_NAME, name, FIELD_ROLE, role))));
+        String folderId = readCreatedId(accountId, answer, CALL_FOLDER);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FOLDER_CREATED, role, accountId);
         return folderId;
     }
 
     private JsonNode change(String accessToken, String method, Map<String, Object> arguments) {
         return jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
-                List.of(new StalwartMethodCall(method, arguments, CHANGE))).find(CHANGE);
+                List.of(new StalwartMethodCall(method, arguments, CALL_CHANGE))).find(CALL_CHANGE);
     }
 
     private boolean isFound(String accountId, JsonNode refusal) {
+        // No refusal means that the server made the change
         if (refusal.isMissingNode()) {
             return true;
         }
-        if ("notFound".equals(refusal.path("type").asString(""))) {
+        // A mail that another program destroyed is told to the caller, who says so to the user
+        if (VALUE_NOT_FOUND.equals(refusal.path(FIELD_TYPE).asString(""))) {
             return false;
         }
-        loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, refusal.path("type").asString(""));
+        loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, refusal.path(FIELD_TYPE).asString(""));
         throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
     }
 
     private String readCreatedId(String accountId, JsonNode answer, String creationId) {
-        String id = answer.path("created").path(creationId).path("id").asString("");
+        String id = answer.path(FIELD_CREATED).path(creationId).path(FIELD_ID).asString("");
+        // Without an id the folder was not created, and a mail has no place to go
         if (id.isEmpty()) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
-                    answer.path("notCreated").path(creationId).path("type").asString(""));
+                    answer.path(FIELD_NOT_CREATED).path(creationId).path(FIELD_TYPE).asString(""));
             throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         }
         return id;

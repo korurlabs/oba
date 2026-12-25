@@ -80,6 +80,7 @@ public class MailboxValidator {
      * @throws ValidationException VAL_ATTACHMENT_TOO_LARGE above the limit
      */
     public void ensureFileSize(long size) {
+        // The mail server says how large a file is before it is fetched
         if (size > MailboxConstant.FILE_MAX_BYTES) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_TOO_LARGE, size,
                     MailboxConstant.FILE_MAX_BYTES);
@@ -108,6 +109,7 @@ public class MailboxValidator {
      * @throws NotFoundException NOT_MAILBOX_FOUND when it is not among them
      */
     public void ensureOpen(OpenMailboxes mailboxes, MailboxKey mailbox) {
+        // A mailbox the user is not in is not there for them
         if (!mailboxes.accounts().containsKey(mailbox)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAILBOX_NOT_OPEN, mailbox);
             throw new NotFoundException(ExceptionDomainStalwartError.NOT_MAILBOX_FOUND);
