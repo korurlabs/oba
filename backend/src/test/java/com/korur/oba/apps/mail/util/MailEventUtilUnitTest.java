@@ -179,6 +179,20 @@ class MailEventUtilUnitTest {
             assertThat(MailEventUtil.isWithin(event, FROM, TO, ZoneOffset.UTC)).isEqualTo(isWithin);
         }
 
+        @ParameterizedTest(name = "{0} to {1}")
+        @CsvSource({"08:00,09:00,true", "07:59,09:00,true", "07:00,08:00,false", "08:00,08:00,true",
+                "08:01,09:00,false"})
+        @DisplayName("A period without a length is the instant it starts at")
+        void emptyPeriod_isAnInstant(String start, String end, boolean isWithin) {
+            // Arrange: an event of that day.
+            StalwartCalendarEvent event = new StalwartCalendarEvent("e1", "u1", "Demo", null, null,
+                    Instant.parse("2026-12-28T" + start + ":00Z"), Instant.parse("2026-12-28T" + end + ":00Z"), null,
+                    null, null, null, null, null, null, null);
+
+            // Act and Assert: eight o'clock and not a minute more.
+            assertThat(MailEventUtil.isWithin(event, FROM, FROM, ZoneOffset.UTC)).isEqualTo(isWithin);
+        }
+
         @ParameterizedTest(name = "{0}")
         @CsvSource({"UTC,true", "Pacific/Kiritimati,false"})
         @DisplayName("One of a whole day is on the day of the user")
