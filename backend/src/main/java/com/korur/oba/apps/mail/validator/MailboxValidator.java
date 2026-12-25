@@ -138,6 +138,25 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures a reply leaves from an address the user still has. The user cannot choose it, so their personal one never
+     * takes its place without a word.
+     *
+     * @param sender   the mailbox with that address, or empty
+     * @param answered the mail that is answered
+     * @return the mailbox
+     * @throws ValidationException VAL_SENDER_NOT_ALLOWED when the user is no longer in it
+     */
+    public MailboxKey ensureSenderMailbox(Optional<MailboxKey> sender, FoundMail answered) {
+        // The user wrote it from info and is not in info any more
+        if (sender.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.REPLY_SENDER_GONE,
+                    answered);
+            throw new ValidationException(ExceptionDomainMailError.VAL_SENDER_NOT_ALLOWED);
+        }
+        return sender.get();
+    }
+
+    /**
      * Ensures the user may send from a mailbox.
      *
      * @param sender  the mail server's entry for its address, or empty when the user may not send from it
