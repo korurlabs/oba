@@ -207,6 +207,8 @@ function ChatChannel({ orgId }: { orgId: string }) {
   const [threadDraft, setThreadDraft] = useState<ChatMessageResponse | null>(null);
   // The thread was just created here: its composer takes the caret.
   const [focusThreadComposer, setFocusThreadComposer] = useState(false);
+  // The thread was picked in a panel, which closes for it with the focus inside.
+  const [threadTakesFocus, setThreadTakesFocus] = useState(false);
   // A search in the URL (a reload, a shared link) opens with its results shown.
   const [searchOpen, setSearchOpen] = useState(() => !!q);
   // A message of a thread to show once its panel has the thread; not kept in the URL, as `jump` is the channel's.
@@ -256,10 +258,11 @@ function ChatChannel({ orgId }: { orgId: string }) {
   // ── Threads ──
 
   const openThread = useCallback(
-    (threadId: string, options?: { focus?: boolean }) => {
+    (threadId: string, options?: { focus?: boolean; fromPanel?: boolean }) => {
       setThreadDraft(null);
       setThreadJump(null);
       setFocusThreadComposer(!!options?.focus);
+      setThreadTakesFocus(!!options?.fromPanel);
       void setParams({ thread: threadId });
     },
     [setParams],
@@ -287,6 +290,8 @@ function ChatChannel({ orgId }: { orgId: string }) {
       }
       if (message.threadId || message.deleted) return;
       setThreadDraft(message);
+      // The title field of the draft takes it.
+      setThreadTakesFocus(false);
       if (thread) void setParams({ thread: null }, { history: "replace" });
     },
     [openThread, setParams, thread],
@@ -296,9 +301,9 @@ function ChatChannel({ orgId }: { orgId: string }) {
 
   /** Shows a found or pinned message: a thread message in its thread's panel, any other in the channel. */
   const jumpToMessage = useCallback(
-    (message: ChatMessageResponse) => {
+    (message: ChatMessageResponse, options?: { fromPanel: boolean }) => {
       if (message.threadId) {
-        openThread(message.threadId);
+        openThread(message.threadId, options);
         setThreadJump(message.id);
         return;
       }
@@ -327,11 +332,11 @@ function ChatChannel({ orgId }: { orgId: string }) {
   // On a phone the panel lies over the messages, so it goes to show the one that was picked.
   const jumpFromPanel = (message: ChatMessageResponse) => {
     if (isMobile) closePanel();
-    jumpToMessage(message);
+    jumpToMessage(message, { fromPanel: true });
   };
   const openThreadFromPanel = (threadId: string) => {
     if (isMobile) closePanel();
-    openThread(threadId);
+    openThread(threadId, { fromPanel: true });
   };
 
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
@@ -493,7 +498,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
                 typingUserIds={typingUserIds(null)}
               />
             </div>
-            <ChatThreadColumn open={!!thread || !!threadDraft} onClose={closeThread}>
+            <ChatThreadColumn open={!!thread || !!threadDraft} takeFocus={threadTakesFocus} onClose={closeThread}>
               <ChatThreadPanel
                 threadId={thread}
                 draftRoot={threadDraft}

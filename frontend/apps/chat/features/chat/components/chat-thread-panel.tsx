@@ -2,7 +2,9 @@
 
 import {
   useCallback,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type KeyboardEvent,
   type PointerEvent,
@@ -178,6 +180,8 @@ function PanelResizeHandle({ width, onResize }: { width: number; onResize: (widt
 
 interface ChatThreadColumnProps {
   open: boolean;
+  /** Opened from a panel whose place it takes: the focus goes with it, as it would be lost with that panel. */
+  takeFocus?: boolean;
   onClose: () => void;
   children: ReactNode;
 }
@@ -188,10 +192,15 @@ interface ChatThreadColumnProps {
  * the sheet (its Escape, or Back, which drops the `thread` URL parameter)
  * closes the thread.
  */
-export function ChatThreadColumn({ open, onClose, children }: ChatThreadColumnProps) {
+export function ChatThreadColumn({ open, takeFocus = false, onClose, children }: ChatThreadColumnProps) {
   const t = useTranslations("chat.thread");
   const isMobile = useIsMobile();
   const [width, setWidth] = useState(PANEL_DEFAULT_WIDTH);
+  const columnRef = useRef<HTMLElement>(null);
+  // On a phone there is no column: the sheet takes the focus by itself.
+  useEffect(() => {
+    if (open && takeFocus) columnRef.current?.focus({ preventScroll: true });
+  }, [open, takeFocus]);
 
   if (!open) return null;
 
@@ -218,9 +227,11 @@ export function ChatThreadColumn({ open, onClose, children }: ChatThreadColumnPr
       {/* Hidden below md until the phone check has run, so a phone never flashes the column. */}
       <aside
         {...{ [CHAT_THREAD_PANEL_ATTRIBUTE]: "" }}
+        ref={columnRef}
+        tabIndex={-1}
         aria-label={t("panelLabel")}
         style={{ width }}
-        className="bg-card hidden min-h-0 shrink-0 flex-col md:flex"
+        className="bg-card focus-visible:ring-chat-blue hidden min-h-0 shrink-0 flex-col outline-none focus-visible:ring-2 focus-visible:ring-offset-0 focus-visible:ring-inset md:flex"
       >
         {children}
       </aside>

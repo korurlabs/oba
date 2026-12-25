@@ -252,6 +252,7 @@
         "emptyActive": "No active threads",
         "emptyClosed": "No closed threads",
         "emptyArchived": "No archived threads",
+        "shown": "{count, plural, one {# thread shown} other {# threads shown}}",
         "unread": "{count, plural, one {# unread message} other {# unread messages}}",
         "notifications": "{count, plural, one {# notification} other {# notifications}}",
         "notificationsCapped": "more than {count} notifications",
@@ -291,6 +292,7 @@
       "retry": "Try again",
       "emptyTitle": "No pinned messages",
       "emptyDescription": "Pin an important message to find it here later.",
+      "shown": "{count, plural, one {# pinned message shown} other {# pinned messages shown}}",
       "loadMore": "Load more",
       "loadMoreError": "More pinned messages could not be loaded."
     },

@@ -252,6 +252,7 @@
         "emptyActive": "Etkin konu yok",
         "emptyClosed": "Kapalı konu yok",
         "emptyArchived": "Arşivlenmiş konu yok",
+        "shown": "{count, plural, one {# konu gösteriliyor} other {# konu gösteriliyor}}",
         "unread": "{count, plural, one {# okunmamış mesaj} other {# okunmamış mesaj}}",
         "notifications": "{count, plural, one {# bildirim} other {# bildirim}}",
         "notificationsCapped": "{count} bildirimden fazla",
@@ -291,6 +292,7 @@
       "retry": "Tekrar dene",
       "emptyTitle": "Sabitlenen mesaj yok",
       "emptyDescription": "Önemli bir mesajı sonra burada bulmak için sabitleyin.",
+      "shown": "{count, plural, one {# sabitlenen mesaj gösteriliyor} other {# sabitlenen mesaj gösteriliyor}}",
       "loadMore": "Daha fazla yükle",
       "loadMoreError": "Daha fazla sabitlenen mesaj yüklenemedi."
     },

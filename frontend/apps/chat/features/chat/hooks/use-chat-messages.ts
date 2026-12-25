@@ -585,7 +585,6 @@ export function useChatThread(threadId: string | null | undefined) {
 export function useChatThreads(
   channelId: string | null | undefined,
   status: ChatThreadStatus,
-  options?: { enabled?: boolean },
 ) {
   const orgId = useChatOrganizationId();
   return useInfiniteQuery({
@@ -596,12 +595,12 @@ export function useChatThreads(
       ),
     initialPageParam: null as string | null,
     getNextPageParam: chatThreadsNextPageParam,
-    enabled: !!orgId && !!channelId && (options?.enabled ?? true),
+    enabled: !!orgId && !!channelId,
   });
 }
 
 /** The pinned messages of a channel, newest pin first. */
-export function useChatPins(channelId: string | null | undefined, options?: { enabled?: boolean }) {
+export function useChatPins(channelId: string | null | undefined) {
   const orgId = useChatOrganizationId();
   return useInfiniteQuery({
     queryKey: CHAT_KEYS.pins(orgId ?? "", channelId ?? ""),
@@ -609,7 +608,7 @@ export function useChatPins(channelId: string | null | undefined, options?: { en
       requireChatData(await listChatPins({ channelId: channelId as string, before: pageParam ?? undefined })),
     initialPageParam: null as string | null,
     getNextPageParam: chatNewestFirstNextPageParam,
-    enabled: !!orgId && !!channelId && (options?.enabled ?? true),
+    enabled: !!orgId && !!channelId,
   });
 }
 
