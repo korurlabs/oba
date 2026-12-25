@@ -60,4 +60,12 @@ public final class ChatListenerLogConstant {
             "Finding the recipients of the change of chat space {}: type={}";
     public static final String CHAT_SPACE_CHANGE_RECIPIENTS_FOUND =
             "Found the recipients of the change of chat space {}: recipients={}";
+    public static final String CHAT_SPACE_ACCESS_LOSERS_SELECTING =
+            "Selecting the users the change of chat space {} may have cut off: type={}";
+    public static final String CHAT_SPACE_ACCESS_LOSERS_SELECTED =
+            "Selected the users the change of chat space {} may have cut off: users={}";
+    public static final String CHAT_SPACE_ACCESS_REVALIDATING =
+            "Checking again the subscriptions the change of chat space {} may end: type={}";
+    public static final String CHAT_SPACE_ACCESS_REVALIDATED =
+            "Checked again the subscriptions the change of chat space {} may end: ended={}";
 }
