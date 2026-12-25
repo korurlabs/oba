@@ -405,29 +405,55 @@ class ChatSpaceServiceImplUnitTest {
     @DisplayName("updateSpace: renaming a space")
     class UpdateSpace {
 
+        private final ChatSpace space = aSpaceAt(2);
+        private final ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design");
+
         @Test
-        @DisplayName("The space is renamed, saved and its readers are told")
-        void existingSpace_isRenamedAndAnnounced() {
-            // Arrange: a live space of the organization and the new name.
-            ChatSpace space = space(2);
-            UUID spaceId = space.getId();
-            ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design");
-            ChatSpaceResponse answer = ChatSpaceResponse.builder().name("Design").build();
+        @DisplayName("The new name is applied to the space and stored")
+        void existingSpace_isRenamedAndStored() {
+            // Arrange: a live space of the organization.
             when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
-            when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(answer);
 
             // Act: the admin renames the space.
-            ChatSpaceResponse response = service.updateSpace(admin, organizationId, spaceId, request);
+            service.updateSpace(admin, organizationId, space.getId(), request);
 
-            // Assert: the name is applied and saved, and the readers are told.
-            assertThat(response).isSameAs(answer);
-            verify(chatSpaceMapper).updateEntity(space, request);
-            verify(chatSpaceRepository).save(space);
+            // Assert: the new name is applied before the space is stored.
+            InOrder order = inOrder(chatSpaceMapper, chatSpaceRepository);
+            order.verify(chatSpaceMapper).updateEntity(space, request);
+            order.verify(chatSpaceRepository).save(space);
+        }
+
+        @Test
+        @DisplayName("The rename is announced to the space's readers, naming nobody new")
+        void existingSpace_announcesTheRename() {
+            // Arrange: a live space of the organization, whose id is kept as the change must name it.
+            UUID spaceId = space.getId();
+            when(chatSpaceQueryService.getEntityById(organizationId, spaceId)).thenReturn(space);
+
+            // Act: the admin renames the space.
+            service.updateSpace(admin, organizationId, spaceId, request);
+
+            // Assert: an updated change of the space is published without affected users.
             ChatSpaceChangedEvent event = publishedEvent();
             assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.UPDATED);
             assertThat(event.spaceId()).isEqualTo(spaceId);
             assertThat(event.affectedUserIds()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An owner or admin gets the renamed space marked as one they read in full")
+        void ownerOrAdmin_getsTheRenamedSpaceAsAnOwnerOrAdmin() {
+            // Arrange: the caller is an admin, and the mapper answers the space for an admin.
+            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
+            ChatSpaceResponse answer = ChatSpaceResponse.builder().name("Design").build();
+            when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(answer);
+
+            // Act: the admin renames the space.
+            ChatSpaceResponse updatedSpace = service.updateSpace(admin, organizationId, space.getId(), request);
+
+            // Assert: the admin gets the space as the mapper answers it for an owner or admin.
+            assertThat(updatedSpace).isSameAs(answer);
         }
     }
 
@@ -435,22 +461,39 @@ class ChatSpaceServiceImplUnitTest {
     @DisplayName("deleteSpace: deleting an empty space")
     class DeleteSpace {
 
-        @Test
-        @DisplayName("An empty space is deleted and the readers it had are told")
-        void emptySpace_isDeletedAndItsReadersAreTold() {
-            // Arrange: an empty space with one named reader.
-            ChatSpace space = space(1);
-            UUID readerId = UUID.randomUUID();
+        private final ChatSpace space = aSpaceAt(1);
+
+        // The space is a live space of the organization, and whether it still holds a live channel.
+        private void aSpaceOfTheOrganizationThatHoldsChannels(boolean holdsChannels) {
             when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatChannelRepository.existsBySpaceId(space.getId())).thenReturn(false);
+            when(chatChannelRepository.existsBySpaceId(space.getId())).thenReturn(holdsChannels);
+        }
+
+        @Test
+        @DisplayName("An empty space is deleted")
+        void emptySpace_isDeleted() {
+            // Arrange: an empty space of the organization.
+            aSpaceOfTheOrganizationThatHoldsChannels(false);
+
+            // Act: the admin deletes the space.
+            service.deleteSpace(organizationId, space.getId());
+
+            // Assert: the space is deleted.
+            verify(chatSpaceRepository).delete(space);
+        }
+
+        @Test
+        @DisplayName("The readers a deleted space had are told it is gone")
+        void emptySpace_tellsTheReadersItHad() {
+            // Arrange: an empty space of the organization with one named reader.
+            aSpaceOfTheOrganizationThatHoldsChannels(false);
+            UUID readerId = UUID.randomUUID();
             when(chatSpaceQueryService.findMemberIds(space.getId())).thenReturn(List.of(readerId));
 
             // Act: the admin deletes the space.
             service.deleteSpace(organizationId, space.getId());
 
-            // Assert: the space is deleted and the reader it had is told.
-            verify(chatValidator).ensureSpaceEmpty(space.getId(), false);
-            verify(chatSpaceRepository).delete(space);
+            // Assert: a deleted change of the space names the reader it had.
             ChatSpaceChangedEvent event = publishedEvent();
             assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.DELETED);
             assertThat(event.affectedUserIds()).containsExactly(readerId);
@@ -459,11 +502,8 @@ class ChatSpaceServiceImplUnitTest {
         @Test
         @DisplayName("The space row is locked before the channel check, so a channel create into it waits")
         void emptySpace_locksTheSpaceBeforeItChecksForChannels() {
-            // Arrange: an empty space of the organization without named readers.
-            ChatSpace space = space(1);
-            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatChannelRepository.existsBySpaceId(space.getId())).thenReturn(false);
-            when(chatSpaceQueryService.findMemberIds(space.getId())).thenReturn(List.of());
+            // Arrange: an empty space of the organization.
+            aSpaceOfTheOrganizationThatHoldsChannels(false);
 
             // Act: the admin deletes the space.
             service.deleteSpace(organizationId, space.getId());
@@ -479,9 +519,7 @@ class ChatSpaceServiceImplUnitTest {
         @DisplayName("A space that holds a channel is not deleted")
         void spaceWithChannels_isNotDeleted() {
             // Arrange: the space still holds a live channel, which the validator refuses.
-            ChatSpace space = space(1);
-            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatChannelRepository.existsBySpaceId(space.getId())).thenReturn(true);
+            aSpaceOfTheOrganizationThatHoldsChannels(true);
             doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_NOT_EMPTY))
                     .when(chatValidator).ensureSpaceEmpty(space.getId(), true);
 

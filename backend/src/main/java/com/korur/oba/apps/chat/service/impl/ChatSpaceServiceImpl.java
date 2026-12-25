@@ -156,41 +156,54 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Transactional
     public ChatSpaceResponse updateSpace(User user, UUID organizationId, UUID spaceId,
                                          ChatSpaceUpdateRequest request) {
+        // Record which space is renamed; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_UPDATING, spaceId);
 
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
         // The space takes the new name.
         chatSpaceMapper.updateEntity(space, request);
-        space = chatSpaceRepository.save(space);
+        // The new name is stored.
+        ChatSpace renamedSpace = chatSpaceRepository.save(space);
         // Its readers see the new name.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.UPDATED,
                 organizationId, spaceId, List.of()));
-
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_UPDATED, spaceId);
         // An owner or admin reads every space, which the response tells the client.
-        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
-        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
+        boolean callerIsOwnerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)
+                .contains(user.getId());
+        // The caller gets the renamed space as the space list shows it.
+        ChatSpaceResponse updatedSpace = chatSpaceMapper.toResponse(user.getId(), callerIsOwnerOrAdmin,
+                renamedSpace);
+
+        // Record the rename, the business event of this update.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_UPDATED, spaceId);
+        return updatedSpace;
     }
 
     @Override
     @Transactional
     public void deleteSpace(UUID organizationId, UUID spaceId) {
+        // Record which space is deleted; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_DELETING, spaceId);
 
         // The space row is locked first, so a channel create into it waits or is seen by the check below.
         chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
+        // Whether a live channel is still in the space.
+        boolean spaceHoldsChannels = chatChannelRepository.existsBySpaceId(spaceId);
         // A space with live channels would hide them from everyone but owners and admins.
-        chatValidator.ensureSpaceEmpty(spaceId, chatChannelRepository.existsBySpaceId(spaceId));
-        // A deleted space has no readers, so the ones it has now are told.
+        chatValidator.ensureSpaceEmpty(spaceId, spaceHoldsChannels);
+        // A deleted space has no readers, so the ones it has now are noted before it goes.
         List<UUID> readersOfTheSpace = chatSpaceQueryService.findMemberIds(spaceId);
+        // The space is deleted.
         chatSpaceRepository.delete(space);
+        // The readers it had and the online owners and admins drop it from their space list.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.DELETED,
                 organizationId, spaceId, readersOfTheSpace));
 
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_DELETED, spaceId,
+        // Record the delete and how many readers lost the space, the business event of this delete.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_DELETED, spaceId,
                 readersOfTheSpace.size());
     }
 

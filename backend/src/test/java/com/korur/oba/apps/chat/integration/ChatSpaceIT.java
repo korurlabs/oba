@@ -53,6 +53,8 @@ class ChatSpaceIT extends AbstractTenantIT {
 
     // Filler spaces start after the board and team spaces, so the order stays unambiguous.
     private static final int FIRST_FILLER_POSITION = 10;
+    // A slug suffix this long keeps test channel slugs unique and short.
+    private static final int SLUG_SUFFIX_LENGTH = 8;
 
     private Tenant tenant;
     private UUID organizationId;
@@ -276,25 +278,41 @@ class ChatSpaceIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
     }
 
-    @Test
-    @DisplayName("A space that holds a channel is not deleted; once empty it is, and its member loses it")
-    void deleteSpace_isRefusedWhileItHoldsAChannel() throws Exception {
-        // Arrange: a new space that holds one live channel.
-        String spaceId = createSpaceAsAdmin("Temporary", tenant.member().getUser().getId());
+    // Puts one live General channel into the space and returns its id.
+    private UUID insertChannelInto(String spaceId) {
         UUID channelId = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, "
                 + "organization_id, space_id) VALUES (?, 'Temp', ?, 'TEXT', 'GENERAL', 'PUBLIC', ?, ?::uuid)",
-                channelId, "temp-" + uniqueSuffix().substring(0, 8), organizationId, spaceId);
+                channelId, "temp-" + uniqueSuffix().substring(0, SLUG_SUFFIX_LENGTH), organizationId, spaceId);
+        return channelId;
+    }
 
-        // Act and Assert: refused while the channel is live
+    @Test
+    @DisplayName("A space that holds a live channel is not deleted")
+    void spaceWithALiveChannel_isNotDeleted() throws Exception {
+        // Arrange: a new space that holds one live channel.
+        String spaceId = createSpaceAsAdmin("Temporary", tenant.member().getUser().getId());
+        insertChannelInto(spaceId);
+
+        // Act and Assert: the delete is refused with the not-empty code.
         mockMvc.perform(in(tenant, delete("/chat/spaces/" + spaceId), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("KAZ_STA_045"));
+    }
 
-        // Act and Assert: deleted once the channel is gone, and the member no longer lists it
+    @Test
+    @DisplayName("A space whose channels are all deleted is deleted, and its member no longer lists it")
+    void spaceWithoutLiveChannels_isDeletedAndLeavesTheMemberList() throws Exception {
+        // Arrange: a new space whose only channel was deleted.
+        String spaceId = createSpaceAsAdmin("Temporary", tenant.member().getUser().getId());
+        UUID channelId = insertChannelInto(spaceId);
         jdbcTemplate.update("UPDATE kazan.chat_channels SET deleted = true WHERE id = ?", channelId);
+
+        // Act: the admin deletes the space.
         mockMvc.perform(in(tenant, delete("/chat/spaces/" + spaceId), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isOk());
+
+        // Assert: the member's space list no longer holds it.
         mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].id").value(not(hasItem(spaceId))));
