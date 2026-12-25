@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.aru.document.service.DocumentService;
+import com.korur.oba.apps.drive.document.service.DocumentService;
 import com.korur.oba.apps.mail.constant.service.MailboxDriveServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.MailDriveUpload;
 import com.korur.oba.apps.mail.dto.response.MailboxDriveResponse;
