@@ -17,7 +17,6 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
@@ -75,13 +74,23 @@ class MailUndoTokenHelperUnitTest {
         }
     }
 
-    static Stream<Arguments> wrongTokens() {
-        return Stream.of(Arguments.of("no Base64", "%%%"), Arguments.of("no JSON", tokenOf("hello")),
+    static List<Arguments> wrongTokens() {
+        return List.of(Arguments.of("no Base64", "%%%"), Arguments.of("no JSON", tokenOf("hello")),
                 Arguments.of("no list", tokenOf("{}")),
                 Arguments.of("no mails", tokenOf("{\"restores\":[]}")), Arguments.of("the word null", tokenOf("null")),
                 Arguments.of("an empty place among the mails", tokenOf("{\"restores\":[null]}")),
                 Arguments.of("an empty place among the folders", tokenOf(
                         "{\"restores\":[{\"mailId\":\"own.m1\",\"folderIds\":[null],\"keywords\":{}}]}")),
+                Arguments.of("free text as the sending", tokenOf(
+                        "{\"submissionId\":\"any text\",\"restores\":[" + RESTORE + "]}")),
+                Arguments.of("free text as the mail", tokenOf(
+                        "{\"restores\":[{\"mailId\":\"any text\",\"folderIds\":[],\"keywords\":{}}]}")),
+                Arguments.of("free text as a folder", tokenOf(
+                        "{\"restores\":[{\"mailId\":\"own.m1\",\"folderIds\":[\"a/b\"],\"keywords\":{}}]}")),
+                Arguments.of("free text as the folder it went to", tokenOf("{\"restores\":[{\"mailId\":\"own.m1\","
+                        + "\"folderIds\":[],\"movedTo\":\"a/b\",\"keywords\":{}}]}")),
+                Arguments.of("free text as a mark", tokenOf("{\"restores\":[{\"mailId\":\"own.m1\","
+                        + "\"folderIds\":[],\"keywords\":{\"a/b\":true}}]}")),
                 Arguments.of("a mail without its state", tokenOf("{\"restores\":[{\"mailId\":\"own.m1\"}]}")),
                 Arguments.of("more mails than a change touches", tokenOf("{\"restores\":["
                         + String.join(",", Collections.nCopies(5, RESTORE)) + "]}")));

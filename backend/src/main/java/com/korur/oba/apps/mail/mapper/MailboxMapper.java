@@ -56,7 +56,9 @@ public class MailboxMapper {
      * @return the answer
      */
     public MailboxChangeResponse toChangeResponse(String undoToken) {
-        return new MailboxChangeResponse(undoToken);
+        return MailboxChangeResponse.builder()
+                .undoToken(undoToken)
+                .build();
     }
 
     /**
@@ -67,7 +69,10 @@ public class MailboxMapper {
      * @return the answer
      */
     public MailboxDraftResponse toDraftResponse(String draftId, String undoToken) {
-        return new MailboxDraftResponse(draftId, undoToken);
+        return MailboxDraftResponse.builder()
+                .draftId(draftId)
+                .undoToken(undoToken)
+                .build();
     }
 
     /**
@@ -78,7 +83,10 @@ public class MailboxMapper {
      * @return the answer
      */
     public MailboxSentResponse toSentResponse(SentMail sent, String undoToken) {
-        return new MailboxSentResponse(undoToken, sent.refusedRecipients());
+        return MailboxSentResponse.builder()
+                .undoToken(undoToken)
+                .refusedRecipients(sent.refusedRecipients())
+                .build();
     }
 
     /**
@@ -91,7 +99,12 @@ public class MailboxMapper {
      * @return the attachment
      */
     public MailboxAttachmentResponse toAttachmentResponse(String fileId, String name, String contentType, long size) {
-        return new MailboxAttachmentResponse(fileId, MailFileNameUtil.clean(name), contentType, size);
+        return MailboxAttachmentResponse.builder()
+                .id(fileId)
+                .name(MailFileNameUtil.clean(name))
+                .contentType(contentType)
+                .size(size)
+                .build();
     }
 
     private StalwartMailbox findFolder(MailFolders folders, MailboxFolder wanted) {

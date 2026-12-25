@@ -70,7 +70,7 @@ describe("reading a mail", () => {
 
   test("a mail that is gone says so and offers a retry and the way back", async () => {
     const screen = await renderMail(<MailView view="inbox" />, "?mail=gone");
-    expect(screen.text()).toContain("This mail could not be opened");
+    expect(screen.text()).toContain("This mail is no longer there");
     expect(hasButton(screen, "Try again")).toBe(true);
     await press(screen, "Back to the list");
     expect(openSubject(screen)).toBe("SLA appendix before go-live");

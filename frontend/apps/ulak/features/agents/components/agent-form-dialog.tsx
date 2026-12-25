@@ -16,7 +16,7 @@ import {
 import { Button } from "@oba/ui/sky/button";
 import { SelectField, TextField, type SelectOption } from "@oba/shared/features/form";
 import { isApiError } from "@oba/shared/api/axios";
-import { GrantedAppSchema } from "@oba/shared/features/organizations/schemas";
+import { GrantedAppSchema, OFFERED_APPS } from "@oba/shared/features/organizations/schemas";
 import { agentRoleSchema, type AgentProvider } from "@oba/shared/features/users/schema";
 import { useAppName } from "@/features/organizations/components/app-badges";
 import { useOrganizationMembers } from "@/features/organizations/hooks/use-organization-members";
@@ -146,7 +146,7 @@ export function AgentFormDialog({
   );
 
   const appOptions = useMemo<SelectOption[]>(
-    () => GrantedAppSchema.options.map((app) => ({ value: app, label: appName(app) })),
+    () => OFFERED_APPS.map((app) => ({ value: app, label: appName(app) })),
     [appName]
   );
 
