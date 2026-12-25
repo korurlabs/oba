@@ -128,7 +128,7 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         MailRestore restore = mailChangeHelper.mark(mailboxes, mail, selectMarks(answer));
         // The undo gives the earlier answer again and takes the mark away
         String undoToken = mailUndoTokenHelper.write(new MailUndo(null, earlierAnswer, List.of(restore)));
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.INVITATION_ANSWERED,
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.INVITATION_ANSWERED,
                 mailId, answer);
         return mailboxMapper.toChangeResponse(undoToken);
     }
