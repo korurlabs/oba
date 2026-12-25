@@ -1,12 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { Sheet, SheetContent, SheetTitle } from "@oba/ui/components/sheet";
 import { useIsMobile } from "@oba/ui/hooks/use-mobile";
-import { chatToolButtonClass } from "./chat-pane-header";
+import { CHAT_PANEL_BUTTON_ATTRIBUTE, chatToolButtonClass } from "./chat-pane-header";
 
 /** The surface of everything that stands at the right of the messages. */
 export const CHAT_SIDE_SURFACE = "bg-chat-side text-chat-foreground [--chat-surface:var(--chat-side)]";
@@ -33,6 +33,9 @@ export function ChatPanelHeading({
   );
 }
 
+/** The header button of the panel that is open; one panel is open at a time. */
+const OPEN_PANEL_BUTTON = `[${CHAT_PANEL_BUTTON_ATTRIBUTE}][aria-pressed="true"]`;
+
 interface ChatSidePanelProps {
   title: string;
   onClose: () => void;
@@ -43,15 +46,30 @@ interface ChatSidePanelProps {
 
 /**
  * The place at the right of the messages: a column on a wide screen, a sheet
- * over the messages on a phone.
+ * over the messages on a phone. It stands after every message in the Tab order,
+ * so it takes the focus when its header button opens it, never by itself.
  */
 export function ChatSidePanel({ title, onClose, narrow = false, children }: ChatSidePanelProps) {
   const t = useTranslations("chat.thread");
   const isMobile = useIsMobile();
+  const panelRef = useRef<HTMLElement>(null);
+
+  // By title: another panel takes the place of this one without a new mount.
+  useEffect(() => {
+    if (document.activeElement?.matches(OPEN_PANEL_BUTTON)) panelRef.current?.focus();
+  }, [title]);
+
+  const closeAndReturnFocus = () => {
+    // Read before closing: afterwards the button no longer says that its panel is open.
+    const opener = document.querySelector<HTMLElement>(OPEN_PANEL_BUTTON);
+    onClose();
+    opener?.focus();
+  };
+
   const bar = (
     <div className="flex shrink-0 items-center gap-1 px-2 pt-2.5 pb-1.5">
       <ChatPanelHeading as="h2">{title}</ChatPanelHeading>
-      <button type="button" onClick={onClose} aria-label={t("close")} className={chatToolButtonClass()}>
+      <button type="button" onClick={isMobile ? onClose : closeAndReturnFocus} aria-label={t("close")} className={chatToolButtonClass()}>
         <X aria-hidden className="size-4" strokeWidth={1.7} />
       </button>
     </div>
@@ -85,10 +103,13 @@ export function ChatSidePanel({ title, onClose, narrow = false, children }: Chat
   return (
     // Hidden below md until the phone check has run, so a phone never flashes the column.
     <aside
+      ref={panelRef}
+      tabIndex={-1}
       aria-label={title}
       className={cn(
         CHAT_SIDE_SURFACE,
-        "border-chat-border hidden min-h-0 shrink-0 flex-col border-l md:flex",
+        "border-chat-border hidden min-h-0 shrink-0 flex-col border-l outline-none md:flex",
+        "focus-visible:ring-chat-blue focus-visible:ring-2 focus-visible:ring-offset-0 focus-visible:ring-inset",
         narrow ? "w-[220px] pt-2.5" : "w-[360px]",
       )}
     >
