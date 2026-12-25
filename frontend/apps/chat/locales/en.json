@@ -20,14 +20,7 @@
     }
   },
   "sidebar": {
-    "navigation": "Navigation",
-    "chats": "Chats",
-    "language": "Language",
-    "unread": "{count} unread",
-    "unreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
-    "unreadMentionsCapped": "{count} unread, more than {mentions} notifications",
-    "hideChannels": "Hide channels",
-    "showChannels": "Show channels"
+    "language": "Language"
   },
   "organizationGate": {
     "title": "No organization yet",
@@ -42,7 +35,6 @@
   "chat": {
     "channel": {
       "title": "Chat",
-      "postDailyUpdate": "Post daily update",
       "logLabelNamed": "Messages in {name}"
     },
     "list": {
@@ -69,11 +61,11 @@
       "jumpNotFound": "That message no longer exists.",
       "empty": {
         "title": "No messages yet",
-        "description": "Say hello to your team, or post your daily update."
+        "description": "Say hello to your team."
       },
       "noOrganization": {
         "title": "No organization",
-        "description": "Join or create an organization to use the Updates channel."
+        "description": "Join or create an organization to use Chat."
       }
     },
     "message": {
@@ -227,7 +219,6 @@
       "create": "Create thread",
       "cancel": "Cancel",
       "defaultTitle": "Thread",
-      "dailyUpdateTitle": "Daily update - {name} - {day}",
       "settings": {
         "title": "Edit thread",
         "name": "Thread name",
@@ -273,16 +264,10 @@
       "jump": "Jump",
       "jumpTo": "Jump to the message by {name}"
     },
-    "filters": {
-      "person": "Person",
-      "peopleUnavailable": "The people of this channel could not be loaded."
-    },
     "search": {
       "button": "Search",
       "title": "Search messages",
       "placeholder": "Search messages…",
-      "updatesPlaceholder": "Search updates…",
-      "pullRequestsPlaceholder": "Search pull requests…",
       "author": "Author",
       "anyAuthor": "Any author",
       "selectedAuthor": "Selected author",
@@ -314,8 +299,8 @@
       "loadError": "Members could not be loaded.",
       "retry": "Try again",
       "empty": "No members",
-      "online": "Online — {count}",
-      "offline": "Offline — {count}",
+      "online": "Online ({count})",
+      "offline": "Offline ({count})",
       "statusOnline": "online",
       "statusOffline": "offline"
     },
@@ -358,7 +343,7 @@
     "shortcuts": {
       "button": "Keyboard shortcuts",
       "title": "Keyboard shortcuts",
-      "description": "Shortcuts of the Updates channel. They pause while a dialog, popover or menu is open.",
+      "description": "Shortcuts of Chat. They pause while a dialog, popover or menu is open.",
       "or": "or",
       "groups": {
         "composer": "Writing a message",
@@ -408,14 +393,11 @@
       }
     },
     "channels": {
-      "listLabel": "Channels",
       "loadError": "Channels could not be loaded.",
       "retry": "Try again",
-      "empty": "No channels",
       "new": "New channel",
       "unread": "{count} unread",
       "unreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
-      "dailyUpdatesBadge": "Daily updates",
       "notMember": "You are not a member of this channel's space, so it does not open.",
       "joinVoice": "Join the call in {name}",
       "rowActions": "Actions for {name}",
@@ -455,13 +437,6 @@
         "type": "Type",
         "typeText": "Text: messages and threads",
         "typeVoice": "Voice: talk, camera and screen share",
-        "purpose": "Purpose",
-        "purposeGeneral": "General",
-        "purposeDailyUpdates": "Daily updates",
-        "purposePullRequests": "Pull requests",
-        "autoPostPrivate": "This purpose needs a public channel. Make the channel public or choose General.",
-        "dailyUpdatesTaken": "{name} receives the daily updates. Set that channel to General first to choose Daily updates here.",
-        "pullRequestsTaken": "{name} is the pull requests channel. Set that channel to General first to choose Pull requests here.",
         "saving": "Saving…",
         "save": "Save",
         "create": "Create",
@@ -478,8 +453,6 @@
       "delete": {
         "title": "Delete {name}?",
         "description": "The channel is removed for everyone, with its messages, threads and files.",
-        "descriptionDailyUpdates": "The channel is removed for everyone, with its messages, threads and files. New daily updates will not appear in the chat until another channel gets the daily updates purpose.",
-        "descriptionPullRequests": "The channel is removed for everyone, with its messages, threads and files. New pull requests will not appear in the chat until another channel gets the pull requests purpose.",
         "cancel": "Cancel",
         "confirm": "Delete"
       },
@@ -492,8 +465,7 @@
         "notFound": "This channel no longer exists, or you no longer have access to it.",
         "notAllowed": "Only an owner or admin of the organization can do this.",
         "noChatAccess": "Everyone you add must have Chat access. An owner or admin can grant it in the Admin app."
-      },
-      "notMemberOfSpace": "You are not a member of this space, so its channels do not open yet."
+      }
     },
     "forward": {
       "title": "Forward message",

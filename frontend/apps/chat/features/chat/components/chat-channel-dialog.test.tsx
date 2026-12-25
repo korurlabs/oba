@@ -135,7 +135,7 @@ beforeEach(() => {
 describe("ChatChannelDialog create", () => {
   test("creates a public text channel in the first space without a group, with no visibility or members to choose", async () => {
     const screen = await openDialog();
-    expect(screen.text()).not.toContain(t.purpose);
+    expect(screen.text()).not.toContain("Purpose");
     expect(screen.text()).not.toContain("Visibility");
     await screen.byAttribute("name", "name")[0]?.change("  lounge ");
     await submit(screen);

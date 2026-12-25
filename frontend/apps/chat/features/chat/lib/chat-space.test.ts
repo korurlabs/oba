@@ -49,9 +49,14 @@ describe("activeChatSpaceId", () => {
   const channels = [channel("general", { spaceId: "s2" })];
 
   it("shows the private space on a direct conversation's page", () => {
-    expect(activeChatSpaceId("/direct/d1", channels, spaces, { spaceId: "s1", atPath: "/direct/d1" })).toBe(
+    expect(activeChatSpaceId("/direct/d1", channels, spaces, null)).toBe(CHAT_PRIVATE_SPACE);
+    expect(activeChatSpaceId("/direct/d1", channels, spaces, { spaceId: "s1", atPath: "/chats/general" })).toBe(
       CHAT_PRIVATE_SPACE,
     );
+  });
+
+  it("shows a space picked on a direct conversation's page, which has no channel to open", () => {
+    expect(activeChatSpaceId("/direct/d1", channels, spaces, { spaceId: "s1", atPath: "/direct/d1" })).toBe("s1");
   });
 
   it("keeps a rail pick while the path is the one it was made for", () => {
@@ -101,7 +106,7 @@ describe("chatSpaceSections", () => {
 });
 
 describe("chatSpaceUnread", () => {
-  it("adds up the channels of one space", () => {
+  it("adds up the channels of one space and the threads in them", () => {
     const entry = { lastReadMessageId: null, lastReadAt: null };
     const unread: ChatUnreadResponse = {
       channels: [
@@ -109,11 +114,15 @@ describe("chatSpaceUnread", () => {
         { id: "b", channelId: "b", spaceId: "s1", unread: 2, mentionCount: 0, ...entry },
         { id: "d", channelId: "d", spaceId: null, unread: 5, mentionCount: 5, ...entry },
       ],
-      threads: [],
-      total: 10,
-      mentionTotal: 6,
+      threads: [
+        { id: "t1", channelId: "a", spaceId: "s1", unread: 4, mentionCount: 2, ...entry },
+        { id: "t2", channelId: "b", unread: 1, mentionCount: 0, ...entry },
+        { id: "t3", channelId: "c", spaceId: "s2", unread: 7, mentionCount: 7, ...entry },
+      ],
+      total: 22,
+      mentionTotal: 15,
     };
-    expect(chatSpaceUnread(unread, "s1")).toEqual({ unread: 5, mentions: 1 });
+    expect(chatSpaceUnread(unread, "s1")).toEqual({ unread: 10, mentions: 3 });
     expect(chatSpaceUnread(undefined, "s1")).toEqual({ unread: 0, mentions: 0 });
   });
 });

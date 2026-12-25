@@ -35,13 +35,15 @@ export function ChatMenu() {
 }
 
 function SpacesMenu() {
-  const t = useTranslations("chat.spaces");
+  const t = useTranslations("chat");
   const router = useRouter();
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
   const spacesQuery = useChatSpaces();
-  const { spaces, channels, activeSpaceId, choose } = useChatActiveSpace();
+  const { spaces, channels, channelsQuery, activeSpaceId, choose } = useChatActiveSpace();
   const space = spaces.find((candidate) => candidate.id === activeSpaceId);
+  // One failed list at a time: the spaces first, without which no channel can be placed.
+  const failed = [spacesQuery, channelsQuery].find((query) => query.isError);
   const closeMobile = () => setOpenMobile(false);
 
   const select = (spaceId: string) => {
@@ -63,7 +65,8 @@ function SpacesMenu() {
     column = (
       <>
         <ChatSpaceHeader space={space} />
-        <ChatSpaceGroups space={space} channels={channels} onNavigate={closeMobile} />
+        {channelsQuery.isPending && <Skeleton className="m-2 h-8" />}
+        {channelsQuery.data && <ChatSpaceGroups space={space} channels={channels} onNavigate={closeMobile} />}
       </>
     );
   } else if (spacesQuery.isPending) {
@@ -74,16 +77,16 @@ function SpacesMenu() {
     <SidebarGroup className="flex-row items-start gap-2 py-0">
       <ChatSpaceRail spaces={spaces} activeSpaceId={activeSpaceId} onSelect={select} />
       <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-        {spacesQuery.isError && (
+        {failed && (
           <p className="text-muted-foreground flex items-center gap-2 px-2 py-2 text-xs">
-            {t("loadError")}
+            {t(failed === spacesQuery ? "spaces.loadError" : "channels.loadError")}
             <button
               type="button"
               className="text-foreground underline-offset-2 hover:underline"
-              disabled={spacesQuery.isFetching}
-              onClick={() => void spacesQuery.refetch()}
+              disabled={failed.isFetching}
+              onClick={() => void failed.refetch()}
             >
-              {t("retry")}
+              {t("spaces.retry")}
             </button>
           </p>
         )}
