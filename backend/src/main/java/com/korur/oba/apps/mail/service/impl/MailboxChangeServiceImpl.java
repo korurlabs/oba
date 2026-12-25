@@ -26,6 +26,7 @@ import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.service.MailboxChangeService;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
+import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -51,6 +52,7 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     private final MailLocator mailLocator;
     private final MailChangeHelper mailChangeHelper;
     private final MailUndoTokenHelper mailUndoTokenHelper;
+    private final StalwartSubmissionClient stalwartSubmissionClient;
     private final MailboxValidator mailboxValidator;
     private final MailboxMapper mailboxMapper;
     private final LoggingService loggingService;
@@ -110,6 +112,8 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         MailUndo undo = mailUndoTokenHelper.read(undoToken);
         // Undoing needs the same mailboxes open as the change did
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // A mail that was sent is called back first; once it has left there is nothing to undo
+        cancelSending(mailboxes, undo);
         // Each mail goes back to where it was
         restoreMails(mailboxes, undo);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.CHANGE_UNDONE,
@@ -117,7 +121,17 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     }
 
     private MailboxChangeResponse toResponse(MailRestore restore) {
-        return mailboxMapper.toChangeResponse(mailUndoTokenHelper.write(new MailUndo(List.of(restore))));
+        return mailboxMapper.toChangeResponse(mailUndoTokenHelper.write(new MailUndo(null, List.of(restore))));
+    }
+
+    private void cancelSending(OpenMailboxes mailboxes, MailUndo undo) {
+        // Most changes sent nothing
+        if (undo.submissionId() == null) {
+            return;
+        }
+        boolean isInTime = stalwartSubmissionClient.cancelSending(mailboxes.accessToken(), mailboxes.ownAccountId(),
+                undo.submissionId());
+        mailboxValidator.ensureCanceled(isInTime, undo.submissionId());
     }
 
     private void restoreMails(OpenMailboxes mailboxes, MailUndo undo) {

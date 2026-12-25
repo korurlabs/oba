@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 // 4. Internal
@@ -14,6 +15,7 @@ import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailContent;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
@@ -22,9 +24,9 @@ import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.util.MailFileListUtil;
 import com.korur.oba.apps.mail.util.MailFileNameUtil;
-import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
@@ -90,15 +92,18 @@ public class MailboxMessageMapper {
     /**
      * Maps a mail with what is inside it.
      *
-     * @param mail    the mail and where it is
-     * @param account the mail server's account of its mailbox
-     * @param content its text and HTML, already safe to show
+     * @param mail      the mail and where it is
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param content   its text and HTML, already safe to show
      * @return the whole mail
      */
-    public MailboxMessageResponse toMessageResponse(FoundMail mail, StalwartAccount account, MailContent content) {
+    public MailboxMessageResponse toMessageResponse(FoundMail mail, OpenMailboxes mailboxes, MailContent content) {
+        // The user's own address in that mailbox tells sent mail from received mail
+        StalwartAccount account = mailboxes.accounts().get(mail.location().mailbox());
         // Its row in a list, and what is inside it
         return MailboxMessageResponse.builder()
                 .row(toSummaryResponse(mail.location().mailbox(), account, mail.folder(), mail.email()))
+                .from(findSender(mail.email(), mailboxes))
                 .text(content.text())
                 .html(content.html())
                 .hasBlockedImages(content.hasBlockedImages())
@@ -132,10 +137,29 @@ public class MailboxMessageMapper {
         List<MailboxAttachmentResponse> attachments = new ArrayList<>();
         // Each file under a name that is safe to save it with
         for (StalwartEmailPart file : MailFileListUtil.list(email)) {
-            attachments.add(new MailboxAttachmentResponse(file.blobId(),
-                    MailFileNameUtil.clean(file.name()), file.size()));
+            String contentType = MailboxConstant.TYPE_UNKNOWN;
+            // The sender wrote the type, so only one that looks like a type is passed on
+            if (file.type() != null && MailboxConstant.CONTENT_TYPE.matcher(file.type()).matches()) {
+                contentType = file.type();
+            }
+            attachments.add(new MailboxAttachmentResponse(file.blobId(), MailFileNameUtil.clean(file.name()),
+                    contentType, file.size()));
         }
         return attachments;
+    }
+
+    private MailboxKey findSender(StalwartEmail email, OpenMailboxes mailboxes) {
+        // The mailbox with the address the mail is from
+        for (StalwartEmailAddress sender : email.from()) {
+            // The user's own one and the shared ones they are in
+            for (Map.Entry<MailboxKey, StalwartAccount> mailbox : mailboxes.accounts().entrySet()) {
+                // Capitals make no difference in an address
+                if (mailbox.getValue().name().equalsIgnoreCase(sender.email())) {
+                    return mailbox.getKey();
+                }
+            }
+        }
+        return MailboxKey.OWN;
     }
 
     private List<MailboxMessageSummaryResponse> toSummaryResponses(MailboxView view, StalwartAccount account,

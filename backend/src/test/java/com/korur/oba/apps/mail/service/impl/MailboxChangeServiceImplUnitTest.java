@@ -14,8 +14,12 @@ import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.MailRestore;
+import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -204,6 +208,44 @@ class MailboxChangeServiceImplUnitTest {
                     .hasMessageContaining("no longer be undone");
             assertThat(bench.stalwart.callsOf("Email/set")).hasSize(1);
             assertThat(bench.stalwart.callsOf("Email/get")).noneMatch(call -> call.has("fetchTextBodyValues"));
+        }
+
+        @Test
+        @DisplayName("A sent mail that was called back but not put back is brought back by a second undo")
+        void undoThatGotStuck_isFinished() {
+            // Arrange: the cancel works once, and the server fails when the mail is to go back to Drafts.
+            String undoToken = bench.undoTokenHelper.write(new MailUndo("s1", List.of(new MailRestore("own.m1",
+                    List.of("f-drafts"), "f-sent", Map.of("$draft", true)))));
+            bench.stalwart.answerMethod("Email/get", mailIn("f-sent", ""));
+            bench.stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s1\":null}}",
+                    "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
+            bench.stalwart.answerMethod("EmailSubmission/get",
+                    "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"canceled\"}]}");
+            bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"serverFail\"}}}",
+                    "{\"updated\":{\"m1\":null}}");
+
+            // Act: the first undo fails, and the user tries again.
+            assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(BadGatewayException.class);
+            service.undoChange(undoToken);
+
+            // Assert: the mail is a draft again.
+            assertThat(changeOfMail(1).toString()).contains("{\"f-drafts\":true}").contains("$draft\":true");
+        }
+
+        @Test
+        @DisplayName("An undo that put back one of its changes is finished by a second one")
+        void undoneHalf_isFinished() {
+            // Arrange: the mail is back in the inbox already, and still marked.
+            String undoToken = bench.undoTokenHelper.write(new MailUndo(null, List.of(
+                    new MailRestore("own.m1", List.of("f-inbox"), "f-trash", Map.of()),
+                    new MailRestore("own.m1", List.of(), null, Map.of("$answered", false)))));
+            bench.stalwart.answerMethod("Email/get", mailIn("f-inbox", ""));
+
+            // Act: undo it again.
+            service.undoChange(undoToken);
+
+            // Assert: the mark is taken away.
+            assertThat(changeOfMail(1).toString()).isEqualTo("{\"keywords/$answered\":null}");
         }
 
         @Test

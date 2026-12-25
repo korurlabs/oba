@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.Optional;
+import java.util.Set;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
@@ -199,6 +200,22 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures a mail was called back before it left.
+     *
+     * @param isInTime     whether the mail server canceled the sending
+     * @param submissionId the sending
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail is on its way
+     */
+    public void ensureCanceled(boolean isInTime, String submissionId) {
+        // Putting the mail back would tell the user it was not sent
+        if (!isInTime) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_NOT_CANCELED,
+                    submissionId);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
+        }
+    }
+
+    /**
      * Ensures there is a folder that can take the role the server refused a new folder for.
      *
      * @param folder the folder of the same name, when it has no role
@@ -239,9 +256,11 @@ public class MailboxValidator {
      * @throws NotFoundException NOT_CHANGE_FOUND when the mail is gone or was moved again since
      */
     public void ensureStillThere(Optional<StalwartEmail> email, MailRestore restore) {
-        // A change that moved nothing can be undone wherever the mail is now
+        // A change that moved nothing can be undone wherever the mail is now. One that is back already is fine too: the
+        // undo may be sent again when it got stuck halfway
         boolean isMovedOn = email.isPresent() && restore.movedTo() != null
-                && !email.get().mailboxIds().containsKey(restore.movedTo());
+                && !email.get().mailboxIds().containsKey(restore.movedTo())
+                && !email.get().mailboxIds().keySet().equals(Set.copyOf(restore.folderIds()));
         // Both are too late to undo, and the web app says the same for them
         if (email.isEmpty() || isMovedOn) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.CHANGE_NOT_FOUND,

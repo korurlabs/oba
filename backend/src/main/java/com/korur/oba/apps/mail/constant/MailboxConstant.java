@@ -41,6 +41,8 @@ public final class MailboxConstant {
     public static final String TYPE_HTML = "text/html";
     public static final String TYPES_OF_TEXT = "text/";
     public static final String TYPE_TEXT = "text/plain";
+    public static final String TYPE_UNKNOWN = "application/octet-stream";
+    public static final Pattern CONTENT_TYPE = Pattern.compile("[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+");
     public static final String FILE_WITHOUT_NAME = "attachment";
     public static final int FILE_NAME_MAX_LENGTH = 200;
     // With its dot; what is longer is a sentence with a dot in it and no kind of file.

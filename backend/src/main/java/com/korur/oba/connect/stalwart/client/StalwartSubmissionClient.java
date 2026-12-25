@@ -92,7 +92,8 @@ public class StalwartSubmissionClient {
      * @param accountId   the user's own mailbox
      * @param email       the mail
      * @return its id
-     * @throws ValidationException VAL_MAILBOX_FULL when the mailbox has no room for it
+     * @throws ValidationException VAL_ATTACHMENTS_TOO_LARGE when its files are too large together, VAL_FILE_GONE when
+     *                             the server no longer has one of them, VAL_MAILBOX_FULL when the mailbox has no room
      * @throws BadGatewayException when the server refuses it for another reason
      */
     public String createEmail(String accessToken, String accountId, StalwartNewEmail email) {
@@ -118,7 +119,7 @@ public class StalwartSubmissionClient {
      * @param holdSeconds  how long the server keeps it back
      * @return the mail and its sending
      * @throws StalwartOutcomeUnknownException when nobody knows whether the server took the mail
-     * @throws ValidationException VAL_MAILBOX_FULL when the mailbox has no room for it
+     * @throws ValidationException VAL_ATTACHMENTS_TOO_LARGE, VAL_FILE_GONE or VAL_MAILBOX_FULL as for a draft
      * @throws BadGatewayException when the server was not reached or cannot create the mail
      */
     public StalwartSentEmail sendEmail(String accessToken, String accountId, StalwartNewEmail email,
@@ -323,11 +324,25 @@ public class StalwartSubmissionClient {
         if (!emailId.isEmpty()) {
             return emailId;
         }
-        String type = answer.path(FIELD_NOT_CREATED).path(CALL_MAIL).path(FIELD_TYPE).asString("");
+        JsonNode refusal = answer.path(FIELD_NOT_CREATED).path(CALL_MAIL);
+        String type = refusal.path(FIELD_TYPE).asString("");
         // Trying again does not help in a full mailbox, so the user is told what does
         if (VALUE_OVER_QUOTA.equals(type)) {
             loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, type);
             throw new ValidationException(ExceptionDomainStalwartError.VAL_MAILBOX_FULL);
+        }
+        // The server drops an uploaded file that no mail used in time
+        if (VALUE_BLOB_NOT_FOUND.equals(type)) {
+            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, type);
+            throw new ValidationException(ExceptionDomainStalwartError.VAL_FILE_GONE);
+        }
+        // Otherwise the server names what it did not accept of the mail
+        for (JsonNode property : refusal.path(FIELD_PROPERTIES)) {
+            // Only the server knows how large the files are together: the request names them by their ids
+            if (FIELD_ATTACHMENTS.equals(property.asString(""))) {
+                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, ATTACHMENTS_TOO_LARGE, accountId);
+                throw new ValidationException(ExceptionDomainStalwartError.VAL_ATTACHMENTS_TOO_LARGE);
+            }
         }
         loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, type);
         throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
@@ -337,7 +352,7 @@ public class StalwartSubmissionClient {
         String submissionId = answer.path(FIELD_CREATED).path(CALL_SENDING).path(FIELD_ID).asString("");
         // With an id the server took the mail
         if (!submissionId.isEmpty()) {
-            return new StalwartSentEmail(emailId, submissionId, "");
+            return new StalwartSentEmail(emailId, submissionId, null);
         }
         JsonNode refusal = answer.path(FIELD_NOT_CREATED).path(CALL_SENDING);
         // Only a refusal says that the mail was not sent; without one nobody knows

@@ -21,6 +21,10 @@ public record MailboxAttachmentResponse(
         @Schema(description = "Its name", example = "offer.pdf", requiredMode = Schema.RequiredMode.REQUIRED)
         String name,
 
+        @Schema(description = "Its type as the sender gave it, to choose an icon by; the download ignores it",
+                example = "application/pdf", requiredMode = Schema.RequiredMode.REQUIRED)
+        String contentType,
+
         @Schema(description = "Its size in bytes", example = "48213", requiredMode = Schema.RequiredMode.REQUIRED)
         long size
 ) {

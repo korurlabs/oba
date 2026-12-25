@@ -31,6 +31,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartSubmission;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -83,7 +84,7 @@ class StalwartSubmissionClientUnitTest {
             StalwartSentEmail sent = client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20);
 
             // Assert: both ids, the hold, the envelope and the move.
-            assertThat(sent).isEqualTo(new StalwartSentEmail("m9", "s9", ""));
+            assertThat(sent).isEqualTo(new StalwartSentEmail("m9", "s9", null));
             JsonNode call = stalwart.callsOf("EmailSubmission/set").getFirst();
             JsonNode sending = call.path("create").path("sending");
             assertThat(sending.path("emailId").asString()).isEqualTo("#mail");
@@ -112,14 +113,40 @@ class StalwartSubmissionClientUnitTest {
         @Test
         @DisplayName("A mail the server cannot create is a failure")
         void refusedMail_fails() {
-            // Arrange: neither the mail nor its sending.
+            // Arrange: neither the mail nor its sending, which names a mail that is not there.
             stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"forbidden\"}}}");
-            stalwart.answerMethod("EmailSubmission/set",
-                    "{\"notCreated\":{\"sending\":{\"type\":\"invalidProperties\"}}}");
+            stalwart.refuseMethod("EmailSubmission/set", "invalidResultReference");
 
             // Act and Assert: the mail server's failure.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
-                    .isInstanceOf(BadGatewayException.class);
+                    .isInstanceOf(BadGatewayException.class)
+                    .isNotInstanceOf(StalwartOutcomeUnknownException.class);
+        }
+
+        @Test
+        @DisplayName("Files that are too large together are told to the user")
+        void largeFiles_areRefused() {
+            // Arrange: what the server says about them.
+            stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"invalidProperties\","
+                    + "\"properties\":[\"attachments\"],\"description\":\"Too large.\"}}}");
+            stalwart.refuseMethod("EmailSubmission/set", "invalidResultReference");
+
+            // Act and Assert: nothing was made, and the user can take a file out.
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+                    .isInstanceOf(ValidationException.class);
+        }
+
+        @Test
+        @DisplayName("A file the server no longer has is told to the user")
+        void goneFile_isTold() {
+            // Arrange: the server dropped it.
+            stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"blobNotFound\"}}}");
+            stalwart.refuseMethod("EmailSubmission/set", "invalidResultReference");
+
+            // Act and Assert: trying again would not help.
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+                    .isInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainStalwartError.VAL_FILE_GONE.getMessage());
         }
 
         @Test
@@ -127,8 +154,7 @@ class StalwartSubmissionClientUnitTest {
         void fullMailbox_isTold() {
             // Arrange: no room for the copy.
             stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"overQuota\"}}}");
-            stalwart.answerMethod("EmailSubmission/set",
-                    "{\"notCreated\":{\"sending\":{\"type\":\"invalidProperties\"}}}");
+            stalwart.refuseMethod("EmailSubmission/set", "invalidResultReference");
 
             // Act and Assert: not a server that is away.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
@@ -336,6 +362,29 @@ class StalwartSubmissionClientUnitTest {
 
             // Act and Assert: the mail server's failure.
             assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL)).isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("Files that are too large together are told to the user of a draft too")
+        void largeFilesOfADraft_areRefused() {
+            // Arrange: what the server says about them.
+            stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"invalidProperties\","
+                    + "\"properties\":[\"attachments\"],\"description\":\"Too large.\"}}}");
+
+            // Act and Assert: the draft is not saved.
+            assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL)).isInstanceOf(ValidationException.class);
+        }
+
+        @Test
+        @DisplayName("A file the server no longer has is told to the user of a draft too")
+        void goneFile_isTold() {
+            // Arrange: the server dropped it.
+            stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"blobNotFound\"}}}");
+
+            // Act and Assert: trying again would not help.
+            assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL))
+                    .isInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainStalwartError.VAL_FILE_GONE.getMessage());
         }
 
         @Test

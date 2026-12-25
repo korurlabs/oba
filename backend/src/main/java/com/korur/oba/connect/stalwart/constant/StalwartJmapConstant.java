@@ -30,6 +30,7 @@ public final class StalwartJmapConstant {
     public static final String FIELD_ACCOUNT_ID = "accountId";
     public static final String FIELD_ANCHOR = "anchor";
     public static final String FIELD_ANCHOR_OFFSET = "anchorOffset";
+    public static final String FIELD_ATTACHMENTS = "attachments";
     public static final String FIELD_BLOB_ID = "blobId";
     public static final String FIELD_BODY_PROPERTIES = "bodyProperties";
     public static final String FIELD_BODY_VALUES = "bodyValues";
@@ -88,6 +89,7 @@ public final class StalwartJmapConstant {
     // Fixed values of those fields.
     public static final String VALUE_ALREADY_EXISTS = "alreadyExists";
     public static final String VALUE_AND = "AND";
+    public static final String VALUE_BLOB_NOT_FOUND = "blobNotFound";
     public static final String VALUE_CANCELED = "canceled";
     public static final String VALUE_CREATED_HERE = "#";
     public static final String VALUE_INVALID_PROPERTIES = "invalidProperties";
