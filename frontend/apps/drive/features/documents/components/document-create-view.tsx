@@ -1,13 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useFormContext, useWatch, type UseFormReturn } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { FormGrid, ObaForm, SelectField } from "@oba/shared/features/form";
 import { useDocumentTemplate } from "@oba/shared/features/document-templates/hooks/use-document-templates";
 import { documentTemplateErrorText } from "@oba/shared/features/document-templates/lib/document-template-error";
-import type { DocumentTemplateDetail } from "@oba/shared/features/document-templates/schemas";
+import {
+  isSignatureType,
+  type DocumentTemplateDetail,
+} from "@oba/shared/features/document-templates/schemas";
 import { applyDocumentFieldErrors } from "@oba/shared/features/documents/components/apply-document-field-errors";
 import { DocumentDetailFields } from "@oba/shared/features/documents/components/document-form-fields";
 import { useCreateDocument } from "@oba/shared/features/documents/hooks/use-documents";
@@ -22,6 +25,7 @@ import {
   toDocumentCreateRequest,
   type LegalEntityListItem,
 } from "@oba/shared/features/documents/schemas";
+import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
@@ -29,13 +33,18 @@ import { Panel, PanelRow } from "@/components/panel";
 import { TaskHeader } from "@/components/task-header";
 import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
 import { documentFolderHref, folderPaths } from "@/features/document-folders/lib/folder-tree";
+import { useCanReadRelations } from "@/features/relations/hooks/use-can-read-relations";
+import { useRelation } from "@/features/relations/hooks/use-relations";
 import { relationErrorText } from "@/features/relations/lib/relation-error";
+import { DOUBLE_CLICK_MS } from "@/lib/double-click";
 import { useRelationOptions } from "../hooks/use-relation-options";
 import { templateChoiceHref } from "../lib/document-create-link";
 import { CreateSteps, type CreateStep } from "./document-create-steps";
 
+/** The root of the library, an option of its own beside the folders. */
+const ROOT_FOLDER = "root";
+
 const createSchema = (t: (key: string) => string) =>
-  // An empty folder is the root of the library.
   createDocumentCreateFormSchema(t).extend({ folderId: z.string() });
 
 type CreateValues = z.infer<ReturnType<typeof createSchema>>;
@@ -58,7 +67,10 @@ export interface DocumentCreateViewProps {
 export function DocumentCreateView({ templateId, folderId, relationId }: DocumentCreateViewProps) {
   const t = useTranslations("documents");
   const tTemplates = useTranslations("documentTemplates");
+  const tRelations = useTranslations("relations");
   const tErrors = useTranslations("errors");
+  const me = useGetMe();
+  const canPickRelation = useCanReadRelations();
   const legalEntities = useLegalEntities();
   const template = useDocumentTemplate(templateId ?? "");
   const [step, setStep] = useState<CreateStep>("fields");
@@ -79,7 +91,23 @@ export function DocumentCreateView({ templateId, folderId, relationId }: Documen
             message: documentErrorText(legalEntities.error, t, "errors.loadHint"),
             retry: legalEntities.refetch,
           }
-        : null;
+        : me.isError && me.data === undefined
+          ? {
+              title: tErrors("somethingWentWrong"),
+              message: t("errors.loadHint"),
+              retry: me.refetch,
+            }
+          : null;
+  const isLoading = entities === undefined || templateMissing || me.data === undefined;
+  // What the server would refuse only after every field is filled in.
+  const refusal =
+    me.data !== undefined && !canPickRelation
+      ? tRelations("errors.noOtakAccess")
+      : stored && isSignatureType(stored.type)
+        ? t("create.signature")
+        : entities?.length === 0
+          ? t("noLegalEntities")
+          : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -91,7 +119,16 @@ export function DocumentCreateView({ templateId, folderId, relationId }: Documen
       >
         <CreateSteps step={step} templatesHref={templatesHref} onBack={() => setStep("fields")} />
       </TaskHeader>
-      {failed ? (
+      {refusal !== null ? (
+        <p className="text-muted-foreground p-4 text-sm sm:px-6">
+          {refusal}{" "}
+          {canPickRelation && stored && isSignatureType(stored.type) && (
+            <Link href={templatesHref} className="text-link hover:underline">
+              {t("create.chooseTemplate")}
+            </Link>
+          )}
+        </p>
+      ) : failed ? (
         <div className="p-4 sm:px-6">
           <LoadError
             title={failed.title}
@@ -100,14 +137,12 @@ export function DocumentCreateView({ templateId, folderId, relationId }: Documen
             onRetry={() => void failed.retry()}
           />
         </div>
-      ) : entities === undefined || templateMissing ? (
+      ) : isLoading ? (
         <div className="p-4 sm:px-6">
           <TableLoading
             label={t(templateMissing ? "create.loadingTemplate" : "loadingLegalEntities")}
           />
         </div>
-      ) : entities.length === 0 ? (
-        <p className="text-muted-foreground p-4 text-sm sm:px-6">{t("noLegalEntities")}</p>
       ) : (
         <CreateForm
           template={stored}
@@ -117,7 +152,6 @@ export function DocumentCreateView({ templateId, folderId, relationId }: Documen
           )}
           folderId={folderId}
           relationId={relationId}
-          templatesHref={templatesHref}
           step={step}
           onStepChange={setStep}
         />
@@ -131,7 +165,6 @@ function CreateForm({
   legalEntities,
   folderId,
   relationId,
-  templatesHref,
   step,
   onStepChange,
 }: {
@@ -139,7 +172,6 @@ function CreateForm({
   legalEntities: LegalEntityListItem[];
   folderId: string | null;
   relationId: string | null;
-  templatesHref: string;
   step: CreateStep;
   onStepChange: (step: CreateStep) => void;
 }) {
@@ -154,7 +186,7 @@ function CreateForm({
     const empty = emptyDocumentCreateFormValues(relationId, first && !second ? first.id : null);
     return {
       ...empty,
-      folderId: folderId ?? "",
+      folderId: folderId || ROOT_FOLDER,
       ...(template && {
         templateId: template.id,
         title: template.name,
@@ -164,12 +196,19 @@ function CreateForm({
     };
   });
 
+  const submittedAt = useRef(-Infinity);
+
   const handleSubmit = (values: CreateValues, form: UseFormReturn<CreateValues>) => {
+    // The second click of a double click on "Continue" lands on the button that creates.
+    const isDoubleClick = performance.now() - submittedAt.current < DOUBLE_CLICK_MS;
+    submittedAt.current = performance.now();
+    if (isDoubleClick) return;
     if (step === "fields") {
       onStepChange("place");
       return;
     }
-    createDocument.mutate(toDocumentCreateRequest(values, values.folderId || null), {
+    const folder = values.folderId === ROOT_FOLDER ? null : values.folderId;
+    createDocument.mutate(toDocumentCreateRequest(values, folder), {
       onSuccess: (response) => {
         const id = response.data?.id;
         router.push(id === undefined ? documentFolderHref(folderId) : `/documents/${id}`);
@@ -199,11 +238,11 @@ function CreateForm({
         </div>
         <CreateFooter
           step={step}
-          isPending={createDocument.isPending}
+          // Made, the document's page is on its way: another click would make a second one.
+          isPending={createDocument.isPending || createDocument.isSuccess}
           onBack={() => onStepChange("fields")}
         />
       </ObaForm>
-      <TemplatePreview template={template} templatesHref={templatesHref} />
     </div>
   );
 }
@@ -248,18 +287,30 @@ function FieldsStep({ legalEntities }: { legalEntities: LegalEntityListItem[] })
   );
 }
 
+/**
+ * The folders to choose from, and whether the chosen one is among them: a
+ * folder from a link may be deleted, or its list may not have loaded.
+ */
+function useFolderChoice() {
+  const { control } = useFormContext<CreateValues>();
+  const chosen = useWatch({ control, name: "folderId" });
+  const folders = useDocumentFolders();
+  const paths = useMemo(() => folderPaths(folders.data?.data ?? []), [folders.data?.data]);
+  return { folders, paths, known: chosen === ROOT_FOLDER || paths.some(({ id }) => id === chosen) };
+}
+
 /** The folder of the new document, and its fields once more before it is made. */
 function PlaceStep({ legalEntities }: { legalEntities: LegalEntityListItem[] }) {
   const t = useTranslations("documents");
   const tTemplates = useTranslations("documentTemplates");
   const { control, getValues } = useFormContext<CreateValues>();
-  const folders = useDocumentFolders();
+  const { folders, paths, known } = useFolderChoice();
   const values = getValues();
   const relations = useRelationOptions(values.relationId);
-  const options = useMemo(
-    () => folderPaths(folders.data?.data ?? []).map(({ id, path }) => ({ value: id, label: path })),
-    [folders.data?.data]
-  );
+  const options = [
+    { value: ROOT_FOLDER, label: t("title") },
+    ...paths.map(({ id, path }) => ({ value: id, label: path })),
+  ];
   const summary: [label: string, value: string | undefined][] = [
     [t("form.relation"), relations.options.find(({ value }) => value === values.relationId)?.label],
     [t("form.legalEntity"), legalEntities.find(({ id }) => id === values.legalEntityId)?.shortName],
@@ -274,16 +325,21 @@ function PlaceStep({ legalEntities }: { legalEntities: LegalEntityListItem[] }) 
         <SelectField
           name="folderId"
           label={t("create.folder")}
-          placeholder={t("title")}
+          placeholder={t("create.folderPlaceholder")}
           searchPlaceholder={t("form.searchPlaceholder")}
           control={control}
           options={options}
           isLoading={folders.data === undefined && folders.isFetching}
-          clearable
         />
-        {folders.isError && folders.data === undefined && (
+        {folders.data === undefined ? (
+          folders.isError && (
+            <p className="text-destructive mt-1 text-sm" role="alert">
+              {documentErrorText(folders.error, t, "errors.loadHint")}
+            </p>
+          )
+        ) : known ? null : (
           <p className="text-destructive mt-1 text-sm" role="alert">
-            {documentErrorText(folders.error, t, "errors.loadHint")}
+            {t("errors.folderNotFound")}
           </p>
         )}
       </Panel>
@@ -312,7 +368,11 @@ function CreateFooter({
   const t = useTranslations("documents");
   const { control } = useFormContext<CreateValues>();
   const required = useWatch({ control, name: ["relationId", "legalEntityId", "title"] });
-  const missing = required.filter((value) => value.trim() === "").length;
+  // A relation from a link that cannot be read leaves its field empty.
+  const relationUnread = useRelation(required[0]).isLoadingError;
+  const { known: folderKnown } = useFolderChoice();
+  const missing = required.filter((value) => value.trim() === "").length + (relationUnread ? 1 : 0);
+  const blocked = relationUnread || (step === "place" && !folderKnown);
 
   return (
     <div className="bg-card flex min-h-16 shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-2 sm:pl-6">
@@ -324,49 +384,9 @@ function CreateFooter({
           {t("create.back")}
         </Button>
       )}
-      <Button type="submit" disabled={isPending} className="px-[18px] font-semibold">
+      <Button type="submit" disabled={isPending || blocked} className="px-[18px] font-semibold">
         {step === "fields" ? t("create.continue") : t(isPending ? "form.saving" : "form.create")}
       </Button>
     </div>
-  );
-}
-
-/**
- * What the document starts with, beside the form when there is room: the
- * template's PDF, or that there is nothing yet.
- */
-function TemplatePreview({
-  template,
-  templatesHref,
-}: {
-  template: DocumentTemplateDetail | null;
-  templatesHref: string;
-}) {
-  const t = useTranslations("documents");
-  const tTemplates = useTranslations("documentTemplates");
-  return (
-    <section
-      aria-label={t("detail.preview")}
-      className="flex min-w-0 flex-1 justify-center px-8 pt-6 max-[1023px]:hidden"
-    >
-      <div className="bg-card w-full max-w-[640px] overflow-hidden rounded-t-lg border border-b-0 shadow-(--paper-shadow)">
-        {template?.pdfUrl ? (
-          <iframe
-            src={template.pdfUrl}
-            title={tTemplates("previewFrameTitle", { name: template.name })}
-            className="size-full"
-          />
-        ) : (
-          <p className="text-muted-foreground px-[72px] py-[60px] text-sm">
-            {template ? tTemplates("previewNoFiles") : t("create.startsEmpty")}{" "}
-            {!template && (
-              <Link href={templatesHref} className="text-link hover:underline">
-                {t("create.chooseTemplate")}
-              </Link>
-            )}
-          </p>
-        )}
-      </div>
-    </section>
   );
 }
