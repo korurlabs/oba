@@ -18,6 +18,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
+import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
@@ -36,11 +37,11 @@ import com.korur.oba.shrine.access.enums.OrganizationGroupType;
 /**
  * Maps chat spaces to responses for one reader: whether the reader reads a
  * space, and whether the reader may see its organization group names and
- * its named members, which are admin data. The read spaces, the space
- * groups, the organization groups and the named members are each read once
- * per list, the reader count once per space. The lookups go to the chat
- * repositories, because the chat space query service maps through this
- * class.
+ * its named members, which are admin data. The read spaces, the reader
+ * counts, the space groups, the organization groups and the named members
+ * are each read once per list, so a longer list runs no more statements.
+ * The lookups go to the chat repositories, because the chat space query
+ * service maps through this class.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -237,8 +238,8 @@ public class ChatSpaceMapper {
 
     /**
      * Counts the readers of each space, by name and through organization
-     * groups, each once. It reads once per space, because an organization
-     * has few spaces.
+     * groups, each once, in one lookup. A space without readers has no row
+     * and counts zero when its response is built. No spaces need no lookup.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -249,9 +250,14 @@ public class ChatSpaceMapper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_READERS_COUNTING,
                 listedSpaces.size());
         Map<UUID, Integer> readerCounts = new HashMap<>();
-        // The distinct readers of each space.
-        for (UUID spaceId : listedSpaces) {
-            readerCounts.put(spaceId, chatSpaceMemberRepository.findReaderIds(spaceId).size());
+        List<ChatSpaceReaderCountProjection> rows = List.of();
+        // An empty list of spaces is not sent to the database as an empty IN list.
+        if (!listedSpaces.isEmpty()) {
+            rows = chatSpaceMemberRepository.countReadersBySpaces(listedSpaces);
+        }
+        // The count of each space with readers; a count fits an int, because it counts members of one organization.
+        for (ChatSpaceReaderCountProjection row : rows) {
+            readerCounts.put(row.getSpaceId(), Math.toIntExact(row.getReaderCount()));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_READERS_COUNTED,
                 readerCounts.size());
@@ -372,7 +378,8 @@ public class ChatSpaceMapper {
 
     /**
      * Builds one response per space from the values read for the whole
-     * list. A space without groups gets empty group lists.
+     * list. A space without groups gets empty group lists, a space without
+     * readers a count of zero.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -394,7 +401,7 @@ public class ChatSpaceMapper {
                     .name(space.getName())
                     .position(space.getPosition())
                     .member(spacesTheReaderReads.contains(space.getId()))
-                    .memberCount(readerCounts.get(space.getId()))
+                    .memberCount(readerCounts.getOrDefault(space.getId(), 0))
                     .groups(spaceGroups.getOrDefault(space.getId(), List.of()))
                     .organizationGroups(organizationGroups.getOrDefault(space.getId(), List.of()))
                     .memberIds(namedMembers.getOrDefault(space.getId(), List.of()))
