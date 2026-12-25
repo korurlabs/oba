@@ -174,11 +174,11 @@
     "files": {
       "label": "Ekli dosyalar",
       "attach": "Dosya ekle",
-      "limit": "Her biri 12 MB, en çok 20 dosya, toplam 25 MB",
+      "limit": "En çok 20 dosya, toplam 25 MB",
       "remove": "{name} dosyasını kaldır",
       "uploading": "{name} yükleniyor",
       "attachAgain": "Sayfa yeniden yüklendi. Şu dosyaları tekrar ekleyin: {files}",
-      "tooLarge": "{name} eklenmedi. Bir dosya en çok 12 MB olabilir.",
+      "tooLarge": "{name} eklenmedi. Bir dosya en çok 25 MB olabilir.",
       "tooMany": "Bir postada en çok {count} dosya olabilir.",
       "tooLargeTogether": "{name} eklenmedi. Bir postanın dosyaları toplam en çok 25 MB olabilir.",
       "quotaUsed": "{name} eklenmedi. Posta sunucusunun şimdilik izin verdiği kadar dosya yüklediniz. Daha sonra tekrar deneyin.",
