@@ -14,7 +14,7 @@ import com.korur.oba.shrine.device.dto.response.DeviceProfileStatusResponse;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public interface DeviceProfileStatusQueryService {
 
@@ -24,7 +24,8 @@ public interface DeviceProfileStatusQueryService {
      * current version, by display name.
      *
      * Bigger picture:
-     * A profile is expected on every Mac of the organization unless Ulak asked to remove it from that Mac.
+     * A profile is expected on every Mac of the organization unless Ulak asked to remove it from that Mac; the
+     * WARP profile only while the organization has a Cloudflare connection.
      * The Mac's latest ProfileList answer tells whether it has the profile, and its acknowledged install
      * tells which version, so a profile is MISSING, OUTDATED or CURRENT, or NOT_REPORTED before the first
      * answer. A device of another organization answers like a missing one, so its id reveals nothing.
@@ -32,7 +33,7 @@ public interface DeviceProfileStatusQueryService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the organization of the request
      * @param deviceId       the device ID
      * @return one row per expected profile

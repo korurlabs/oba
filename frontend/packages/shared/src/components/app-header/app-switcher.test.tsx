@@ -34,7 +34,7 @@ const MANAGER: Membership[] = [
     name: "Korur",
     role: "OWNER",
     organizationStatus: "ACTIVE",
-    apps: ["KAZAN", "KAYA", "KALKAN", "OTAK", "ARU"],
+    apps: ["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE"],
   },
 ];
 let meResult: { data?: { success: boolean; data?: { organizations: Membership[] } } };
@@ -64,7 +64,7 @@ const CONFIG = {
     kaya: "https://kaya.example.test",
     kalkan: "https://kalkan.example.test",
     otak: "https://otak.example.test",
-    aru: "https://aru.example.test",
+    drive: "https://drive.example.test",
     mail: "https://mail.example.test",
     ulak: "https://ulak.example.test",
     account: "https://account.example.test",
@@ -105,7 +105,7 @@ describe("AppSwitcher", () => {
 
   test("lists Ulak first, then the product apps in catalogue order", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kazan" />);
-    const order = ["ulak", "kazan", "kaya", "kalkan", "otak", "aru"];
+    const order = ["ulak", "kazan", "kaya", "kalkan", "otak", "drive"];
     const positions = order.map((id) => html.indexOf(`${id}.name`));
 
     expect(positions.every((position) => position >= 0)).toBe(true);

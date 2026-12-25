@@ -52,8 +52,9 @@ public class ComplianceDeviceFindingMapper {
      * Bigger picture:
      * The title stays far below the ticket limit: a serial number holds at most 64 characters and the longest rule
      * key, MACOS_VULNERABILITIES, 21, so a title has at most 112 of the 500 characters and no cut is needed. The
-     * missed CVEs, listed only for the vulnerability rule, are capped with a count of the rest. The ticket keeps the
-     * list of the check that opened it: while it stays open, a later check finds it and does not rewrite it.
+     * CVEs the Mac carries, listed only for the two vulnerability rules, are capped with a count of the rest. The
+     * ticket keeps the list of the check that opened it: while it stays open, a later check finds it and does not
+     * rewrite it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -61,8 +62,8 @@ public class ComplianceDeviceFindingMapper {
      * @updated 2026-12-24
      * @param serialNumber  the serial number of the Mac
      * @param ruleKey       the rule the Mac fails
-     * @param missingCveIds the fixed CVEs the Mac still carries, sorted; empty for every rule but the vulnerability
-     *                      rule
+     * @param missingCveIds the known CVEs the Mac still carries, sorted; empty for every rule but the two
+     *                      vulnerability rules
      * @return the incident key, title and description
      */
     public IncidentReport toIncidentReport(String serialNumber, ComplianceDeviceRuleKey ruleKey,
@@ -150,6 +151,7 @@ public class ComplianceDeviceFindingMapper {
             case CHECK_IN -> REQUIREMENT_CHECK_IN;
             case BASELINE_PROFILES -> REQUIREMENT_BASELINE_PROFILES;
             case MACOS_VULNERABILITIES -> REQUIREMENT_MACOS_VULNERABILITIES;
+            case APP_VULNERABILITIES -> REQUIREMENT_APP_VULNERABILITIES;
         };
         return requirement
                 + SECTION_BREAK
