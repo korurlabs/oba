@@ -38,15 +38,16 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Component
 public class ComplianceDeviceRule {
 
     /**
      * Purpose:
-     * Checks the Mac against every device rule except {@link ComplianceDeviceRuleKey#MACOS_VULNERABILITIES}, which
-     * {@link ComplianceDeviceVulnerabilityRule} judges, and gives one result per rule it judges.
+     * Checks the Mac against every device rule except {@link ComplianceDeviceRuleKey#MACOS_VULNERABILITIES} and
+     * {@link ComplianceDeviceRuleKey#APP_VULNERABILITIES}, which {@link ComplianceDeviceVulnerabilityRule} and
+     * {@link ComplianceDeviceAppVulnerabilityRule} judge, and gives one result per rule it judges.
      *
      * Bigger picture:
      * FileVault and the firewall are checked whatever the baseline asks the Mac to enforce, so an OWNER who turns
@@ -64,7 +65,7 @@ public class ComplianceDeviceRule {
      * @param securityReleases Apple's security releases of any major version, empty when unknown
      * @param today         the current business day
      * @param now           the current instant, taken by the caller from the injected clock
-     * @return the results, one per rule but {@link ComplianceDeviceRuleKey#MACOS_VULNERABILITIES}, in the order of
+     * @return the results, one per rule but the two vulnerability rules, in the order of
      *         {@link ComplianceDeviceRuleKey}
      */
     public List<ComplianceDeviceRuleResultInternal> checkDevice(ComplianceDeviceObservationInternal observation,

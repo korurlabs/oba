@@ -413,6 +413,19 @@ class TicketServiceImplUnitStatusTest {
         }
 
         @Test
+        @DisplayName("A drill that cannot be closed for lack of its outcome is refused and is not saved")
+        void drillWithoutOutcome_throwsAndSavesNothing() {
+            // Arrange
+            Ticket ticket = aStoredTicket(TicketType.DRILL, TicketPriority.MEDIUM, TicketStatus.IN_REVIEW);
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_DRILL_CLOSE_REQUIRES_OUTCOME))
+                    .when(ticketDrillValidator).ensureDrillCanBeClosed(ticket, TicketStatus.IN_REVIEW);
+
+            // Act and Assert
+            assertThatThrownBy(() -> moveTo(TicketStatus.DONE)).isInstanceOf(ValidationException.class);
+            verify(ticketRepository, never()).save(any(Ticket.class));
+        }
+
+        @Test
         @DisplayName("Reopening an urgent incident alerts the board members again")
         void urgentIncidentReopened_publishesTheIncident() {
             // Arrange

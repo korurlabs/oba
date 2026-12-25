@@ -7,7 +7,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import lombok.Getter;
 
 // 3. Java SDK
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -65,22 +64,6 @@ public class MailAccountProperties {
      */
     public Optional<MailAccountDomain> findDomain(UUID organizationId) {
         return Optional.ofNullable(domains.get(organizationId));
-    }
-
-    /**
-     * Lists the organizations whose members have their mailboxes at the same domain.
-     *
-     * @param domain the domains
-     * @return their ids
-     */
-    public List<UUID> listOrganizations(MailAccountDomain domain) {
-        List<UUID> organizationIds = new ArrayList<>();
-        for (Map.Entry<UUID, MailAccountDomain> entry : domains.entrySet()) {
-            if (entry.getValue().equals(domain)) {
-                organizationIds.add(entry.getKey());
-            }
-        }
-        return organizationIds;
     }
 
     // Two people with the same name before the @ would otherwise share one mailbox.

@@ -22,6 +22,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.constant.UserConstant;
 import com.korur.oba.shrine.identity.constant.UserExceptionLogConstant;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.repository.UserRepository;
 import com.korur.oba.shrine.organization.constant.OrganizationConstant;
@@ -65,32 +66,30 @@ public class UserValidator {
     }
 
     /**
-     * Ensures that the given email address is not already used by a different user.
+     * Ensures that a user found by the email address of a sign-in is the person who signs in.
      *
-     * This method is intended for update flows where the current user is allowed to
-     * keep their existing email, but is not allowed to use an email belonging to
-     * someone else.
+     * A user without a Keycloak ID was created before their first login and passes, so the login can
+     * link them. A user who has another Keycloak ID is somebody else, whose account must not be shown.
+     * An agent acts through its own token and never signs in. A token without a subject passes for a
+     * person, because then the email is all that identifies them.
      *
-     * Validation logic:
-     * 1) Search for a user by email (case-insensitive).
-     * 2) If no user exists, the check passes.
-     * 3) If a user exists and the found user's ID equals {@code userId}, the check
-     * passes (same user).
-     * 4) If a user exists and the found user's ID differs from {@code userId},
-     * throw a {@link ConflictException}.
-     *
-     * @param email  the email address to validate (case-insensitive)
-     * @param userId the ID of the user currently being updated
-     * @throws ConflictException if another user already has the given email
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param user       the user who has the email address of the sign-in
+     * @param keycloakId the Keycloak user ID from the JWT "sub" claim, or null when the token has none
+     * @throws ConflictException if the user is an agent or belongs to another Keycloak account
      */
-    public void ensureNoOtherUserHasEmail(String email, UUID userId) {
-        Optional<User> optionalUser = userRepository.findByEmailIgnoreCase(email);
-        if (optionalUser.isPresent() && !optionalUser.get().getId().equals(userId)) {
-            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                    UserExceptionLogConstant.USER_EMAIL_TAKEN_BY_OTHER, email, userId);
-            throw new ConflictException(
-                    ExceptionDomainIdentityError.STA_USER_EMAIL_ALREADY_EXISTS,
-                    Map.of(UserConstant.FIELD_USER_EMAIL, email));
+    public void ensureUserBelongsToKeycloakAccount(User user, String keycloakId) {
+        boolean isAgent = user.getKind() == UserKind.AGENT;
+        boolean isTokenWithSubject = keycloakId != null && !keycloakId.isBlank();
+        boolean isUserLinked = user.getKeycloakId() != null && !user.getKeycloakId().isBlank();
+        boolean isOtherAccount = isTokenWithSubject && isUserLinked && !user.getKeycloakId().equals(keycloakId);
+        if (isAgent || isOtherAccount) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    UserExceptionLogConstant.USER_OF_OTHER_KEYCLOAK_ACCOUNT, user.getId());
+            throw new ConflictException(ExceptionDomainIdentityError.STA_USER_EMAIL_ALREADY_EXISTS);
         }
     }
 
