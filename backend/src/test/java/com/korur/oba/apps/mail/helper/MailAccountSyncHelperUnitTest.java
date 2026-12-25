@@ -124,7 +124,7 @@ class MailAccountSyncHelperUnitTest {
                 .accountId(account.id()).build();
         when(repository.findByAccountId(account.id())).thenReturn(Optional.of(stored));
         when(managementClient.readAccount(account.id())).thenReturn(Optional.of(account));
-        if (owner.equals(userId)) {
+        if (userId.equals(owner)) {
             earlier.add(stored);
         }
     }
@@ -150,6 +150,20 @@ class MailAccountSyncHelperUnitTest {
             // Assert: it is written down as theirs, and needs no more change.
             verify(recorder).record(userId, "try.example.test", "a1");
             verify(managementClient, never()).changeAccess(any(), anyBoolean());
+        }
+
+        @Test
+        @DisplayName("An account that a sign-in made meanwhile is opened and written down as theirs")
+        void accountMadeMeanwhile_isOpened() {
+            // Arrange: not there when Oba looked, there when Oba wanted to make it.
+            when(managementClient.createAccount("d1", "ayla", "Ayla Demir")).thenReturn(BLOCKED);
+
+            // Act: bring them in line.
+            syncActive();
+
+            // Assert: that one.
+            verify(recorder).record(userId, "try.example.test", "a1");
+            verify(managementClient).changeAccess(BLOCKED, false);
         }
 
         @Test
@@ -262,6 +276,18 @@ class MailAccountSyncHelperUnitTest {
                     .isInstanceOf(InternalProcessException.class);
             verify(managementClient, never()).changeAccess(BLOCKED, false);
             verifyNoInteractions(recorder);
+        }
+
+        @Test
+        @DisplayName("The account of a colleague whose user is gone stays shut")
+        void accountOfADeletedUser_isNotHandedOver() {
+            // Arrange: the record outlives its user.
+            haveOpenedBefore(null, BLOCKED);
+
+            // Act and Assert: the mail in it is still not theirs.
+            assertThatThrownBy(MailAccountSyncHelperUnitTest.this::syncActive)
+                    .isInstanceOf(InternalProcessException.class);
+            verify(managementClient, never()).changeAccess(any(), anyBoolean());
         }
 
         @Test
