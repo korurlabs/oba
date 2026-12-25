@@ -6,21 +6,29 @@ import org.springframework.stereotype.Component;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailContent;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
+import com.korur.oba.apps.mail.util.MailFileListUtil;
+import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 
 /**
  * Maps a mail of the mail server to the responses of the Mail app.
@@ -74,9 +82,63 @@ public class MailboxMessageMapper {
                 .date(email.receivedAt())
                 .subject(Objects.requireNonNullElse(email.subject(), ""))
                 .preview(Objects.requireNonNullElse(email.preview(), ""))
-                .isUnread(!isOutgoing && !email.keywords().containsKey(MailboxConstant.KEYWORD_SEEN))
+                .isUnread(isUnread(email, isOutgoing))
                 .answer(selectAnswer(email))
                 .build();
+    }
+
+    /**
+     * Maps a mail with what is inside it.
+     *
+     * @param mail    the mail and where it is
+     * @param account the mail server's account of its mailbox
+     * @param content its text and HTML, already safe to show
+     * @return the whole mail
+     */
+    public MailboxMessageResponse toMessageResponse(FoundMail mail, StalwartAccount account, MailContent content) {
+        // Its row in a list, and what is inside it
+        return MailboxMessageResponse.builder()
+                .row(toSummaryResponse(mail.location().mailbox(), account, mail.folder(), mail.email()))
+                .text(content.text())
+                .html(content.html())
+                .hasBlockedImages(content.hasBlockedImages())
+                .isCut(content.isCut())
+                .isAutomatic(isAutomatic(mail.email()))
+                .attachments(toAttachmentResponses(mail.email()))
+                .build();
+    }
+
+    private boolean isAutomatic(StalwartEmail email) {
+        boolean isSubmittedBySystem = email.autoSubmitted() != null
+                && !MailboxConstant.WRITTEN_BY_A_PERSON.equalsIgnoreCase(email.autoSubmitted().trim());
+        // A header is the sender's own word that no person wrote this
+        if (isSubmittedBySystem || email.listId() != null) {
+            return true;
+        }
+        // Many systems set no header, so the address is looked at too
+        for (StalwartEmailAddress sender : email.from()) {
+            // The names such addresses usually begin with
+            for (String automaticSender : MailboxConstant.AUTOMATIC_SENDERS) {
+                // Capitals make no difference in an address
+                if (sender.email() != null && sender.email().toLowerCase(Locale.ROOT).startsWith(automaticSender)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private List<MailboxAttachmentResponse> toAttachmentResponses(StalwartEmail email) {
+        List<MailboxAttachmentResponse> attachments = new ArrayList<>();
+        // Each file under a name that is safe to save it with
+        for (StalwartEmailPart file : MailFileListUtil.list(email)) {
+            attachments.add(MailboxAttachmentResponse.builder()
+                    .id(file.blobId())
+                    .name(MailFileNameUtil.clean(file.name()))
+                    .size(file.size())
+                    .build());
+        }
+        return attachments;
     }
 
     private List<MailboxMessageSummaryResponse> toSummaryResponses(MailboxView view, StalwartAccount account,
@@ -87,6 +149,11 @@ public class MailboxMessageMapper {
             rows.add(toSummaryResponse(view.getMailbox(), account, view.getFolder(), email));
         }
         return rows;
+    }
+
+    private boolean isUnread(StalwartEmail email, boolean isOutgoing) {
+        // What the user wrote themselves is never new to them
+        return !isOutgoing && !email.keywords().containsKey(MailboxConstant.KEYWORD_SEEN);
     }
 
     private boolean isOutgoing(StalwartAccount account, MailboxFolder folder, StalwartEmail email) {

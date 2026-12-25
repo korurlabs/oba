@@ -83,16 +83,27 @@ class StalwartMailClientUnitTest {
                     new StalwartMailbox("f2", null, 1, 0));
         }
 
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"\"totalEmails\":null,\"unreadEmails\":0", "\"unreadEmails\":0",
-                "\"totalEmails\":\"many\",\"unreadEmails\":0"})
-        @DisplayName("A folder without the number of its mails is a failure of the mail server")
-        void folderWithoutNumbers_throwsBadGateway(String numbers) {
-            // Arrange: the server says null, leaves the number out, or writes a word.
-            stalwart.answerMethod("Mailbox/get", "{\"list\":[{\"id\":\"f1\",\"role\":\"inbox\"," + numbers + "}]}");
+        @Test
+        @DisplayName("A folder with a word for the number of its mails is a failure of the mail server")
+        void folderWithoutANumber_throwsBadGateway() {
+            // Arrange: a word stands where the number of mails should be.
+            stalwart.answerMethod("Mailbox/get",
+                    "{\"list\":[{\"id\":\"f1\",\"role\":\"inbox\",\"totalEmails\":\"many\",\"unreadEmails\":0}]}");
 
             // Act and Assert: the caller may try again later.
             assertThatThrownBy(() -> client.listMailboxes(TOKEN, ACCOUNT)).isInstanceOf(BadGatewayException.class);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"\"totalEmails\":null,\"unreadEmails\":0", "\"unreadEmails\":0"})
+        @DisplayName("A number the server leaves out is 0, its default")
+        void folderWithoutNumbers_countsNothing(String numbers) {
+            // Arrange: the server says null, or leaves the number out.
+            stalwart.answerMethod("Mailbox/get", "{\"list\":[{\"id\":\"f1\",\"role\":\"inbox\"," + numbers + "}]}");
+
+            // Act and Assert: a folder without mails.
+            assertThat(client.listMailboxes(TOKEN, ACCOUNT))
+                    .containsExactly(new StalwartMailbox("f1", "inbox", 0, 0));
         }
     }
 
@@ -170,6 +181,17 @@ class StalwartMailClientUnitTest {
     @Nested
     @DisplayName("Reading one mail")
     class FindEmail {
+
+        @Test
+        @DisplayName("A part without a size is refused, or a mail of any length would pass the limit")
+        void partWithoutSize_throwsBadGateway() {
+            // Arrange: the server leaves the size out.
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"textBody\":[{\"partId\":\"1\","
+                    + "\"blobId\":\"b1\",\"type\":\"text/plain\"}]}]}");
+
+            // Act and Assert: a failure of the mail server, not a part of 0 bytes.
+            assertThatThrownBy(() -> client.findEmail(TOKEN, ACCOUNT, "m1")).isInstanceOf(BadGatewayException.class);
+        }
 
         @Test
         @DisplayName("The mail comes with the parts of its text and their sizes, and never with the text")
