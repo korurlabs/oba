@@ -24,6 +24,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSubmission;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -91,7 +92,8 @@ public class StalwartSubmissionClient {
      * @param accountId   the user's own mailbox
      * @param email       the mail
      * @return its id
-     * @throws BadGatewayException when the server refuses it
+     * @throws ValidationException VAL_MAILBOX_FULL when the mailbox has no room for it
+     * @throws BadGatewayException when the server refuses it for another reason
      */
     public String createEmail(String accessToken, String accountId, StalwartNewEmail email) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_CREATING, accountId);
@@ -116,6 +118,7 @@ public class StalwartSubmissionClient {
      * @param holdSeconds  how long the server keeps it back
      * @return the mail and its sending
      * @throws StalwartOutcomeUnknownException when nobody knows whether the server took the mail
+     * @throws ValidationException VAL_MAILBOX_FULL when the mailbox has no room for it
      * @throws BadGatewayException when the server was not reached or cannot create the mail
      */
     public StalwartSentEmail sendEmail(String accessToken, String accountId, StalwartNewEmail email,
@@ -200,22 +203,22 @@ public class StalwartSubmissionClient {
     public boolean cancelSending(String accessToken, String accountId, String submissionId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_CANCELING, submissionId, accountId);
         // Only a confirmed cancel counts: the user must not believe a mail is back that went out
-        boolean isCanceled = askToCancel(accessToken, accountId, submissionId)
-                || isCanceledAlready(accessToken, accountId, submissionId);
+        boolean isCanceled = cancel(accessToken, accountId, submissionId);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_CANCELED, submissionId, isCanceled);
         return isCanceled;
     }
 
-    private boolean askToCancel(String accessToken, String accountId, String submissionId) {
+    private boolean cancel(String accessToken, String accountId, String submissionId) {
         StalwartMethodCall cancel = new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_SET, Map.of(
                 FIELD_ACCOUNT_ID, accountId,
                 FIELD_UPDATE, Map.of(submissionId, Map.of(FIELD_UNDO_STATUS, VALUE_CANCELED))), CALL_SENDING);
-        return jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION, List.of(cancel)).find(CALL_SENDING)
-                .path(FIELD_UPDATED).has(submissionId);
-    }
-
-    private boolean isCanceledAlready(String accessToken, String accountId, String submissionId) {
-        // The server refuses a second cancel, which follows when the user's first try got stuck after it
+        JsonNode answer = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION, List.of(cancel))
+                .find(CALL_SENDING);
+        // The server confirms the cancel by naming the sending
+        if (answer.path(FIELD_UPDATED).has(submissionId)) {
+            return true;
+        }
+        // It refuses a second cancel, which follows when the user's first try got stuck after it
         StalwartMethodCall read = new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_GET, Map.of(
                 FIELD_ACCOUNT_ID, accountId, FIELD_IDS, List.of(submissionId),
                 FIELD_PROPERTIES, List.of(FIELD_ID, FIELD_UNDO_STATUS)), CALL_SENDING);
@@ -316,24 +319,35 @@ public class StalwartSubmissionClient {
 
     private String readCreatedId(String accountId, JsonNode answer) {
         String emailId = answer.path(FIELD_CREATED).path(CALL_MAIL).path(FIELD_ID).asString("");
-        // Without an id there is no mail, such as in a full mailbox
-        if (emailId.isEmpty()) {
-            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
-                    answer.path(FIELD_NOT_CREATED).path(CALL_MAIL).path(FIELD_TYPE).asString(""));
-            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        // With an id the mail is there
+        if (!emailId.isEmpty()) {
+            return emailId;
         }
-        return emailId;
+        String type = answer.path(FIELD_NOT_CREATED).path(CALL_MAIL).path(FIELD_TYPE).asString("");
+        // Trying again does not help in a full mailbox, so the user is told what does
+        if (VALUE_OVER_QUOTA.equals(type)) {
+            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, type);
+            throw new ValidationException(ExceptionDomainStalwartError.VAL_MAILBOX_FULL);
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, type);
+        throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
     }
 
     private StalwartSentEmail readSending(String accountId, String emailId, JsonNode answer) {
         String submissionId = answer.path(FIELD_CREATED).path(CALL_SENDING).path(FIELD_ID).asString("");
-        // The mail is there but is not sent, so the caller tells the user why and removes it
-        if (submissionId.isEmpty()) {
-            JsonNode refusal = answer.path(FIELD_NOT_CREATED).path(CALL_SENDING);
-            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
-                    refusal.path(FIELD_TYPE).asString(""));
-            return new StalwartSentEmail(emailId, null, refusal.path(FIELD_DESCRIPTION).asString(""));
+        // With an id the server took the mail
+        if (!submissionId.isEmpty()) {
+            return new StalwartSentEmail(emailId, submissionId, "");
         }
-        return new StalwartSentEmail(emailId, submissionId, "");
+        JsonNode refusal = answer.path(FIELD_NOT_CREATED).path(CALL_SENDING);
+        // Only a refusal says that the mail was not sent; without one nobody knows
+        if (refusal.isMissingNode()) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, SENDING_UNCLEAR, accountId);
+            throw new StalwartOutcomeUnknownException();
+        }
+        // The mail is there but is not sent, so the caller tells the user why and removes it
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
+                refusal.path(FIELD_TYPE).asString(""));
+        return new StalwartSentEmail(emailId, null, refusal.path(FIELD_DESCRIPTION).asString(""));
     }
 }

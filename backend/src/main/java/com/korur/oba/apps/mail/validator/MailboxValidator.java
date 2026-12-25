@@ -25,11 +25,13 @@ import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
+import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -193,6 +195,39 @@ public class MailboxValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_FOUND,
                     location.toMailId());
             throw new NotFoundException(ExceptionDomainMailError.NOT_MAIL_FOUND);
+        }
+    }
+
+    /**
+     * Ensures there is a folder that can take the role the server refused a new folder for.
+     *
+     * @param folder the folder of the same name, when it has no role
+     * @param role   the JMAP role
+     * @return the folder
+     * @throws BadGatewayException when the server neither creates the folder nor has one
+     */
+    public StalwartMailbox ensureFolder(Optional<StalwartMailbox> folder, String role) {
+        // A mail has no place to go, and must not be told to be there
+        if (folder.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FOLDER_MISSING, role);
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        }
+        return folder.get();
+    }
+
+    /**
+     * Ensures a change was undone.
+     *
+     * @param isRestored whether the server had the mail and the folders it was in
+     * @param restore    what the change did
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail or its earlier folder is gone
+     */
+    public void ensureRestored(boolean isRestored, MailRestore restore) {
+        // A folder that was deleted since cannot take its mail back
+        if (!isRestored) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.CHANGE_NOT_FOUND,
+                    restore.mailId());
+            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
         }
     }
 

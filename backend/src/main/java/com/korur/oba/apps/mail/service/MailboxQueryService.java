@@ -6,7 +6,6 @@ import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
-import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 
 /**
