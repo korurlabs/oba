@@ -16,6 +16,7 @@ import java.util.Optional;
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.EarlierSending;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
@@ -25,6 +26,7 @@ import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartRecentEmails;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSubmission;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
@@ -60,11 +62,11 @@ public class MailSentHelper {
      * @param folders   the folders of the user's own mailbox
      * @param email     the mail that is to be sent now
      * @param sentId    the folder sent mail is in
-     * @return the mail that was sent, or empty when none was
+     * @return the mail that was sent if one was, the copies that were not, and the state of the mailbox
      * @throws StalwartOutcomeUnknownException when the server fails, so nobody knows
      * @throws BadGatewayException UPS_SENDING_UNCLEAR when an earlier request may still be sending it
      */
-    public Optional<StalwartSentEmail> findEarlier(OpenMailboxes mailboxes, MailFolders folders,
+    public EarlierSending findEarlier(OpenMailboxes mailboxes, MailFolders folders,
                                                    StalwartNewEmail email, String sentId) {
         // The id both requests gave the mail
         String messageId = email.messageId().getFirst();
@@ -74,13 +76,29 @@ public class MailSentHelper {
         // One that was sent has moved there
         folderIds.add(sentId);
         // The mail server finds it by the id it carries
-        Optional<StalwartEmail> earlier = stalwartSubmissionClient.findRecentEmail(mailboxes.accessToken(),
+        StalwartRecentEmails recent = stalwartSubmissionClient.findRecentEmails(mailboxes.accessToken(),
                 mailboxes.ownAccountId(), folderIds, messageId);
         // Being there does not mean that it was sent
-        Optional<StalwartSentEmail> sent = selectSent(mailboxes, folders, earlier, sentId);
+        EarlierSending earlier = selectSent(mailboxes, folders, recent, messageId, sentId);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.EARLIER_FOUND, messageId,
-                sent.isPresent());
-        return sent;
+                earlier.sent().isPresent());
+        return earlier;
+    }
+
+    /**
+     * Moves copies of a mail that were not sent to the trash. The user has the text on screen or in the mail that was
+     * sent, so they would be in the way. A copy that cannot be moved stays, which harms nobody.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param folders   the folders of the user's own mailbox
+     * @param emailIds  the copies, often none
+     */
+    public void discardUnsent(OpenMailboxes mailboxes, MailFolders folders, List<String> emailIds) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.COPIES_DISCARDING,
+                emailIds.size());
+        // Each by itself, so one that is gone does not keep the others
+        int discarded = discardEach(mailboxes, folders, emailIds);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.COPIES_DISCARDED, discarded);
     }
 
     /**
@@ -120,36 +138,54 @@ public class MailSentHelper {
         return isStopped;
     }
 
-    private Optional<StalwartSentEmail> selectSent(OpenMailboxes mailboxes, MailFolders folders,
-                                                   Optional<StalwartEmail> earlier, String sentId) {
-        // The first request, or one whose mail never arrived
-        if (earlier.isEmpty()) {
-            return Optional.empty();
+    private EarlierSending selectSent(OpenMailboxes mailboxes, MailFolders folders, StalwartRecentEmails recent,
+                                      String messageId, String sentId) {
+        Optional<StalwartSentEmail> sent = Optional.empty();
+        List<String> unsentIds = new ArrayList<>();
+        boolean isBeingSent = false;
+        Instant settledBefore = Instant.now().minus(MailboxConstant.SENDING_SETTLE_PERIOD);
+        // Almost always none; a request that was refused halfway can have left a copy beside the mail that was sent
+        for (StalwartEmail email : recent.emails()) {
+            Optional<StalwartSubmission> submission = stalwartSubmissionClient.findSubmission(
+                    mailboxes.accessToken(), mailboxes.ownAccountId(), email.id());
+            boolean isInSent = email.mailboxIds().containsKey(sentId);
+            // One that is on its way or arrived is the mail the user means
+            if (submission.isPresent() && !submission.get().isCanceled()) {
+                sent = Optional.of(new StalwartSentEmail(email.id(), submission.get().id(), null));
+            } else if (isInSent && submission.isEmpty()) {
+                // The server forgets a sending after a while, and what is in Sent by then was sent
+                sent = Optional.of(new StalwartSentEmail(email.id(), null, null));
+            } else if (isInSent) {
+                // It was called back, so nobody got it, and it must not stay in Sent
+                mailChangeHelper.discard(mailboxes, new MailLocation(MailboxKey.OWN, mailboxes.ownAccountId(),
+                        email.id()), folders);
+            } else {
+                unsentIds.add(email.id());
+                // The request that wrote it only just now may still be about to send it
+                isBeingSent = isBeingSent || (submission.isEmpty() && email.receivedAt() != null
+                        && email.receivedAt().isAfter(settledBefore));
+            }
         }
-        String emailId = earlier.get().id();
-        Optional<StalwartSubmission> submission = stalwartSubmissionClient.findSubmission(mailboxes.accessToken(),
-                mailboxes.ownAccountId(), emailId);
-        // One that is on its way or arrived is the mail the user means
-        if (submission.isPresent() && !submission.get().isCanceled()) {
-            return Optional.of(new StalwartSentEmail(emailId, submission.get().id(), null));
+        // One that was sent answers the question, whatever another request is doing
+        mailboxValidator.ensureSettled(sent.isPresent() || !isBeingSent, messageId);
+        return new EarlierSending(sent, unsentIds, recent.state());
+    }
+
+    private int discardEach(OpenMailboxes mailboxes, MailFolders folders, List<String> emailIds) {
+        int discarded = 0;
+        // One at most, unless earlier requests failed in the same way
+        for (String emailId : emailIds) {
+            try {
+                mailChangeHelper.discard(mailboxes, new MailLocation(MailboxKey.OWN, mailboxes.ownAccountId(),
+                        emailId), folders);
+                discarded++;
+            } catch (ApplicationException exception) {
+                // rule-10-no-op -- reason: what became of the mail matters more to the user than a copy of it.
+                loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.COPY_NOT_DISCARDED,
+                        emailId, exception.getClass().getSimpleName());
+            }
         }
-        // One in Drafts was undone or never left
-        if (!earlier.get().mailboxIds().containsKey(sentId)) {
-            Instant receivedAt = earlier.get().receivedAt();
-            // The request that wrote it only just now may still be about to send it
-            boolean isBeingSent = submission.isEmpty() && receivedAt != null
-                    && receivedAt.isAfter(Instant.now().minus(MailboxConstant.SENDING_SETTLE_PERIOD));
-            mailboxValidator.ensureSettled(!isBeingSent, emailId);
-            return Optional.empty();
-        }
-        // The server forgets a sending after a while, and what is in Sent by then was sent
-        if (submission.isEmpty()) {
-            return Optional.of(new StalwartSentEmail(emailId, null, null));
-        }
-        // It was called back, so nobody got it, and it must not stay in Sent beside the one that is sent now
-        mailChangeHelper.discard(mailboxes, new MailLocation(MailboxKey.OWN, mailboxes.ownAccountId(), emailId),
-                folders);
-        return Optional.empty();
+        return discarded;
     }
 
     private List<String> readRefused(OpenMailboxes mailboxes, String emailId) {

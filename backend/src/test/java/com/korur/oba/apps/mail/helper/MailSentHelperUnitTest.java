@@ -18,11 +18,13 @@ import java.util.Map;
 import java.util.Optional;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.EarlierSending;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
+import com.korur.oba.connect.stalwart.dto.StalwartMailboxState;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
@@ -59,12 +61,13 @@ class MailSentHelperUnitTest {
         @DisplayName("The first request finds none, and looks in Drafts and in Sent")
         void firstRequest_findsNone() {
             // Act and Assert: nothing was sent yet.
-            assertThat(bench.sentHelper.findEarlier(mailboxes, new MailFolders(List.of()), EMAIL, "f-sent")).isEmpty();
+            assertThat(bench.sentHelper.findEarlier(mailboxes, new MailFolders(List.of()), EMAIL, "f-sent").sent())
+                    .isEmpty();
             assertThat(bench.stalwart.callsOf("Email/query").getFirst().toString()).contains("f-drafts")
                     .contains("f-sent");
         }
 
-        private Optional<StalwartSentEmail> find(String folderId, Instant receivedAt, String submissions) {
+        private EarlierSending find(String folderId, Instant receivedAt, String submissions) {
             bench.stalwart.answerMethod("Email/query", "{\"ids\":[\"m5\"]}");
             bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m5\","
                     + "\"messageId\":[\"send-1@example.test\"],"
@@ -79,7 +82,7 @@ class MailSentHelperUnitTest {
         @DisplayName("A mail with a sending is the one that was sent, wherever it is")
         void mailOnItsWay_isFound(String folderId) {
             // Act and Assert: with its sending, so it can still be called back.
-            assertThat(find(folderId, Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"pending\"}"))
+            assertThat(find(folderId, Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"pending\"}").sent())
                     .contains(new StalwartSentEmail("m5", "s5", null));
         }
 
@@ -87,7 +90,7 @@ class MailSentHelperUnitTest {
         @DisplayName("A mail in Sent whose sending the server forgot was sent")
         void forgottenSending_isFound() {
             // Act and Assert: too late to call it back.
-            assertThat(find("f-sent", Instant.now(), "")).contains(new StalwartSentEmail("m5", null, null));
+            assertThat(find("f-sent", Instant.now(), "").sent()).contains(new StalwartSentEmail("m5", null, null));
         }
 
         @Test
@@ -101,15 +104,19 @@ class MailSentHelperUnitTest {
         @Test
         @DisplayName("An old copy in Drafts without a sending never left")
         void oldCopy_wasNotSent() {
-            // Act and Assert: it can be sent now.
-            assertThat(find("f-drafts", Instant.now().minus(Duration.ofHours(1)), "")).isEmpty();
+            // Act: look an hour later.
+            EarlierSending earlier = find("f-drafts", Instant.now().minus(Duration.ofHours(1)), "");
+
+            // Assert: it can be sent now, and the copy is named.
+            assertThat(earlier).isEqualTo(new EarlierSending(Optional.empty(), List.of("m5"),
+                    new StalwartMailboxState("state-1", "state-1")));
         }
 
         @Test
         @DisplayName("A mail in Drafts that was called back can be sent again at once")
         void canceledCopy_wasNotSent() {
             // Act and Assert: its sending is known, so nothing is open.
-            assertThat(find("f-drafts", Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"canceled\"}")).isEmpty();
+            assertThat(find("f-drafts", Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"canceled\"}").sent()).isEmpty();
         }
 
         @Test
@@ -119,9 +126,81 @@ class MailSentHelperUnitTest {
             bench.stalwart.answerMethod("Email/set", "{\"updated\":{\"m5\":null}}");
 
             // Act and Assert: not sent, and in the trash.
-            assertThat(find("f-sent", Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"canceled\"}")).isEmpty();
+            assertThat(find("f-sent", Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"canceled\"}").sent()).isEmpty();
             assertThat(bench.stalwart.callsOf("Email/set").getFirst().path("update").path("m5").toString())
                     .isEqualTo("{\"mailboxIds\":{\"f-trash\":true}}");
+        }
+
+        private EarlierSending findBeside(Instant copyReceivedAt) {
+            // The newest is a copy in Drafts, the one before it is in Sent
+            bench.stalwart.answerMethod("Email/query", "{\"ids\":[\"m6\",\"m5\"]}");
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m6\","
+                    + "\"messageId\":[\"send-1@example.test\"],\"receivedAt\":\"" + copyReceivedAt + "\","
+                    + "\"mailboxIds\":{\"f-drafts\":true}},{\"id\":\"m5\","
+                    + "\"messageId\":[\"send-1@example.test\"],\"mailboxIds\":{\"f-sent\":true}}]}");
+            bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[]}");
+            return bench.sentHelper.findEarlier(mailboxes, new MailFolders(List.of()), EMAIL, "f-sent");
+        }
+
+        @ParameterizedTest
+        @ValueSource(longs = {0, 60})
+        @DisplayName("A copy in Drafts does not hide the mail that was sent before it, however new it is")
+        void copyBesideSentMail_doesNotHideIt(long ageInMinutes) {
+            // Act: look for the mail.
+            EarlierSending earlier = findBeside(Instant.now().minus(Duration.ofMinutes(ageInMinutes)));
+
+            // Assert: it was sent, and the copy is in the way.
+            assertThat(earlier.sent()).contains(new StalwartSentEmail("m5", null, null));
+            assertThat(earlier.unsentIds()).containsExactly("m6");
+        }
+    }
+
+    @Nested
+    @DisplayName("Taking copies away that were not sent")
+    class DiscardUnsent {
+
+        private void discard(String... emailIds) {
+            bench.sentHelper.discardUnsent(mailboxes, new MailFolders(bench.mailClient.listMailboxes(
+                    MailTestBench.AYLA, MailTestBench.AYLA_ACCOUNT)), List.of(emailIds));
+        }
+
+        @Test
+        @DisplayName("Each goes to the trash")
+        void copies_goToTheTrash() {
+            // Arrange: the server moves them.
+            bench.stalwart.answerMethod("Email/set", "{\"updated\":{\"m5\":null}}", "{\"updated\":{\"m6\":null}}");
+
+            // Act: two of them.
+            discard("m5", "m6");
+
+            // Assert: both moved.
+            assertThat(bench.stalwart.callsOf("Email/set")).extracting(call -> call.path("update").toString())
+                    .containsExactly("{\"m5\":{\"mailboxIds\":{\"f-trash\":true}}}",
+                            "{\"m6\":{\"mailboxIds\":{\"f-trash\":true}}}");
+        }
+
+        @Test
+        @DisplayName("One that cannot be moved does not keep the next one, and is no failure")
+        void failedMove_isPassedOver() {
+            // Arrange: the first one is gone.
+            bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m5\":{\"type\":\"notFound\"}}}",
+                    "{\"updated\":{\"m6\":null}}");
+
+            // Act: two of them.
+            discard("m5", "m6");
+
+            // Assert: the second one was moved too.
+            assertThat(bench.stalwart.callsOf("Email/set")).hasSize(2);
+        }
+
+        @Test
+        @DisplayName("Without a copy the server is not asked")
+        void noCopy_asksNothing() {
+            // Act: nothing to take away.
+            discard();
+
+            // Assert: no change.
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
         }
     }
 
