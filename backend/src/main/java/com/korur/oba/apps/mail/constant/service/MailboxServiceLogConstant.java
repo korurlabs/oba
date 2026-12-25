@@ -27,6 +27,8 @@ public final class MailboxServiceLogConstant {
     public static final String MAIL_LOCATED = "Located mail {}: mailbox={}";
     public static final String DRAFT_FINDING = "Finding draft {}";
     public static final String DRAFT_FOUND = "Looked for draft {}: found={}";
+    public static final String FOLDER_FINDING = "Finding the folder {} of mailbox {}";
+    public static final String FOLDER_FOUND = "Found the folder {} of mailbox {}";
     public static final String MAIL_CHANGING = "Changing mail {}";
     public static final String MAIL_CHANGED = "Changed mail {}";
     public static final String MAIL_CHECKING = "Checking whether mail {} can be put back";
