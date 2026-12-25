@@ -179,11 +179,11 @@
     "files": {
       "label": "Ekli dosyalar",
       "attach": "Dosya ekle",
-      "limit": "Her biri 12 MB, toplam 25 MB, en çok 20 dosya. Saatte 300 MB yükleyebilirsiniz.",
+      "limit": "En çok 20 dosya, toplam 25 MB. Saatte 300 MB yükleyebilirsiniz.",
       "remove": "{name} dosyasını kaldır",
       "uploading": "{name} yükleniyor",
       "attachAgain": "Sayfa yeniden yüklendi. Şu dosyaları tekrar ekleyin: {files}",
-      "tooLarge": "{name} eklenmedi. Bir dosya en çok 12 MB olabilir.",
+      "tooLarge": "{name} eklenmedi. Bir dosya en çok 25 MB olabilir.",
       "tooMany": "Bir postada en çok {count} dosya olabilir.",
       "tooLargeTogether": "{name} eklenmedi. Bir postanın dosyaları toplam en çok 25 MB olabilir.",
       "quotaUsed": "{name} eklenmedi. Bir saatte en çok 300 MB yüklenebilir ve bu sınıra ulaştınız. Daha sonra tekrar deneyin.",
