@@ -26,8 +26,15 @@ public record MailAccountDomain(String emailDomain, String mailDomain) {
      * @return the address of the mailbox, or empty for a member whose address is not in the organization's domain
      */
     public Optional<String> findMailbox(String email) {
+        // An address in Oba may be written with capital letters
         String address = Objects.toString(email, "").toLowerCase(Locale.ROOT);
+        // The same name before the @, at the domain of the mailboxes
+        return moveToMailDomain(address);
+    }
+
+    private Optional<String> moveToMailDomain(String address) {
         int domainStart = address.lastIndexOf('@') + 1;
+        // Somebody whose address is elsewhere, such as a guest with a private one, gets no mailbox here
         if (domainStart < 2 || !address.substring(domainStart).equals(emailDomain)) {
             return Optional.empty();
         }

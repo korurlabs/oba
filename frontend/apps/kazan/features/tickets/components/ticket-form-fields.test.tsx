@@ -168,6 +168,8 @@ function Harness({
         renderBoardOption={() => null}
         renderBoardValue={() => null}
         availableUsers={[]}
+        boardMembersState={{ isLoading: false, isError: false, retry: () => undefined }}
+        onVersionConflict={async () => undefined}
         availableParentTickets={[{ id: "t-9", key: "OPS-9", title: "Parent" } as never]}
         subTickets={[]}
         subTicketActions={{

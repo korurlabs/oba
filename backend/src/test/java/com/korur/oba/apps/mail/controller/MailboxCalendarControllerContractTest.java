@@ -68,7 +68,8 @@ class MailboxCalendarControllerContractTest {
             // Act and Assert: refused before the mail server is asked.
             mockMvc.perform(get("/mail/calendar/events").param("week", "next")
                             .header(CommonConstant.HEADER_ORGANIZATION_ID, UUID.randomUUID()))
-                    .andExpect(status().isBadRequest());
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("GEN_API_001"));
         }
     }
 }

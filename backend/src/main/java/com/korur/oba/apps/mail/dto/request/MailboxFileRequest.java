@@ -9,6 +9,10 @@ import jakarta.validation.constraints.Size;
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
 
+// 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.constant.MailboxWriteMessageConstant;
+
 /**
  * A file to attach: one that was uploaded, or one of a draft being continued.
  *
@@ -20,13 +24,22 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(description = "Mail attachment request")
 public record MailboxFileRequest(
 
-        @Schema(description = "The id the upload or the draft gave it", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{1,255}") String id,
+        @Schema(description = "The id the upload or the draft gave it", example = "bq7f2",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        @NotNull(message = MailboxWriteMessageConstant.FILE_ID_WRONG)
+        @Pattern(regexp = MailboxConstant.SERVER_ID_PATTERN, message = MailboxWriteMessageConstant.FILE_ID_WRONG)
+        String id,
 
         @Schema(description = "Its name", example = "offer.pdf", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotBlank @Size(max = 200) String name,
+        @NotBlank(message = MailboxWriteMessageConstant.FILE_NAME_WRONG)
+        @Size(max = MailboxConstant.FILE_NAME_MAX_LENGTH, message = MailboxWriteMessageConstant.FILE_NAME_WRONG)
+        String name,
 
         @Schema(description = "Its type", example = "application/pdf", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull @Size(max = 127) @Pattern(regexp = "[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+") String contentType
+        @NotNull(message = MailboxWriteMessageConstant.CONTENT_TYPE_WRONG)
+        @Size(max = MailboxConstant.CONTENT_TYPE_MAX_LENGTH, message = MailboxWriteMessageConstant.CONTENT_TYPE_WRONG)
+        @Pattern(regexp = MailboxConstant.CONTENT_TYPE_PATTERN,
+                message = MailboxWriteMessageConstant.CONTENT_TYPE_WRONG)
+        String contentType
 ) {
 }

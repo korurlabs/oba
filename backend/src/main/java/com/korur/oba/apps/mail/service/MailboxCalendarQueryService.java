@@ -21,7 +21,7 @@ public interface MailboxCalendarQueryService {
      * Lists the events of a week, with a day to spare on both sides: the viewer's week starts and ends at another
      * moment than the week in UTC. What the user declined or the organizer called off is left out.
      *
-     * @param week the Monday the week starts on
+     * @param week the first day of the week
      * @return the events, in order of their start
      */
     List<MailboxEventResponse> listEvents(LocalDate week);
