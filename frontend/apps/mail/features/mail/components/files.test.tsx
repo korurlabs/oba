@@ -91,15 +91,20 @@ describe("files of a new mail", () => {
     expect(uploads()).toBe(1);
   });
 
-  test("larger than 25 MB together are refused before anything is sent", async () => {
+  test("over 25 MB together are refused before anything is sent, also in a second pick", async () => {
+    const MB = 1024 * 1024;
     const screen = await compose();
-    const large = 10 * 1024 * 1024;
-    await attach(screen, file("a.mov", large), file("b.mov", large), file("c.mov", large));
+    await attach(screen, file("a.pdf", 10 * MB), file("b.pdf", 10 * MB), file("c.pdf", 10 * MB));
+    await attach(screen, file("d.pdf", 6 * MB), file("e.pdf", 5 * MB));
     expect(texts()).toEqual([
-      "c.mov was not attached. The files of a mail can be at most 25 MB together.",
+      "c.pdf was not attached. The files of one mail can be at most 25 MB together.",
+      "d.pdf was not attached. The files of one mail can be at most 25 MB together.",
     ]);
-    expect(uploads()).toBe(2);
+    expect(uploads()).toBe(3);
     expect(screen.text()).toContain("MB of 25 MB");
+    await press(screen, "Remove a.pdf");
+    await attach(screen, file("d.pdf", 6 * MB));
+    expect(uploads()).toBe(4);
   });
 
   test("that the server finds too large together say so and stay with the mail", async () => {
@@ -108,9 +113,20 @@ describe("files of a new mail", () => {
     failRequests("post /mail/messages", new Refusal(422, "STW_VAL_001"));
     await submit(screen);
     expect(texts()).toEqual([
-      "The files are larger than 25 MB together. Remove one and try again.",
+      "The files of this mail are over 25 MB together. Remove a file and try again.",
     ]);
     expect(screen.byAttribute("aria-label", "Remove a.txt")).toHaveLength(1);
+  });
+
+  test("that the mail server no longer holds make a send say what helps, and keep the text", async () => {
+    const screen = await compose();
+    await attach(screen, file("a.txt"));
+    failRequests("post /mail/messages", new Refusal(422, "STW_VAL_002"));
+    await submit(screen);
+    expect(texts()).toEqual([
+      "A file of this mail is no longer stored. Remove it and attach it again.",
+    ]);
+    expect(screen.byAttribute("name", "to")[0]?.value).toBe("mert@korur.example");
   });
 
   test("stop at twenty", async () => {

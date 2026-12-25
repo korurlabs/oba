@@ -115,7 +115,9 @@
         "recipientOutside": "Bu posta gönderilmedi. Korur dışındaki adreslere henüz posta gönderilemiyor: {addresses}",
         "recipientRefused": "Bu posta kimseye gönderilmedi. Şu adresler posta alamıyor: {addresses}",
         "partlyRefused": "Posta gönderildi, ancak şu adreslere ulaşmadı: {addresses}",
-        "filesTooLarge": "Dosyalar toplam 25 MB'den büyük. Birini kaldırıp tekrar deneyin.",
+        "filesTooLarge": "Bu postanın dosyaları toplam 25 MB'ı aşıyor. Bir dosyayı kaldırıp tekrar deneyin.",
+        "fileGone": "Bu postanın bir dosyası artık saklanmıyor. Dosyayı kaldırıp yeniden ekleyin.",
+        "mailboxFull": "Posta kutunuz dolu. Önce biraz posta silin.",
         "alreadyInBin": "Bu posta zaten çöp kutusunda.",
         "busy": "Posta kutunuz şu anda meşgul, bu yüzden işlem henüz yapılmadı. {seconds} saniye sonra tekrar deneyin.",
         "busySend": "Posta kutunuz şu anda meşgul, bu yüzden bu posta henüz gönderilmedi. Metniniz ve dosyalarınız duruyor. {seconds} saniye sonra tekrar deneyin."
@@ -185,14 +187,14 @@
       "attachAgain": "Sayfa yeniden yüklendi. Şu dosyaları tekrar ekleyin: {files}",
       "tooLarge": "{name} eklenmedi. Bir dosya en çok 12 MB olabilir.",
       "tooMany": "Bir postada en çok {count} dosya olabilir.",
+      "tooLargeTogether": "{name} eklenmedi. Bir postanın dosyaları toplam en çok 25 MB olabilir.",
       "quotaUsed": "{name} eklenmedi. Bir saatte en çok 300 MB yüklenebilir ve bu sınıra ulaştınız. Daha sonra tekrar deneyin.",
       "failed": "{name} eklenmedi. {reason}",
       "stopped": "Postadan ayrıldığınız için yükleme durdu. Dosyayı yeniden ekleyin.",
       "download": "{name} dosyasını indir",
       "gone": "{name} artık yok.",
       "tooLargeToOpen": "{name} buradan indirilemeyecek kadar büyük.",
-      "total": "{used, number} MB / {most, number} MB",
-      "tooLargeTogether": "{name} eklenmedi. Bir postanın dosyaları toplam en çok 25 MB olabilir."
+      "total": "{used, number} MB / {most, number} MB"
     },
     "html": {
       "title": "Postanın metni",
@@ -226,6 +228,8 @@
   "problems": {
     "retry": "Tekrar dene",
     "signIn": "Tekrar giriş yap",
+    "signInAnyway": "Yine de oturum aç",
+    "unsentNotKept": "Bu sekme, gönderilmemiş metninizi yeni bir oturum açma boyunca saklayamıyor. Önce metni kopyalayın.",
     "notRefreshed": "Bu bilgiler güncel olmayabilir: son güncelleme yapılamadı.",
     "sessionEnded": {
       "title": "Oturumunuz sona erdi",

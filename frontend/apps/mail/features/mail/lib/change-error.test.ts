@@ -12,6 +12,9 @@ describe("a refused change", () => {
     ["MAIL_VAL_004", "recipientInvalid"],
     ["MAIL_VAL_005", "notSent"],
     ["MAIL_UPS_002", "sendUnclear"],
+    ["STW_VAL_001", "filesTooLarge"],
+    ["STW_VAL_002", "fileGone"],
+    ["STW_VAL_003", "mailboxFull"],
     ["GEN_VAL_001", null],
   ] as const)("%s is told as %s", (code, key) => {
     expect(changeErrorKey(refusal(422, code))).toBe(key);
@@ -42,7 +45,7 @@ describe("an answer without an error", () => {
 
   test("passes when the mail was sent, also when some addresses did not get it", () => {
     const sent = answer({ undoToken: "t", outcome: "sent", refusedRecipients: ghost });
-    expect(ensureSent(sent)).toBe(sent);
+    expect(ensureSent(sent)).toEqual(sent as ReturnType<typeof ensureSent>);
   });
 
   test.each([

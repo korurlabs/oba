@@ -54,7 +54,8 @@ export function useUploads(
     setUploads((before) => [...before, { id, name: file.name }]);
     try {
       const { data } = await uploadFile(file, controller.signal);
-      if (data && !controller.signal.aborted) onUploaded(data);
+      // The total of a mail is counted in the sizes the page picked, the same as before the upload.
+      if (data && !controller.signal.aborted) onUploaded({ ...data, size: file.size });
     } catch (error) {
       // The page told the user when it stopped the upload.
       if (controller.signal.aborted) return;

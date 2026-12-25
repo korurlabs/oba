@@ -2,7 +2,7 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { isApiError } from "@oba/shared/api/axios";
 import { getMail, getMailCounts, listMails } from "../api";
 import { MAIL_KEYS } from "../hooks/query-keys";
-import type { MailView, SharedMailbox } from "../schemas";
+import type { MailListRequest, SharedMailbox } from "../schemas";
 import { MAILBOX_NOT_FOUND } from "./mail-problem";
 
 /*
@@ -10,12 +10,8 @@ import { MAILBOX_NOT_FOUND } from "./mail-problem";
  * prefetches exactly what the hooks read.
  */
 
-export type MailListFilter = {
-  view: MailView;
-  search: string | undefined;
-  /** Whether mail that was read is left out. */
-  unreadOnly: boolean;
-};
+export type MailListFilter = Pick<MailListRequest, "view" | "search"> &
+  Required<Pick<MailListRequest, "unreadOnly">>;
 
 /** New mail is not announced to the page, so a page in view asks for it. */
 const REFRESH = { refetchInterval: 60_000, refetchOnWindowFocus: true } as const;
