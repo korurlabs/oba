@@ -102,6 +102,17 @@ class StalwartMailWriteClientUnitTest {
             assertThatThrownBy(() -> client.updateEmail(TOKEN, ACCOUNT, "m1", Map.of("keywords/$seen", true)))
                     .isInstanceOf(BadGatewayException.class);
         }
+
+        @Test
+        @DisplayName("An answer that does not name the mail is a failure")
+        void unconfirmedChange_throwsBadGateway() {
+            // Arrange: neither made nor refused.
+            stalwart.answerMethod("Email/set", "{}");
+
+            // Act and Assert: never taken for a success.
+            assertThatThrownBy(() -> client.updateEmail(TOKEN, ACCOUNT, "m1", Map.of("keywords/$seen", true)))
+                    .isInstanceOf(BadGatewayException.class);
+        }
     }
 
     @Nested
@@ -143,6 +154,17 @@ class StalwartMailWriteClientUnitTest {
             assertThatThrownBy(() -> client.createFolder(TOKEN, ACCOUNT, "archive", "Archive"))
                     .isInstanceOf(BadGatewayException.class);
         }
+
+        @Test
+        @DisplayName("An answer that does not name the folder is a failure")
+        void unconfirmedFolder_throwsBadGateway() {
+            // Arrange: neither made nor refused.
+            stalwart.answerMethod("Mailbox/set", "{}");
+
+            // Act and Assert: never taken for a success.
+            assertThatThrownBy(() -> client.createFolder(TOKEN, ACCOUNT, "archive", "Archive"))
+                    .isInstanceOf(BadGatewayException.class);
+        }
     }
 
     @Nested
@@ -168,6 +190,17 @@ class StalwartMailWriteClientUnitTest {
         void refusedRole_throwsBadGateway() {
             // Arrange: the server does not take it.
             stalwart.answerMethod("Mailbox/set", "{\"notUpdated\":{\"f3\":{\"type\":\"forbidden\"}}}");
+
+            // Act and Assert: never taken for a success.
+            assertThatThrownBy(() -> client.assignRole(TOKEN, ACCOUNT, "f3", "archive"))
+                    .isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("An answer that does not name the folder the role was for is a failure")
+        void unconfirmedRole_throwsBadGateway() {
+            // Arrange: neither made nor refused.
+            stalwart.answerMethod("Mailbox/set", "{}");
 
             // Act and Assert: never taken for a success.
             assertThatThrownBy(() -> client.assignRole(TOKEN, ACCOUNT, "f3", "archive"))
