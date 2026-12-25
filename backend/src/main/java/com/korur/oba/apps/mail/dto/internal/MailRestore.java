@@ -4,6 +4,9 @@ package com.korur.oba.apps.mail.dto.internal;
 import java.util.List;
 import java.util.Map;
 
+// 4. Internal
+import com.korur.oba.apps.mail.constant.MailUndoConstant;
+
 /**
  * How to put one mail back as it was before a change. It holds ids and marks only.
  *
@@ -20,7 +23,7 @@ public record MailRestore(String mailId, List<String> folderIds, String movedTo,
 
     public MailRestore {
         if (mailId == null || folderIds == null || keywords == null) {
-            throw new IllegalArgumentException("A mail can only be put back when the mail and its state are known");
+            throw new IllegalArgumentException(MailUndoConstant.STATE_MISSING);
         }
         // The copy refuses an empty place in the list, which only a forged token has
         folderIds = List.copyOf(folderIds);
