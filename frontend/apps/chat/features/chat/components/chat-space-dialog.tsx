@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { useFormContext } from "react-hook-form";
+import { useFormContext, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { X } from "lucide-react";
 import { FormGrid, ObaForm } from "@oba/shared/features/form";
@@ -32,6 +32,7 @@ import { chatSpaceHasChannels } from "../lib/chat-space-form";
 import { CHAT_SPACE_NAME_MAX, chatSpaceFormSchema, type ChatSpaceForm, type ChatSpaceResponse } from "../schemas";
 import { memberDisplayName } from "./chat-channel-dialog";
 import { ChatSpaceDeleteDialog } from "./chat-space-delete-dialog";
+import { ChatSpaceNamedPeople } from "./chat-space-named-people";
 
 interface ChatSpaceDialogProps {
   open: boolean;
@@ -42,11 +43,17 @@ interface ChatSpaceDialogProps {
   onCreated?: (space: ChatSpaceResponse) => void;
 }
 
+/** Takes people out of the ones to add; every other edit stays. */
+function dropPeopleToAdd(form: Pick<UseFormReturn<ChatSpaceForm>, "getValues" | "setValue">, userIds: readonly string[]) {
+  const left = form.getValues("memberIds").filter((userId) => !userIds.includes(userId));
+  form.setValue("memberIds", left, { shouldDirty: true, shouldValidate: true });
+}
+
 /**
  * Creates a space or changes one (OWNER and ADMIN). Its readers are the
  * people named on it and the members of its organization groups: people are
- * added here, groups are assigned and unassigned. A space is deleted only
- * once it holds no channel, as the server requires, and after a confirmation.
+ * added and removed here, groups are assigned and unassigned. A space is
+ * deleted only once it holds no channel, as the server requires, and after a confirmation.
  */
 export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSpaceDialogProps) {
   const t = useTranslations("chat.spaces.dialog");
@@ -86,7 +93,7 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
     if (!isPending) onOpenChange(false);
   };
 
-  const submit = (values: ChatSpaceForm) => {
+  const submit = (values: ChatSpaceForm, form: UseFormReturn<ChatSpaceForm>) => {
     if (space) {
       const onSeen = (next: ChatNameState) => {
         seen.current = next;
@@ -95,7 +102,15 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
         openedGroupIds.current = groupIds;
       };
       saveSpace.mutate(
-        { space, values, seen: seen.current ?? space, onSeen, openedGroupIds: openedGroupIds.current, onOpenedGroups },
+        {
+          space,
+          values,
+          seen: seen.current ?? space,
+          onSeen,
+          onPeopleAdded: (userIds) => dropPeopleToAdd(form, userIds),
+          openedGroupIds: openedGroupIds.current,
+          onOpenedGroups,
+        },
         {
           onSuccess: () => {
             toast.success(t("saved"));
@@ -182,17 +197,18 @@ function SpaceFormFields({
   const t = useTranslations("chat.spaces.dialog");
   const tAll = useTranslations();
   const tAccess = useTranslations("memberAccess");
-  const { control, watch, setValue, formState } = useFormContext<ChatSpaceForm>();
+  const { control, watch, getValues, setValue, formState } = useFormContext<ChatSpaceForm>();
   const meId = useChatMeId();
   const { data: members, isLoading: membersLoading, isError: membersLoadFailed } = useChatMembers({ enabled: open });
   const { data: readers = [], isError: readersLoadFailed } = useChatSpaceMembers(space?.id, open);
   const { data: organizationGroups = [], isError: groupsLoadFailed } = useChatOrganizationGroups(open);
   const groupIds = watch("groupIds");
 
-  // People who read the space already, by name or through a group, are not offered again.
+  // People who read the space already, by name or through a group, are not offered again. A new
+  // space names its creator by itself; an existing one offers an admin who is not on it.
   const readerIds = new Set(readers.map((reader) => reader.userId));
   const memberOptions = (members ?? [])
-    .filter((member) => member.userId !== meId && !readerIds.has(member.userId))
+    .filter((member) => (!!space || member.userId !== meId) && !readerIds.has(member.userId))
     .map((member) => ({
       value: member.userId,
       label: memberDisplayName(member),
@@ -237,6 +253,14 @@ function SpaceFormFields({
         <p role="alert" className="text-destructive text-xs">
           {t("peopleLoadError")}
         </p>
+      )}
+      {space && (
+        <ChatSpaceNamedPeople
+          space={space}
+          disabled={isPending}
+          // Someone else may have added a person who is still picked here; the next save must not add them again.
+          onRemove={(userId) => dropPeopleToAdd({ getValues, setValue }, [userId])}
+        />
       )}
       <section className="flex flex-col gap-2">
         <span className="text-sm font-medium">{t("groups")}</span>

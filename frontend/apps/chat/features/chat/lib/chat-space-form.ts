@@ -33,6 +33,41 @@ export function chatSpaceHasChannels(spaceId: string, channels: readonly ChatCha
   return channels.some((channel) => channel.spaceId === spaceId);
 }
 
+/** What the channel dialog shows of a channel. */
+export function chatChannelFormValues(channel: ChatChannelResponse): ChatChannelForm {
+  return {
+    name: channel.name,
+    type: channel.type,
+    spaceId: channel.spaceId ?? "",
+    spaceGroupId: channel.spaceGroupId ?? CHAT_NO_SPACE_GROUP,
+    topic: channel.topic ?? "",
+  };
+}
+
+/**
+ * The dialog's values once someone else changed the channel from `seen` to
+ * `current`: what the admin edited stays, every other field shows the new
+ * value, so the next save undoes nothing the admin did not touch. Space and
+ * group are one choice, because a group belongs to one space.
+ */
+export function mergeChatChannelForm(
+  values: ChatChannelForm,
+  seen: ChatChannelResponse,
+  current: ChatChannelResponse,
+): ChatChannelForm {
+  const before = chatChannelFormValues(seen);
+  const now = chatChannelFormValues(current);
+  const placeKept = values.spaceId === before.spaceId && values.spaceGroupId === before.spaceGroupId;
+  const place = placeKept ? now : values;
+  return {
+    name: values.name.trim() === before.name ? now.name : values.name,
+    type: now.type,
+    spaceId: place.spaceId,
+    spaceGroupId: place.spaceGroupId,
+    topic: values.topic.trim() === before.topic ? now.topic : values.topic,
+  };
+}
+
 /** The fields the channel dialog sends; no group and an empty topic are sent as null. */
 export function chatChannelRequest(
   values: ChatChannelForm,

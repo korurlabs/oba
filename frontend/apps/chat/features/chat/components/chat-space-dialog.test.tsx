@@ -1,11 +1,12 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { createContext, useContext, useState, type ComponentProps, type ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { useFormContext } from "react-hook-form";
 import { ApiError } from "@oba/shared/api/axios";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
+import { CHAT_KEYS } from "../hooks/query-keys";
 import type { ChatChannelResponse, ChatMemberResponse, ChatSpaceForm, ChatSpaceResponse } from "../schemas";
 
 // The dialog shell and the selects need a browser, so they render in place as
@@ -38,6 +39,11 @@ const space: ChatSpaceResponse = {
   memberCount: 2,
   groups: [],
   organizationGroups: [{ id: "og-1", name: "Everyone", type: "EVERYONE" }],
+  memberIds: ["u-1"],
+  users: {
+    "u-1": { userId: "u-1", firstName: "Ada", lastName: "Sample", email: null, member: true },
+    "u-2": { userId: "u-2", firstName: "Ben", lastName: "Sample", email: null, member: true },
+  },
   createdAt: "2026-12-01T00:00:00Z",
 };
 
@@ -46,7 +52,8 @@ let toasts: string[];
 let channels: ChatChannelResponse[];
 let deleteError: Error | null;
 let removeGroupError: Error | null;
-/** The space as the server has it; a rename on another version is refused. */
+let addPeopleError: Error | null;
+/** The space as the server has it, which the dialog shows; a rename on another version is refused. */
 let stored: ChatSpaceResponse;
 const record =
   (name: string, data: unknown = null) =>
@@ -120,7 +127,10 @@ mock.module("../api", () => ({
     calls.push(["delete", spaceId]);
     if (deleteError) throw deleteError;
   },
-  listChatMembers: record("readers", [reader]),
+  listChatMembers: async (...args: unknown[]) => {
+    calls.push(["readers", ...args]);
+    return { data: [me, reader, other].filter(({ userId }) => stored.memberIds.includes(userId)) };
+  },
   listChatOrganizationGroups: async () => ({
     data: [
       { id: "og-1", name: "Everyone", memberCount: 4 },
@@ -134,7 +144,16 @@ mock.module("../api", () => ({
     stored = { ...stored, name: data.name, version: stored.version + 1 };
     return { data: stored };
   },
-  addChatSpaceMembers: record("addPeople"),
+  addChatSpaceMembers: async (spaceId: string, data: { userIds: string[] }) => {
+    calls.push(["addPeople", spaceId, data]);
+    if (addPeopleError) throw addPeopleError;
+    stored = { ...stored, memberIds: [...stored.memberIds, ...data.userIds] };
+    return { data: stored };
+  },
+  removeChatSpaceMember: async (spaceId: string, userId: string) => {
+    calls.push(["removePerson", spaceId, userId]);
+    stored = { ...stored, memberIds: stored.memberIds.filter((id) => id !== userId) };
+  },
   addChatSpaceOrganizationGroups: record("addGroups"),
   removeChatSpaceOrganizationGroup: async (...args: unknown[]) => {
     calls.push(["removeGroup", ...args]);
@@ -167,27 +186,29 @@ beforeEach(() => {
   channels = [];
   deleteError = null;
   removeGroupError = null;
+  addPeopleError = null;
   stored = space;
 });
 afterEach(cleanup);
 
 const { ChatSpaceDialog } = await import("./chat-space-dialog");
 
-function OpenDialog() {
+function OpenDialog({ creating }: { creating: boolean }) {
   const [open, setOpen] = useState(true);
+  const { data: current } = useQuery({ queryKey: CHAT_KEYS.spaces("o-1"), queryFn: async () => stored, initialData: space });
   return (
     <>
-      <ChatSpaceDialog open={open} onOpenChange={setOpen} space={space} />
+      <ChatSpaceDialog open={open} onOpenChange={setOpen} space={creating ? undefined : current} />
       <p>{open ? "settings open" : "settings closed"}</p>
     </>
   );
 }
 
-async function render(): Promise<Screen> {
+async function render(creating = false): Promise<Screen> {
   const screen = await renderLive(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-        <OpenDialog />
+        <OpenDialog creating={creating} />
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
@@ -228,6 +249,18 @@ describe("ChatSpaceDialog", () => {
     expect(writes()).toEqual([["addPeople", "s-1", { userIds: ["u-2"] }]]);
   });
 
+  test("an admin who is not on the space can add themselves; a new space adds its creator by itself", async () => {
+    const screen = await render();
+    await screen.byAttribute("data-offered-person", "u-me")[0]?.click();
+    await save(screen);
+    expect(writes()).toEqual([["addPeople", "s-1", { userIds: ["u-me"] }]]);
+    await cleanup();
+
+    const created = await render(true);
+    expect(created.byAttribute("data-offered-person", "u-2")).toHaveLength(1);
+    expect(created.byAttribute("data-offered-person", "u-me")).toHaveLength(0);
+  });
+
   test("assigns the added organization group and unassigns the removed one", async () => {
     const screen = await render();
     expect(screen.byAttribute("data-offered-group", "og-1")).toHaveLength(0);
@@ -255,6 +288,72 @@ describe("ChatSpaceDialog", () => {
     await save(screen);
     expect(writes()).toEqual([["removeGroup", "s-1", "og-1"]]);
     expect(screen.text()).toContain("settings closed");
+  });
+
+  describe("people after a save that failed halfway", () => {
+    const pickBen = async (screen: Screen) => {
+      await screen.byAttribute("data-offered-person", "u-2")[0]?.click();
+    };
+    const removePerson = async (screen: Screen, name: string) => {
+      await screen.byAttribute("aria-label", `Remove ${name} Sample`)[0]?.click();
+      await screen.settle();
+    };
+    /** Ben is added, then the server refuses to unassign the group. */
+    const failHalfway = async () => {
+      removeGroupError = new Error("refused");
+      const screen = await render();
+      await screen.byAttribute("name", "name")[0]?.change("Mine");
+      await pickBen(screen);
+      await screen.byAttribute("aria-label", "Remove Everyone")[0]?.click();
+      await save(screen);
+      expect(screen.text()).toContain("settings open");
+      removeGroupError = null;
+      calls = [];
+      return screen;
+    };
+
+    test("someone added and then removed is not added again, and the other edits stay", async () => {
+      const screen = await failHalfway();
+      await removePerson(screen, "Ben");
+      await save(screen);
+      expect(writes()).toEqual([
+        ["removePerson", "s-1", "u-2"],
+        ["removeGroup", "s-1", "og-1"],
+      ]);
+      expect(stored).toMatchObject({ name: "Mine", memberIds: ["u-1"] });
+    });
+
+    test("someone removed and then picked again is added", async () => {
+      const screen = await failHalfway();
+      await removePerson(screen, "Ben");
+      await pickBen(screen);
+      await save(screen);
+      expect(writes()).toContainEqual(["addPeople", "s-1", { userIds: ["u-2"] }]);
+      expect(stored.memberIds).toEqual(["u-1", "u-2"]);
+    });
+
+    test("someone the server refused stays picked", async () => {
+      addPeopleError = new Error("refused");
+      const screen = await render();
+      await pickBen(screen);
+      await save(screen);
+      addPeopleError = null;
+      await save(screen);
+      expect(writes()).toEqual(Array(2).fill(["addPeople", "s-1", { userIds: ["u-2"] }]));
+      expect(screen.text()).toContain("settings closed");
+    });
+  });
+
+  test("a picked person whom someone else added is not added again after a removal here", async () => {
+    const screen = await render();
+    await screen.byAttribute("data-offered-person", "u-2")[0]?.click();
+    stored = { ...stored, memberIds: ["u-1", "u-2"] };
+    for (const name of ["Ada", "Ben"]) {
+      await screen.byAttribute("aria-label", `Remove ${name} Sample`)[0]?.click();
+      await screen.settle();
+    }
+    await save(screen);
+    expect(writes().map(([name]) => name)).toEqual(["removePerson", "removePerson"]);
   });
 
   test("asks before it deletes the space, then closes without reading its people again", async () => {

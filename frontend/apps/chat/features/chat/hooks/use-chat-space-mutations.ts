@@ -13,6 +13,7 @@ import {
   deleteChatSpaceGroup,
   listChatOrganizationGroups,
   listChatSpaces,
+  removeChatSpaceMember,
   removeChatSpaceOrganizationGroup,
   renameChatSpace,
   renameChatSpaceGroup,
@@ -97,6 +98,8 @@ export interface ChatSpaceSaveVariables {
   seen: ChatNameState;
   /** Called with the name and version to save against next, after a rename and after a refused one. */
   onSeen: (space: ChatNameState) => void;
+  /** Called with the people the server added, so a save after a failure does not add someone again who was removed since. */
+  onPeopleAdded: (userIds: readonly string[]) => void;
   /** The organization groups the dialog opened with; only these can be unassigned. */
   openedGroupIds: readonly string[];
   /** Called with those groups after each change that was saved, so a save after a failure goes on from there. */
@@ -130,9 +133,12 @@ async function saveSpaceName({ space, values, seen, onSeen }: ChatSpaceSaveVaria
  * fails, the removals stay, and the next save sends only what is missing.
  */
 export async function saveChatSpace(variables: ChatSpaceSaveVariables): Promise<void> {
-  const { space, values, openedGroupIds, onOpenedGroups } = variables;
+  const { space, values, onPeopleAdded, openedGroupIds, onOpenedGroups } = variables;
   await saveSpaceName(variables);
-  if (values.memberIds.length > 0) await addChatSpaceMembers(space.id, { userIds: values.memberIds });
+  if (values.memberIds.length > 0) {
+    await addChatSpaceMembers(space.id, { userIds: values.memberIds });
+    onPeopleAdded(values.memberIds);
+  }
   const groups = chatSpaceGroupChanges(
     space.organizationGroups.map((group) => group.id),
     values.groupIds,
@@ -182,6 +188,16 @@ export function useDeleteChatSpace() {
       // Not awaited: the settings close and name the deleted space before the new list takes it from under them.
       void invalidate();
     },
+    onError: toastError,
+  });
+}
+
+/** Removes a person named on a space; they keep reading it while a group of theirs is assigned. */
+export function useRemoveChatSpaceMember() {
+  const invalidate = useInvalidateSpaces();
+  return useMutation({
+    mutationFn: async ({ spaceId, userId }: { spaceId: string; userId: string }) => removeChatSpaceMember(spaceId, userId),
+    onSuccess: invalidate,
     onError: toastError,
   });
 }

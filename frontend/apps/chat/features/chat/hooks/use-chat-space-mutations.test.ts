@@ -6,6 +6,7 @@ import type { ChatSpaceResponse } from "../schemas";
 let calls: unknown[][];
 let renameError: Error | null;
 let addGroupsError: Error | null;
+let addMembersError: Error | null;
 let listed: ChatSpaceResponse[];
 const actualApi = { ...(await import("../api")) };
 const record =
@@ -25,7 +26,11 @@ mock.module("../api", () => ({
     calls.push(["list"]);
     return { data: listed };
   },
-  addChatSpaceMembers: record("addMembers"),
+  addChatSpaceMembers: async (...args: unknown[]) => {
+    calls.push(["addMembers", ...args]);
+    if (addMembersError) throw addMembersError;
+    return { data: null };
+  },
   addChatSpaceOrganizationGroups: async (...args: unknown[]) => {
     calls.push(["addGroups", ...args]);
     if (addGroupsError) throw addGroupsError;
@@ -51,6 +56,8 @@ const space: ChatSpaceResponse = {
     { id: "og-1", name: "Everyone", type: "EVERYONE" },
     { id: "og-2", name: "Owners", type: "CUSTOM" },
   ],
+  memberIds: ["u-1"],
+  users: {},
   createdAt: "2026-12-01T00:00:00Z",
 };
 
@@ -59,14 +66,21 @@ const onSeen = ({ name, version }: { name: string; version: number }) => {
   seen.push({ name, version });
 };
 
+let added: (readonly string[])[];
+const onPeopleAdded = (userIds: readonly string[]) => {
+  added.push(userIds);
+};
+
 let opened: (readonly string[])[];
 const onOpenedGroups = (groupIds: readonly string[]) => {
   opened.push(groupIds);
 };
 
 beforeEach(() => {
+  added = [];
   opened = [];
   addGroupsError = null;
+  addMembersError = null;
   calls = [];
   renameError = null;
   listed = [];
@@ -81,6 +95,7 @@ describe("saveChatSpace", () => {
       space,
       seen: space,
       onSeen,
+      onPeopleAdded,
       values: { name: " Korur ", memberIds: [], groupIds: ["og-2", "og-1"] },
       openedGroupIds,
       onOpenedGroups,
@@ -94,6 +109,7 @@ describe("saveChatSpace", () => {
       space,
       seen: space,
       onSeen,
+      onPeopleAdded,
       values: { name: " Korurtay ", memberIds: ["u-1"], groupIds: ["og-1", "og-3", "og-4"] },
       openedGroupIds,
       onOpenedGroups,
@@ -123,6 +139,7 @@ describe("saveChatSpace", () => {
         space: now,
         seen: space,
         onSeen,
+        onPeopleAdded,
         values: { name: "Korur", memberIds: [], groupIds: wanted },
         openedGroupIds: openedIds,
         onOpenedGroups,
@@ -154,11 +171,32 @@ describe("saveChatSpace", () => {
     });
   });
 
+  test("tells who was added, also when a later call fails, and nobody when the add itself fails", async () => {
+    const save = () =>
+      saveChatSpace({
+        space,
+        seen: space,
+        onSeen,
+        onPeopleAdded,
+        values: { name: "Korur", memberIds: ["u-2"], groupIds: [...openedGroupIds, "og-3"] },
+        openedGroupIds,
+        onOpenedGroups,
+      }).catch((caught: unknown) => caught);
+    addGroupsError = new Error("refused");
+    expect(await save()).toBe(addGroupsError);
+    expect(added).toEqual([["u-2"]]);
+
+    addMembersError = new Error("refused");
+    expect(await save()).toBe(addMembersError);
+    expect(added).toEqual([["u-2"]]);
+  });
+
   test("leaves alone what someone else assigned or unassigned while the dialog was open", async () => {
     await saveChatSpace({
       space,
       seen: space,
       onSeen,
+      onPeopleAdded,
       values: { name: "Korur", memberIds: [], groupIds: ["og-1", "og-5"] },
       openedGroupIds: ["og-1", "og-5"],
       onOpenedGroups,
@@ -172,6 +210,7 @@ describe("saveChatSpace", () => {
       space: now,
       seen: space,
       onSeen,
+      onPeopleAdded,
       values: { name: "Mine", memberIds: ["u-1"], groupIds: openedGroupIds },
       openedGroupIds,
       onOpenedGroups,
@@ -195,6 +234,7 @@ describe("saveChatSpace", () => {
       space: { ...space, name: "Theirs", version: 7 },
       seen: space,
       onSeen,
+      onPeopleAdded,
       values: { name: "Korur", memberIds: ["u-1"], groupIds: openedGroupIds },
       openedGroupIds,
       onOpenedGroups,

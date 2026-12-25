@@ -8,9 +8,11 @@ import {
 } from "../schemas";
 import {
   CHAT_NO_SPACE_GROUP,
+  chatChannelFormValues,
   chatChannelRequest,
   chatSpaceGroupChanges,
   chatSpaceHasChannels,
+  mergeChatChannelForm,
 } from "./chat-space-form";
 
 const channel = {
@@ -34,6 +36,42 @@ describe("chatSpaceHasChannels", () => {
   test("is true only while a channel is in the space", () => {
     expect(chatSpaceHasChannels("s-1", [channel])).toBe(true);
     expect(chatSpaceHasChannels("s-2", [channel])).toBe(false);
+  });
+});
+
+describe("chatChannelFormValues", () => {
+  test("shows no group and no topic as the form's own empty values", () => {
+    expect(chatChannelFormValues({ ...channel, spaceGroupId: null, topic: null })).toEqual({
+      name: "lounge",
+      type: "TEXT",
+      spaceId: "s-1",
+      spaceGroupId: CHAT_NO_SPACE_GROUP,
+      topic: "",
+    });
+  });
+});
+
+describe("mergeChatChannelForm", () => {
+  const seen = chatChannelFormValues(channel);
+  const current = { ...channel, name: "cafe", spaceGroupId: "g-9", topic: "Tea" };
+
+  test("an unedited field takes the new value and an edited one stays", () => {
+    expect(mergeChatChannelForm({ ...seen, name: "bar" }, channel, current)).toEqual({
+      ...seen,
+      name: "bar",
+      spaceGroupId: "g-9",
+      topic: "Tea",
+    });
+    expect(mergeChatChannelForm({ ...seen, topic: "" }, channel, current)).toMatchObject({ name: "cafe", topic: "" });
+  });
+
+  test("an edited space keeps its own group, also when that group is none", () => {
+    const edited = { ...seen, spaceId: "s-2", spaceGroupId: CHAT_NO_SPACE_GROUP };
+    const ungrouped = { ...channel, spaceGroupId: null };
+    expect(mergeChatChannelForm(edited, ungrouped, current)).toMatchObject({
+      spaceId: "s-2",
+      spaceGroupId: CHAT_NO_SPACE_GROUP,
+    });
   });
 });
 

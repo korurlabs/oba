@@ -21,6 +21,8 @@ const space: ChatSpaceResponse = {
     { id: "g2", version: 6, name: "Two", position: 1 },
   ],
   organizationGroups: [],
+  memberIds: [],
+  users: {},
   createdAt: "2026-12-22T00:00:00Z",
 };
 

@@ -4,6 +4,8 @@ import { NextIntlClientProvider } from "next-intl";
 import { ApiError } from "@oba/shared/api/axios";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
+import nl from "@/locales/nl.json";
+import tr from "@/locales/tr.json";
 import type {
   ChatChannelCreateRequest,
   ChatChannelResponse,
@@ -16,6 +18,8 @@ import type {
 // update requests are recorded. The form, its schema and the messages are real.
 let created: ChatChannelCreateRequest[];
 let updated: { channelId: string; data: ChatChannelUpdateRequest }[];
+/** What the server answers to an update; null accepts it. */
+let refusal: Error | null;
 
 function space(id: string, name: string, groups: { id: string; name: string }[]): ChatSpaceResponse {
   return {
@@ -27,6 +31,8 @@ function space(id: string, name: string, groups: { id: string; name: string }[])
     memberCount: 2,
     groups: groups.map((group, position) => ({ ...group, version: 0, position })),
     organizationGroups: [],
+    memberIds: [],
+    users: {},
     createdAt: "2026-12-01T00:00:00Z",
   };
 }
@@ -79,7 +85,13 @@ mock.module("../hooks/use-chat-channels", () => ({
   useChatChannels: () => ({ data: [] }),
   useUpdateChatChannel: () => ({
     ...idleMutation(),
-    mutate: (request: { channelId: string; data: ChatChannelUpdateRequest }) => updated.push(request),
+    mutate: (
+      request: { channelId: string; data: ChatChannelUpdateRequest },
+      { onError }: { onError: (error: Error) => void },
+    ) => {
+      updated.push(request);
+      if (refusal) onError(refusal);
+    },
   }),
   useCreateChatChannel: () => ({
     ...idleMutation(),
@@ -108,7 +120,8 @@ afterAll(() => {
 });
 afterEach(cleanup);
 
-const { ChatChannelDialog, chatChannelErrorKey } = await import("./chat-channel-dialog");
+const { ChatChannelChangedError } = actualChannels;
+const { ChatChannelDialog, ChatChannelWriteError, chatChannelErrorKey } = await import("./chat-channel-dialog");
 
 const t = en.chat.channels.dialog;
 
@@ -130,6 +143,7 @@ async function submit(screen: Screen): Promise<void> {
 beforeEach(() => {
   created = [];
   updated = [];
+  refusal = null;
 });
 
 describe("ChatChannelDialog create", () => {
@@ -217,6 +231,32 @@ describe("ChatChannelDialog change", () => {
     await submit(screen);
 
     expect(updated[0]?.data).toMatchObject({ spaceId: "s-1", spaceGroupId: null });
+  });
+
+  test("after a change by someone else the next save keeps the edits, takes over the rest and sends the new version", async () => {
+    refusal = new ChatChannelChangedError({ ...groupedChannel, name: "cafe", topic: "Tea", version: 9 });
+    const screen = await openDialog({ channel: groupedChannel });
+    await screen.byAttribute("name", "name")[0]?.change("bar");
+    await submit(screen);
+    refusal = null;
+    await submit(screen);
+
+    expect(updated.map(({ data }) => [data.name, data.topic, data.version])).toEqual([
+      ["bar", "Coffee", 4],
+      ["bar", "Tea", 9],
+    ]);
+  });
+
+  test("tells the channel's new name in every language", async () => {
+    const error = new ChatChannelChangedError({ ...groupedChannel, name: "cafe" });
+    for (const [locale, messages] of Object.entries({ en, nl, tr })) {
+      const screen = await renderLive(
+        <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
+          <ChatChannelWriteError error={error} />
+        </NextIntlClientProvider>,
+      );
+      expect(screen.text()).toContain(messages.chat.channels.errors.changed.replace("{name}", "cafe"));
+    }
   });
 });
 

@@ -22,6 +22,8 @@ function space(id: string, overrides: Partial<ChatSpaceResponse> = {}): ChatSpac
     memberCount: 2,
     groups: [],
     organizationGroups: [],
+    memberIds: [],
+    users: {},
     createdAt: "2026-12-22T00:00:00Z",
     ...overrides,
   };

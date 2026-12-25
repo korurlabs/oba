@@ -447,7 +447,8 @@
       "errors": {
         "purposeTaken": "Another channel already has this purpose. Delete that channel first.",
         "notFound": "This channel no longer exists, or you no longer have access to it.",
-        "notAllowed": "Only an owner or admin of the organization can do this."
+        "notAllowed": "Only an owner or admin of the organization can do this.",
+        "changed": "Someone else changed this channel. Its name is now \"{name}\". The fields you did not edit show the new values. Look at them, then save again."
       }
     },
     "forward": {
@@ -613,6 +614,9 @@
         "peopleChangeHint": "People who read the space already are not listed.",
         "peoplePlaceholder": "Choose people",
         "peopleSearch": "Search people",
+        "named": "Named people",
+        "removePerson": "Remove {name}",
+        "personRemoved": "{name} was removed from the named people.",
         "groups": "Organization groups",
         "groupsPlaceholder": "Add a group",
         "groupsEmpty": "No organization group is assigned.",

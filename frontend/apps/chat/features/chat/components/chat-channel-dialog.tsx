@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, type MouseEvent } from "react";
 import { useTranslations } from "next-intl";
-import { useFormContext } from "react-hook-form";
+import { useFormContext, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
@@ -31,13 +31,19 @@ import { SelectField, TextField } from "@/components/ui/form-fields";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { getDisplayName } from "@/components/ui/user-avatar";
 import {
+  ChatChannelChangedError,
   useCreateChatChannel,
   useDeleteChatChannel,
   useUpdateChatChannel,
 } from "../hooks/use-chat-channels";
 import { useChatOrganizationId } from "../hooks/use-chat-messages";
 import { useChatSpaces } from "../hooks/use-chat-spaces";
-import { CHAT_NO_SPACE_GROUP, chatChannelRequest } from "../lib/chat-space-form";
+import {
+  CHAT_NO_SPACE_GROUP,
+  chatChannelFormValues,
+  chatChannelRequest,
+  mergeChatChannelForm,
+} from "../lib/chat-space-form";
 import {
   CHAT_CHANNEL_NAME_MAX,
   CHAT_CHANNEL_TOPIC_MAX,
@@ -83,6 +89,11 @@ export function chatChannelErrorKey(error: Error | null): string | null {
 /** The translated refusal of a failed channel write, shown next to the form that sent it. */
 export function ChatChannelWriteError({ error }: { error: Error | null }) {
   const t = useTranslations("chat.channels.errors");
+  if (error instanceof ChatChannelChangedError) {
+    return (
+      <InlineAlert variant="danger" icon={<AlertTriangle />} description={t("changed", { name: error.channel.name })} />
+    );
+  }
   const key = chatChannelErrorKey(error);
   if (!key) return null;
   return <InlineAlert variant="danger" icon={<AlertTriangle />} description={t(key)} />;
@@ -147,13 +158,16 @@ export function ChatChannelDialog({
   }, [channel?.id, open, resetCreate, resetUpdate]);
 
   const defaultValues = useMemo<ChatChannelForm>(
-    () => ({
-      name: channel?.name ?? "",
-      type: channel?.type ?? ChatChannelType.TEXT,
-      spaceId: channel?.spaceId ?? spaceId ?? spaces[0]?.id ?? "",
-      spaceGroupId: (channel ? channel.spaceGroupId : spaceGroupId) ?? CHAT_NO_SPACE_GROUP,
-      topic: channel?.topic ?? "",
-    }),
+    () =>
+      channel
+        ? chatChannelFormValues(channel)
+        : {
+            name: "",
+            type: ChatChannelType.TEXT,
+            spaceId: spaceId ?? spaces[0]?.id ?? "",
+            spaceGroupId: spaceGroupId ?? CHAT_NO_SPACE_GROUP,
+            topic: "",
+          },
     // Taken when the dialog opens: a refetch of the channel while it is open must not wipe the admin's edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reason: the snapshot is keyed by the channel and the opening, not by its fields
     [channel?.id, open]
@@ -163,15 +177,22 @@ export function ChatChannelDialog({
     if (!isPending) onOpenChange(false);
   };
 
-  const submit = (values: ChatChannelForm) => {
+  const submit = (values: ChatChannelForm, form: UseFormReturn<ChatChannelForm>) => {
     const request = chatChannelRequest(values, channel);
     if (channel) {
+      const base = seen.current ?? channel;
       updateChannel.mutate(
-        { channelId: channel.id, data: { ...request, version: seen.current?.version ?? channel.version } },
+        { channelId: channel.id, data: { ...request, version: base.version } },
         {
           onSuccess: () => {
             toast.success(t("updated"));
             onOpenChange(false);
+          },
+          // The hook shows every other failure.
+          onError: (error) => {
+            if (!(error instanceof ChatChannelChangedError)) return;
+            form.reset(mergeChatChannelForm(values, base, error.channel));
+            seen.current = error.channel;
           },
         }
       );

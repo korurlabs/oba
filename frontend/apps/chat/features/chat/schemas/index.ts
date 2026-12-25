@@ -769,8 +769,9 @@ export const chatChannelResponseSchema = z.object({
 
 /**
  * A chat space (a Discord server). OWNER and ADMIN get every space, with
- * `member` false where they do not read it; `organizationGroups` is filled
- * for them only.
+ * `member` false where they do not read it; `organizationGroups` and
+ * `memberIds` (the people named on the space, not those a group reaches) are
+ * filled for them only.
  */
 export const chatSpaceResponseSchema = z.object({
   id: z.string(),
@@ -782,6 +783,9 @@ export const chatSpaceResponseSchema = z.object({
   memberCount: z.number(),
   groups: z.array(z.object({ id: z.string(), version: z.number(), name: z.string(), position: z.number() })),
   organizationGroups: z.array(z.object({ id: z.string(), name: z.string(), type: z.string() })),
+  memberIds: z.array(z.string()),
+  /** The people of `memberIds` by id; `member` false for someone who left the organization. */
+  users: z.record(z.string(), chatUserResponseSchema),
   createdAt: z.string(),
 });
 
