@@ -1,6 +1,6 @@
 # Oba Helm chart
 
-Runs Oba on Kubernetes: the Spring Boot API (`api`), the eight Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak`, `account` and `mail`, LiveKit, the media server of the voice and video calls, Euro Office, the document editor, and Stalwart, the mail server. The API and each web app are one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget. LiveKit is one Deployment with two Services, Euro Office one Deployment with one Service and a volume, and Stalwart one Deployment with two Services, a ServiceAccount and a volume.
+Runs Oba on Kubernetes: the Spring Boot API (`api`), the nine Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `chat`, `ulak`, `account` and `mail`, LiveKit, the media server of the voice and video calls, Euro Office, the document editor, and Stalwart, the mail server. The API and each web app are one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget. LiveKit is one Deployment with two Services, Euro Office one Deployment with one Service and a volume, and Stalwart one Deployment with two Services, a ServiceAccount and a volume.
 
 The chart creates no database or identity provider, and no Secret but the keys of the [bundled servers](#secrets-of-the-bundled-servers). You bring PostgreSQL, an OpenID Connect issuer (Oba is developed against Keycloak) and the environment of each component.
 
@@ -18,7 +18,7 @@ Every object is named `<fullname>-<component>`, and each Service `<fullname>-<co
 
 ## Values
 
-Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak`, `account` and `mail`:
+Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `chat`, `ulak`, `account` and `mail`:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -215,7 +215,7 @@ Every web app reads the same keys:
 | `AUTH_SECRET` | Auth.js session secret, for example `openssl rand -base64 32`. |
 | `AUTH_KEYCLOAK_ISSUER` | Issuer URL of the OpenID Connect realm. |
 | `AUTH_KEYCLOAK_ID`, `AUTH_KEYCLOAK_SECRET` | The OpenID Connect client of this app. |
-| `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `DRIVE_URL`, `MAIL_URL`, `ULAK_URL`, `ACCOUNT_URL` | Public URLs of the other apps, for the app switcher. An unset one falls back to its `korur.com` address. |
+| `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `DRIVE_URL`, `CHAT_URL`, `MAIL_URL`, `ULAK_URL`, `ACCOUNT_URL` | Public URLs of the other apps, for the app switcher. An unset one falls back to its `korur.com` address. |
 | `VAULT_URL` | Optional. Address of Vault, which the app switcher links to. Default `https://kagi.pw`. |
 
 The chart sets `HOSTNAME=0.0.0.0`, so that Next.js listens on every interface of the pod.
@@ -256,7 +256,7 @@ The first release with LiveKit and Euro Office starts both in existing installs 
 - LiveKit: one pod (256 MiB of memory requested, 2 GiB at most) and a `LoadBalancer` Service, which many clouds bill.
 - Euro Office: one pod that uses about 1 GB of memory (1 GiB requested, 3 GiB at most) and a 10 GiB volume.
 
-From a release without these two servers, upgrade with `--reset-then-reuse-values` or with your values file: `helm upgrade --reuse-values` fails, because the old values have no `mail`, `livekit`, `euroOffice` and `stalwart`.
+From a release without these two servers, upgrade with `--reset-then-reuse-values` or with your values file: `helm upgrade --reuse-values` fails, because the old values have no `chat`, `mail`, `livekit`, `euroOffice` and `stalwart`.
 
 The release that adds `mail` and Stalwart starts neither: `mail.enabled` is `false`, and Stalwart follows it.
 
@@ -276,6 +276,8 @@ The rename also changes the chart. Take these steps before the upgrade:
 - Rename `ARU_URL` to `DRIVE_URL` in the environment of every web app. When only `ARU_URL` is set, the apps fall back to `https://drive.korur.com`, and Otak answers `/documents` and `/templates` with a permanent (308) redirect to that host, which browsers cache.
 - Update a custom `image.repository` (the image is now `ghcr.io/korurlabs/oba-drive`), `command` (now `["node", ".next/standalone/apps/drive/server.js"]`) or Next.js cache mount path (now `/app/.next/standalone/apps/drive/.next/cache`) that still names `aru`.
 - Update anything outside the chart that points at the old object names. The Deployment, ServiceAccount and Ingress `<fullname>-aru` become `<fullname>-drive`, the Service `<fullname>-aru-service` becomes `<fullname>-drive-service`, and the PodDisruptionBudget `<fullname>-aru-pdb` becomes `<fullname>-drive-pdb`. Helm deletes the old objects on `helm upgrade`; Argo CD deletes them only when pruning is on.
+
+The release also adds the `chat` component, which is on by default, and a Chat tile in the app switcher. CHAT notifications open the Chat app instead of Kazan. Before the upgrade, give `chat` its environment and an Ingress, and set `CHAT_URL` in the environment of every web app: without it, the tile and the notifications lead to `https://chat.korur.com`.
 
 ## License
 

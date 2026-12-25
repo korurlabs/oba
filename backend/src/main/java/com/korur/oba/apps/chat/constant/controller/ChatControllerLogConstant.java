@@ -131,4 +131,12 @@ public final class ChatControllerLogConstant {
     public static final String CHAT_SPACES_LIST_COMPLETED = "List chat spaces request completed";
     public static final String CHAT_SPACE_CREATE_REQUEST = "Received request to create a chat space";
     public static final String CHAT_SPACE_CREATE_COMPLETED = "Create chat space request completed";
+    public static final String CHAT_SPACE_UPDATE_REQUEST = "Received request to rename chat space {}";
+    public static final String CHAT_SPACE_UPDATE_COMPLETED = "Rename chat space {} request completed";
+    public static final String CHAT_SPACE_DELETE_REQUEST = "Received request to delete chat space {}";
+    public static final String CHAT_SPACE_DELETE_COMPLETED = "Delete chat space {} request completed";
+    public static final String CHAT_SPACE_MEMBERS_ADD_REQUEST = "Received request to add members to chat space {}";
+    public static final String CHAT_SPACE_MEMBERS_ADD_COMPLETED = "Add members to chat space {} request completed";
+    public static final String CHAT_SPACE_MEMBER_REMOVE_REQUEST = "Received request to remove user {} from chat space {}";
+    public static final String CHAT_SPACE_MEMBER_REMOVE_COMPLETED = "Remove user {} from chat space {} request completed";
 }

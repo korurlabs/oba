@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { isApiError } from "@oba/shared/api/axios";
 import { SAMPLE_MAILS } from "../sample/sample-mails";
 import { mailSchema } from "../schemas";
-import { getMail, getMailCounts, listMails, MAIL_NOT_FOUND, replyToMail, undoMailChange } from ".";
+import { MAIL_NOT_FOUND } from "../lib/mail-problem";
+import { getMail, getMailCounts, listMails, replyToMail, undoMailChange } from ".";
 
 const idsOf = async (...request: Parameters<typeof listMails>) =>
   (await listMails(...request)).data?.map((mail) => mail.id);
