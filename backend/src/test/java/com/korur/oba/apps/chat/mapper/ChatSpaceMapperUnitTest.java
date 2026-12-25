@@ -28,7 +28,7 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
-import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -225,7 +225,7 @@ class ChatSpaceMapperUnitTest {
         @DisplayName("The name is stored trimmed, in the organization of the space")
         void request_buildsTrimmedGroupOfTheOrganization() {
             // Arrange: a request named " Projects ".
-            ChatSpaceGroupRequest request = new ChatSpaceGroupRequest(" Projects ");
+            ChatSpaceGroupCreateRequest request = new ChatSpaceGroupCreateRequest(" Projects ");
 
             // Act: the request is mapped for the organization.
             ChatSpaceGroup group = mapper.toGroupEntity(organizationId, request);

@@ -20,7 +20,7 @@ import static org.mockito.Mockito.when;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupCreateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.service.ChatSpaceGroupService;
@@ -53,7 +53,7 @@ class ChatSpaceGroupControllerUnitTest {
         void newGroup_isReturnedWith201() {
             // Arrange: the service creates the group "Projects" in a space.
             UUID spaceId = UUID.randomUUID();
-            ChatSpaceGroupRequest request = new ChatSpaceGroupRequest("Projects");
+            ChatSpaceGroupCreateRequest request = new ChatSpaceGroupCreateRequest("Projects");
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Board").build();
             when(chatSpaceGroupService.createGroup(user, organizationId, spaceId, request)).thenReturn(space);
 

@@ -14,7 +14,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
-import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupCreateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
@@ -58,7 +58,7 @@ public class ChatSpaceGroupServiceImpl implements ChatSpaceGroupService {
     @Override
     @Transactional
     public ChatSpaceResponse createGroup(User user, UUID organizationId, UUID spaceId,
-                                         ChatSpaceGroupRequest request) {
+                                         ChatSpaceGroupCreateRequest request) {
         // Record which space gets a group; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_CREATING, spaceId);
 

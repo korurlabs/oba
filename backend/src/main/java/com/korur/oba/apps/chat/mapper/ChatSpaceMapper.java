@@ -20,7 +20,7 @@ import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
-import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -105,7 +105,7 @@ public class ChatSpaceMapper {
      * @param request        the create request
      * @return the new group, without its space, position and creator
      */
-    public ChatSpaceGroup toGroupEntity(UUID organizationId, ChatSpaceGroupRequest request) {
+    public ChatSpaceGroup toGroupEntity(UUID organizationId, ChatSpaceGroupCreateRequest request) {
         return ChatSpaceGroup.builder()
                 // Names are stored trimmed, as space names are.
                 .name(request.name().trim())

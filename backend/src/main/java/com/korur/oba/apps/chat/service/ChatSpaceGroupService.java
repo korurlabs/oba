@@ -8,7 +8,7 @@ package com.korur.oba.apps.chat.service;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupCreateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -40,5 +40,5 @@ public interface ChatSpaceGroupService {
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException  VAL_CHAT_SPACE_GROUP_LIMIT_REACHED
      *                                                                              at 50 groups
      */
-    ChatSpaceResponse createGroup(User user, UUID organizationId, UUID spaceId, ChatSpaceGroupRequest request);
+    ChatSpaceResponse createGroup(User user, UUID organizationId, UUID spaceId, ChatSpaceGroupCreateRequest request);
 }
