@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Dialog, DialogContent, DialogTitle } from "@oba/ui/sky/dialog";
@@ -12,17 +12,6 @@ import { ChatDirectInbox } from "./chat-direct-inbox";
 import { ChatDirectPeoplePicker } from "./chat-direct-people-picker";
 
 /**
- * The control the reader opened the dialog from. A menu closes as its item is
- * chosen, so an item stands for the button that opened its menu.
- */
-function dialogOpener(): HTMLElement | null {
-  const focused = document.activeElement;
-  if (!(focused instanceof HTMLElement)) return null;
-  const menu = focused.closest('[role="menu"]');
-  return menu ? document.getElementById(menu.getAttribute("aria-labelledby") ?? "") : focused;
-}
-
-/**
  * What the direct messages need besides their list in the menu and their
  * pages: the search over people and messages, a new message, and a group's
  * info and people, one view at a time in a dialog. Asked to show a
@@ -32,7 +21,7 @@ export function ChatDirectPanel() {
   const t = useTranslations("chat.direct");
   const router = useRouter();
   const { setOpenMobile } = useSidebar();
-  const { open, view } = useChatDirectPanel();
+  const { open, view, opener } = useChatDirectPanel();
   const target = open && view.kind === "conversation" ? view : null;
 
   useEffect(() => {
@@ -44,7 +33,6 @@ export function ChatDirectPanel() {
   }, [target, router, setOpenMobile]);
 
   const close = chatDirectPanel.close;
-  const openerRef = useRef<HTMLElement | null>(null);
   return (
     <Dialog open={open && !target} onOpenChange={(next) => !next && close()}>
       <DialogContent
@@ -54,7 +42,6 @@ export function ChatDirectPanel() {
         // dialog then returns it to the field when the menu that opened the
         // dialog closes and takes the focus back to its button.
         onOpenAutoFocus={(event) => {
-          openerRef.current = dialogOpener();
           const field = event.currentTarget instanceof HTMLElement && event.currentTarget.querySelector("input");
           if (!field) return;
           event.preventDefault();
@@ -62,9 +49,9 @@ export function ChatDirectPanel() {
         }}
         // The dialog has no trigger of its own that would take the focus back.
         onCloseAutoFocus={(event) => {
-          if (!openerRef.current?.isConnected) return;
+          if (!opener?.isConnected) return;
           event.preventDefault();
-          openerRef.current.focus();
+          opener.focus();
         }}
         className="flex h-[580px] max-h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md"
       >

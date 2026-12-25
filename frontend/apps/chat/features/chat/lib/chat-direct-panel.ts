@@ -14,10 +14,12 @@ export type ChatDirectView =
 export interface ChatDirectPanelState {
   open: boolean;
   view: ChatDirectView;
+  /** The control that opened the dialog, which gets the focus back when it closes. */
+  opener: HTMLElement | null;
 }
 
 const INBOX: ChatDirectView = { kind: "inbox" };
-const CLOSED: ChatDirectPanelState = { open: false, view: INBOX };
+const CLOSED: ChatDirectPanelState = { open: false, view: INBOX, opener: null };
 
 let state = CLOSED;
 const listeners = new Set<() => void>();
@@ -41,6 +43,26 @@ export function useChatDirectPanel(): ChatDirectPanelState {
   );
 }
 
+/**
+ * The control the reader opened the dialog from. A menu closes as its item is
+ * chosen, so an item stands for the button that opened its menu.
+ */
+function focusedOpener(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  const focused = document.activeElement;
+  if (!(focused instanceof HTMLElement)) return null;
+  const menu = focused.closest('[role="menu"]');
+  return menu ? document.getElementById(menu.getAttribute("aria-labelledby") ?? "") : focused;
+}
+
+/**
+ * Shows a view. The opener is read here, before the dialog is drawn and one
+ * of its fields takes the focus, and stays the same from one view to the next.
+ */
+function open(view: ChatDirectView): void {
+  set({ open: true, view, opener: state.open ? state.opener : focusedOpener() });
+}
+
 /** Opens the direct messages from anywhere on the page, such as a member's "Message" action. */
 export const chatDirectPanel = {
   close(): void {
@@ -48,11 +70,11 @@ export const chatDirectPanel = {
   },
   /** Opens a view: a conversation on its page, everything else in the dialog. */
   show(view: ChatDirectView): void {
-    set({ open: true, view });
+    open(view);
   },
   /** Opens the search over people, conversations and messages. */
   inbox(): void {
-    set({ open: true, view: INBOX });
+    open(INBOX);
   },
   /** For tests: the dialog closed on its inbox. */
   reset(): void {
