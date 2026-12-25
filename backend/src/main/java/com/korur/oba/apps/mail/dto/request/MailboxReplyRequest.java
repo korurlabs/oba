@@ -1,13 +1,11 @@
 package com.korur.oba.apps.mail.dto.request;
 
-// 1. Framework-level
+// 2. Third-party
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-
-// 2. Third-party
-import io.swagger.v3.oas.annotations.media.Schema;
 
 // 3. Java SDK
 import java.util.List;

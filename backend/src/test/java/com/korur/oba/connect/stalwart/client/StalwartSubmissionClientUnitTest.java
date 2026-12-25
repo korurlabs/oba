@@ -18,20 +18,21 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
+import com.korur.oba.connect.stalwart.dto.StalwartMailboxState;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartRecentEmails;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSubmission;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
+import com.korur.oba.connect.stalwart.exception.StalwartStateChangedException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
-import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -43,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("Writing and sending mail on Stalwart")
 class StalwartSubmissionClientUnitTest {
 
+    private static final StalwartMailboxState STATE = new StalwartMailboxState("state-1", "state-1");
     private static final StalwartIdentity IDENTITY = new StalwartIdentity("i1", "Ayla", "ayla@example.test");
     private static final StalwartNewEmail MAIL = StalwartNewEmail.builder()
             .mailboxIds(Map.of("f-drafts", true))
@@ -81,7 +83,7 @@ class StalwartSubmissionClientUnitTest {
             stalwart.answerMethod("EmailSubmission/set", "{\"created\":{\"sending\":{\"id\":\"s9\"}}}");
 
             // Act: send it.
-            StalwartSentEmail sent = client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20);
+            StalwartSentEmail sent = client.sendEmail("token", "acc", MAIL, IDENTITY, STATE, "f-sent", 20);
 
             // Assert: both ids, the hold, the envelope and the move.
             assertThat(sent).isEqualTo(new StalwartSentEmail("m9", "s9", null));
@@ -106,7 +108,7 @@ class StalwartSubmissionClientUnitTest {
                     "{\"notCreated\":{\"sending\":{\"type\":\"forbiddenFrom\",\"description\":\"Not yours.\"}}}");
 
             // Act and Assert: no submission.
-            assertThat(client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+            assertThat(client.sendEmail("token", "acc", MAIL, IDENTITY, STATE, "f-sent", 20))
                     .isEqualTo(new StalwartSentEmail("m9", null, "Not yours."));
         }
 
@@ -118,9 +120,34 @@ class StalwartSubmissionClientUnitTest {
             stalwart.refuseMethod("EmailSubmission/set", "invalidResultReference");
 
             // Act and Assert: the mail server's failure.
-            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, STATE, "f-sent", 20))
                     .isInstanceOf(BadGatewayException.class)
                     .isNotInstanceOf(StalwartOutcomeUnknownException.class);
+        }
+
+        @Test
+        @DisplayName("After a change of the mails nothing is made and nothing is sent")
+        void changedMails_sendNothing() {
+            // Arrange: an earlier request was faster.
+            stalwart.changeState("Email", "later");
+
+            // Act and Assert: the caller has to look again, and there is no copy to take away.
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, STATE, "f-sent", 20))
+                    .isInstanceOfSatisfying(StalwartStateChangedException.class,
+                            changed -> assertThat(changed.getUnsentEmailIds()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("After a change of the sendings the mail is made and not sent, and the caller learns its id")
+        void changedSendings_leaveACopy() {
+            // Arrange: another mail was sent between the two steps.
+            stalwart.answerMethod("Email/set", "{\"created\":{\"mail\":{\"id\":\"m9\"}}}");
+            stalwart.changeState("EmailSubmission", "later");
+
+            // Act and Assert: the copy is named.
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, STATE, "f-sent", 20))
+                    .isInstanceOfSatisfying(StalwartStateChangedException.class,
+                            changed -> assertThat(changed.getUnsentEmailIds()).containsExactly("m9"));
         }
 
         @Test
@@ -132,7 +159,7 @@ class StalwartSubmissionClientUnitTest {
             stalwart.refuseMethod("EmailSubmission/set", "invalidResultReference");
 
             // Act and Assert: nothing was made, and the user can take a file out.
-            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, STATE, "f-sent", 20))
                     .isInstanceOf(ValidationException.class);
         }
 
@@ -144,7 +171,7 @@ class StalwartSubmissionClientUnitTest {
             stalwart.refuseMethod("EmailSubmission/set", "invalidResultReference");
 
             // Act and Assert: trying again would not help.
-            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, STATE, "f-sent", 20))
                     .isInstanceOf(ValidationException.class)
                     .hasMessage(ExceptionDomainStalwartError.VAL_FILE_GONE.getMessage());
         }
@@ -157,7 +184,7 @@ class StalwartSubmissionClientUnitTest {
             stalwart.refuseMethod("EmailSubmission/set", "invalidResultReference");
 
             // Act and Assert: not a server that is away.
-            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, STATE, "f-sent", 20))
                     .isInstanceOf(ValidationException.class)
                     .hasMessage(ExceptionDomainStalwartError.VAL_MAILBOX_FULL.getMessage());
         }
@@ -170,7 +197,7 @@ class StalwartSubmissionClientUnitTest {
             stalwart.answerMethod("EmailSubmission/set", "{}");
 
             // Act and Assert: nobody knows.
-            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, STATE, "f-sent", 20))
                     .isInstanceOf(StalwartOutcomeUnknownException.class);
         }
 
@@ -181,7 +208,7 @@ class StalwartSubmissionClientUnitTest {
             stalwart.failWith(500);
 
             // Act and Assert: nobody knows.
-            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, STATE, "f-sent", 20))
                     .isInstanceOf(StalwartOutcomeUnknownException.class);
         }
 
@@ -193,7 +220,7 @@ class StalwartSubmissionClientUnitTest {
             stalwart.refuseMethod("EmailSubmission/set", "serverPartialFail");
 
             // Act and Assert: nobody knows.
-            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, STATE, "f-sent", 20))
                     .isInstanceOf(StalwartOutcomeUnknownException.class);
         }
 
@@ -204,7 +231,7 @@ class StalwartSubmissionClientUnitTest {
             stalwart.close();
 
             // Act and Assert: a plain failure, after which the user can try again.
-            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, STATE, "f-sent", 20))
                     .isInstanceOf(BadGatewayException.class)
                     .isNotInstanceOf(StalwartOutcomeUnknownException.class);
         }
@@ -212,11 +239,12 @@ class StalwartSubmissionClientUnitTest {
 
     @Nested
     @DisplayName("Finding a mail that was sent before")
-    class FindRecentEmail {
+    class FindRecentEmails {
 
         @BeforeEach
         void setUp() {
-            // Two mails, of which the second is the one that was sent.
+            // Two mails, of which the second is the one that was sent, and no sending.
+            stalwart.answerMethod("EmailSubmission/get", "{\"list\":[]}");
             stalwart.answerMethod("Email/query", "{\"ids\":[\"m1\",\"m2\"]}");
             stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"messageId\":[\"a@x\"]},"
                     + "{\"id\":\"m2\",\"messageId\":[\"b@x\"]}]}");
@@ -226,28 +254,63 @@ class StalwartSubmissionClientUnitTest {
         @DisplayName("It is found by the id it carries")
         void sentMail_isFoundByItsId() {
             // Act: look for the second one.
-            Optional<StalwartEmail> email = client.findRecentEmail("token", "acc", List.of("f1", "f2"), "b@x");
+            StalwartRecentEmails recent = client.findRecentEmails("token", "acc", List.of("f1", "f2"), "b@x");
 
             // Assert: that mail.
-            assertThat(email.orElseThrow().id()).isEqualTo("m2");
+            assertThat(recent.emails()).extracting(StalwartEmail::id).containsExactly("m2");
         }
 
         @Test
         @DisplayName("An id none of the latest mails carries finds nothing")
         void unknownId_findsNothing() {
             // Act and Assert: it was never sent.
-            assertThat(client.findRecentEmail("token", "acc", List.of("f1", "f2"), "c@x")).isEmpty();
+            assertThat(client.findRecentEmails("token", "acc", List.of("f1", "f2"), "c@x").emails()).isEmpty();
         }
 
         @Test
         @DisplayName("It is looked for in each of the folders")
         void folders_areAllAskedFor() {
             // Act: look in Drafts and in Sent.
-            client.findRecentEmail("token", "acc", List.of("f1", "f2"), "b@x");
+            client.findRecentEmails("token", "acc", List.of("f1", "f2"), "b@x");
 
             // Assert: a mail in either of them counts.
             assertThat(stalwart.callsOf("Email/query").getFirst().path("filter").toString())
                     .contains("\"operator\":\"OR\"", "{\"inMailbox\":\"f1\"}", "{\"inMailbox\":\"f2\"}");
+        }
+
+        @Test
+        @DisplayName("Every copy counts, because one that was not sent can lie beside the one that was")
+        void copies_areAllFound() {
+            // Arrange: two mails with the same id.
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"messageId\":[\"b@x\"]},"
+                    + "{\"id\":\"m2\",\"messageId\":[\"b@x\"]}]}");
+
+            // Act and Assert: both, in the order of the server.
+            assertThat(client.findRecentEmails("token", "acc", List.of("f1"), "b@x").emails())
+                    .extracting(StalwartEmail::id).containsExactly("m1", "m2");
+        }
+
+        @Test
+        @DisplayName("The state is that of before the look, so a mail that comes meanwhile is a change")
+        void state_isReadBeforeTheLook() {
+            // Arrange: mails and sendings have states of their own, and the mails change during the look.
+            stalwart.changeState("EmailSubmission", "sendings-7");
+            stalwart.onCall("Email/query", () -> stalwart.changeState("Email", "later"));
+
+            // Act and Assert: the older one.
+            assertThat(client.findRecentEmails("token", "acc", List.of("f1"), "b@x").state())
+                    .isEqualTo(new StalwartMailboxState("state-1", "sendings-7"));
+        }
+
+        @Test
+        @DisplayName("Without a state the look is a failure, because nothing could be sent safely")
+        void missingState_fails() {
+            // Arrange: the server names none.
+            stalwart.answerMethod("Email/get", "{\"list\":[],\"state\":\"\"}");
+
+            // Act and Assert: the mail server's failure.
+            assertThatThrownBy(() -> client.findRecentEmails("token", "acc", List.of("f1"), "b@x"))
+                    .isInstanceOf(BadGatewayException.class);
         }
     }
 
