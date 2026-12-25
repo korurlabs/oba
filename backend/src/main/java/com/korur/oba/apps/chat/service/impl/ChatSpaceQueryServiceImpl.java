@@ -14,10 +14,17 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
+import com.korur.oba.apps.chat.entity.ChatSpace;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
+import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
+import com.korur.oba.apps.chat.validator.ChatSpaceValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -30,7 +37,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Each read is one native query that resolves named members and organization
  * groups together, so chat never reads the access domain's repositories and
  * the group rule is written only in the queries of the chat space
- * repositories.
+ * repositories. Who sees a space as an owner or admin is decided by
+ * {@link ChatSpaceAccessHelper}, the one rule every chat read shares.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -44,8 +52,11 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatSpaceQueryServiceImpl.class);
 
+    private final ChatSpaceRepository chatSpaceRepository;
     private final ChatSpaceMemberRepository chatSpaceMemberRepository;
     private final ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
+    private final ChatSpaceValidator chatSpaceValidator;
+    private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final LoggingService loggingService;
 
     @Override
@@ -101,5 +112,38 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_OF_GROUP_LISTED,
                 organizationId, groupId, spacesOfTheGroup.size());
         return spacesOfTheGroup;
+    }
+
+    @Override
+    public ChatSpace getEntityById(UUID organizationId, UUID spaceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_FINDING,
+                organizationId, spaceId);
+
+        // A deleted or unknown space, or one of another organization, is reported as missing.
+        ChatSpace space = chatSpaceRepository.findByIdAndOrganizationId(spaceId, organizationId).orElseThrow(() -> {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatExceptionLogConstant.CHAT_SPACE_NOT_FOUND,
+                    spaceId, organizationId);
+            return new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND);
+        });
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_FOUND,
+                organizationId, spaceId);
+        return space;
+    }
+
+    @Override
+    public ChatSpace verifySpaceAccess(UUID organizationId, UUID userId, UUID spaceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ACCESS_VERIFYING,
+                organizationId, userId, spaceId);
+
+        // The space must be a live space of the organization.
+        ChatSpace space = getEntityById(organizationId, spaceId);
+        // Owners and admins see every space; anyone else must read it.
+        boolean sees = chatSpaceAccessHelper.isAllowedToReadSpace(organizationId, spaceId, userId);
+        chatSpaceValidator.ensureSpaceSeen(spaceId, userId, sees);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ACCESS_VERIFIED,
+                organizationId, userId, spaceId);
+        return space;
     }
 }
