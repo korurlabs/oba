@@ -313,7 +313,7 @@ function DocumentFileCard({ document }: { document: DocumentDetail }) {
             fileName={document.fileName}
             className="text-muted-foreground size-5 shrink-0"
           />
-          <span className="min-w-0 truncate font-medium">{document.fileName}</span>
+          <span className="min-w-0 font-medium wrap-anywhere">{document.fileName}</span>
         </div>
         <dl className="grid gap-4 sm:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-1">

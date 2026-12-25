@@ -48,7 +48,7 @@ export function useDocumentTemplateColumns({
               event.stopPropagation();
               open(row.original);
             }}
-            className="text-foreground block max-w-full truncate text-left text-sm font-medium hover:underline"
+            className="text-foreground block max-w-full text-left text-sm font-medium wrap-anywhere hover:underline"
           >
             {row.original.name}
           </button>
