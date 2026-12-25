@@ -13,6 +13,7 @@ import java.util.Map;
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailHtmlConstant;
 import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.dto.internal.FilteredHtml;
 import com.korur.oba.apps.mail.dto.internal.MailContent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
@@ -20,6 +21,10 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailText;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @DisplayName("Reading what a mail says")
 class MailContentReaderUnitTest {
@@ -193,6 +198,23 @@ class MailContentReaderUnitTest {
             // Assert: a few megabytes, not hundreds.
             assertThat(content.isCut()).isFalse();
             assertThat(content.html().length()).isLessThan(8 * 1024 * 1024);
+        }
+
+        @Test
+        @DisplayName("HTML that the filter does not let out is missing, and the reader is told")
+        void refusedHtml_isCut() {
+            // Arrange: a filter that found something in its own result that is not allowed.
+            MailHtmlFilter refusing = mock(MailHtmlFilter.class);
+            when(refusing.toText(anyString())).thenReturn("");
+            when(refusing.filter(anyString(), anyBoolean())).thenReturn(new FilteredHtml(null, false));
+            StalwartEmail email = mail(List.of(PLAIN), List.of(HTML));
+
+            // Act: read a mail with both kinds.
+            MailContent content = new MailContentReader(refusing, new LoggingService())
+                    .read(email, texts("Hello", "<p>Hello</p>", false), false);
+
+            // Assert: the text alone, and it says that something is missing.
+            assertThat(content).isEqualTo(new MailContent("Hello", null, false, true));
         }
     }
 
