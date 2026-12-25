@@ -185,7 +185,8 @@ export function DocumentsView() {
   const selected = files.find((document) => document.id === selectedId);
   const Files = layout === "grid" ? DocumentGrid : DocumentTable;
   const pagination = documents.data?.pagination;
-  const isFiltered = hasActiveDocumentFilter(filters);
+  // A page past the last one has no files either, such as after its last file moved away.
+  const isFiltered = hasActiveDocumentFilter(filters) || filters.page > 1;
   const currentFolder = folderList?.find((folder) => folder.id === filters.folder);
   // A folder of another organization, or one deleted since the link was made.
   const folderMissing =
