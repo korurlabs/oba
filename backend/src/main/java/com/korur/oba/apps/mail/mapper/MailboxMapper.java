@@ -9,9 +9,14 @@ import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
+import com.korur.oba.apps.mail.dto.internal.SentMail;
+import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 
 /**
@@ -53,6 +58,53 @@ public class MailboxMapper {
     public MailboxChangeResponse toChangeResponse(String undoToken) {
         return MailboxChangeResponse.builder()
                 .undoToken(undoToken)
+                .build();
+    }
+
+    /**
+     * Maps a saved draft.
+     *
+     * @param draftId   the draft's id for the web app
+     * @param undoToken the token that undoes the save
+     * @return the answer
+     */
+    public MailboxDraftResponse toDraftResponse(String draftId, String undoToken) {
+        return MailboxDraftResponse.builder()
+                .draftId(draftId)
+                .undoToken(undoToken)
+                .build();
+    }
+
+    /**
+     * Maps what became of a mail that was to be sent.
+     *
+     * @param sent      the mail and its outcome
+     * @param undoToken the token that calls it back, or null when nothing can be called back
+     * @return the answer
+     */
+    public MailboxSentResponse toSentResponse(SentMail sent, String undoToken) {
+        return MailboxSentResponse.builder()
+                .undoToken(undoToken)
+                .outcome(sent.outcome())
+                .refusedRecipients(sent.refusedRecipients())
+                .build();
+    }
+
+    /**
+     * Maps an uploaded file to the attachment the web app adds to a mail.
+     *
+     * @param fileId      the mail server's id of the file
+     * @param name        its name, as the user's computer gave it
+     * @param contentType its type, already checked
+     * @param size        its size in bytes
+     * @return the attachment
+     */
+    public MailboxAttachmentResponse toAttachmentResponse(String fileId, String name, String contentType, long size) {
+        return MailboxAttachmentResponse.builder()
+                .id(fileId)
+                .name(MailFileNameUtil.clean(name))
+                .contentType(contentType)
+                .size(size)
                 .build();
     }
 
