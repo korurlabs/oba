@@ -88,9 +88,8 @@ export function accountOnboardingUrl(callbackUrl: string, appBaseUrl: string): s
 
 /**
  * The Oba web apps an organization works in, in catalogue order. Account is
- * not one of them, because it holds the user's own pages, and Mail is not,
- * because no organization can grant it yet. Chat is not, although
- * organizations grant it: no deployment serves the Chat app yet.
+ * not one of them, because it holds the user's own pages. Mail is not, although
+ * the API knows its grant: no deployment serves it yet.
  */
 export const OBA_APP_IDS = [
   "kazan",
@@ -98,12 +97,15 @@ export const OBA_APP_IDS = [
   "kalkan",
   "otak",
   "drive",
+  "chat",
   "ulak",
 ] as const satisfies readonly ObaAppId[];
 
 /**
  * The apps of the app menu, in the order it shows them. Account is left out:
- * the profile menu leads to the user's own pages.
+ * the profile menu leads to the user's own pages. Mail is left out while no
+ * deployment serves it: owners hold every grant, so the grant alone would show
+ * them an entry that leads nowhere.
  */
 export const MENU_APP_IDS = [
   "ulak",
@@ -112,7 +114,6 @@ export const MENU_APP_IDS = [
   "kalkan",
   "otak",
   "chat",
-  "mail",
   "drive",
   "vault",
 ] as const satisfies readonly MenuAppId[];
@@ -134,18 +135,8 @@ export const APP_MARKS: Record<ObaAppId | MenuAppId, AppMark> = {
   account: AccountMark,
 };
 
-/** The page of Kazan that holds the chat. */
-export const CHAT_PATH = "/chats";
-
 function menuAppUrl(id: MenuAppId, { appUrls, vaultUrl }: RuntimeConfig): string {
-  switch (id) {
-    case "chat":
-      return appUrls.kazan + CHAT_PATH;
-    case "vault":
-      return vaultUrl;
-    default:
-      return appUrls[id];
-  }
+  return id === "vault" ? vaultUrl : appUrls[id];
 }
 
 /** The apps of the app menu with their addresses in this deployment, in menu order. */
@@ -156,7 +147,6 @@ export function menuApps(config: RuntimeConfig): MenuApp[] {
 /**
  * The grant each web app needs, by app id. Ulak and Account have no entry:
  * Ulak is gated by the organization role and Account is open to every user.
- * Mail has none until the API knows a grant for it.
  */
 export const GRANTED_APP_OF: Partial<Record<ObaAppId, GrantedApp>> = {
   kazan: "KAZAN",
@@ -165,4 +155,5 @@ export const GRANTED_APP_OF: Partial<Record<ObaAppId, GrantedApp>> = {
   otak: "OTAK",
   drive: "DRIVE",
   chat: "CHAT",
+  mail: "MAIL",
 };
