@@ -42,6 +42,7 @@ import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailSendOutcome;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
+import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
@@ -228,6 +229,42 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         assertThat(server.sink.delivered()).filteredOn(mail -> mail.source().contains("Re: Question")).singleElement()
                 .satisfies(mail -> assertThat(mail.source()).contains("In-Reply-To: <question-1@outside.example>",
                         "Yes", "DKIM-Signature").doesNotContain("Bcc"));
+    }
+
+    @Test
+    @DisplayName("A reply that was requested twice goes out once, and the undo leaves the mail unanswered")
+    void repeatedReply() throws IOException {
+        // Arrange: a mail, and a reply whose answer got lost.
+        MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Asked twice", "\nWell?\n");
+        MailboxReplyRequest request = new MailboxReplyRequest(UUID.randomUUID(), "No", List.of());
+        bench.writeService.replyToMail(row.id(), request);
+
+        // Act: ask again, and undo what the second request answers.
+        String undone = bench.writeService.replyToMail(row.id(), request).undoToken();
+        int replies = find(MailboxView.SENT, "Re: Asked twice").size();
+        bench.changeService.undoChange(undone);
+
+        // Assert: one reply, which is gone again.
+        assertThat(replies).isEqualTo(1);
+        assertThat(find(MailboxView.SENT, "Re: Asked twice")).isEmpty();
+        assertThat(find(MailboxView.INBOX, "Asked twice").getFirst().answer()).isNull();
+    }
+
+    @Test
+    @DisplayName("A reply to a mail the user sent from the shared mailbox and archived goes to its recipient")
+    void replyToArchivedMail() {
+        // Arrange: a mail from info, whose copy is in Ayla's own mailbox.
+        bench.writeService.sendMail(written(MailboxKey.INFO, BERK, "Kept offer", null, List.of()));
+        bench.changeService.moveMail(find(MailboxView.SENT, "Kept offer").getFirst().id(), MailboxFolder.ARCHIVE);
+        MailboxMessageSummaryResponse archived = find(MailboxView.ARCHIVE, "Kept offer").getFirst();
+
+        // Act: write after it.
+        bench.writeService.replyToMail(archived.id(),
+                new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of()));
+
+        // Assert: shown with its recipient, who gets the reply too.
+        assertThat(archived.isOutgoing()).isTrue();
+        assertThat(find(MailboxView.SENT, "Re: Kept offer").getFirst().contact().address()).isEqualTo(BERK);
     }
 
     @Test
