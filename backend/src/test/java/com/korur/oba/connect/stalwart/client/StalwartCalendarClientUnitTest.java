@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
@@ -116,10 +117,14 @@ class StalwartCalendarClientUnitTest {
     @DisplayName("Reading an invitation")
     class ReadInvitation {
 
-        private StalwartCalendarEvent read(String times) {
+        private Optional<StalwartCalendarEvent> find(String times) {
             stalwart.answerMethod("CalendarEvent/parse", "{\"parsed\":{\"b1\":[{\"uid\":\"u1\",\"method\":\"request\","
                     + times + "}]}}");
-            return client.readInvitation("token", "acc", "b1").orElseThrow();
+            return client.readInvitation("token", "acc", "b1");
+        }
+
+        private StalwartCalendarEvent read(String times) {
+            return find(times).orElseThrow();
         }
 
         @Test
@@ -156,10 +161,10 @@ class StalwartCalendarClientUnitTest {
         @ValueSource(strings = {"\"start\":\"2027-01-11T10:00:00\",\"timeZone\":\"/Office/Home\"",
                 "\"start\":\"soon\"", "\"start\":\"2027-01-11T10:00:00\",\"duration\":\"long\"",
                 "\"start\":\"2027-01-11T10:00:00\",\"duration\":\"P2147483647Y\"", "\"title\":\"No start\""})
-        @DisplayName("Times nobody can read are a failure, never a wrong time")
-        void unreadableTimes_fail(String times) {
-            // Act and Assert: refused.
-            assertThatThrownBy(() -> read(times)).isInstanceOf(BadGatewayException.class);
+        @DisplayName("One with times nobody can read is no invitation, never one at a wrong time")
+        void unreadableTimes_areNoInvitation(String times) {
+            // Act and Assert: nothing to show.
+            assertThat(find(times)).isEmpty();
         }
 
         @Test

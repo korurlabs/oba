@@ -20,5 +20,5 @@ public final class StalwartCalendarClientLogConstant {
     public static final String INVITATION_READ = "Read invitation {}: found={}";
     public static final String EVENT_FINDING = "Finding the event of an invitation in calendar account {}";
     public static final String EVENT_FOUND = "Looked for the event of an invitation in calendar account {}: found={}";
-    public static final String INVITATION_UNREADABLE = "Failed to read the invitation in file {}: cause={}";
+    public static final String INVITATION_UNREADABLE = "The invitation in file {} has times nobody can read: cause={}";
 }
