@@ -152,8 +152,20 @@ describe("bubble position", () => {
   const bubble = { width: 56, height: 56 };
   const viewport = { width: 1200, height: 800 };
 
-  it("starts in the bottom-right corner, inside the margin", () => {
-    expect(defaultChatBubble(bubble, viewport)).toEqual({ x: 1128, y: 728 });
+  it("starts at the right, above the composer", () => {
+    const start = defaultChatBubble(bubble, viewport);
+    expect(start).toEqual({ x: 1128, y: 672 });
+    // A composer with one line takes the lowest 56 pixels of the window.
+    expect(start.y + bubble.height).toBeLessThanOrEqual(viewport.height - 56);
+  });
+
+  it("starts above the composer again after the window changes size", () => {
+    const anchor = chatBubbleAnchor(defaultChatBubble(bubble, viewport), bubble, viewport);
+    expect(chatBubblePoint(anchor, bubble, { width: 900, height: 700 })).toEqual({ x: 828, y: 572 });
+  });
+
+  it("starts inside a window that is too low for the composer and the bubble", () => {
+    expect(defaultChatBubble(bubble, { width: 400, height: 120 })).toEqual({ x: 328, y: 16 });
   });
 
   it("keeps a drag past an edge inside the window", () => {

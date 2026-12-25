@@ -221,9 +221,19 @@ export function clampChatBubble(position: ChatPoint, bubble: ChatSize, viewport:
   };
 }
 
-/** Where the bubble starts: the bottom-right corner. */
+/**
+ * How far above the window's bottom edge the bubble starts: the height of the
+ * composer with one line of text and the room below it (56), plus the margin.
+ */
+export const CHAT_BUBBLE_START_BOTTOM = 56 + CHAT_BUBBLE_MARGIN;
+
+/**
+ * Where the bubble starts: at the right, just above the composer, so it never
+ * covers the button that sends a message.
+ */
 export function defaultChatBubble(bubble: ChatSize, viewport: ChatSize): ChatPoint {
-  return clampChatBubble({ x: viewport.width, y: viewport.height }, bubble, viewport);
+  const y = viewport.height - bubble.height - CHAT_BUBBLE_START_BOTTOM;
+  return clampChatBubble({ x: viewport.width, y }, bubble, viewport);
 }
 
 /** The panel is never shorter than this above or below the bubble; with less room it opens beside it. */
