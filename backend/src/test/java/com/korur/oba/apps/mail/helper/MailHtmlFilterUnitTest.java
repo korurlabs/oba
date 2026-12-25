@@ -36,6 +36,7 @@ class MailHtmlFilterUnitTest {
                 "<iframe><p>unseen</p></iframe>",
                 "<noframes>unseen</noframes>",
                 "<noembed>unseen</noembed>",
+                "<xmp>unseen</xmp>",
                 "<datalist><option>unseen</option></datalist>",
                 "<video>unseen</video>",
                 "<svg><title>unseen</title><style>unseen</style></svg>",
@@ -132,9 +133,8 @@ class MailHtmlFilterUnitTest {
             // Arrange: a hundred thousand open tags, and a long run of spaces.
             String html = "<div>".repeat(100_000) + " ".repeat(400_000) + "x";
 
-            // Act and Assert: both ways of reading it end.
+            // Act and Assert: it ends.
             assertThat(filter.filter(html, false).html()).contains("x");
-            assertThat(filter.toText(html)).isEqualTo("x");
         }
 
         @ParameterizedTest
@@ -150,7 +150,7 @@ class MailHtmlFilterUnitTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"form", "menu", "dir", "listing", "xmp", "marquee"})
+        @ValueSource(strings = {"form", "menu", "dir", "listing", "marquee"})
         @DisplayName("A block that is left out is replaced by a plain one, and loses its attributes")
         void otherBlocks_becomePlainOnes(String tag) {
             // Act and Assert: the words stand apart.
@@ -202,7 +202,7 @@ class MailHtmlFilterUnitTest {
         void longSingleAttribute_isFine() {
             // Arrange: a picture that came with the mail, as long as a mail may be, among closed paragraphs.
             String html = "<p>x</p>".repeat(1_000) + "<img src=\"data:image/png;base64,"
-                    + "A".repeat(MailHtmlConstant.ATTRIBUTES_MAX_LENGTH / 2) + "\">" + "<p>x</p>".repeat(1_000);
+                    + "A".repeat(MailHtmlConstant.DOCUMENT_MAX_LENGTH / 2) + "\">" + "<p>x</p>".repeat(1_000);
 
             // Act and Assert: it takes no more memory than the mail itself.
             assertThat(filter.isTooComplex(html)).isFalse();
@@ -226,41 +226,6 @@ class MailHtmlFilterUnitTest {
         void emptyText_givesNothing(String text) {
             // Act and Assert: nothing to show.
             assertThat(filter.toHtml(text)).isEmpty();
-        }
-    }
-
-    @Nested
-    @DisplayName("Reading it as text")
-    class ToText {
-
-        @Test
-        @DisplayName("Each paragraph gets a line, and scripts are no text")
-        void paragraphs_getALineEach() {
-            // Act and Assert: two paragraphs, a line break and a script.
-            assertThat(filter.toText("<p>Hello</p><script>evil()</script><p>Bye<br>Selin</p>"))
-                    .isEqualTo("Hello\nBye\nSelin");
-        }
-
-        @ParameterizedTest(name = "{1}")
-        @CsvSource(delimiter = '|', textBlock = """
-                '<p>Thank you for\n  your order</p>'                    | 'Thank you for your order'
-                '<p>Thank</p>\n\n<p>you</p>'                            | 'Thank\nyou'
-                'Thank <b> you</b>'                                     | 'Thank you'
-                'Thank<div>you</div>'                                   | 'Thank\nyou'
-                '<pre>Thank  you\nAyla</pre>'                           | 'Thank  you\nAyla'
-                '<p>If:</p><pre>if ready:\n    send()\n\n\nend</pre>'  | 'If:\nif ready:\n    send()\n\n\nend'
-                '<pre>a<br><br><br>  b</pre><p>c</p>'                   | 'a\n\n\n  b\nc'
-                '<br><br><p>a </p><br><br><br><p>b</p><br>'             | 'a\n\nb'
-                '<section>Hello</section><section>Bye</section>'        | 'Hello\nBye'
-                '<form>Hello</form><form>Bye</form>'                    | 'Hello\nBye'
-                '<header>Offer</header>Hello<footer>Ayla</footer>'      | 'Offer\nHello\nAyla'
-                '<table><tr><td>Total</td><td>100</td></tr></table>'    | 'Total 100'
-                '<table><tr><th>A</th>\n<th>B</th></tr>\n<tr><td>1</td><td><p>2</p></td></tr></table>' | 'A B\n1\n2'
-                """)
-        @DisplayName("White space, paragraphs and cells are read as a browser shows them")
-        void sourceLayout_isReadAsShown(String html, String text) {
-            // Act and Assert: the lines of the source are not those of the reader.
-            assertThat(filter.toText(html)).isEqualTo(text);
         }
     }
 }
