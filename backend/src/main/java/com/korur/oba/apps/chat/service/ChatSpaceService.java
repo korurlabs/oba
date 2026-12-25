@@ -66,7 +66,7 @@ public interface ChatSpaceService {
     ChatSpaceResponse createSpace(User user, UUID organizationId, ChatSpaceCreateRequest request);
 
     /**
-     * Renames a space.
+     * Renames a space, based on the version the client read.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -75,9 +75,10 @@ public interface ChatSpaceService {
      * @param user           the caller, an owner or admin
      * @param organizationId ID of the organization
      * @param spaceId        ID of the space
-     * @param request        the new name
-     * @return the renamed space
+     * @param request        the new name and the version read
+     * @return the renamed space with its new version
      * @throws NotFoundException NOT_CHAT_SPACE_FOUND for a missing space or one of another organization
+     * @throws ConflictException STA_CHAT_SPACE_VERSION_OUTDATED when the space was changed since the version read
      */
     ChatSpaceResponse updateSpace(User user, UUID organizationId, UUID spaceId, ChatSpaceUpdateRequest request);
 

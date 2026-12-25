@@ -19,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 2. Third-party
+import com.jayway.jsonpath.JsonPath;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -39,16 +40,18 @@ import com.korur.oba.support.RequestStatements;
  * five spaces runs as many statements as a list of two.
  * Proves the writes: an admin creates a space that a named member then lists, renames it, and deletes it
  * only once it holds no channel, after which the member no longer lists it; a member may not create one.
- * A create past 50 spaces, naming a non-member or a member without Chat, or with a blank name is refused,
- * and an unknown space answers 404 to a rename and a delete.
+ * A rename based on an outdated version answers 409, and two renames in a row each based on the version
+ * the previous one answered both pass.
+ * A create past 50 spaces, naming a non-member or a member without Chat, with a blank name or with a null
+ * member ID is refused, and an unknown space answers 404 to a rename and a delete.
  * Proves the member writes: an admin names members, agents included, and a request that names a user twice
  * or a stranger, a member without Chat or an unknown space is handled; an admin takes a member off, a
  * member leaves but may not take off someone else, a member reached through a group keeps the space, and
  * a space the caller does not see answers 404.
  * Proves the organization groups: assigning a group answers the space with it, a group member lists a
  * space once an admin assigns the group and no longer lists it once the group is taken off, a group not
- * assigned answers 404, a group of another organization or a deleted one is not assigned, a space past 50
- * groups is refused, and a member may not assign a group.
+ * assigned answers 404, a group of another organization, a deleted one or a null group ID is not
+ * assigned, a space past 50 groups is refused, and a member may not assign a group.
  *
  * Bigger picture:
  * The space rail of the Chat client is built from this list, so a space must never reach a user who
@@ -57,7 +60,7 @@ import com.korur.oba.support.RequestStatements;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @DisplayName("Chat space list and writes")
 class ChatSpaceIT extends AbstractTenantIT {
@@ -212,11 +215,48 @@ class ChatSpaceIT extends AbstractTenantIT {
     @Test
     @DisplayName("An admin renames a space")
     void admin_renamesASpace() throws Exception {
-        // Act and Assert: the rename answers the space with its new name.
+        // Act and Assert: the rename based on the stored version answers the space with its new name and version.
         mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"Directors\"}"))
+                        "{\"name\":\"Directors\",\"version\":0}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.name").value("Directors"));
+                .andExpect(jsonPath("$.data.name").value("Directors"))
+                .andExpect(jsonPath("$.data.version").value(1));
+    }
+
+    @Test
+    @DisplayName("A rename based on an outdated version answers 409 and keeps the newer name")
+    void outdatedVersion_isConflictForRename() throws Exception {
+        // Arrange: another admin renamed the space since this client read version 0.
+        jdbcTemplate.update("UPDATE kazan.chat_spaces SET name = ?, version = 1 WHERE id = ?", "Owners",
+                boardSpaceId);
+
+        // Act and Assert: the rename from the old copy is refused with the outdated-version code.
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Directors\",\"version\":0}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_049"));
+        // Assert: the newer name is kept.
+        String storedName = jdbcTemplate.queryForObject("SELECT name FROM kazan.chat_spaces WHERE id = ?",
+                String.class, boardSpaceId);
+        assertEquals("Owners", storedName);
+    }
+
+    @Test
+    @DisplayName("Two renames in a row, each based on the version the previous one answered, both pass")
+    void secondRename_withTheReturnedVersion_passes() throws Exception {
+        // Arrange: a first rename answers the raised version.
+        String body = mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId),
+                        jwtOf(tenant.admin().getUser()), "{\"name\":\"Directors\",\"version\":0}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        Integer returnedVersion = JsonPath.read(body, "$.data.version");
+
+        // Act and Assert: a second rename based on that version passes and raises it again.
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Owners\",\"version\":" + returnedVersion + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("Owners"))
+                .andExpect(jsonPath("$.data.version").value(returnedVersion + 1));
     }
 
     @Test
@@ -272,16 +312,33 @@ class ChatSpaceIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("Renaming or deleting an unknown space answers 404 with the space code")
-    void unknownSpace_isNotFoundForRenameAndDelete() throws Exception {
+    @DisplayName("A null entry among the member IDs is refused by the request validation")
+    void nullMemberId_isRefused() throws Exception {
+        // Act and Assert: the create is refused before any membership lookup.
+        mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Mine\",\"memberIds\":[null]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+    }
+
+    @Test
+    @DisplayName("Renaming an unknown space answers 404 with the space code")
+    void unknownSpace_isNotFoundForRename() throws Exception {
         // Arrange: a space ID that names no space of the organization.
         UUID unknownSpaceId = UUID.randomUUID();
 
         // Act and Assert: the rename answers as a missing space.
         mockMvc.perform(in(tenant, put("/chat/spaces/" + unknownSpaceId), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"Directors\"}"))
+                        "{\"name\":\"Directors\",\"version\":0}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
+    }
+
+    @Test
+    @DisplayName("Deleting an unknown space answers 404 with the space code")
+    void unknownSpace_isNotFoundForDelete() throws Exception {
+        // Arrange: a space ID that names no space of the organization.
+        UUID unknownSpaceId = UUID.randomUUID();
 
         // Act and Assert: the delete answers as a missing space.
         mockMvc.perform(in(tenant, delete("/chat/spaces/" + unknownSpaceId), jwtOf(tenant.admin().getUser()), null))
@@ -602,6 +659,17 @@ class ChatSpaceIT extends AbstractTenantIT {
                         jwtOf(tenant.admin().getUser()), "{\"groupIds\":[\"" + deletedGroupId + "\"]}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("APP_NOT_001"));
+        assertThat(countGroupsOnTheBoardSpace()).isZero();
+    }
+
+    @Test
+    @DisplayName("A null entry among the group IDs is refused by the request validation")
+    void nullGroupId_isRefused() throws Exception {
+        // Act and Assert: the assignment is refused before any group lookup.
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId + "/organization-groups"),
+                        jwtOf(tenant.admin().getUser()), "{\"groupIds\":[null]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         assertThat(countGroupsOnTheBoardSpace()).isZero();
     }
 

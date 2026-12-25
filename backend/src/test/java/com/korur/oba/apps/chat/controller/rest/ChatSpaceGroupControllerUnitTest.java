@@ -22,6 +22,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.service.ChatSpaceGroupService;
@@ -77,7 +78,7 @@ class ChatSpaceGroupControllerUnitTest {
         void renamedGroup_isReturnedWith200() {
             // Arrange: the service renames the group to "Roadmap".
             UUID groupId = UUID.randomUUID();
-            ChatSpaceGroupRequest request = new ChatSpaceGroupRequest("Roadmap");
+            ChatSpaceGroupUpdateRequest request = new ChatSpaceGroupUpdateRequest("Roadmap", 0L);
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(UUID.randomUUID()).name("Board").build();
             when(chatSpaceGroupService.updateGroup(user, organizationId, groupId, request)).thenReturn(space);
 
