@@ -237,7 +237,7 @@ public class TicketDrillServiceImpl implements TicketDrillService {
      *
      * A chaos experiment takes over its five experiment fields but never the fault and target an agent picked
      * for the finished one: those live only in that run's plan, so each drill of the series picks again within
-     * the same scope.
+     * the same scope. The outcome stays behind as well: it judges the finished drill, not the next one.
      */
     private static void fillNextDrillTicket(Ticket nextTicket, Ticket previousTicket, Instant dueDate,
                                             Set<UUID> peopleWithKazanAccess) {
@@ -260,6 +260,8 @@ public class TicketDrillServiceImpl implements TicketDrillService {
                 .allowedFaults(previousDrill.getAllowedFaults())
                 .abortConditions(previousDrill.getAbortConditions())
                 .rollback(previousDrill.getRollback())
+                .scenario(previousDrill.getScenario())
+                .successCriteria(previousDrill.getSuccessCriteria())
                 .previousTicketId(previousTicket.getId())
                 .build());
         // Keep every assignee, agents included, who may still open Kazan.
