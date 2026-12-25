@@ -1,12 +1,15 @@
 package com.korur.oba.apps.mail.helper;
 
 // 1. Framework-level
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -33,6 +36,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @updated 2026-12-25
  */
 @Component
+@RequiredArgsConstructor
 public class MailSendRegister {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailSendRegister.class);
@@ -42,16 +46,6 @@ public class MailSendRegister {
 
     private final LoggingService loggingService;
     private final Clock clock;
-
-    @Autowired
-    public MailSendRegister(LoggingService loggingService) {
-        this(loggingService, Clock.systemUTC());
-    }
-
-    MailSendRegister(LoggingService loggingService, Clock clock) {
-        this.loggingService = loggingService;
-        this.clock = clock;
-    }
 
     /**
      * Takes a mail in hand, for one request at a time.
@@ -85,9 +79,9 @@ public class MailSendRegister {
      */
     public void markUnsettled(String messageId) {
         // The period starts now, when the answer failed to come
-        Instant now = clock.instant();
+        Instant now = Instant.now(clock);
         // What the server was given before that is long done or lost
-        unsettledUntil.values().removeIf(now::isAfter);
+        forgetPast(now);
         // By then it is in Sent, or never will be
         unsettledUntil.put(messageId, now.plus(MailboxConstant.SENDING_SETTLE_PERIOD));
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.SENDING_MARKED, messageId);
@@ -120,8 +114,19 @@ public class MailSendRegister {
         return isSettled;
     }
 
+    private void forgetPast(Instant now) {
+        Iterator<Instant> ends = unsettledUntil.values().iterator();
+        // Otherwise the memory would only ever grow
+        while (ends.hasNext()) {
+            // Past its end nothing waits for it any more
+            if (now.isAfter(ends.next())) {
+                ends.remove();
+            }
+        }
+    }
+
     private boolean isPast(Instant until) {
         // Without a time nothing was open
-        return until == null || clock.instant().isAfter(until);
+        return until == null || Instant.now(clock).isAfter(until);
     }
 }
