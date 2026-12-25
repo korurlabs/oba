@@ -25,11 +25,12 @@ public record MailFolders(List<StalwartMailbox> folders) {
      * @return the folder, or empty while the mailbox has none
      */
     public Optional<StalwartMailbox> find(String role) {
+        // By its role, which stays the same whatever language the name of the folder is in
         return selectByRole(role);
     }
 
     private Optional<StalwartMailbox> selectByRole(String role) {
-        // The mail server names a folder by its role, whatever language its name is in
+        // In the order of the mail server
         for (StalwartMailbox folder : folders) {
             // The first one with the role is the one the server uses itself
             if (role.equals(folder.role())) {
