@@ -72,7 +72,9 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * locks the space row before it checks for channels, the lock a channel
  * create into the space takes too, so no channel is left in a deleted
  * space. Assigning groups takes the same space-row lock before it counts
- * the space's groups, so two assigns at the limit never both pass. Every
+ * the space's groups, so two assigns at the limit never both pass. Adding
+ * members, removing a member and taking a group off take the same lock
+ * first, so a removal that compares the readers sees an earlier one. Every
  * write other than the default space publishes a space change after
  * commit, which tells the space's readers, the users it concerns and the
  * online owners and admins. A group write names as concerned the users
@@ -243,6 +245,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDING,
                 spaceId, request.userIds().size());
 
+        // The space row is locked first, so a concurrent removal compares the readers only after this one commits.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
         // The membership status of each requested user who belongs to the organization.
@@ -277,6 +281,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBER_REMOVING,
                 spaceId, userId);
 
+        // The space row is locked first, so a concurrent group removal sees this removal and this one sees it.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // A space the caller does not see is reported as missing, before any permission check.
         chatSpaceQueryService.verifySpaceAccess(organizationId, user.getId(), spaceId);
         // An owner or admin decides who reads a space.
@@ -308,8 +314,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
         // The requested groups that are live groups of the same organization.
-        List<UUID> liveGroups = chatSpaceOrganizationGroupRepository.findLiveOrganizationGroups(organizationId,
-                request.groupIds());
+        List<UUID> liveGroups = organizationGroupQueryService.findLiveGroupIds(organizationId, request.groupIds());
         // Every requested group must be one of them.
         chatSpaceValidator.ensureSpaceOrganizationGroupsLive(request.groupIds(), liveGroups);
         // Who reads the space before the groups reach anyone.
@@ -349,6 +354,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVING, spaceId, groupId);
 
+        // The space row is locked first, so the readers below already reflect any removal that committed before.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // The space must be a live space of the organization.
         chatSpaceQueryService.getEntityById(organizationId, spaceId);
         // Who reads the space while the group still reaches its members.

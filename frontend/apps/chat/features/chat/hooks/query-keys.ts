@@ -21,6 +21,8 @@ import type { ChatMessageCursor, ChatMessagePage, ChatThreadPage, ChatThreadStat
 
 export const CHAT_KEYS = {
   all: (orgId: string) => ["chat", orgId] as const,
+  /** The `ChatSpaceResponse[]` the reader sees, by position. */
+  spaces: (orgId: string) => [...CHAT_KEYS.all(orgId), "spaces"] as const,
   /** The `ChatChannelResponse[]` the reader sees. */
   channels: (orgId: string) => [...CHAT_KEYS.all(orgId), "channels"] as const,
   /** Every message list of every channel. */
@@ -61,17 +63,16 @@ export const CHAT_KEYS = {
   /** Every member list. */
   membersAll: (orgId: string) => [...CHAT_KEYS.all(orgId), "members"] as const,
   /**
-   * The organization's active members (`channelId` null), the members who
-   * can be mentioned in a channel, or with `authorsOnly` a channel's message authors;
+   * The organization's active members (`channelId` null), or the members who
+   * can be mentioned in a channel;
    * `includeAgents` keeps the `@` list, which adds agents, apart from the rest.
    */
   members: (
     orgId: string,
     channelId: string | null = null,
-    authorsOnly: boolean = false,
     includeAgents: boolean = false,
-  ) => [...CHAT_KEYS.channelMembers(orgId, channelId), authorsOnly, includeAgents] as const,
-  /** A channel's member and author lists; `channelId` null is the organization's list. */
+  ) => [...CHAT_KEYS.channelMembers(orgId, channelId), includeAgents] as const,
+  /** A channel's member lists; `channelId` null is the organization's list. */
   channelMembers: (orgId: string, channelId: string | null) => [...CHAT_KEYS.membersAll(orgId), channelId] as const,
   /** One message by ID, the preview of a message link; one entry per message however often it is linked. */
   message: (orgId: string, messageId: string) => [...CHAT_KEYS.all(orgId), "message", messageId] as const,

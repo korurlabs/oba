@@ -139,8 +139,11 @@ public class ChatSpaceGroupServiceImpl implements ChatSpaceGroupService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_DELETING,
                 spaceGroupId);
 
-        // The group must be a live group of one of the organization's spaces.
+        // The group must be a live group of one of the organization's spaces; it names the space to lock.
         ChatSpaceGroup group = chatSpaceQueryService.getGroupEntityById(organizationId, spaceGroupId);
+        // The space row is locked before any channel moves, so a concurrent write to the space's layout or
+        // readers runs before or after this delete and never places a channel at a position read here.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(group.getSpaceId(), organizationId);
         // The group's channels, in the order they have in it.
         List<ChatChannel> channels = chatChannelRepository.findBySpaceGroupIdOrderByPositionAscIdAsc(spaceGroupId);
         // The place of the space's last channel that is in no group, which the moved channels follow.

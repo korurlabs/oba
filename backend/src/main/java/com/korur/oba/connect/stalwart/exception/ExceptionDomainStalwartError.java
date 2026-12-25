@@ -21,6 +21,8 @@ public enum ExceptionDomainStalwartError implements ExceptionDomainError {
             "You have no such mailbox.", ExceptionCategory.NOT),
     NOT_PAGE_START_FOUND("STW_NOT_002",
             "This list has changed. Load it again.", ExceptionCategory.NOT),
+    NOT_FILE_FOUND("STW_NOT_003",
+            "This file is no longer there.", ExceptionCategory.NOT),
 
     UPS_STALWART_UNAVAILABLE("STW_UPS_001",
             "The mail server could not be reached. Try again later.", ExceptionCategory.UPS);
