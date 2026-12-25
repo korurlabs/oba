@@ -1,16 +1,19 @@
 package com.korur.oba.apps.mail.validator;
 
 // 1. Framework-level
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -34,10 +37,13 @@ import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.enums.ExceptionApiError;
+import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -110,17 +116,40 @@ public class MailboxValidator {
     }
 
     /**
-     * Ensures a file is small enough to pass on.
+     * Ensures a file is small enough to download.
      *
      * @param size the file's size in bytes
      * @throws ValidationException VAL_ATTACHMENT_TOO_LARGE above the limit
      */
     public void ensureFileSize(long size) {
-        // The size is known before the file itself is passed on, in either direction
+        // The mail says how large the file is, so it is refused before it is fetched
         if (size > MailboxConstant.FILE_MAX_BYTES) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_TOO_LARGE, size,
                     MailboxConstant.FILE_MAX_BYTES);
             throw new ValidationException(ExceptionDomainMailError.VAL_ATTACHMENT_TOO_LARGE);
+        }
+    }
+
+    /**
+     * Ensures an upload holds a file that is small enough to attach.
+     *
+     * @param file the file, or null when the request had none
+     * @throws ValidationException  VALIDATION without a file
+     * @throws ApplicationException FILE_TOO_LARGE as 413 above the limit, as the other uploads of Oba answer
+     */
+    public void ensureUploadableFile(MultipartFile file) {
+        // Without its part the request holds nothing to attach
+        if (file == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FILE_MISSING);
+            throw new ValidationException(ExceptionValidationError.VALIDATION,
+                    Map.of(MailboxConstant.PART_FILE, MailboxConstant.FILE_REQUIRED_MESSAGE));
+        }
+        // A request may be larger than its file, so the filter in front of it lets a little more through
+        if (file.getSize() > MailboxConstant.FILE_MAX_BYTES) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_TOO_LARGE,
+                    file.getSize(), MailboxConstant.FILE_MAX_BYTES);
+            throw new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionApiError.FILE_TOO_LARGE,
+                    Map.of(MailboxConstant.FIELD_LIMIT_BYTES, MailboxConstant.FILE_MAX_BYTES));
         }
     }
 

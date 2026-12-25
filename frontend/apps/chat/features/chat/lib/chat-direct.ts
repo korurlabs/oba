@@ -167,9 +167,9 @@ export interface ChatForwardTarget {
 }
 
 /**
- * Where a message can be forwarded: the channels the reader is in, then the
- * reader's direct conversations, most recent first. A channel the reader only
- * sees (an admin outside a private channel) is left out.
+ * Where a message can be forwarded: the reader's direct conversations, most
+ * recent first, then every text channel the reader can read, for an OWNER or
+ * ADMIN also those of a space they are not on.
  */
 export function chatForwardTargets(
   channels: readonly ChatChannelResponse[] | undefined,
@@ -186,7 +186,7 @@ export function chatForwardTargets(
   }
   for (const channel of channels ?? []) {
     // A voice channel holds no messages, so nothing is forwarded there.
-    if (channel.member && channel.type === ChatChannelType.TEXT) {
+    if (channel.type === ChatChannelType.TEXT) {
       targets.push({ id: channel.id, title: channel.name, kind: "channel" });
     }
   }
