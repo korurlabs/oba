@@ -9,6 +9,7 @@ import lombok.Builder;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -20,7 +21,7 @@ import com.korur.oba.shrine.access.enums.OrganizationGroupType;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @Builder
 @Schema(description = "Chat space response")
@@ -49,6 +50,16 @@ public record ChatSpaceResponse(
         @Schema(description = "Assigned live organization groups, by name; empty for a reader who is not an owner "
                 + "or admin")
         List<OrganizationGroup> organizationGroups,
+
+        // Only the names on the list, so an admin can tell who loses the space when taken off it.
+        @Schema(description = "Users named on the space, ordered by id, whether or not they also read it through "
+                + "an organization group; empty for a reader who is not an owner or admin")
+        List<UUID> memberIds,
+
+        // Names beside the ids, so a named user whose membership is disabled still shows by name for removal.
+        @Schema(description = "The users of memberIds by id, with their names; member is false for a user who is no "
+                + "longer an active member; empty for a reader who is not an owner or admin")
+        Map<UUID, ChatUserResponse> users,
 
         @Schema(description = "Creation time (UTC)", example = "2026-12-22T08:15:00Z")
         Instant createdAt,

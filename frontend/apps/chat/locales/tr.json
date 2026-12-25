@@ -398,9 +398,7 @@
       "new": "Yeni kanal",
       "unread": "{count} okunmamış",
       "unreadMentions": "{count} okunmamış, {mentions, plural, one {# bildirim} other {# bildirim}}",
-      "notMember": "Bu kanalın alanının üyesi değilsiniz, bu yüzden kanal açılmıyor.",
       "joinVoice": "{name} kanalındaki görüşmeye katıl",
-      "private": "Özel kanal",
       "menu": "Kanal ayarları",
       "change": "Kanalı değiştir",
       "deleteChannel": "Kanalı sil",
@@ -409,7 +407,7 @@
       "deleted": "{name} silindi.",
       "lost": {
         "title": "Bu kanala artık erişiminiz yok",
-        "description": "Kanal silindi veya artık kanalın alanını okumuyorsunuz.",
+        "description": "Kanal silindi veya başka bir alana taşındı ya da artık alanını okuyamıyorsun.",
         "notice": "{name} kanalına artık erişiminiz yok. Şimdi başka bir kanal açık.",
         "dismiss": "Kapat"
       },
@@ -421,7 +419,7 @@
         "createTitle": "Yeni kanal",
         "createDescription": "Kanalı kimin okuyacağını alanı belirler: alandaki herkes alanın tüm kanallarını okur.",
         "changeTitle": "Kanalı değiştir",
-        "changeDescription": "Kanalın adını değiştirin.",
+        "changeDescription": "Adı, kanalın listelendiği alanı ve grubu ve konusunu değiştirin.",
         "name": "Ad",
         "namePlaceholder": "Örneğin: tasarım",
         "type": "Tür",
@@ -429,7 +427,16 @@
         "typeVoice": "Ses: konuşma, kamera ve ekran paylaşımı",
         "saving": "Kaydediliyor…",
         "save": "Kaydet",
-        "create": "Oluştur"
+        "create": "Oluştur",
+        "space": "Alan",
+        "group": "Grup",
+        "noGroup": "Grup yok (alanın en üstü)",
+        "topic": "Konu",
+        "topicPlaceholder": "Kanalın ne için olduğu",
+        "nameRequired": "Bir ad girin.",
+        "nameTooLong": "En fazla 80 karakter kullanın.",
+        "spaceRequired": "Bir alan seçin.",
+        "topicTooLong": "En fazla 250 karakter kullanın."
       },
       "delete": {
         "title": "{name} silinsin mi?",
@@ -440,7 +447,8 @@
       "errors": {
         "purposeTaken": "Bu amaç zaten başka bir kanala ait. Önce o kanalı silin.",
         "notFound": "Bu kanal artık yok veya artık erişiminiz yok.",
-        "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir."
+        "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
+        "changed": "Bu kanalı başka biri değiştirdi. Adı artık \"{name}\". Düzenlemediğiniz alanlar yeni değerleri gösteriyor. Onlara bakın, sonra yeniden kaydedin."
       }
     },
     "forward": {
@@ -589,7 +597,65 @@
       "empty": "Bu alanda henüz kanal yok.",
       "loadError": "Alanlar yüklenemedi.",
       "retry": "Tekrar dene",
-      "collapseSaveError": "Kapattığın gruplar kaydedilemedi."
+      "collapseSaveError": "Kapattığın gruplar kaydedilemedi.",
+      "create": "Yeni alan",
+      "newChannel": "Yeni kanal",
+      "changeGroup": "{name} grubunu değiştir",
+      "dialog": {
+        "createTitle": "Yeni alan",
+        "changeTitle": "Alan ayarları",
+        "description": "Eklediğiniz kişiler ve seçtiğiniz kuruluş gruplarının üyeleri alanın tüm kanallarını okur.",
+        "name": "Ad",
+        "namePlaceholder": "Örneğin: Mühendislik",
+        "nameRequired": "Bir ad girin.",
+        "nameTooLong": "En fazla 80 karakter kullanın.",
+        "people": "Kişi ekle",
+        "peopleHint": "Siz kendiniz eklenirsiniz.",
+        "peopleChangeHint": "Alanı zaten okuyan kişiler listelenmez.",
+        "peoplePlaceholder": "Kişi seçin",
+        "peopleSearch": "Kişi ara",
+        "named": "Eklenen kişiler",
+        "removePerson": "{name} kişisini kaldır",
+        "personRemoved": "{name} eklenen kişilerden kaldırıldı.",
+        "groups": "Kuruluş grupları",
+        "groupsPlaceholder": "Grup ekle",
+        "groupsEmpty": "Atanmış kuruluş grubu yok.",
+        "peopleLoadError": "Kişiler yüklenemedi.",
+        "groupsLoadError": "Kuruluş grupları yüklenemedi.",
+        "groupMembers": "{count, plural, one {# üye} other {# üye}}",
+        "removeGroup": "{name} grubunu kaldır",
+        "tooManyMembers": "Tek seferde en fazla 200 kişi ekleyin.",
+        "tooManyGroups": "En fazla 50 grup seçin.",
+        "delete": "Alanı sil",
+        "deleteTitle": "{name} silinsin mi?",
+        "deleteDescription": "Alan ve kanal grupları herkes için kaldırılır. Bu işlem geri alınamaz.",
+        "deleteBlocked": "Bu alanı silmek için kanallarını taşıyın veya silin.",
+        "created": "Alan oluşturuldu.",
+        "saved": "Alan kaydedildi.",
+        "changedElsewhere": "Bu alanı başka biri değiştirdi. Adı artık \"{name}\". Yeni ada bakın, kendi adınızı kullanmak için yeniden kaydedin.",
+        "deleted": "{name} silindi."
+      },
+      "groupDialog": {
+        "createTitle": "Yeni grup",
+        "changeTitle": "Grubu değiştir",
+        "description": "Bir grup, alanın kanallarını tek bir başlık altında listeler.",
+        "namePlaceholder": "Örneğin: Projeler",
+        "delete": "Grubu sil",
+        "deleteHint": "Kanalları alanın en üstüne taşınır.",
+        "created": "Grup oluşturuldu.",
+        "saved": "Grup kaydedildi.",
+        "changedElsewhere": "Bu grubu başka biri değiştirdi. Adı artık \"{name}\". Yeni ada bakın, kendi adınızı kullanmak için yeniden kaydedin."
+      },
+      "layout": {
+        "instructions": "Bir kanalı veya grubu taşımak için Boşluk veya Enter tuşuna basın, ok tuşlarıyla taşıyın ve bırakmak için yeniden Boşluk veya Enter tuşuna basın. İptal etmek için Escape tuşuna basın.",
+        "move": "{name} öğesini taşı",
+        "top": "alanın en üstü",
+        "picked": "{name} alındı.",
+        "over": "{name}, {target} üzerinde.",
+        "dropped": "{name}, {target} üzerine bırakıldı.",
+        "cancelled": "{name} taşınmadı.",
+        "changed": "Bu alanı başka biri değiştirdi, bu yüzden taşıma kaydedilmedi. Liste artık güncel sırayı gösteriyor."
+      }
     }
   },
   "voice": {
