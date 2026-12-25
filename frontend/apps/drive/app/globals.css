@@ -17,3 +17,155 @@
  * classes of this app and the shared components are tied to that class.
  */
 @custom-variant dark (&:is(.dark *));
+
+/*
+ * Drive's own palette, laid over the shared sky tokens: a tinted page, white
+ * bordered panels and colour only where it carries meaning. The shared
+ * components (dialogs, menus, fields) read the same names, so they follow.
+ */
+@theme inline {
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* The brand blue is a fill; as text it is too pale on white, so text takes the link shade. */
+  --text-color-primary: var(--link);
+  --radius-xl: var(--radius);
+
+  --color-page: var(--page);
+  --color-panel: var(--panel);
+  --color-band: var(--band);
+  --color-separator: var(--separator);
+  --color-body: var(--body);
+  --color-strong: var(--strong);
+  --color-link: var(--link);
+  --color-field: var(--field);
+  --color-selected: var(--selected);
+  --color-tint: var(--tint);
+  --color-neutral-tint: var(--neutral-tint);
+  --color-thumb: var(--thumb);
+  --color-file-text: var(--file-text);
+  --color-file-text-tint: var(--file-text-tint);
+  --color-file-pdf: var(--file-pdf);
+  --color-file-pdf-tint: var(--file-pdf-tint);
+  --color-file-sheet: var(--file-sheet);
+  --color-file-sheet-tint: var(--file-sheet-tint);
+}
+
+:root {
+  --page: #ebf2f9;
+  --panel: #f7fbfe;
+  --band: #f1f6fb;
+  --separator: #dce7f1;
+  --body: #274760;
+  --strong: #0f4c8a;
+  --link: #1662b5;
+  --field: #f5f9fd;
+  --selected: rgb(74 163 255 / 0.16);
+  --tint: #e1effd;
+  --neutral-tint: #e4ecf4;
+  --thumb: #e6eff8;
+  --file-text: #1662b5;
+  --file-text-tint: #e1effd;
+  --file-pdf: #b0401f;
+  --file-pdf-tint: #fde8e1;
+  --file-sheet: #0b6b5c;
+  --file-sheet-tint: #dbf3ed;
+  --header: #ffffff;
+  --hairline: linear-gradient(90deg, transparent, rgb(74 163 255 / 0.35), transparent);
+
+  --background: #ffffff;
+  --foreground: #17324a;
+  --card: #ffffff;
+  --card-foreground: #17324a;
+  --popover: #ffffff;
+  --popover-foreground: #17324a;
+  --primary: #4aa3ff;
+  --primary-foreground: #08121d;
+  --secondary: #e4ecf4;
+  --secondary-foreground: #17324a;
+  --muted: #f1f6fb;
+  --muted-foreground: #4d667c;
+  --accent: #eaf3fc;
+  --accent-foreground: #17324a;
+  --border: #d0deeb;
+  --input: #b9cde0;
+  --ring: #4aa3ff;
+  --radius: 0.5rem;
+  --shadow-md: 0 12px 32px rgb(47 79 106 / 0.14);
+}
+
+:root.dark {
+  --page: #081320;
+  --panel: #0b1825;
+  --band: #14273a;
+  --separator: #1d3246;
+  --body: #cddbe8;
+  --strong: #ffffff;
+  --link: #8ec8ff;
+  --field: #0b1825;
+  --tint: rgb(74 163 255 / 0.14);
+  --neutral-tint: rgb(142 168 192 / 0.14);
+  --thumb: #0b1825;
+  --file-text: #8ec8ff;
+  --file-text-tint: rgb(74 163 255 / 0.16);
+  --file-pdf: #f7a08a;
+  --file-pdf-tint: rgb(242 135 107 / 0.16);
+  --file-sheet: #5fdcc7;
+  --file-sheet-tint: rgb(56 195 176 / 0.15);
+  --header: #071019;
+  --hairline: linear-gradient(90deg, transparent, rgb(74 163 255 / 0.28), transparent);
+
+  --background: #0f1e2d;
+  --foreground: #e6f0fa;
+  --card: #0f1e2d;
+  --card-foreground: #e6f0fa;
+  --popover: #0f1d2b;
+  --popover-foreground: #e6f0fa;
+  --primary-foreground: #08121d;
+  --secondary: #1b2f43;
+  --secondary-foreground: #e6f0fa;
+  --muted: #14273a;
+  --accent: #16293c;
+  --border: #20364d;
+  --input: #2e4964;
+  --shadow-md: 0 12px 32px rgb(0 0 0 / 0.45);
+}
+
+@layer base {
+  /* The frame fills the window and scrolls inside, so no gutter is kept for the window's own bar. */
+  html {
+    scrollbar-gutter: auto;
+  }
+
+  body,
+  .dark body {
+    background: var(--page);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    letter-spacing: normal;
+  }
+}
+
+/*
+ * Blue marks on the four corners of what is selected or in view, so a
+ * selection never depends on its tint alone. Drawn as one rounded outline of
+ * which only the corners show; it needs a positioned element.
+ */
+@utility corner-marks {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1.5px solid var(--korur-blue);
+    border-radius: 6px;
+    pointer-events: none;
+    mask:
+      linear-gradient(#000 0 0) top left / 9px 9px,
+      linear-gradient(#000 0 0) top right / 9px 9px,
+      linear-gradient(#000 0 0) bottom left / 9px 9px,
+      linear-gradient(#000 0 0) bottom right / 9px 9px;
+    mask-repeat: no-repeat;
+  }
+}

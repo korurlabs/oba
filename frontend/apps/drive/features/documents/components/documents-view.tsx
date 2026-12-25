@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
@@ -33,7 +33,6 @@ import {
 } from "@oba/shared/features/documents/hooks/use-documents";
 import { useLegalEntities } from "@oba/shared/features/documents/hooks/use-legal-entities";
 import { useRelationOptions } from "../hooks/use-relation-options";
-import { useUploadDocumentFiles } from "../hooks/use-upload-document-files";
 import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
 import { isEditableInOffice } from "../lib/document-file";
 import { hasActiveDocumentFilter, toDocumentQuery } from "../lib/document-filters";
@@ -43,11 +42,10 @@ import {
   type DocumentLibraryRow,
 } from "../lib/document-library-rows";
 import { isFileDocument } from "@oba/shared/features/documents/schemas";
-import { DocumentCreateDialog } from "./document-create-dialog";
 import { DocumentLibraryDnd, DraggableLibraryRow } from "./document-library-dnd";
 import { DocumentDropZone } from "./document-drop-zone";
 import { DocumentUploadButton } from "./document-upload-button";
-import { DocumentUploadProgress } from "./document-upload-progress";
+import { useLibraryActions } from "./library-actions";
 
 /** Every filter cleared; the list goes back to its first page. */
 const CLEARED_FILTERS = {
@@ -96,10 +94,10 @@ export function DocumentsView() {
   const folders = useDocumentFolders();
   const legalEntities = useLegalEntities();
   const canPickRelation = useCanReadRelations();
+  const isRecent = filters.view === "recent";
   const relations = useRelationOptions(filters.relation);
-  const [createOpen, setCreateOpen] = useState(false);
   const downloadFile = useDownloadDocumentFile();
-  const upload = useUploadDocumentFiles();
+  const { upload, uploadFiles, openNewDocument } = useLibraryActions();
 
   const typeOptions = useMemo(
     () =>
@@ -191,6 +189,7 @@ export function DocumentsView() {
   const currentFolder = folderList?.find((folder) => folder.id === filters.folder);
   // A folder of another organization, or one deleted since the link was made.
   const folderMissing =
+    !isRecent &&
     filters.folder !== null &&
     ((folderList !== undefined && currentFolder === undefined) ||
       isApiError(documents.error, "DOC_NOT_003"));
@@ -203,25 +202,20 @@ export function DocumentsView() {
 
   const openFolder = (folderId: string) =>
     // Pushed, so the browser's back button returns to the folder before.
-    void setFilters({ folder: folderId, page: 1, search: null }, { history: "push" });
+    void setFilters({ view: null, folder: folderId, page: 1, search: null }, { history: "push" });
 
-  const newMenu = (
-    <DocumentNewMenu
-      folderId={filters.folder}
-      onNewDocument={canPickRelation ? () => setCreateOpen(true) : undefined}
-    />
-  );
-  const uploadFiles = (files: File[]) => void upload.start(files, filters.folder);
+  const title = isRecent ? t("recentTitle") : (currentFolder?.name ?? t("title"));
+  const newMenu = <DocumentNewMenu folderId={filters.folder} onNewDocument={openNewDocument} />;
 
   return (
     <DocumentLibraryDnd folders={folderList ?? []}>
       <div className="flex flex-col gap-6">
-        {filters.folder !== null && (
+        {filters.folder !== null && !isRecent && (
           <FolderBreadcrumb folders={folderList ?? []} folderId={filters.folder} droppable />
         )}
         <PageHeading
-          title={currentFolder?.name ?? t("title")}
-          description={filters.folder === null ? t("subtitle") : undefined}
+          title={title}
+          description={filters.folder === null && !isRecent ? t("subtitle") : undefined}
         />
 
         <ListToolbar
@@ -243,22 +237,16 @@ export function DocumentsView() {
           }
           actions={
             <DocumentUploadButton
-              disabled={upload.isUploading || folderMissing}
+              disabled={upload.isUploading || folderMissing || isRecent}
               onFiles={uploadFiles}
             />
           }
           create={newMenu}
         />
 
-        <DocumentUploadProgress
-          items={upload.items}
-          isUploading={upload.isUploading}
-          onClose={upload.clear}
-        />
-
         <DocumentDropZone
-          disabled={upload.isUploading || folderMissing}
-          targetName={currentFolder?.name ?? t("title")}
+          disabled={upload.isUploading || folderMissing || isRecent}
+          targetName={title}
           onFiles={uploadFiles}
         >
           {folderMissing ? (
@@ -344,15 +332,6 @@ export function DocumentsView() {
             </>
           )}
         </DocumentDropZone>
-
-        {canPickRelation && (
-          <DocumentCreateDialog
-            open={createOpen}
-            onOpenChange={setCreateOpen}
-            relationId={filters.relation}
-            folderId={filters.folder}
-          />
-        )}
       </div>
     </DocumentLibraryDnd>
   );

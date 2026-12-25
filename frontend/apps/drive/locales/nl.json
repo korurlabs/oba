@@ -49,7 +49,7 @@
     }
   },
   "documents": {
-    "title": "Documenten",
+    "title": "Mijn bestanden",
     "subtitle": "Alle bedrijfsbestanden in één bibliotheek, in mappen. Upload hier bestanden of sleep ze op de lijst.",
     "new": "Nieuw document",
     "newTitle": "Nieuw document",
@@ -194,7 +194,7 @@
     },
     "detail": {
       "title": "Document",
-      "back": "Terug naar documenten",
+      "back": "Terug naar Mijn bestanden",
       "loading": "Document laden...",
       "loadError": "Het document kon niet worden geladen",
       "notFoundTitle": "Document niet gevonden",
@@ -248,7 +248,7 @@
       "emptyHint": "In deze map staat nog niets.",
       "notFoundTitle": "Map niet gevonden",
       "notFoundDescription": "Deze map bestaat niet of is verwijderd.",
-      "backToRoot": "Terug naar documenten",
+      "backToRoot": "Terug naar Mijn bestanden",
       "newMenu": "Nieuw",
       "newFolder": "Nieuwe map",
       "actions": {
@@ -310,7 +310,8 @@
       "reload": "Pagina opnieuw laden",
       "notEditable": "Alleen Word- (.docx) en Excel-bestanden (.xlsx) van maximaal 100 MB openen in de editor.",
       "notConfigured": "De editor is nog niet beschikbaar. Vraag een beheerder om hem in te stellen."
-    }
+    },
+    "recentTitle": "Recent"
   },
   "documentTemplates": {
     "title": "Sjablonen",

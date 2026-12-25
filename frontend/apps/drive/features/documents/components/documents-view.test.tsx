@@ -74,6 +74,7 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
       {children}
     </a>
   ),
+  usePathname: () => "/documents",
   useRouter: () => ({ push: (href: string) => pushed.push(href), replace: () => undefined }),
 }));
 mock.module("@oba/shared/features/documents/hooks/use-documents", () => ({
@@ -179,6 +180,7 @@ afterAll(() => {
 });
 
 const { DocumentsView } = await import("./documents-view");
+const { LibraryActionsProvider } = await import("./library-actions");
 
 const tr = en.documents;
 
@@ -248,6 +250,7 @@ beforeEach(() => {
   // The rows' changes fall in this year, so they read as "Dec 1" without the year.
   setSystemTime(new Date("2026-12-17T12:00:00Z"));
   filters = {
+    view: null,
     folder: null,
     search: null,
     relation: null,
@@ -277,7 +280,9 @@ afterEach(async () => {
 function render(): Promise<Screen> {
   return renderLive(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-      <DocumentsView />
+      <LibraryActionsProvider>
+        <DocumentsView />
+      </LibraryActionsProvider>
     </NextIntlClientProvider>
   );
 }
@@ -374,7 +379,7 @@ describe("DocumentsView", () => {
     await screen.byTag("tr")[2]?.click();
 
     expect(filterUpdates).toEqual([
-      [{ folder: "f-sales", page: 1, search: null }, { history: "push" }],
+      [{ view: null, folder: "f-sales", page: 1, search: null }, { history: "push" }],
     ]);
     expect(pushed).toEqual(["/documents/d-1"]);
   });
@@ -388,6 +393,16 @@ describe("DocumentsView", () => {
     expect(screen.byText(tr.title)?.attribute("href")).toBe("/documents");
     expect(rowTexts(screen)[0]).toContain("Offers");
     expect(screen.text()).not.toContain(tr.subtitle);
+  });
+
+  test("the recent view lists documents of every folder, without folders or a place to upload to", async () => {
+    filters = { ...filters, view: "recent" };
+    const screen = await render();
+
+    expect(screen.byTag("h1")[0]?.text).toBe(tr.recentTitle);
+    expect(rowTexts(screen)).toHaveLength(1);
+    expect(rowTexts(screen)[0]).toContain("Offer 2026");
+    expect(screen.byText(tr.upload.button)?.disabled).toBe(true);
   });
 
   test("an empty folder says so", async () => {

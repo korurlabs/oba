@@ -14,6 +14,11 @@ import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyLinkProps, type SkyNavSection } from "@oba/ui/sky/app-shell";
 import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
+import { DocumentUploadProgress } from "@/features/documents/components/document-upload-progress";
+import {
+  LibraryActionsProvider,
+  useLibraryActions,
+} from "@/features/documents/components/library-actions";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
 import { AppAccessGate } from "./app-access-gate";
@@ -109,8 +114,25 @@ export function DriveAppShell({
         fill={fillsShell(pathname)}
       >
         <AccountSessionSync />
-        <AppAccessGate>{children}</AppAccessGate>
+        <AppAccessGate>
+          <LibraryActionsProvider>
+            <UploadProgress />
+            {children}
+          </LibraryActionsProvider>
+        </AppAccessGate>
       </SkyAppShell>
     </OrganizationIdProvider>
+  );
+}
+
+/** The files of the upload under way, above whichever page is open. */
+function UploadProgress() {
+  const { upload } = useLibraryActions();
+  return (
+    <DocumentUploadProgress
+      items={upload.items}
+      isUploading={upload.isUploading}
+      onClose={upload.clear}
+    />
   );
 }

@@ -49,7 +49,7 @@
     }
   },
   "documents": {
-    "title": "Belgeler",
+    "title": "Dosyalarım",
     "subtitle": "Tüm şirket dosyaları klasörlerle tek bir kütüphanede. Dosyaları buradan yükleyin veya listeye bırakın.",
     "new": "Yeni belge",
     "newTitle": "Yeni belge",
@@ -194,7 +194,7 @@
     },
     "detail": {
       "title": "Belge",
-      "back": "Belgelere dön",
+      "back": "Dosyalarım'a dön",
       "loading": "Belge yükleniyor...",
       "loadError": "Belge yüklenemedi",
       "notFoundTitle": "Belge bulunamadı",
@@ -248,7 +248,7 @@
       "emptyHint": "Bu klasörde henüz bir şey yok.",
       "notFoundTitle": "Klasör bulunamadı",
       "notFoundDescription": "Bu klasör mevcut değil veya silindi.",
-      "backToRoot": "Belgelere dön",
+      "backToRoot": "Dosyalarım'a dön",
       "newMenu": "Yeni",
       "newFolder": "Yeni klasör",
       "actions": {
@@ -310,7 +310,8 @@
       "reload": "Sayfayı yenile",
       "notEditable": "Düzenleyicide yalnızca en fazla 100 MB boyutundaki Word (.docx) ve Excel (.xlsx) dosyaları açılır.",
       "notConfigured": "Düzenleyici henüz kullanılamıyor. Kurulması için bir yöneticiye başvurun."
-    }
+    },
+    "recentTitle": "Son değişenler"
   },
   "documentTemplates": {
     "title": "Şablonlar",

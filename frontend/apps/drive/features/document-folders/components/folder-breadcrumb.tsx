@@ -20,7 +20,7 @@ import type { DocumentFolder } from "../schemas";
 type Crumb = { id: string; label: string; href: string; folderId: string | null };
 
 /**
- * The way from the library root ("Documents") down to a folder, read from
+ * The way from the library root ("My files") down to a folder, read from
  * the flat folder list. Every crumb but the last links to its folder. With
  * `current`, the trail ends in that item instead (a document shown inside the
  * folder), so the folder itself links too. A folder the list does not hold

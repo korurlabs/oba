@@ -49,7 +49,7 @@
     }
   },
   "documents": {
-    "title": "Documents",
+    "title": "My files",
     "subtitle": "Every company file in one library, in folders. Upload files here, or drop them on the list.",
     "new": "New document",
     "newTitle": "New document",
@@ -194,7 +194,7 @@
     },
     "detail": {
       "title": "Document",
-      "back": "Back to documents",
+      "back": "Back to My files",
       "loading": "Loading document...",
       "loadError": "The document could not be loaded",
       "notFoundTitle": "Document not found",
@@ -248,7 +248,7 @@
       "emptyHint": "Nothing is filed in this folder yet.",
       "notFoundTitle": "Folder not found",
       "notFoundDescription": "This folder does not exist or was deleted.",
-      "backToRoot": "Back to documents",
+      "backToRoot": "Back to My files",
       "newMenu": "New",
       "newFolder": "New folder",
       "actions": {
@@ -310,7 +310,8 @@
       "reload": "Reload page",
       "notEditable": "Only Word (.docx) and Excel (.xlsx) files of at most 100 MB open in the editor.",
       "notConfigured": "The editor is not available yet. Ask an administrator to set it up."
-    }
+    },
+    "recentTitle": "Recent"
   },
   "documentTemplates": {
     "title": "Templates",
