@@ -17,12 +17,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
 import com.korur.oba.apps.mail.dto.request.MailboxInvitationAnswerRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxMoveRequest;
@@ -70,14 +72,16 @@ public class MailboxChangeController {
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
                     + "no mailbox (STW_NOT_001)"),
-            @ApiResponse(responseCode = "422", description = "No folder to move mail to (MAIL_VAL_002, GEN_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "No folder to move mail to (MAIL_VAL_002, GEN_VAL_001), "
+                    + "or the id has not the form of a mail's id (GEN_VAL_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
     public ResponseEntity<CustomResponse<MailboxChangeResponse>> moveMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "The mail, as a list named it", example = "own.eaaaaab")
-            @PathVariable String mailId,
+            @PathVariable @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN,
+                    message = MailboxConstant.MAIL_ID_REFUSED) String mailId,
             @Valid @RequestBody MailboxMoveRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.MOVE_REQUEST);
         MailboxChangeResponse response = mailboxChangeService.moveMail(mailId, request.folder());
@@ -98,13 +102,15 @@ public class MailboxChangeController {
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
                     + "no mailbox (STW_NOT_001)"),
+            @ApiResponse(responseCode = "422", description = "The id has not the form of a mail's id (GEN_VAL_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
     public ResponseEntity<CustomResponse<MailboxChangeResponse>> deleteMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "The mail, as a list named it", example = "own.eaaaaab")
-            @PathVariable String mailId) {
+            @PathVariable @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN,
+                    message = MailboxConstant.MAIL_ID_REFUSED) String mailId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.DELETE_REQUEST);
         MailboxChangeResponse response = mailboxChangeService.deleteMail(mailId);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.DELETE_COMPLETED);
@@ -123,13 +129,15 @@ public class MailboxChangeController {
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
                     + "no mailbox (STW_NOT_001)"),
+            @ApiResponse(responseCode = "422", description = "The id has not the form of a mail's id (GEN_VAL_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
     public ResponseEntity<CustomResponse<MailboxChangeResponse>> markRead(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "The mail, as a list named it", example = "own.eaaaaab")
-            @PathVariable String mailId) {
+            @PathVariable @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN,
+                    message = MailboxConstant.MAIL_ID_REFUSED) String mailId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.READ_REQUEST);
         MailboxChangeResponse response = mailboxChangeService.markRead(mailId);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.READ_COMPLETED);

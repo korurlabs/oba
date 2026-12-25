@@ -72,7 +72,7 @@ function removeChannelContent(queryClient: QueryClient, orgId: string, channelId
   queryClient.removeQueries({ queryKey: CHAT_KEYS.channelMembers(orgId, channelId) });
 }
 
-/** The channel's member and author lists, whose content follows its member list and visibility. */
+/** The channel's member lists. */
 function invalidateChannelMembers(queryClient: QueryClient, orgId: string, channelId: string): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channelMembers(orgId, channelId) });
 }
@@ -160,9 +160,8 @@ export interface ChatChannelUpdateVariables {
 }
 
 /**
- * Renames a channel and sets its visibility and purpose. A visibility change
- * changes who reads the channel, so the list, the counts and the channel's
- * member lists are refetched.
+ * Renames a channel and sets its purpose; the list, the counts and the
+ * channel's member lists are refetched.
  */
 export function useUpdateChatChannel() {
   const queryClient = useQueryClient();
