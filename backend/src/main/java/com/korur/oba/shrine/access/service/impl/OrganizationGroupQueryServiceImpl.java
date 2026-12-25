@@ -161,15 +161,29 @@ public class OrganizationGroupQueryServiceImpl implements OrganizationGroupQuery
         // The live groups of the organization among the given ids; the others are not found.
         List<OrganizationGroup> liveGroups = organizationGroupRepository.findByOrganization_IdAndIdIn(
                 organizationId, groupIds);
-        List<UUID> liveGroupIds = new ArrayList<>();
-        // Every group found is a live group of the organization.
-        for (OrganizationGroup group : liveGroups) {
-            liveGroupIds.add(group.getId());
-        }
+        List<UUID> liveGroupIds = buildGroupIdentifiers(liveGroups);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 OrganizationGroupServiceLogConstant.LIVE_GROUPS_FOUND, liveGroupIds.size());
         return liveGroupIds;
+    }
+
+    /**
+     * Builds the identifiers of the groups the lookup found, in the order it returned them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     * @param groups the live groups of the organization the lookup found
+     * @return the identifiers of those groups
+     */
+    private List<UUID> buildGroupIdentifiers(List<OrganizationGroup> groups) {
+        List<UUID> groupIdentifiers = new ArrayList<>();
+        for (OrganizationGroup group : groups) {
+            groupIdentifiers.add(group.getId());
+        }
+        return groupIdentifiers;
     }
 
     /**
