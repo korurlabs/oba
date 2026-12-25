@@ -61,6 +61,9 @@
       "name": "chat",
       "version": "0.0.1",
       "dependencies": {
+        "@dnd-kit/core": "catalog:",
+        "@dnd-kit/sortable": "catalog:",
+        "@dnd-kit/utilities": "catalog:",
         "@hookform/resolvers": "catalog:",
         "@oba/shared": "workspace:*",
         "@oba/ui": "workspace:*",
