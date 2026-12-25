@@ -37,7 +37,8 @@ import static com.korur.oba.connect.stalwart.constant.client.StalwartFileClientL
  * Fetches files from the Stalwart mail server and brings them there, with the signed-in user's own token.
  *
  * Opening a file is not retried: the user waits for the download, a server that hangs would hold their request for
- * another whole timeout, and the browser offers to try again.
+ * another whole timeout, and the browser offers to try again. Neither is an upload: a file that arrived although its
+ * answer was lost would count twice against what the server lets the user upload, and the user still has the file.
  *
  * @docType STANDARD
  * @author Merthan Tukus

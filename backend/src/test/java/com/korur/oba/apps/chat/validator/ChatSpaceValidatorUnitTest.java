@@ -28,15 +28,16 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
  * Purpose:
  * Pins the check that hides a chat space from users who do not see it, and
  * the checks on a new space's members, on the organization's space limit, on
- * deleting a space that still holds a channel and on who may take a user off
- * a space, and the version check that keeps a rename from overwriting a newer
- * one.
+ * deleting a space that still holds a channel, on who may take a user off
+ * a space and on the organization groups assigned to a space, and the
+ * version check that keeps a rename from overwriting a newer one.
  *
  * Bigger picture:
  * A space the user neither reads nor sees as an owner or admin must answer
@@ -54,6 +55,7 @@ class ChatSpaceValidatorUnitTest {
     private final UUID spaceId = UUID.randomUUID();
     private final UUID userId = UUID.randomUUID();
     private final UUID callerId = UUID.randomUUID();
+    private final UUID groupId = UUID.randomUUID();
 
     @Mock
     private LoggingService loggingService;
@@ -204,6 +206,94 @@ class ChatSpaceValidatorUnitTest {
                     .isInstanceOf(ForbiddenException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceOrganizationGroupsLive: only live groups of the organization are assigned to a space")
+    class EnsureSpaceOrganizationGroupsLive {
+
+        @Test
+        @DisplayName("Groups that are all live groups of the organization pass")
+        void liveGroups_pass() {
+            // Arrange: both requested groups are live groups of the organization.
+            UUID firstGroupId = UUID.randomUUID();
+            UUID secondGroupId = UUID.randomUUID();
+
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensureSpaceOrganizationGroupsLive(
+                    List.of(firstGroupId, secondGroupId), List.of(secondGroupId, firstGroupId)))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A group that is missing, deleted or of another organization is not found")
+        void groupNotLive_isNotFound() {
+            // Arrange: the second requested group is not among the live groups.
+            UUID liveGroupId = UUID.randomUUID();
+            UUID otherGroupId = UUID.randomUUID();
+
+            // Act and Assert: the check answers as a missing group.
+            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupsLive(
+                    List.of(liveGroupId, otherGroupId), List.of(liveGroupId)))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainAccessError.NOT_GROUP_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceOrganizationGroupLimitNotExceeded: how many organization groups a space carries")
+    class EnsureSpaceOrganizationGroupLimitNotExceeded {
+
+        @Test
+        @DisplayName("A space with as many groups as the limit allows is within its limit")
+        void groupsAtTheLimit_pass() {
+            // Arrange: a space that carries exactly the most groups allowed, as passed below.
+
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(spaceId,
+                    ChatConstant.MAX_ORGANIZATION_GROUPS_PER_SPACE))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A space with one group more than the limit allows is refused")
+        void groupsAboveTheLimit_areRefused() {
+            // Arrange: a space that carries one group more than allowed, as passed below.
+
+            // Act and Assert: the check refuses it with the group limit code.
+            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(spaceId,
+                    ChatConstant.MAX_ORGANIZATION_GROUPS_PER_SPACE + 1))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceOrganizationGroupAssigned: only an assigned group is taken off a space")
+    class EnsureSpaceOrganizationGroupAssigned {
+
+        @Test
+        @DisplayName("A group whose assignment was taken off passes")
+        void assignedGroup_passes() {
+            // Arrange: one assignment was taken off, as passed below.
+
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensureSpaceOrganizationGroupAssigned(spaceId, groupId, 1)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A group not assigned to the space is not found")
+        void unassignedGroup_isNotFound() {
+            // Arrange: no assignment was taken off, as passed below.
+
+            // Act and Assert: the check answers as a group not assigned to the space.
+            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupAssigned(spaceId, groupId, 0))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND.getCode());
         }
     }
 
