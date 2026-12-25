@@ -29,6 +29,8 @@ public final class MailboxConstant {
     public static final String TYPE_HTML = "text/html";
     public static final String TYPES_OF_TEXT = "text/";
     public static final String TYPE_TEXT = "text/plain";
+    public static final String FILE_WITHOUT_NAME = "attachment";
+    public static final int FILE_NAME_MAX_LENGTH = 200;
 
     // The JMAP marks every mail program knows.
     public static final String KEYWORD_SEEN = "$seen";
