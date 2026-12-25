@@ -8,7 +8,6 @@ import {
   addChatSpaceOrganizationGroups,
   createChatSpace,
   createChatSpaceGroup,
-  deleteChatSpace,
   deleteChatSpaceGroup,
   listChatOrganizationGroups,
   listChatSpaces,
@@ -142,16 +141,6 @@ export function useSaveChatSpace() {
     mutationFn: saveChatSpace,
     onSettled: invalidate,
     onError: toastUnlessChanged,
-  });
-}
-
-/** Deletes an empty space (409 while a channel is in it). */
-export function useDeleteChatSpace() {
-  const invalidate = useInvalidateSpaces();
-  return useMutation({
-    mutationFn: async (spaceId: string) => deleteChatSpace(spaceId),
-    onSuccess: invalidate,
-    onError: toastError,
   });
 }
 

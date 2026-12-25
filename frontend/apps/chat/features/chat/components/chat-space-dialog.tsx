@@ -18,18 +18,15 @@ import {
 } from "@oba/ui/sky/dialog";
 import { TextField } from "@/components/ui/form-fields";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useChatChannels } from "../hooks/use-chat-channels";
 import { useChatMeId, useChatMembers } from "../hooks/use-chat-messages";
 import {
   useChatOrganizationGroups,
   useCreateChatSpace,
-  useDeleteChatSpace,
   useSaveChatSpace,
   ChatNameChangedError,
   type ChatNameState,
 } from "../hooks/use-chat-space-mutations";
 import { useChatSpaceMembers } from "../hooks/use-chat-spaces";
-import { chatSpaceHasChannels } from "../lib/chat-space-form";
 import { CHAT_SPACE_NAME_MAX, chatSpaceFormSchema, type ChatSpaceForm, type ChatSpaceResponse } from "../schemas";
 import { memberDisplayName } from "./chat-channel-dialog";
 
@@ -45,19 +42,15 @@ interface ChatSpaceDialogProps {
 /**
  * Creates a space or changes one (OWNER and ADMIN). Its readers are the
  * people named on it and the members of its organization groups: people are
- * added here, groups are assigned and unassigned. A space is deleted only
- * once it holds no channel, as the server requires.
+ * added here, groups are assigned and unassigned.
  */
 export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSpaceDialogProps) {
   const t = useTranslations("chat.spaces.dialog");
   const tChannel = useTranslations("chat.channels.dialog");
   const tCommon = useTranslations("common");
-  const { data: channels = [] } = useChatChannels();
   const createSpace = useCreateChatSpace();
   const saveSpace = useSaveChatSpace();
-  const deleteSpace = useDeleteChatSpace();
-  const isPending = createSpace.isPending || saveSpace.isPending || deleteSpace.isPending;
-  const hasChannels = !!space && chatSpaceHasChannels(space.id, channels);
+  const isPending = createSpace.isPending || saveSpace.isPending;
 
   const defaultValues = useMemo<ChatSpaceForm>(
     () => ({
@@ -108,16 +101,6 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
     );
   };
 
-  const remove = () => {
-    if (!space) return;
-    deleteSpace.mutate(space.id, {
-      onSuccess: () => {
-        toast.success(t("deleted", { name: space.name }));
-        onOpenChange(false);
-      },
-    });
-  };
-
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent className="sm:max-w-[520px]">
@@ -127,24 +110,12 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
             <DialogDescription>{t("description")}</DialogDescription>
           </DialogHeader>
           <SpaceFormFields space={space} open={open} isPending={isPending} />
-          {space && hasChannels && <p className="text-muted-foreground pb-3 text-xs">{t("deleteBlocked")}</p>}
           {saveError instanceof ChatNameChangedError && (
             <p role="alert" className="text-destructive pb-3 text-xs">
               {t("changedElsewhere", { name: saveError.current.name })}
             </p>
           )}
           <DialogFooter>
-            {space && (
-              <Button
-                type="button"
-                variant="destructive"
-                className="sm:mr-auto"
-                onClick={remove}
-                disabled={isPending || hasChannels}
-              >
-                {t("delete")}
-              </Button>
-            )}
             <Button type="button" variant="ghost" onClick={close} disabled={isPending}>
               {tCommon("cancel")}
             </Button>
