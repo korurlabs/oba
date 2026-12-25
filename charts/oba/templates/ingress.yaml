@@ -24,12 +24,25 @@ spec:
   tls:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+  {{- $server := include "oba.ingressServerPath" $ctx | fromYaml }}
   rules:
     {{- range $c.ingress.hosts }}
     - host: {{ .host | quote }}
       http:
         paths:
-          {{- range (default (list (dict "path" "/" "pathType" "Prefix")) .paths) }}
+          {{- $paths := default (list (dict "path" "/" "pathType" "Prefix")) .paths }}
+          {{- $taken := list }}
+          {{- range $paths }}{{ $taken = append $taken .path }}{{ end }}
+          {{- if and $server (not (has $server.path $taken)) }}
+          - path: {{ $server.path }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $server.service }}
+                port:
+                  name: {{ $server.port }}
+          {{- end }}
+          {{- range $paths }}
           - path: {{ .path }}
             pathType: {{ default "Prefix" .pathType }}
             backend:
