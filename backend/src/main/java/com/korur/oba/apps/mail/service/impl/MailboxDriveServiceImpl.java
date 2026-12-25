@@ -53,7 +53,7 @@ public class MailboxDriveServiceImpl implements MailboxDriveService {
         MailDriveUpload upload = mailboxQueryService.describeAttachment(mailId, attachmentId);
         // Drive checks the user's access and the folder before it reads the file
         DocumentDetailResponse document = documentService.upload(organizationId, user, folderId, null, upload);
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxDriveServiceLogConstant.FILE_SAVED, mailId,
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxDriveServiceLogConstant.FILE_SAVED, mailId,
                 document.id());
         return mailboxDriveMapper.toResponse(document);
     }
