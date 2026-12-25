@@ -1,7 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { calendarEventSchema } from "../schemas";
 import { timedEvent, wholeDayEvent } from "../__tests__/sample-events";
-import { daysOfEvent, daysOfWeek, placeEvents } from "./week";
+import { daysOfEvent, daysOfWeek, placeEvents, weekPeriod } from "./week";
 
 /** A viewer in UTC. */
 const clock = {
@@ -18,6 +18,34 @@ describe("the calendar's week", () => {
     expect(daysOfWeek("2026-12-21", [on("2026-12-22")])).toHaveLength(5);
     expect(daysOfWeek("2026-12-21", [on("2026-12-26")])).toHaveLength(6);
     expect(daysOfWeek("2026-12-21", [{ first: "2026-12-01", last: "2027-01-31" }])).toHaveLength(7);
+  });
+});
+
+describe("the period the calendar asks for", () => {
+  // The runtime reads the zone of every local date from TZ, as a browser takes it from its system.
+  const env = process.env;
+  const zone = env.TZ;
+  afterEach(() => {
+    if (zone === undefined) delete env.TZ;
+    else env.TZ = zone;
+  });
+
+  test("runs from Monday to the next Monday in the browser's zone, as instants with Z", () => {
+    env.TZ = "Europe/Istanbul";
+    expect(weekPeriod("2026-12-21")).toEqual({
+      from: "2026-12-20T21:00:00.000Z",
+      to: "2026-12-27T21:00:00.000Z",
+      timeZone: "Europe/Istanbul",
+    });
+  });
+
+  test("a week with a change to summer time is an hour shorter", () => {
+    env.TZ = "Europe/Berlin";
+    expect(weekPeriod("2027-03-22")).toEqual({
+      from: "2027-03-21T23:00:00.000Z",
+      to: "2027-03-28T22:00:00.000Z",
+      timeZone: "Europe/Berlin",
+    });
   });
 });
 
