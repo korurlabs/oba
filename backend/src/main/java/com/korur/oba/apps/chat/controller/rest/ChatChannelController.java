@@ -82,6 +82,11 @@ public class ChatChannelController {
 
     /**
      * Lists the channels the caller may see, in the spaces' shared layout order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-25
      */
     @GetMapping(CHAT_CHANNELS_PATH)
     @RequiredUserAccess(OrganizationMemberRole.GUEST)

@@ -391,8 +391,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         List<ChatSpaceResponse> spaceList = chatSpaceQueryService.listSpaces(user, organizationId);
 
         // Record the new order, the business event of this write.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_ORDERED,
-                spaces.size());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_ORDERED, spaces.size());
         return spaceList;
     }
 
