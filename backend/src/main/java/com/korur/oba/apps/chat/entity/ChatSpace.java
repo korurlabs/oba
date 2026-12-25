@@ -6,6 +6,7 @@ package com.korur.oba.apps.chat.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,8 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * Readers are the people in {@link ChatSpaceMember} and the members of the groups in
  * {@link ChatSpaceOrganizationGroup}. A channel joins a space through the spaceId column of {@link ChatChannel},
  * whose foreign key blocks removing a space row that a channel points at. Organization and creator are plain IDs.
+ * The version is Hibernate's optimistic lock: every update names the version it read and is refused with 409 when
+ * the stored one differs, so two admins who rename the same space cannot overwrite each other unseen.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -87,4 +90,17 @@ public class ChatSpace extends SoftDeleteBaseEntity {
      */
     @Column(name = "created_by_id", nullable = true)
     private UUID createdBy;
+
+    /**
+     * Optimistic locking counter, raised by every write, so a client that updates an older version is refused
+     * instead of overwriting a newer change.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
 }

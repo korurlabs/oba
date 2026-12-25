@@ -167,9 +167,9 @@ export interface ChatForwardTarget {
 }
 
 /**
- * Where a message can be forwarded: the channels the reader is in, then the
- * reader's direct conversations, most recent first. A channel the reader only
- * sees (an admin outside a private channel) is left out.
+ * Where a message can be forwarded: the reader's direct conversations, most
+ * recent first, then every text channel the reader can read, for an OWNER or
+ * ADMIN also those of a space they are not on.
  */
 export function chatForwardTargets(
   channels: readonly ChatChannelResponse[] | undefined,
@@ -186,7 +186,7 @@ export function chatForwardTargets(
   }
   for (const channel of channels ?? []) {
     // A voice channel holds no messages, so nothing is forwarded there.
-    if (channel.member && channel.type === ChatChannelType.TEXT) {
+    if (channel.type === ChatChannelType.TEXT) {
       targets.push({ id: channel.id, title: channel.name, kind: "channel" });
     }
   }
@@ -221,9 +221,22 @@ export function clampChatBubble(position: ChatPoint, bubble: ChatSize, viewport:
   };
 }
 
-/** Where the bubble starts: the bottom-right corner. */
+/**
+ * How much of the window's bottom the composer takes with one line of text and
+ * a reply bar with a two-line quote, the room below it included.
+ */
+export const CHAT_COMPOSER_REPLY_HEIGHT = 138;
+
+/** How far above the window's bottom edge the bubble starts. */
+export const CHAT_BUBBLE_START_BOTTOM = CHAT_COMPOSER_REPLY_HEIGHT + CHAT_BUBBLE_MARGIN;
+
+/**
+ * Where the bubble starts: at the right, above the composer and its reply bar,
+ * so it covers neither the button that sends nor the one that cancels a reply.
+ */
 export function defaultChatBubble(bubble: ChatSize, viewport: ChatSize): ChatPoint {
-  return clampChatBubble({ x: viewport.width, y: viewport.height }, bubble, viewport);
+  const y = viewport.height - bubble.height - CHAT_BUBBLE_START_BOTTOM;
+  return clampChatBubble({ x: viewport.width, y }, bubble, viewport);
 }
 
 /** The panel is never shorter than this above or below the bubble; with less room it opens beside it. */
@@ -316,7 +329,7 @@ export function parseChatBubbleAnchor(raw: string | null): ChatBubbleAnchor | nu
       return null;
     }
     return { h, dx: Math.max(0, dx), v, dy: Math.max(0, dy) };
-    // eslint-disable-next-line no-empty -- reason: a stored anchor that is not JSON is no anchor, so the bubble starts in its corner
+    // eslint-disable-next-line no-empty -- reason: a stored anchor that is not JSON is no anchor, so the bubble starts where it does on a first visit
   } catch {}
   return null;
 }

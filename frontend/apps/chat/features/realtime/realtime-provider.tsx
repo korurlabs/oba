@@ -80,7 +80,7 @@ export interface RealtimeContextValue {
   /**
    * The organization the session serves, which is the only one whose
    * organization topics are subscribed; null while signed out or loading,
-   * and while Kazan is closed in the selected organization.
+   * and while Chat is closed in the selected organization.
    */
   organizationId: string | null;
   /**
@@ -112,7 +112,7 @@ interface ConnectionState {
   errorCode: string | null;
 }
 
-/** Shown while the session or the Kazan access loads, so the first paint does not flash an offline state. */
+/** Shown while the session or the Chat access loads, so the first paint does not flash an offline state. */
 const INITIAL: ConnectionState = { status: "connecting", errorCode: null };
 const OFFLINE: ConnectionState = { status: "offline", errorCode: null };
 
@@ -153,8 +153,8 @@ function reportListenerError(error: unknown): void {
  * access token that is about to expire, and a new one-time ticket is requested
  * for it, so a reconnect never presents a stale token or a spent ticket.
  *
- * No session opens while Kazan is closed in the organization: every
- * organization topic belongs to Kazan, and the API refuses its calls there.
+ * No session opens while Chat is closed in the organization: every
+ * organization topic belongs to Chat, and the API refuses its calls there.
  * Until that is known the status stays `connecting`, as while the session
  * loads.
  *
@@ -199,7 +199,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     }
 
     const getTicket = async (signal: AbortSignal): Promise<RealtimeTicketResult> => {
-      // broadcast: false — reading the session for a reconnect must not make
+      // broadcast: false, because reading the session for a reconnect must not make
       // every other open tab refetch its session.
       const fresh: Session | null = await getClientSession();
       // The connection stopped while the session was read: no request is due.

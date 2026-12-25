@@ -12,6 +12,7 @@ const ORIGINS = {
   OTAK_URL: "https://otak.example.test",
   DRIVE_URL: "https://drive.example.test",
   CHAT_URL: "https://chat.example.test",
+  MAIL_URL: "https://mail.example.test",
 };
 
 const saved = new Map(Object.keys(ORIGINS).map((key) => [key, process.env[key]]));
@@ -35,6 +36,7 @@ describe("appPathUrl", () => {
     ["OTAK", ORIGINS.OTAK_URL],
     ["DRIVE", ORIGINS.DRIVE_URL],
     ["CHAT", ORIGINS.CHAT_URL],
+    ["MAIL", ORIGINS.MAIL_URL],
   ])("links %s to its configured origin", (app, origin) => {
     expect(appPathUrl(app, "/items/1")).toBe(`${origin}/items/1`);
   });

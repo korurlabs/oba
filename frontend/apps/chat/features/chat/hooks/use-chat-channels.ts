@@ -6,11 +6,9 @@ import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import { usePathname } from "@oba/shared/libs/i18n/navigation";
 import {
-  addChatChannelMembers,
   createChatChannel,
   deleteChatChannel,
   listChatChannels,
-  removeChatChannelMember,
   requireChatData,
   updateChatChannel,
 } from "../api";
@@ -24,15 +22,23 @@ import {
   type ChatChannelUpdateRequest,
 } from "../schemas";
 import { CHAT_KEYS } from "./query-keys";
-import { useChatMeId, useChatOrganizationId } from "./use-chat-messages";
+import { useChatOrganizationId } from "./use-chat-messages";
 
 // Channel writes show their result in the channel list and the open dialog,
 // so they confirm nothing with a success toast. Every write is sent from a
 // dialog that explains the refusals of `CHAT_CHANNEL_DIALOG_ERROR_CODES` in
-// the reader's language next to the form; any other failure is toasted with
-// the server's message, so each failure is shown once.
+// the reader's language next to the form, and a change by someone else; any
+// other failure is toasted with the server's message, so each is shown once.
+
+/** Someone else changed the channel first, so nothing was saved. */
+export class ChatChannelChangedError extends Error {
+  constructor(readonly channel: ChatChannelResponse) {
+    super("The chat channel was changed by someone else.");
+  }
+}
 
 function toastError(error: Error): void {
+  if (error instanceof ChatChannelChangedError) return;
   if (isApiError(error) && error.code && CHAT_CHANNEL_DIALOG_ERROR_CODES.has(error.code)) return;
   toast.error(error.message);
 }
@@ -40,11 +46,13 @@ function toastError(error: Error): void {
 /**
  * The failure of a create or a change. A refused purpose means the cached
  * list missed another holder (it was set by someone else since), so the list
- * is refetched and the dialog then names that channel.
+ * is refetched and the dialog then names that channel. An outdated version of
+ * a channel that is gone means the same.
  */
 function onChannelWriteError(queryClient: QueryClient, orgId: string | undefined, error: Error): void {
   toastError(error);
-  if (orgId && isApiError(error) && error.code === CHAT_ERROR_CODES.channelPurposeTaken) {
+  const listOutdated: unknown[] = [CHAT_ERROR_CODES.channelPurposeTaken, CHAT_ERROR_CODES.channelOutdated];
+  if (orgId && isApiError(error) && listOutdated.includes(error.code)) {
     void queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) });
   }
 }
@@ -64,7 +72,7 @@ function replaceChannel(queryClient: QueryClient, orgId: string, channel: ChatCh
 
 /**
  * Drops the cached content of a channel the reader can no longer read
- * (deleted, or left): its message lists, pins, thread lists and member lists.
+ * (deleted): its message lists, pins, thread lists and member lists.
  * A later read of it is 404 `KAZ_NOT_015`, so nothing is refetched.
  */
 function removeChannelContent(queryClient: QueryClient, orgId: string, channelId: string): void {
@@ -74,7 +82,7 @@ function removeChannelContent(queryClient: QueryClient, orgId: string, channelId
   queryClient.removeQueries({ queryKey: CHAT_KEYS.channelMembers(orgId, channelId) });
 }
 
-/** The channel's member and author lists, whose content follows its member list and visibility. */
+/** The channel's member lists. */
 function invalidateChannelMembers(queryClient: QueryClient, orgId: string, channelId: string): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channelMembers(orgId, channelId) });
 }
@@ -87,9 +95,9 @@ function chatServedChannels(channels: ChatChannelResponse[]): ChatChannelRespons
 }
 
 /**
- * The channels the reader sees, in creation order: every public channel, the
- * private channels the reader is on, and for OWNER and ADMIN every private
- * channel (`member` false until they add themselves). Only GENERAL channels
+ * The channels the reader sees, by space, then group, then position: the
+ * channels of the reader's spaces, and for OWNER and ADMIN every other channel
+ * too (`member` false while they do not read its space). Only GENERAL channels
  * are returned: the daily updates and pull requests channels are Kazan's and
  * stay there. The cache keeps the server's whole list, so a realtime signal
  * about any channel still finds it. The sidebar reads it on every page, so
@@ -137,7 +145,7 @@ export function useChatReadableChannelId(): string | undefined {
   return useContext(ChatReadableChannelContext);
 }
 
-// ── Mutations (OWNER and ADMIN, except leaving) ─────────────────────
+// ── Mutations (OWNER and ADMIN) ─────────────────────────────────────
 
 export function useCreateChatChannel() {
   const queryClient = useQueryClient();
@@ -161,18 +169,29 @@ export interface ChatChannelUpdateVariables {
   data: ChatChannelUpdateRequest;
 }
 
+/** Saves a channel; an outdated version loads the channel again and tells how it is now. */
+export async function saveChatChannel({ channelId, data }: ChatChannelUpdateVariables): Promise<ChatChannelResponse> {
+  try {
+    return requireChatData(await updateChatChannel(channelId, data));
+  } catch (error) {
+    if (!isApiError(error) || error.code !== CHAT_ERROR_CODES.channelOutdated) throw error;
+    const current = requireChatData(await listChatChannels()).find((channel) => channel.id === channelId);
+    if (!current) throw error;
+    throw new ChatChannelChangedError(current);
+  }
+}
+
 /**
- * Renames a channel and sets its visibility and purpose. A visibility change
- * changes who reads the channel, so the list, the counts and the channel's
- * member lists are refetched.
+ * Changes a channel's name, topic, space and group. A move to another
+ * space changes who reads the channel, so the list, the counts and the
+ * channel's member lists are refetched.
  */
 export function useUpdateChatChannel() {
   const queryClient = useQueryClient();
   const orgId = useChatOrganizationId();
 
   return useMutation({
-    mutationFn: async ({ channelId, data }: ChatChannelUpdateVariables) =>
-      requireChatData(await updateChatChannel(channelId, data)),
+    mutationFn: saveChatChannel,
     onSuccess: async (channel: ChatChannelResponse) => {
       const organizationId = requireOrgId(orgId);
       replaceChannel(queryClient, organizationId, channel);
@@ -182,7 +201,10 @@ export function useUpdateChatChannel() {
         invalidateChannelMembers(queryClient, organizationId, channel.id),
       ]);
     },
-    onError: (error: Error) => onChannelWriteError(queryClient, orgId, error),
+    onError: (error: Error) => {
+      if (error instanceof ChatChannelChangedError) replaceChannel(queryClient, requireOrgId(orgId), error.channel);
+      onChannelWriteError(queryClient, orgId, error);
+    },
   });
 }
 
@@ -202,67 +224,6 @@ export function useDeleteChatChannel() {
         queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(organizationId) }),
         queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(organizationId) }),
         queryClient.invalidateQueries({ queryKey: CHAT_KEYS.searchAll(organizationId) }),
-      ]);
-    },
-    onError: toastError,
-  });
-}
-
-export interface ChatChannelMembersVariables {
-  channelId: string;
-  userIds: string[];
-}
-
-/** Adds users to a private channel's member list. */
-export function useAddChatChannelMembers() {
-  const queryClient = useQueryClient();
-  const orgId = useChatOrganizationId();
-
-  return useMutation({
-    mutationFn: async ({ channelId, userIds }: ChatChannelMembersVariables) =>
-      requireChatData(await addChatChannelMembers(channelId, { userIds })),
-    onSuccess: async (channel: ChatChannelResponse) => {
-      const organizationId = requireOrgId(orgId);
-      replaceChannel(queryClient, organizationId, channel);
-      // An admin who added themselves now reads the channel and has counts for it.
-      await Promise.all([
-        invalidateChannelMembers(queryClient, organizationId, channel.id),
-        queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(organizationId) }),
-      ]);
-    },
-    onError: toastError,
-  });
-}
-
-export interface ChatChannelMemberVariables {
-  channelId: string;
-  userId: string;
-}
-
-/**
- * Removes a user from a private channel's member list (OWNER and ADMIN), or
- * lets the reader leave it (`userId` is the reader). After leaving, the
- * reader's cached content of the channel is dropped.
- */
-export function useRemoveChatChannelMember() {
-  const queryClient = useQueryClient();
-  const orgId = useChatOrganizationId();
-  const meId = useChatMeId();
-
-  return useMutation({
-    mutationFn: async ({ channelId, userId }: ChatChannelMemberVariables) => {
-      await removeChatChannelMember(channelId, userId);
-    },
-    onSuccess: async (_: void, { channelId, userId }: ChatChannelMemberVariables) => {
-      const organizationId = requireOrgId(orgId);
-      if (userId === meId) {
-        removeChannelContent(queryClient, organizationId, channelId);
-      } else {
-        await invalidateChannelMembers(queryClient, organizationId, channelId);
-      }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(organizationId) }),
-        queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(organizationId) }),
       ]);
     },
     onError: toastError,

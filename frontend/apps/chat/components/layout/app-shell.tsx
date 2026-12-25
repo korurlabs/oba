@@ -35,9 +35,8 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
 
 /**
  * Page frame of every signed-in Chat page: the shared sky shell with the
- * Chats row and its channels in the floating menu, and the organization
- * selector (offering
- * the organizations that grant Chat), the app switcher and the account menu
+ * spaces and their channels in the floating menu, and the organization
+ * selector (offering the organizations that grant Chat), the app switcher and the account menu
  * in the top bar. The account session side effects run on every page, and a
  * user without an organization, or in one that does not grant Chat, sees the
  * gate instead of the page.

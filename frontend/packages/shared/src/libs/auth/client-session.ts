@@ -21,6 +21,11 @@ import { getSession } from "next-auth/react";
 let inFlight: Promise<Session | null> | null = null;
 let listening = false;
 
+/** Whether API calls can be made for this session: the browser has the token, or the app's server does. */
+export function holdsAccessToken(session: Session | null | undefined): boolean {
+  return Boolean(session?.accessToken || session?.tokenOnServer);
+}
+
 /** Stops sharing the read under way: the next call starts its own. */
 export function forgetSessionReadInFlight(): void {
   inFlight = null;

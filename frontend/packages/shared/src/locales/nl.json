@@ -96,37 +96,43 @@
   },
   "apps": {
     "switchApp": "Wissel van app",
+    "yourApps": "Uw apps",
+    "current": "Huidig",
     "kazan": {
       "name": "Operate",
-      "description": "Operaties, werk en beveiliging"
+      "description": "Tickets, sprints en beveiligingswerk"
     },
     "kaya": {
       "name": "Agents",
-      "description": "Agentbeheer en monitoring"
+      "description": "AI-agents en hun regels"
     },
     "kalkan": {
       "name": "Pages",
-      "description": "Compliance en documentatie"
+      "description": "Beleid en documentatie"
     },
     "otak": {
       "name": "Relations",
-      "description": "Contracten, SLA's en relaties"
+      "description": "Klanten, leveranciers en contracten"
     },
     "drive": {
       "name": "Drive",
-      "description": "Bestanden, mappen en documentsjablonen"
+      "description": "Bestanden en documentsjablonen"
     },
     "chat": {
       "name": "Chat",
-      "description": "Ruimtes, kanalen en directe berichten"
+      "description": "Berichten en oproepen"
+    },
+    "vault": {
+      "name": "Vault",
+      "description": "Wachtwoorden en appgeheimen"
     },
     "mail": {
       "name": "Mail",
-      "description": "Mail en agenda"
+      "description": "E-mail en agenda"
     },
     "ulak": {
       "name": "Admin",
-      "description": "Agents, mensen en rechten"
+      "description": "Mensen, apparaten en toegang"
     },
     "account": {
       "name": "Account"

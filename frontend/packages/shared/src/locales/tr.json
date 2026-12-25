@@ -96,37 +96,43 @@
   },
   "apps": {
     "switchApp": "Uygulama değiştir",
+    "yourApps": "Uygulamalarınız",
+    "current": "Şu anki",
     "kazan": {
       "name": "Operate",
-      "description": "Operasyon, iş ve güvenlik"
+      "description": "Biletler, sprintler ve güvenlik işleri"
     },
     "kaya": {
       "name": "Agents",
-      "description": "Ajan yönetişimi ve izleme"
+      "description": "Yapay zeka ajanları ve kuralları"
     },
     "kalkan": {
       "name": "Pages",
-      "description": "Uyum ve dokümantasyon"
+      "description": "Politikalar ve dokümantasyon"
     },
     "otak": {
       "name": "Relations",
-      "description": "Sözleşmeler, SLA'lar ve ilişkiler"
+      "description": "Müşteriler, tedarikçiler ve sözleşmeler"
     },
     "drive": {
       "name": "Drive",
-      "description": "Dosyalar, klasörler ve belge şablonları"
+      "description": "Dosyalar ve belge şablonları"
     },
     "chat": {
       "name": "Chat",
-      "description": "Alanlar, kanallar ve doğrudan mesajlar"
+      "description": "Mesajlar ve aramalar"
+    },
+    "vault": {
+      "name": "Vault",
+      "description": "Parolalar ve uygulama gizli anahtarları"
     },
     "mail": {
       "name": "Mail",
-      "description": "Posta ve takvim"
+      "description": "E-posta ve takvim"
     },
     "ulak": {
       "name": "Admin",
-      "description": "Ajanlar, insanlar ve yetkiler"
+      "description": "Kişiler, cihazlar ve erişim"
     },
     "account": {
       "name": "Account"

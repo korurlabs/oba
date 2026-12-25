@@ -20,14 +20,7 @@
     }
   },
   "sidebar": {
-    "navigation": "Navigatie",
-    "chats": "Chats",
-    "language": "Taal",
-    "unread": "{count} ongelezen",
-    "unreadMentions": "{count} ongelezen, {mentions, plural, one {# melding} other {# meldingen}}",
-    "unreadMentionsCapped": "{count} ongelezen, meer dan {mentions} meldingen",
-    "hideChannels": "Kanalen verbergen",
-    "showChannels": "Kanalen tonen"
+    "language": "Taal"
   },
   "organizationGate": {
     "title": "Nog geen organisatie",
@@ -42,7 +35,6 @@
   "chat": {
     "channel": {
       "title": "Chat",
-      "postDailyUpdate": "Dagelijkse update plaatsen",
       "logLabelNamed": "Berichten in {name}"
     },
     "list": {
@@ -69,11 +61,11 @@
       "jumpNotFound": "Dat bericht bestaat niet meer.",
       "empty": {
         "title": "Nog geen berichten",
-        "description": "Zeg hallo tegen je team, of plaats je dagelijkse update."
+        "description": "Zeg hallo tegen je team."
       },
       "noOrganization": {
         "title": "Geen organisatie",
-        "description": "Word lid van een organisatie of maak er een aan om het Updates-kanaal te gebruiken."
+        "description": "Word lid van een organisatie of maak er een aan om Chat te gebruiken."
       }
     },
     "message": {
@@ -227,7 +219,6 @@
       "create": "Draad maken",
       "cancel": "Annuleren",
       "defaultTitle": "Draad",
-      "dailyUpdateTitle": "Dagelijkse update - {name} - {day}",
       "settings": {
         "title": "Draad bewerken",
         "name": "Naam van de draad",
@@ -273,16 +264,10 @@
       "jump": "Ga naar",
       "jumpTo": "Ga naar het bericht van {name}"
     },
-    "filters": {
-      "person": "Persoon",
-      "peopleUnavailable": "De personen van dit kanaal konden niet worden geladen."
-    },
     "search": {
       "button": "Zoeken",
       "title": "Berichten zoeken",
       "placeholder": "Berichten zoeken…",
-      "updatesPlaceholder": "Updates zoeken…",
-      "pullRequestsPlaceholder": "Pull requests zoeken…",
       "author": "Auteur",
       "anyAuthor": "Elke auteur",
       "selectedAuthor": "Gekozen auteur",
@@ -314,8 +299,8 @@
       "loadError": "Leden konden niet worden geladen.",
       "retry": "Opnieuw proberen",
       "empty": "Geen leden",
-      "online": "Online — {count}",
-      "offline": "Offline — {count}",
+      "online": "Online ({count})",
+      "offline": "Offline ({count})",
       "statusOnline": "online",
       "statusOffline": "offline"
     },
@@ -358,7 +343,7 @@
     "shortcuts": {
       "button": "Sneltoetsen",
       "title": "Sneltoetsen",
-      "description": "Sneltoetsen van het Updates-kanaal. Ze werken niet terwijl een dialoog, popover of menu open is.",
+      "description": "Sneltoetsen van Chat. Ze werken niet terwijl een dialoog, popover of menu open is.",
       "or": "of",
       "groups": {
         "composer": "Een bericht schrijven",
@@ -408,119 +393,62 @@
       }
     },
     "channels": {
-      "listLabel": "Kanalen",
       "loadError": "De kanalen konden niet worden geladen.",
       "retry": "Opnieuw proberen",
-      "empty": "Geen kanalen",
       "new": "Nieuw kanaal",
       "unread": "{count} ongelezen",
       "unreadMentions": "{count} ongelezen, {mentions, plural, one {# melding} other {# meldingen}}",
-      "dailyUpdatesBadge": "Dagelijkse updates",
-      "notMember": "Je bent geen lid van dit privékanaal. Open de leden om jezelf toe te voegen.",
       "joinVoice": "Deelnemen aan het gesprek in {name}",
-      "rowActions": "Acties voor {name}",
-      "moveUp": "Omhoog",
-      "moveDown": "Omlaag",
-      "orderSaveError": "Je volgorde van kanalen kon niet worden opgeslagen.",
-      "drag": {
-        "picked": "{name} opgepakt.",
-        "over": "{name} staat op positie {position} van {total}.",
-        "dropped": "{name} is neergezet op positie {position} van {total}.",
-        "cancelled": "{name} is niet verplaatst."
-      },
-      "private": "Privékanaal",
       "menu": "Kanaalinstellingen",
       "change": "Kanaal wijzigen",
-      "manageMembers": "Leden beheren",
-      "leaveChannel": "Kanaal verlaten",
       "deleteChannel": "Kanaal verwijderen",
       "created": "Kanaal aangemaakt.",
       "updated": "Kanaal opgeslagen.",
       "deleted": "{name} is verwijderd.",
-      "left": "Je hebt {name} verlaten.",
       "lost": {
         "title": "Je hebt geen toegang meer tot dit kanaal",
-        "description": "Het is verwijderd of privé gemaakt, of je bent eruit verwijderd.",
+        "description": "Het is verwijderd of naar een andere ruimte verplaatst, of je leest de ruimte niet meer.",
         "notice": "Je hebt geen toegang meer tot {name}. Er is nu een ander kanaal geopend.",
         "dismiss": "Sluiten"
       },
       "none": {
         "title": "Geen kanalen",
-        "description": "Er is geen kanaal dat je kunt lezen. Een eigenaar of beheerder van de organisatie kan er een aanmaken of je aan een kanaal toevoegen."
+        "description": "Er is geen kanaal dat je kunt lezen. Een eigenaar of beheerder van de organisatie kan er een aanmaken of je aan een ruimte toevoegen."
       },
       "dialog": {
         "createTitle": "Nieuw kanaal",
-        "createDescription": "Iedereen in de organisatie leest een openbaar kanaal. Alleen de leden lezen een privékanaal.",
+        "createDescription": "De ruimte van het kanaal bepaalt wie het leest: iedereen in de ruimte leest al haar kanalen.",
         "changeTitle": "Kanaal wijzigen",
-        "changeDescription": "Wijzig de naam, wie het kanaal kan lezen en het doel.",
+        "changeDescription": "Wijzig de naam, de ruimte en groep waarin het kanaal staat, en het onderwerp.",
         "name": "Naam",
         "namePlaceholder": "Bijvoorbeeld: ontwerp",
         "type": "Type",
         "typeText": "Tekst: berichten en threads",
         "typeVoice": "Spraak: praten, camera en scherm delen",
-        "visibility": "Zichtbaarheid",
-        "visibilityPublic": "Openbaar: iedereen in de organisatie",
-        "visibilityPrivate": "Privé: alleen de leden",
-        "makesPublicWarning": "Alle eerdere berichten van dit kanaal worden zichtbaar voor de hele organisatie.",
-        "members": "Leden",
-        "membersHint": "Je wordt zelf als lid toegevoegd.",
-        "membersAuthorsHint": "Iedereen die in dit kanaal heeft geschreven is geselecteerd. Je wordt zelf als lid toegevoegd.",
-        "membersPlaceholder": "Kies leden",
-        "membersSearch": "Leden zoeken",
-        "purpose": "Doel",
-        "purposeGeneral": "Algemeen",
-        "purposeDailyUpdates": "Dagelijkse updates",
-        "purposePullRequests": "Pull requests",
-        "autoPostPrivate": "Dit doel vraagt om een openbaar kanaal. Maak het kanaal openbaar of kies Algemeen.",
-        "dailyUpdatesTaken": "{name} ontvangt de dagelijkse updates. Zet dat kanaal eerst op Algemeen om hier Dagelijkse updates te kiezen.",
-        "pullRequestsTaken": "{name} is het kanaal voor pull requests. Zet dat kanaal eerst op Algemeen om hier Pull requests te kiezen.",
         "saving": "Opslaan…",
         "save": "Opslaan",
-        "create": "Aanmaken"
+        "create": "Aanmaken",
+        "space": "Ruimte",
+        "group": "Groep",
+        "noGroup": "Geen groep (bovenaan de ruimte)",
+        "topic": "Onderwerp",
+        "topicPlaceholder": "Waar het kanaal voor is",
+        "nameRequired": "Vul een naam in.",
+        "nameTooLong": "Gebruik hoogstens 80 tekens.",
+        "spaceRequired": "Kies een ruimte.",
+        "topicTooLong": "Gebruik hoogstens 250 tekens."
       },
       "delete": {
         "title": "{name} verwijderen?",
         "description": "Het kanaal wordt voor iedereen verwijderd, met de berichten, threads en bestanden.",
-        "descriptionDailyUpdates": "Het kanaal wordt voor iedereen verwijderd, met de berichten, threads en bestanden. Nieuwe dagelijkse updates verschijnen niet in de chat tot een ander kanaal het doel dagelijkse updates krijgt.",
-        "descriptionPullRequests": "Het kanaal wordt voor iedereen verwijderd, met de berichten, threads en bestanden. Nieuwe pull requests verschijnen niet in de chat tot een ander kanaal het doel pull requests krijgt.",
         "cancel": "Annuleren",
         "confirm": "Verwijderen"
       },
-      "leave": {
-        "title": "{name} verlaten?",
-        "description": "Je ziet dit privékanaal dan niet meer. Alleen een eigenaar of beheerder kan je opnieuw toevoegen.",
-        "cancel": "Annuleren",
-        "confirm": "Verlaten"
-      },
-      "members": {
-        "title": "Leden van {name}",
-        "description": "Alleen de leden van een privékanaal lezen de berichten.",
-        "listLabel": "Kanaalleden",
-        "loading": "Leden laden…",
-        "loadError": "De leden konden niet worden geladen.",
-        "retry": "Opnieuw proberen",
-        "empty": "Geen leden",
-        "you": "Jij",
-        "me": "{name} (jij)",
-        "remove": "{name} verwijderen",
-        "add": "Leden toevoegen",
-        "addPlaceholder": "Kies personen",
-        "addSearch": "Personen zoeken",
-        "addButton": "Toevoegen",
-        "added": "{count, plural, one {# lid toegevoegd.} other {# leden toegevoegd.}}",
-        "removed": "{name} is uit het kanaal verwijderd.",
-        "notOnList": "Je bent geen lid van dit privékanaal, daarom zie je de leden niet.",
-        "addMe": "Voeg mij toe"
-      },
       "errors": {
-        "membersNotExpected": "Leden kunnen alleen worden gekozen als een kanaal privé wordt.",
-        "notPrivate": "Leden worden alleen in een privékanaal beheerd.",
-        "purposePrivate": "Stel dit kanaal in op Algemeen voordat je het privé maakt.",
         "purposeTaken": "Een ander kanaal heeft dit doel al. Verwijder dat kanaal eerst.",
-        "memberNotActive": "Iedereen die je toevoegt moet een actief lid van de organisatie zijn.",
         "notFound": "Dit kanaal bestaat niet meer, of je hebt er geen toegang meer toe.",
         "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen.",
-        "noChatAccess": "Iedereen die je toevoegt moet toegang tot Chat hebben. Een eigenaar of beheerder kan die toegang geven in de Admin-app."
+        "changed": "Iemand anders heeft dit kanaal gewijzigd. De naam is nu \"{name}\". De velden die je niet hebt aangepast, tonen de nieuwe waarden. Bekijk ze en sla opnieuw op."
       }
     },
     "forward": {
@@ -655,6 +583,79 @@
       "readByAll": "Door iedereen gelezen",
       "readHeading": "Gelezen",
       "notReadYet": "Nog niet gelezen"
+    },
+    "spaces": {
+      "railLabel": "Ruimtes",
+      "private": "Directe berichten",
+      "notMember": "geen lid",
+      "members": "{count, plural, one {# lid} other {# leden}}",
+      "menu": "Menu van {name}",
+      "settings": "Ruimte-instellingen",
+      "createChannel": "Kanaal maken",
+      "createGroup": "Groep maken",
+      "channelsLabel": "Kanalen van {name}",
+      "empty": "Nog geen kanalen in deze ruimte.",
+      "loadError": "Ruimtes konden niet worden geladen.",
+      "retry": "Opnieuw proberen",
+      "collapseSaveError": "Je dichtgeklapte groepen konden niet worden opgeslagen.",
+      "create": "Nieuwe ruimte",
+      "newChannel": "Nieuw kanaal",
+      "changeGroup": "Groep {name} wijzigen",
+      "dialog": {
+        "createTitle": "Nieuwe ruimte",
+        "changeTitle": "Ruimte-instellingen",
+        "description": "De mensen die je toevoegt en de leden van de gekozen organisatiegroepen lezen alle kanalen van de ruimte.",
+        "name": "Naam",
+        "namePlaceholder": "Bijvoorbeeld: Engineering",
+        "nameRequired": "Vul een naam in.",
+        "nameTooLong": "Gebruik hoogstens 80 tekens.",
+        "people": "Mensen toevoegen",
+        "peopleHint": "Je wordt zelf toegevoegd.",
+        "peopleChangeHint": "Mensen die de ruimte al lezen staan er niet bij.",
+        "peoplePlaceholder": "Kies mensen",
+        "peopleSearch": "Mensen zoeken",
+        "named": "Genoemde personen",
+        "removePerson": "{name} verwijderen",
+        "personRemoved": "{name} is verwijderd uit de genoemde personen.",
+        "groups": "Organisatiegroepen",
+        "groupsPlaceholder": "Groep toevoegen",
+        "groupsEmpty": "Er is geen organisatiegroep toegewezen.",
+        "peopleLoadError": "De mensen konden niet worden geladen.",
+        "groupsLoadError": "Organisatiegroepen konden niet worden geladen.",
+        "groupMembers": "{count, plural, one {# lid} other {# leden}}",
+        "removeGroup": "{name} verwijderen",
+        "tooManyMembers": "Voeg hoogstens 200 mensen tegelijk toe.",
+        "tooManyGroups": "Kies hoogstens 50 groepen.",
+        "delete": "Ruimte verwijderen",
+        "deleteTitle": "{name} verwijderen?",
+        "deleteDescription": "De ruimte en haar kanaalgroepen worden voor iedereen verwijderd. Dit kan niet ongedaan worden gemaakt.",
+        "deleteBlocked": "Verplaats of verwijder de kanalen om deze ruimte te verwijderen.",
+        "created": "Ruimte aangemaakt.",
+        "saved": "Ruimte opgeslagen.",
+        "changedElsewhere": "Iemand anders heeft deze ruimte gewijzigd. De naam is nu \"{name}\". Bekijk die en sla opnieuw op om jouw naam te gebruiken.",
+        "deleted": "{name} is verwijderd."
+      },
+      "groupDialog": {
+        "createTitle": "Nieuwe groep",
+        "changeTitle": "Groep wijzigen",
+        "description": "Een groep toont kanalen van de ruimte onder één kop.",
+        "namePlaceholder": "Bijvoorbeeld: Projecten",
+        "delete": "Groep verwijderen",
+        "deleteHint": "De kanalen gaan naar boven in de ruimte.",
+        "created": "Groep aangemaakt.",
+        "saved": "Groep opgeslagen.",
+        "changedElsewhere": "Iemand anders heeft deze groep gewijzigd. De naam is nu \"{name}\". Bekijk die en sla opnieuw op om jouw naam te gebruiken."
+      },
+      "layout": {
+        "instructions": "Druk op de spatiebalk of Enter om een kanaal of groep op te pakken, verplaats met de pijltoetsen en druk opnieuw op de spatiebalk of Enter om neer te zetten. Druk op Escape om te annuleren.",
+        "move": "{name} verplaatsen",
+        "top": "de bovenkant van de ruimte",
+        "picked": "{name} opgepakt.",
+        "over": "{name} staat boven {target}.",
+        "dropped": "{name} is neergezet op {target}.",
+        "cancelled": "{name} is niet verplaatst.",
+        "changed": "Iemand anders heeft deze ruimte gewijzigd, dus je verplaatsing is niet opgeslagen. De lijst toont nu de huidige volgorde."
+      }
     }
   },
   "voice": {
