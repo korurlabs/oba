@@ -25,7 +25,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.chat.constant.controller.ChatControllerResponseConstant;
-import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.service.ChatSpaceGroupService;
@@ -93,7 +93,7 @@ public class ChatSpaceGroupController {
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID spaceId,
-            @Valid @RequestBody ChatSpaceGroupRequest request) {
+            @Valid @RequestBody ChatSpaceGroupCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ChatControllerLogConstant.CHAT_SPACE_GROUP_CREATE_REQUEST, spaceId);
 

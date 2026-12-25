@@ -13,8 +13,7 @@ import jakarta.validation.constraints.Size;
 import com.korur.oba.apps.chat.constant.ChatConstant;
 
 /**
- * Request payload used to create a group (section) of a chat space. A
- * rename also sends the version it is based on, so it has its own request.
+ * Request payload used to create a group (section) of a chat space.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -22,7 +21,7 @@ import com.korur.oba.apps.chat.constant.ChatConstant;
  * @updated 2026-12-25
  */
 @Schema(description = "Chat space group create request")
-public record ChatSpaceGroupRequest(
+public record ChatSpaceGroupCreateRequest(
 
         @Schema(description = "Group name, stored trimmed; two groups may share a name",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "Projects")

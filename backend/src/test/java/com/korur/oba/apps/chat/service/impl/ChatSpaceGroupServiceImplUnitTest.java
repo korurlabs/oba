@@ -32,7 +32,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
-import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
@@ -123,7 +123,7 @@ class ChatSpaceGroupServiceImplUnitTest {
     @DisplayName("createGroup: adding a section to a space")
     class CreateGroup {
 
-        private final ChatSpaceGroupRequest request = new ChatSpaceGroupRequest("Projects");
+        private final ChatSpaceGroupCreateRequest request = new ChatSpaceGroupCreateRequest("Projects");
 
         // The space is a live space of the organization with two groups, the last one at position 3.
         private void aSpaceWithTwoGroupsUpToPosition3() {
