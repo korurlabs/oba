@@ -118,8 +118,10 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Its text, and its HTML without anything that could harm the reader
         MailContent content = readContent(mailboxes, mail, showRemoteImages);
-        // The invitation in it, and whether the user is free then
-        MailboxInvitationResponse invitation = readInvitation(mailboxes, mail, timeZone);
+        // The invitation in it, which most mails do not have
+        Optional<MailInvitation> found = findInvitation(mailboxes, mail);
+        // What is shown of it, with whether the user is free then
+        MailboxInvitationResponse invitation = buildInvitation(mailboxes, mail, found, timeZone);
         // What the web app shows of it
         MailboxMessageResponse response = mailboxMessageMapper.toMessageResponse(mail, mailboxes, content,
                 invitation);
@@ -172,39 +174,43 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         return mailContentReader.read(mail.email(), texts, showRemoteImages);
     }
 
-    private MailboxInvitationResponse readInvitation(OpenMailboxes mailboxes, FoundMail mail, ZoneId timeZone) {
+    private Optional<MailInvitation> findInvitation(OpenMailboxes mailboxes, FoundMail mail) {
         try {
-            Optional<MailInvitation> invitation = mailInvitationHelper.find(mailboxes, mail);
-            // Most mails bring none
-            if (invitation.isEmpty()) {
-                return null;
-            }
-            Boolean isFree = checkIsFree(mailboxes, mail, invitation.get().event(), timeZone);
-            return mailboxMessageMapper.toInvitationResponse(invitation.get().event(), isFree);
+            return mailInvitationHelper.find(mailboxes, mail);
+        } catch (DateTimeException exception) {
+            // rule-10-no-op -- reason: the sender wrote its times, which can lie beyond every calendar.
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE,
+                    mail, exception.getClass().getSimpleName());
+            return Optional.empty();
+        } catch (ApplicationException exception) {
+            // rule-10-no-op -- reason: a broken invitation must not keep the user from reading the mail it came in.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE,
+                    mail, exception.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    private MailboxInvitationResponse buildInvitation(OpenMailboxes mailboxes, FoundMail mail,
+                                                      Optional<MailInvitation> found, ZoneId timeZone) {
+        // Most mails bring none
+        if (found.isEmpty()) {
+            return null;
+        }
+        Boolean isFree = null;
+        try {
+            isFree = mailInvitationHelper.isFree(mailboxes, found.get().event(), timeZone);
         } catch (DateTimeException exception) {
             // rule-10-no-op -- reason: the sender wrote its times, which can lie beyond every calendar.
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE,
                     mail, exception.getClass().getSimpleName());
             return null;
         } catch (ApplicationException exception) {
-            // rule-10-no-op -- reason: a broken invitation must not keep the user from reading the mail it came in.
-            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE,
-                    mail, exception.getClass().getSimpleName());
-            return null;
-        }
-    }
-
-    private Boolean checkIsFree(OpenMailboxes mailboxes, FoundMail mail, StalwartCalendarEvent event,
-                                ZoneId timeZone) {
-        try {
-            return mailInvitationHelper.isFree(mailboxes, event, timeZone);
-        } catch (ApplicationException exception) {
             // rule-10-no-op -- reason: the invitation was read and can be answered. The user sees that Oba does not
             // know whether they are free.
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.CALENDAR_UNREADABLE,
                     mail, exception.getClass().getSimpleName());
-            return null;
         }
+        return mailboxMessageMapper.toInvitationResponse(found.get().event(), isFree);
     }
 
     private Optional<StalwartEmailPart> findAttachment(FoundMail mail, String attachmentId) {
