@@ -15,13 +15,16 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.entity.ChatSpace;
+import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
@@ -32,8 +35,12 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * The space query service decides who sees a space and calls this validator
  * to refuse the others; the space service checks a new space's members and
  * the organization's space limit here, refuses an update based on an
- * outdated version, and keeps a space that still holds a live channel from
- * being deleted. It depends on nothing but logging, so the space query
+ * outdated version, keeps a space that still holds a live channel from
+ * being deleted, lets only owners and admins take someone else off a
+ * space, and checks the organization groups assigned to a space; the space
+ * group writes call it to hold a space's group limit and to refuse a
+ * rename based on an outdated version. It depends on
+ * nothing but logging, so the space query
  * service, which the channel and pull request share services reach, can use
  * it without a constructor cycle through the wider chat validator.
  *
@@ -146,6 +153,102 @@ public class ChatSpaceValidator {
     }
 
     /**
+     * Ensures a user may take someone off a space's list: owners and admins
+     * remove anyone, every other member only themselves, which is leaving.
+     * The refusal answers a request the client does not offer, so it is
+     * logged at warn.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @param spaceId      the space
+     * @param callerId     the caller
+     * @param ownerOrAdmin true when the caller owns or administers the organization
+     * @param userId       the user to take off the list
+     * @throws ForbiddenException SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED when a member or guest removes someone else
+     */
+    public void ensureCanRemoveSpaceMember(UUID spaceId, UUID callerId, boolean ownerOrAdmin, UUID userId) {
+        // An owner or admin decides who reads the space.
+        if (ownerOrAdmin) {
+            return;
+        }
+        // Anyone else may only take themselves off the list.
+        if (!callerId.equals(userId)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_SPACE_MEMBER_REMOVE_REFUSED, spaceId, userId);
+            throw new ForbiddenException(ExceptionDomainKazanError.SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED);
+        }
+    }
+
+    /**
+     * Ensures every group to assign to a space is a live group of the space's
+     * organization, so a space never reaches people through a group that is
+     * missing, deleted or of another organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-25
+     * @param requestedGroups the groups to assign
+     * @param liveGroups      the live groups of the organization among them
+     * @throws NotFoundException NOT_GROUP_FOUND for the first group that is not one of them
+     */
+    public void ensureSpaceOrganizationGroupsLive(Collection<UUID> requestedGroups, Collection<UUID> liveGroups) {
+        // Every group to assign is checked, in the order asked.
+        for (UUID groupId : requestedGroups) {
+            // A group that is not a live group of the organization is refused.
+            if (!liveGroups.contains(groupId)) {
+                loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                        ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_NOT_FOUND, groupId);
+                throw new NotFoundException(ExceptionDomainAccessError.NOT_GROUP_FOUND);
+            }
+        }
+    }
+
+    /**
+     * Ensures a space stays within its organization group limit once groups
+     * are assigned to it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @param spaceId    the space
+     * @param liveGroups the number of live groups assigned to it, the new ones included
+     * @throws ValidationException VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED above the most allowed
+     */
+    public void ensureSpaceOrganizationGroupLimitNotExceeded(UUID spaceId, int liveGroups) {
+        // A space above the limit after the assignment is refused, which rolls the assignment back.
+        if (liveGroups > ChatConstant.MAX_ORGANIZATION_GROUPS_PER_SPACE) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED, spaceId, liveGroups);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED);
+        }
+    }
+
+    /**
+     * Ensures a group taken off a space was assigned to it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @param spaceId the space
+     * @param groupId the organization group
+     * @param removed how many assignments of the group were taken off the space
+     * @throws NotFoundException NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND when none was
+     */
+    public void ensureSpaceOrganizationGroupAssigned(UUID spaceId, UUID groupId, int removed) {
+        // Taking off nothing means the group was never assigned to the space.
+        if (removed == 0) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_NOT_ASSIGNED, spaceId, groupId);
+            throw new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND);
+        }
+    }
+
+    /**
      * Purpose:
      * Ensures an update of a space is based on its stored version.
      *
@@ -169,6 +272,61 @@ public class ChatSpaceValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_VERSION_OUTDATED,
                     space.getId(), version, space.getVersion());
             throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures a space has room for one more group (section).
+     *
+     * Bigger picture:
+     * A space's channel column stays short enough to scan, so a space holds
+     * at most {@link ChatConstant#MAX_GROUPS_PER_SPACE} live groups. The
+     * caller counts the groups under the space-row lock. The refusal is a
+     * client mistake, so it is logged at info.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param spaceId    the space
+     * @param liveGroups the number of live groups the space has now
+     * @throws ValidationException VAL_CHAT_SPACE_GROUP_LIMIT_REACHED when the space is at the limit already
+     */
+    public void ensureSpaceGroupLimitNotReached(UUID spaceId, long liveGroups) {
+        // A space at the limit takes no further group.
+        if (liveGroups >= ChatConstant.MAX_GROUPS_PER_SPACE) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_GROUP_LIMIT_REACHED,
+                    spaceId, liveGroups);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_GROUP_LIMIT_REACHED);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures a rename of a space group is based on its stored version.
+     *
+     * Bigger picture:
+     * Two admins who rename the same group from the same copy would otherwise overwrite each other
+     * silently; the second one is refused and reloads. A concurrent rename that passes this check at the
+     * same moment fails at the flush on Hibernate's optimistic lock, which also answers 409. The refusal
+     * is a client conflict, not refused access, so it is logged at info.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     * @param group   the stored group
+     * @param version the version the client read
+     * @throws ConflictException STA_CHAT_SPACE_GROUP_VERSION_OUTDATED when another rename was stored since
+     */
+    public void ensureSpaceGroupVersionCurrent(ChatSpaceGroup group, long version) {
+        // A version other than the stored one means another admin renamed the group since the client read it.
+        if (version != group.getVersion()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_SPACE_GROUP_VERSION_OUTDATED, group.getId(), version,
+                    group.getVersion());
+            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_GROUP_VERSION_OUTDATED);
         }
     }
 }
