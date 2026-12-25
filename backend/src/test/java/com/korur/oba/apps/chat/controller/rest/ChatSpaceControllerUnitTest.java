@@ -104,7 +104,7 @@ class ChatSpaceControllerUnitTest {
         void renamedSpace_isReturnedWith200() {
             // Arrange: the service renames the space to Design.
             UUID spaceId = UUID.randomUUID();
-            ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design");
+            ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design", 0L);
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Design").build();
             when(chatSpaceService.updateSpace(user, organizationId, spaceId, request)).thenReturn(space);
 

@@ -357,6 +357,7 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_SPACE_NOT_READ = "Chat space not read by user: spaceId={}, userId={}";
     public static final String CHAT_SPACE_LIMIT_REACHED = "Chat space limit reached: spaces={}";
     public static final String CHAT_SPACE_NOT_EMPTY = "Chat space still holds channels: spaceId={}";
+    public static final String CHAT_SPACE_VERSION_OUTDATED = "Chat space update based on an outdated version: spaceId={}, version={}, storedVersion={}";
     public static final String CHAT_SPACE_MEMBER_NOT_ACTIVE = "Chat space member is no active member of the organization: userId={}";
     public static final String CHAT_SPACE_MEMBER_REMOVE_REFUSED = "Chat space member removal refused: spaceId={}, userId={}";
     public static final String CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED = "Chat space organization group limit reached: spaceId={}, groups={}";

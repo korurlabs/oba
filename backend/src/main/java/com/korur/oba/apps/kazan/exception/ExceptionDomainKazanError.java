@@ -351,6 +351,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN("KAZ_STA_044", "Operate recorded this evidence from a device check, so it cannot be edited.", ExceptionCategory.STA),
     // Deleting a space would hide its channels from everyone but owners and admins.
     STA_CHAT_SPACE_NOT_EMPTY("KAZ_STA_045", "Space not empty: move or delete its channels first.", ExceptionCategory.STA),
+    // A full update of a space names the version it read; another stored version means another admin changed it since.
+    STA_CHAT_SPACE_VERSION_OUTDATED("KAZ_STA_049", "The space was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

@@ -14,6 +14,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
+import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -32,10 +33,11 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * Bigger picture:
  * The space query service decides who sees a space and calls this validator
  * to refuse the others; the space service checks a new space's members and
- * the organization's space limit here, keeps a space that still holds a
- * live channel from being deleted, lets only owners and admins take
- * someone else off a space, and checks the organization groups assigned to
- * a space. It depends on nothing but logging, so the space query
+ * the organization's space limit here, refuses an update based on an
+ * outdated version, keeps a space that still holds a live channel from
+ * being deleted, lets only owners and admins take someone else off a
+ * space, and checks the organization groups assigned to a space. It
+ * depends on nothing but logging, so the space query
  * service, which the channel and pull request share services reach, can use
  * it without a constructor cycle through the wider chat validator.
  *
@@ -240,6 +242,33 @@ public class ChatSpaceValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_NOT_ASSIGNED, spaceId, groupId);
             throw new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures an update of a space is based on its stored version.
+     *
+     * Bigger picture:
+     * The space service locks the space row first, so a second update based
+     * on the same version waits, then sees the raised version and is refused
+     * here instead of failing on Hibernate's optimistic lock. The refusal is a
+     * client conflict, not refused access, so it is logged at info.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param space   the stored space
+     * @param version the version the client read
+     * @throws ConflictException STA_CHAT_SPACE_VERSION_OUTDATED when another update was stored since
+     */
+    public void ensureSpaceVersionCurrent(ChatSpace space, long version) {
+        // A version other than the stored one means another admin changed the space since the client read it.
+        if (version != space.getVersion()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_VERSION_OUTDATED,
+                    space.getId(), version, space.getVersion());
+            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED);
         }
     }
 }
