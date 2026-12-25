@@ -12,7 +12,7 @@ import { toast, type ExternalToast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
 import { useSecondsUntil } from "@/hooks/use-seconds-until";
-import { busyUntil } from "@/lib/api/busy";
+import { busyUntil, NOT_PASSED_ON } from "@/lib/api/busy";
 import {
   answerInvitation,
   deleteMail,
@@ -159,10 +159,10 @@ function useSendError(messageId: string, textKey: string) {
   };
 }
 
-type ChangeOptions<Request> = {
+type ChangeOptions<Request, Answer> = {
   /** Brings the screen up to date, when loading everything again is not enough. */
   refresh?: (request: Request) => void | Promise<void>;
-  afterUndo?: (request: Request) => void;
+  afterUndo?: (request: Request, answer: Answer) => void;
   onError?: (error: Error, mailId?: string) => void;
   /** The text this change is about. One change of a text at a time, whichever form started it. */
   textKey?: string;
@@ -176,10 +176,10 @@ type ChangeOptions<Request> = {
  * second press while the first is on its way does nothing, and neither does one
  * while a busy mail server wants to be left alone.
  */
-export function useUndoableChange<Request>(
-  change: (request: Request) => Promise<ApiResponse<MailChange>>,
+export function useUndoableChange<Request, Answer extends MailChange = MailChange>(
+  change: (request: Request) => Promise<ApiResponse<Answer>>,
   done: (request: Request) => string,
-  { refresh, afterUndo, onError, textKey, messageId }: ChangeOptions<Request> = {}
+  { refresh, afterUndo, onError, textKey, messageId }: ChangeOptions<Request, Answer> = {}
 ) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
@@ -191,10 +191,10 @@ export function useUndoableChange<Request>(
   const key = textKey ?? ownKey;
 
   const undo = useMutation({
-    mutationFn: ({ undoToken }: { undoToken: string; request: Request }) =>
+    mutationFn: ({ undoToken }: { undoToken: string; request: Request; answer: Answer }) =>
       undoMailChange(undoToken),
-    onSuccess: (_, { request }) => {
-      afterUndo?.(request);
+    onSuccess: (_, { request, answer }) => {
+      afterUndo?.(request, answer);
       return reload();
     },
     onError: (error, again) => {
@@ -202,18 +202,20 @@ export function useUndoableChange<Request>(
         console.error("[mail] undo stopped the mail, but could not put it back:", error);
         toast.error(t("errors.notPutBack"), UNTIL_CLOSED);
         // Nobody got the reply, so its text must not be lost with it.
-        afterUndo?.(again.request);
+        afterUndo?.(again.request, again.answer);
         return reload();
       }
-      // The message with the Undo closed when it was pressed, so this one offers it again.
+      // The message with the Undo closed when it was pressed, so this one offers it again, and
+      // stays until the wait is over and the Undo can work.
       const action = { label: t("undo"), onClick: () => undo.mutate(again) };
-      if (!showBusy(error, "busy", { action })) showError(error);
+      if (!showBusy(error, "busy", { action, ...UNTIL_CLOSED })) showError(error);
     },
   });
   const mutation = useMutation({
     mutationFn: change,
     onSuccess: (response, request) => {
-      const { undoToken, refusedRecipients = [] } = response.data ?? {};
+      const answer = response.data;
+      const { undoToken, refusedRecipients = [] } = answer ?? {};
       // No button to send it again: that would give the mail twice to those who have it.
       const isRefused = refusedRecipients.length > 0;
       const addresses = refusedRecipients.join(", ");
@@ -221,9 +223,10 @@ export function useUndoableChange<Request>(
       show(isRefused ? t("errors.partlyRefused", { addresses }) : done(request), {
         id: messageId,
         ...(isRefused && UNTIL_CLOSED),
-        action: undoToken
-          ? { label: t("undo"), onClick: () => undo.mutate({ undoToken, request }) }
-          : undefined,
+        action:
+          answer && undoToken
+            ? { label: t("undo"), onClick: () => undo.mutate({ undoToken, request, answer }) }
+            : undefined,
       });
       return refresh ? refresh(request) : reload();
     },
@@ -231,7 +234,7 @@ export function useUndoableChange<Request>(
     onSettled: (_, error) => onItsWay.end(key, !error),
   });
 
-  type Options = MutateOptions<ApiResponse<MailChange>, Error, Request>;
+  type Options = MutateOptions<ApiResponse<Answer>, Error, Request>;
   const mutate = (request: Request, options?: Options) => {
     if (!mustWait && onItsWay.start(key)) mutation.mutate(request, options);
   };
@@ -369,7 +372,11 @@ export function useSaveDraft(
       onSaved();
       drop(draftId);
     },
-    afterUndo: putBack,
+    afterUndo: (written, { draftId }) => {
+      // The text is the unsaved form's again, and so is the id of its unclear send.
+      sendIds.move(mailTextKey(owner, draftId), textKey);
+      putBack(written);
+    },
     textKey,
     messageId: DRAFT_SAVED,
   });
@@ -435,7 +442,9 @@ export function useMarkMailRead() {
   return useMutation({
     mutationFn: markMailRead,
     // The user did not ask for this, so a busy server is asked once more before they hear of it.
-    retry: (failures, error) => failures === 0 && busyUntil(error) !== null,
+    // The API client already repeats a request the server did not pass on.
+    retry: (failures, error) =>
+      failures === 0 && busyUntil(error) !== null && !isApiError(error, NOT_PASSED_ON),
     retryDelay: (_, error) => Math.max(0, (busyUntil(error) ?? 0) - Date.now()),
     onSuccess: (_, mailId) => {
       cache.markRead(mailId);
