@@ -98,10 +98,10 @@ public class MailSendHelper {
         // A copy from a try that failed would look like a mail that still has to be sent
         mailSentHelper.discardUnsent(mailboxes, folders, handOver.unsentCopies());
         // The user learns whether it went out and which addresses to correct
-        SentMail result = toSentMail(sent, outside, refused, isStopped);
+        SentMail whatBecameOfTheMail = buildOutcome(sent, outside, refused, isStopped);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_SENT, messageId,
-                sent.emailId(), result.outcome());
-        return result;
+                sent.emailId(), whatBecameOfTheMail.outcome());
+        return whatBecameOfTheMail;
     }
 
     private MailHandOver handOver(OpenMailboxes mailboxes, MailFolders folders, StalwartNewEmail email,
@@ -173,7 +173,7 @@ public class MailSendHelper {
         return outside;
     }
 
-    private SentMail toSentMail(StalwartSentEmail sent, List<String> outside, List<String> refused,
+    private SentMail buildOutcome(StalwartSentEmail sent, List<String> outside, List<String> refused,
                                 boolean isStopped) {
         // Without a sending there is nothing to call back
         if (!outside.isEmpty()) {
