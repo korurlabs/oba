@@ -1,8 +1,8 @@
 # Oba Helm chart
 
-Runs Oba on Kubernetes: the Spring Boot API (`api`) and the seven Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak` and `account`. Each component is one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget.
+Runs Oba on Kubernetes: the Spring Boot API (`api`), the seven Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak` and `account`, LiveKit, the media server of the voice and video calls, and Euro Office, the document editor. The API and each web app are one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget. LiveKit is one Deployment with two Services, and Euro Office one Deployment with one Service and a volume.
 
-The chart creates no Secret, database or identity provider. You bring PostgreSQL, an OpenID Connect issuer (Oba is developed against Keycloak) and the environment of each component.
+The chart creates no database or identity provider, and no Secret but the keys of the [bundled servers](#secrets-of-the-bundled-servers). You bring PostgreSQL, an OpenID Connect issuer (Oba is developed against Keycloak) and the environment of each component.
 
 ## Install
 
@@ -18,7 +18,7 @@ Every object is named `<fullname>-<component>`, and each Service `<fullname>-<co
 
 ## Values
 
-Every component has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak` and `account`:
+Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak` and `account`:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -38,10 +38,79 @@ Every component has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak
 | `nodeSelector`, `tolerations`, `affinity` | empty | Scheduling. |
 | `serviceAccount.create`, `serviceAccount.annotations` | `true`, `{}` | ServiceAccount. Its token for the Kubernetes API is never mounted; the workload identity webhook can still mount its Azure token. |
 | `service.type`, `service.port`, `service.annotations` | `ClusterIP`, `80`, `{}` | Service. The container listens on 8080. |
-| `ingress.enabled`, `className`, `annotations`, `hosts`, `tls` | off | A standard Ingress. `hosts` is a list of `{host, paths: [{path, pathType}]}`; `paths` defaults to `/` with `Prefix`. |
+| `ingress.enabled`, `className`, `annotations`, `hosts`, `tls` | off | A standard Ingress. `hosts` is a list of `{host, paths: [{path, pathType}]}`; `paths` defaults to `/` with `Prefix`. The Ingress of `api` also carries `/rtc` for LiveKit, and that of `drive` `/office` for Euro Office. |
 | `pdb.enabled`, `pdb.maxUnavailable` | `false`, `1` | PodDisruptionBudget. |
 
 Top level: `nameOverride`, `fullnameOverride`, `imagePullSecrets` and `commonLabels`.
+
+## Voice and video calls (LiveKit)
+
+The chart runs one [LiveKit](https://github.com/livekit/livekit) server (Apache-2.0, `docker.io/livekit/livekit-server`) and points the API at it: internal address, keys and webhook need nothing from you. It is on by default and renders only while `api` does. Calls work once you give two things the chart cannot know:
+
+1. **The address browsers open calls at.** With `api.ingress` on, this is already done: the Ingress of the API also sends `/rtc` to LiveKit, and browsers use `wss://<first API host>`. Otherwise set `livekit.publicUrl` and route `/rtc` of that host to the Service `<fullname>-livekit-service`, port 7880, with WebSocket support. Do not publish its other paths. Browsers allow a microphone only on an https page, so the address is `wss://`.
+2. **The public IPv4 address of the media Service**, in `livekit.media.nodeIp`. Audio and video do not pass the Ingress. Browsers send them to the Service `<fullname>-livekit-media` on UDP 7882, or on TCP 7881 where UDP is blocked, so your firewall must let both in from everywhere. After the first install, read the address with `kubectl get service <fullname>-livekit-media` and upgrade with it, or reserve a static address first and attach it through `livekit.media.service.annotations`.
+
+The install succeeds without them. Without the first, the API refuses to start a call; without the second, people join a call but hear and see nothing from outside the cluster. The notes Helm prints say what is missing.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `livekit.enabled` | `true` | Render LiveKit and connect the API to it. |
+| `livekit.publicUrl` | `wss://` and the first host of `api.ingress` | Address browsers open calls at. |
+| `livekit.existingSecret` | empty: generated | Secret with `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` (at least 32 bytes). |
+| `livekit.media.nodeIp` | empty | Public IPv4 address of the media Service. An address, not a host name. |
+| `livekit.media.useExternalIp` | `false` | Ask a public STUN server for the address instead. Right only where the pod's outbound address is also its inbound one, such as a single node. LiveKit does not start while no STUN server answers. |
+| `livekit.media.udpPort`, `livekit.media.tcpPort` | `7882`, `7881` | Media ports, the same inside and outside the cluster. |
+| `livekit.media.service.type` | `LoadBalancer` | See below. |
+| `livekit.media.service.externalTrafficPolicy`, `livekit.media.service.annotations` | `Local`, `{}` | Media Service. |
+| `livekit.image`, `resources`, `podSecurityContext`, `securityContext`, `podLabels`, `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | see `values.yaml` | As for the components. |
+
+The type of the media Service:
+
+- `LoadBalancer` needs a load balancer that carries UDP and TCP in one Service, which not every cloud's does, and usually costs one public address. Without one the Service stays pending: Oba runs, calls do not, and `helm --wait` runs into its timeout.
+- `NodePort` suits a cluster whose nodes have public addresses. Set `udpPort` and `tcpPort` to free ports of the node port range, such as 30882 and 30881, and `nodeIp` to the address of the node that runs LiveKit.
+- `ClusterIP` publishes nothing.
+
+There is one LiveKit pod, without Redis, so a restart waits up to ten minutes for running calls. TURN is off: a caller whose network allows neither port cannot join.
+
+To use a LiveKit server of your own, set `livekit.enabled: false` and give `api` the keys `LIVEKIT_PUBLIC_URL`, `LIVEKIT_INTERNAL_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`. Its webhook goes to `/kazan/integrations/livekit/webhook` of the API.
+
+## Document editing (Euro Office)
+
+The chart runs one [Euro Office](https://github.com/Euro-Office/DocumentServer) document server (AGPL-3.0, `ghcr.io/euro-office/documentserver`), in which Oba opens Word and Excel documents, and points the API at it: internal addresses and JWT secret need nothing from you. It is on by default and renders only while `api` does.
+
+Browsers load the editor under `/office` on the Drive host. With `drive.ingress` on, that is already done: the Ingress of Drive also sends `/office` to the editor. Otherwise set `euroOffice.publicUrl` and route its host yourself, with WebSocket support, to the Service `<fullname>-euro-office-service`:
+
+- `https://<host>/office`: port 8080, with the path unchanged. No prefix has to be removed.
+- `https://<host>` without a path: port 80.
+
+The editor serves only from its root, and an Ingress has no standard way to remove a path prefix, so a small nginx in the editor's pod does it. The Ingress therefore needs no rewrite annotation and no controller of a certain kind. What still depends on the controller, through `drive.ingress.annotations`:
+
+- **ingress-nginx** refuses a request body above 1 MB, such as a pasted picture, unless you set `nginx.ingress.kubernetes.io/proxy-body-size: 100m`.
+- **AWS Load Balancer Controller** reaches the `ClusterIP` Services of this chart only with `alb.ingress.kubernetes.io/target-type: ip`.
+- **GKE Ingress** needs container-native load balancing for them, and closes a WebSocket after 30 seconds unless a BackendConfig raises `timeoutSec` on the editor's Service, for which the chart has no value. Use another controller there, or route the editor yourself.
+- A rewrite or login annotation on Drive's Ingress also applies to `/office`; a rewrite breaks the editor.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `euroOffice.enabled` | `true` | Render the editor and connect the API to it. |
+| `euroOffice.publicUrl` | `https://<first Drive host>/office` | Address browsers load the editor from. |
+| `euroOffice.existingSecret` | empty: generated | Secret with `JWT_SECRET` (at least 32 bytes). |
+| `euroOffice.persistence.size`, `euroOffice.persistence.storageClass` | `10Gi`, the cluster's default | Volume of the editor's database and working files. |
+| `euroOffice.persistence.existingClaim` | empty | A claim you manage. The chart uses its folders `postgresql`, `data` and `lib`. |
+| `euroOffice.resources` | 1 GiB requested, 3 GiB at most | The editor uses about 1 GB. |
+| `euroOffice.image`, `podLabels`, `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | see `values.yaml` | As for the components. |
+
+The pod starts as root, because the image runs its own PostgreSQL, Redis, RabbitMQ and nginx, each under its own user. A namespace that enforces the restricted Pod Security Standard refuses it. There is one pod and an update stops it before the new one starts, so the editor is away for a few minutes. Close open documents before you turn the editor off: Helm then deletes the volume the chart created, and with it edits that are not saved to Oba yet.
+
+To use a Euro Office server of your own, set `euroOffice.enabled: false` and give `api` the keys `EURO_OFFICE_PUBLIC_URL`, `EURO_OFFICE_INTERNAL_URL`, `EURO_OFFICE_BACKEND_URL` (where that server reaches the API) and `EURO_OFFICE_JWT_SECRET`.
+
+## Secrets of the bundled servers
+
+Without an `existingSecret`, the chart creates the Secrets `<fullname>-livekit-keys` and `<fullname>-euro-office-jwt` with random values. A Job, `<fullname>-create-secrets`, does this in the cluster before each install and upgrade, with the image of `kazan` and a ServiceAccount that may only create Secrets. It leaves a Secret that exists alone, so the values stay the same on every upgrade, also under Argo CD, which runs the Job before each sync. Values made while the chart renders would change there on every render.
+
+- `helm uninstall` keeps the Secrets. Delete them yourself.
+- To rotate, delete the Secret, upgrade (or sync), then restart the API and the server.
+- Where the deployer may not create a Role, or a network policy keeps the Job from the Kubernetes API, create the Secret yourself and set `existingSecret`. The Job then does not render.
 
 ## Environment
 
@@ -93,7 +162,8 @@ Every web app reads the same keys:
 | `AUTH_SECRET` | Auth.js session secret, for example `openssl rand -base64 32`. |
 | `AUTH_KEYCLOAK_ISSUER` | Issuer URL of the OpenID Connect realm. |
 | `AUTH_KEYCLOAK_ID`, `AUTH_KEYCLOAK_SECRET` | The OpenID Connect client of this app. |
-| `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `DRIVE_URL`, `ULAK_URL`, `ACCOUNT_URL` | Public URLs of the other apps, for the app switcher. |
+| `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `DRIVE_URL`, `MAIL_URL`, `ULAK_URL`, `ACCOUNT_URL` | Public URLs of the other apps, for the app switcher. An unset one falls back to its `korur.com` address. |
+| `VAULT_URL` | Optional. Address of Vault, which the app switcher links to. Default `https://kagi.pw`. |
 
 The chart sets `HOSTNAME=0.0.0.0`, so that Next.js listens on every interface of the pod.
 
@@ -128,6 +198,15 @@ otak:
 
 ## Upgrades
 
+The first release with LiveKit and Euro Office starts both in existing installs too:
+
+- LiveKit: one pod (256 MiB of memory requested, 2 GiB at most) and a `LoadBalancer` Service, which many clouds bill.
+- Euro Office: one pod that uses about 1 GB of memory (1 GiB requested, 3 GiB at most) and a 10 GiB volume.
+
+From a release without these two servers, upgrade with `--reset-then-reuse-values` or with your values file: `helm upgrade --reuse-values` fails, because the old values have no `livekit` and `euroOffice`.
+
+Set `livekit.enabled: false` and `euroOffice.enabled: false` before the upgrade to keep an install as it was. Do so too if `api` already reads the `LIVEKIT_*` or `EURO_OFFICE_*` keys of another server through `envFrom`: the chart's values win over those. A key set in `api.env` wins over the chart's.
+
 The API migrates the database when it starts, and a rolling update starts the new pod before the old one stops, so for a short time the previous release runs on the new schema. Every Oba release keeps its migrations compatible with the release before it. Flyway never rolls back: to go back a release, the schema must still suit it.
 
 The upgrade notes below name the releases that break this rule.
@@ -146,3 +225,5 @@ The rename also changes the chart. Take these steps before the upgrade:
 ## License
 
 AGPL-3.0-only. Source: https://github.com/korurlabs/oba
+
+LiveKit (Apache-2.0) and Euro Office (AGPL-3.0) are separate programs. The chart names their images and does not contain them.

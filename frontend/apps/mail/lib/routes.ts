@@ -19,3 +19,17 @@ export function mailViewOf(pathname: string): MailView | null {
 export function newMailPath(pathname: string): string {
   return `${mailViewPath(mailViewOf(pathname) ?? MailFolder.inbox)}?compose=new`;
 }
+
+/** The sign-in route, back to `callbackUrl` afterwards. Never locale-prefixed. */
+export function loginPath(callbackUrl?: string): string {
+  return withCallbackUrl("/api/auth/login", callbackUrl);
+}
+
+/** The route that sends a user to onboarding, unless they have finished it by now. */
+export function onboardingPath(callbackUrl?: string): string {
+  return withCallbackUrl("/api/auth/onboarding", callbackUrl);
+}
+
+function withCallbackUrl(path: string, callbackUrl?: string): string {
+  return callbackUrl ? `${path}?callbackUrl=${encodeURIComponent(callbackUrl)}` : path;
+}
