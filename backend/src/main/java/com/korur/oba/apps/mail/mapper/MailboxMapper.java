@@ -5,8 +5,10 @@ import org.springframework.stereotype.Component;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
@@ -30,24 +32,23 @@ public class MailboxMapper {
      * @return the unread mail of the inbox, and all mail of the others
      */
     public MailboxCountsResponse toCountsResponse(List<StalwartMailbox> folders) {
+        // The folders by their role
+        MailFolders foldersByRole = new MailFolders(folders);
         // The inbox shows what is unread, the others show everything in them
         return MailboxCountsResponse.builder()
-                .inbox(findFolder(folders, MailboxFolder.INBOX).unreadEmails())
-                .later(findFolder(folders, MailboxFolder.LATER).totalEmails())
-                .drafts(findFolder(folders, MailboxFolder.DRAFTS).totalEmails())
-                .blocked(findFolder(folders, MailboxFolder.BLOCKED).totalEmails())
+                .inbox(findFolder(foldersByRole, MailboxFolder.INBOX).unreadEmails())
+                .later(findFolder(foldersByRole, MailboxFolder.LATER).totalEmails())
+                .drafts(findFolder(foldersByRole, MailboxFolder.DRAFTS).totalEmails())
+                .blocked(findFolder(foldersByRole, MailboxFolder.BLOCKED).totalEmails())
                 .build();
     }
 
-    private StalwartMailbox findFolder(List<StalwartMailbox> folders, MailboxFolder wanted) {
-        // The mail server names a folder by its role, whatever language its name is in
-        for (StalwartMailbox folder : folders) {
-            // The first one with the role is the one the server uses itself
-            if (wanted.getRole().equals(folder.role())) {
-                return folder;
-            }
+    private StalwartMailbox findFolder(MailFolders folders, MailboxFolder wanted) {
+        Optional<StalwartMailbox> folder = folders.find(wanted.getRole());
+        // A mailbox gets some folders only once something is put in them, and until then they count nothing
+        if (folder.isEmpty()) {
+            return new StalwartMailbox("", wanted.getRole(), 0, 0);
         }
-        // A mailbox gets some folders only once something is put in them
-        return new StalwartMailbox("", wanted.getRole(), 0, 0);
+        return folder.get();
     }
 }
