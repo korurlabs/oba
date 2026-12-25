@@ -68,13 +68,14 @@ public interface ChatChannelMapper {
     ChatChannel toEntity(ChatChannelCreateRequest request);
 
     /**
-     * Applies a full update of name, purpose and topic, a missing topic clearing it; the type and the
-     * visibility never change, and the slug is managed by the channel service.
+     * Applies the name and the purpose of an update; the type and the visibility never change, and the
+     * slug, the place and the topic are set by the channel service, which keeps the topic on an update
+     * without a version.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-11-18
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      * @param channel the stored channel
      * @param request the update request
      */
@@ -91,7 +92,7 @@ public interface ChatChannelMapper {
     @Mapping(target = "position", ignore = true)
     @Mapping(target = "visibility", ignore = true)
     @Mapping(target = "name", source = "name", qualifiedByName = "trimName")
-    @Mapping(target = "topic", source = "topic", qualifiedByName = "trimName")
+    @Mapping(target = "topic", ignore = true)
     @Mapping(target = "purpose", source = "purpose")
     @Mapping(target = "version", ignore = true)
     void updateEntity(@MappingTarget ChatChannel channel, ChatChannelUpdateRequest request);

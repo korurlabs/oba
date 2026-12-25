@@ -175,7 +175,8 @@ public class ChatChannelController {
     }
 
     /**
-     * Applies a full update of name, purpose and topic; a request without a topic clears it.
+     * Applies a full update of name, purpose, topic and place; an update without a version, from an
+     * installed mobile app, keeps the stored topic and place.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -184,14 +185,16 @@ public class ChatChannelController {
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
      * @param channelId      ID of the channel
-     * @param request        the name, purpose and topic, and the version read
+     * @param request        the name, purpose, topic and place, and the version read
      * @return the updated channel with its new version
      */
     @PutMapping({CHAT_CHANNELS_PATH + "/{channelId}", KAZAN_CHAT_CHANNELS_PATH + "/{channelId}"})
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Update chat channel",
-            description = "OWNER or ADMIN only; replaces the name, the purpose and the topic, and a request without a "
-                    + "topic clears it. The type and the visibility never change. Taking a purpose other than GENERAL (DAILY_UPDATES, PULL_REQUESTS) is "
+            description = "OWNER or ADMIN only; replaces the name and the purpose. With a version it also replaces "
+                    + "the topic (null clears it) and the place: a GENERAL channel names its space, and a null group "
+                    + "lists it at the top of the space. Without a version, as installed mobile apps send, the topic "
+                    + "and the place stay. The type and the visibility never change. Taking a purpose other than GENERAL (DAILY_UPDATES, PULL_REQUESTS) is "
                     + "refused while another live channel holds it; the channel holding it keeps it. A rename moves "
                     + "the channel's slug unless the slug already has the new name's base. A channel never changes "
                     + "between GENERAL and another purpose, because a GENERAL channel lives in a space and a purpose "
@@ -205,7 +208,8 @@ public class ChatChannelController {
             @ApiResponse(responseCode = "422", description = "Blank or too long name, missing purpose, or blank or too "
                     + "long topic (GEN_VAL_001), visibility DIRECT (KAZ_VAL_065), a voice channel with a purpose "
                     + "other than GENERAL (KAZ_VAL_112), a change between GENERAL and another purpose, a named "
-                    + "space that is not a live space of the organization, or a group of another space (KAZ_VAL_125)"),
+                    + "space that is not a live space of the organization, a group of another space, or a GENERAL "
+                    + "channel sent with a version and without a space (KAZ_VAL_125)"),
             @ApiResponse(responseCode = "409", description = "Another live channel holds the requested purpose (KAZ_STA_016), "
                     + "a concurrent write took the channel's new slug; retrying succeeds (KAZ_STA_017), or the channel "
                     + "was changed since the version read (KAZ_STA_050)"),

@@ -186,8 +186,8 @@ class ChatChannelPlacementIT extends AbstractTenantIT {
     void groupOfAnotherSpace_isRefused() throws Exception {
         // Arrange: a group of the new space, while the channel sits in the old one.
         UUID otherGroupId = insertGroup(newSpaceId, "Projects");
-        String body = "{\"name\":\"board\",\"purpose\":\"GENERAL\",\"version\":0,\"spaceGroupId\":\""
-                + otherGroupId + "\"}";
+        String body = "{\"name\":\"board\",\"purpose\":\"GENERAL\",\"version\":0,\"spaceId\":\"" + oldSpaceId
+                + "\",\"spaceGroupId\":\"" + otherGroupId + "\"}";
 
         // Act: the admin tries to put the channel into that group, which is refused with 422 KAZ_VAL_125.
         mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()), body))
