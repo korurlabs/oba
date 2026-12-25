@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { withoutAccessToken } from "./browser-session";
 import { handlers } from "./index";
 import { sessionCookieName } from "./session-cookie";
 import {
@@ -30,16 +31,20 @@ import {
  * Both are removed in the callback because only there does a sign-in
  * succeed, and the session cookie it writes proves it; no other request pays
  * for the check. The root page cannot set cookies.
+ *
+ * These handlers are also the only place where a session leaves the server, so
+ * the access token of an app that keeps it there is taken out here. `auth()`
+ * and the app's own server code still get it.
  */
 
 const CALLBACK_PATH_SEGMENT = "/api/auth/callback/";
 
 export async function GET(request: NextRequest): Promise<Response> {
-  return endSignInBookkeeping(request, await handlers.GET(request));
+  return withoutAccessToken(endSignInBookkeeping(request, await handlers.GET(request)));
 }
 
 export async function POST(request: NextRequest): Promise<Response> {
-  return endSignInBookkeeping(request, await handlers.POST(request));
+  return withoutAccessToken(endSignInBookkeeping(request, await handlers.POST(request)));
 }
 
 /**
