@@ -44,7 +44,6 @@ import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.validator.ChatSpaceValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -91,18 +90,6 @@ class ChatSpaceGroupServiceImplUnitTest {
         ChatSpace aSpace = ChatSpace.builder().name("Engineering").organizationId(organizationId).build();
         aSpace.setId(UUID.randomUUID());
         return aSpace;
-    }
-
-    // A live group of the space, at the given place in its order.
-    private ChatSpaceGroup aGroupAt(int position) {
-        ChatSpaceGroup group = ChatSpaceGroup.builder()
-                .name("Projects")
-                .spaceId(space.getId())
-                .organizationId(organizationId)
-                .position(position)
-                .build();
-        group.setId(UUID.randomUUID());
-        return group;
     }
 
     // The one space change the write published.
@@ -236,82 +223,6 @@ class ChatSpaceGroupServiceImplUnitTest {
             ArgumentCaptor<ChatSpaceGroup> saved = ArgumentCaptor.forClass(ChatSpaceGroup.class);
             verify(chatSpaceGroupRepository).save(saved.capture());
             return saved.getValue();
-        }
-    }
-
-    @Nested
-    @DisplayName("updateGroup: renaming a section")
-    class UpdateGroup {
-
-        private final ChatSpaceGroup group = aGroupAt(1);
-        private final ChatSpaceGroupRequest request = new ChatSpaceGroupRequest("Roadmap");
-
-        // The group is a live group of one of the organization's spaces.
-        private void aGroupOfTheOrganization() {
-            when(chatSpaceQueryService.getGroupEntityById(organizationId, group.getId())).thenReturn(group);
-            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-        }
-
-        @Test
-        @DisplayName("The new name is applied to the group and stored")
-        void liveGroup_isRenamedAndStored() {
-            // Arrange: a live group of the organization.
-            aGroupOfTheOrganization();
-
-            // Act: the admin renames the group.
-            service.updateGroup(admin, organizationId, group.getId(), request);
-
-            // Assert: the new name is applied before the group is stored.
-            InOrder order = inOrder(chatSpaceMapper, chatSpaceGroupRepository);
-            order.verify(chatSpaceMapper).updateGroupEntity(group, request);
-            order.verify(chatSpaceGroupRepository).saveAndFlush(group);
-        }
-
-        @Test
-        @DisplayName("The rename is announced to the readers of the group's space, naming nobody new")
-        void liveGroup_announcesTheRename() {
-            // Arrange: a live group of the organization.
-            aGroupOfTheOrganization();
-
-            // Act: the admin renames the group.
-            service.updateGroup(admin, organizationId, group.getId(), request);
-
-            // Assert: a group updated change of the group's space is published without affected users.
-            ChatSpaceChangedEvent event = publishedEvent();
-            assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.GROUP_UPDATED);
-            assertThat(event.spaceId()).isEqualTo(space.getId());
-            assertThat(event.affectedUserIds()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("A caller who is no owner or admin gets the group's space marked as such")
-        void memberCaller_getsTheGroupsSpace() {
-            // Arrange: a live group, a caller who is no owner or admin, and the mapper's answer for them.
-            aGroupOfTheOrganization();
-            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of());
-            ChatSpaceResponse answer = ChatSpaceResponse.builder().id(space.getId()).build();
-            when(chatSpaceMapper.toResponse(admin.getId(), false, space)).thenReturn(answer);
-
-            // Act: the caller renames the group.
-            ChatSpaceResponse spaceWithTheGroup = service.updateGroup(admin, organizationId, group.getId(), request);
-
-            // Assert: the caller gets the group's space as the mapper answers it for them.
-            assertThat(spaceWithTheGroup).isSameAs(answer);
-        }
-
-        @Test
-        @DisplayName("A group that is missing or of another organization is not found and nothing changes")
-        void unknownGroup_changesNothing() {
-            // Arrange: a group id that names no live group of the organization.
-            UUID groupId = UUID.randomUUID();
-            when(chatSpaceQueryService.getGroupEntityById(organizationId, groupId))
-                    .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_GROUP_FOUND));
-
-            // Act and Assert: the group is reported missing, nothing is stored and nobody is told.
-            assertThatThrownBy(() -> service.updateGroup(admin, organizationId, groupId, request))
-                    .isInstanceOf(NotFoundException.class);
-            verify(chatSpaceGroupRepository, never()).saveAndFlush(any());
-            verify(applicationEventPublisher, never()).publishEvent(any());
         }
     }
 }

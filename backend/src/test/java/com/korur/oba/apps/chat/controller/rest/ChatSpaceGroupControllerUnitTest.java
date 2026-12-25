@@ -66,27 +66,4 @@ class ChatSpaceGroupControllerUnitTest {
             assertThat(response.getBody().data()).isEqualTo(space);
         }
     }
-
-    @Nested
-    @DisplayName("updateGroup: renaming a section")
-    class UpdateGroup {
-
-        @Test
-        @DisplayName("The group's space is answered with 200")
-        void renamedGroup_isReturnedWith200() {
-            // Arrange: the service renames the group to "Roadmap".
-            UUID groupId = UUID.randomUUID();
-            ChatSpaceGroupRequest request = new ChatSpaceGroupRequest("Roadmap");
-            ChatSpaceResponse space = ChatSpaceResponse.builder().id(UUID.randomUUID()).name("Board").build();
-            when(chatSpaceGroupService.updateGroup(user, organizationId, groupId, request)).thenReturn(space);
-
-            // Act: the admin renames the group.
-            ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
-                    controller.updateGroup(user, organizationId, groupId, request);
-
-            // Assert: the group's space comes back with 200.
-            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-            assertThat(response.getBody().data()).isEqualTo(space);
-        }
-    }
 }

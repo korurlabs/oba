@@ -41,20 +41,4 @@ public interface ChatSpaceGroupService {
      *                                                                              at 50 groups
      */
     ChatSpaceResponse createGroup(User user, UUID organizationId, UUID spaceId, ChatSpaceGroupRequest request);
-
-    /**
-     * Renames a group.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-23
-     * @updated 2026-12-24
-     * @param user           the caller, an owner or admin
-     * @param organizationId ID of the organization
-     * @param spaceGroupId   ID of the group
-     * @param request        the new name
-     * @return the group's space
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_CHAT_SPACE_GROUP_FOUND
-     */
-    ChatSpaceResponse updateGroup(User user, UUID organizationId, UUID spaceGroupId, ChatSpaceGroupRequest request);
 }

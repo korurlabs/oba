@@ -66,5 +66,4 @@ public final class ChatControllerResponseConstant {
     public static final String RESPONSE_CHAT_SPACE_ORGANIZATION_GROUPS_ADDED = "Chat space organization groups assigned successfully";
     public static final String RESPONSE_CHAT_SPACE_ORGANIZATION_GROUP_REMOVED = "Chat space organization group unassigned successfully";
     public static final String RESPONSE_CHAT_SPACE_GROUP_CREATED = "Chat space group created successfully";
-    public static final String RESPONSE_CHAT_SPACE_GROUP_UPDATED = "Chat space group renamed successfully";
 }

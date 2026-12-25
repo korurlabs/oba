@@ -145,6 +145,4 @@ public final class ChatControllerLogConstant {
     public static final String CHAT_SPACE_ORGANIZATION_GROUP_REMOVE_COMPLETED = "Unassign organization group {} from chat space {} request completed";
     public static final String CHAT_SPACE_GROUP_CREATE_REQUEST = "Received request to create a group in chat space {}";
     public static final String CHAT_SPACE_GROUP_CREATE_COMPLETED = "Create a group in chat space {} request completed";
-    public static final String CHAT_SPACE_GROUP_UPDATE_REQUEST = "Received request to rename chat space group {}";
-    public static final String CHAT_SPACE_GROUP_UPDATE_COMPLETED = "Rename chat space group {} request completed";
 }

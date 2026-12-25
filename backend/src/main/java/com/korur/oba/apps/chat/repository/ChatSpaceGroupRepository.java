@@ -10,7 +10,6 @@ import org.springframework.stereotype.Repository;
 // 3. Java SDK
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -74,17 +73,4 @@ public interface ChatSpaceGroupRepository extends SoftDeleteRepository<ChatSpace
               AND g.deleted = false
             """, nativeQuery = true)
     int findLastPosition(@Param("spaceId") UUID spaceId);
-
-    /**
-     * Finds a live group of an organization.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-23
-     * @updated 2026-12-24
-     * @param id             ID of the group
-     * @param organizationId ID of the organization
-     * @return the group, empty when it is deleted, unknown or of another organization
-     */
-    Optional<ChatSpaceGroup> findByIdAndOrganizationId(UUID id, UUID organizationId);
 }

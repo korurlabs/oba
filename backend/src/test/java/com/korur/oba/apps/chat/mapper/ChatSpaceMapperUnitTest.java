@@ -239,24 +239,6 @@ class ChatSpaceMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("updateGroupEntity: applying a group rename")
-    class UpdateGroupEntity {
-
-        @Test
-        @DisplayName("The new name is stored trimmed")
-        void request_setsTrimmedName() {
-            // Arrange: a stored group named "Old".
-            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Old").organizationId(organizationId).build();
-
-            // Act: the rename to " Roadmap  " is applied.
-            mapper.updateGroupEntity(group, new ChatSpaceGroupRequest(" Roadmap  "));
-
-            // Assert: the group is named "Roadmap".
-            assertThat(group.getName()).isEqualTo("Roadmap");
-        }
-    }
-
-    @Nested
     @DisplayName("toResponse: mapping one space for its reader")
     class ToResponse {
 

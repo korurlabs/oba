@@ -19,10 +19,8 @@ import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
-import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
-import com.korur.oba.apps.chat.repository.ChatSpaceGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
@@ -59,7 +57,6 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatSpaceQueryServiceImpl.class);
 
     private final ChatSpaceRepository chatSpaceRepository;
-    private final ChatSpaceGroupRepository chatSpaceGroupRepository;
     private final ChatSpaceMemberRepository chatSpaceMemberRepository;
     private final ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
     private final ChatSpaceMapper chatSpaceMapper;
@@ -158,24 +155,6 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_FOUND,
                 organizationId, spaceId);
         return space;
-    }
-
-    @Override
-    public ChatSpaceGroup getGroupEntityById(UUID organizationId, UUID spaceGroupId) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_FINDING,
-                spaceGroupId);
-
-        // A deleted or unknown group, or one of another organization, is reported as missing.
-        ChatSpaceGroup group = chatSpaceGroupRepository.findByIdAndOrganizationId(spaceGroupId, organizationId)
-                .orElseThrow(() -> {
-                    loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
-                            ChatExceptionLogConstant.CHAT_SPACE_GROUP_NOT_FOUND, spaceGroupId);
-                    return new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_GROUP_FOUND);
-                });
-
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_FOUND,
-                spaceGroupId, group.getSpaceId());
-        return group;
     }
 
     @Override

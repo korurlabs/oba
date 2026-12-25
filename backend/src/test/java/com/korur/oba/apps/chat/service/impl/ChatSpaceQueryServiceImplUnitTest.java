@@ -26,11 +26,9 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
-import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
-import com.korur.oba.apps.chat.repository.ChatSpaceGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
@@ -45,8 +43,6 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 @ExtendWith(MockitoExtension.class)
 class ChatSpaceQueryServiceImplUnitTest {
 
-    @Mock
-    private ChatSpaceGroupRepository chatSpaceGroupRepository;
     @Mock
     private ChatSpaceMemberRepository chatSpaceMemberRepository;
     @Mock
@@ -71,8 +67,8 @@ class ChatSpaceQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         // The real access rule over the mocks, so each test proves the rule the service decides with.
-        service = new ChatSpaceQueryServiceImpl(chatSpaceRepository, chatSpaceGroupRepository,
-                chatSpaceMemberRepository, chatSpaceOrganizationGroupRepository, chatSpaceMapper, chatSpaceValidator,
+        service = new ChatSpaceQueryServiceImpl(chatSpaceRepository, chatSpaceMemberRepository,
+                chatSpaceOrganizationGroupRepository, chatSpaceMapper, chatSpaceValidator,
                 new ChatSpaceAccessHelper(organizationMemberQueryService, chatSpaceMemberRepository, loggingService),
                 loggingService);
     }
@@ -243,43 +239,6 @@ class ChatSpaceQueryServiceImplUnitTest {
             assertThatThrownBy(() -> service.getEntityById(organizationId, spaceId))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("getGroupEntityById: loading a section of the organization's spaces")
-    class GetGroupEntityById {
-
-        @Test
-        @DisplayName("A live group of the organization is returned")
-        void liveGroup_isReturned() {
-            // Arrange: a live group of one of the organization's spaces.
-            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(spaceId)
-                    .organizationId(organizationId).build();
-            group.setId(UUID.randomUUID());
-            when(chatSpaceGroupRepository.findByIdAndOrganizationId(group.getId(), organizationId))
-                    .thenReturn(Optional.of(group));
-
-            // Act: the group is looked up.
-            ChatSpaceGroup found = service.getGroupEntityById(organizationId, group.getId());
-
-            // Assert: the stored group comes back.
-            assertThat(found).isSameAs(group);
-        }
-
-        @Test
-        @DisplayName("A missing, deleted or foreign group is not found")
-        void missingGroup_isNotFound() {
-            // Arrange: a group ID that names no live group of the organization.
-            UUID groupId = UUID.randomUUID();
-            when(chatSpaceGroupRepository.findByIdAndOrganizationId(groupId, organizationId))
-                    .thenReturn(Optional.empty());
-
-            // Act and Assert: the lookup reports the group missing with KAZ_NOT_036.
-            assertThatThrownBy(() -> service.getGroupEntityById(organizationId, groupId))
-                    .isInstanceOf(NotFoundException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.NOT_CHAT_SPACE_GROUP_FOUND.getCode());
         }
     }
 

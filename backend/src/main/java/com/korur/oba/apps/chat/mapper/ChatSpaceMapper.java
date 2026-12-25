@@ -114,20 +114,6 @@ public class ChatSpaceMapper {
     }
 
     /**
-     * Applies a full update of a group: its name, stored trimmed as on create.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-23
-     * @updated 2026-12-24
-     * @param group   the stored group
-     * @param request the update request
-     */
-    public void updateGroupEntity(ChatSpaceGroup group, ChatSpaceGroupRequest request) {
-        group.setName(request.name().trim());
-    }
-
-    /**
      * Maps one space for a reader, as a write answers it.
      *
      * @docType STANDARD

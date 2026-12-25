@@ -4,7 +4,6 @@ package com.korur.oba.apps.chat.controller.rest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
@@ -55,7 +54,6 @@ public class ChatSpaceGroupController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatSpaceGroupController.class);
     private static final String CHAT_SPACES_PATH = "/chat/spaces";
-    private static final String CHAT_GROUPS_PATH = "/chat/groups";
 
     private final ChatSpaceGroupService chatSpaceGroupService;
     private final LoggingService loggingService;
@@ -101,46 +99,5 @@ public class ChatSpaceGroupController {
                 ChatControllerLogConstant.CHAT_SPACE_GROUP_CREATE_COMPLETED, spaceId);
 
         return ResponseUtil.created(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_GROUP_CREATED, response);
-    }
-
-    /**
-     * Renames a group.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-23
-     * @updated 2026-12-24
-     * @param user           the caller, an OWNER or ADMIN
-     * @param organizationId the request's organization
-     * @param spaceGroupId   ID of the group
-     * @param request        the new name
-     * @return the group's space
-     */
-    @PutMapping(CHAT_GROUPS_PATH + "/{spaceGroupId}")
-    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Rename chat space group", description = "OWNER or ADMIN only")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
-            @ApiResponse(responseCode = "401", description = "No valid JWT"),
-            @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "404", description = "Group not found (KAZ_NOT_036)"),
-            @ApiResponse(responseCode = "422", description = "Blank or too long name (GEN_VAL_001)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<ChatSpaceResponse>> updateGroup(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID spaceGroupId,
-            @Valid @RequestBody ChatSpaceGroupRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ChatControllerLogConstant.CHAT_SPACE_GROUP_UPDATE_REQUEST, spaceGroupId);
-
-        ChatSpaceResponse response = chatSpaceGroupService.updateGroup(user, organizationId, spaceGroupId, request);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ChatControllerLogConstant.CHAT_SPACE_GROUP_UPDATE_COMPLETED, spaceGroupId);
-
-        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_GROUP_UPDATED, response);
     }
 }

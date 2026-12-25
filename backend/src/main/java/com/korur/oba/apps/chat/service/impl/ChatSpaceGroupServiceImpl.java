@@ -94,35 +94,4 @@ public class ChatSpaceGroupServiceImpl implements ChatSpaceGroupService {
                 createdGroup.getId(), spaceId, createdGroup.getPosition());
         return spaceWithTheGroup;
     }
-
-    @Override
-    @Transactional
-    public ChatSpaceResponse updateGroup(User user, UUID organizationId, UUID spaceGroupId,
-                                         ChatSpaceGroupRequest request) {
-        // Record which group is renamed; the log context says who asked and where.
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_UPDATING,
-                spaceGroupId);
-
-        // The group must be a live group of one of the organization's spaces.
-        ChatSpaceGroup group = chatSpaceQueryService.getGroupEntityById(organizationId, spaceGroupId);
-        // The group takes the new name.
-        chatSpaceMapper.updateGroupEntity(group, request);
-        // The new name is stored, so the space read below lists it.
-        chatSpaceGroupRepository.saveAndFlush(group);
-        // The space's readers and the online owners and admins see the new name.
-        applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.GROUP_UPDATED,
-                organizationId, group.getSpaceId(), List.of()));
-        // The group's space, which the caller gets back.
-        ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, group.getSpaceId());
-
-        // An owner or admin reads every space, which the response tells the client.
-        boolean callerIsOwnerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)
-                .contains(user.getId());
-        // The caller gets the space with the renamed group as the space list shows it.
-        ChatSpaceResponse spaceWithTheGroup = chatSpaceMapper.toResponse(user.getId(), callerIsOwnerOrAdmin, space);
-        // Record the rename, the business event of this update.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_UPDATED,
-                spaceGroupId);
-        return spaceWithTheGroup;
-    }
 }

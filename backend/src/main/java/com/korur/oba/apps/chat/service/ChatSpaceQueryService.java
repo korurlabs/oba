@@ -12,7 +12,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
-import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -113,21 +112,6 @@ public interface ChatSpaceQueryService {
      *         space is deleted, unknown or of another organization
      */
     ChatSpace getEntityById(UUID organizationId, UUID spaceId);
-
-    /**
-     * Finds a live group (section) of one of an organization's spaces.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-23
-     * @updated 2026-12-24
-     * @param organizationId the request's organization
-     * @param spaceGroupId   ID of the group
-     * @return the group
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_CHAT_SPACE_GROUP_FOUND when
-     *         the group is deleted, unknown or of another organization
-     */
-    ChatSpaceGroup getGroupEntityById(UUID organizationId, UUID spaceGroupId);
 
     /**
      * Finds a live space of an organization that a user reads or sees as an
