@@ -295,16 +295,27 @@ class StalwartSubmissionClientUnitTest {
         }
 
         @ParameterizedTest(name = "{0}: {1}")
-        @CsvSource({"canceled,true", "final,false", ",false"})
+        @CsvSource({"canceled,true", "final,false"})
         @DisplayName("A refused cancel counts only when the sending was canceled before")
         void refusedCancel_isDecidedByTheStatus(String status, boolean isCanceled) {
-            // Arrange: the server refuses it, and says what became of the sending, or knows it no longer.
+            // Arrange: the server refuses it, and says what became of the sending.
             stalwart.answerMethod("EmailSubmission/set", "{\"notUpdated\":{\"s9\":{\"type\":\"cannotUnsend\"}}}");
             stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s9\",\"undoStatus\":\""
                     + status + "\"}]}");
 
             // Act and Assert: the user is not told that a mail is back that went out.
             assertThat(client.cancelSending("token", "acc", "s9")).isEqualTo(isCanceled);
+        }
+
+        @Test
+        @DisplayName("A sending the server no longer knows cannot be called back")
+        void forgottenSending_isNotCanceled() {
+            // Arrange: the server refuses it, and has no such sending.
+            stalwart.answerMethod("EmailSubmission/set", "{\"notUpdated\":{\"s9\":{\"type\":\"notFound\"}}}");
+            stalwart.answerMethod("EmailSubmission/get", "{\"list\":[],\"notFound\":[\"s9\"]}");
+
+            // Act and Assert: the mail has left.
+            assertThat(client.cancelSending("token", "acc", "s9")).isFalse();
         }
 
         @Test
