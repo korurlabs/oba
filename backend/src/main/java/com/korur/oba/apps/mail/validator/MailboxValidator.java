@@ -44,6 +44,7 @@ import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.external.InternalProcessException;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -473,6 +474,29 @@ public class MailboxValidator {
                     submissionId);
             throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
         }
+    }
+
+    /**
+     * Ensures an undo put back every mail of the change.
+     *
+     * @param isAllRestored whether each of them went back
+     * @param submissionId  the sending that was called back before, or null when the change sent nothing
+     * @throws NotFoundException NOT_CHANGE_FOUND when a mail was moved or deleted since, and nothing was sent
+     * @throws ConflictException STA_MAIL_NOT_RESTORED when the mail was called back, but did not go back
+     */
+    public void ensureAllRestored(boolean isAllRestored, String submissionId) {
+        // Almost always nobody touched the mails meanwhile
+        if (isAllRestored) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.CHANGE_NOT_UNDONE,
+                submissionId);
+        // Nothing was called back, so being too late is all there is to say
+        if (submissionId == null) {
+            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
+        }
+        // "Too late" would read as if the mail had gone out
+        throw new ConflictException(ExceptionDomainMailError.STA_MAIL_NOT_RESTORED);
     }
 
     /**
