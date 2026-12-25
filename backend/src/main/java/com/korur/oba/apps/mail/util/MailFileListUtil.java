@@ -1,4 +1,4 @@
-package com.korur.oba.apps.mail.helper;
+package com.korur.oba.apps.mail.util;
 
 // 3. Java SDK
 import java.util.ArrayList;
@@ -20,10 +20,10 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
  * @since 2026-12-24
  * @updated 2026-12-24
  */
-public final class MailFileListHelper {
+public final class MailFileListUtil {
 
-    private MailFileListHelper() {
-        throw new UnsupportedOperationException("Helper class should not be instantiated");
+    private MailFileListUtil() {
+        throw new UnsupportedOperationException("Utility class should not be instantiated");
     }
 
     /**

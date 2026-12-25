@@ -13,13 +13,14 @@ import java.util.Locale;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.FilteredHtml;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DisplayName("Making the HTML of a received mail safe")
 class MailHtmlFilterUnitTest {
 
-    private final MailHtmlFilter filter = new MailHtmlFilter();
+    private final MailHtmlFilter filter = new MailHtmlFilter(new LoggingService());
 
     @Nested
     @DisplayName("Filtering it")

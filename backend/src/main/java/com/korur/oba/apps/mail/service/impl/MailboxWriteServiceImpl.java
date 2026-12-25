@@ -33,12 +33,12 @@ import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.helper.MailChangeHelper;
 import com.korur.oba.apps.mail.helper.MailComposeHelper;
-import com.korur.oba.apps.mail.helper.MailFileNameHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailSendHelper;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.service.MailboxWriteService;
+import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
@@ -156,7 +156,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         String fileId = stalwartFileClient.uploadFile(mailboxes.accessToken(), mailboxes.ownAccountId(),
                 MediaType.parseMediaType(contentType), file.getResource());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADED, fileId);
-        return new MailboxAttachmentResponse(fileId, MailFileNameHelper.clean(file.getOriginalFilename()), contentType,
+        return new MailboxAttachmentResponse(fileId, MailFileNameUtil.clean(file.getOriginalFilename()), contentType,
                 file.getSize());
     }
 

@@ -68,8 +68,8 @@ public class MailboxWriteController {
             description = "Replaces the draft it continues and answers with a new id, to continue with")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail or draft (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "422", description = "Not an address the caller sends from (MAIL_VAL_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
@@ -78,9 +78,9 @@ public class MailboxWriteController {
     public ResponseEntity<CustomResponse<MailboxDraftResponse>> saveDraft(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @RequestBody MailboxWriteRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "draft");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.DRAFT_REQUEST);
         MailboxDraftResponse response = mailboxWriteService.saveDraft(request);
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "draft");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.DRAFT_COMPLETED);
         return ResponseUtil.ok(MailboxControllerConstant.DRAFT_SAVED, response);
     }
 
@@ -94,8 +94,8 @@ public class MailboxWriteController {
                     + "request with the same sendId sends nothing and answers for the first one")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "422",
                     description = "Not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an "
                             + "address outside the organization (MAIL_VAL_006) or without a mailbox (MAIL_VAL_007)"),
@@ -106,9 +106,9 @@ public class MailboxWriteController {
     public ResponseEntity<CustomResponse<MailboxSentResponse>> sendMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @RequestBody MailboxWriteRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "send");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.SEND_REQUEST);
         MailboxSentResponse response = mailboxWriteService.sendMail(request);
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "send");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.SEND_COMPLETED);
         return ResponseUtil.ok(MailboxControllerConstant.MAIL_SENT, response);
     }
 
@@ -121,8 +121,8 @@ public class MailboxWriteController {
             description = "From the mailbox the mail arrived in. The reply leaves after 20 seconds, once per sendId")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail or draft (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "422",
                     description = "Not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an "
@@ -135,9 +135,9 @@ public class MailboxWriteController {
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable String mailId,
             @Valid @RequestBody MailboxReplyRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "reply");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REPLY_REQUEST);
         MailboxSentResponse response = mailboxWriteService.replyToMail(mailId, request);
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "reply");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REPLY_COMPLETED);
         return ResponseUtil.ok(MailboxControllerConstant.MAIL_SENT, response);
     }
 
@@ -150,8 +150,8 @@ public class MailboxWriteController {
             description = "At most 12 MB. The answer is sent along with the mail it is attached to")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "413", description = "The file is too large"),
             @ApiResponse(responseCode = "429", description = "The caller uploaded too much for now (STW_API_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
@@ -160,9 +160,9 @@ public class MailboxWriteController {
     public ResponseEntity<CustomResponse<MailboxAttachmentResponse>> uploadFile(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @RequestParam("file") MultipartFile file) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "upload");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.UPLOAD_REQUEST);
         MailboxAttachmentResponse response = mailboxWriteService.uploadFile(file);
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "upload");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.UPLOAD_COMPLETED);
         return ResponseUtil.ok(MailboxControllerConstant.FILE_UPLOADED, response);
     }
 }

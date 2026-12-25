@@ -82,6 +82,7 @@ public class MailHtmlFilter {
         // A paragraph or a row ends a line. Going through the document once keeps this fast for a mail with a hundred
         // thousand tags, where changing the document would take minutes
         StringBuilder text = new StringBuilder();
+        // Words and line ends, in the order they are read
         document.body().traverse(new LineWriter(text));
         // Lay-out tables leave many empty lines behind; one is enough to part two paragraphs
         return joinLines(text.toString());
@@ -90,14 +91,18 @@ public class MailHtmlFilter {
     private String joinLines(String wholeText) {
         StringBuilder text = new StringBuilder();
         int emptyLines = 0;
+        // Go through the lines from the top
         for (String line : wholeText.split("\n")) {
             String stripped = line.strip();
+            // Remember that lines were empty, but not how many
             if (stripped.isEmpty()) {
                 emptyLines++;
                 continue;
             }
+            // The first line has nothing before it to be parted from
             if (!text.isEmpty()) {
                 text.append('\n');
+                // Two paragraphs are parted by one empty line
                 if (emptyLines > 0) {
                     text.append('\n');
                 }
@@ -116,13 +121,16 @@ public class MailHtmlFilter {
 
     private boolean blockImages(Document document, boolean showRemoteImages) {
         boolean hasBlockedImages = false;
+        // Every picture that would be fetched when the mail is shown
         for (Element image : document.select("img[src]")) {
             String source = image.attr(IMAGE_SOURCE).trim().toLowerCase(Locale.ROOT);
             boolean isEmbedded = false;
+            // A picture that came with the mail tells nobody anything
             for (String embedded : MailHtmlConstant.EMBEDDED_IMAGES) {
                 isEmbedded = isEmbedded || source.startsWith(embedded);
             }
             boolean isWanted = showRemoteImages && source.startsWith("https:");
+            // Everything else would tell its owner who opened the mail, and when
             if (!isEmbedded && !isWanted) {
                 // The picture's description stays, so the reader knows what is missing
                 image.removeAttr(IMAGE_SOURCE);
@@ -151,6 +159,7 @@ public class MailHtmlFilter {
 
         @Override
         public void head(Node node, int depth) {
+            // Words are text, and a line break is written as one
             if (node instanceof TextNode words) {
                 text.append(words.getWholeText());
             } else if (MailHtmlConstant.TAG_LINE_BREAK.equals(node.nodeName())) {
@@ -160,6 +169,7 @@ public class MailHtmlFilter {
 
         @Override
         public void tail(Node node, int depth) {
+            // The end of a paragraph, a row or a heading ends the line
             if (MailHtmlConstant.LINE_ENDING_TAGS.contains(node.nodeName())) {
                 text.append('\n');
             }
