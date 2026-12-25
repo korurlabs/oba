@@ -8,8 +8,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.Mockito;
 import org.springframework.web.client.RestClient;
+
+// 2. Third-party
+import org.mockito.Mockito;
 
 // 3. Java SDK
 import java.io.IOException;
