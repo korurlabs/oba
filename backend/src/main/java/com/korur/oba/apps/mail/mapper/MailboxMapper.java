@@ -99,7 +99,12 @@ public class MailboxMapper {
      * @return the attachment
      */
     public MailboxAttachmentResponse toAttachmentResponse(String fileId, String name, String contentType, long size) {
-        return new MailboxAttachmentResponse(fileId, MailFileNameUtil.clean(name), contentType, size);
+        return MailboxAttachmentResponse.builder()
+                .id(fileId)
+                .name(MailFileNameUtil.clean(name))
+                .contentType(contentType)
+                .size(size)
+                .build();
     }
 
     private StalwartMailbox findFolder(MailFolders folders, MailboxFolder wanted) {
