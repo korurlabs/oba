@@ -45,9 +45,9 @@ function redirectToLogin(callbackUrl?: string): never {
 
 /**
  * Sends a user who still has to onboard to the account onboarding page,
- * keeping the validated callbackUrl so account can return the user to it.
- * Without one, account returns the user to this gateway. It goes through a
- * route that first checks whether the user has onboarded in the meantime.
+ * keeping the validated callbackUrl. It goes through a route that first checks
+ * whether the user has onboarded in the meantime. Account returns the user to
+ * that route, which opens the callbackUrl, or this gateway without one.
  */
 function redirectToOnboarding(callbackUrl?: string): never {
   nextRedirect(onboardingPath(callbackUrl));

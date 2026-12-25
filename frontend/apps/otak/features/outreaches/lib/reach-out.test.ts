@@ -6,12 +6,12 @@ import {
   emptyReachOutSelection,
   isStepComplete,
   isTemplateUnchanged,
-  leadPickerQuery,
   mailableContacts,
   nextReachOutStep,
   previousReachOutStep,
   reachableContacts,
   reachOutSteps,
+  relationPickerQuery,
   startFromScratch,
   toReachOutRequest,
   withMailLanguage,
@@ -310,27 +310,42 @@ describe("WhatsApp and call reach-outs", () => {
   });
 });
 
-describe("leadPickerQuery", () => {
+describe("relationPickerQuery", () => {
   test("an empty search lists the first 20 leads that are still worked", () => {
-    expect(leadPickerQuery("")).toEqual({
+    expect(relationPickerQuery("LEAD", "")).toEqual({
       type: ["LEAD"],
       hideInactiveLeads: true,
+      page: 1,
+      amount: 20,
+    });
+  });
+
+  test("a customer or a supplier search hides nothing", () => {
+    expect(relationPickerQuery("CUSTOMER", "")).toEqual({
+      type: ["CUSTOMER"],
+      page: 1,
+      amount: 20,
+    });
+    expect(relationPickerQuery("SUPPLIER", "acme")).toEqual({
+      type: ["SUPPLIER"],
+      search: "acme",
       page: 1,
       amount: 20,
     });
   });
 
   test("the search is trimmed and cut to 200 characters", () => {
-    expect(leadPickerQuery("  acme ").search).toBe("acme");
-    expect(leadPickerQuery("a".repeat(250)).search).toHaveLength(200);
+    expect(relationPickerQuery("LEAD", "  acme ").search).toBe("acme");
+    expect(relationPickerQuery("CUSTOMER", "a".repeat(250)).search).toHaveLength(200);
   });
 
   test("a blank search is left out", () => {
-    expect(leadPickerQuery("   ")).toEqual({
+    expect(relationPickerQuery("LEAD", "   ")).toEqual({
       type: ["LEAD"],
       hideInactiveLeads: true,
       page: 1,
       amount: 20,
     });
+    expect(relationPickerQuery("SUPPLIER", "   ")).not.toHaveProperty("search");
   });
 });
