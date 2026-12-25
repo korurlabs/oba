@@ -5,6 +5,7 @@ import { chatRouteChannel, firstReadableChatChannel, isChatServedChannel } from 
 function channel(id: string, overrides: Partial<ChatChannelResponse> = {}): ChatChannelResponse {
   return {
     id,
+    version: 0,
     name: id,
     slug: id,
     type: "TEXT",

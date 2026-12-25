@@ -25,7 +25,7 @@ function space(id: string, name: string, groups: { id: string; name: string }[])
     position: 0,
     member: true,
     memberCount: 2,
-    groups: groups.map((group, position) => ({ ...group, position })),
+    groups: groups.map((group, position) => ({ ...group, version: 0, position })),
     organizationGroups: [],
     memberIds: [],
     createdAt: "2026-12-01T00:00:00Z",
@@ -172,6 +172,7 @@ describe("ChatChannelDialog create", () => {
 
 const groupedChannel: ChatChannelResponse = {
   id: "c-1",
+  version: 4,
   name: "lounge",
   slug: "lounge",
   type: "TEXT",
@@ -187,7 +188,7 @@ const groupedChannel: ChatChannelResponse = {
 };
 
 describe("ChatChannelDialog change", () => {
-  test("a grouped channel keeps its group; a cleared topic is null", async () => {
+  test("sends every field with the version the admin saw; a cleared topic is null", async () => {
     const screen = await openDialog({ channel: groupedChannel });
     await screen.byAttribute("name", "topic")[0]?.change("");
     await submit(screen);
@@ -195,7 +196,7 @@ describe("ChatChannelDialog change", () => {
     expect(updated).toEqual([
       {
         channelId: "c-1",
-        data: { name: "lounge", purpose: "GENERAL", spaceId: "s-1", spaceGroupId: "g-1", topic: null },
+        data: { name: "lounge", purpose: "GENERAL", spaceId: "s-1", spaceGroupId: "g-1", topic: null, version: 4 },
       },
     ]);
   });
@@ -216,7 +217,7 @@ describe("ChatChannelDialog change", () => {
     await screen.settle();
     await submit(screen);
 
-    expect(updated[0]?.data).toMatchObject({ spaceId: "s-1", spaceGroupId: null, clearSpaceGroup: true });
+    expect(updated[0]?.data).toMatchObject({ spaceId: "s-1", spaceGroupId: null });
   });
 });
 

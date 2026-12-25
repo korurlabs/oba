@@ -1,7 +1,11 @@
 package com.korur.oba.connect.keycloak.constant;
 
+// 1. Framework-level
+import org.springframework.http.HttpStatus;
+
 // 3. Java SDK
 import java.time.Duration;
+import java.util.Set;
 
 /**
  * Purpose:
@@ -11,7 +15,7 @@ import java.time.Duration;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 public final class KeycloakConstant {
 
@@ -32,6 +36,14 @@ public final class KeycloakConstant {
     // Paths below the issuer address.
     public static final String TOKEN_PATH = "/protocol/openid-connect/token";
     public static final String REGISTRATION_TOKENS_PATH = "/platform-sso/registration-tokens";
+
+    // The statuses with which the login extension refuses the identity of one Mac on the registration token
+    // request. Its contract answers a refusal with the OAuth error body and 400 or 401, and a 401 refuses the
+    // service account's access token, so only 400 refuses one Mac. Every other refusal, such as a 401, a 403 for a
+    // missing realm role, a 404 for a realm without the extension or a 429, refuses the service for every Mac.
+    public static final Set<Integer> MAC_REFUSAL_STATUSES = Set.of(HttpStatus.BAD_REQUEST.value());
+    // The sign-in refuses the service account, never one Mac, so none of its statuses refuses one Mac.
+    public static final Set<Integer> NO_MAC_REFUSAL_STATUSES = Set.of();
 
     // The client credentials grant of OAuth 2.0, RFC 6749 section 4.4.
     public static final String GRANT_TYPE_PARAMETER = "grant_type";

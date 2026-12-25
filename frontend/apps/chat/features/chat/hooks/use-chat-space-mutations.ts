@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import {
@@ -20,7 +21,14 @@ import {
   updateChatSpaceLayout,
 } from "../api";
 import { chatSpaceGroupChanges } from "../lib/chat-space-form";
-import type { ChatSpaceCreateRequest, ChatSpaceForm, ChatSpaceLayoutRequest, ChatSpaceResponse } from "../schemas";
+import {
+  CHAT_ERROR_CODES,
+  type ChatSpaceCreateRequest,
+  type ChatSpaceForm,
+  type ChatSpaceGroup,
+  type ChatSpaceLayoutRequest,
+  type ChatSpaceResponse,
+} from "../schemas";
 import { CHAT_KEYS } from "./query-keys";
 import { useChatOrganizationId } from "./use-chat-messages";
 
@@ -66,23 +74,29 @@ export function useCreateChatSpace() {
   });
 }
 
-/** Someone else changed the space first, so the new name was not saved. */
-export class ChatSpaceChangedError extends Error {
-  constructor(readonly spaceName: string) {
-    super("The chat space was changed by someone else.");
+/** The name of a space or space group and the version it was read with. */
+export type ChatNameState = Pick<ChatSpaceGroup, "name" | "version">;
+
+/** Someone else changed the space or group first, so the new name was not saved. */
+export class ChatNameChangedError extends Error {
+  constructor(readonly current: ChatNameState) {
+    super("The chat space or group was changed by someone else.");
   }
 }
 
-export type ChatSpaceNameState = Pick<ChatSpaceResponse, "name" | "version">;
+/** A change by someone else is shown by the open dialog: a toast could cover its save button. */
+function toastUnlessChanged(error: Error): void {
+  if (!(error instanceof ChatNameChangedError)) toastError(error);
+}
 
 export interface ChatSpaceSaveVariables {
   /** The space as it is now, against which the group changes are taken. */
   space: ChatSpaceResponse;
   values: ChatSpaceForm;
   /** The name the reader last saw and its version, against which a rename is taken. */
-  seen: ChatSpaceNameState;
+  seen: ChatNameState;
   /** Called with the name and version to save against next, after a rename and after a refused one. */
-  onSeen: (space: ChatSpaceNameState) => void;
+  onSeen: (space: ChatNameState) => void;
   /** The organization groups the dialog opened with; only these can be unassigned. */
   openedGroupIds: readonly string[];
 }
@@ -94,11 +108,11 @@ async function saveSpaceName({ space, values, seen, onSeen }: ChatSpaceSaveVaria
   try {
     onSeen(requireChatData(await renameChatSpace(space.id, { name, version: seen.version })));
   } catch (error) {
-    if (!isApiError(error) || error.status !== 409) throw error;
+    if (!isApiError(error) || error.code !== CHAT_ERROR_CODES.spaceOutdated) throw error;
     const current = requireChatData(await listChatSpaces()).find((candidate) => candidate.id === space.id);
     if (!current) throw error;
     onSeen(current);
-    throw new ChatSpaceChangedError(current.name);
+    throw new ChatNameChangedError(current);
   }
 }
 
@@ -131,8 +145,7 @@ export function useSaveChatSpace() {
   return useMutation({
     mutationFn: saveChatSpace,
     onSettled: invalidate,
-    // The dialog shows a change by someone else itself: a toast could cover its save button.
-    onError: (error) => (error instanceof ChatSpaceChangedError ? undefined : toastError(error)),
+    onError: toastUnlessChanged,
   });
 }
 
@@ -159,23 +172,33 @@ export function useRemoveChatSpaceMember() {
 export interface ChatSpaceGroupSaveVariables {
   /** The space a new group goes into, last. */
   spaceId: string;
-  /** The group to rename; undefined creates one. */
-  spaceGroupId?: string;
+  /** The group to rename, with the version the admin saw; undefined creates one. */
+  group?: Pick<ChatSpaceGroup, "id" | "version">;
   name: string;
 }
 
-/** Creates a space group or renames one. */
+/** Creates a space group or renames one; a rename on an outdated version loads the group again and tells its name. */
+export async function saveChatSpaceGroup({ spaceId, group, name }: ChatSpaceGroupSaveVariables): Promise<ChatSpaceResponse> {
+  const trimmed = name.trim();
+  if (!group) return requireChatData(await createChatSpaceGroup(spaceId, { name: trimmed }));
+  try {
+    return requireChatData(await renameChatSpaceGroup(group.id, { name: trimmed, version: group.version }));
+  } catch (error) {
+    if (!isApiError(error) || error.code !== CHAT_ERROR_CODES.spaceGroupOutdated) throw error;
+    const groups = requireChatData(await listChatSpaces()).flatMap((space) => space.groups);
+    const current = groups.find((candidate) => candidate.id === group.id);
+    if (!current) throw error;
+    throw new ChatNameChangedError(current);
+  }
+}
+
+/** Creates a space group or renames one; the lists are refetched after a refusal too, which may tell a newer state. */
 export function useSaveChatSpaceGroup() {
   const invalidate = useInvalidateSpaces();
   return useMutation({
-    mutationFn: async ({ spaceId, spaceGroupId, name }: ChatSpaceGroupSaveVariables) => {
-      const data = { name: name.trim() };
-      return requireChatData(
-        spaceGroupId ? await renameChatSpaceGroup(spaceGroupId, data) : await createChatSpaceGroup(spaceId, data),
-      );
-    },
-    onSuccess: invalidate,
-    onError: toastError,
+    mutationFn: saveChatSpaceGroup,
+    onSettled: invalidate,
+    onError: toastUnlessChanged,
   });
 }
 
@@ -194,17 +217,29 @@ export interface ChatSpaceLayoutVariables {
   layout: ChatSpaceLayoutRequest;
 }
 
+/** The refusals of a layout made from an old copy of the space: a channel, a group or the list of them changed. */
+const OUTDATED_LAYOUT_CODES: ReadonlySet<string | undefined> = new Set([
+  CHAT_ERROR_CODES.spaceLayoutIncomplete,
+  CHAT_ERROR_CODES.spaceOutdated,
+]);
+
+export function isChatLayoutOutdated(error: Error): boolean {
+  return isApiError(error) && OUTDATED_LAYOUT_CODES.has(error.code);
+}
+
 /**
- * Saves a dragged layout of a space. A stale layout (409, someone else
- * changed the space first) is toasted like any failure, and the refetch
- * after every save shows the layout the server holds.
+ * Saves a dragged layout of a space. The refetch after every save, also a
+ * refused one, shows the layout the server holds and brings the versions the
+ * next move sends; a move made from an old copy is told in the reader's
+ * language, because the column then jumps back.
  */
 export function useUpdateChatSpaceLayout() {
+  const t = useTranslations("chat.spaces.layout");
   const invalidate = useInvalidateSpaces();
   return useMutation({
     mutationFn: async ({ spaceId, layout }: ChatSpaceLayoutVariables) =>
       requireChatData(await updateChatSpaceLayout(spaceId, layout)),
     onSettled: invalidate,
-    onError: toastError,
+    onError: (error) => (isChatLayoutOutdated(error) ? toast.error(t("changed")) : toastError(error)),
   });
 }

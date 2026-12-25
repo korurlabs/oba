@@ -16,7 +16,7 @@ import {
 } from "../api";
 import { CHAT_KEYS, chatFirstPageParam, chatNewerPageParam } from "../hooks/query-keys";
 import { isChatServedChannel } from "../lib/chat-route";
-import { CHAT_PAGE_SIZE, type ChatChannelResponse } from "../schemas";
+import { CHAT_PAGE_SIZE, type ChatChannelResponse, type ChatDirectConversationResponse } from "../schemas";
 import { VoiceStage } from "@/features/voice/components/voice-stage";
 import { ChatView } from "./chat-view";
 import { ChatDirectRoute } from "./direct/chat-direct-route";
@@ -98,6 +98,22 @@ export async function chatRouteMetadata(match: (channel: ChatChannelResponse) =>
   if (channel) return { title: channel.name };
   const t = await getTranslations("chat.channel");
   return { title: t("title") };
+}
+
+/**
+ * True when the id is one of the reader's direct messages or group chats.
+ * False also when the list could not be loaded, which is logged.
+ */
+export async function isChatDirectConversation(channelId: string): Promise<boolean> {
+  const { queryClient, orgId, canFetch } = await loadChatRoute();
+  if (!canFetch || !orgId) return false;
+  const queryKey = CHAT_KEYS.directList(orgId);
+  await queryClient.prefetchQuery({
+    queryKey,
+    queryFn: () => logFailure("direct", async () => requireChatData(await listChatDirectConversations())),
+  });
+  const conversations = queryClient.getQueryData<ChatDirectConversationResponse[]>(queryKey);
+  return conversations?.some((conversation) => conversation.id === channelId) ?? false;
 }
 
 /**

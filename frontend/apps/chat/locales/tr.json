@@ -639,7 +639,8 @@
         "delete": "Grubu sil",
         "deleteHint": "Kanalları alanın en üstüne taşınır.",
         "created": "Grup oluşturuldu.",
-        "saved": "Grup kaydedildi."
+        "saved": "Grup kaydedildi.",
+        "changedElsewhere": "Bu grubu başka biri değiştirdi. Adı artık \"{name}\". Yeni ada bakın, kendi adınızı kullanmak için yeniden kaydedin."
       },
       "layout": {
         "move": "{name} öğesini taşı",
@@ -647,7 +648,8 @@
         "picked": "{name} alındı.",
         "over": "{name}, {target} üzerinde.",
         "dropped": "{name}, {target} üzerine bırakıldı.",
-        "cancelled": "{name} taşınmadı."
+        "cancelled": "{name} taşınmadı.",
+        "changed": "Bu alanı başka biri değiştirdi, bu yüzden taşıma kaydedilmedi. Liste artık güncel sırayı gösteriyor."
       }
     }
   },

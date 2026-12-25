@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   chatChannelFormSchema,
   chatSpaceFormSchema,
+  chatSpaceCreateRequestSchema,
   chatSpaceGroupFormSchema,
   type ChatChannelResponse,
 } from "../schemas";
@@ -12,7 +13,15 @@ import {
   chatSpaceHasChannels,
 } from "./chat-space-form";
 
-const channel = { id: "c-1", spaceId: "s-1", spaceGroupId: "g-1", purpose: "GENERAL" } as ChatChannelResponse;
+const channel = {
+  id: "c-1",
+  name: "lounge",
+  type: "TEXT",
+  spaceId: "s-1",
+  spaceGroupId: "g-1",
+  topic: "Coffee",
+  purpose: "GENERAL",
+} as ChatChannelResponse;
 const ids = (count: number) => Array.from({ length: count }, (_, index) => `id-${index}`);
 
 describe("chatSpaceGroupChanges", () => {
@@ -37,20 +46,16 @@ describe("chatChannelRequest", () => {
       spaceId: "s-2",
       spaceGroupId: null,
       topic: null,
-      clearSpaceGroup: true,
     });
-  });
-
-  test("clears the group only when a grouped channel leaves it", () => {
-    const values = { name: "a", type: "TEXT" as const, spaceId: "s-1", spaceGroupId: CHAT_NO_SPACE_GROUP, topic: "" };
-    expect(chatChannelRequest(values, undefined).clearSpaceGroup).toBeUndefined();
-    expect(chatChannelRequest(values, { ...channel, spaceGroupId: null }).clearSpaceGroup).toBeUndefined();
-    expect(chatChannelRequest({ ...values, spaceGroupId: "g-2" }, channel).clearSpaceGroup).toBeUndefined();
-    expect(chatChannelRequest(values, channel).clearSpaceGroup).toBe(true);
   });
 });
 
 describe("form validation matches the server", () => {
+  test("a new space always names its groups, an empty list for none", () => {
+    expect(chatSpaceCreateRequestSchema.safeParse({ name: "a", memberIds: [], groupIds: [] }).success).toBe(true);
+    expect(chatSpaceCreateRequestSchema.safeParse({ name: "a", memberIds: [] }).success).toBe(false);
+  });
+
   test("names are required, trimmed and at most 80 characters", () => {
     expect(chatSpaceGroupFormSchema.safeParse({ name: "   " }).success).toBe(false);
     expect(chatSpaceGroupFormSchema.safeParse({ name: "x".repeat(81) }).success).toBe(false);

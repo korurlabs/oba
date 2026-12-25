@@ -639,7 +639,8 @@
         "delete": "Groep verwijderen",
         "deleteHint": "De kanalen gaan naar boven in de ruimte.",
         "created": "Groep aangemaakt.",
-        "saved": "Groep opgeslagen."
+        "saved": "Groep opgeslagen.",
+        "changedElsewhere": "Iemand anders heeft deze groep gewijzigd. De naam is nu \"{name}\". Bekijk die en sla opnieuw op om jouw naam te gebruiken."
       },
       "layout": {
         "move": "{name} verplaatsen",
@@ -647,7 +648,8 @@
         "picked": "{name} opgepakt.",
         "over": "{name} staat boven {target}.",
         "dropped": "{name} is neergezet op {target}.",
-        "cancelled": "{name} is niet verplaatst."
+        "cancelled": "{name} is niet verplaatst.",
+        "changed": "Iemand anders heeft deze ruimte gewijzigd, dus je verplaatsing is niet opgeslagen. De lijst toont nu de huidige volgorde."
       }
     }
   },

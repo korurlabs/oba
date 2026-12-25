@@ -33,24 +33,17 @@ export function chatSpaceHasChannels(spaceId: string, channels: readonly ChatCha
   return channels.some((channel) => channel.spaceId === spaceId);
 }
 
-/**
- * The request of the channel dialog; no group and an empty topic are sent as
- * null. A null group keeps a grouped channel's group, so leaving it is sent
- * as `clearSpaceGroup`.
- */
+/** The fields the channel dialog sends; no group and an empty topic are sent as null. */
 export function chatChannelRequest(
   values: ChatChannelForm,
   channel: ChatChannelResponse | undefined,
-): ChatChannelUpdateRequest {
+): Omit<ChatChannelUpdateRequest, "version"> {
   const topic = values.topic.trim();
-  const noGroup = values.spaceGroupId === CHAT_NO_SPACE_GROUP;
-  const request: ChatChannelUpdateRequest = {
+  return {
     name: values.name.trim(),
     purpose: channel?.purpose ?? ChatChannelPurpose.GENERAL,
     spaceId: values.spaceId,
-    spaceGroupId: noGroup ? null : values.spaceGroupId,
+    spaceGroupId: values.spaceGroupId === CHAT_NO_SPACE_GROUP ? null : values.spaceGroupId,
     topic: topic || null,
   };
-  if (noGroup && channel?.spaceGroupId) request.clearSpaceGroup = true;
-  return request;
 }
