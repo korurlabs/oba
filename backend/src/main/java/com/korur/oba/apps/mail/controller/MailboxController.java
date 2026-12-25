@@ -141,16 +141,19 @@ public class MailboxController {
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
                     + "mailbox (STW_NOT_001), or the file is not in it (MAIL_NOT_003) or gone (STW_NOT_003)"),
-            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001), or an id "
+                    + "has not the form of one (GEN_VAL_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
     public ResponseEntity<InputStreamResource> downloadAttachment(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "The mail, as a list named it", example = "own.eaaaaab")
-            @PathVariable String mailId,
+            @PathVariable @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN,
+                    message = MailboxConstant.MAIL_ID_REFUSED) String mailId,
             @Parameter(description = "The file, as the mail named it", example = "Gaaaaab")
-            @PathVariable String attachmentId) {
+            @PathVariable @Pattern(regexp = MailboxConstant.SERVER_ID_PATTERN,
+                    message = MailboxConstant.FILE_ID_REFUSED) String attachmentId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.FILE_REQUEST);
         MailFile file = mailboxQueryService.openAttachment(mailId, attachmentId);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.FILE_COMPLETED);
