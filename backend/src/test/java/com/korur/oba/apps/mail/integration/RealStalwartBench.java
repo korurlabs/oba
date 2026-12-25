@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -43,7 +44,6 @@ import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxEventMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
-import com.korur.oba.apps.mail.mock_data.MovableClock;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.service.impl.MailboxCalendarQueryServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxChangeServiceImpl;
@@ -116,10 +116,10 @@ final class RealStalwartBench {
                 undoTokenHelper, submissionClient, validator, new MailboxMapper(), loggingService);
         MailTransferLimiter transferLimiter = new MailTransferLimiter(validator, loggingService);
         MailSentHelper sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService,
-                new MovableClock());
+                Clock.systemUTC());
         writeService = new MailboxWriteServiceImpl(accessHelper, locator, changeHelper,
                 new MailComposeHelper(submissionClient, validator, loggingService),
-                new MailSendHelper(new MailSendRegister(loggingService, new MovableClock()), sentHelper,
+                new MailSendHelper(new MailSendRegister(loggingService, Clock.systemUTC()), sentHelper,
                         transferLimiter, validator, submissionClient, loggingService),
                 transferLimiter, undoTokenHelper, validator, new MailboxMapper(), mailClient, submissionClient,
                 fileClient, loggingService);
