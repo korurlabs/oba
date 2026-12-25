@@ -351,4 +351,15 @@ public final class ChatExceptionLogConstant {
      * channels.
      */
     public static final String CHAT_VOICE_ROOMS_LIST_FAILED = "Chat voice reconciliation could not list the LiveKit rooms";
+
+    // ── Spaces ───────────────────────────────────────────────────────────────
+    public static final String CHAT_SPACE_NOT_FOUND = "Chat space not found: spaceId={}, organizationId={}";
+    public static final String CHAT_SPACE_NOT_READ = "Chat space not read by user: spaceId={}, userId={}";
+    public static final String CHAT_SPACE_LIMIT_REACHED = "Chat space limit reached: spaces={}";
+    public static final String CHAT_SPACE_NOT_EMPTY = "Chat space still holds channels: spaceId={}";
+    public static final String CHAT_SPACE_VERSION_OUTDATED = "Chat space update based on an outdated version: spaceId={}, version={}, storedVersion={}";
+    public static final String CHAT_SPACE_MEMBER_NOT_ACTIVE = "Chat space member is no active member of the organization: userId={}";
+    public static final String CHAT_SPACE_MEMBER_REMOVE_REFUSED = "Chat space member removal refused: spaceId={}, userId={}";
+    public static final String CHAT_SPACE_REVALIDATION_FAILED = "Chat space subscription revalidation failed: spaceId={}, users={}";
+    public static final String CHAT_SPACE_SIGNAL_PUBLISH_FAILED = "Chat space signal publish failed: type={}, spaceId={}";
 }

@@ -18,8 +18,10 @@ public final class MailboxExceptionLogConstant {
     public static final String SIGN_IN_REQUIRED = "Mail was asked for without the user's own sign-in";
     public static final String MAILBOX_NOT_OPEN = "The user has no mailbox {}";
     public static final String MAIL_NOT_FOUND = "The user has no mail {}";
+    public static final String INVITATION_UNREADABLE = "Mail {} is shown without its invitation: cause={}";
     public static final String ATTACHMENT_NOT_FOUND = "Mail {} has no such file";
     public static final String UNDO_TOKEN_UNREADABLE = "An undo token could not be read: cause={}";
+    public static final String FOLDER_MISSING = "The mail server has no folder for the role {} and creates none";
     public static final String CHANGE_NOT_FOUND = "A change of mail {} can no longer be undone";
     public static final String FOLDER_NOT_ALLOWED = "Mail cannot be moved to {}";
     public static final String SENDER_NOT_ALLOWED = "The user may not send from {}";
@@ -28,23 +30,27 @@ public final class MailboxExceptionLogConstant {
     public static final String RECIPIENT_OUTSIDE = "The mail server sends no mail to {}";
     public static final String RECIPIENT_REFUSED = "The mail server refused {} recipients of mail {}";
     public static final String SENDING_UNCLEAR = "It is not known whether the mail server took mail {}";
+    public static final String TRANSFER_REFUSED = "Mailbox {} got no turn to pass a file on";
+    public static final String TRANSFER_INTERRUPTED = "Mailbox {} stopped waiting for its turn: Oba is shutting down";
     public static final String SENDING_IN_HAND = "Mail {} is being sent by another request";
+    public static final String SENDING_UNSETTLED = "An earlier request may still be sending mail {}";
+    public static final String COPY_NOT_DISCARDED =
+            "The copy of the unsent mail {} stays where it is: cause={}";
     public static final String SENDING_UNREAD = "Mail {} was sent, but its sending could not be read: cause={}";
     public static final String SEND_ID_MISSING = "A mail to send came without an id of its own";
-    public static final String ALREADY_DELETED = "Mail {} is in the bin already";
-    public static final String FILES_BLOCKED = "A file of the blocked mail {} was asked for";
     public static final String DRAFT_NOT_FOUND = "The user has no draft {}";
     public static final String FOLLOW_UP_FAILED = "A mail was sent, but mail {} was not updated for it: cause={}";
     public static final String SENDING_NOT_CANCELED = "Submission {} had already left";
-    public static final String INVITATION_NOT_FOUND = "The mail or the calendar has no invitation to answer";
-    public static final String INVITATION_UNREADABLE = "Mail {} is shown without its invitation: the calendar failed";
-    public static final String INVITATION_MAILS_UNREAD =
-            "The events are shown without the mails of their invitations: cause={}";
     public static final String ATTACHMENT_TOO_LARGE = "A file of {} bytes is over the limit of {}";
-    public static final String TRANSFERS_BUSY =
-            "Mailbox {} got no turn: uploads={}, mails with files={}, waiting={}";
     public static final String MEMBER_UNKNOWN = "Mail was asked for by a request without a checked member";
+    public static final String ALREADY_DELETED = "Mail {} is in the bin already";
+    public static final String FILES_BLOCKED = "A file of the blocked mail {} was asked for";
     public static final String MAILBOX_SHUT = "The mail server knows the sign-in, but the mailbox is shut";
     public static final String MAILBOX_NOT_OWN =
-            "The sign-in of user {} does not name their mailbox in organization {}: domainSet={}, claimSet={}";
+            "The sign-in does not name the mailbox of the member: hasMailbox={}, claimSet={}";
+    public static final String PAGE_START_ELSEWHERE = "Mail {} is not in the mailbox of view {}";
+    public static final String INVITATION_MAILS_UNREAD =
+            "The events are shown without the mails of their invitations: cause={}";
+    public static final String ANSWER_UNKNOWN = "An undo holds an answer that Oba never gave";
+    public static final String INVITATION_NOT_FOUND = "The mail or the calendar has no invitation to answer: {}";
 }

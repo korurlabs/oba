@@ -38,7 +38,7 @@ export function MailView({ view }: { view: View }) {
       <MailList
         view={view}
         mails={mails}
-        isError={list.isError && !list.data}
+        error={list.error}
         onRetry={() => void list.refetch()}
         selectedId={selectedId}
         // A pushed entry lets the browser's Back button return to the previous mail.

@@ -1,0 +1,659 @@
+{
+  "metadata": {
+    "description": "Spaces, channels and direct messages of your organization"
+  },
+  "errors": {
+    "somethingWentWrong": "Something went wrong",
+    "unexpectedError": "An unexpected error occurred. Please try refreshing the page or contact support if the problem persists.",
+    "tryAgain": "Try Again",
+    "goHome": "Go Home",
+    "errorDetails": "Error Details (Development Only):",
+    "notFound": {
+      "title": "Page not found",
+      "description": "This page does not exist, or you do not have access to it. Check the link, or go back to Home."
+    },
+    "signInFailed": {
+      "title": "Signing in failed",
+      "description": "Your sign-in could not be completed. Try again; if it keeps failing, contact support.",
+      "action": "Sign in again",
+      "code": "Error code: {code}"
+    }
+  },
+  "sidebar": {
+    "language": "Language"
+  },
+  "organizationGate": {
+    "title": "No organization yet",
+    "description": "Chat holds the spaces and channels of an organization. Create or join one in your account first.",
+    "action": "Open your account"
+  },
+  "noAppAccess": {
+    "title": "Chat is not open to you in this organization",
+    "description": "An owner or admin of the organization grants access to Chat in the Admin app.",
+    "openAccount": "Open account"
+  },
+  "chat": {
+    "channel": {
+      "title": "Chat",
+      "logLabelNamed": "Messages in {name}"
+    },
+    "list": {
+      "loading": "Loading messages...",
+      "loadError": "The messages could not be loaded.",
+      "refreshError": "The messages could not be refreshed.",
+      "retry": "Try again",
+      "loadingOlder": "Loading older messages...",
+      "loadOlderError": "Older messages could not be loaded.",
+      "loadingNewer": "Loading newer messages...",
+      "loadNewerError": "Newer messages could not be loaded.",
+      "startOfChannel": "Start of the channel",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "newMessagesDivider": "New messages",
+      "unreadBar": "{count, plural, one {# new message} other {# new messages}}",
+      "unreadBarCapped": "{count}+ new messages",
+      "unreadSince": "since {time}",
+      "markAsRead": "Mark as read",
+      "dismiss": "Dismiss",
+      "newMessages": "{count, plural, one {# new message} other {# new messages}}",
+      "jumpToPresent": "Jump to present",
+      "newMessagesJumpLabel": "{messages}, jump to present",
+      "jumpNotFound": "That message no longer exists.",
+      "empty": {
+        "title": "No messages yet",
+        "description": "Say hello to your team."
+      },
+      "noOrganization": {
+        "title": "No organization",
+        "description": "Join or create an organization to use Chat."
+      }
+    },
+    "message": {
+      "unknownMember": "unknown member",
+      "unknownTicket": "unknown ticket",
+      "linkedItem": "Linked item",
+      "edited": "(edited)",
+      "editedAt": "Edited {time}",
+      "pinned": "Pinned",
+      "deleted": "Original message was deleted",
+      "threadPlaceholder": "Thread: {title}",
+      "pending": "Sending…",
+      "notSent": "Not sent",
+      "tooFast": "You are sending messages too fast. Wait a moment and try again.",
+      "retry": "Retry",
+      "discard": "Delete",
+      "forwarded": "Forwarded"
+    },
+    "reply": {
+      "deleted": "Original message was deleted",
+      "jump": "Go to the message of {name}",
+      "attachmentOnly": "Attachment",
+      "photo": "Photo"
+    },
+    "messageLink": {
+      "loading": "Loading the linked message",
+      "unavailable": "Message unavailable",
+      "error": "The linked message could not be loaded",
+      "jump": "Go to the message of {name}",
+      "inThread": "in {title}"
+    },
+    "attachments": {
+      "open": "Open {name}",
+      "download": "Download {name}"
+    },
+    "connection": {
+      "connecting": "Connecting...",
+      "reconnecting": "Reconnecting...",
+      "offline": "Live updates are paused. New messages appear when you reload or retry.",
+      "browserOffline": "You are offline. New messages appear when the connection is back.",
+      "noAccess": "You no longer have access to this channel.",
+      "retry": "Retry"
+    },
+    "composer": {
+      "placeholder": "Write a message",
+      "placeholderChannel": "Message #{name}",
+      "guest": "Guests can read the channel but cannot write in it.",
+      "empty": "Write a message or attach a file.",
+      "tooLong": "A message can have at most {max} characters.",
+      "tooManyMentions": "A message can mention at most {max} members.",
+      "tooManyTicketRefs": "A message can reference at most {max} items.",
+      "tooManyFiles": "You can attach at most {max} files.",
+      "filesTooLarge": "The files together can be at most {max}.",
+      "tooFast": "You are sending messages too quickly. Wait a moment, then retry.",
+      "replyingTo": "Replying to <user>{name}</user>",
+      "replyingToLabel": "Replying to {name}",
+      "cancelReply": "Cancel reply",
+      "editing": "Editing message",
+      "editHint": "Enter to save, Escape to cancel",
+      "cancelEdit": "Cancel edit",
+      "files": "Files to send",
+      "attach": "Attach files",
+      "removeFile": "Remove {name}",
+      "dropFiles": "Drop files to attach them",
+      "emoji": "Emoji",
+      "send": "Send",
+      "save": "Save",
+      "counter": "{count}/{max}",
+      "mentionNotMember": "You mentioned someone who cannot read this conversation. Remove the mention to send the message."
+    },
+    "mentions": {
+      "title": "Members",
+      "loading": "Loading members…",
+      "loadError": "Members could not be loaded.",
+      "retry": "Retry",
+      "empty": "No matching members",
+      "online": "Online",
+      "offline": "Offline",
+      "everyoneHint": "Notify every member",
+      "hereHint": "Notify the members who are online"
+    },
+    "tickets": {
+      "title": "Tickets",
+      "loading": "Searching tickets…",
+      "loadError": "Tickets could not be loaded.",
+      "retry": "Retry",
+      "empty": "No matching tickets"
+    },
+    "emoji": {
+      "search": "Search emoji",
+      "loading": "Loading emoji…",
+      "empty": "No emoji found",
+      "recent": "Recently used",
+      "hint": "Pick an emoji",
+      "skinTone": "Skin tone"
+    },
+    "reactions": {
+      "label": "Reactions",
+      "add": "Add reaction",
+      "unknownMember": "unknown member",
+      "limitReached": "A message can have at most {max} different reactions.",
+      "whoMore": "{names} and {count} more",
+      "reactedWith": "{names} reacted with {emoji}",
+      "toggleMine": "{emoji} {count}, you reacted. Remove your reaction",
+      "toggleOther": "{emoji} {count}. Add your reaction"
+    },
+    "typing": {
+      "one": "{name} is typing…",
+      "two": "{first} and {second} are typing…",
+      "several": "Several people are typing…",
+      "someone": "Someone"
+    },
+    "thread": {
+      "titleRequired": "Enter a title.",
+      "titleTooLong": "A title can have at most {max} characters.",
+      "panelLabel": "Thread",
+      "newTitle": "New thread",
+      "close": "Close panel",
+      "resize": "Resize the thread panel",
+      "loading": "Loading thread…",
+      "loadError": "The thread could not be loaded.",
+      "notFound": "This thread no longer exists.",
+      "retry": "Try again",
+      "archivedHint": "This thread is archived. A new reply brings it back.",
+      "status": {
+        "closed": "Closed",
+        "archived": "Archived",
+        "closedBy": "Closed by {name}",
+        "archivedBy": "Archived by {name}",
+        "menu": "Thread status",
+        "actions": {
+          "close": "Close thread",
+          "reopen": "Reopen thread",
+          "archive": "Archive thread",
+          "unarchive": "Unarchive thread"
+        },
+        "closedNotice": "This thread is closed.",
+        "closedNoticeHint": "Only its creator or an admin can reopen it.",
+        "reopen": "Reopen",
+        "closedError": "This thread is closed. It has to be reopened first."
+      },
+      "members": "{count, plural, one {# member} other {# members}}",
+      "join": "Join thread",
+      "leave": "Leave thread",
+      "logLabel": "Messages in the thread {title}",
+      "composerPlaceholder": "Reply in the thread",
+      "empty": {
+        "title": "No replies yet",
+        "description": "Start the discussion: the first reply is yours."
+      },
+      "create": "Create thread",
+      "cancel": "Cancel",
+      "defaultTitle": "Thread",
+      "settings": {
+        "title": "Edit thread",
+        "name": "Thread name",
+        "autoArchive": "Archive after inactivity",
+        "autoArchiveHint": "The thread is archived when nobody replied for this long.",
+        "autoArchiveOptions": {
+          "60": "1 hour",
+          "1440": "24 hours",
+          "4320": "3 days",
+          "10080": "1 week"
+        },
+        "save": "Save"
+      },
+      "summary": {
+        "replies": "{count, plural, =0 {No replies yet} one {# reply} other {# replies}}",
+        "open": "Open the thread {title}"
+      },
+      "list": {
+        "button": "Threads",
+        "title": "Threads",
+        "active": "Active",
+        "archived": "Archived",
+        "closed": "Closed",
+        "loading": "Loading threads…",
+        "loadError": "The threads could not be loaded.",
+        "loadMoreError": "More threads could not be loaded.",
+        "retry": "Try again",
+        "loadMore": "Load more",
+        "emptyActive": "No active threads",
+        "emptyClosed": "No closed threads",
+        "emptyArchived": "No archived threads",
+        "unread": "{count, plural, one {# unread message} other {# unread messages}}",
+        "notifications": "{count, plural, one {# notification} other {# notifications}}",
+        "notificationsCapped": "more than {count} notifications",
+        "hasUnread": "unread messages"
+      },
+      "start": "Start of the thread"
+    },
+    "found": {
+      "inThread": "in thread {title}",
+      "inAThread": "in a thread",
+      "noText": "No text",
+      "jump": "Jump",
+      "jumpTo": "Jump to the message by {name}"
+    },
+    "search": {
+      "button": "Search",
+      "title": "Search messages",
+      "placeholder": "Search messages…",
+      "author": "Author",
+      "anyAuthor": "Any author",
+      "selectedAuthor": "Selected author",
+      "authorsLoadError": "Members could not be loaded",
+      "hint": "Type at least {min} characters to search the channel and its threads.",
+      "loading": "Searching…",
+      "loadError": "The search failed.",
+      "retry": "Try again",
+      "empty": "No messages found.",
+      "results": "Search results",
+      "loadMore": "Load more",
+      "loadMoreError": "More results could not be loaded."
+    },
+    "pins": {
+      "button": "Pinned",
+      "title": "Pinned messages",
+      "loading": "Loading pinned messages…",
+      "loadError": "Pinned messages could not be loaded.",
+      "retry": "Try again",
+      "emptyTitle": "No pinned messages",
+      "emptyDescription": "Pin an important message to find it here later.",
+      "loadMore": "Load more",
+      "loadMoreError": "More pinned messages could not be loaded."
+    },
+    "members": {
+      "button": "Members",
+      "title": "Members",
+      "loading": "Loading members…",
+      "loadError": "Members could not be loaded.",
+      "retry": "Try again",
+      "empty": "No members",
+      "online": "Online ({count})",
+      "offline": "Offline ({count})",
+      "statusOnline": "online",
+      "statusOffline": "offline"
+    },
+    "copy": {
+      "text": "Message text copied",
+      "code": "Code copied",
+      "link": "Message link copied",
+      "error": "Could not copy to the clipboard"
+    },
+    "codeBlock": {
+      "plain": "text",
+      "copy": "Copy",
+      "copied": "Copied",
+      "showMore": "Show more ({count} lines)",
+      "showLess": "Show less"
+    },
+    "actions": {
+      "toolbar": "Message actions",
+      "more": "More",
+      "reply": "Reply",
+      "react": "Add reaction",
+      "createThread": "Create thread",
+      "openThread": "Open thread",
+      "pin": "Pin message",
+      "unpin": "Unpin message",
+      "copyText": "Copy text",
+      "copyLink": "Copy message link",
+      "edit": "Edit message",
+      "delete": "Delete message",
+      "sheetTitle": "Message actions",
+      "forward": "Forward"
+    },
+    "deleteMessage": {
+      "title": "Delete message",
+      "description": "The message is removed for everyone. Replies that quote it will say it was deleted, and a thread under it stays. Hold Shift while you choose Delete to skip this question.",
+      "cancel": "Cancel",
+      "confirm": "Delete",
+      "refused": "Only the author or an organization owner or admin can delete this message."
+    },
+    "shortcuts": {
+      "button": "Keyboard shortcuts",
+      "title": "Keyboard shortcuts",
+      "description": "Shortcuts of Chat. They pause while a dialog, popover or menu is open.",
+      "or": "or",
+      "groups": {
+        "composer": "Writing a message",
+        "channel": "In the channel",
+        "message": "On a focused message"
+      },
+      "composer": {
+        "send": "Send the message",
+        "newLine": "New line",
+        "sendFromCode": "Send, also inside a code block",
+        "codeIndent": "Indent inside a code block",
+        "editLast": "Edit your last message (empty composer)",
+        "escape": "Cancel the reply or edit; otherwise mark the channel read, or close an empty thread",
+        "bold": "Bold",
+        "italic": "Italic",
+        "strike": "Strikethrough",
+        "inlineCode": "Inline code",
+        "codeBlock": "Code block"
+      },
+      "channel": {
+        "typeToCompose": "Start typing a message",
+        "jumpToUnread": "Jump to the New messages divider",
+        "previousMessage": "Focus the previous message",
+        "nextMessage": "Focus the next message",
+        "search": "Search the channel",
+        "shortcuts": "Show these shortcuts"
+      },
+      "message": {
+        "reply": "Reply",
+        "edit": "Edit (your own message)",
+        "thread": "Create or open the thread",
+        "pin": "Pin or unpin",
+        "react": "Add a reaction",
+        "copy": "Copy the text",
+        "delete": "Delete (your own; Shift skips the question)",
+        "openThread": "Open its thread",
+        "backToComposer": "Back to the composer"
+      },
+      "keys": {
+        "enter": "Enter",
+        "escape": "Esc",
+        "tab": "Tab",
+        "pageUp": "Page Up",
+        "backspace": "Backspace",
+        "delete": "Delete",
+        "anyCharacter": "Any character"
+      }
+    },
+    "channels": {
+      "loadError": "Channels could not be loaded.",
+      "retry": "Try again",
+      "new": "New channel",
+      "unread": "{count} unread",
+      "unreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
+      "notMember": "You are not a member of this channel's space, so it does not open.",
+      "joinVoice": "Join the call in {name}",
+      "private": "Private channel",
+      "menu": "Channel settings",
+      "change": "Change channel",
+      "deleteChannel": "Delete channel",
+      "created": "Channel created.",
+      "updated": "Channel saved.",
+      "deleted": "{name} was deleted.",
+      "lost": {
+        "title": "You no longer have access to this channel",
+        "description": "It was deleted, or you no longer read its space.",
+        "notice": "You no longer have access to {name}. Another channel is open now.",
+        "dismiss": "Dismiss"
+      },
+      "none": {
+        "title": "No channels",
+        "description": "There is no channel you can read. An owner or admin of the organization can create one or add you to a space."
+      },
+      "dialog": {
+        "createTitle": "New channel",
+        "createDescription": "The channel's space decides who reads it: everyone on the space reads all its channels.",
+        "changeTitle": "Change channel",
+        "changeDescription": "Change the name of the channel.",
+        "name": "Name",
+        "namePlaceholder": "For example: design",
+        "type": "Type",
+        "typeText": "Text: messages and threads",
+        "typeVoice": "Voice: talk, camera and screen share",
+        "saving": "Saving…",
+        "save": "Save",
+        "create": "Create"
+      },
+      "delete": {
+        "title": "Delete {name}?",
+        "description": "The channel is removed for everyone, with its messages, threads and files.",
+        "cancel": "Cancel",
+        "confirm": "Delete"
+      },
+      "errors": {
+        "purposeTaken": "Another channel already has this purpose. Delete that channel first.",
+        "notFound": "This channel no longer exists, or you no longer have access to it.",
+        "notAllowed": "Only an owner or admin of the organization can do this."
+      }
+    },
+    "forward": {
+      "title": "Forward message",
+      "description": "Send a copy to up to {max} chats. It shows you as the sender and does not say where it came from.",
+      "search": "Search chats",
+      "loading": "Loading chats…",
+      "empty": "No chats match.",
+      "listLabel": "Chats",
+      "selected": "{count} of {max} selected",
+      "send": "Forward",
+      "sent": "{count, plural, one {Forwarded to # chat} other {Forwarded to # chats}}"
+    },
+    "system": {
+      "you": "you",
+      "groupCreated": "{actor} created the group",
+      "groupCreatedByMe": "You created the group",
+      "membersAdded": "{actor} added {names}",
+      "membersAddedByMe": "You added {names}",
+      "memberRemoved": "{actor} removed {names}",
+      "memberRemovedByMe": "You removed {names}",
+      "memberLeft": "{actor} left",
+      "meLeft": "You left",
+      "groupRenamed": "{actor} renamed the group to “{name}”",
+      "groupRenamedByMe": "You renamed the group to “{name}”",
+      "groupNameRemoved": "{actor} removed the group name",
+      "groupNameRemovedByMe": "You removed the group name",
+      "ownerChanged": "{names} is now the owner",
+      "meOwner": "You are now the owner"
+    },
+    "direct": {
+      "bubble": "Messages",
+      "bubbleUnread": "{count, plural, one {Messages, # unread} other {Messages, # unread}}",
+      "bubbleHint": "Messages. Drag to move; Alt and the arrow keys move it too.",
+      "panelLabel": "Direct messages",
+      "title": "Messages",
+      "back": "Back",
+      "close": "Close",
+      "newMessage": "New message",
+      "search": "Search people or messages",
+      "listLabel": "Conversations",
+      "loading": "Loading…",
+      "loadError": "Messages could not be loaded.",
+      "retry": "Retry",
+      "emptyTitle": "No messages yet",
+      "emptyDescription": "Message a teammate, or start a group.",
+      "noMatch": "No conversations match.",
+      "noMessagesYet": "No messages yet",
+      "attachment": "Sent an attachment",
+      "previewMine": "You: {text}",
+      "previewFrom": "{name}: {text}",
+      "rowUnread": "{title}, {count, plural, one {# unread message} other {# unread messages}}",
+      "unknownMember": "unknown member",
+      "titleMore": "{names} +{count}",
+      "emptyGroup": "Empty group",
+      "gone": "This conversation is no longer available.",
+      "backToInbox": "Back to messages",
+      "memberCount": "{count, plural, one {# member} other {# members}}",
+      "info": "Group info",
+      "logLabel": "Messages with {title}",
+      "sayHi": "Say hi to {name}.",
+      "composerPlaceholder": "Message {name}",
+      "addPeople": "Add people",
+      "add": "Add",
+      "createGroup": "Create group",
+      "startChat": "Chat",
+      "peopleSearch": "Search people",
+      "pickerHint": "Pick one person for a direct message, or more for a group.",
+      "peopleLabel": "People",
+      "noPeople": "Nobody matches.",
+      "cannotMessage": "Cannot be messaged",
+      "groupNamePlaceholder": "Group name (optional)",
+      "groupName": "Group name",
+      "groupFull": "A group has at most {max} people.",
+      "selected": "{count, plural, =0 {Nobody selected} one {# selected} other {# selected}}",
+      "added": "{count, plural, one {# person added} other {# people added}}",
+      "saveName": "Save name",
+      "rename": "Rename group",
+      "memberCountOf": "{count} of {max} people",
+      "members": "Members",
+      "me": "{name} (you)",
+      "owner": "Owner",
+      "remove": "Remove {name}",
+      "leave": "Leave group",
+      "delete": "Delete group",
+      "removeTitle": "Remove {name}?",
+      "deleteTitle": "Delete this group?",
+      "leaveTitle": "Leave this group?",
+      "removeBody": "{name} will no longer see this group or its messages.",
+      "deleteBody": "The group and its messages are removed for everyone.",
+      "leaveOwnerBody": "You will no longer see its messages. The member who has been in it longest becomes its owner.",
+      "leaveBody": "You will no longer see its messages.",
+      "cancel": "Cancel",
+      "removeConfirm": "Remove",
+      "removed": "{name} was removed",
+      "left": "You left the group",
+      "deleted": "Group deleted",
+      "start": "Start of the conversation",
+      "noChatAccess": "Everyone you message must have Chat access. An owner or admin can grant it in the Admin app.",
+      "composerPlaceholderGroup": "Message {name}",
+      "pin": "Pin to the top bar",
+      "unpin": "Unpin from the top bar",
+      "sectionConversations": "Conversations",
+      "sectionPeople": "People",
+      "sectionMessages": "Messages",
+      "searching": "Searching…",
+      "searchError": "Messages could not be searched.",
+      "noMessageMatch": "No messages match.",
+      "messagePerson": "Message {name}",
+      "openMessage": "Open the message in {title}",
+      "you": "You"
+    },
+    "userCard": {
+      "unknown": "Unknown member",
+      "you": "{name} (you)",
+      "online": "Online",
+      "offline": "Offline",
+      "formerMember": "No longer a member",
+      "message": "Message {name}",
+      "quickMessage": "Send a quick message",
+      "send": "Send",
+      "role": {
+        "OWNER": "Owner",
+        "ADMIN": "Admin",
+        "MEMBER": "Member",
+        "GUEST": "Guest"
+      }
+    },
+    "receipts": {
+      "sent": "Sent",
+      "readBy": "Read by {read} of {total}",
+      "readByAll": "Read by everyone",
+      "readHeading": "Read",
+      "notReadYet": "Not read yet"
+    },
+    "spaces": {
+      "railLabel": "Spaces",
+      "private": "Direct messages",
+      "notMember": "not a member",
+      "members": "{count, plural, one {# member} other {# members}}",
+      "menu": "Menu of {name}",
+      "settings": "Space settings",
+      "createChannel": "Create channel",
+      "createGroup": "Create group",
+      "channelsLabel": "Channels of {name}",
+      "empty": "No channels in this space yet.",
+      "loadError": "Spaces could not be loaded.",
+      "retry": "Try again",
+      "collapseSaveError": "Your closed groups could not be saved."
+    }
+  },
+  "voice": {
+    "participants": "People in {name}",
+    "unknownParticipant": "Unknown member",
+    "bar": "Call in {name}",
+    "connecting": "Connecting…",
+    "connected": "Voice connected",
+    "reconnecting": "Reconnecting…",
+    "mute": "Mute",
+    "deafen": "Deafen",
+    "leave": "Leave call",
+    "startAudio": "Turn on sound",
+    "join": "Join call",
+    "openStage": "Open the call",
+    "camera": "Camera",
+    "shareScreen": "Share screen",
+    "screenOf": "{name}'s screen",
+    "stageEmpty": "Nobody is here yet",
+    "stageEmptyHint": "Join the call to start talking.",
+    "stageLoadFailed": "This channel could not be loaded.",
+    "stageLoadFailedHint": "Reload the channels in the menu and try again.",
+    "notices": {
+      "unavailable": "Voice calls are not available right now.",
+      "notFound": "This voice channel no longer exists or you cannot open it.",
+      "notVoice": "This channel is not a voice channel.",
+      "joinFailed": "Could not join the call. Check your connection and try again.",
+      "micDenied": "You joined muted: the browser blocks the microphone. Allow it in the site settings of the address bar, then unmute.",
+      "micFailed": "You joined muted: no microphone could be started.",
+      "cameraDenied": "The browser blocks the camera. Allow it in the site settings of the address bar, then try again.",
+      "cameraFailed": "No camera could be started.",
+      "screenDenied": "Screen sharing did not start: it was cancelled or the browser does not allow it.",
+      "screenFailed": "Screen sharing could not be started.",
+      "connectedElsewhere": "Connected elsewhere: you joined this call in another tab or device.",
+      "disconnected": "The call was disconnected.",
+      "actionFailed": "That did not work. Please try again."
+    }
+  },
+  "common": {
+    "profile": "Profile",
+    "darkMode": "Dark mode",
+    "themeSaveError": "Could not save your theme",
+    "soon": "Soon",
+    "logOut": "Log out",
+    "close": "Close",
+    "toggleMenu": "Show or hide the menu",
+    "menu": "Menu",
+    "menuDescription": "The pages and sections of the app",
+    "resizeMenu": "Resize the menu",
+    "cancel": "Cancel"
+  },
+  "agents": {
+    "badge": "Agent",
+    "roles": {
+      "CYBERSECURITY_ENGINEER": "Cybersecurity engineer",
+      "SALES_ENGINEER": "Sales engineer"
+    }
+  },
+  "presence": {
+    "online": "Online",
+    "offline": "Offline"
+  },
+  "memberAccess": {
+    "noChatAccess": "No Chat access",
+    "noChatAccessHint": "No Chat access. An owner or admin can grant it in the Admin app."
+  }
+}

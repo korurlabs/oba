@@ -55,4 +55,12 @@ public final class ChatControllerResponseConstant {
     public static final String RESPONSE_CHAT_VOICE_TOKEN_ISSUED = "Voice channel token issued successfully";
     public static final String RESPONSE_CHAT_VOICE_PARTICIPANTS_RETRIEVED = "Voice channel participants retrieved successfully";
     public static final String RESPONSE_CHAT_VOICE_WEBHOOK_RECEIVED = "Voice webhook received successfully";
+
+    // ── Spaces ───────────────────────────────────────────────────────────────
+    public static final String RESPONSE_CHAT_SPACES_RETRIEVED = "Chat spaces retrieved successfully";
+    public static final String RESPONSE_CHAT_SPACE_CREATED = "Chat space created successfully";
+    public static final String RESPONSE_CHAT_SPACE_UPDATED = "Chat space renamed successfully";
+    public static final String RESPONSE_CHAT_SPACE_DELETED = "Chat space deleted successfully";
+    public static final String RESPONSE_CHAT_SPACE_MEMBERS_ADDED = "Chat space members added successfully";
+    public static final String RESPONSE_CHAT_SPACE_MEMBER_REMOVED = "Chat space member removed successfully";
 }

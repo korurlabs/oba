@@ -1,8 +1,8 @@
 # Oba Helm chart
 
-Runs Oba on Kubernetes: the Spring Boot API (`api`) and the seven Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak` and `account`. Each component is one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget.
+Runs Oba on Kubernetes: the Spring Boot API (`api`), the nine Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `chat`, `ulak`, `account` and `mail`, LiveKit, the media server of the voice and video calls, Euro Office, the document editor, and Stalwart, the mail server. The API and each web app are one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget. LiveKit is one Deployment with two Services, Euro Office one Deployment with one Service and a volume, and Stalwart one Deployment with two Services, a ServiceAccount and a volume.
 
-The chart creates no Secret, database or identity provider. You bring PostgreSQL, an OpenID Connect issuer (Oba is developed against Keycloak) and the environment of each component.
+The chart creates no database or identity provider, and no Secret but the keys of the [bundled servers](#secrets-of-the-bundled-servers). You bring PostgreSQL, an OpenID Connect issuer (Oba is developed against Keycloak) and the environment of each component.
 
 ## Install
 
@@ -18,11 +18,11 @@ Every object is named `<fullname>-<component>`, and each Service `<fullname>-<co
 
 ## Values
 
-Every component has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak` and `account`:
+Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `chat`, `ulak`, `account` and `mail`:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `true` | Render the component. |
+| `enabled` | `true`, for `mail` `false` | Render the component. `mail` still shows sample messages instead of a mailbox, so it is off. |
 | `replicas` | `1` | Pod count. |
 | `image.repository` | `ghcr.io/korurlabs/oba-<component>` | Image. |
 | `image.tag` | the chart's `appVersion` | Image tag. |
@@ -38,10 +38,132 @@ Every component has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak
 | `nodeSelector`, `tolerations`, `affinity` | empty | Scheduling. |
 | `serviceAccount.create`, `serviceAccount.annotations` | `true`, `{}` | ServiceAccount. Its token for the Kubernetes API is never mounted; the workload identity webhook can still mount its Azure token. |
 | `service.type`, `service.port`, `service.annotations` | `ClusterIP`, `80`, `{}` | Service. The container listens on 8080. |
-| `ingress.enabled`, `className`, `annotations`, `hosts`, `tls` | off | A standard Ingress. `hosts` is a list of `{host, paths: [{path, pathType}]}`; `paths` defaults to `/` with `Prefix`. |
+| `ingress.enabled`, `className`, `annotations`, `hosts`, `tls` | off | A standard Ingress. `hosts` is a list of `{host, paths: [{path, pathType}]}`; `paths` defaults to `/` with `Prefix`. The Ingress of `api` also carries `/rtc` for LiveKit, and that of `drive` `/office` for Euro Office. |
 | `pdb.enabled`, `pdb.maxUnavailable` | `false`, `1` | PodDisruptionBudget. |
 
 Top level: `nameOverride`, `fullnameOverride`, `imagePullSecrets` and `commonLabels`.
+
+## Voice and video calls (LiveKit)
+
+The chart runs one [LiveKit](https://github.com/livekit/livekit) server (Apache-2.0, `docker.io/livekit/livekit-server`) and points the API at it: internal address, keys and webhook need nothing from you. It is on by default and renders only while `api` does. Calls work once you give two things the chart cannot know:
+
+1. **The address browsers open calls at.** With `api.ingress` on, this is already done: the Ingress of the API also sends `/rtc` to LiveKit, and browsers use `wss://<first API host>`. Otherwise set `livekit.publicUrl` and route `/rtc` of that host to the Service `<fullname>-livekit-service`, port 7880, with WebSocket support. Do not publish its other paths. Browsers allow a microphone only on an https page, so the address is `wss://`.
+2. **The public IPv4 address of the media Service**, in `livekit.media.nodeIp`. Audio and video do not pass the Ingress. Browsers send them to the Service `<fullname>-livekit-media` on UDP 7882, or on TCP 7881 where UDP is blocked, so your firewall must let both in from everywhere. After the first install, read the address with `kubectl get service <fullname>-livekit-media` and upgrade with it, or reserve a static address first and attach it through `livekit.media.service.annotations`.
+
+The install succeeds without them. Without the first, the API refuses to start a call; without the second, people join a call but hear and see nothing from outside the cluster. The notes Helm prints say what is missing.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `livekit.enabled` | `true` | Render LiveKit and connect the API to it. |
+| `livekit.publicUrl` | `wss://` and the first host of `api.ingress` | Address browsers open calls at. |
+| `livekit.existingSecret` | empty: generated | Secret with `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` (at least 32 bytes). |
+| `livekit.media.nodeIp` | empty | Public IPv4 address of the media Service. An address, not a host name. |
+| `livekit.media.useExternalIp` | `false` | Ask a public STUN server for the address instead. Right only where the pod's outbound address is also its inbound one, such as a single node. LiveKit does not start while no STUN server answers. |
+| `livekit.media.udpPort`, `livekit.media.tcpPort` | `7882`, `7881` | Media ports, the same inside and outside the cluster. |
+| `livekit.media.service.type` | `LoadBalancer` | See below. |
+| `livekit.media.service.externalTrafficPolicy`, `livekit.media.service.annotations` | `Local`, `{}` | Media Service. |
+| `livekit.image`, `resources`, `podSecurityContext`, `securityContext`, `podLabels`, `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | see `values.yaml` | As for the components. |
+
+The type of the media Service:
+
+- `LoadBalancer` needs a load balancer that carries UDP and TCP in one Service, which not every cloud's does, and usually costs one public address. Without one the Service stays pending: Oba runs, calls do not, and `helm --wait` runs into its timeout.
+- `NodePort` suits a cluster whose nodes have public addresses. Set `udpPort` and `tcpPort` to free ports of the node port range, such as 30882 and 30881, and `nodeIp` to the address of the node that runs LiveKit.
+- `ClusterIP` publishes nothing.
+
+There is one LiveKit pod, without Redis, so a restart waits up to ten minutes for running calls. TURN is off: a caller whose network allows neither port cannot join.
+
+To use a LiveKit server of your own, set `livekit.enabled: false` and give `api` the keys `LIVEKIT_PUBLIC_URL`, `LIVEKIT_INTERNAL_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`. Its webhook goes to `/kazan/integrations/livekit/webhook` of the API.
+
+## Document editing (Euro Office)
+
+The chart runs one [Euro Office](https://github.com/Euro-Office/DocumentServer) document server (AGPL-3.0, `ghcr.io/euro-office/documentserver`), in which Oba opens Word and Excel documents, and points the API at it: internal addresses and JWT secret need nothing from you. It is on by default and renders only while `api` does.
+
+Browsers load the editor under `/office` on the Drive host. With `drive.ingress` on, that is already done: the Ingress of Drive also sends `/office` to the editor. Otherwise set `euroOffice.publicUrl` and route its host yourself, with WebSocket support, to the Service `<fullname>-euro-office-service`:
+
+- `https://<host>/office`: port 8080, with the path unchanged. No prefix has to be removed.
+- `https://<host>` without a path: port 80.
+
+The editor serves only from its root, and an Ingress has no standard way to remove a path prefix, so a small nginx in the editor's pod does it. The Ingress therefore needs no rewrite annotation and no controller of a certain kind. What still depends on the controller, through `drive.ingress.annotations`:
+
+- **ingress-nginx** refuses a request body above 1 MB, such as a pasted picture, unless you set `nginx.ingress.kubernetes.io/proxy-body-size: 100m`.
+- **AWS Load Balancer Controller** reaches the `ClusterIP` Services of this chart only with `alb.ingress.kubernetes.io/target-type: ip`.
+- **GKE Ingress** needs container-native load balancing for them, and closes a WebSocket after 30 seconds unless a BackendConfig raises `timeoutSec` on the editor's Service, for which the chart has no value. Use another controller there, or route the editor yourself.
+- A rewrite or login annotation on Drive's Ingress also applies to `/office`; a rewrite breaks the editor.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `euroOffice.enabled` | `true` | Render the editor and connect the API to it. |
+| `euroOffice.publicUrl` | `https://<first Drive host>/office` | Address browsers load the editor from. |
+| `euroOffice.existingSecret` | empty: generated | Secret with `JWT_SECRET` (at least 32 bytes). |
+| `euroOffice.persistence.size`, `euroOffice.persistence.storageClass` | `10Gi`, the cluster's default | Volume of the editor's database and working files. |
+| `euroOffice.persistence.existingClaim` | empty | A claim you manage. The chart uses its folders `postgresql`, `data` and `lib`. |
+| `euroOffice.resources` | 1 GiB requested, 3 GiB at most | The editor uses about 1 GB. |
+| `euroOffice.image`, `podLabels`, `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | see `values.yaml` | As for the components. |
+
+The pod starts as root, because the image runs its own PostgreSQL, Redis, RabbitMQ and nginx, each under its own user. A namespace that enforces the restricted Pod Security Standard refuses it. There is one pod and an update stops it before the new one starts, so the editor is away for a few minutes. Close open documents before you turn the editor off: Helm then deletes the volume the chart created, and with it edits that are not saved to Oba yet.
+
+To use a Euro Office server of your own, set `euroOffice.enabled: false` and give `api` the keys `EURO_OFFICE_PUBLIC_URL`, `EURO_OFFICE_INTERNAL_URL`, `EURO_OFFICE_BACKEND_URL` (where that server reaches the API) and `EURO_OFFICE_JWT_SECRET`.
+
+## Mail (Stalwart)
+
+The chart runs one [Stalwart](https://stalw.art) mail server (AGPL-3.0, `docker.io/stalwartlabs/stalwart`) and gives the API its internal address. It is on by default and renders only while `mail` and `api` do, so today it is off together with `mail`. The chart configures it: there is no setup wizard, and the management pages stay closed. Four things only you can provide:
+
+1. **Names.** `stalwart.hostname`, such as `mx.example.com`, and `stalwart.domains`, such as `[example.com]`.
+2. **Sign-in.** `stalwart.oidc.issuer`, the issuer of the tokens the API forwards. A token opens the mailbox of its `email` claim when it names the audience `stalwart` and carries the scopes `urn:ietf:params:oauth:scope:mail`, `:contacts` and `:calendars`; add both to the client of the Mail app. Make sure that nobody can change their email address in the identity provider without proving that it is theirs. There are no mailbox passwords and no app passwords.
+3. **DNS and port 25.** Point the hostname at the Service `<fullname>-stalwart-smtp` and the MX record of each domain at the hostname. Publish SPF (`v=spf1 mx -all`, or what your relay asks for), DMARC (`v=DMARC1; p=reject`) and DKIM records. Without `p=reject`, forged mail from your own domain is accepted. Stalwart makes the DKIM keys when it first runs: restart the Deployment once, and `kubectl logs deployment/<fullname>-stalwart -c setup` prints the records. Give the outgoing address a reverse DNS name equal to the hostname. Your firewall must let port 25 in. It must also let it out while `stalwart.outgoing` is `direct`; many clouds block that, and mail then waits for three days before its sender hears of it. Use `relay` or `none` there.
+4. **A certificate** for the hostname, in a Secret of type `kubernetes.io/tls` named in `stalwart.tls.existingSecret`, for example from cert-manager. Without one, Stalwart offers a self-signed certificate: most servers still encrypt and deliver, but one that checks (MTA-STS or DANE) does not. Stalwart reads the files at start, so restart it after a renewal.
+
+The install succeeds without them, and the notes Helm prints say what is missing.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `stalwart.enabled` | `true` | Render the server and point the API at it, while `mail` is on. |
+| `stalwart.hostname`, `stalwart.domains` | empty | Public name, and the domains it receives mail for. The first domain is the default. |
+| `stalwart.oidc.issuer`, `audience`, `usernameClaim` | empty, `stalwart`, `email` | Who signs people in. |
+| `stalwart.accounts.domains` | empty | Organizations whose members get a mailbox from Oba, see below. |
+| `stalwart.tls.existingSecret` | empty | Certificate for port 25. |
+| `stalwart.spamScore` | `5` | Mail that scores this much or more goes to Junk. |
+| `stalwart.outgoing` | `direct` | How mail to other domains leaves: `direct` to their servers, through the `relay` below, or `none`. |
+| `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587`, empty, empty | Server that takes all outgoing mail with `outgoing: relay`, with a Secret that holds `password`. Its certificate must be valid, or nothing is sent. |
+| `stalwart.smtp.service.type`, `externalTrafficPolicy`, `annotations` | `LoadBalancer`, `Local`, `{}` | Service for port 25. `Local` keeps the sender's address, which the spam checks need. |
+| `stalwart.persistence.size`, `storageClass`, `existingClaim` | `20Gi`, the cluster's default, empty | Volume with all mail. |
+| `stalwart.postgresql.host`, `port`, `database`, `username`, `tls`, `existingSecret` | empty, `5432`, `stalwart`, `stalwart`, `true`, empty | A database instead of the volume, with a Secret that holds `password`. The user must own the database. |
+| `stalwart.newStore` | `volume` | The one data store that may start empty: `volume`, the name of your `existingClaim`, or `host/database` of PostgreSQL. |
+| `stalwart.blobStore.type`, `existingSecret`, `azure.*`, `s3.*` | empty | `azure` or `s3` for message contents. The container or bucket must exist. The Secret holds `accessKeyId` and `secretKey` for S3, or `accountKey` for Azure, where workload identity works without one. |
+| `stalwart.serviceAccount.annotations` | `{}` | For the ServiceAccount `<fullname>-stalwart`. |
+| `stalwart.resources` | 512 MiB requested, 1 GiB at most | Stalwart sizes its caches from the limit. |
+| `stalwart.image`, `podSecurityContext`, `securityContext`, `podLabels`, `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | see `values.yaml` | As for the components. |
+
+- **Ports.** The server listens on 25 and 8080 only: no IMAP, POP3, ManageSieve or submission. Port 8080 has a `ClusterIP` Service for the API, answers only `/jmap` and the probes, and refuses passwords. Never give it an Ingress.
+- **Mailboxes from Oba.** A mailbox appears at the first sign-in. For one that is there when somebody joins an organization, and is blocked when they leave, set `stalwart.accounts.domains` to entries of `organizationId:emailDomain`. Only a mailbox that Oba opened then lets anybody in: at a sign-in with any other address, Stalwart still makes an account, but a shut one. The chart also makes the account `oba-accounts` in the first domain, with a key for the API. `setup` writes the key to the Secret `<fullname>-stalwart-accounts`, the only one its ServiceAccount may read and change. Restart the API once after the first start. Never give the address to a person.
+- **Opening a mailbox.** Whatever creates or opens an account must grant it `authenticate`, `emailReceive` and `emailSend` in the `enabledPermissions` of its `permissions`, of the type `Merge`. An account without `authenticate` is shut, but keeps the mail that arrives, and shows it once it is open.
+- **Mail to a blocked mailbox is lost.** Stalwart accepts mail for every account that exists and looks at its rights only afterwards. It has no setting to refuse this while the sender still waits. If an account is blocked with `emailReceive` in its `disabledPermissions`, the sender gets a notice later, and none at all with `outgoing: none`. To keep that mail, block only `authenticate` and `emailSend`.
+- **When there are mailboxes already.** Mailboxes from a first sign-in close when you set `stalwart.accounts.domains`, until Oba opens them. Do it at a quiet hour, in this order: set the value and upgrade, restart the API once so that it reads the key, let Oba open the mailbox of every member, and check that one of them can sign in. Mail that arrives in between is kept.
+- **Small letters.** Stalwart compares the part before the @ exactly at a sign-in, so `Ann@example.com` is not the mailbox `ann@example.com`. Incoming mail reaches `ann` either way. Let the identity provider send small letters: with `stalwart.accounts.domains` another spelling is refused, and without it it opens a second, empty mailbox.
+- **What a person may do.** Mail, contacts and calendars. Nobody can make a password, an app password or an API key for their own mailbox.
+- **The key for mailboxes.** It may look up, create and change accounts. It cannot delete them, open their mailboxes, change its own account or give more rights than it has. Stalwart cannot limit it to blocking: whoever holds the key can also rename a mailbox, add an address to it or put it into a shared mailbox. Together with a mailbox of their own, they could so receive another person's new mail. Guard the key like an administrator's, and look for accounts whose name, addresses or groups Oba did not set.
+- **A new key.** Delete the Secret, upgrade, and restart Stalwart, then the API. Every earlier key of the account ends. `setup` also makes a new key when the one in the Secret no longer works, for example after you restore a backup; its log then asks for a restart of the API. Without `stalwart.accounts.domains`, `setup` removes the account and its keys.
+- **Mailboxes on another domain than the sign-in.** To try the server on `test.example.com` while people sign in as `name@example.com`, give the token a claim with the mailbox address, name it in `stalwart.oidc.usernameClaim` and use `organizationId:example.com:test.example.com`. Only administrators may set that claim's value: whoever can change it opens the mailbox it names. A token without the claim opens the mailbox of its `email`, and Stalwart has no setting against that. So nobody may change their own `email` in the identity provider either.
+- **The Mail app.** Its server calls the API inside the cluster, so the chart sets its `API_BASE_URL`, and `AUTH_URL` to `https://` and the first host of `mail.ingress`. A value in `mail.env` wins, one in `mail.envFrom` does not. `mail.ingress.annotations` lets attachments through ingress-nginx unbuffered; another controller has its own setting for that.
+- **No open relay.** Only a signed-in sender may write to other domains (`MtaStageRcpt.allowRelaying`), and port 25 offers no sign-in.
+- **No outgoing mail.** With `outgoing: none`, mail between your own domains works. A mail with any other recipient is refused as a whole when the person sends it, with the reason. An invitation from the calendar to another domain comes back to its sender as undeliverable, and an automatic answer is dropped.
+- **Settings.** Stalwart keeps its settings with the mail. An init container writes the chart's values there at every start, so they win over a change made by hand. A domain you remove from the values stays in the server. An empty `oidc.issuer` turns sign-in off.
+- **Back up the volume**, or the database and the object storage together. Helm keeps the volume on uninstall and when you turn the server off. Changing `postgresql` or `blobStore` later does not move the mail there is.
+- **Another store.** So that a changed value never looks like lost mail, Stalwart does not start on an empty data store that `stalwart.newStore` does not name, or on another blob store than the one with the messages. The log of `setup` says why. To begin with a new blob store anyway, name it there as `storageAccount/container`, `bucket` or `data-store`. The chart cannot tell a lost volume from a first install: set `newStore: none` once mail runs.
+- **Azure without a key.** Give an identity the role Storage Blob Data Contributor on the container and a federated credential for the ServiceAccount `<fullname>-stalwart`. Then set the annotation `azure.workload.identity/client-id` in `stalwart.serviceAccount.annotations` and the label `azure.workload.identity/use: "true"` in `stalwart.podLabels`, and leave `stalwart.blobStore.existingSecret` empty.
+- **Restarts.** There is one pod. A release of Oba does not restart it; a change of its own values does, and mail then waits at the sending servers. At start, `setup` waits up to five minutes for the issuer, says so in its log, then fails and starts again. While the issuer is down, a restarted pod receives no mail.
+- **Limits.** A message is at most 35 MiB, received or sent, which is 25 MiB of attachments. One person can upload 300 MiB an hour for messages they are writing, one file at a time. With 1 GiB of memory, 4 uploads of 12 MiB by all people together and 1 message with such attachments being sent are safe, and the API must keep to that: 40 uploads at once stop the server. Messages in transit share 256 MiB, and port 25 takes 256 connections at once, 5 new ones per second from one address, and 25 messages per hour from one domain to one person. Beyond these Stalwart refuses for the moment, and the sending server tries again. It cannot limit how many connections one address keeps open.
+- **Forged mail.** Stalwart refuses mail that fails DMARC when the domain in `From` asks for `p=reject`. Forwarded mail passes while its DKIM signature is intact. A mailing list that changes mail from such a domain and keeps its `From` is refused, as at other large providers. A service that sends in your name needs your SPF or DKIM record.
+- Port 25 inside the pod needs the sysctl `net.ipv4.ip_unprivileged_port_start`, which Kubernetes counts as safe. The pod meets the restricted Pod Security Standard.
+- **Spam.** At start and every day Stalwart downloads its spam rules and network lists from GitHub. It works without them, but filters less. Mail that passes SPF, DKIM and DMARC starts near 0 and reaches the Inbox. Mail that fails them, or whose server has no reverse DNS name, gains points. If good mail ends in Junk, read the points per rule in its `X-Spam-Result` header, and raise `stalwart.spamScore` or ask the sender to fix their records.
+
+## Secrets of the bundled servers
+
+Without an `existingSecret`, the chart creates the Secrets `<fullname>-livekit-keys` and `<fullname>-euro-office-jwt` with random values, and `<fullname>-stalwart-accounts` empty, for Stalwart to fill. A Job, `<fullname>-create-secrets`, does this in the cluster before each install and upgrade, with the image of `kazan` and a ServiceAccount that may only create Secrets. It leaves a Secret that exists alone, so the values stay the same on every upgrade, also under Argo CD, which runs the Job before each sync. Values made while the chart renders would change there on every render.
+
+- `helm uninstall` keeps the Secrets. Delete them yourself.
+- To rotate, delete the Secret, upgrade (or sync), then restart the API and the server.
+- Where the deployer may not create a Role, or a network policy keeps the Job from the Kubernetes API, create the Secrets yourself and set each `existingSecret`. Leave `stalwart.accounts.domains` empty there, because only Stalwart can make that key. The Job then does not render.
 
 ## Environment
 
@@ -93,7 +215,8 @@ Every web app reads the same keys:
 | `AUTH_SECRET` | Auth.js session secret, for example `openssl rand -base64 32`. |
 | `AUTH_KEYCLOAK_ISSUER` | Issuer URL of the OpenID Connect realm. |
 | `AUTH_KEYCLOAK_ID`, `AUTH_KEYCLOAK_SECRET` | The OpenID Connect client of this app. |
-| `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `DRIVE_URL`, `ULAK_URL`, `ACCOUNT_URL` | Public URLs of the other apps, for the app switcher. |
+| `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `DRIVE_URL`, `CHAT_URL`, `MAIL_URL`, `ULAK_URL`, `ACCOUNT_URL` | Public URLs of the other apps, for the app switcher. An unset one falls back to its `korur.com` address. |
+| `VAULT_URL` | Optional. Address of Vault, which the app switcher links to. Default `https://kagi.pw`. |
 
 The chart sets `HOSTNAME=0.0.0.0`, so that Next.js listens on every interface of the pod.
 
@@ -128,6 +251,17 @@ otak:
 
 ## Upgrades
 
+The first release with LiveKit and Euro Office starts both in existing installs too:
+
+- LiveKit: one pod (256 MiB of memory requested, 2 GiB at most) and a `LoadBalancer` Service, which many clouds bill.
+- Euro Office: one pod that uses about 1 GB of memory (1 GiB requested, 3 GiB at most) and a 10 GiB volume.
+
+From a release without these two servers, upgrade with `--reset-then-reuse-values` or with your values file: `helm upgrade --reuse-values` fails, because the old values have no `chat`, `mail`, `livekit`, `euroOffice` and `stalwart`.
+
+The release that adds `mail` and Stalwart starts neither: `mail.enabled` is `false`, and Stalwart follows it.
+
+Set `livekit.enabled: false` and `euroOffice.enabled: false` before the upgrade to keep an install as it was. Do so too if `api` already reads the `LIVEKIT_*` or `EURO_OFFICE_*` keys of another server through `envFrom`: the chart's values win over those. A key set in `api.env` wins over the chart's.
+
 The API migrates the database when it starts, and a rolling update starts the new pod before the old one stops, so for a short time the previous release runs on the new schema. Every Oba release keeps its migrations compatible with the release before it. Flyway never rolls back: to go back a release, the schema must still suit it.
 
 The upgrade notes below name the releases that break this rule.
@@ -143,6 +277,10 @@ The rename also changes the chart. Take these steps before the upgrade:
 - Update a custom `image.repository` (the image is now `ghcr.io/korurlabs/oba-drive`), `command` (now `["node", ".next/standalone/apps/drive/server.js"]`) or Next.js cache mount path (now `/app/.next/standalone/apps/drive/.next/cache`) that still names `aru`.
 - Update anything outside the chart that points at the old object names. The Deployment, ServiceAccount and Ingress `<fullname>-aru` become `<fullname>-drive`, the Service `<fullname>-aru-service` becomes `<fullname>-drive-service`, and the PodDisruptionBudget `<fullname>-aru-pdb` becomes `<fullname>-drive-pdb`. Helm deletes the old objects on `helm upgrade`; Argo CD deletes them only when pruning is on.
 
+The release also adds the `chat` component, which is on by default, and a Chat tile in the app switcher. CHAT notifications open the Chat app instead of Kazan. Before the upgrade, give `chat` its environment and an Ingress, and set `CHAT_URL` in the environment of every web app: without it, the tile and the notifications lead to `https://chat.korur.com`.
+
 ## License
 
 AGPL-3.0-only. Source: https://github.com/korurlabs/oba
+
+LiveKit (Apache-2.0), Euro Office (AGPL-3.0) and Stalwart (AGPL-3.0) are separate programs. The chart names their images and does not contain them.

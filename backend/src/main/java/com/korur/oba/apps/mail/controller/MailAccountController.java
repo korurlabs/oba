@@ -21,7 +21,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
 import com.korur.oba.apps.mail.dto.response.MailAccountSyncResponse;
-import com.korur.oba.apps.mail.service.MailAccountService;
+import com.korur.oba.apps.mail.service.MailAccountQueueService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -49,7 +49,7 @@ public class MailAccountController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailAccountController.class);
 
-    private final MailAccountService mailAccountService;
+    private final MailAccountQueueService mailAccountQueueService;
     private final LoggingService loggingService;
 
     /**
@@ -62,7 +62,9 @@ public class MailAccountController {
                     + "and can be asked for again: a mailbox that is right stays as it is")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "202", description = "Queued"),
-            @ApiResponse(responseCode = "403", description = "Not an administrator, or no access to Mail"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "Not an administrator, or no access to Mail "
+                    + "(APP_SEC_001)"),
             @ApiResponse(responseCode = "422", description = "The organization has no mail domain (MAIL_VAL_009)"),
             @ApiResponse(responseCode = "503", description = "Oba has no key to manage the mail server's accounts "
                     + "(MAIL_UPS_001)")
@@ -70,10 +72,9 @@ public class MailAccountController {
     public ResponseEntity<CustomResponse<MailAccountSyncResponse>> syncAccounts(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(hidden = true) @GetUser User user) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "accounts");
-        int queued = mailAccountService.queueAccounts(organizationId, user);
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED,
-                "accounts");
-        return ResponseUtil.accepted(MailboxControllerConstant.ACCOUNTS_QUEUED, new MailAccountSyncResponse(queued));
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.ACCOUNTS_REQUEST);
+        MailAccountSyncResponse response = mailAccountQueueService.queueAccounts(organizationId, user);
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.ACCOUNTS_COMPLETED);
+        return ResponseUtil.accepted(MailboxControllerConstant.ACCOUNTS_QUEUED, response);
     }
 }
