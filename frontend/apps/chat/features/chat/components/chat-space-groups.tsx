@@ -147,7 +147,7 @@ function ChannelRow({
         </HoverPrefetchLink>
       ) : (
         // OWNER and ADMIN see the channels of every space; the channel pages still open only those they are on.
-        <span className={cn(rowClass, "opacity-60")} title={t("notMemberOfSpace")}>
+        <span className={cn(rowClass, "opacity-60")} title={t("notMember")}>
           {content}
         </span>
       )}

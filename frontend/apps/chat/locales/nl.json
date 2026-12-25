@@ -20,14 +20,7 @@
     }
   },
   "sidebar": {
-    "navigation": "Navigatie",
-    "chats": "Chats",
-    "language": "Taal",
-    "unread": "{count} ongelezen",
-    "unreadMentions": "{count} ongelezen, {mentions, plural, one {# melding} other {# meldingen}}",
-    "unreadMentionsCapped": "{count} ongelezen, meer dan {mentions} meldingen",
-    "hideChannels": "Kanalen verbergen",
-    "showChannels": "Kanalen tonen"
+    "language": "Taal"
   },
   "organizationGate": {
     "title": "Nog geen organisatie",
@@ -400,10 +393,8 @@
       }
     },
     "channels": {
-      "listLabel": "Kanalen",
       "loadError": "De kanalen konden niet worden geladen.",
       "retry": "Opnieuw proberen",
-      "empty": "Geen kanalen",
       "new": "Nieuw kanaal",
       "unread": "{count} ongelezen",
       "unreadMentions": "{count} ongelezen, {mentions, plural, one {# melding} other {# meldingen}}",
@@ -474,8 +465,7 @@
         "notFound": "Dit kanaal bestaat niet meer, of je hebt er geen toegang meer toe.",
         "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen.",
         "noChatAccess": "Iedereen die je toevoegt moet toegang tot Chat hebben. Een eigenaar of beheerder kan die toegang geven in de Admin-app."
-      },
-      "notMemberOfSpace": "Je bent geen lid van deze ruimte, dus de kanalen openen nog niet."
+      }
     },
     "forward": {
       "title": "Bericht doorsturen",

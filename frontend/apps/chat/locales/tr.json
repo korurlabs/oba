@@ -20,14 +20,7 @@
     }
   },
   "sidebar": {
-    "navigation": "Gezinme",
-    "chats": "Sohbetler",
-    "language": "Dil",
-    "unread": "{count} okunmamış",
-    "unreadMentions": "{count} okunmamış, {mentions, plural, one {# bildirim} other {# bildirim}}",
-    "unreadMentionsCapped": "{count} okunmamış, {mentions} bildirimden fazla",
-    "hideChannels": "Kanalları gizle",
-    "showChannels": "Kanalları göster"
+    "language": "Dil"
   },
   "organizationGate": {
     "title": "Henüz bir organizasyon yok",
@@ -400,10 +393,8 @@
       }
     },
     "channels": {
-      "listLabel": "Kanallar",
       "loadError": "Kanallar yüklenemedi.",
       "retry": "Tekrar dene",
-      "empty": "Kanal yok",
       "new": "Yeni kanal",
       "unread": "{count} okunmamış",
       "unreadMentions": "{count} okunmamış, {mentions, plural, one {# bildirim} other {# bildirim}}",
@@ -474,8 +465,7 @@
         "notFound": "Bu kanal artık yok veya artık erişiminiz yok.",
         "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
         "noChatAccess": "Eklediğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Admin uygulamasından verebilir."
-      },
-      "notMemberOfSpace": "Bu alanın üyesi değilsiniz, bu yüzden kanalları henüz açılmıyor."
+      }
     },
     "forward": {
       "title": "Mesajı ilet",

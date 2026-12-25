@@ -20,14 +20,7 @@
     }
   },
   "sidebar": {
-    "navigation": "Navigation",
-    "chats": "Chats",
-    "language": "Language",
-    "unread": "{count} unread",
-    "unreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
-    "unreadMentionsCapped": "{count} unread, more than {mentions} notifications",
-    "hideChannels": "Hide channels",
-    "showChannels": "Show channels"
+    "language": "Language"
   },
   "organizationGate": {
     "title": "No organization yet",
@@ -400,10 +393,8 @@
       }
     },
     "channels": {
-      "listLabel": "Channels",
       "loadError": "Channels could not be loaded.",
       "retry": "Try again",
-      "empty": "No channels",
       "new": "New channel",
       "unread": "{count} unread",
       "unreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
@@ -474,8 +465,7 @@
         "notFound": "This channel no longer exists, or you no longer have access to it.",
         "notAllowed": "Only an owner or admin of the organization can do this.",
         "noChatAccess": "Everyone you add must have Chat access. An owner or admin can grant it in the Admin app."
-      },
-      "notMemberOfSpace": "You are not a member of this space, so its channels do not open yet."
+      }
     },
     "forward": {
       "title": "Forward message",
