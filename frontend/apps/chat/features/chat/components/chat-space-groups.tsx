@@ -82,6 +82,8 @@ export function ChatSpaceGroups({
   const { channel: voiceChannel } = useVoiceSession();
   const saveLayout = useUpdateChatSpaceLayout();
   const editable = !!onEditGroup;
+  // The next move starts from the saved layout with its new versions, so it waits for the save.
+  const canDrag = editable && !saveLayout.isPending;
   // The layout being saved shows until the refetch after the save brings the server's.
   const saving =
     saveLayout.isPending && saveLayout.variables?.spaceId === savedSpace.id
@@ -100,13 +102,17 @@ export function ChatSpaceGroups({
     return <p className="text-muted-foreground px-2 py-2 text-xs">{t("empty")}</p>;
   }
 
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over || saveLayout.isPending) return;
-    const layout = moveInChatSpaceLayout(
-      chatSpaceLayout(space, channels),
-      String(active.id),
-      String(over.id)
-    );
+  // Null when the drop changes nothing, which a screen reader then hears too.
+  const layoutAfter = ({ active, over }: Pick<DragEndEvent, "active" | "over">) =>
+    over && canDrag
+      ? moveInChatSpaceLayout(
+          chatSpaceLayout(space, channels),
+          String(active.id),
+          String(over.id)
+        )
+      : null;
+  const onDragEnd = (event: DragEndEvent) => {
+    const layout = layoutAfter(event);
     if (layout) saveLayout.mutate({ spaceId: space.id, layout });
   };
 
@@ -121,7 +127,7 @@ export function ChatSpaceGroups({
     onDragOver: ({ active, over }) =>
       over ? t("layout.over", { name: nameOf(active.id), target: nameOf(over.id) }) : undefined,
     onDragEnd: ({ active, over }) =>
-      over
+      over && layoutAfter({ active, over })
         ? t("layout.dropped", { name: nameOf(active.id), target: nameOf(over.id) })
         : t("layout.cancelled", { name: nameOf(active.id) }),
     onDragCancel: ({ active }) => t("layout.cancelled", { name: nameOf(active.id) }),
@@ -139,6 +145,7 @@ export function ChatSpaceGroups({
           active={channel.id === activeId || channel.id === voiceChannel?.id}
           unread={unreadById.get(channel.id)}
           editable={editable}
+          canDrag={canDrag}
           onNavigate={onNavigate}
         />
       ))}
@@ -153,14 +160,17 @@ export function ChatSpaceGroups({
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragEnd={onDragEnd}
-      accessibility={{ announcements }}
+      accessibility={{
+        announcements,
+        screenReaderInstructions: { draggable: t("layout.instructions") },
+      }}
     >
       <div
         aria-label={t("channelsLabel", { name: space.name })}
         role="group"
         className="flex flex-col gap-3 py-2"
       >
-        {(top.length > 0 || editable) && <TopList editable={editable}>{rows(top)}</TopList>}
+        {(top.length > 0 || editable) && <TopList editable={editable} canDrag={canDrag}>{rows(top)}</TopList>}
         <SortableContext
           items={groups.map(({ group }) => chatLayoutGroupId(group.id))}
           strategy={verticalListSortingStrategy}
@@ -173,6 +183,7 @@ export function ChatSpaceGroups({
                 key={group.id}
                 group={group}
                 editable={editable}
+                canDrag={canDrag}
                 heading={
                   <>
                     <button
@@ -210,8 +221,16 @@ export function ChatSpaceGroups({
 }
 
 /** The ungrouped channels; for OWNER and ADMIN also the drop target that takes a channel out of its group. */
-function TopList({ editable, children }: { editable: boolean; children: ReactNode }) {
-  const { setNodeRef, isOver } = useDroppable({ id: CHAT_LAYOUT_TOP, disabled: !editable });
+function TopList({
+  editable,
+  canDrag,
+  children,
+}: {
+  editable: boolean;
+  canDrag: boolean;
+  children: ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: CHAT_LAYOUT_TOP, disabled: !canDrag });
   return (
     <ul
       ref={setNodeRef}
@@ -234,11 +253,13 @@ function TopList({ editable, children }: { editable: boolean; children: ReactNod
 function GroupSection({
   group,
   editable,
+  canDrag,
   heading,
   children,
 }: {
   group: ChatSpaceGroup;
   editable: boolean;
+  canDrag: boolean;
   heading: ReactNode;
   children: ReactNode;
 }) {
@@ -252,7 +273,7 @@ function GroupSection({
     transition,
     isDragging,
     isOver,
-  } = useSortable({ id: chatLayoutGroupId(group.id), disabled: !editable });
+  } = useSortable({ id: chatLayoutGroupId(group.id), disabled: !canDrag });
   return (
     <section
       ref={setNodeRef}
@@ -288,7 +309,7 @@ const DragHandle = forwardRef<HTMLButtonElement, ComponentProps<"button"> & { la
         aria-label={label}
         title={label}
         className={cn(
-          "text-muted-foreground hover:text-foreground flex size-5 shrink-0 cursor-grab touch-none items-center justify-center opacity-0 group-hover/heading:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
+          "text-muted-foreground hover:text-foreground flex size-5 shrink-0 cursor-grab touch-none items-center justify-center opacity-0 group-hover/heading:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 aria-disabled:cursor-default",
           className
         )}
         {...props}
@@ -304,6 +325,7 @@ function ChannelRow({
   active,
   unread,
   editable,
+  canDrag,
   onNavigate,
 }: {
   channel: ChatChannelResponse;
@@ -311,6 +333,8 @@ function ChannelRow({
   unread: ChatConversationUnreadResponse | undefined;
   /** OWNER and ADMIN: the row has a handle that moves it. */
   editable: boolean;
+  /** False while a move is being saved; the handle stays in place. */
+  canDrag: boolean;
   onNavigate: () => void;
 }) {
   const t = useTranslations("chat.channels");
@@ -326,7 +350,7 @@ function ChannelRow({
     isDragging,
   } = useSortable({
     id: channel.id,
-    disabled: !editable,
+    disabled: !canDrag,
   });
   const { join } = useVoiceSession();
   const voice = channel.type === ChatChannelType.VOICE;

@@ -69,9 +69,9 @@ describe("form validation matches the server", () => {
     expect(chatChannelFormSchema.safeParse({ ...base, spaceId: "" }).success).toBe(false);
   });
 
-  test("a space save takes at most 200 member ids and 200 group ids", () => {
-    expect(chatSpaceFormSchema.safeParse({ name: "a", memberIds: ids(200), groupIds: ids(200) }).success).toBe(true);
+  test("a space save takes at most 200 member ids and the space has at most 50 groups", () => {
+    expect(chatSpaceFormSchema.safeParse({ name: "a", memberIds: ids(200), groupIds: ids(50) }).success).toBe(true);
     expect(chatSpaceFormSchema.safeParse({ name: "a", memberIds: ids(201), groupIds: [] }).success).toBe(false);
-    expect(chatSpaceFormSchema.safeParse({ name: "a", memberIds: [], groupIds: ids(201) }).success).toBe(false);
+    expect(chatSpaceFormSchema.safeParse({ name: "a", memberIds: [], groupIds: ids(51) }).success).toBe(false);
   });
 });

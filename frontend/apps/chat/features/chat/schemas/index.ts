@@ -46,6 +46,8 @@ export const CHAT_CHANNEL_TOPIC_MAX = 250;
 export const CHAT_SPACE_NAME_MAX = 80;
 /** The most organization group IDs one space request accepts. */
 export const CHAT_SPACE_MAX_GROUP_IDS = 200;
+/** The organization groups one space can have. */
+export const CHAT_SPACE_MAX_GROUPS = 50;
 
 // ── Error codes the client reacts to ────────────────────────────────
 
@@ -430,7 +432,7 @@ const chatSpaceFormNameSchema = z
 export const chatSpaceFormSchema = z.object({
   name: chatSpaceFormNameSchema,
   memberIds: z.array(z.string()).max(CHAT_CHANNEL_MAX_MEMBER_IDS, "chat.spaces.dialog.tooManyMembers"),
-  groupIds: z.array(z.string()).max(CHAT_SPACE_MAX_GROUP_IDS, "chat.spaces.dialog.tooManyGroups"),
+  groupIds: z.array(z.string()).max(CHAT_SPACE_MAX_GROUPS, "chat.spaces.dialog.tooManyGroups"),
 });
 
 /** The space group dialog. */

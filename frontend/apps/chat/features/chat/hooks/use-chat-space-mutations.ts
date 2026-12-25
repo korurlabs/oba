@@ -148,12 +148,18 @@ export function useSaveChatSpace() {
   });
 }
 
-/** Deletes an empty space (409 while a channel is in it). */
+/** Deletes an empty space (409 while a channel is in it). Its member list is dropped, because a read of it is 404 from now on. */
 export function useDeleteChatSpace() {
+  const queryClient = useQueryClient();
+  const orgId = useChatOrganizationId();
   const invalidate = useInvalidateSpaces();
   return useMutation({
     mutationFn: async (spaceId: string) => deleteChatSpace(spaceId),
-    onSuccess: invalidate,
+    onSuccess: (_: void, spaceId: string) => {
+      if (orgId) queryClient.removeQueries({ queryKey: CHAT_KEYS.spaceMembers(orgId, spaceId) });
+      // Not awaited: the settings close and name the deleted space before the new list takes it from under them.
+      void invalidate();
+    },
     onError: toastError,
   });
 }

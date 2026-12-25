@@ -167,9 +167,9 @@ export interface ChatForwardTarget {
 }
 
 /**
- * Where a message can be forwarded: the channels the reader is in, then the
- * reader's direct conversations, most recent first. A channel the reader only
- * sees (an admin outside a private channel) is left out.
+ * Where a message can be forwarded: the reader's direct conversations, most
+ * recent first, then every text channel the reader can read, for an OWNER or
+ * ADMIN also those of a space they are not on.
  */
 export function chatForwardTargets(
   channels: readonly ChatChannelResponse[] | undefined,
