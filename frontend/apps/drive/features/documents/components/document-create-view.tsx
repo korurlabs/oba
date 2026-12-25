@@ -308,6 +308,7 @@ function useFolderChoice() {
 function PlaceStep({ legalEntities }: { legalEntities: LegalEntityListItem[] }) {
   const t = useTranslations("documents");
   const tTemplates = useTranslations("documentTemplates");
+  const tErrors = useTranslations("errors");
   const { control, getValues } = useFormContext<CreateValues>();
   const { folders, paths, known } = useFolderChoice();
   const values = getValues();
@@ -338,9 +339,20 @@ function PlaceStep({ legalEntities }: { legalEntities: LegalEntityListItem[] }) 
         />
         {folders.data === undefined ? (
           folders.isError && (
-            <p className="text-destructive mt-1 text-sm" role="alert">
-              {documentErrorText(folders.error, t, "errors.loadHint")}
-            </p>
+            <>
+              <p className="text-destructive mt-1 text-sm" role="alert">
+                {documentErrorText(folders.error, t, "errors.loadHint")}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-2"
+                disabled={folders.isFetching}
+                onClick={() => void folders.refetch()}
+              >
+                {tErrors("tryAgain")}
+              </Button>
+            </>
           )
         ) : known ? null : (
           <p className="text-destructive mt-1 text-sm" role="alert">

@@ -21,7 +21,11 @@ import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 // The queries, the URL state, the router and the dialogs are stand-ins; the
 // menus are Radix portals that need a browser, so their items render in place
 // and an item is pressed through its onSelect.
-type Query = { data?: { data: unknown[] }; isError: boolean; error: unknown };
+type Query = {
+  data?: { data: unknown[]; pagination?: { totalPages: number } };
+  isError: boolean;
+  error: unknown;
+};
 
 let filters: DocumentFilterParams;
 let documents: Query;
@@ -390,17 +394,14 @@ describe("DocumentsView", () => {
     expect(headings).toEqual(["December 2026", "November 2026"]);
   });
 
-  test("a page past the last one leads back to the first instead of calling the library empty", async () => {
+  test("a page past the last one opens the last page and never calls the folder empty", async () => {
     filters = { ...filters, folder: "f-sales", page: 99 };
-    documents.data = { data: [] };
+    documents.data = { data: [], pagination: { totalPages: 2 } };
     const screen = await render();
 
+    expect(filterUpdates).toEqual([[{ page: 2 }, { history: "replace" }]]);
     expect(screen.text()).not.toContain(tr.folders.empty);
-    await screen.byText(tr.filters.clear)?.click();
-    // The folder stays open, as it is no filter.
-    const [update] = filterUpdates.at(-1) ?? [];
-    expect(update).toMatchObject({ page: 1 });
-    expect(update).not.toHaveProperty("folder");
+    expect(screen.text()).not.toContain(tr.emptyFiltered);
   });
 
   test("a double click opens a file, in the list and in the grid", async () => {

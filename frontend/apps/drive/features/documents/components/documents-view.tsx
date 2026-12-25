@@ -21,6 +21,7 @@ import { useDocumentFolders } from "@/features/document-folders/hooks/use-docume
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
 import { useCanReadRelations } from "@/features/relations/hooks/use-can-read-relations";
 import { relationErrorText } from "@/features/relations/lib/relation-error";
+import { useExistingPage } from "@/hooks/use-existing-page";
 import { useDocumentFilterParams } from "../hooks/use-document-filter-params";
 import {
   useDocuments,
@@ -185,8 +186,8 @@ export function DocumentsView() {
   const selected = files.find((document) => document.id === selectedId);
   const Files = layout === "grid" ? DocumentGrid : DocumentTable;
   const pagination = documents.data?.pagination;
-  // A page past the last one has no files either, such as after its last file moved away.
-  const isFiltered = hasActiveDocumentFilter(filters) || filters.page > 1;
+  const isPastEnd = useExistingPage(filters.page, documents, setFilters);
+  const isFiltered = hasActiveDocumentFilter(filters);
   const currentFolder = folderList?.find((folder) => folder.id === filters.folder);
   // A folder of another organization, or one deleted since the link was made.
   const folderMissing =
@@ -271,7 +272,10 @@ export function DocumentsView() {
                   if (folders.isError) void folders.refetch();
                 }}
               />
-            ) : documents.data === undefined || folderList === undefined ? (
+            ) : documents.data === undefined ||
+              folderList === undefined ||
+              // Without rows of its own yet, so not known to be empty.
+              (rows.length === 0 && (isPastEnd || documents.isPlaceholderData)) ? (
               <TableLoading label={t("loading")} />
             ) : rows.length === 0 ? (
               <ListEmptyState
