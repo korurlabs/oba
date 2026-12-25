@@ -503,6 +503,26 @@
     },
     "drill": {
       "section": "Oefening",
+      "start": {
+        "button": "Oefening starten",
+        "title": "Deze oefening starten",
+        "description": "De agent schrijft eerst een plan. Hij voert de oefening uit zodra een beheerder of de reviewer-agent dat plan goedkeurt.",
+        "agent": "Agent",
+        "agentPlaceholder": "Kies een agent",
+        "confirm": "Starten",
+        "noAgents": "Geen agent op dit bord kan een oefening starten. Voeg eerst een agent met een routine toe aan het bord.",
+        "unsaved": "De agent werkt met het opgeslagen ticket. Sla je wijzigingen eerst op als hij ze nodig heeft.",
+        "requested": "De oefening is aan de agent gegeven. Volg het plan in de Agents-app.",
+        "loading": "De agents van het bord worden geladen",
+        "loadFailed": "De agents van het bord konden niet worden geladen.",
+        "retry": "Opnieuw proberen",
+        "refusals": {
+          "agentNotStartable": "Deze agent kan nu niet starten. Kies een andere agent.",
+          "alreadyRunning": "Er werkt al een agent aan deze oefening.",
+          "notToDo": "Alleen een oefening in Te doen kan worden gestart.",
+          "planApproved": "Deze oefening heeft al een goedgekeurd plan. Volg het in de Agents-app."
+        }
+      },
       "type": "Soort oefening",
       "typePlaceholder": "Kies een soort oefening",
       "runbook": "Runbook",

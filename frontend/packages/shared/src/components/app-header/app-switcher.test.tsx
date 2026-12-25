@@ -132,7 +132,7 @@ describe("AppSwitcher", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
     const current = html.match(/<div aria-current="page" class="([^"]*)"/)?.[1] ?? "";
 
-    expect(current).toContain("bg-[#dcebfa]");
+    expect(current).toContain("bg-app-menu-current");
     expect(current).toContain("rounded-lg");
     expect(current).not.toMatch(/border|before:/);
     expect(html.match(/>current</g)).toHaveLength(1);

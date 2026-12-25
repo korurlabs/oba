@@ -503,6 +503,26 @@
     },
     "drill": {
       "section": "Drill",
+      "start": {
+        "button": "Start drill",
+        "title": "Start this drill",
+        "description": "The agent writes a plan first. It runs the drill once an admin or the reviewer agent approves that plan.",
+        "agent": "Agent",
+        "agentPlaceholder": "Choose an agent",
+        "confirm": "Start",
+        "noAgents": "No agent on this board can start a drill. Add an agent with a routine to the board first.",
+        "unsaved": "The agent works from the saved ticket. Save your changes first if it needs them.",
+        "requested": "Drill handed to the agent. Follow its plan in the Agents app.",
+        "loading": "Loading the agents of the board",
+        "loadFailed": "The agents of the board could not be loaded.",
+        "retry": "Try again",
+        "refusals": {
+          "agentNotStartable": "This agent cannot be started now. Choose another agent.",
+          "alreadyRunning": "An agent is already working on this drill.",
+          "notToDo": "Only a drill in To Do can be started.",
+          "planApproved": "This drill already has an approved plan. Follow it in the Agents app."
+        }
+      },
       "type": "Drill type",
       "typePlaceholder": "Choose a drill type",
       "runbook": "Runbook",
