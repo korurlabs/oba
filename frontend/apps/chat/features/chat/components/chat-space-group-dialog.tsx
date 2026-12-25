@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { useFormContext } from "react-hook-form";
 import { toast } from "sonner";
@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "@oba/ui/sky/dialog";
 import { TextField } from "@/components/ui/form-fields";
-import { useDeleteChatSpaceGroup, useSaveChatSpaceGroup } from "../hooks/use-chat-space-mutations";
+import { ChatNameChangedError, useDeleteChatSpaceGroup, useSaveChatSpaceGroup } from "../hooks/use-chat-space-mutations";
 import { CHAT_SPACE_NAME_MAX, chatSpaceGroupFormSchema, type ChatSpaceGroup, type ChatSpaceGroupForm } from "../schemas";
 
 interface ChatSpaceGroupDialogProps {
@@ -43,16 +43,30 @@ export function ChatSpaceGroupDialog({ spaceId, group, onClose }: ChatSpaceGroup
   // eslint-disable-next-line react-hooks/exhaustive-deps -- reason: the snapshot is keyed by the group and the opening, not by its fields
   const defaultValues = useMemo<ChatSpaceGroupForm>(() => ({ name: group?.name ?? "" }), [group?.id, open]);
 
+  // The version the admin works from: a refetch must not renew it, or a save would undo another admin's rename.
+  const seenVersion = useRef(group?.version);
+  const { error: saveError, reset: resetSave } = saveGroup;
+  useEffect(() => {
+    seenVersion.current = group?.version;
+    resetSave();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reason: the same snapshot as the default values
+  }, [group?.id, open]);
+
   const close = () => {
     if (!isPending) onClose();
   };
 
   const submit = (values: ChatSpaceGroupForm) => {
     if (!spaceId) return;
-    saveGroup.mutate({ spaceId, spaceGroupId: group?.id, name: values.name }, {
+    const target = group && { id: group.id, version: seenVersion.current ?? group.version };
+    saveGroup.mutate({ spaceId, group: target, name: values.name }, {
       onSuccess: () => {
         toast.success(group ? t("saved") : t("created"));
         onClose();
+      },
+      // The hook shows every other failure.
+      onError: (error) => {
+        if (error instanceof ChatNameChangedError) seenVersion.current = error.current.version;
       },
     });
   };
@@ -76,6 +90,11 @@ export function ChatSpaceGroupDialog({ spaceId, group, onClose }: ChatSpaceGroup
             <DialogDescription>{group ? t("deleteHint") : t("description")}</DialogDescription>
           </DialogHeader>
           <GroupNameField isPending={isPending} />
+          {saveError instanceof ChatNameChangedError && (
+            <p role="alert" className="text-destructive pb-3 text-xs">
+              {t("changedElsewhere", { name: saveError.current.name })}
+            </p>
+          )}
           <DialogFooter>
             {group && (
               <Button type="button" variant="destructive" className="sm:mr-auto" onClick={remove} disabled={isPending}>

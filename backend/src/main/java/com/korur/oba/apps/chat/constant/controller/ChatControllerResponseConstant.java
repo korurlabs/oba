@@ -61,4 +61,8 @@ public final class ChatControllerResponseConstant {
     public static final String RESPONSE_CHAT_SPACE_CREATED = "Chat space created successfully";
     public static final String RESPONSE_CHAT_SPACE_UPDATED = "Chat space renamed successfully";
     public static final String RESPONSE_CHAT_SPACE_DELETED = "Chat space deleted successfully";
+    public static final String RESPONSE_CHAT_SPACE_MEMBERS_ADDED = "Chat space members added successfully";
+    public static final String RESPONSE_CHAT_SPACE_MEMBER_REMOVED = "Chat space member removed successfully";
+    public static final String RESPONSE_CHAT_SPACE_ORGANIZATION_GROUPS_ADDED = "Chat space organization groups assigned successfully";
+    public static final String RESPONSE_CHAT_SPACE_ORGANIZATION_GROUP_REMOVED = "Chat space organization group unassigned successfully";
 }

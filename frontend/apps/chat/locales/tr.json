@@ -639,7 +639,8 @@
         "delete": "Grubu sil",
         "deleteHint": "Kanalları alanın en üstüne taşınır.",
         "created": "Grup oluşturuldu.",
-        "saved": "Grup kaydedildi."
+        "saved": "Grup kaydedildi.",
+        "changedElsewhere": "Bu grubu başka biri değiştirdi. Adı artık \"{name}\". Yeni ada bakın, kendi adınızı kullanmak için yeniden kaydedin."
       }
     }
   },

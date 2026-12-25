@@ -38,11 +38,13 @@ function toastError(error: Error): void {
 /**
  * The failure of a create or a change. A refused purpose means the cached
  * list missed another holder (it was set by someone else since), so the list
- * is refetched and the dialog then names that channel.
+ * is refetched and the dialog then names that channel. An outdated version
+ * means the cached channel is old, so a dialog opened again shows the new one.
  */
 function onChannelWriteError(queryClient: QueryClient, orgId: string | undefined, error: Error): void {
   toastError(error);
-  if (orgId && isApiError(error) && error.code === CHAT_ERROR_CODES.channelPurposeTaken) {
+  const listOutdated: unknown[] = [CHAT_ERROR_CODES.channelPurposeTaken, CHAT_ERROR_CODES.channelOutdated];
+  if (orgId && isApiError(error) && listOutdated.includes(error.code)) {
     void queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) });
   }
 }
@@ -160,7 +162,7 @@ export interface ChatChannelUpdateVariables {
 }
 
 /**
- * Renames a channel and sets its purpose; the list, the counts and the
+ * Changes a channel's name, place and topic; the list, the counts and the
  * channel's member lists are refetched.
  */
 export function useUpdateChatChannel() {

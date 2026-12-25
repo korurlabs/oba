@@ -23,6 +23,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     SEC_CANNOT_EDIT_OTHERS_SHARE("KAZ_SEC_009", "Only the author can edit or delete this pull request share.", ExceptionCategory.SEC),
     SEC_NOT_PULL_REQUEST_REVIEWER("KAZ_SEC_010", "Only a reviewer of this pull request share can approve it or withdraw the approval.", ExceptionCategory.SEC),
     SEC_CHAT_NOT_GROUP_OWNER("KAZ_SEC_014", "Only the owner of this group can do this.", ExceptionCategory.SEC),
+    // A member may leave a space, but only owners and admins decide who else reads it.
+    SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED("KAZ_SEC_016", "You can only remove yourself from this space.", ExceptionCategory.SEC),
     // ISO/IEC 27001 6.1.3 f: the risk owner, accountable for the risk, approves its treatment plan and accepts its residual risk; errorValues riskId names the risk.
     SEC_COMPLIANCE_RISK_NOT_OWNER("KAZ_SEC_015", "Only the owner of this risk can approve it.", ExceptionCategory.SEC),
     SEC_PULL_REQUEST_APPROVAL_REFUSED("KAZ_SEC_012", "You cannot approve this pull request. An approver needs a GitHub login on their membership and must not have opened it, pushed to it, authored a commit of it or own the agent that opened it.", ExceptionCategory.SEC),
@@ -223,6 +225,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_CHAT_SPACE_LIMIT_REACHED("KAZ_VAL_121", "Space limit reached: an organization has at most 50 chat spaces.", ExceptionCategory.VAL),
     // Only someone who belongs to the organization and may open Chat can be named on one of its spaces.
     VAL_CHAT_SPACE_MEMBER_INVALID("KAZ_VAL_122", "A space member must be an active member of this organization.", ExceptionCategory.VAL),
+    // Readers of a space are listed through its groups, so an admin must still be able to see them all at once.
+    VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED("KAZ_VAL_123", "Group limit reached: a space carries at most 50 organization groups.", ExceptionCategory.VAL),
 
     VAL_DRILL_CLOSE_REQUIRES_OUTCOME("KAZ_VAL_120", "A drill can only be set to Done once its outcome is recorded.", ExceptionCategory.VAL),
 
@@ -280,6 +284,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // A space ID that matches no live space of the organization, or a space the caller does not read.
     NOT_CHAT_SPACE_FOUND("KAZ_NOT_034", "Space not found.", ExceptionCategory.NOT),
+    // Only a group assigned to the space can be taken off it.
+    NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND("KAZ_NOT_035", "Organization group not assigned to this space.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),

@@ -2,6 +2,7 @@ package com.korur.oba.apps.chat.repository;
 
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -229,4 +230,46 @@ public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember
             ORDER BY s.position, s.id
             """, nativeQuery = true)
     List<UUID> findSpaceIdsByReader(@Param("organizationId") UUID organizationId, @Param("userId") UUID userId);
+
+    /**
+     * Names users on a space in one statement; a user named already stays as
+     * they are, also when two requests name the same user at once.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param spaceId ID of the space
+     * @param userIds IDs of the users to name
+     * @return how many users were newly named
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO kazan.chat_space_members (id, space_id, user_id, created_at, updated_at)
+            SELECT gen_random_uuid(), :spaceId, u.id, now(), now()
+            FROM shrine.users u
+            WHERE u.id IN (:userIds)
+            ON CONFLICT ON CONSTRAINT chat_space_members_space_id_user_id_uk DO NOTHING
+            """, nativeQuery = true)
+    int insertMembersIfAbsent(@Param("spaceId") UUID spaceId, @Param("userIds") List<UUID> userIds);
+
+    /**
+     * Takes a user off a space's list. A user who reads the space through an
+     * organization group keeps reading it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param spaceId ID of the space
+     * @param userId  ID of the user
+     * @return 1 when the user was taken off, 0 when the user was not named
+     */
+    @Modifying
+    @Query(value = """
+            DELETE FROM kazan.chat_space_members
+            WHERE space_id = :spaceId
+              AND user_id = :userId
+            """, nativeQuery = true)
+    int deleteBySpaceIdAndUserId(@Param("spaceId") UUID spaceId, @Param("userId") UUID userId);
 }
