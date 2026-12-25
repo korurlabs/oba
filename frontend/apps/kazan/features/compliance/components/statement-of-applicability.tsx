@@ -157,10 +157,12 @@ export function StatementOfApplicability() {
           resetSignal={searchResetSignal}
           className="w-full sm:w-64"
         />
-        <RegisterFilterPanel
-          fields={filterFields}
-          onClearAll={() => void setFilters({ applicable: null })}
-        />
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <RegisterFilterPanel
+            fields={filterFields}
+            onClearAll={() => void setFilters({ applicable: null })}
+          />
+        </div>
       </div>
 
       {!canManage && (
