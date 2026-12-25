@@ -66,14 +66,14 @@ public class MailInvitationMailHelper {
         // The newest mails with one of them
         List<StalwartEmail> emails = findEmails(mailboxes, titles);
         // Their calendar files
-        Map<String, String> emailIdsByFile = selectFiles(emails);
+        Map<String, String> emailsByFile = selectFiles(emails);
         // The events those files invite to
-        Map<String, String> uidsByFile = readUids(mailboxes, new ArrayList<>(emailIdsByFile.keySet()));
+        Map<String, String> eventsByFile = readUids(mailboxes, new ArrayList<>(emailsByFile.keySet()));
         // Only a file with the same event proves that the mail belongs to it
-        Map<String, String> mailIds = selectMailIds(mailboxes.ownAccountId(), emailIdsByFile, uidsByFile);
+        Map<String, String> mailsByEvent = selectMails(mailboxes.ownAccountId(), emailsByFile, eventsByFile);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxCalendarServiceLogConstant.INVITATION_MAILS_FOUND,
-                mailIds.size());
-        return mailIds;
+                mailsByEvent.size());
+        return mailsByEvent;
     }
 
     private Set<String> selectTitles(List<StalwartCalendarEvent> events) {
@@ -98,16 +98,16 @@ public class MailInvitationMailHelper {
     }
 
     private Map<String, String> selectFiles(List<StalwartEmail> emails) {
-        Map<String, String> emailIdsByFile = new LinkedHashMap<>();
+        Map<String, String> emailsByFile = new LinkedHashMap<>();
         // The newest mail comes first
         for (StalwartEmail email : emails) {
             Optional<StalwartEmailPart> file = MailEventUtil.findCalendarFile(email);
             // The same file in two mails has one id, and the newest mail keeps it
             if (file.isPresent()) {
-                emailIdsByFile.putIfAbsent(file.get().blobId(), email.id());
+                emailsByFile.putIfAbsent(file.get().blobId(), email.id());
             }
         }
-        return emailIdsByFile;
+        return emailsByFile;
     }
 
     private Map<String, String> readUids(OpenMailboxes mailboxes, List<String> files) {
@@ -118,17 +118,17 @@ public class MailInvitationMailHelper {
         return stalwartCalendarClient.readInvitedEvents(mailboxes.accessToken(), mailboxes.ownAccountId(), files);
     }
 
-    private Map<String, String> selectMailIds(String accountId, Map<String, String> emailIdsByFile,
-                                              Map<String, String> uidsByFile) {
-        Map<String, String> mailIds = new HashMap<>();
+    private Map<String, String> selectMails(String accountId, Map<String, String> emailsByFile,
+                                            Map<String, String> eventsByFile) {
+        Map<String, String> mailsByEvent = new HashMap<>();
         // From the newest mail on
-        for (Map.Entry<String, String> file : emailIdsByFile.entrySet()) {
-            String uid = uidsByFile.get(file.getKey());
+        for (Map.Entry<String, String> file : emailsByFile.entrySet()) {
+            String uid = eventsByFile.get(file.getKey());
             // An invitation that was sent again is answered in its newest mail
             if (uid != null) {
-                mailIds.putIfAbsent(uid, new MailLocation(MailboxKey.OWN, accountId, file.getValue()).toMailId());
+                mailsByEvent.putIfAbsent(uid, new MailLocation(MailboxKey.OWN, accountId, file.getValue()).toMailId());
             }
         }
-        return mailIds;
+        return mailsByEvent;
     }
 }

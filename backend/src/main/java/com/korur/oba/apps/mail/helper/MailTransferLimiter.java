@@ -62,6 +62,7 @@ public class MailTransferLimiter {
         this(mailboxValidator, loggingService, MailboxConstant.TRANSFER_WAIT);
     }
 
+    // A length of time is no bean, and a test cannot wait for the real one
     MailTransferLimiter(MailboxValidator mailboxValidator, LoggingService loggingService, Duration maxWait) {
         this.mailboxValidator = mailboxValidator;
         this.loggingService = loggingService;
