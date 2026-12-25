@@ -39,7 +39,7 @@ public interface MailService {
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_MAIL_TEMPLATE_FOUND}
      *         (OTK_NOT_010) if the organization has no such mail template
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.drive.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) if the organization has no template with the signature id
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SIGNATURE_NOT_USABLE}
@@ -59,7 +59,7 @@ public interface MailService {
      *                            language, or null for none
      * @return the saved mail
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.drive.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) if the organization has no template with the signature id
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SIGNATURE_NOT_USABLE}
@@ -82,7 +82,7 @@ public interface MailService {
      *         {@link com.korur.oba.dojo.exception.enums.ExceptionNotFoundError#RESOURCE_FOUND} if the
      *         organization has no such mail
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.drive.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) if the organization has no template with the signature id
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SIGNATURE_NOT_USABLE}
