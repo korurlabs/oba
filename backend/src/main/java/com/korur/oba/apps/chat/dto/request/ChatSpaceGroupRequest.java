@@ -19,7 +19,7 @@ import com.korur.oba.apps.chat.constant.ChatConstant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-23
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @Schema(description = "Chat space group create request")
 public record ChatSpaceGroupRequest(
