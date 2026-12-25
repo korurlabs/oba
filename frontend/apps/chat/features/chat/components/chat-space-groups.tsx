@@ -191,7 +191,7 @@ export function ChatSpaceGroups({
                         type="button"
                         aria-label={t("changeGroup", { name: group.name })}
                         onClick={() => onEditGroup(group)}
-                        className="text-muted-foreground hover:text-foreground flex size-5 shrink-0 items-center justify-center opacity-0 group-hover/heading:opacity-100 focus-visible:opacity-100"
+                        className="text-muted-foreground hover:text-foreground flex size-5 shrink-0 items-center justify-center opacity-0 group-hover/heading:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                       >
                         <Pencil className="size-3" />
                       </button>

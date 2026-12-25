@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import {
@@ -127,15 +126,12 @@ export async function saveChatSpace(variables: ChatSpaceSaveVariables): Promise<
  * so the dialog never shows a half-saved space as unsaved.
  */
 export function useSaveChatSpace() {
-  const t = useTranslations("chat.spaces.dialog");
   const invalidate = useInvalidateSpaces();
   return useMutation({
     mutationFn: saveChatSpace,
     onSettled: invalidate,
-    onError: (error) =>
-      error instanceof ChatSpaceChangedError
-        ? toast.error(t("changedElsewhere", { name: error.spaceName }))
-        : toastError(error),
+    // The dialog shows a change by someone else itself: a toast could cover its save button.
+    onError: (error) => (error instanceof ChatSpaceChangedError ? undefined : toastError(error)),
   });
 }
 

@@ -25,6 +25,7 @@ import {
   useCreateChatSpace,
   useDeleteChatSpace,
   useSaveChatSpace,
+  ChatSpaceChangedError,
   type ChatSpaceNameState,
 } from "../hooks/use-chat-space-mutations";
 import { useChatSpaceMembers } from "../hooks/use-chat-spaces";
@@ -71,8 +72,10 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
 
   // The name and version the admin works from: a refetch must not renew them, or a save would undo another admin's rename.
   const seen = useRef<ChatSpaceNameState | undefined>(space);
+  const { error: saveError, reset: resetSave } = saveSpace;
   useEffect(() => {
     seen.current = space;
+    resetSave();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reason: the same snapshot as the default values
   }, [space?.id, open]);
 
@@ -125,6 +128,11 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
           </DialogHeader>
           <SpaceFormFields space={space} open={open} isPending={isPending} />
           {space && hasChannels && <p className="text-muted-foreground pb-3 text-xs">{t("deleteBlocked")}</p>}
+          {saveError instanceof ChatSpaceChangedError && (
+            <p role="alert" className="text-destructive pb-3 text-xs">
+              {t("changedElsewhere", { name: saveError.spaceName })}
+            </p>
+          )}
           <DialogFooter>
             {space && (
               <Button
@@ -236,9 +244,9 @@ function SpaceFormFields({
         {assigned.length === 0 ? (
           <p className="text-muted-foreground text-xs">{t("groupsEmpty")}</p>
         ) : (
-          <ul className="divide-border flex flex-col divide-y divide-dashed">
+          <ul className="divide-border flex max-h-48 flex-col divide-y divide-dashed overflow-y-auto">
             {assigned.map((group) => (
-              <li key={group.id} className="flex h-9 items-center gap-2 text-sm">
+              <li key={group.id} className="flex h-9 shrink-0 items-center gap-2 text-sm">
                 <span className="min-w-0 flex-1 truncate">{group.name}</span>
                 {group.memberCount !== null && (
                   <span className="text-muted-foreground font-mono text-[11px]">
