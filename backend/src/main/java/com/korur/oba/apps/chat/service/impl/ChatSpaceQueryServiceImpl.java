@@ -124,8 +124,7 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
 
     @Override
     public List<ChatSpaceResponse> listSpaces(User user, UUID organizationId) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_LISTING,
-                organizationId, user.getId());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_LISTING);
 
         // Owners and admins see every space, by the rule every chat read shares.
         boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
@@ -140,7 +139,7 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
                 visibleSpaces);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_LISTED,
-                organizationId, user.getId(), responses.size());
+                responses.size());
         return responses;
     }
 
