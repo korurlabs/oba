@@ -102,7 +102,8 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
      * Reads and locks the given live spaces of an organization until the
      * transaction ends, in the organization's order like the space order
      * save, so writes that lock several spaces never wait on each other in a
-     * circle.
+     * circle. A channel move locks its two spaces with it, and a committed
+     * group member change the spaces the group reaches.
      *
      * @docType STANDARD
      * @author Merthan Tukus

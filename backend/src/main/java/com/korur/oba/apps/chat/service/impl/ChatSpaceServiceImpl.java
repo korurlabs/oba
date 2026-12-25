@@ -395,6 +395,11 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // The live spaces the group is assigned to, also once it is deleted.
         List<UUID> spaceIds = chatSpaceQueryService.findSpaceIdsByOrganizationGroup(event.organizationId(),
                 event.groupId());
+        // Their rows are locked before the readers are read, so a member write in a space runs before or after
+        // this comparison and the user who lost the space is told by one of them.
+        if (!spaceIds.isEmpty()) {
+            chatSpaceRepository.findByIdInAndOrganizationIdForUpdate(spaceIds, event.organizationId());
+        }
         // In each, who gained or lost the space hears of it.
         int spacesTold = publishGroupMembersChanges(event, spaceIds);
 
@@ -771,7 +776,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
             return;
         }
         chatSpaceValidator.ensureSpaceOrganizationGroupsLive(groupIds,
-                chatSpaceOrganizationGroupRepository.findLiveOrganizationGroups(organizationId, groupIds));
+                organizationGroupQueryService.findLiveGroupIds(organizationId, groupIds));
         int assigned = chatSpaceOrganizationGroupRepository.insertGroupsIfAbsent(spaceId, groupIds, creatorId);
         chatSpaceValidator.ensureSpaceOrganizationGroupLimitNotExceeded(spaceId,
                 chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(spaceId));

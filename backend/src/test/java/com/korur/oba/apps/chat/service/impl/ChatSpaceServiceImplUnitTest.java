@@ -360,8 +360,8 @@ class ChatSpaceServiceImplUnitTest {
             UUID groupId = UUID.randomUUID();
             ChatSpaceCreateRequest withGroup = new ChatSpaceCreateRequest("Engineering", List.of(), List.of(groupId));
             anOrganizationWithSpaces(withGroup);
-            when(chatSpaceOrganizationGroupRepository.findLiveOrganizationGroups(organizationId,
-                    List.of(groupId))).thenReturn(List.of(groupId));
+            when(organizationGroupQueryService.findLiveGroupIds(organizationId, List.of(groupId)))
+                    .thenReturn(List.of(groupId));
             when(chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(any(UUID.class))).thenReturn(1);
 
             // Act: the admin creates the space.
@@ -1072,6 +1072,24 @@ class ChatSpaceServiceImplUnitTest {
             assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_MEMBERS_CHANGED);
             assertThat(event.spaceId()).isEqualTo(spaceId);
             assertThat(event.affectedUserIds()).containsExactly(leaverId);
+        }
+
+        @Test
+        @DisplayName("The group's spaces are locked before their readers are read, so a member write waits")
+        void memberChange_locksTheSpacesBeforeReadingReaders() {
+            // Arrange: the group reaches one space.
+            when(chatSpaceQueryService.findSpaceIdsByOrganizationGroup(organizationId, groupId))
+                    .thenReturn(List.of(spaceId));
+
+            // Act: the committed member change is applied.
+            service.applyOrganizationGroupMembersChange(new OrganizationGroupMembersChangedEvent(organizationId,
+                    groupId, Set.of(), Set.of(UUID.randomUUID())));
+
+            // Assert: the space rows are locked after the lookup that names them and before the readers are read.
+            InOrder order = inOrder(chatSpaceQueryService, chatSpaceRepository);
+            order.verify(chatSpaceQueryService).findSpaceIdsByOrganizationGroup(organizationId, groupId);
+            order.verify(chatSpaceRepository).findByIdInAndOrganizationIdForUpdate(List.of(spaceId), organizationId);
+            order.verify(chatSpaceQueryService).findMemberIds(spaceId);
         }
 
         @Test
