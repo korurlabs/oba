@@ -19,12 +19,7 @@ import {
   shouldMarkChatRead,
   type ChatMarkReadInput,
 } from "@/components/chat/chatScreenModel";
-import {
-  ChatChannelPurpose,
-  ChatChannelVisibility,
-  type ChatMessageResponse,
-  type ChatSpace,
-} from "@/lib/schemas/chat";
+import { ChatChannelPurpose, type ChatMessageResponse, type ChatSpace } from "@/lib/schemas/chat";
 
 import { ALICE, ME, chatChannel, chatMessage } from "./chatFixtures";
 
