@@ -252,8 +252,6 @@ export const ChatMessage = memo(function ChatMessage({
   );
 });
 
-// ── System message ──────────────────────────────────────────────────
-
 // ── Unsent message ──────────────────────────────────────────────────
 
 const NO_TICKET_REFS: [] = [];

@@ -1,5 +1,5 @@
 /**
- * Paths of the chat pages and the choice of the channel a chat URL opens.
+ * Paths of the chat pages.
  *
  * Kazan shows the one channel of each non-GENERAL purpose an organization
  * holds, at the fixed `/daily-updates` and `/pull-requests`. A GENERAL

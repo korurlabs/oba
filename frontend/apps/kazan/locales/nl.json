@@ -1213,7 +1213,6 @@
     "complianceControlsHint": "Wat we eraan doen",
     "complianceEvidence": "Bewijs",
     "complianceEvidenceHint": "Bewijs dat het werkt",
-    "chats": "Chats",
     "dailyUpdates": "Updates",
     "pullRequests": "Pull Requests",
     "expandBoard": "{name} uitklappen",
@@ -1234,8 +1233,6 @@
     "updatesUnread": "{count} ongelezen",
     "updatesUnreadMentions": "{count} ongelezen, {mentions, plural, one {# melding} other {# meldingen}}",
     "updatesUnreadMentionsCapped": "{count} ongelezen, meer dan {mentions} meldingen",
-    "showChannels": "Kanalen tonen",
-    "hideChannels": "Kanalen verbergen",
     "showBoards": "Borden tonen",
     "hideBoards": "Borden verbergen",
     "tableColumns": "Tabelkolommen"
@@ -3397,8 +3394,7 @@
       "copyLink": "Berichtlink kopiëren",
       "edit": "Bericht bewerken",
       "delete": "Bericht verwijderen",
-      "sheetTitle": "Berichtacties",
-      "forward": "Doorsturen"
+      "sheetTitle": "Berichtacties"
     },
     "deleteMessage": {
       "title": "Bericht verwijderen",
@@ -3469,7 +3465,6 @@
       "unreadMentions": "{count} ongelezen, {mentions, plural, one {# melding} other {# meldingen}}",
       "dailyUpdatesBadge": "Dagelijkse updates",
       "notMember": "Je bent geen lid van dit privékanaal. Open de leden om jezelf toe te voegen.",
-      "joinVoice": "Deelnemen aan het gesprek in {name}",
       "rowActions": "Acties voor {name}",
       "moveUp": "Omhoog",
       "moveDown": "Omlaag",
@@ -3493,45 +3488,12 @@
       "lost": {
         "title": "Je hebt geen toegang meer tot dit kanaal",
         "description": "Het is verwijderd of privé gemaakt, of je bent eruit verwijderd.",
-        "notice": "Je hebt geen toegang meer tot {name}. Er is nu een ander kanaal geopend.",
+        "notice": "Je hebt geen toegang meer tot {name}.",
         "dismiss": "Sluiten"
       },
       "none": {
         "title": "Geen kanalen",
         "description": "Er is geen kanaal dat je kunt lezen. Een eigenaar of beheerder van de organisatie kan er een aanmaken of je aan een kanaal toevoegen."
-      },
-      "dialog": {
-        "createTitle": "Nieuw kanaal",
-        "createDescription": "Iedereen in de organisatie leest een openbaar kanaal. Alleen de leden lezen een privékanaal.",
-        "changeTitle": "Kanaal wijzigen",
-        "changeDescription": "Wijzig de naam, wie het kanaal kan lezen en het doel.",
-        "name": "Naam",
-        "namePlaceholder": "Bijvoorbeeld: ontwerp",
-        "type": "Type",
-        "typeText": "Tekst: berichten en threads",
-        "typeVoice": "Spraak: praten, camera en scherm delen",
-        "visibility": "Zichtbaarheid",
-        "visibilityPublic": "Openbaar: iedereen in de organisatie",
-        "visibilityPrivate": "Privé: alleen de leden",
-        "makesPublicWarning": "Alle eerdere berichten van dit kanaal worden zichtbaar voor de hele organisatie.",
-        "members": "Leden",
-        "membersHint": "Je wordt zelf als lid toegevoegd.",
-        "membersAuthorsHint": "Iedereen die in dit kanaal heeft geschreven is geselecteerd. Je wordt zelf als lid toegevoegd.",
-        "membersPlaceholder": "Kies leden",
-        "membersSearch": "Leden zoeken",
-        "purpose": "Doel",
-        "purposeGeneral": "Algemeen",
-        "purposeDailyUpdates": "Dagelijkse updates",
-        "purposePullRequests": "Pull requests",
-        "autoPostPrivate": "Dit doel vraagt om een openbaar kanaal. Maak het kanaal openbaar of kies Algemeen.",
-        "autoPostPrivateChange": "Dit doel vraagt om een openbaar kanaal. Maak het kanaal openbaar.",
-        "dailyUpdatesTaken": "{name} ontvangt de dagelijkse updates.",
-        "pullRequestsTaken": "{name} is het kanaal voor pull requests.",
-        "dailyUpdatesTakenDelete": "Verwijder dat kanaal eerst om hier Dagelijkse updates te kiezen.",
-        "pullRequestsTakenDelete": "Verwijder dat kanaal eerst om hier Pull requests te kiezen.",
-        "saving": "Opslaan…",
-        "save": "Opslaan",
-        "create": "Aanmaken"
       },
       "delete": {
         "title": "{name} verwijderen?",
@@ -3566,45 +3528,7 @@
         "removed": "{name} is uit het kanaal verwijderd.",
         "notOnList": "Je bent geen lid van dit privékanaal, daarom zie je de leden niet.",
         "addMe": "Voeg mij toe"
-      },
-      "errors": {
-        "membersNotExpected": "Leden kunnen alleen worden gekozen als een kanaal privé wordt.",
-        "notPrivate": "Leden worden alleen in een privékanaal beheerd.",
-        "purposePrivate": "Stel dit kanaal in op Algemeen voordat je het privé maakt.",
-        "purposeTaken": "Een ander kanaal heeft dit doel al. Verwijder dat kanaal eerst.",
-        "memberNotActive": "Iedereen die je toevoegt moet een actief lid van de organisatie zijn.",
-        "notFound": "Dit kanaal bestaat niet meer, of je hebt er geen toegang meer toe.",
-        "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen.",
-        "noChatAccess": "Iedereen die je toevoegt moet toegang tot Chat hebben. Een eigenaar of beheerder kan die toegang geven in de Admin-app."
       }
-    },
-    "forward": {
-      "title": "Bericht doorsturen",
-      "description": "Stuur een kopie naar maximaal {max} chats. Jij staat als afzender en er staat niet bij waar het vandaan komt.",
-      "search": "Chats zoeken",
-      "loading": "Chats laden…",
-      "empty": "Geen chats gevonden.",
-      "listLabel": "Chats",
-      "selected": "{count} van {max} gekozen",
-      "send": "Doorsturen",
-      "sent": "{count, plural, one {Doorgestuurd naar # chat} other {Doorgestuurd naar # chats}}"
-    },
-    "system": {
-      "you": "jou",
-      "groupCreated": "{actor} heeft de groep gemaakt",
-      "groupCreatedByMe": "Je hebt de groep gemaakt",
-      "membersAdded": "{actor} heeft {names} toegevoegd",
-      "membersAddedByMe": "Je hebt {names} toegevoegd",
-      "memberRemoved": "{actor} heeft {names} verwijderd",
-      "memberRemovedByMe": "Je hebt {names} verwijderd",
-      "memberLeft": "{actor} heeft de groep verlaten",
-      "meLeft": "Je hebt de groep verlaten",
-      "groupRenamed": "{actor} heeft de groep hernoemd naar ‘{name}’",
-      "groupRenamedByMe": "Je hebt de groep hernoemd naar ‘{name}’",
-      "groupNameRemoved": "{actor} heeft de groepsnaam verwijderd",
-      "groupNameRemovedByMe": "Je hebt de groepsnaam verwijderd",
-      "ownerChanged": "{names} is nu de eigenaar",
-      "meOwner": "Je bent nu de eigenaar"
     },
     "direct": {
       "bubble": "Berichten",
@@ -3694,9 +3618,6 @@
       "online": "Online",
       "offline": "Offline",
       "formerMember": "Geen lid meer",
-      "message": "Bericht aan {name}",
-      "quickMessage": "Stuur een snel bericht",
-      "send": "Versturen",
       "role": {
         "OWNER": "Eigenaar",
         "ADMIN": "Beheerder",
@@ -3948,41 +3869,5 @@
     "save": "Standaard opslaan",
     "reset": "Herstellen naar ingebouwde indeling",
     "discard": "Wijzigingen negeren"
-  },
-  "voice": {
-    "participants": "Mensen in {name}",
-    "unknownParticipant": "Onbekend lid",
-    "bar": "Gesprek in {name}",
-    "connecting": "Verbinden…",
-    "connected": "Spraak verbonden",
-    "reconnecting": "Opnieuw verbinden…",
-    "mute": "Microfoon dempen",
-    "deafen": "Geluid uit",
-    "leave": "Gesprek verlaten",
-    "startAudio": "Geluid aanzetten",
-    "join": "Deelnemen",
-    "openStage": "Gesprek openen",
-    "camera": "Camera",
-    "shareScreen": "Scherm delen",
-    "screenOf": "Scherm van {name}",
-    "stageEmpty": "Er is nog niemand",
-    "stageEmptyHint": "Neem deel aan het gesprek om te beginnen.",
-    "stageLoadFailed": "Dit kanaal kon niet worden geladen.",
-    "stageLoadFailedHint": "Laad de kanalen in het menu opnieuw en probeer het nog eens.",
-    "notices": {
-      "unavailable": "Spraakgesprekken zijn nu niet beschikbaar.",
-      "notFound": "Dit spraakkanaal bestaat niet meer of je kunt het niet openen.",
-      "notVoice": "Dit kanaal is geen spraakkanaal.",
-      "joinFailed": "Deelnemen aan het gesprek is mislukt. Controleer je verbinding en probeer het opnieuw.",
-      "micDenied": "Je bent gedempt binnengekomen: de browser blokkeert de microfoon. Sta hem toe in de site-instellingen van de adresbalk en hef het dempen op.",
-      "micFailed": "Je bent gedempt binnengekomen: er kon geen microfoon worden gestart.",
-      "cameraDenied": "De browser blokkeert de camera. Sta hem toe in de site-instellingen van de adresbalk en probeer het opnieuw.",
-      "cameraFailed": "Er kon geen camera worden gestart.",
-      "screenDenied": "Scherm delen is niet gestart: het is geannuleerd of de browser staat het niet toe.",
-      "screenFailed": "Scherm delen kon niet worden gestart.",
-      "connectedElsewhere": "Elders verbonden: je bent dit gesprek in een ander tabblad of apparaat binnengegaan.",
-      "disconnected": "Het gesprek is verbroken.",
-      "actionFailed": "Dat is niet gelukt. Probeer het opnieuw."
-    }
   }
 }
