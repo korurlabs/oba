@@ -1,6 +1,10 @@
 package com.korur.oba.apps.chat.repository;
 
 // 1. Framework-level
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
@@ -44,19 +48,6 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
     Optional<ChatSpace> findFirstByOrganizationIdOrderByPositionAscCreatedAtAscIdAsc(UUID organizationId);
 
     /**
-     * Checks whether a live space belongs to an organization.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-22
-     * @updated 2026-12-24
-     * @param id             ID of the space
-     * @param organizationId ID of the organization
-     * @return true when the space is live and of that organization
-     */
-    boolean existsByIdAndOrganizationId(UUID id, UUID organizationId);
-
-    /**
      * Finds a live space of an organization.
      *
      * @docType STANDARD
@@ -68,6 +59,27 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
      * @return the space, empty when it is deleted, unknown or of another organization
      */
     Optional<ChatSpace> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Reads a space of an organization with a row lock held until the
+     * transaction ends (PESSIMISTIC_WRITE, a SELECT ... FOR UPDATE in
+     * PostgreSQL). A space delete takes it before it checks that the space
+     * holds no channel, and a channel create takes it before it puts the
+     * channel into the space, so the two run one after the other: the delete
+     * sees the new channel, or the create finds the space gone.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param id             ID of the space
+     * @param organizationId ID of the organization
+     * @return the locked space, empty when the organization has none with the id
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM ChatSpace s WHERE s.id = :id AND s.organizationId = :organizationId")
+    Optional<ChatSpace> findByIdAndOrganizationIdForUpdate(@Param("id") UUID id,
+                                                          @Param("organizationId") UUID organizationId);
 
     /**
      * Lists the live spaces of an organization in its shared order, the ID
