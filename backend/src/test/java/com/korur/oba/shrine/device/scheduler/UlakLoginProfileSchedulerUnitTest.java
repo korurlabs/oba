@@ -57,6 +57,7 @@ class UlakLoginProfileSchedulerUnitTest {
 
     // The batch of one run.
     private static final int BATCH_SIZE = 50;
+    private static final String FAILURE_MESSAGE = "database unavailable";
 
     @Mock
     private DeviceLoginProfileQueryService deviceLoginProfileQueryService;
@@ -279,7 +280,7 @@ class UlakLoginProfileSchedulerUnitTest {
             when(deviceLoginProfileQueryService.listMacsMissingLoginProfile(BATCH_SIZE))
                     .thenReturn(List.of(first, second));
             when(deviceLoginProfileDeliveryService.deliverLoginProfile(first.getOrganizationId(),
-                    first.getDeviceId())).thenThrow(new IllegalStateException("database unavailable"));
+                    first.getDeviceId())).thenThrow(new IllegalStateException(FAILURE_MESSAGE));
 
             // Act: the rollout runs.
             scheduler.deliverLoginProfiles();
@@ -294,7 +295,7 @@ class UlakLoginProfileSchedulerUnitTest {
         void failedRead_deliversNothing() {
             // Arrange: the read of the Macs fails.
             when(deviceLoginProfileQueryService.listMacsMissingLoginProfile(BATCH_SIZE))
-                    .thenThrow(new IllegalStateException("database unavailable"));
+                    .thenThrow(new IllegalStateException(FAILURE_MESSAGE));
 
             // Act: the rollout runs.
             scheduler.deliverLoginProfiles();
@@ -352,7 +353,7 @@ class UlakLoginProfileSchedulerUnitTest {
             when(deviceLoginProfileQueryService.listMacsToAskForTheirApps(BATCH_SIZE))
                     .thenReturn(List.of(first, second));
             when(deviceInventoryService.queueInventory(first.getOrganizationId(), first.getDeviceId()))
-                    .thenThrow(new IllegalStateException("database unavailable"));
+                    .thenThrow(new IllegalStateException(FAILURE_MESSAGE));
 
             // Act: the rollout runs.
             scheduler.deliverLoginProfiles();
@@ -369,7 +370,7 @@ class UlakLoginProfileSchedulerUnitTest {
             DeviceLoginProfileTargetProjection macInNeed = aMac();
             when(deviceLoginProfileQueryService.listMacsToAskForTheirApps(BATCH_SIZE)).thenReturn(List.of(macToAsk));
             when(deviceInventoryService.queueInventory(macToAsk.getOrganizationId(), macToAsk.getDeviceId()))
-                    .thenThrow(new IllegalStateException("database unavailable"));
+                    .thenThrow(new IllegalStateException(FAILURE_MESSAGE));
             when(deviceLoginProfileQueryService.listMacsMissingLoginProfile(BATCH_SIZE)).thenReturn(List.of(macInNeed));
 
             // Act: the rollout runs.
@@ -386,7 +387,7 @@ class UlakLoginProfileSchedulerUnitTest {
             // Arrange: the read of the Macs to ask fails, and a Mac needs a profile.
             DeviceLoginProfileTargetProjection macInNeed = aMac();
             when(deviceLoginProfileQueryService.listMacsToAskForTheirApps(BATCH_SIZE))
-                    .thenThrow(new IllegalStateException("database unavailable"));
+                    .thenThrow(new IllegalStateException(FAILURE_MESSAGE));
             when(deviceLoginProfileQueryService.listMacsMissingLoginProfile(BATCH_SIZE)).thenReturn(List.of(macInNeed));
 
             // Act: the rollout runs.

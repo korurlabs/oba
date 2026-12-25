@@ -72,6 +72,30 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
     private static final Instant FIRST_ENROLLED_AT = Instant.parse("2026-12-20T08:00:00Z");
     private static final String ISSUER = "https://auth.example.com/realms/staff";
     private static final String TEAM_ID = "TEAMID0000";
+    private static final String LOGIN_APP_IDENTIFIER = "com.korur.login";
+    private static final String LOGIN_APP_NAME = "Korur Login";
+    private static final String OTHER_APP_IDENTIFIER = "com.korur.other";
+    private static final String APP_VERSION = "1.0";
+    private static final String ENCRYPTED_PAYLOAD = "encrypted-payload";
+    private static final String PACKAGE_URL = "https://downloads.example.com/login.pkg";
+    private static final String PACKAGE_SHA256 = "a".repeat(64);
+    private static final long PACKAGE_SIZE_BYTES = 1000L;
+    private static final String MANIFEST_PLIST = "<plist/>";
+    // Other tests' Macs may share the database, so lists are read with a wide limit.
+    private static final int WIDE_LIMIT = 10_000;
+    // The intervals of the rollout's app list question: five minutes to download, an hour, a day.
+    private static final Duration APP_DOWNLOAD_TIME = Duration.ofMinutes(5);
+    private static final Duration APP_LIST_INTERVAL = Duration.ofHours(1);
+    private static final Duration APP_LIST_PERIOD = Duration.ofHours(24);
+    // How long before or after a listing the Macs did something, against those intervals.
+    private static final Duration A_MINUTE = Duration.ofMinutes(1);
+    private static final Duration DURING_DOWNLOAD = Duration.ofMinutes(2);
+    private static final Duration SHORTLY_BEFORE = Duration.ofMinutes(5);
+    private static final Duration AFTER_DOWNLOAD = Duration.ofMinutes(10);
+    private static final Duration AN_HOUR = Duration.ofHours(1);
+    private static final Duration PAST_ASK_INTERVAL = Duration.ofMinutes(70);
+    private static final Duration MOST_OF_A_DAY = Duration.ofHours(20);
+    private static final Duration PAST_LIST_PERIOD = Duration.ofDays(2);
 
     @Autowired
     private DeviceRepository deviceRepository;
@@ -183,7 +207,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
 
             // Act: the Mac is checked under the other organization.
             Optional<DeviceLoginProfileTargetProjection> target = deviceLoginProfileRepository
-                    .findMacMissingLoginProfile(otherOrganization.getId(), device.getId(), "com.korur.login",
+                    .findMacMissingLoginProfile(otherOrganization.getId(), device.getId(), LOGIN_APP_IDENTIFIER,
                             REQUESTED_AFTER, RETRY_BEFORE);
 
             // Assert: nothing is found.
@@ -461,7 +485,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
 
             // Act: the Macs are listed; other tests' Macs may share the database, so a wide limit is used.
             List<DeviceLoginProfileTargetProjection> macsInNeed = deviceLoginProfileRepository
-                    .findMacsMissingLoginProfile("com.korur.login", REQUESTED_AFTER, RETRY_BEFORE, 10_000);
+                    .findMacsMissingLoginProfile(LOGIN_APP_IDENTIFIER, REQUESTED_AFTER, RETRY_BEFORE, WIDE_LIMIT);
 
             // Assert: of this organization's Macs, the two in need come in enrollment order.
             List<UUID> organizationMacs = new ArrayList<>();
@@ -495,7 +519,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
             theLoginAppListedAt(newerMac, Instant.parse("2026-12-22T09:00:00Z"));
             // The first run, with room for three Macs, lists and claims the refused ones before asking for tokens.
             List<DeviceLoginProfileTargetProjection> firstRun = deviceLoginProfileRepository
-                    .findMacsMissingLoginProfile("com.korur.login", REQUESTED_AFTER, RETRY_BEFORE, 3);
+                    .findMacsMissingLoginProfile(LOGIN_APP_IDENTIFIER, REQUESTED_AFTER, RETRY_BEFORE, 3);
             for (DeviceLoginProfileTargetProjection mac : firstRun) {
                 deviceLoginProfileRepository.saveAndFlush(DeviceLoginProfile.builder()
                         .organizationId(mac.getOrganizationId()).deviceId(mac.getDeviceId()).requestedAt(NOW)
@@ -504,7 +528,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
 
             // Act: the next run, ten minutes later, lists three Macs again.
             List<DeviceLoginProfileTargetProjection> secondRun = deviceLoginProfileRepository
-                    .findMacsMissingLoginProfile("com.korur.login", NEXT_RUN_REQUESTED_AFTER, NEXT_RUN_RETRY_BEFORE,
+                    .findMacsMissingLoginProfile(LOGIN_APP_IDENTIFIER, NEXT_RUN_REQUESTED_AFTER, NEXT_RUN_RETRY_BEFORE,
                             3);
 
             // Assert: the newer Mac is reached, and none of the claimed Macs is listed again.
@@ -549,7 +573,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         void macThatAcceptedTheApp_isFoundUnderItsOrganization() {
             // Arrange: the Mac accepted the login app ten minutes ago.
             Instant now = Instant.now();
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
 
             // Act: the Macs to ask are listed.
             List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
@@ -564,7 +588,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         void macStillDownloading_isLeftOut() {
             // Arrange: the Mac accepted the login app two minutes ago.
             Instant now = Instant.now();
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(120));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(DURING_DOWNLOAD));
 
             // Act: the Macs to ask are listed.
             List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
@@ -578,7 +602,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         void macThatAcceptedLongAgo_isLeftOut() {
             // Arrange: the Mac accepted the login app two days ago.
             Instant now = Instant.now();
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(172_800));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(PAST_LIST_PERIOD));
 
             // Act: the Macs to ask are listed.
             List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
@@ -592,7 +616,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         void macThatRefusedTheApp_isLeftOut() {
             // Arrange: the Mac answered the install with an error ten minutes ago.
             Instant now = Instant.now();
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ERROR, now.minusSeconds(600));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ERROR, now.minus(AFTER_DOWNLOAD));
 
             // Act: the Macs to ask are listed.
             List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
@@ -606,7 +630,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         void macAskedSinceAccepting_isLeftOut() {
             // Arrange: the Mac accepted the login app ten minutes ago and was asked for its apps just now.
             Instant now = Instant.now();
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
             aCommand(device, enrollment, DeviceCommandRequestType.INSTALLED_APPLICATION_LIST,
                     DeviceCommandStatus.QUEUED, null);
 
@@ -622,8 +646,8 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         void macThatListedTheApp_isLeftOut() {
             // Arrange: the Mac accepted the login app ten minutes ago and listed it five minutes later.
             Instant now = Instant.now();
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
-            theLoginAppListedAt(device, now.minusSeconds(300));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
+            theLoginAppListedAt(device, now.minus(SHORTLY_BEFORE));
 
             // Act: the Macs to ask are listed.
             List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
@@ -637,8 +661,8 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         void appListFromBeforeAccepting_macIsFound() {
             // Arrange: the Mac listed an older copy of the app an hour ago and accepted the app ten minutes ago.
             Instant now = Instant.now();
-            theLoginAppListedAt(device, now.minusSeconds(3600));
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            theLoginAppListedAt(device, now.minus(AN_HOUR));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
 
             // Act: the Macs to ask are listed.
             List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
@@ -652,9 +676,9 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         void installOfAnEarlierEnrollment_macIsLeftOut() {
             // Arrange: the Mac accepted the login app ten minutes ago, then was wiped and enrolled anew.
             Instant now = Instant.now();
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
             endEnrollment(DeviceDeactivationReason.REPLACED);
-            anActiveEnrollment(device, null, now.minusSeconds(300));
+            anActiveEnrollment(device, null, now.minus(SHORTLY_BEFORE));
 
             // Act: the Macs to ask are listed.
             List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
@@ -670,7 +694,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
             Instant now = Instant.now();
             deviceLoginSettingsRepository.delete(settings);
             deviceLoginSettingsRepository.flush();
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
 
             // Act: the Macs to ask are listed.
             List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
@@ -684,7 +708,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         void deletedMac_isLeftOut() {
             // Arrange: the Mac accepted the login app ten minutes ago, then the organization deleted it.
             Instant now = Instant.now();
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
             deviceRepository.delete(device);
             deviceRepository.flush();
 
@@ -700,7 +724,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         void endedEnrollment_isLeftOut() {
             // Arrange: the Mac accepted the login app ten minutes ago, then its only enrollment ended.
             Instant now = Instant.now();
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
             endEnrollment(DeviceDeactivationReason.REMOVED);
 
             // Act: the Macs to ask are listed.
@@ -715,7 +739,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         void pendingMac_isLeftOut() {
             // Arrange: the Mac accepted the login app ten minutes ago but is still PENDING.
             Instant now = Instant.now();
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
             device.setStatus(DeviceStatus.PENDING);
             device = deviceRepository.saveAndFlush(device);
 
@@ -731,12 +755,12 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         void macAskedOverAnHourAgo_isAskedAgain() {
             // Arrange: the Mac accepted the login app ten minutes ago and was asked for its apps just now.
             Instant now = Instant.now();
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
             aCommand(device, enrollment, DeviceCommandRequestType.INSTALLED_APPLICATION_LIST,
                     DeviceCommandStatus.QUEUED, null);
 
             // Act: the Macs to ask are listed seventy minutes later.
-            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(Instant.now().plusSeconds(4200));
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(Instant.now().plus(PAST_ASK_INTERVAL));
 
             // Assert: the Mac is listed again.
             assertThat(theTestMacIn(macsToAsk)).isPresent();
@@ -748,11 +772,11 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
             // Arrange: the Mac was asked for its apps just now and accepted the login app a minute later.
             aCommand(device, enrollment, DeviceCommandRequestType.INSTALLED_APPLICATION_LIST,
                     DeviceCommandStatus.ACKNOWLEDGED, Instant.now());
-            Instant acceptedAt = Instant.now().plusSeconds(60);
+            Instant acceptedAt = Instant.now().plus(A_MINUTE);
             theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, acceptedAt);
 
             // Act: the Macs to ask are listed ten minutes after the Mac accepted the app.
-            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(acceptedAt.plusSeconds(600));
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(acceptedAt.plus(AFTER_DOWNLOAD));
 
             // Assert: the Mac is listed.
             assertThat(theTestMacIn(macsToAsk)).isPresent();
@@ -768,7 +792,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
             Organization otherOrganization = createOrganization();
             deviceLoginSettingsRepository.saveAndFlush(DeviceLoginSettings.builder()
                     .organizationId(otherOrganization.getId()).issuer(ISSUER).teamId(TEAM_ID).build());
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
 
             // Act: the Macs to ask are listed.
             List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
@@ -782,8 +806,8 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         void otherPackageIdentifier_macIsLeftOut() {
             // Arrange: the Mac accepted another required app ten minutes ago.
             Instant now = Instant.now();
-            anAppAccepted(device, enrollment, "com.korur.other",
-                    DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            anAppAccepted(device, enrollment, OTHER_APP_IDENTIFIER,
+                    DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
 
             // Act: the Macs to ask are listed.
             List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
@@ -793,21 +817,67 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         }
 
         @Test
+        @DisplayName("An app list that names only other apps does not count")
+        void otherAppListed_macIsFound() {
+            // Arrange: the Mac accepted the login app ten minutes ago and then listed only another app.
+            Instant now = Instant.now();
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
+            anAppListedAt(device, OTHER_APP_IDENTIFIER, now.minus(SHORTLY_BEFORE));
+
+            // Act: the Macs to ask are listed.
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
+
+            // Assert: the Mac is listed.
+            assertThat(theTestMacIn(macsToAsk)).isPresent();
+        }
+
+        @Test
+        @DisplayName("A Mac that listed the login app in other letter case is left alone")
+        void loginAppListedInOtherCase_macIsLeftOut() {
+            // Arrange: the Mac accepted the login app ten minutes ago and listed it in upper case since.
+            Instant now = Instant.now();
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
+            anAppListedAt(device, LOGIN_APP_IDENTIFIER.toUpperCase(), now.minus(SHORTLY_BEFORE));
+
+            // Act: the Macs to ask are listed.
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
+
+            // Assert: the Mac is not listed.
+            assertThat(theTestMacIn(macsToAsk)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Another command since the Mac accepted the login app does not count as asking for its apps")
+        void otherCommandSinceAccepting_macIsFound() {
+            // Arrange: the Mac accepted the login app ten minutes ago and was asked for its device information since.
+            Instant now = Instant.now();
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
+            aCommand(device, enrollment, DeviceCommandRequestType.DEVICE_INFORMATION, DeviceCommandStatus.QUEUED,
+                    null);
+
+            // Act: the Macs to ask are listed a moment later.
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(Instant.now());
+
+            // Assert: the Mac is listed.
+            assertThat(theTestMacIn(macsToAsk)).isPresent();
+        }
+
+        @Test
         @DisplayName("A newer Mac never asked comes ahead of an older Mac asked again every hour")
         void neverAskedNewerMac_comesBeforeReAskedOlderMac() {
             // Arrange
             // The test's Mac accepted the login app twenty hours ago and was asked for its apps just now.
             Instant now = Instant.now();
-            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(72_000));
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(MOST_OF_A_DAY));
             aCommand(device, enrollment, DeviceCommandRequestType.INSTALLED_APPLICATION_LIST,
                     DeviceCommandStatus.QUEUED, null);
             // A newer Mac accepted the login app ten minutes ago and was never asked.
             Device newerMac = aMac(organization);
-            DeviceEnrollment newerEnrollment = anActiveEnrollment(newerMac, null, now.minusSeconds(3600));
-            theLoginAppAccepted(newerMac, newerEnrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            DeviceEnrollment newerEnrollment = anActiveEnrollment(newerMac, null, now.minus(AN_HOUR));
+            theLoginAppAccepted(newerMac, newerEnrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minus(AFTER_DOWNLOAD));
 
             // Act: the Macs to ask are listed seventy minutes later, when the older Mac is due again.
-            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(Instant.now().plusSeconds(4200));
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(Instant.now().plus(PAST_ASK_INTERVAL));
 
             // Assert: of this organization's Macs, the never asked one comes first.
             List<UUID> organizationMacs = new ArrayList<>();
@@ -850,12 +920,17 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
 
     /** The Mac's app list, collected at the given time, names the login app. */
     private void theLoginAppListedAt(Device mac, Instant collectedAt) {
+        anAppListedAt(mac, LOGIN_APP_IDENTIFIER, collectedAt);
+    }
+
+    /** The Mac's app list, collected at the given time, names the app with the bundle identifier. */
+    private void anAppListedAt(Device mac, String bundleId, Instant collectedAt) {
         deviceInstalledAppRepository.saveAndFlush(DeviceInstalledApp.builder()
                 .organizationId(mac.getOrganizationId())
                 .deviceId(mac.getId())
-                .bundleId("com.korur.login")
-                .name("Korur Login")
-                .version("1.0")
+                .bundleId(bundleId)
+                .name(LOGIN_APP_NAME)
+                .version(APP_VERSION)
                 .collectedAt(collectedAt)
                 .build());
     }
@@ -868,7 +943,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
                 .enrollmentId(enrollment.getId())
                 .commandUuid(UUID.randomUUID())
                 .requestType(DeviceCommandRequestType.INSTALL_PROFILE)
-                .payloadPlistEncrypted("encrypted-payload")
+                .payloadPlistEncrypted(ENCRYPTED_PAYLOAD)
                 .status(status)
                 .completedAt(completedAt)
                 .build());
@@ -894,13 +969,13 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
     /** Asks the rule for the test's Mac, half an hour and a day back from now. */
     private Optional<DeviceLoginProfileTargetProjection> findMac() {
         return deviceLoginProfileRepository.findMacMissingLoginProfile(organization.getId(), device.getId(),
-                "com.korur.login", REQUESTED_AFTER, RETRY_BEFORE);
+                LOGIN_APP_IDENTIFIER, REQUESTED_AFTER, RETRY_BEFORE);
     }
 
     /** The login app of the Mac's organization, whose install the Mac answered with the status at the time. */
     private void theLoginAppAccepted(Device mac, DeviceEnrollment macEnrollment, DeviceCommandStatus status,
             Instant completedAt) {
-        anAppAccepted(mac, macEnrollment, "com.korur.login", status, completedAt);
+        anAppAccepted(mac, macEnrollment, LOGIN_APP_IDENTIFIER, status, completedAt);
     }
 
     /**
@@ -918,12 +993,12 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
             app = devicePackageRepository.saveAndFlush(DevicePackage.builder()
                     .organizationId(mac.getOrganizationId())
                     .identifier(identifier)
-                    .displayName("Korur Login")
-                    .bundleVersion("1.0")
-                    .packageUrl("https://downloads.example.com/login.pkg")
-                    .packageSha256("a".repeat(64))
-                    .packageSizeBytes(1000L)
-                    .manifestPlist("<plist/>")
+                    .displayName(LOGIN_APP_NAME)
+                    .bundleVersion(APP_VERSION)
+                    .packageUrl(PACKAGE_URL)
+                    .packageSha256(PACKAGE_SHA256)
+                    .packageSizeBytes(PACKAGE_SIZE_BYTES)
+                    .manifestPlist(MANIFEST_PLIST)
                     .required(true)
                     .build());
         }
@@ -947,7 +1022,7 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
                 .enrollmentId(macEnrollment.getId())
                 .commandUuid(UUID.randomUUID())
                 .requestType(requestType)
-                .payloadPlistEncrypted("encrypted-payload")
+                .payloadPlistEncrypted(ENCRYPTED_PAYLOAD)
                 .status(status)
                 .completedAt(completedAt)
                 .build());
@@ -956,9 +1031,9 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
     /** Lists the Macs to ask with the intervals of the rollout: five minutes to download, an hour, a day. */
     private List<DeviceAppListTargetProjection> findMacsToAsk(Instant now) {
         // Other tests' Macs may share the database, so a wide limit is used.
-        return deviceLoginProfileRepository.findMacsToAskForTheirApps("com.korur.login",
-                now.minus(Duration.ofHours(24)), now.minus(Duration.ofMinutes(5)), now.minus(Duration.ofHours(1)),
-                10_000);
+        return deviceLoginProfileRepository.findMacsToAskForTheirApps(LOGIN_APP_IDENTIFIER,
+                now.minus(APP_LIST_PERIOD), now.minus(APP_DOWNLOAD_TIME), now.minus(APP_LIST_INTERVAL),
+                WIDE_LIMIT);
     }
 
     /** The test's Mac among the listed ones, if it is there. */
