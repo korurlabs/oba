@@ -2,12 +2,10 @@
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@oba/ui/sky/sheet";
+import { DOUBLE_CLICK_MS } from "@/lib/double-click";
 
 /** Below this width the list needs the whole page, so the details open over it. */
 const OVERLAY_QUERY = "(max-width: 1099px)";
-
-/** How long after a click a second one still makes it a double click, as Windows has it by default. */
-const DOUBLE_CLICK_MS = 500;
 
 function useIsOverlay(): boolean {
   return useSyncExternalStore(
