@@ -163,6 +163,10 @@ export const LONGEST = { to: 320, subject: 900, text: 200_000 } as const;
 export const MAX_FILES = 20;
 export const MAX_MAIL_BYTES = 25 * 1024 * 1024;
 
+/** What the API names with a request it refused for its size. */
+export const sizeRefusalSchema = z.object({ limitBytes: z.number().int().positive() });
+export type SizeRefusal = z.infer<typeof sizeRefusalSchema>;
+
 /** A written mail, to send or to keep as a draft. */
 export const writtenMailSchema = composeValuesSchema.extend({
   /** The draft it continues; null when it was never saved. */

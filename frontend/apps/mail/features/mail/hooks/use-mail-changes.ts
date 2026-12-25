@@ -26,6 +26,7 @@ import {
 import { changeErrorKey, isMailGone, isNotPutBack, MailNotSentError } from "../lib/change-error";
 import { mailProblemOf } from "../lib/mail-problem";
 import { saveFile } from "../lib/save-file";
+import { limitOf } from "../lib/size-limit";
 import type { Mail, MailChange, MailFile, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 import { useMailOwner } from "./use-mail-owner";
@@ -91,7 +92,11 @@ function useChangeError() {
     const key = changeErrorKey(error);
     const problem = mailProblemOf(error);
     toast.error(
-      key ? t(`errors.${key}`) : problem === "failed" ? t("error") : tProblem(`${problem}.title`)
+      key
+        ? t(`errors.${key}`, { limit: limitOf(error) })
+        : problem === "failed"
+          ? t("error")
+          : tProblem(`${problem}.title`)
     );
     if (!isMailGone(error)) return;
     if (mailId) drop(mailId);
@@ -115,7 +120,7 @@ function useSendError(messageId: string, textKey: string) {
     if (!key) return onError(error, mailId);
     console.error("[mail] send failed:", error);
     const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
-    toast.error(t(key, { addresses }), { id: messageId, ...UNTIL_CLOSED });
+    toast.error(t(key, { addresses, limit: limitOf(error) }), { id: messageId, ...UNTIL_CLOSED });
   };
 }
 
