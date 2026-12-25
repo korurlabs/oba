@@ -1,9 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { isApiError } from "@oba/shared/api/axios";
+import { submitLogout } from "@oba/shared/libs/auth/logout-client";
 import { LoadError } from "@oba/ui/sky/page-states";
 import { loginPath } from "@/lib/routes";
-import { mailProblemOf } from "../lib/mail-problem";
+import { MAILBOX_NOT_FOUND, mailProblemOf } from "../lib/mail-problem";
 
 export type MailLoadErrorProps = {
   error: unknown;
@@ -25,15 +27,22 @@ function signInAgain(): void {
 export function MailLoadError({ error, onRetry, isSharedMailbox = false }: MailLoadErrorProps) {
   const t = useTranslations("problems");
   const problem = mailProblemOf(error);
-  const text = problem === "noMailbox" && isSharedMailbox ? "notInMailbox" : problem;
-  const needsSignIn = problem === "sessionEnded" || problem === "signInRefused";
+  const text = isSharedMailbox && isApiError(error, MAILBOX_NOT_FOUND) ? "notInMailbox" : problem;
+  // A refused sign-in still has a healthy session, and the sign-in page sends
+  // that straight back here. Only without the session a new sign-in follows.
+  const signIn =
+    problem === "sessionEnded"
+      ? signInAgain
+      : problem === "signInRefused"
+        ? submitLogout
+        : undefined;
 
   return (
     <LoadError
       title={t(`${text}.title`)}
       message={t(`${text}.hint`)}
-      retryLabel={needsSignIn ? t("signIn") : t("retry")}
-      onRetry={needsSignIn ? signInAgain : onRetry}
+      retryLabel={signIn ? t("signIn") : t("retry")}
+      onRetry={signIn ?? onRetry}
     />
   );
 }
