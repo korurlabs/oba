@@ -159,7 +159,7 @@ public class MailboxWriteController {
     @Operation(summary = "Upload a file",
             description = "At most 25 MiB. The answer is sent along with the mail it is attached to")
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "201", description = "Uploaded, for a mail to name"),
+            @ApiResponse(responseCode = "201", description = "Uploaded, to be attached to a mail"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "413", description = "The file is over 25 MiB (GEN_API_008)"),
