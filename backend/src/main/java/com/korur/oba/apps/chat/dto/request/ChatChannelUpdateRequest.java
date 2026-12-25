@@ -19,7 +19,7 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
  * Purpose:
-  * Full update of a channel: name, purpose, topic, space and group, with the version the client read.
+ * Full update of a channel: name, purpose, topic, space and group, with the version the client read.
  *
  * Bigger picture:
  * The type and the visibility never change. Visibility is still accepted, as
