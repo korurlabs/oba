@@ -26,7 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
 import com.korur.oba.apps.otak.campaign.dto.request.CampaignContentRequest;
 import com.korur.oba.apps.otak.campaign.dto.response.CampaignContentResponse;
 import com.korur.oba.apps.otak.campaign.entity.Campaign;

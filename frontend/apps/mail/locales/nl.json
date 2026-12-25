@@ -76,8 +76,8 @@
     },
     "todayAt": "Vandaag, {time}",
     "summary": "Samenvatting door AI",
-    "saveToAru": "Bewaren in Drive",
-    "savedToAru": "Bewaard in Drive",
+    "saveToDrive": "Bewaren in Drive",
+    "savedToDrive": "Bewaard in Drive",
     "openError": "Deze mail kon niet worden geopend",
     "openErrorHint": "Misschien is hij verwijderd. Probeer het opnieuw of kies een andere mail.",
     "actions": {

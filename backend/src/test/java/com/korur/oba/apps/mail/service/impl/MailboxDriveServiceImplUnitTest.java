@@ -15,8 +15,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.aru.document.dto.response.DocumentDetailResponse;
-import com.korur.oba.apps.aru.document.service.DocumentService;
+import com.korur.oba.apps.drive.document.dto.response.DocumentDetailResponse;
+import com.korur.oba.apps.drive.document.service.DocumentService;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.shrine.identity.entity.User;
