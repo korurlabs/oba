@@ -41,9 +41,9 @@ public record ChatSpaceCreateRequest(
         List<@NotNull UUID> memberIds,
 
         @Schema(description = "Live organization groups of the organization whose members read the space; "
-                + "omit or leave empty for none; at most 50 per space",
-                requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true,
-                example = "[\"5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b\"]")
+                + "may be empty; at most 50 per space",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "[\"5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b\"]")
+        @NotNull(message = "Group IDs are required")
         @Size(max = ChatConstant.MAX_SPACE_ORGANIZATION_GROUPS_PER_REQUEST, message = "At most 200 groups per request")
         List<@NotNull UUID> groupIds
 ) {

@@ -215,7 +215,7 @@ class ChatSpaceMapperUnitTest {
         @DisplayName("The name is stored trimmed in the given organization")
         void request_buildsTrimmedSpaceOfTheOrganization() {
             // Arrange: a create request whose name has surrounding spaces.
-            ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("  Engineering ", List.of(), null);
+            ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("  Engineering ", List.of(), List.of());
 
             // Act: the request is mapped.
             ChatSpace space = mapper.toEntity(organizationId, request);

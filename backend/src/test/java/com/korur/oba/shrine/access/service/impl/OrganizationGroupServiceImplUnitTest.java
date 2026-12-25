@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.access.service.impl;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -358,14 +359,18 @@ class OrganizationGroupServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("Deleting a group without members deletes it and tells no other app")
         void groupWithoutMembers_publishesNoMemberChange() {
+            // Arrange: a custom group of the organization that has no members.
             UUID organizationId = UUID.randomUUID();
             UUID groupId = UUID.randomUUID();
             OrganizationGroup group = customGroup(organization(organizationId), groupId);
             when(organizationGroupQueryService.getGroupEntity(organizationId, groupId)).thenReturn(group);
 
+            // Act: the group is deleted.
             organizationGroupServiceImpl.deleteGroup(actor(), organizationId, groupId);
 
+            // Assert: the group is deleted and no member change is published, as nobody left it.
             verify(organizationGroupRepository).delete(group);
             verifyNoInteractions(applicationEventPublisher);
         }
@@ -402,7 +407,9 @@ class OrganizationGroupServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("Adding only users who are already members saves nothing and tells no other app")
         void onlyExistingUsers_publishesNoMemberChange() {
+            // Arrange: a custom group that already has the one user the request names.
             UUID organizationId = UUID.randomUUID();
             UUID groupId = UUID.randomUUID();
             User already = userWithId();
@@ -412,9 +419,11 @@ class OrganizationGroupServiceImplUnitTest {
                     .thenReturn(OrganizationMember.builder().user(already).build());
             when(organizationGroupMemberRepository.existsByGroup_IdAndUser_Id(groupId, already.getId())).thenReturn(true);
 
+            // Act: the user is added again.
             organizationGroupServiceImpl.addMembers(actor(), organizationId, groupId,
                     new OrganizationGroupMemberAddRequest(List.of(already.getId())));
 
+            // Assert: no row is saved and no member change is published, as nobody joined.
             verify(organizationGroupMemberRepository, never()).saveAll(any());
             verifyNoInteractions(applicationEventPublisher);
         }
