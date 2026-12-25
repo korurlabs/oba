@@ -22,7 +22,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Knows which mails this server is sending, and which ones it handed over without an answer. The mail server may still
  * be working on those, and a second request that finds nothing yet would send the mail twice.
  *
- * It knows only what went through this one server. Of a mail another one handed over the copy in Drafts tells.
+ * It knows only what went through this one server since it started. For every other request the mail server compares
+ * the state of the mailbox, and refuses a mail when another one was sent since.
  *
  * @docType STANDARD
  * @author Merthan Tukus

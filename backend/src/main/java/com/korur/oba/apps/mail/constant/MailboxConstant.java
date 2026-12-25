@@ -75,6 +75,8 @@ public final class MailboxConstant {
             "[^\\s\\p{Cntrl}@<>\"(),:;\\[\\]\\\\]{1,64}@[\\p{L}\\p{N}-]+(\\.[\\p{L}\\p{N}-]+)+");
     // How long the mail server keeps a sent mail back, so that it can still be undone. The recipient waits as long.
     public static final int SEND_HOLD_SECONDS = 20;
+    // How often a mail is handed over when the mailbox keeps changing meanwhile, as it does when mail arrives.
+    public static final int SEND_TRIES_MAX = 4;
     // How long a request without an answer may still be at work on the mail server, with room to spare.
     public static final Duration SENDING_SETTLE_PERIOD = Duration.ofMinutes(2);
     // The key the refused addresses have in an error, for the web app to name them.

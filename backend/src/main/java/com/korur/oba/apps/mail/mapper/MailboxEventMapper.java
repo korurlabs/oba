@@ -50,6 +50,34 @@ public class MailboxEventMapper {
      */
     public MailboxEventInvitationResponse toInvitationResponse(
             Optional<Map.Entry<String, StalwartParticipant>> user) {
+        // Only for somebody who was invited
+        return buildInvitation(user);
+    }
+
+    /**
+     * Maps where an event takes place.
+     *
+     * @param event the event
+     * @return online first, because a meeting in a room can be joined from elsewhere too
+     */
+    public MailboxEventPlace toPlace(StalwartCalendarEvent event) {
+        // The server names links and rooms apart
+        return selectPlace(event);
+    }
+
+    /**
+     * Maps the others who take part.
+     *
+     * @param event      the event
+     * @param ownAddress the user's own address
+     * @return their names, or their addresses where there is no name
+     */
+    public List<String> toPeople(StalwartCalendarEvent event, String ownAddress) {
+        // Without the user, who knows that they are in it
+        return selectOthers(event, ownAddress);
+    }
+
+    private MailboxEventInvitationResponse buildInvitation(Optional<Map.Entry<String, StalwartParticipant>> user) {
         // Nobody asked the user to come
         if (user.isEmpty()) {
             return null;
@@ -63,13 +91,7 @@ public class MailboxEventMapper {
         return new MailboxEventInvitationResponse(null);
     }
 
-    /**
-     * Maps where an event takes place.
-     *
-     * @param event the event
-     * @return online first, because a meeting in a room can be joined from elsewhere too
-     */
-    public MailboxEventPlace toPlace(StalwartCalendarEvent event) {
+    private MailboxEventPlace selectPlace(StalwartCalendarEvent event) {
         // A link to join
         if (!event.virtualLocations().isEmpty()) {
             return MailboxEventPlace.CHAT;
@@ -81,14 +103,7 @@ public class MailboxEventMapper {
         return MailboxEventPlace.PRIVATE;
     }
 
-    /**
-     * Maps the others who take part.
-     *
-     * @param event      the event
-     * @param ownAddress the user's own address
-     * @return their names, or their addresses where there is no name
-     */
-    public List<String> toPeople(StalwartCalendarEvent event, String ownAddress) {
+    private List<String> selectOthers(StalwartCalendarEvent event, String ownAddress) {
         List<String> people = new ArrayList<>();
         // Everybody the event names, its organizer included
         for (StalwartParticipant participant : event.participants().values()) {

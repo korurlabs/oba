@@ -86,7 +86,7 @@ public class MailboxMessageMapper {
                 .date(email.receivedAt())
                 .subject(Objects.requireNonNullElse(email.subject(), ""))
                 .preview(Objects.requireNonNullElse(email.preview(), ""))
-                .isUnread(!isOutgoing && !email.keywords().containsKey(MailboxConstant.KEYWORD_SEEN))
+                .isUnread(isUnread(email, isOutgoing))
                 .answer(selectAnswer(email))
                 .build();
     }
@@ -200,6 +200,11 @@ public class MailboxMessageMapper {
             rows.add(toSummaryResponse(view.getMailbox(), account, view.getFolder(), email));
         }
         return rows;
+    }
+
+    private boolean isUnread(StalwartEmail email, boolean isOutgoing) {
+        // What the user wrote themselves is never new to them
+        return !isOutgoing && !email.keywords().containsKey(MailboxConstant.KEYWORD_SEEN);
     }
 
     private boolean isOutgoing(StalwartAccount account, MailboxFolder folder, StalwartEmail email) {

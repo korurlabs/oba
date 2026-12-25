@@ -8,8 +8,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.Mockito;
 import org.springframework.web.client.RestClient;
+
+// 2. Third-party
+import org.mockito.Mockito;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -175,6 +177,24 @@ class StalwartJmapClientUnitTest {
             // Act and Assert: the stub knows no method, so it answers an error.
             assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
                     .isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("A change of a mailbox that changed meanwhile is told to the caller, who tries again")
+        void changedMailbox_isAnswered() {
+            // Arrange: the caller saw an older state, and its second method builds on the first.
+            stalwart.answerMethod("Email/set", "{}");
+            stalwart.answerMethod("EmailSubmission/set", "{}");
+            stalwart.changeState("Email", "state-2");
+
+            // Act: change it.
+            StalwartMethodAnswers answers = client.call(AYLA, StalwartConstant.USING_SUBMISSION, List.of(
+                    new StalwartMethodCall("Email/set", Map.of("accountId", "acc-ayla", "ifInState", "state-1"),
+                            "change"),
+                    new StalwartMethodCall("EmailSubmission/set", Map.of("accountId", "acc-ayla"), "sending")));
+
+            // Assert: why, for the first method, instead of an outcome that nobody knows.
+            assertThat(answers.find("change").path("type").asString()).isEqualTo("stateMismatch");
         }
 
         @Test
