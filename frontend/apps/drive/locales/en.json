@@ -347,10 +347,11 @@
       "document": "Document",
       "place": "Where it goes",
       "folder": "Folder",
+      "folderPlaceholder": "Choose a folder",
       "missing": "{count, plural, one {# field is} other {# fields are}} still empty",
       "back": "Back",
       "continue": "Continue",
-      "startsEmpty": "The document starts without files. You add them on its page.",
+      "signature": "A signature is pasted under a mail, so no document is made from it.",
       "chooseTemplate": "Choose a template",
       "steps": {
         "label": "Steps",

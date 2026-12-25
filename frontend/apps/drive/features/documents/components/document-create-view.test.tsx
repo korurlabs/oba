@@ -1,6 +1,6 @@
-import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { NextIntlClientProvider } from "next-intl";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useController, useFormContext } from "react-hook-form";
 import { ApiError } from "@oba/shared/api/axios";
 import type { DocumentTemplateDetail } from "@oba/shared/features/document-templates/schemas";
@@ -13,6 +13,10 @@ import type { DocumentCreateViewProps } from "./document-create-view";
 // its options as buttons.
 let template: { data?: { data: DocumentTemplateDetail }; isError: boolean; error?: unknown };
 let refusal: unknown;
+let me: { data?: object; isError: boolean };
+let canReadRelations: boolean;
+let relationGone: boolean;
+let folders: { data?: { data: object[] }; isError: boolean; error?: unknown };
 const requests: unknown[] = [];
 const pushed: string[] = [];
 
@@ -31,7 +35,10 @@ const actualFields = {
 const actualFolders = {
   ...(await import("@/features/document-folders/hooks/use-document-folders")),
 };
-const actualRelations = { ...(await import("../hooks/use-relation-options")) };
+const actualRelationOptions = { ...(await import("../hooks/use-relation-options")) };
+const actualRelations = { ...(await import("@/features/relations/hooks/use-relations")) };
+const actualAccess = { ...(await import("@/features/relations/hooks/use-can-read-relations")) };
+const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 
 function Choice({ name, options }: { name: string; options: { value: string; label: string }[] }) {
   const { field } = useController({ name, control: useFormContext().control });
@@ -85,20 +92,25 @@ mock.module("@oba/shared/features/document-templates/hooks/use-document-template
 }));
 mock.module("@oba/shared/features/documents/hooks/use-documents", () => ({
   ...actualDocuments,
-  useCreateDocument: () => ({
-    isPending: false,
-    mutate: (
-      request: unknown,
-      handlers: {
-        onSuccess: (response: { data: { id: string } }) => void;
-        onError: (error: unknown) => void;
-      }
-    ) => {
-      requests.push(request);
-      if (refusal) handlers.onError(refusal);
-      else handlers.onSuccess({ data: { id: "d-new" } });
-    },
-  }),
+  useCreateDocument: () => {
+    const [isSuccess, setIsSuccess] = useState(false);
+    return {
+      isPending: false,
+      isSuccess,
+      mutate: (
+        request: unknown,
+        handlers: {
+          onSuccess: (response: { data: { id: string } }) => void;
+          onError: (error: unknown) => void;
+        }
+      ) => {
+        requests.push(request);
+        if (refusal) return handlers.onError(refusal);
+        setIsSuccess(true);
+        handlers.onSuccess({ data: { id: "d-new" } });
+      },
+    };
+  },
 }));
 mock.module("@oba/shared/features/documents/hooks/use-legal-entities", () => ({
   ...actualLegalEntities,
@@ -114,25 +126,28 @@ mock.module("@oba/shared/features/documents/hooks/use-legal-entities", () => ({
 }));
 mock.module("@/features/document-folders/hooks/use-document-folders", () => ({
   ...actualFolders,
-  useDocumentFolders: () => ({
-    data: {
-      data: [
-        { id: "f-1", name: "Sales", parentId: null },
-        { id: "f-2", name: "Contracts", parentId: "f-1" },
-      ],
-    },
-    isError: false,
-    isFetching: false,
-  }),
+  useDocumentFolders: () => ({ ...folders, isFetching: false }),
 }));
 mock.module("../hooks/use-relation-options", () => ({
-  ...actualRelations,
+  ...actualRelationOptions,
   useRelationOptions: () => ({
     options: [{ value: "rel-1", label: "Acme BV" }],
     isLoading: false,
     error: null,
     onSearchChange: () => undefined,
   }),
+}));
+mock.module("@/features/relations/hooks/use-relations", () => ({
+  ...actualRelations,
+  useRelation: () => ({ isLoadingError: relationGone }),
+}));
+mock.module("@/features/relations/hooks/use-can-read-relations", () => ({
+  ...actualAccess,
+  useCanReadRelations: () => canReadRelations,
+}));
+mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
+  ...actualMe,
+  useGetMe: () => ({ ...me, refetch: () => Promise.resolve() }),
 }));
 
 afterAll(() => {
@@ -146,7 +161,10 @@ afterAll(() => {
   mock.module("@oba/shared/features/documents/hooks/use-documents", () => actualDocuments);
   mock.module("@oba/shared/features/documents/hooks/use-legal-entities", () => actualLegalEntities);
   mock.module("@/features/document-folders/hooks/use-document-folders", () => actualFolders);
-  mock.module("../hooks/use-relation-options", () => actualRelations);
+  mock.module("../hooks/use-relation-options", () => actualRelationOptions);
+  mock.module("@/features/relations/hooks/use-relations", () => actualRelations);
+  mock.module("@/features/relations/hooks/use-can-read-relations", () => actualAccess);
+  mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
 });
 
 const { DocumentCreateView } = await import("./document-create-view");
@@ -173,10 +191,23 @@ const render = (props: Partial<DocumentCreateViewProps> = {}) =>
     </NextIntlClientProvider>
   );
 
-const submit = async (screen: Screen) => {
+/** Moves the clock of the page, which tells a double click from two clicks. */
+const realNow = performance.now.bind(performance);
+let waited = 0;
+const clock = spyOn(performance, "now").mockImplementation(() => realNow() + waited);
+afterAll(() => clock.mockRestore());
+
+const submitAtOnce = async (screen: Screen) => {
   await screen.byTag("form")[0]?.submit();
   await screen.settle();
 };
+const submit = async (screen: Screen) => {
+  waited += 1_000;
+  await submitAtOnce(screen);
+};
+
+/** Whether the button that ends the step can be clicked. */
+const canSubmit = (screen: Screen) => screen.byAttribute("type", "submit")[0]?.disabled === false;
 
 /** The name of the step the page marks as the current one. */
 const currentStep = (screen: Screen) => screen.byAttribute("aria-current", "step")[0]?.text;
@@ -184,6 +215,18 @@ const currentStep = (screen: Screen) => screen.byAttribute("aria-current", "step
 beforeEach(() => {
   template = { data: { data: TEMPLATE }, isError: false };
   refusal = undefined;
+  me = { data: { data: {} }, isError: false };
+  canReadRelations = true;
+  relationGone = false;
+  folders = {
+    data: {
+      data: [
+        { id: "f-1", name: "Sales", parentId: null },
+        { id: "f-2", name: "Contracts", parentId: "f-1" },
+      ],
+    },
+    isError: false,
+  };
   requests.length = 0;
   pushed.length = 0;
 });
@@ -262,11 +305,93 @@ describe("DocumentCreateView", () => {
     expect(screen.byTag("form")).toHaveLength(0);
   });
 
-  test("without a template the document starts empty, and a single choice is left to make", async () => {
+  test("without a template a single choice of its fields is left to make", async () => {
     const screen = await render({ templateId: null });
 
     expect(screen.byTag("h1")[0]?.text).toBe(en.documents.newTitle);
     expect(screen.byText("Korur")).not.toBeNull();
-    expect(screen.text()).toContain(tr.startsEmpty);
+  });
+
+  test("a double click on Continue does not make the document", async () => {
+    const screen = await render({ relationId: "rel-1" });
+    await submit(screen);
+    await submitAtOnce(screen);
+
+    expect(currentStep(screen)).toContain(tr.steps.place);
+    expect(requests).toEqual([]);
+
+    await submit(screen);
+    expect(requests).toHaveLength(1);
+  });
+
+  test("the document can not be made twice while its page opens", async () => {
+    const screen = await render({ relationId: "rel-1" });
+    await submit(screen);
+    expect(canSubmit(screen)).toBe(true);
+    await submit(screen);
+
+    expect(pushed).toEqual(["/documents/d-new"]);
+    expect(canSubmit(screen)).toBe(false);
+  });
+
+  test("a signature from a link says it makes no document and leads to the templates", async () => {
+    template = { data: { data: { ...TEMPLATE, type: "SIGNATURE" } }, isError: false };
+    const screen = await render({ folderId: "f-1" });
+
+    expect(screen.text()).toContain(tr.signature);
+    expect(screen.byText(tr.chooseTemplate)?.attribute("href")).toBe("/templates?folder=f-1");
+    expect(screen.byTag("form")).toHaveLength(0);
+  });
+
+  test("a member who can not read relations is told so instead of getting the form", async () => {
+    canReadRelations = false;
+    const screen = await render();
+
+    expect(screen.text()).toContain(en.relations.errors.noOtakAccess);
+    expect(screen.byTag("form")).toHaveLength(0);
+  });
+
+  test("an unknown user is waited for, and one that can not load is no missing access", async () => {
+    canReadRelations = false;
+    me = { isError: false };
+    const waiting = await render();
+    expect(waiting.text()).not.toContain(en.relations.errors.noOtakAccess);
+    expect(waiting.byAttribute("aria-busy", "true")).toHaveLength(1);
+
+    me = { isError: true };
+    const failed = await render();
+    expect(failed.text()).toContain(en.documents.errors.loadHint);
+    expect(failed.text()).not.toContain(en.relations.errors.noOtakAccess);
+  });
+
+  test("a folder that no longer exists is said, and My files is a choice of its own", async () => {
+    const screen = await render({ folderId: "f-gone", relationId: "rel-1" });
+    await submit(screen);
+
+    expect(screen.text()).toContain(en.documents.errors.folderNotFound);
+    expect(screen.byText(`[${en.documents.title}]`)).toBeNull();
+    expect(canSubmit(screen)).toBe(false);
+
+    await screen.byText(en.documents.title)?.click();
+    expect(screen.text()).not.toContain(en.documents.errors.folderNotFound);
+    await submit(screen);
+    expect(requests[0]).toMatchObject({ folderId: null });
+  });
+
+  test("a folder whose list failed is not swapped for the root in silence", async () => {
+    folders = { isError: true, error: new Error("Network Error") };
+    const screen = await render({ folderId: "f-1", relationId: "rel-1" });
+    await submit(screen);
+
+    expect(screen.byAttribute("role", "alert")).toHaveLength(1);
+    expect(canSubmit(screen)).toBe(false);
+  });
+
+  test("a relation from a link that can not be read counts as an empty field", async () => {
+    relationGone = true;
+    const screen = await render({ relationId: "rel-gone" });
+
+    expect(screen.byAttribute("role", "status")[0]?.text).toBe("1 field is still empty");
+    expect(canSubmit(screen)).toBe(false);
   });
 });
