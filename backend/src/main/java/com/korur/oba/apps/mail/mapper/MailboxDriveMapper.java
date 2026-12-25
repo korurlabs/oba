@@ -26,6 +26,8 @@ public class MailboxDriveMapper {
      */
     public MailboxDriveResponse toResponse(DocumentDetailResponse document) {
         // Its name and folder are Drive's to show
-        return new MailboxDriveResponse(document.id());
+        return MailboxDriveResponse.builder()
+                .documentId(document.id())
+                .build();
     }
 }
