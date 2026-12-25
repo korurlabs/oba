@@ -11,7 +11,7 @@ import java.util.UUID;
 // 4. Internal
 
 /**
- * Published when a space was created. Consumers act after
+ * Published when a space was created, renamed or deleted. Consumers act after
  * the commit and tell the space's readers, the users in affectedUserIds and
  * the online owners and admins, who see every space.
  *
@@ -22,7 +22,8 @@ import java.util.UUID;
  * @param type            what happened to the space
  * @param organizationId  organization of the space
  * @param spaceId         the space
- * @param affectedUserIds the users the change named on the space
+ * @param affectedUserIds the users the change named on the space; for DELETED the readers it had,
+ *                        since a deleted space has none
  */
 public record ChatSpaceChangedEvent(Type type,
                                     UUID organizationId,
@@ -38,6 +39,8 @@ public record ChatSpaceChangedEvent(Type type,
      * @updated 2026-12-24
      */
     public enum Type {
-        CREATED
+        CREATED,
+        UPDATED,
+        DELETED
     }
 }

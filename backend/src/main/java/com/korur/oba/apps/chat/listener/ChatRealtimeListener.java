@@ -288,11 +288,12 @@ public class ChatRealtimeListener {
     }
 
     /**
-     * Signals a created space, so the clients that show it reload their
-     * spaces and channels. It goes to the user queues of the space's readers,
-     * the users the change concerns and the online owners and admins, who see
-     * every space; nobody else learns of the space. A lookup that fails tells
-     * nobody.
+     * Signals a created, renamed or deleted space, so the clients that show
+     * it reload their spaces and channels. It goes to the user queues of the
+     * space's readers, the users the change concerns (for a deletion the
+     * readers it had) and the online owners and admins, who see every space;
+     * nobody else learns of the space. A lookup that fails tells nobody. A
+     * deleted space held no channel, so no subscription needs checking again.
      *
      * @docType STANDARD
      * @author Merthan Tukus
