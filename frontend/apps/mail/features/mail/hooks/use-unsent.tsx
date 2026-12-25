@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
+import { isSendUnclear, MailNotSentError } from "../lib/change-error";
 import { keepUnsent, takeUnsent } from "../lib/kept-unsent";
 import { mailOwner } from "../lib/mail-owner";
 import { ReplyVersion, type ComposeValues, type MailFile } from "../schemas";
@@ -72,10 +73,22 @@ function useTexts<T>(): Texts<T> {
 const RepliesContext = createContext<Texts<UnsentReply> | null>(null);
 const MailsContext = createContext<Texts<UnsentMail> | null>(null);
 
+type SentId = {
+  content: string;
+  sendId: string;
+  /** Tries that may have sent the mail: without an answer, with an unclear one, or on their way. */
+  openTries: number;
+};
+
 type SendIds = {
-  known: Map<string, { content: string; sendId: string }>;
-  /** The id of this mail or reply as it is written now; a changed text is another mail. */
-  of: (key: string, content: unknown) => string;
+  known: Map<string, SentId>;
+  /** The id for one more try of this mail or reply as it is written now; a changed text is another mail. */
+  startTry: (key: string, content: unknown) => string;
+  /**
+   * Whether the mail may be sent after a try that failed. A refusal speaks for its own try only,
+   * so an unclear one before it keeps the mail unclear until the server tells the outcome.
+   */
+  mayBeSent: (key: string, error: Error) => boolean;
   /** The mail was sent, so writing the same again is a new one. */
   forget: (key: string) => void;
 };
@@ -84,13 +97,20 @@ function createSendIds(): SendIds {
   const known: SendIds["known"] = new Map();
   return {
     known,
-    of: (key, value) => {
+    startTry: (key, value) => {
       const content = JSON.stringify(value);
       const before = known.get(key);
-      if (before?.content === content) return before.sendId;
-      const sendId = crypto.randomUUID();
-      known.set(key, { content, sendId });
+      const isSame = before?.content === content;
+      const sendId = isSame ? before.sendId : crypto.randomUUID();
+      known.set(key, { content, sendId, openTries: (isSame ? before.openTries : 0) + 1 });
       return sendId;
+    },
+    mayBeSent: (key, error) => {
+      const sent = known.get(key);
+      const isUnclear = isSendUnclear(error);
+      if (!sent || isUnclear) return isUnclear;
+      sent.openTries = error instanceof MailNotSentError ? 0 : sent.openTries - 1;
+      return sent.openTries > 0;
     },
     forget: (key) => void known.delete(key),
   };
@@ -139,7 +159,7 @@ const LastOrganizationContext = createContext<string | null>(null);
 type KeptTexts = {
   replies: Texts<UnsentReply>["all"];
   mails: Texts<UnsentMail>["all"];
-  sendIds: { [key: string]: { content: string; sendId: string } };
+  sendIds: { [key: string]: SentId };
 };
 
 /**

@@ -61,6 +61,6 @@ describe("an answer without an error", () => {
     }
     expect(changeErrorKey(error)).toBe(key as ReturnType<typeof changeErrorKey>);
     expect(error).toMatchObject({ addresses });
-    expect(isSendUnclear(error)).toBe(false);
+    expect(isSendUnclear(error)).toBe(key === "sendUnclear");
   });
 });
