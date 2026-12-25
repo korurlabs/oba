@@ -33,7 +33,6 @@ const SENT_BY_SERVER = {
   isCut: false,
   isAutomatic: false,
   attachments: [],
-  invitation: null,
 };
 
 describe("mail api", () => {
@@ -48,6 +47,7 @@ describe("mail api", () => {
       needsAnswer: false,
       summary: null,
       preparedReply: null,
+      invitation: null,
       block: null,
     });
   });

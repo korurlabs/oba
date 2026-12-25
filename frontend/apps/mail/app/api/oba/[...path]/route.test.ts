@@ -459,6 +459,20 @@ describe("the access token", () => {
     expect(grants).toBe(1);
   });
 
+  test("a request of another page user still stores the renewed session", async () => {
+    const response = await call("/mail/messages", {
+      method: "POST",
+      cookie: await sessionCookie({ expiresAt: now() - 10 }),
+      headers: { "x-mail-page-user": "u-2" },
+    });
+    expect(response.status).toBe(409);
+    expect(grants).toBe(1);
+    expect(response.headers.getSetCookie().some((value) => value.startsWith(`${COOKIE}=`))).toBe(
+      true
+    );
+    expect(seen).toEqual([]);
+  });
+
   test("a refused renewal gives 401 and leaves the cookie to the session read", async () => {
     grantStatus = 400;
     const response = await call("/users/me", {
