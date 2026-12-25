@@ -157,9 +157,13 @@ describe("sending once", () => {
   });
 
   test("a reply that was stopped but not put back says so, and its text comes back", async () => {
+    const mail = findMail("atlas-network");
+    if (!mail) throw new Error("The sample has no mail to answer");
     const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
     await screen.byTag("textarea")[0]?.change("Thanks!");
     await submit(screen);
+    // The answered mail is as it was; only the reply in Sent was moved by somebody.
+    changeMails([mail]);
     failRequests("post /mail/undo", new Refusal(409, "MAIL_STA_001"));
     await undo(screen);
     expect(toasts.at(-1)?.text).toBe(
