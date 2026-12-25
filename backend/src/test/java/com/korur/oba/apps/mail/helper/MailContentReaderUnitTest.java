@@ -89,6 +89,20 @@ class MailContentReaderUnitTest {
         }
 
         @Test
+        @DisplayName("The page title of the HTML is not taken for words of the mail when a note stands above it")
+        void pageTitleBelowNote_isNotShown() {
+            // Arrange: a note above a whole page.
+            StalwartEmail email = mail(List.of(PLAIN), List.of(PLAIN, HTML));
+            String page = "<html><head><title>Offer 12</title></head><body><p>Hello</p></body></html>";
+
+            // Act: read it.
+            MailContent content = reader.read(email, texts("Please sign", page, false), false);
+
+            // Assert: the note and the text of the page.
+            assertThat(content.html()).contains("Please sign", "<p>Hello</p>").doesNotContain("Offer 12");
+        }
+
+        @Test
         @DisplayName("A plain part beside the HTML that the server cut says so")
         void plainPartBesideHtmlIsCut_isCut() {
             // Arrange: the note is longer than what was fetched, and is not part of the text body.
