@@ -138,7 +138,8 @@ class MailboxQueryServiceImplUnitTest {
 
             // Act and Assert: a plain name.
             assertThat(service.getMail("own.m1", false).attachments())
-                    .containsExactly(new MailboxAttachmentResponse("b1", "offer.pdf", 12));
+                    .containsExactly(new MailboxAttachmentResponse("b1", "offer.pdf",
+                            "application/pdf", 12));
         }
 
         @Test
@@ -175,7 +176,8 @@ class MailboxQueryServiceImplUnitTest {
 
             // Act and Assert: listed once.
             assertThat(service.getMail("own.m1", false).attachments())
-                    .containsExactly(new MailboxAttachmentResponse("b1", "photo.jpg", 3000000));
+                    .containsExactly(new MailboxAttachmentResponse("b1", "photo.jpg",
+                            "image/jpeg", 3000000));
         }
 
         @Test

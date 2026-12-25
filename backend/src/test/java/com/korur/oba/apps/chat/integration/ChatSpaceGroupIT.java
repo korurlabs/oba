@@ -299,20 +299,42 @@ class ChatSpaceGroupIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("An update without a topic clears the channel's topic")
+    @DisplayName("An update with a version and without a topic clears the channel's topic")
     void updateWithoutTopic_clearsTheTopic() throws Exception {
         // Arrange: a channel of the space with a topic.
         String channelId = createChannelWithTopicAsAdmin("Release planning");
 
-        // Act: the admin updates the channel without a topic.
+        // Act: the admin updates the channel with its version and space, and without a topic.
         mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"release\",\"purpose\":\"GENERAL\",\"version\":0}"))
+                        "{\"name\":\"release\",\"purpose\":\"GENERAL\",\"spaceId\":\"" + spaceId
+                                + "\",\"version\":0}"))
                 .andExpect(status().isOk());
 
         // Assert: the stored topic is gone.
         String topic = jdbcTemplate.queryForObject("SELECT topic FROM kazan.chat_channels WHERE id = ?",
                 String.class, UUID.fromString(channelId));
         assertThat(topic).isNull();
+    }
+
+    @Test
+    @DisplayName("A rename without a version, as installed mobile apps send it, keeps the channel's topic")
+    void renameWithoutVersion_keepsTheTopic() throws Exception {
+        // Arrange: a channel of the space with a topic.
+        String channelId = createChannelWithTopicAsAdmin("Release planning");
+
+        // Act: the admin renames the channel without a version and without a topic.
+        mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"renamed\",\"purpose\":\"GENERAL\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("renamed"));
+
+        // Assert: the stored topic and space are kept.
+        String topic = jdbcTemplate.queryForObject("SELECT topic FROM kazan.chat_channels WHERE id = ?",
+                String.class, UUID.fromString(channelId));
+        UUID storedSpace = jdbcTemplate.queryForObject("SELECT space_id FROM kazan.chat_channels WHERE id = ?",
+                UUID.class, UUID.fromString(channelId));
+        assertThat(topic).isEqualTo("Release planning");
+        assertThat(storedSpace).isEqualTo(spaceId);
     }
 
     @Test
