@@ -58,6 +58,18 @@ export function fileIconFor(fileName: string | null): LucideIcon {
   return ICON_BY_EXTENSION[fileExtension(fileName ?? "")] ?? File;
 }
 
+/**
+ * The page a click on a document opens: the office editor for a Word or Excel
+ * file, the document's own page for one written in the app. Null for any other
+ * stored file, which has no page to open and downloads instead.
+ */
+export function documentPageHref(
+  document: Pick<DocumentListItem, "id" | "kind" | "fileName" | "fileSize">
+): string | null {
+  if (isEditableInOffice(document)) return `/documents/${document.id}/edit`;
+  return document.kind === DocumentKind.FILE ? null : `/documents/${document.id}`;
+}
+
 /** The families of files the library tells apart by colour; anything else stays neutral. */
 export type FileFamily = "text" | "pdf" | "sheet" | "other";
 

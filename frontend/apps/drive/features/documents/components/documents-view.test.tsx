@@ -58,6 +58,7 @@ const actualFolderPicker = {
 const actualFolderDelete = {
   ...(await import("@/features/document-folders/components/folder-delete-dialog")),
 };
+const actualSheet = { ...(await import("@oba/ui/sky/sheet")) };
 const actualMenu = { ...(await import("@oba/ui/sky/dropdown-menu")) };
 
 const actualTemplates = {
@@ -161,6 +162,10 @@ mock.module("@/features/document-folders/components/folder-delete-dialog", () =>
   ...actualFolderDelete,
   FolderDeleteDialog: () => null,
 }));
+mock.module("@oba/ui/sky/sheet", () => ({
+  ...actualSheet,
+  Sheet: ({ open }: { open: boolean }) => <div data-testid="sheet" data-open={open} />,
+}));
 mock.module("@oba/ui/sky/dropdown-menu", () => ({
   ...actualMenu,
   DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -195,6 +200,7 @@ afterAll(() => {
     "@/features/document-folders/components/folder-delete-dialog",
     () => actualFolderDelete
   );
+  mock.module("@oba/ui/sky/sheet", () => actualSheet);
   mock.module("@oba/ui/sky/dropdown-menu", () => actualMenu);
 });
 
@@ -296,9 +302,9 @@ afterEach(async () => {
   await cleanup();
 });
 
-function render(): Promise<Screen> {
+function render(timeZone = "UTC"): Promise<Screen> {
   return renderLive(
-    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+    <NextIntlClientProvider locale="en" messages={en} timeZone={timeZone}>
       <LibraryActionsProvider>
         <DocumentsView />
       </LibraryActionsProvider>
@@ -360,6 +366,70 @@ describe("DocumentsView", () => {
 
     const headings = screen.byAttribute("scope", "rowgroup").map((heading) => heading.text);
     expect(headings).toEqual([tr.periods.thisWeek, "Earlier in December", "November"]);
+  });
+
+  test("a month of an earlier year names its year, as the viewer's calendar has it", async () => {
+    // Already January in Istanbul, while it is still December in UTC.
+    setSystemTime(new Date("2026-12-31T22:30:00Z"));
+    documents.data = {
+      data: [
+        { ...OFFER, updatedAt: "2026-12-04T09:00:00Z" },
+        { ...IMPORTED_FILE, updatedAt: "2026-10-31T21:30:00Z" },
+      ],
+    };
+    const screen = await render("Europe/Istanbul");
+
+    const headings = screen.byAttribute("scope", "rowgroup").map((heading) => heading.text);
+    expect(headings).toEqual(["December 2026", "November 2026"]);
+  });
+
+  test("a double click opens a file, in the list and in the grid", async () => {
+    const pdf = { ...IMPORTED_FILE, id: "d-3", title: "Scan.pdf", fileName: "Scan.pdf" };
+    documents.data = { data: [OFFER, IMPORTED_FILE, pdf] };
+    const screen = await render();
+    const openAll = async () => {
+      pushed.length = 0;
+      downloaded.length = 0;
+      for (const name of ["Offer 2026", "Prijslijst.xlsx", "Scan.pdf"])
+        await screen.byText(name)?.doubleClick();
+    };
+
+    await openAll();
+    expect(pushed).toEqual(["/documents/d-1", "/documents/d-2/edit"]);
+    expect(downloaded).toEqual(["d-3"]);
+
+    await screen.byText(tr.showAsGrid)?.click();
+    await openAll();
+    expect(pushed).toEqual(["/documents/d-1", "/documents/d-2/edit"]);
+    expect(downloaded).toEqual(["d-3"]);
+
+    // The menu of a file has clicks of its own.
+    pushed.length = 0;
+    await screen.byAttribute("aria-label", "Actions for Offer 2026")[0]?.doubleClick();
+    await screen.byText(tr.showAsList)?.click();
+    await screen.byAttribute("aria-label", "Actions for Offer 2026")[0]?.doubleClick();
+    expect(pushed).toEqual([]);
+  });
+
+  test("on a narrow window the details wait until no second click can follow", async () => {
+    const screen = await render();
+    const matchMedia = window.matchMedia;
+    window.matchMedia = () =>
+      ({
+        matches: true,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }) as unknown as MediaQueryList;
+    const sheet = () => screen.byAttribute("data-testid", "sheet")[0]?.attribute("data-open");
+
+    try {
+      await screen.byText("Offer 2026")?.click();
+      expect(sheet()).toBe("false");
+      await screen.act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+      expect(sheet()).toBe("true");
+    } finally {
+      window.matchMedia = matchMedia;
+    }
   });
 
   test("a change shows its exact time on hover, and one nobody is recorded for a dash", async () => {

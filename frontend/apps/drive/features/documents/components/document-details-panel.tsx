@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
@@ -16,7 +16,7 @@ import type { DocumentFolder } from "@/features/document-folders/schemas";
 import { useCanReadRelations } from "@/features/relations/hooks/use-can-read-relations";
 import { otakRelationUrl } from "@/lib/otak-links";
 import { useFileKindText } from "../hooks/use-file-kind-text";
-import { fileFamily, isEditableInOffice } from "../lib/document-file";
+import { documentPageHref, fileFamily } from "../lib/document-file";
 import { FileTypeTile } from "./file-type-tile";
 
 /** Below this width the list needs the whole page, so the details open over it. */
@@ -48,17 +48,7 @@ export function DocumentDetailsPanel(props: DetailsProps) {
   const t = useTranslations("documents");
   const isOverlay = useIsOverlay();
 
-  if (isOverlay) {
-    return (
-      <Sheet open onOpenChange={(open) => !open && props.onClose()}>
-        <SheetContent showCloseButton={false} className="w-[min(320px,100vw-2.5rem)] gap-0">
-          <SheetTitle className="sr-only">{t("detail.details")}</SheetTitle>
-          <SheetDescription className="sr-only">{props.document.title}</SheetDescription>
-          <DetailsContent {...props} />
-        </SheetContent>
-      </Sheet>
-    );
-  }
+  if (isOverlay) return <DetailsSheet key={props.document.id} {...props} />;
   return (
     <aside
       aria-label={t("detail.details")}
@@ -69,17 +59,39 @@ export function DocumentDetailsPanel(props: DetailsProps) {
   );
 }
 
+/** How long after a click a second one still makes it a double click. */
+const DOUBLE_CLICK_MS = 300;
+
+/**
+ * The details over the page. They wait until no second click can follow, as
+ * the page behind them would no longer get the double click that opens a file.
+ */
+function DetailsSheet(props: DetailsProps) {
+  const t = useTranslations("documents");
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setOpen(true), DOUBLE_CLICK_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  return (
+    <Sheet open={open} onOpenChange={(open) => !open && props.onClose()}>
+      <SheetContent showCloseButton={false} className="w-[min(320px,100vw-2.5rem)] gap-0">
+        <SheetTitle className="sr-only">{t("detail.details")}</SheetTitle>
+        <SheetDescription className="sr-only">{props.document.title}</SheetDescription>
+        <DetailsContent {...props} />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 function DetailsContent({ document, folders, onClose }: DetailsProps) {
   const t = useTranslations("documents");
   const kindText = useFileKindText();
   const downloadFile = useDownloadDocumentFile();
   const isFile = isFileDocument(document);
-  // Only an office file opens in the browser; any other stored file can be downloaded alone.
-  const openHref = isEditableInOffice(document)
-    ? `/documents/${document.id}/edit`
-    : isFile
-      ? null
-      : `/documents/${document.id}`;
+  // A stored file without a page to open can only be downloaded.
+  const openHref = documentPageHref(document);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto px-[22px] py-5">

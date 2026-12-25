@@ -30,10 +30,10 @@ import { useLegalEntities } from "@oba/shared/features/documents/hooks/use-legal
 import { useLibraryLayout } from "../hooks/use-library-layout";
 import { useRelationOptions } from "../hooks/use-relation-options";
 import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
-import { isEditableInOffice } from "../lib/document-file";
+import { documentPageHref } from "../lib/document-file";
 import { hasActiveDocumentFilter, toDocumentQuery } from "../lib/document-filters";
 import { buildDocumentLibraryRows } from "../lib/document-library-rows";
-import { isFileDocument, type DocumentListItem } from "@oba/shared/features/documents/schemas";
+import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 import { DocumentDropZone } from "./document-drop-zone";
 import { DocumentDetailsPanel } from "./document-details-panel";
 import { DocumentGrid } from "./document-grid";
@@ -94,7 +94,7 @@ export function DocumentsView() {
   const [layout, setLayout] = useLibraryLayout();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const downloadFile = useDownloadDocumentFile();
-  const { upload, uploadFiles, pickFiles } = useLibraryActions();
+  const { folderId, upload, uploadFiles, pickFiles } = useLibraryActions();
 
   const typeOptions = useMemo(
     () =>
@@ -201,9 +201,9 @@ export function DocumentsView() {
         : null;
 
   const openDocument = (document: DocumentListItem) => {
-    if (isEditableInOffice(document)) router.push(`/documents/${document.id}/edit`);
-    else if (isFileDocument(document)) void downloadFile(document.id);
-    else router.push(`/documents/${document.id}`);
+    const href = documentPageHref(document);
+    if (href === null) void downloadFile(document.id);
+    else router.push(href);
   };
 
   const title = isRecent ? t("recentTitle") : (currentFolder?.name ?? t("title"));
@@ -281,9 +281,8 @@ export function DocumentsView() {
                   )
                 }
                 labels={{
-                  emptyTitle: filters.folder === null ? t("empty") : t("folders.empty"),
-                  emptyDescription:
-                    filters.folder === null ? t("emptyHint") : t("folders.emptyHint"),
+                  emptyTitle: folderId === null ? t("empty") : t("folders.empty"),
+                  emptyDescription: folderId === null ? t("emptyHint") : t("folders.emptyHint"),
                   filteredTitle: t("emptyFiltered"),
                   filteredDescription: t("emptyFilteredHint"),
                   clearFilters: t("filters.clear"),

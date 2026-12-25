@@ -281,14 +281,19 @@ export type Handle = {
   /** The value React holds on a form control. */
   value: string | null;
   attribute: (name: string) => string | null;
-  /** Runs the handler React attached to a change of a form control, with the value chosen. */
-  change: (value: string) => Promise<void>;
+  /** Runs the handler React attached to a change of a form control, with the value chosen, or the files picked. */
+  change: (value: string, picked?: { files: File[] }) => Promise<void>;
   /**
    * Runs the handler React attached to a click, as the browser would: the main
    * button (0) unless `button` says otherwise, and any other button runs
    * `onAuxClick` instead of `onClick`.
    */
   click: (event?: ClickInit) => Promise<void>;
+  /**
+   * Runs the double click handlers of the element and of those around it, from
+   * the inside out, until one of them stops the event.
+   */
+  doubleClick: () => Promise<void>;
   /** Runs the handler React attached to a key press on the element. */
   keyDown: (key: string) => Promise<void>;
   /** Runs the handler React attached to a form's submit. */
@@ -321,9 +326,9 @@ function handleOf(node: FakeNode, press: (work: () => void) => Promise<void>): H
       const value = propsOf(node)[name];
       return value === undefined || value === null ? null : String(value);
     },
-    change: (value: string) =>
+    change: (value: string, picked?: { files: File[] }) =>
       press(() => {
-        const target = { value };
+        const target = { value, ...picked };
         (propsOf(node).onChange as ((event: unknown) => void) | undefined)?.({
           type: "change",
           target,
@@ -366,6 +371,21 @@ function handleOf(node: FakeNode, press: (work: () => void) => Promise<void>): H
           preventDefault,
           stopPropagation: () => undefined,
         });
+      }),
+    doubleClick: () =>
+      press(() => {
+        let stopped = false;
+        for (let at: FakeNode | null = node; at !== null && !stopped; at = at.parentNode) {
+          (propsOf(at).onDoubleClick as ((event: unknown) => void) | undefined)?.({
+            type: "dblclick",
+            target: node,
+            currentTarget: at,
+            preventDefault: () => undefined,
+            stopPropagation: () => {
+              stopped = true;
+            },
+          });
+        }
       }),
   };
 }

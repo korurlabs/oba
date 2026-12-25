@@ -4,29 +4,24 @@ import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 import { PaperSheet, PaperSurface } from "@/components/paper-sheet";
 import { DocumentRowActions } from "@/features/document-folders/components/document-row-actions";
+import { groupRuns } from "@/lib/group-runs";
 import { cn } from "@/lib/utils";
 import { usePeriodLabel } from "../hooks/use-period-label";
 import { fileFamily } from "../lib/document-file";
-import { groupByPeriod } from "../lib/document-periods";
 import { useLibraryDrag } from "./document-library-dnd";
 import type { DocumentListProps } from "./document-table";
 import { FileTypeTile } from "./file-type-tile";
 
 /** The files of the open folder as tiles, in the same groups as the list. */
 export function DocumentGrid({ documents, isFetching, ...list }: DocumentListProps) {
-  const { dayKey } = useDateFormat();
   const periodLabel = usePeriodLabel();
-  const groups = groupByPeriod(
-    documents,
-    (document) => dayKey(document.updatedAt),
-    dayKey(new Date())
-  );
+  const groups = groupRuns(documents, (document) => periodLabel(document.updatedAt));
 
   return (
     <div aria-busy={isFetching} className={cn("flex flex-col gap-4", isFetching && "opacity-60")}>
       {groups.map((group) => (
-        <section key={group.key}>
-          <h2 className="pb-2 text-[13px]">{periodLabel(group.period)}</h2>
+        <section key={group.items[0]?.id}>
+          <h2 className="pb-2 text-[13px]">{group.label}</h2>
           <ul className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @3xl:grid-cols-4 @6xl:grid-cols-5">
             {group.items.map((document) => (
               <DocumentTile key={document.id} document={document} {...list} />
