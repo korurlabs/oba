@@ -25,8 +25,6 @@ public final class MailboxServiceLogConstant {
     public static final String MAIL_FOUND = "Found mail {}: folder={}";
     public static final String MAIL_CHANGING = "Changing mail {}";
     public static final String MAIL_CHANGED = "Changed mail {}";
-    public static final String FOLDER_FINDING = "Finding the folder {} of mailbox {}";
-    public static final String FOLDER_FOUND = "Found the folder {} of mailbox {}";
     public static final String MAIL_READING = "Reading mail {}";
     public static final String MAIL_READ = "Read mail {}: attachments={}";
     public static final String FILE_OPENING = "Opening a file of mail {}";

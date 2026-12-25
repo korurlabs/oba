@@ -16,7 +16,6 @@ import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
-import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
@@ -60,6 +59,8 @@ class MailChangeHelperUnitTest {
     @DisplayName("Moving")
     class Move {
 
+        private static final String SAME_NAME = "{\"type\":\"alreadyExists\",\"existingId\":\"f-mine\"}";
+
         @Test
         @DisplayName("The mail leaves every folder it was in")
         void movedMail_isInOneFolder() {
@@ -99,19 +100,12 @@ class MailChangeHelperUnitTest {
             // Act and Assert: said so, not taken for a success.
             assertThatThrownBy(() -> helper.move(mailboxes, mail, "junk")).isInstanceOf(NotFoundException.class);
         }
-    }
-
-    @Nested
-    @DisplayName("Finding a folder")
-    class FindOrCreateFolder {
-
-        private static final String SAME_NAME = "{\"type\":\"alreadyExists\",\"existingId\":\"f-mine\"}";
 
         @Test
         @DisplayName("A folder the mailbox has is used, and none is created")
         void existingFolder_isUsed() {
-            // Act: look for Blocked.
-            String folderId = findFolder("junk");
+            // Act: move a mail to Blocked.
+            String folderId = moveTo("junk");
 
             // Assert: the one that is there.
             assertThat(folderId).isEqualTo("f-junk");
@@ -124,8 +118,8 @@ class MailChangeHelperUnitTest {
             // Arrange: the server gives the new folder an id.
             bench.stalwart.answerMethod("Mailbox/set", "{\"created\":{\"folder\":{\"id\":\"f-new\"}}}");
 
-            // Act: look for the archive.
-            String folderId = findFolder("archive");
+            // Act: archive a mail.
+            String folderId = moveTo("archive");
 
             // Assert: the new folder, with the role and a name other programs show.
             assertThat(folderId).isEqualTo("f-new");
@@ -142,7 +136,7 @@ class MailChangeHelperUnitTest {
             refuseFolder("{\"type\":\"invalidProperties\",\"properties\":[\"role\"]}");
 
             // Act and Assert: found on the second look.
-            assertThat(findFolder("archive")).isEqualTo("f-new");
+            assertThat(moveTo("archive")).isEqualTo("f-new");
         }
 
         @Test
@@ -152,8 +146,8 @@ class MailChangeHelperUnitTest {
             bench.stalwart.answerMethod("Mailbox/get", "{\"list\":[{\"id\":\"f-mine\",\"role\":null}]}");
             bench.stalwart.answerMethod("Mailbox/set", refusal(SAME_NAME), "{\"updated\":{\"f-mine\":null}}");
 
-            // Act: look for the archive.
-            String folderId = findFolder("archive");
+            // Act: archive a mail.
+            String folderId = moveTo("archive");
 
             // Assert: that folder, now with the role.
             assertThat(folderId).isEqualTo("f-mine");
@@ -171,7 +165,7 @@ class MailChangeHelperUnitTest {
             refuseFolder(SAME_NAME);
 
             // Act and Assert: a failure, and no folder changes its role.
-            assertThatThrownBy(() -> findFolder("archive")).isInstanceOf(BadGatewayException.class);
+            assertThatThrownBy(() -> moveTo("archive")).isInstanceOf(BadGatewayException.class);
             assertThat(bench.stalwart.callsOf("Mailbox/set")).hasSize(1);
         }
 
@@ -183,11 +177,10 @@ class MailChangeHelperUnitTest {
             return "{\"notCreated\":{\"folder\":" + reason + "}}";
         }
 
-        private String findFolder(String role) {
+        private String moveTo(String role) {
             OpenMailboxes mailboxes = bench.accessHelper.open();
-            MailFolders folders = new MailFolders(bench.mailClient.listMailboxes(mailboxes.accessToken(),
-                    MailTestBench.AYLA_ACCOUNT));
-            return helper.findOrCreateFolder(mailboxes, MailTestBench.AYLA_ACCOUNT, folders, role);
+            FoundMail mail = bench.mailLocator.find(mailboxes, "own.m1");
+            return helper.move(mailboxes, mail, role).movedTo();
         }
     }
 
