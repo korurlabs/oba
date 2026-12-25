@@ -7,8 +7,8 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
@@ -28,7 +28,6 @@ import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.util.MailDirectionUtil;
 import com.korur.oba.apps.mail.util.MailFileListUtil;
 import com.korur.oba.apps.mail.util.MailFileNameUtil;
-import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
@@ -99,10 +98,15 @@ public class MailboxMessageMapper {
      * @return the whole mail
      */
     public MailboxMessageResponse toMessageResponse(FoundMail mail, OpenMailboxes mailboxes, MailContent content) {
-        // Its row in a list, and what is inside it
+        MailboxKey key = mail.location().mailbox();
+        // Its row in a list
+        MailboxMessageSummaryResponse row = toSummaryResponse(key, mailboxes, mail.folder(), mail.email());
+        // The address a mail written from it starts with, by the same rule as a reply
+        Optional<MailboxKey> sender = MailDirectionUtil.findSender(mailboxes, key, row.isOutgoing(), mail.email());
+        // What is inside it
         return MailboxMessageResponse.builder()
-                .row(toSummaryResponse(mail.location().mailbox(), mailboxes, mail.folder(), mail.email()))
-                .from(findSender(mail.email(), mailboxes))
+                .row(row)
+                .from(selectOfferedSender(sender))
                 .text(content.text())
                 .html(content.html())
                 .hasBlockedImages(content.hasBlockedImages())
@@ -146,18 +150,12 @@ public class MailboxMessageMapper {
         return attachments;
     }
 
-    private MailboxKey findSender(StalwartEmail email, OpenMailboxes mailboxes) {
-        // The mailbox with the address the mail is from
-        for (StalwartEmailAddress sender : email.from()) {
-            // The user's own one and the shared ones they are in
-            for (Map.Entry<MailboxKey, StalwartAccount> mailbox : mailboxes.accounts().entrySet()) {
-                // Capitals make no difference in an address
-                if (mailbox.getValue().name().equalsIgnoreCase(sender.email())) {
-                    return mailbox.getKey();
-                }
-            }
+    private MailboxKey selectOfferedSender(Optional<MailboxKey> sender) {
+        // The user left that mailbox. They see the sender before they send, so it may be their own
+        if (sender.isEmpty()) {
+            return MailboxKey.OWN;
         }
-        return MailboxKey.OWN;
+        return sender.get();
     }
 
     private List<MailboxMessageSummaryResponse> toSummaryResponses(MailboxView view, OpenMailboxes mailboxes,

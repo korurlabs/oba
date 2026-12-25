@@ -402,6 +402,34 @@ class MailboxWriteServiceImplUnitTest {
             assertThat(createdMail().path("to").path(0).path("email").asString()).isEqualTo("can@shop.test");
         }
 
+        @ParameterizedTest(name = "in {0}")
+        @ValueSource(strings = {"f-sent", "f-archive"})
+        @DisplayName("A mail the user sent from info is followed up from info, never from their personal address")
+        void mailSentFromInfo_isFollowedUpFromInfo(String folderId) {
+            // Arrange: its copy is in Ayla's own mailbox.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", folderId, ",\"from\":[{\"email\":"
+                    + "\"info@example.test\"}],\"to\":[{\"email\":\"can@shop.test\"}]"));
+
+            // Act: write after it.
+            service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of()));
+
+            // Assert: the customer sees one sender.
+            assertThat(createdMail().path("from").path(0).path("email").asString()).isEqualTo("info@example.test");
+        }
+
+        @Test
+        @DisplayName("A mail the user sent from a mailbox they left is not followed up from their personal address")
+        void mailSentFromLeftMailbox_isRefused() {
+            // Arrange: Ayla is not in sales any more.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-sent", ",\"from\":[{\"email\":"
+                    + "\"sales@example.test\"}],\"to\":[{\"email\":\"can@shop.test\"}]"));
+
+            // Act and Assert: refused, and nothing is sent.
+            assertThatThrownBy(() -> service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(),
+                    "One more thing", List.of()))).isExactlyInstanceOf(ValidationException.class);
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+        }
+
         @Test
         @DisplayName("The undo cancels the reply, throws it away and leaves the mail unanswered")
         void reply_canBeUndone() {
