@@ -5,11 +5,13 @@ import { Linking } from "react-native";
 
 import { boardHref } from "@/components/boards/boardRoutes";
 import { isSafeChatUrl } from "@/components/chat/chatMarkdown";
+import { chatChannelReadable } from "@/components/chat/chatScreenModel";
 import { hostOf } from "@/components/ticket/ticketModel";
 import { toast } from "@/components/ui/toast";
 import { chatKeys } from "@/hooks/queries/chat";
 import { getChatMessage, listChatChannels } from "@/hooks/queries/chatApi";
 import { boardKeys, fetchSprints, useResolveBoardSlug } from "@/hooks/queries/boards";
+import { useOrganizationRole } from "@/hooks/useOrganizationRole";
 import { useTranslation } from "@/i18n";
 import { isApiError } from "@/lib/api";
 import { openInAppBrowser } from "@/lib/browser";
@@ -48,8 +50,8 @@ function messageOf(error: unknown): unknown {
  * tabs) opens that screen, never the web page; anything else opens in the
  * in-app browser, and a mail link in the mail app. Boards, sprints and
  * channels are looked up first (`linkSprintId`, `chatLinkOutcome`): a sprint
- * the board no longer has opens the board on its default sprint; a private
- * channel the reader is not on opens its screen, which says so; a channel or
+ * the board no longer has opens the board on its default sprint; a
+ * channel the reader cannot read opens its screen, which says so; a channel or
  * message that cannot be found is toasted as such, and any other failed
  * lookup is logged and toasted.
  */
@@ -58,6 +60,7 @@ export function useOpenKazanLink() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const orgId: string | null = useActiveOrganizationId();
+  const role: string | null = useOrganizationRole();
   const resolveBoardSlug = useResolveBoardSlug();
 
   const showOutcome = useCallback(
@@ -124,9 +127,10 @@ export function useOpenKazanLink() {
         }
         channel = channels.find((item) => item.id === message.channelId);
       }
-      showOutcome(chatLinkOutcome(channel, target));
+      const readable: boolean = !!channel && chatChannelReadable(channel, role);
+      showOutcome(chatLinkOutcome(channel, target, readable));
     },
-    [orgId, queryClient, resolveBoardSlug, router, showOutcome]
+    [orgId, queryClient, resolveBoardSlug, role, router, showOutcome]
   );
 
   const openLink = useCallback(
