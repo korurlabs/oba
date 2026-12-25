@@ -1,0 +1,70 @@
+package com.korur.oba.connect.stalwart.config;
+
+// 1. Framework-level
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.boot.http.client.HttpRedirects;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.client.RestClient;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 4. Internal
+import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
+import com.korur.oba.connect.stalwart.constant.StalwartConstant;
+import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+/**
+ * Configuration of the Stalwart integration.
+ *
+ * The beans exist whether or not a server is set, so callers can always ask
+ * {@link StalwartProperties#isConfigured}. The REST client is built here and is no bean: it carries the user's
+ * token, so it must not follow a redirect to another host, and no other code should pick it up by type.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+@Configuration
+@RequiredArgsConstructor
+public class StalwartConfig {
+
+    private final LoggingService loggingService;
+
+    /**
+     * Creates the Stalwart properties bean.
+     *
+     * @return the bound properties
+     */
+    @Bean
+    @ConfigurationProperties(prefix = StalwartConstant.PROPERTIES_PREFIX)
+    public StalwartProperties stalwartProperties() {
+        return new StalwartProperties();
+    }
+
+    /**
+     * Creates the JMAP client.
+     *
+     * @param restClientBuilder Spring Boot's REST client builder, a new instance per injection
+     * @param properties        the mail server's settings
+     * @return the client
+     */
+    @Bean
+    public StalwartJmapClient stalwartJmapClient(RestClient.Builder restClientBuilder, StalwartProperties properties) {
+        // A server that hangs may not hold a request for long, and a redirect may not carry the token elsewhere
+        HttpClientSettings settings = HttpClientSettings.defaults()
+                .withConnectTimeout(StalwartConstant.CONNECT_TIMEOUT)
+                .withReadTimeout(StalwartConstant.READ_TIMEOUT)
+                .withRedirects(HttpRedirects.DONT_FOLLOW);
+        // Its own REST client, so these settings touch no other integration
+        RestClient restClient = restClientBuilder
+                .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))
+                .build();
+        return new StalwartJmapClient(restClient, properties, loggingService);
+    }
+}
