@@ -193,14 +193,14 @@ interface ChatThreadColumnProps {
  * closes the thread.
  */
 export function ChatThreadColumn({ open, takeFocus = false, onClose, children }: ChatThreadColumnProps) {
-  const t = useTranslations("chat.thread");
-  const isMobile = useIsMobile();
-  const [width, setWidth] = useState(PANEL_DEFAULT_WIDTH);
   const columnRef = useRef<HTMLElement>(null);
   // On a phone there is no column: the sheet takes the focus by itself.
   useEffect(() => {
     if (open && takeFocus) columnRef.current?.focus({ preventScroll: true });
   }, [open, takeFocus]);
+  const t = useTranslations("chat.thread");
+  const isMobile = useIsMobile();
+  const [width, setWidth] = useState(PANEL_DEFAULT_WIDTH);
 
   if (!open) return null;
 
@@ -226,12 +226,12 @@ export function ChatThreadColumn({ open, takeFocus = false, onClose, children }:
       <PanelResizeHandle width={width} onResize={setWidth} />
       {/* Hidden below md until the phone check has run, so a phone never flashes the column. */}
       <aside
-        {...{ [CHAT_THREAD_PANEL_ATTRIBUTE]: "" }}
         ref={columnRef}
         tabIndex={-1}
+        {...{ [CHAT_THREAD_PANEL_ATTRIBUTE]: "" }}
         aria-label={t("panelLabel")}
         style={{ width }}
-        className="bg-card focus-visible:ring-chat-blue hidden min-h-0 shrink-0 flex-col outline-none focus-visible:ring-2 focus-visible:ring-offset-0 focus-visible:ring-inset md:flex"
+        className="bg-card hidden min-h-0 shrink-0 flex-col md:flex"
       >
         {children}
       </aside>
