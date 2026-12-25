@@ -108,7 +108,7 @@ function ChatHeader({
 
   return (
     <header className="border-border bg-card flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 lg:px-6">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="flex min-w-0 grow basis-full items-center gap-2 md:basis-0">
         {/* The name stays the page heading for screen readers when a search field takes its place. */}
         <h1 className={search ? "sr-only" : "flex min-w-0 text-sm font-semibold"}>
           <span className="truncate">{channel?.name ?? t("title")}</span>
