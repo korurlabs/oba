@@ -6,7 +6,6 @@ import org.springframework.stereotype.Component;
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
-import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Entities;
@@ -20,11 +19,13 @@ import org.jsoup.select.NodeVisitor;
 
 // 3. Java SDK
 import java.util.Iterator;
-import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailHtmlConstant;
 import com.korur.oba.apps.mail.dto.internal.FilteredHtml;
+import com.korur.oba.apps.mail.util.MailHtmlOutputUtil;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -38,6 +39,8 @@ import static com.korur.oba.apps.mail.constant.helper.MailContentLogConstant.*;
  * Anyone can send a mail, so its HTML is hostile until proven otherwise. jsoup parses it as a browser would and
  * keeps only what {@link MailHtmlConstant} names. A picture on another server tells its owner who opened the mail
  * and when, so those are left out unless the reader asks for them, and then only over https.
+ * The result is checked once more before it is written, see {@link MailHtmlOutputUtil}, so a tag that the filter
+ * misread is not shown at all.
  * Its log lines hold sizes only, never a word of the mail.
  *
  * @docType STANDARD
@@ -52,7 +55,6 @@ public class MailHtmlFilter {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailHtmlFilter.class);
     private static final Safelist SAFELIST = buildSafelist();
     private static final String NO_BASE_ADDRESS = "";
-    private static final String IMAGE_SOURCE = "src";
 
     private final LoggingService loggingService;
 
@@ -61,7 +63,7 @@ public class MailHtmlFilter {
      * paragraph after it. Such HTML must not be given to the other methods.
      *
      * @param html the HTML as the sender wrote it
-     * @return whether it has too many tags, or too much in their attributes
+     * @return whether it has too many tags, or too many or too long attributes
      */
     public boolean isTooComplex(String html) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, TAGS_COUNTING, html.length());
@@ -78,7 +80,7 @@ public class MailHtmlFilter {
      *
      * @param html             the HTML as the sender wrote it
      * @param showRemoteImages whether the reader asked for the pictures on other servers
-     * @return the HTML that is safe to show, and whether pictures were left out
+     * @return the HTML that is safe to show and whether pictures were left out, or no HTML when it may not be shown
      */
     public FilteredHtml filter(String html, boolean showRemoteImages) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_FILTERING, html.length(), showRemoteImages);
@@ -86,9 +88,9 @@ public class MailHtmlFilter {
         Document document = clean(html);
         // Leave out the pictures that would tell another server that the mail was opened
         boolean hasBlockedImages = blockImages(document, showRemoteImages);
-        // What is left goes to the browser as it is
-        FilteredHtml filtered = new FilteredHtml(document.body().html(), hasBlockedImages);
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_FILTERED, filtered.html().length(), hasBlockedImages);
+        // What is left goes to the browser as it is, so it is checked again
+        FilteredHtml filtered = write(document.body(), showRemoteImages, hasBlockedImages);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_FILTERED, filtered.html() != null, hasBlockedImages);
         return filtered;
     }
 
@@ -148,14 +150,17 @@ public class MailHtmlFilter {
         try (StreamParser parser = new StreamParser(Parser.htmlParser()).parse(html, NO_BASE_ADDRESS)) {
             Iterator<Element> elements = parser.iterator();
             // Until the end of the mail, or until it is too much
-            while (elements.hasNext() && length <= MailHtmlConstant.ATTRIBUTES_MAX_LENGTH) {
-                // The names count too: a tag can have hundreds of attributes without a value
-                for (Attribute attribute : elements.next().attributes()) {
-                    length += attribute.getKey().length() + attribute.getValue().length();
+            while (elements.hasNext()) {
+                Element element = elements.next();
+                length += MailHtmlOutputUtil.measure(element);
+                if (length > MailHtmlConstant.DOCUMENT_MAX_LENGTH
+                        || element.attributesSize() > MailHtmlConstant.TAG_ATTRIBUTES_MAX) {
+                    return true;
                 }
             }
+            // The copies it makes at an end tag inside open blocks are only found in the finished document
+            return MailHtmlOutputUtil.isTooLong(parser.document());
         }
-        return length > MailHtmlConstant.ATTRIBUTES_MAX_LENGTH;
     }
 
     private String writeBox(String text) {
@@ -184,34 +189,49 @@ public class MailHtmlFilter {
         boolean hasBlockedImages = false;
         // Every picture that would be fetched when the mail is shown
         for (Element image : document.select("img[src]")) {
-            String source = image.attr(IMAGE_SOURCE).trim().toLowerCase(Locale.ROOT);
-            boolean isEmbedded = false;
-            // A picture that came with the mail tells nobody anything
-            for (String embedded : MailHtmlConstant.EMBEDDED_IMAGES) {
-                isEmbedded = isEmbedded || source.startsWith(embedded);
-            }
-            boolean isWanted = showRemoteImages && source.startsWith("https:");
-            // Everything else would tell its owner who opened the mail, and when
-            if (!isEmbedded && !isWanted) {
+            // Any other would tell its owner who opened the mail, and when
+            if (!MailHtmlOutputUtil.isShownImage(image.attr(MailHtmlConstant.IMAGE_ADDRESS), showRemoteImages)) {
                 // The picture's description stays, so the reader knows what is missing
-                image.removeAttr(IMAGE_SOURCE);
+                image.removeAttr(MailHtmlConstant.IMAGE_ADDRESS);
                 hasBlockedImages = true;
             }
         }
         return hasBlockedImages;
     }
 
+    private FilteredHtml write(Element body, boolean showRemoteImages, boolean hasBlockedImages) {
+        // The filter let something through that is not named, so nothing of this HTML can be trusted
+        if (!MailHtmlOutputUtil.isSafe(body, showRemoteImages)) {
+            loggingService.error(LOG_PREFIX, LogLayer.HELPER, HTML_UNSAFE);
+            return new FilteredHtml(null, false);
+        }
+        // Written out, the copies of a tag no longer share their attributes
+        Optional<String> html = Optional.empty();
+        if (!MailHtmlOutputUtil.isTooLong(body)) {
+            html = MailHtmlOutputUtil.write(body);
+        }
+        // The reader gets the text instead
+        if (html.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.HELPER, HTML_TOO_LONG);
+            return new FilteredHtml(null, false);
+        }
+        return new FilteredHtml(html.get(), hasBlockedImages);
+    }
+
     private static Safelist buildSafelist() {
         Safelist safelist = Safelist.none()
                 .addTags(MailHtmlConstant.ALLOWED_TAGS.toArray(new String[0]))
                 .addAttributes(":all", MailHtmlConstant.ALLOWED_ATTRIBUTES.toArray(new String[0]))
-                .addAttributes("a", "href")
-                .addProtocols("a", "href", MailHtmlConstant.LINK_PROTOCOLS.toArray(new String[0]))
-                .addAttributes("img", IMAGE_SOURCE)
-                .addProtocols("img", IMAGE_SOURCE, MailHtmlConstant.IMAGE_PROTOCOLS.toArray(new String[0]));
-        // A link opens beside Oba, and the other side learns nothing about where it was opened from
-        safelist.addEnforcedAttribute("a", "target", "_blank");
-        safelist.addEnforcedAttribute("a", "rel", "noopener noreferrer nofollow");
+                .addAttributes(MailHtmlConstant.TAG_LINK, MailHtmlConstant.LINK_ADDRESS)
+                .addProtocols(MailHtmlConstant.TAG_LINK, MailHtmlConstant.LINK_ADDRESS,
+                        MailHtmlConstant.LINK_PROTOCOLS.toArray(new String[0]))
+                .addAttributes(MailHtmlConstant.TAG_IMAGE, MailHtmlConstant.IMAGE_ADDRESS)
+                .addProtocols(MailHtmlConstant.TAG_IMAGE, MailHtmlConstant.IMAGE_ADDRESS,
+                        MailHtmlConstant.IMAGE_PROTOCOLS.toArray(new String[0]));
+        // Whatever the sender wrote, Oba's own attributes win
+        for (Map.Entry<String, String> attribute : MailHtmlConstant.LINK_ATTRIBUTES.entrySet()) {
+            safelist.addEnforcedAttribute(MailHtmlConstant.TAG_LINK, attribute.getKey(), attribute.getValue());
+        }
         return safelist;
     }
 
