@@ -60,10 +60,35 @@ public final class StalwartAccountUtil {
      * @return the change, which leaves alone whatever else an administrator set for this account
      */
     public static Map<String, Object> buildAccessPatch(StalwartUserAccount account, boolean isBlocked) {
-        // An account with the permissions of its role has none of its own that could be lost
-        if (!account.hasOwnPermissions()) {
-            return Map.of(FIELD_PERMISSIONS, buildPermissions(isBlocked));
+        // For an account with the permissions of its role, which has none of its own that could be lost
+        Map<String, Object> whole = Map.of(FIELD_PERMISSIONS, buildPermissions(isBlocked));
+        // For any other account
+        Map<String, Object> each = buildEachPermission(isBlocked);
+        // The one that fits this account
+        return selectPatch(account, whole, each);
+    }
+
+    /**
+     * Tells whether an account is shut.
+     *
+     * @param permissions the permissions of the account
+     * @return whether one of those that open an account is missing or denied
+     */
+    public static boolean isBlocked(JsonNode permissions) {
+        // It takes all of them to use the mail
+        return isAnyMissing(permissions);
+    }
+
+    private static Map<String, Object> selectPatch(StalwartUserAccount account, Map<String, Object> whole,
+                                                   Map<String, Object> each) {
+        // Replacing the whole would throw away what an administrator set
+        if (account.hasOwnPermissions()) {
+            return each;
         }
+        return whole;
+    }
+
+    private static Map<String, Object> buildEachPermission(boolean isBlocked) {
         String given = FIELD_ENABLED_PERMISSIONS;
         String taken = FIELD_DISABLED_PERMISSIONS;
         // The two lists change places
@@ -80,13 +105,7 @@ public final class StalwartAccountUtil {
         return patch;
     }
 
-    /**
-     * Tells whether an account is shut.
-     *
-     * @param permissions the permissions of the account
-     * @return whether one of those that open an account is missing or denied
-     */
-    public static boolean isBlocked(JsonNode permissions) {
+    private static boolean isAnyMissing(JsonNode permissions) {
         // Without only one of them the person cannot use their mail
         for (String permission : OPENING_PERMISSIONS) {
             if (!permissions.path(FIELD_ENABLED_PERMISSIONS).path(permission).asBoolean(false)
