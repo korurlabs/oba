@@ -86,9 +86,8 @@ public class MailHtmlFilter {
         // Leave out the pictures that would tell another server that the mail was opened
         boolean hasBlockedImages = blockImages(document, showRemoteImages);
         // What is left goes to the browser as it is, so it is checked again
-        String safeHtml = write(document.body(), showRemoteImages);
-        FilteredHtml filtered = new FilteredHtml(safeHtml, hasBlockedImages);
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_FILTERED, safeHtml != null, hasBlockedImages);
+        FilteredHtml filtered = write(document.body(), showRemoteImages, hasBlockedImages);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_FILTERED, filtered.html() != null, hasBlockedImages);
         return filtered;
     }
 
@@ -175,11 +174,11 @@ public class MailHtmlFilter {
         return hasBlockedImages;
     }
 
-    private String write(Element body, boolean showRemoteImages) {
+    private FilteredHtml write(Element body, boolean showRemoteImages, boolean hasBlockedImages) {
         // The filter let something through that is not named, so nothing of this HTML can be trusted
         if (!MailHtmlOutputUtil.isSafe(body, showRemoteImages)) {
             loggingService.error(LOG_PREFIX, LogLayer.HELPER, HTML_UNSAFE);
-            return null;
+            return new FilteredHtml(null, false);
         }
         // Written out, the copies of a tag no longer share their attributes
         Optional<String> html = Optional.empty();
@@ -189,9 +188,9 @@ public class MailHtmlFilter {
         // The reader gets the text instead
         if (html.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.HELPER, HTML_TOO_LONG);
-            return null;
+            return new FilteredHtml(null, false);
         }
-        return html.get();
+        return new FilteredHtml(html.get(), hasBlockedImages);
     }
 
     private static Safelist buildSafelist() {
