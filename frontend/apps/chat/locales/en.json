@@ -603,6 +603,7 @@
       "retry": "Try again",
       "collapseSaveError": "Your closed groups could not be saved.",
       "create": "New space",
+      "newChannelIn": "New channel in {name}",
       "changeGroup": "Change group {name}",
       "dialog": {
         "createTitle": "New space",
@@ -670,6 +671,9 @@
     "reconnecting": "Reconnecting…",
     "mute": "Mute",
     "deafen": "Deafen",
+    "onlyInCall": "{action}: only during a voice call",
+    "live": "Live",
+    "muted": "Muted",
     "leave": "Leave call",
     "startAudio": "Turn on sound",
     "join": "Join call",

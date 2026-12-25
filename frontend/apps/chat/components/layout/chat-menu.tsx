@@ -7,7 +7,7 @@ import { cn } from "@oba/ui/lib/utils";
 import { useSidebar } from "@oba/ui/sky/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChatColumnHeader } from "@/features/chat/components/chat-column-header";
-import { useCanManageChatChannels } from "@/features/chat/components/chat-channel-dialog";
+import { ChatChannelDialog, useCanManageChatChannels } from "@/features/chat/components/chat-channel-dialog";
 import {
   ChatPrivateSpace,
   ChatPrivateSpaceHeader,
@@ -17,6 +17,7 @@ import { ChatSpaceGroupDialog } from "@/features/chat/components/chat-space-grou
 import { ChatSpaceGroups } from "@/features/chat/components/chat-space-groups";
 import { ChatSpaceHeader } from "@/features/chat/components/chat-space-header";
 import { ChatSpaceRail } from "@/features/chat/components/chat-space-rail";
+import { ChatUserPanel } from "@/features/chat/components/chat-user-panel";
 import { useChatChannelListRealtime } from "@/features/chat/hooks/use-chat-realtime";
 import { useChatActiveSpace, useChatSpaces } from "@/features/chat/hooks/use-chat-spaces";
 import { chatChannelPath } from "@/features/chat/lib/chat-route";
@@ -34,7 +35,7 @@ const COLUMN =
  * the channel column of the space in view beside it, both over the full
  * height. Picking a space opens its first text channel; the private space
  * lists the direct messages and group chats. The column's rows scroll, and
- * the voice call the user is in stays at its foot.
+ * the voice call the user is in and the user themselves stay at its foot.
  * Nothing is listed while Chat is shut in the selected organization; a call
  * that is still up then keeps its bar, so it can be left.
  */
@@ -46,6 +47,7 @@ export function ChatMenu() {
   return (
     <div className={cn(COLUMN, "justify-end")}>
       <VoiceConnectedBar />
+      <ChatUserPanel />
     </div>
   );
 }
@@ -64,6 +66,7 @@ function SpacesMenu() {
   const canManage = useCanManageChatChannels();
   const [creatingSpace, setCreatingSpace] = useState(false);
   const [editingGroup, setEditingGroup] = useState<ChatSpaceGroup | null>(null);
+  const [groupForChannel, setGroupForChannel] = useState<ChatSpaceGroup | null>(null);
 
   const select = (spaceId: string) => {
     const picked = spaces.find((candidate) => candidate.id === spaceId);
@@ -95,8 +98,16 @@ function SpacesMenu() {
             channels={channels}
             onNavigate={closeMobile}
             onEditGroup={canManage ? setEditingGroup : undefined}
+            onCreateChannel={canManage ? setGroupForChannel : undefined}
           />
         )}
+        <ChatChannelDialog
+          open={!!groupForChannel}
+          onOpenChange={(open) => !open && setGroupForChannel(null)}
+          spaceId={space.id}
+          spaceGroupId={groupForChannel?.id}
+          onCreated={(channel) => router.push(chatChannelPath(channel))}
+        />
         <ChatSpaceGroupDialog
           spaceId={editingGroup ? space.id : null}
           group={editingGroup ?? undefined}
@@ -144,6 +155,7 @@ function SpacesMenu() {
           {rows}
         </div>
         <VoiceConnectedBar />
+        <ChatUserPanel />
       </aside>
     </>
   );

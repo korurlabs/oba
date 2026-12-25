@@ -603,6 +603,7 @@
       "retry": "Tekrar dene",
       "collapseSaveError": "Kapattığın gruplar kaydedilemedi.",
       "create": "Yeni alan",
+      "newChannelIn": "{name} grubunda yeni kanal",
       "changeGroup": "{name} grubunu değiştir",
       "dialog": {
         "createTitle": "Yeni alan",
@@ -670,6 +671,9 @@
     "reconnecting": "Yeniden bağlanıyor…",
     "mute": "Mikrofonu kapat",
     "deafen": "Sağırlaştır",
+    "onlyInCall": "{action}: yalnızca sesli görüşme sırasında",
+    "live": "Canlı",
+    "muted": "Mikrofonu kapalı",
     "leave": "Görüşmeden ayrıl",
     "startAudio": "Sesi başlat",
     "join": "Görüşmeye katıl",

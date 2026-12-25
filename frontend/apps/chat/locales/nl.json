@@ -603,6 +603,7 @@
       "retry": "Opnieuw proberen",
       "collapseSaveError": "Je dichtgeklapte groepen konden niet worden opgeslagen.",
       "create": "Nieuwe ruimte",
+      "newChannelIn": "Nieuw kanaal in {name}",
       "changeGroup": "Groep {name} wijzigen",
       "dialog": {
         "createTitle": "Nieuwe ruimte",
@@ -670,6 +671,9 @@
     "reconnecting": "Opnieuw verbinden…",
     "mute": "Microfoon dempen",
     "deafen": "Geluid uit",
+    "onlyInCall": "{action}: alleen tijdens een spraakgesprek",
+    "live": "Live",
+    "muted": "Gedempt",
     "leave": "Gesprek verlaten",
     "startAudio": "Geluid aanzetten",
     "join": "Deelnemen",
