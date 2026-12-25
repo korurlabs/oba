@@ -36,7 +36,7 @@ public interface DeviceLoginProfileDeliveryService {
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException KCK_UPS_001 or
      *         KCK_UPS_002 when this server is not set up to register the organization's Macs at the issuer
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException KCK_UPS_003 or KCK_UPS_004
-     *         when the login server gives no token
+     *         when the login server gives no token, KCK_UPS_005 when it refuses the token of this Mac
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException DEV_INT_002 when
      *         the claim is no longer within the request interval by the time the profile is queued
      */

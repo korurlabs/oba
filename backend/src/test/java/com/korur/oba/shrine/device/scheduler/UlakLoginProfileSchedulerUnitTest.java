@@ -39,8 +39,9 @@ import static org.mockito.Mockito.when;
  * Unit tests of the rollout that sends each Mac its login profile.
  *
  * Bigger picture:
- * One batch per run, each Mac under its own organization, and one broken Mac never stops the rest. A refused
- * organization costs one token request per run, and a login server that serves nobody stops the run.
+ * One batch per run, each Mac under its own organization, and one broken Mac never stops the rest, also when
+ * the login server refuses its token. A refused organization costs one token request per run, and a login server
+ * that serves nobody stops the run.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -143,6 +144,26 @@ class UlakLoginProfileSchedulerUnitTest {
             when(deviceLoginProfileDeliveryService.deliverLoginProfile(first.getOrganizationId(),
                     first.getDeviceId()))
                     .thenThrow(new BadGatewayException(ExceptionDomainKeycloakError.UPS_KEYCLOAK_ANSWER_UNREADABLE));
+
+            // Act: the rollout runs.
+            scheduler.deliverLoginProfiles();
+
+            // Assert: the second Mac is still delivered to.
+            verify(deviceLoginProfileDeliveryService).deliverLoginProfile(second.getOrganizationId(),
+                    second.getDeviceId());
+        }
+
+        @Test
+        @DisplayName("A Mac whose token the login server refuses does not stop the next Mac")
+        void refusedMacToken_nextMacStillDelivered() {
+            // Arrange: the login server refuses the token of the first Mac.
+            DeviceLoginProfileTargetProjection first = aMac();
+            DeviceLoginProfileTargetProjection second = aMac();
+            when(deviceLoginProfileQueryService.listMacsMissingLoginProfile(BATCH_SIZE))
+                    .thenReturn(List.of(first, second));
+            when(deviceLoginProfileDeliveryService.deliverLoginProfile(first.getOrganizationId(),
+                    first.getDeviceId()))
+                    .thenThrow(new BadGatewayException(ExceptionDomainKeycloakError.UPS_KEYCLOAK_MAC_REFUSED));
 
             // Act: the rollout runs.
             scheduler.deliverLoginProfiles();

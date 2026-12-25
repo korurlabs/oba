@@ -12,7 +12,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 public enum ExceptionDomainKeycloakError implements ExceptionDomainError {
 
@@ -23,7 +23,11 @@ public enum ExceptionDomainKeycloakError implements ExceptionDomainError {
     UPS_KEYCLOAK_UNAVAILABLE("KCK_UPS_003",
             "The login server could not be reached. Try again later.", ExceptionCategory.UPS),
     UPS_KEYCLOAK_ANSWER_UNREADABLE("KCK_UPS_004",
-            "The login server sent an answer that could not be read.", ExceptionCategory.UPS);
+            "The login server sent an answer that could not be read.", ExceptionCategory.UPS),
+    // Thrown as 502: the login server is up but answers 4xx for the identity of one Mac, so only that Mac waits
+    // while the other Macs are still served.
+    UPS_KEYCLOAK_MAC_REFUSED("KCK_UPS_005",
+            "The login server refused the registration token of one Mac.", ExceptionCategory.UPS);
 
     private final String code;
     private final String message;

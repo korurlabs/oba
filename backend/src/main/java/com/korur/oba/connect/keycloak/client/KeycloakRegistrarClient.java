@@ -45,12 +45,14 @@ import static com.korur.oba.connect.keycloak.constant.client.KeycloakRegistrarCl
  * KeycloakConstant.MAX_ANSWER_BYTES. Each request is one attempt: a failure is thrown to the caller, which asks
  * again on a later run, because a retry here could hand out a second token for the same Mac. Every answer carries
  * a secret, so a failure is logged by path, status and exception type, never with the exception itself, whose
- * message can repeat the answer. The token is returned, never stored or logged here.
+ * message can repeat the answer. A 4xx on the registration token request refuses the identity of one Mac, not the
+ * service, so it has its own error code and the caller can go on with the next Mac. The token is returned, never
+ * stored or logged here.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @RequiredArgsConstructor
 public class KeycloakRegistrarClient {
@@ -90,7 +92,7 @@ public class KeycloakRegistrarClient {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      * @param organizationId the organization that manages the Mac
      * @param issuer         the issuer the organization signs in at
      * @param serialNumber   the serial number of the Mac
@@ -98,8 +100,9 @@ public class KeycloakRegistrarClient {
      * @return the token and when it expires
      * @throws ServiceUnavailableException KCK_UPS_001 when a setting of the service account is missing,
      *                                     KCK_UPS_002 when it may not register the organization's Macs at the issuer
-     * @throws BadGatewayException         KCK_UPS_003 when the login server refuses or cannot be reached,
-     *                                     KCK_UPS_004 when its answer cannot be read
+     * @throws BadGatewayException         KCK_UPS_003 when the login server refuses the service account, answers
+     *                                     5xx or cannot be reached, KCK_UPS_004 when its answer cannot be read,
+     *                                     KCK_UPS_005 when it refuses the token of this Mac with a 4xx
      */
     public MacRegistrationToken requestRegistrationToken(UUID organizationId, String issuer, String serialNumber,
                                                          String hardwareUuid) {
@@ -111,7 +114,9 @@ public class KeycloakRegistrarClient {
         // Sign in as the service account, whose realm role allows registration tokens.
         HttpHeaders accountHeaders = buildServiceAccountHeaders();
         MultiValueMap<String, String> credentialsForm = buildClientCredentialsForm();
-        byte[] signInAnswer = sendRequest(KeycloakConstant.TOKEN_PATH, accountHeaders, credentialsForm);
+        // A refused sign-in refuses the service account for every Mac, so any refusal is the unavailable server.
+        byte[] signInAnswer = sendRequest(KeycloakConstant.TOKEN_PATH, accountHeaders, credentialsForm,
+                ExceptionDomainKeycloakError.UPS_KEYCLOAK_UNAVAILABLE);
         KeycloakApiTokenResponse signIn = readAnswer(signInAnswer, KeycloakConstant.TOKEN_PATH,
                 KeycloakApiTokenResponse.class);
         validator.ensureAccessToken(signIn);
@@ -119,7 +124,9 @@ public class KeycloakRegistrarClient {
         HttpHeaders bearerHeaders = buildBearerHeaders(signIn.accessToken());
         KeycloakApiRegistrationTokenRequest macIdentity = new KeycloakApiRegistrationTokenRequest(serialNumber,
                 hardwareUuid);
-        byte[] tokenAnswer = sendRequest(KeycloakConstant.REGISTRATION_TOKENS_PATH, bearerHeaders, macIdentity);
+        // A 4xx here refuses this Mac's identity only, so the caller can go on with the next Mac.
+        byte[] tokenAnswer = sendRequest(KeycloakConstant.REGISTRATION_TOKENS_PATH, bearerHeaders, macIdentity,
+                ExceptionDomainKeycloakError.UPS_KEYCLOAK_MAC_REFUSED);
         KeycloakApiRegistrationTokenResponse tokenResponse = readAnswer(tokenAnswer,
                 KeycloakConstant.REGISTRATION_TOKENS_PATH, KeycloakApiRegistrationTokenResponse.class);
         validator.ensureRegistrationToken(tokenResponse);
@@ -175,7 +182,12 @@ public class KeycloakRegistrarClient {
         return headers;
     }
 
-    private byte[] sendRequest(String path, HttpHeaders headers, Object body) {
+    /**
+     * Sends one request; clientErrorRefusal is the error a 4xx answer is thrown as, while a redirect, a 5xx or a
+     * connection failure is always the unavailable server.
+     */
+    private byte[] sendRequest(String path, HttpHeaders headers, Object body,
+                               ExceptionDomainKeycloakError clientErrorRefusal) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_REQUEST, path);
         byte[] answer;
         try {
@@ -189,6 +201,10 @@ public class KeycloakRegistrarClient {
                         // A refusal or a redirect is not followed; its body is never read or logged.
                         if (!response.getStatusCode().is2xxSuccessful()) {
                             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, STATUS_REFUSED, path, status);
+                            // A 4xx refuses what was sent; anything else means the server cannot serve now.
+                            if (response.getStatusCode().is4xxClientError()) {
+                                throw new BadGatewayException(clientErrorRefusal);
+                            }
                             throw new BadGatewayException(ExceptionDomainKeycloakError.UPS_KEYCLOAK_UNAVAILABLE);
                         }
                         // One byte more than the limit tells an oversized answer from one at the limit.

@@ -39,10 +39,11 @@ import com.korur.oba.shrine.device.service.DeviceLoginProfileService;
  * organization changed its login settings. Each Mac is delivered on its own with its failure caught, so one broken
  * Mac never stops the rest. Each Mac is claimed under its device lock right before its token is asked for, so two
  * overlapping runs, such as on two API pods during a deploy, never ask for two tokens for one Mac. The claim also
- * keeps a failed Mac off the list for the request interval, so newer Macs move up. Once this server refuses an
- * organization, its other Macs of the run are claimed without a token request; once the login server fails for
- * everyone, the run stops and the next run tries again, so the one scheduler thread is never held for a whole
- * batch of timeouts.
+ * keeps a failed Mac off the list for the request interval, so newer Macs move up. A login server that refuses
+ * the token of one Mac (KCK_UPS_005) or sends an unreadable answer fails only that Mac. Once this server refuses
+ * an organization, its other Macs of the run are claimed without a token request. Once the login server is not
+ * set up, refuses the service account, answers 5xx or cannot be reached, the run stops and the next run tries
+ * again, so the one scheduler thread is never held for a whole batch of timeouts.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -158,8 +159,8 @@ public class UlakLoginProfileScheduler {
             } catch (ApplicationException e) {
                 failed++;
                 // rule-10-no-op -- reason: the cause was logged as an error where it was thrown, such as a login
-                // server that gave no token; the other Macs must still be served, and a run after the request
-                // interval finds this one again.
+                // server that refused this Mac's token; the other Macs must still be served, and a run after the
+                // request interval finds this one again.
                 loggingService.warn(LOG_PREFIX, LogLayer.SCHEDULER,
                         UlakLoginProfileSchedulerLogConstant.ROLLOUT_REFUSED, mac.getDeviceId(), e.getErrorCode());
                 String errorCode = e.getErrorCode();
@@ -170,13 +171,14 @@ public class UlakLoginProfileScheduler {
                             UlakLoginProfileSchedulerLogConstant.ROLLOUT_ORGANIZATION_SKIPPED, mac.getDeviceId());
                 }
                 // The login server is not set up or fails for everyone, so every later Mac would only wait for the
-                // same failure; the Macs not reached stay unclaimed for the next run.
+                // same failure; the Macs not reached stay unclaimed for the next run. A refused token of one Mac
+                // (KCK_UPS_005) is not such a failure, so the loop goes on with the next Mac.
                 if (ExceptionDomainKeycloakError.UPS_KEYCLOAK_REGISTRAR_NOT_CONFIGURED.getCode().equals(errorCode)
                         || ExceptionDomainKeycloakError.UPS_KEYCLOAK_UNAVAILABLE.getCode().equals(errorCode)) {
-                    // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job
+                    // rule-10-no-op -- reason: the failure was logged at error where it was thrown; a scheduled job
                     // has no caller to rethrow to, and the next run tries the rest of the batch again.
-                    loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER,
-                            UlakLoginProfileSchedulerLogConstant.ROLLOUT_STOPPED, e, mac.getDeviceId(), errorCode);
+                    loggingService.warn(LOG_PREFIX, LogLayer.SCHEDULER,
+                            UlakLoginProfileSchedulerLogConstant.ROLLOUT_STOPPED, mac.getDeviceId(), errorCode);
                     break;
                 }
             } catch (RuntimeException e) {

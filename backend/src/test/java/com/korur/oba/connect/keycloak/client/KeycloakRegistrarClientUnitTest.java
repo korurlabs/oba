@@ -55,7 +55,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @DisplayName("Registering Macs at Keycloak")
 class KeycloakRegistrarClientUnitTest {
@@ -67,6 +67,10 @@ class KeycloakRegistrarClientUnitTest {
     private static final String CLIENT_SECRET = "test+client/secret";
     private static final String ACCESS_TOKEN = "test-access-token";
     private static final String REGISTRATION_TOKEN = "test-registration-token";
+    // The code of a login server that cannot serve any Mac now.
+    private static final String UNAVAILABLE_CODE = "KCK_UPS_003";
+    // The code of a login server that refused the token of one Mac.
+    private static final String MAC_REFUSED_CODE = "KCK_UPS_005";
 
     private final KeycloakRegistrarProperties properties = new KeycloakRegistrarProperties();
     private final LoggingService loggingService = mock(LoggingService.class);
@@ -182,6 +186,47 @@ class KeycloakRegistrarClientUnitTest {
                     .hasFieldOrPropertyWithValue("errorCode", "KCK_UPS_003");
             loginServer.verify();
             assertNoSecretLogged();
+        }
+
+        @Test
+        @DisplayName("A 4xx for the token of one Mac is reported as a refused Mac")
+        void refusedMacToken_isReportedAsRefusedMac() {
+            // Arrange: the service account signs in, then the login server refuses this Mac's identity.
+            answerAccessToken();
+            loginServer.expect(requestTo(REGISTRATION_URL)).andRespond(withStatus(HttpStatus.BAD_REQUEST));
+
+            // Act and Assert: the request fails with the code of a refused Mac.
+            assertThatThrownBy(() -> requestToken(ORGANIZATION_ID))
+                    .isInstanceOf(BadGatewayException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", MAC_REFUSED_CODE);
+        }
+
+        @Test
+        @DisplayName("A 5xx for the token of one Mac is reported as unavailable")
+        void serverErrorOnMacToken_isReportedAsUnavailable() {
+            // Arrange: the service account signs in, then the login server fails on the token request.
+            answerAccessToken();
+            loginServer.expect(requestTo(REGISTRATION_URL))
+                    .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+            // Act and Assert: the request fails as unavailable.
+            assertThatThrownBy(() -> requestToken(ORGANIZATION_ID))
+                    .isInstanceOf(BadGatewayException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", UNAVAILABLE_CODE);
+        }
+
+        @Test
+        @DisplayName("A connection failure on the token of one Mac is reported as unavailable")
+        void connectionFailureOnMacToken_isReportedAsUnavailable() {
+            // Arrange: the service account signs in, then the connection fails on the token request.
+            answerAccessToken();
+            loginServer.expect(requestTo(REGISTRATION_URL))
+                    .andRespond(withException(new IOException("connection reset")));
+
+            // Act and Assert: the request fails as unavailable.
+            assertThatThrownBy(() -> requestToken(ORGANIZATION_ID))
+                    .isInstanceOf(BadGatewayException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", UNAVAILABLE_CODE);
         }
 
         @Test
