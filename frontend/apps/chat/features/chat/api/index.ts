@@ -2,6 +2,7 @@ import { api } from "@/lib/api/client";
 import { API_ROUTES } from "@/lib/api-routes";
 import { filterEmptyValues } from "@/lib/filter-utils";
 import type { ApiResponse } from "@oba/shared/schema";
+import type { OrganizationGroup } from "@oba/shared/features/organizations/schemas";
 import type {
   ChatChannelCreateRequest,
   ChatChannelMembersRequest,
@@ -137,6 +138,12 @@ export async function renameChatSpaceGroup(spaceGroupId: string, data: ChatSpace
 /** Its channels move to the top of the space. */
 export async function deleteChatSpaceGroup(spaceGroupId: string): Promise<void> {
   await api.delete(API_ROUTES.chat.spaceGroup(spaceGroupId));
+}
+
+/** The organization's groups (OWNER and ADMIN), which a space can be assigned to. */
+export async function listChatOrganizationGroups(organizationId: string) {
+  const res = await api.get<ApiResponse<OrganizationGroup[]>>(API_ROUTES.organizationGroups(organizationId));
+  return res.data;
 }
 
 // ── Messages ────────────────────────────────────────────────────────

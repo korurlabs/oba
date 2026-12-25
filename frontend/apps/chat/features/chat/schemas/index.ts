@@ -410,6 +410,16 @@ const chatSpaceFormNameSchema = z
   .min(1, "chat.spaces.dialog.nameRequired")
   .max(CHAT_SPACE_NAME_MAX, "chat.spaces.dialog.nameTooLong");
 
+/**
+ * The space dialog: the people to add and every organization group the
+ * space should have once saved (the assigned ones included).
+ */
+export const chatSpaceFormSchema = z.object({
+  name: chatSpaceFormNameSchema,
+  memberIds: z.array(z.string()).max(CHAT_CHANNEL_MAX_MEMBER_IDS, "chat.spaces.dialog.tooManyMembers"),
+  groupIds: z.array(z.string()).max(CHAT_SPACE_MAX_GROUP_IDS, "chat.spaces.dialog.tooManyGroups"),
+});
+
 /** The space group dialog. */
 export const chatSpaceGroupFormSchema = z.object({ name: chatSpaceFormNameSchema });
 
@@ -950,6 +960,7 @@ export type ChatSpaceNameRequest = z.infer<typeof chatSpaceNameRequestSchema>;
 export type ChatSpaceUpdateRequest = z.infer<typeof chatSpaceUpdateRequestSchema>;
 export type ChatSpaceOrganizationGroupsRequest = z.infer<typeof chatSpaceOrganizationGroupsRequestSchema>;
 export type ChatChannelForm = z.infer<typeof chatChannelFormSchema>;
+export type ChatSpaceForm = z.infer<typeof chatSpaceFormSchema>;
 export type ChatSpaceGroupForm = z.infer<typeof chatSpaceGroupFormSchema>;
 export type ChatSpaceLayoutRequest = z.infer<typeof chatSpaceLayoutRequestSchema>;
 export type ChatUnreadResponse = z.infer<typeof chatUnreadResponseSchema>;
