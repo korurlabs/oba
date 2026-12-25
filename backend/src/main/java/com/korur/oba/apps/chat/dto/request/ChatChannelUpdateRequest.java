@@ -53,7 +53,9 @@ public record ChatChannelUpdateRequest(
         @NotNull(message = "Purpose is required")
         ChatChannelPurpose purpose,
 
-        // Null keeps the place, so a client that only renames does not move the channel.
+        // The place rides on this update, not a move command of its own, because the channel dialog saves name
+        // and place together under one version check. Null keeps the place, so a client that only renames
+        // (installed mobile apps among them) does not move the channel.
         @Schema(description = "Optional; another live space of the organization moves a GENERAL channel there, "
                 + "last in its group. Null keeps the space", nullable = true,
                 example = "3f6c2a1e-8b4d-4c9a-9e2f-1a7b5c3d9e01")

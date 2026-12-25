@@ -166,7 +166,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         // The channel must be a live public channel of the organization.
         ChatChannel channel = requireChannel(organizationId, user.getId(), channelId);
         // The rows of the channel's space and of the named space are locked before anything is checked or placed.
-        Set<UUID> lockedSpaceIds = lockSpacesOfTheUpdate(organizationId, channel.getSpaceId(), request.spaceId());
+        Set<UUID> lockedSpaces = lockSpacesOfTheUpdate(organizationId, channel.getSpaceId(), request.spaceId());
         // An update based on an older version would overwrite another admin's newer change.
         chatValidator.ensureChannelVersionCurrent(channel, request.version());
         // Direct messages and group chats are changed by their own service.
@@ -183,7 +183,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         // The space the channel is in now, whose readers hear of a move.
         UUID previousSpaceId = channel.getSpaceId();
         // The space the request names, or the channel's own when it names none.
-        UUID spaceId = selectUpdatedSpace(organizationId, previousSpaceId, request, lockedSpaceIds);
+        UUID spaceId = selectUpdatedSpace(organizationId, previousSpaceId, request, lockedSpaces);
         // The group the request names, which must be in that space, or the channel's own while it stays.
         UUID spaceGroupId = selectChannelGroup(organizationId, channel, spaceId, request.spaceGroupId());
         // A channel that changes place goes last there; one that stays keeps its position.
@@ -364,27 +364,27 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     private Set<UUID> lockSpacesOfTheUpdate(UUID organizationId, UUID currentSpaceId, UUID requestedSpaceId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACES_LOCKING,
                 currentSpaceId, requestedSpaceId);
-        List<UUID> spaceIds = new ArrayList<>();
+        List<UUID> spacesOfTheUpdate = new ArrayList<>();
         // The channel's own space, when it has one.
         if (currentSpaceId != null) {
-            spaceIds.add(currentSpaceId);
+            spacesOfTheUpdate.add(currentSpaceId);
         }
         // The named space, when it is another one.
         if (requestedSpaceId != null && !requestedSpaceId.equals(currentSpaceId)) {
-            spaceIds.add(requestedSpaceId);
+            spacesOfTheUpdate.add(requestedSpaceId);
         }
-        Set<UUID> lockedSpaceIds = new HashSet<>();
+        Set<UUID> lockedSpaces = new HashSet<>();
         // Both spaces are locked in one statement; a purpose channel that stays without one locks none.
-        if (!spaceIds.isEmpty()) {
+        if (!spacesOfTheUpdate.isEmpty()) {
             // Every space found is live and now locked for this update.
-            for (ChatSpace space : chatSpaceRepository.findByIdInAndOrganizationIdForUpdate(spaceIds,
+            for (ChatSpace space : chatSpaceRepository.findByIdInAndOrganizationIdForUpdate(spacesOfTheUpdate,
                     organizationId)) {
-                lockedSpaceIds.add(space.getId());
+                lockedSpaces.add(space.getId());
             }
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACES_LOCKED,
-                lockedSpaceIds.size());
-        return lockedSpaceIds;
+                lockedSpaces.size());
+        return lockedSpaces;
     }
 
     /**
@@ -399,13 +399,13 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      * @param organizationId ID of the organization
      * @param currentSpaceId the space the channel is in, or null for a purpose channel
      * @param request        the update request
-     * @param lockedSpaceIds the spaces found live and locked for this update
+     * @param lockedSpaces   the spaces found live and locked for this update
      * @return the space the channel ends up in
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH
      *         for a space the channel cannot go into
      */
     private UUID selectUpdatedSpace(UUID organizationId, UUID currentSpaceId, ChatChannelUpdateRequest request,
-                                    Set<UUID> lockedSpaceIds) {
+                                    Set<UUID> lockedSpaces) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTING,
                 request.purpose(), request.spaceId());
         // A request that names no space keeps the channel where it is.
@@ -415,7 +415,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
             return currentSpaceId;
         }
         // A named space must be a live space of the organization, which its lock found.
-        boolean spaceOfOrganization = lockedSpaceIds.contains(request.spaceId());
+        boolean spaceOfOrganization = lockedSpaces.contains(request.spaceId());
         chatValidator.ensureChannelSpace(organizationId, request.purpose(), request.spaceId(), spaceOfOrganization);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTED,
                 request.purpose(), request.spaceId());
