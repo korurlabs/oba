@@ -6,7 +6,7 @@ import { useCanReadRelations } from "@/features/relations/hooks/use-can-read-rel
 import { usePathname, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { useDocumentFilterParams } from "../hooks/use-document-filter-params";
 import { useUploadDocumentFiles } from "../hooks/use-upload-document-files";
-import { DocumentCreateDialog } from "./document-create-dialog";
+import { documentCreateHref, templateChoiceHref } from "../lib/document-create-link";
 
 const LIBRARY_PATH = "/documents";
 
@@ -21,10 +21,11 @@ export interface LibraryActions {
   uploadFiles: (files: File[]) => void;
   openNewFolder: () => void;
   /**
-   * Opens the new document dialog. Absent for a member without Otak access: a
-   * new document belongs to a relation, which only they can pick.
+   * The page of a new document in the open folder, and the templates to start
+   * one from. Null for a member without Otak access: a new document belongs to
+   * a relation, which only they can pick.
    */
-  openNewDocument?: () => void;
+  newDocument: { href: string; templatesHref: string } | null;
 }
 
 const LibraryActionsContext = createContext<LibraryActions | null>(null);
@@ -40,7 +41,7 @@ export function useLibraryActions(): LibraryActions {
  * Holds what the left panel and the library page both start: an upload, a new
  * folder and a new document, all into the folder that is open. It sits above
  * the pages, so an upload keeps its progress while the user moves on, and the
- * dialogs outlive the menu that opens them.
+ * folder dialog outlives the menu that opens it.
  */
 export function LibraryActionsProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -53,7 +54,6 @@ export function LibraryActionsProvider({ children }: { children: ReactNode }) {
   const upload = useUploadDocumentFiles();
   const input = useRef<HTMLInputElement>(null);
   const [folderOpen, setFolderOpen] = useState(false);
-  const [documentOpen, setDocumentOpen] = useState(false);
 
   const actions = useMemo(
     (): LibraryActions => ({
@@ -62,9 +62,14 @@ export function LibraryActionsProvider({ children }: { children: ReactNode }) {
       pickFiles: () => input.current?.click(),
       uploadFiles: (files) => void upload.start(files, folderId),
       openNewFolder: () => setFolderOpen(true),
-      openNewDocument: canPickRelation ? () => setDocumentOpen(true) : undefined,
+      newDocument: canPickRelation
+        ? {
+            href: documentCreateHref({ folder: folderId, relation: relationId }),
+            templatesHref: templateChoiceHref({ folder: folderId, relation: relationId }),
+          }
+        : null,
     }),
-    [folderId, upload, canPickRelation]
+    [folderId, relationId, upload, canPickRelation]
   );
 
   return (
@@ -88,14 +93,6 @@ export function LibraryActionsProvider({ children }: { children: ReactNode }) {
         }}
       />
       <FolderFormDialog open={folderOpen} onOpenChange={setFolderOpen} parentId={folderId} />
-      {canPickRelation && (
-        <DocumentCreateDialog
-          open={documentOpen}
-          onOpenChange={setDocumentOpen}
-          relationId={relationId}
-          folderId={folderId}
-        />
-      )}
     </LibraryActionsContext.Provider>
   );
 }

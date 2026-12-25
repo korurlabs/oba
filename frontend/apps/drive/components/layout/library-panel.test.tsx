@@ -109,7 +109,7 @@ beforeEach(() => {
     pickFiles: () => started.push("files"),
     uploadFiles: () => {},
     openNewFolder: () => started.push("folder"),
-    openNewDocument: () => started.push("document"),
+    newDocument: { href: "/documents/new", templatesHref: "/templates" },
   };
 });
 
@@ -186,11 +186,12 @@ describe("LibraryPanel", () => {
     const screen = await render();
     for (const item of screen.byAttribute("data-item", "")) await item.click();
 
-    expect(started).toEqual(["folder", "files", "document"]);
+    expect(started).toEqual(["folder", "files"]);
+    expect(screen.byText(en.documents.new)?.attribute("href")).toBe("/documents/new");
   });
 
   test("without Otak access New offers no document", async () => {
-    actions = { ...actions, openNewDocument: undefined };
+    actions = { ...actions, newDocument: null };
     const screen = await render();
 
     expect(screen.byAttribute("data-item", "")).toHaveLength(2);

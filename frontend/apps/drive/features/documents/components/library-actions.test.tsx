@@ -5,6 +5,7 @@ import type { FolderFormDialogProps } from "@/features/document-folders/componen
 // The route, the URL state, the upload and the dialogs are stand-ins; where
 // each of them is sent is the provider's own work.
 let pathname: string;
+let canPickRelation: boolean;
 let filters: { view: "recent" | null; folder: string | null; relation: string | null };
 let folderDialog: FolderFormDialogProps | null;
 const pushed: string[] = [];
@@ -41,7 +42,7 @@ mock.module("../hooks/use-upload-document-files", () => ({
 }));
 mock.module("@/features/relations/hooks/use-can-read-relations", () => ({
   ...actualAccess,
-  useCanReadRelations: () => false,
+  useCanReadRelations: () => canPickRelation,
 }));
 mock.module("@/features/document-folders/components/folder-form-dialog", () => ({
   ...actualFolderForm,
@@ -62,7 +63,7 @@ afterAll(() => {
 const { LibraryActionsProvider, useLibraryActions } = await import("./library-actions");
 
 function Probe() {
-  const { openNewFolder, uploadFiles } = useLibraryActions();
+  const { openNewFolder, uploadFiles, newDocument } = useLibraryActions();
   return (
     <>
       <button type="button" onClick={openNewFolder}>
@@ -71,6 +72,7 @@ function Probe() {
       <button type="button" onClick={() => uploadFiles([new File(["a"], "dropped.pdf")])}>
         drop
       </button>
+      {newDocument && <a href={newDocument.href}>document</a>}
     </>
   );
 }
@@ -92,6 +94,7 @@ beforeEach(() => {
   pathname = "/documents";
   filters = { view: null, folder: "f-sales", relation: null };
   folderDialog = null;
+  canPickRelation = false;
   pushed.length = 0;
   uploads.length = 0;
 });
@@ -146,5 +149,20 @@ describe("LibraryActionsProvider", () => {
     filters = { ...filters, view: "recent" };
     await (await render()).byText("folder")?.click();
     expect(folderDialog).toMatchObject({ open: true, parentId: null });
+  });
+
+  test("a new document goes into the open folder, for the relation the list is narrowed to", async () => {
+    expect((await render()).byText("document")).toBeNull();
+    await cleanup();
+
+    canPickRelation = true;
+    filters = { ...filters, relation: "rel-1" };
+    const href = async () => (await render()).byText("document")?.attribute("href");
+    expect(await href()).toBe("/documents/new?folder=f-sales&relation=rel-1");
+    await cleanup();
+
+    // The folder and the relation of the library's address mean nothing on another page.
+    pathname = "/templates";
+    expect(await href()).toBe("/documents/new");
   });
 });

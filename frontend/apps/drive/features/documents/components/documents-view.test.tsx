@@ -30,7 +30,6 @@ const filterUpdates: unknown[][] = [];
 const pushed: string[] = [];
 const downloaded: string[] = [];
 /** The props the create dialog was last rendered with. */
-let createDialog: { open: boolean; folderId: string | null } | null = null;
 /** Whether the user holds Otak, which picking a relation needs. */
 let canReadRelations = true;
 
@@ -48,7 +47,6 @@ const actualRelationAccess = {
   ...(await import("@/features/relations/hooks/use-can-read-relations")),
 };
 const actualUpload = { ...(await import("../hooks/use-upload-document-files")) };
-const actualCreateDialog = { ...(await import("./document-create-dialog")) };
 const actualFolderForm = {
   ...(await import("@/features/document-folders/components/folder-form-dialog")),
 };
@@ -143,13 +141,6 @@ mock.module("../hooks/use-upload-document-files", () => ({
     clear: () => undefined,
   }),
 }));
-mock.module("./document-create-dialog", () => ({
-  ...actualCreateDialog,
-  DocumentCreateDialog: (props: { open: boolean; folderId: string | null }) => {
-    createDialog = props;
-    return null;
-  },
-}));
 mock.module("@/features/document-folders/components/folder-form-dialog", () => ({
   ...actualFolderForm,
   FolderFormDialog: () => null,
@@ -190,7 +181,6 @@ afterAll(() => {
   mock.module("../hooks/use-relation-options", () => actualRelationOptions);
   mock.module("@/features/relations/hooks/use-can-read-relations", () => actualRelationAccess);
   mock.module("../hooks/use-upload-document-files", () => actualUpload);
-  mock.module("./document-create-dialog", () => actualCreateDialog);
   mock.module("@/features/document-folders/components/folder-form-dialog", () => actualFolderForm);
   mock.module(
     "@/features/document-folders/components/folder-picker-dialog",
@@ -293,7 +283,6 @@ beforeEach(() => {
   filterUpdates.length = 0;
   pushed.length = 0;
   downloaded.length = 0;
-  createDialog = null;
   canReadRelations = true;
 });
 
@@ -489,14 +478,14 @@ describe("DocumentsView", () => {
     expect(screen.text()).not.toContain(tr.empty);
   });
 
-  test("New from template creates the document in the open folder", async () => {
-    filters = { ...filters, folder: "f-offers" };
+  test("New from template keeps the open folder and the relation the list is narrowed to", async () => {
+    filters = { ...filters, folder: "f-offers", relation: "rel-1" };
     documents = { data: { data: [] }, isError: false, error: null };
     const screen = await render();
 
-    await screen.byText(tr.newFromTemplate)?.click();
-
-    expect(createDialog).toMatchObject({ open: true, folderId: "f-offers" });
+    expect(screen.byText(tr.newFromTemplate)?.attribute("href")).toBe(
+      "/templates?folder=f-offers&relation=rel-1"
+    );
   });
 
   test("without Otak access the commands offer only a folder and the upload stays", async () => {
@@ -506,7 +495,6 @@ describe("DocumentsView", () => {
     // A new document belongs to a relation, which only Otak members can pick.
     expect(screen.byText(tr.newFromTemplate)).toBeNull();
     expect(screen.text()).toContain(tr.folders.newFolder);
-    expect(createDialog).toBeNull();
     expect(screen.byText(tr.upload.button)?.disabled).toBe(false);
     expect(rowTexts(screen).some((row) => row.includes("Offer 2026"))).toBe(true);
   });

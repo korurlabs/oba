@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Clock, File, FilePlus, FolderPlus, LayoutTemplate, Plus, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { usePathname } from "@oba/shared/libs/i18n/navigation";
+import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
 import {
   DropdownMenu,
@@ -121,7 +121,7 @@ function PanelSection({ label, children }: { label: string; children: ReactNode 
 /** What can be created, all in the open folder. */
 function NewMenu({ onChoose }: { onChoose: () => void }) {
   const t = useTranslations("documents");
-  const { upload, pickFiles, openNewFolder, openNewDocument } = useLibraryActions();
+  const { upload, pickFiles, openNewFolder, newDocument } = useLibraryActions();
   const choose = (action: () => void) => () => {
     onChoose();
     action();
@@ -152,12 +152,14 @@ function NewMenu({ onChoose }: { onChoose: () => void }) {
           <Upload aria-hidden="true" />
           {t("upload.pick")}
         </DropdownMenuItem>
-        {openNewDocument && (
+        {newDocument && (
           <>
             <DropdownMenuSeparator className="mx-1 my-1.5" />
-            <DropdownMenuItem className={NEW_ITEM_CLASS} onSelect={choose(openNewDocument)}>
-              <FilePlus aria-hidden="true" />
-              {t("new")}
+            <DropdownMenuItem asChild className={NEW_ITEM_CLASS} onSelect={onChoose}>
+              <Link href={newDocument.href}>
+                <FilePlus aria-hidden="true" />
+                {t("new")}
+              </Link>
             </DropdownMenuItem>
           </>
         )}
