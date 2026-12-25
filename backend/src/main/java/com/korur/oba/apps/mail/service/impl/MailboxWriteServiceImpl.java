@@ -191,7 +191,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         // The mail server keeps it until a mail names it, or removes it after a while
         String fileId = stalwartFileClient.uploadFile(mailboxes.accessToken(), mailboxes.ownAccountId(),
                 MediaType.parseMediaType(contentType), file.getResource());
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADED, fileId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADED, fileId);
         // What the web app adds to the mail
         return mailboxMapper.toAttachmentResponse(fileId, file.getOriginalFilename(), contentType, file.getSize());
     }
