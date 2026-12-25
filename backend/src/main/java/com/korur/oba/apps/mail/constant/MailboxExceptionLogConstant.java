@@ -23,6 +23,8 @@ public final class MailboxExceptionLogConstant {
             "The invitation in mail {} is shown without whether the user is free: cause={}";
     public static final String ACCOUNT_OF_ANOTHER_USER =
             "User {} has the address of mail account {}, which was opened for somebody else; it is left alone";
+    public static final String NO_DOMAIN = "The organization has no mail domain";
+    public static final String NOT_MANAGED = "Mail accounts are not managed here: the key is missing";
     public static final String EVENT_UNSUPPORTED = "Outbox event {} is nothing for the mail server: type={}";
     public static final String PERIOD_REFUSED = "No calendar shows the period from {} to {}";
     public static final String ATTACHMENT_NOT_FOUND = "Mail {} has no such file";

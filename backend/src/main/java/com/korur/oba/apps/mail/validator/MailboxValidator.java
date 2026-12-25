@@ -624,13 +624,12 @@ public class MailboxValidator {
     /**
      * Ensures an organization has mailboxes. Without a domain nobody would get one, which must not look like a success.
      *
-     * @param domain         its domains, or empty
-     * @param organizationId the organization
+     * @param domain its domains, or empty
      * @throws ValidationException VAL_NO_MAIL_DOMAIN without a mail domain
      */
-    public void ensureMailDomain(Optional<MailAccountDomain> domain, UUID organizationId) {
+    public void ensureMailDomain(Optional<MailAccountDomain> domain) {
         if (domain.isEmpty()) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailAccountLogConstant.NO_DOMAIN, organizationId);
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.NO_DOMAIN);
             throw new ValidationException(ExceptionDomainMailError.VAL_NO_MAIL_DOMAIN);
         }
     }
@@ -644,7 +643,7 @@ public class MailboxValidator {
      */
     public void ensureManaged(boolean canManageAccounts) {
         if (!canManageAccounts) {
-            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailAccountLogConstant.NOT_MANAGED);
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.NOT_MANAGED);
             throw new ServiceUnavailableException(ExceptionDomainMailError.UPS_MAIL_UNAVAILABLE);
         }
     }

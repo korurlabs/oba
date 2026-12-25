@@ -14,10 +14,8 @@ public final class MailAccountLogConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
-    public static final String ALL_REQUESTED = "User {} asked for the mail accounts of organization {}";
-    public static final String ALL_QUEUED = "Queued the mail accounts of organization {} for user {}: members={}";
-    public static final String NO_DOMAIN = "Organization {} has no mail domain";
-    public static final String NOT_MANAGED = "Mail accounts are not managed here: the key is missing";
+    public static final String ALL_REQUESTED = "The mail accounts of an organization are to be queued";
+    public static final String ALL_QUEUED = "Queued the mail accounts of an organization: members={}";
     public static final String QUEUEING = "Queueing mail accounts: user={}, organization={}";
     public static final String QUEUED = "Queued {} mail accounts: user={}, organization={}";
     public static final String SYNC_REQUESTED = "Mail account of user {} in organization {} is to be brought in line";

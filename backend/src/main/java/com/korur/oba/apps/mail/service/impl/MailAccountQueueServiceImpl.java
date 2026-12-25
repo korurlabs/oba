@@ -22,7 +22,6 @@ import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Checks that mail accounts can be managed before it queues them. All events of one request are stored together or not
@@ -48,17 +47,15 @@ public class MailAccountQueueServiceImpl implements MailAccountQueueService {
 
     @Override
     @Transactional
-    public MailAccountSyncResponse queueAccounts(UUID organizationId, User user) {
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.ALL_REQUESTED, user.getId(),
-                organizationId);
+    public MailAccountSyncResponse queueAccounts(UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.ALL_REQUESTED);
         // An administrator of an organization without mail is told so
-        validator.ensureMailDomain(mailAccountProperties.findDomain(organizationId), organizationId);
+        validator.ensureMailDomain(mailAccountProperties.findDomain(organizationId));
         // And so is one of an Oba that cannot open accounts
         validator.ensureManaged(stalwartProperties.canManageAccounts());
         // Every active member
         int queued = queueHelper.queue(null, organizationId);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.ALL_QUEUED, organizationId,
-                user.getId(), queued);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.ALL_QUEUED, queued);
         return mapper.toSyncResponse(queued);
     }
 }

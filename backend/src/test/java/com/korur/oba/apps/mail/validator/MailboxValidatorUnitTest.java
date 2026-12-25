@@ -634,7 +634,7 @@ class MailboxValidatorUnitTest {
         void domain_passes() {
             // Act and Assert: set up.
             assertThatCode(() -> bench.validator.ensureMailDomain(
-                    Optional.of(new MailAccountDomain("example.test", "example.test")), UUID.randomUUID()))
+                    Optional.of(new MailAccountDomain("example.test", "example.test"))))
                     .doesNotThrowAnyException();
         }
 
@@ -642,7 +642,7 @@ class MailboxValidatorUnitTest {
         @DisplayName("One without is refused")
         void noDomain_isRefused() {
             // Act and Assert: not set up.
-            assertThatThrownBy(() -> bench.validator.ensureMailDomain(Optional.empty(), UUID.randomUUID()))
+            assertThatThrownBy(() -> bench.validator.ensureMailDomain(Optional.empty()))
                     .isInstanceOf(ValidationException.class);
         }
     }
