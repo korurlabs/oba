@@ -19,11 +19,12 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.entity.MailAccount;
 import com.korur.oba.apps.mail.enums.MailboxView;
-import com.korur.oba.apps.mail.helper.MailAccountQueueHelper;
 import com.korur.oba.apps.mail.helper.MailAccountRecorder;
+import com.korur.oba.apps.mail.helper.MailAccountSyncHelper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.repository.MailAccountRepository;
 import com.korur.oba.apps.mail.service.impl.MailAccountServiceImpl;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
 import com.korur.oba.dojo.exception.external.InternalProcessException;
@@ -87,9 +88,11 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
         when(memberQueryService.findMember(organizationId, userId)).thenReturn(Optional.of(
                 OrganizationMember.builder().status(status).role(OrganizationMemberRole.MEMBER)
                         .organization(Organization.builder().status(OrganizationStatus.ACTIVE).build()).build()));
-        new MailAccountServiceImpl(bench.properties, properties, repository, new MailAccountRecorder(repository),
-                userQueryService, memberQueryService, bench.managementClient, mock(MailAccountQueueHelper.class),
-                bench.loggingService).syncAccount(organizationId, userId);
+        MailAccountSyncHelper syncHelper = new MailAccountSyncHelper(properties, repository,
+                new MailAccountRecorder(repository), new MailboxValidator(bench.loggingService),
+                memberQueryService, bench.managementClient, bench.loggingService);
+        new MailAccountServiceImpl(properties, repository, syncHelper, userQueryService, bench.loggingService)
+                .syncAccount(organizationId, userId);
     }
 
     private List<StalwartUserAccount> accounts(String name) {
@@ -116,7 +119,7 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
     }
 
     @Test
-    @DisplayName("Blocking stops the still valid token and incoming mail; unblocking brings the mail back")
+    @DisplayName("Blocking stops the still valid token and keeps the mail that comes; unblocking shows it")
     void blockAndUnblock() throws IOException {
         // Arrange: somebody with mail and a token that stays valid.
         String dave = "dave@" + RealStalwartServer.DOMAIN;

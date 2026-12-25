@@ -10,9 +10,16 @@ import org.junit.jupiter.params.provider.EnumSource;
 // 3. Java SDK
 import java.io.IOException;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
@@ -51,6 +58,39 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
     }
 
     @Test
+    @DisplayName("Two mails archived at once make one archive, when the mailbox had none yet")
+    void firstArchive_isMadeOnce() throws Exception {
+        // Arrange: somebody new with two mails.
+        String finn = "finn@" + RealStalwartServer.DOMAIN;
+        bench.managementClient.createAccount(bench.managementClient.findDomainId(RealStalwartServer.DOMAIN), "finn",
+                "Finn");
+        signIn(finn);
+        String first = receive(MailboxView.INBOX, finn, "First of two", "\nHi\n").id();
+        String second = receive(MailboxView.INBOX, finn, "Second of two", "\nHi\n").id();
+
+        // Act: archive both at the same moment, each from its own request.
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            List<Future<Void>> moves = new ArrayList<>();
+            for (String mailId : List.of(first, second)) {
+                RealStalwartBench request = new RealStalwartBench(server);
+                moves.add(pool.submit(() -> {
+                    request.signIn(server.issuer.token(finn), finn, finn);
+                    start.await();
+                    request.changeService.moveMail(mailId, MailboxFolder.ARCHIVE);
+                    return null;
+                }));
+            }
+            for (Future<Void> move : moves) {
+                move.get();
+            }
+        }
+
+        // Assert: both are in it.
+        assertThat(bench.list(MailboxView.ARCHIVE, null)).hasSize(2);
+    }
+
+    @Test
     @DisplayName("A deleted mail is in the bin, stays there when it is deleted again, and comes back")
     void deleteAndUndo() throws IOException {
         // Arrange: a mail in the inbox.
@@ -73,7 +113,11 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
     }
 
     private static long listUnread(String subject) {
-        return bench.queryService.listMail(MailboxView.INBOX, null, true, null, 100).items().stream()
+        MailboxMessageQueryRequest query = new MailboxMessageQueryRequest();
+        query.setView(MailboxView.INBOX);
+        query.setUnreadOnly(true);
+        query.setLimit(100);
+        return bench.queryService.listMail(query).items().stream()
                 .filter(mail -> subject.equals(mail.subject())).count();
     }
 

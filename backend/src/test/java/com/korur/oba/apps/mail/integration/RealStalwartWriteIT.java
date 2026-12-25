@@ -43,6 +43,12 @@ import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
+import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.dto.StalwartMailboxState;
+import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
+import com.korur.oba.connect.stalwart.exception.StalwartStateChangedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
@@ -310,6 +316,92 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         assertThat(first).isNotBlank();
         bench.changeService.undoChange(second);
         assertThat(find(MailboxView.SENT, "Only once")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("The same request after a restart of Oba, which forgot the first one, sends one mail")
+    void sentTwiceAroundARestart() {
+        // Arrange: sent by one process.
+        MailboxWriteRequest mail = written(BERK, "Once around a restart");
+        bench.writeService.sendMail(mail);
+
+        // Act: again by another one.
+        RealStalwartBench restarted = new RealStalwartBench(server);
+        restarted.signIn(server.issuer.token(AYLA), AYLA, AYLA);
+        restarted.writeService.sendMail(mail);
+
+        // Assert: it is there once.
+        assertThat(find(MailboxView.SENT, "Once around a restart")).hasSize(1);
+        assertThat(find(MailboxView.DRAFTS, "Once around a restart")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("The server sends nothing for a look at the mailbox that is out of date")
+    void oldState_sendsNothing() {
+        // Arrange: look, and then something changes.
+        String token = server.issuer.token(AYLA);
+        String account = accountId(AYLA);
+        String drafts = folderId(token, account, "drafts");
+        StalwartMailboxState old = bench.submissionClient.findRecentEmails(token, account, List.of(drafts),
+                "nobody@test.example").state();
+        bench.writeService.saveDraft(written(BERK, "Came in between"));
+        StalwartNewEmail email = new StalwartNewEmail(List.of("old-state@test.example"), Map.of(drafts, true),
+                Map.of("$draft", true), List.of(new StalwartEmailAddress(null, AYLA)),
+                List.of(new StalwartEmailAddress(null, BERK)), "Too late to send", null, null,
+                List.of(Map.of("partId", "1", "type", "text/plain")), Map.of("1", Map.of("value", "Hi")), null);
+
+        // Act and Assert: refused, and no copy is left behind.
+        assertThatThrownBy(() -> bench.submissionClient.sendEmail(token, account, email,
+                bench.submissionClient.listIdentities(token, account).getFirst(), old,
+                folderId(token, account, "sent"), 1)).isInstanceOf(StalwartStateChangedException.class);
+        assertThat(find(MailboxView.SENT, "Too late to send")).isEmpty();
+        assertThat(find(MailboxView.DRAFTS, "Too late to send")).isEmpty();
+    }
+
+    private static String folderId(String token, String account, String role) {
+        for (StalwartMailbox folder : bench.mailClient.listMailboxes(token, account)) {
+            if (role.equals(folder.role())) {
+                return folder.id();
+            }
+        }
+        throw new AssertionError("No folder " + role);
+    }
+
+    @Test
+    @DisplayName("A line break in the subject adds no header")
+    void subjectWithALineBreak_staysOneHeader() throws IOException, InterruptedException {
+        // Act: a subject that tries to name another recipient.
+        String draftId = bench.writeService.saveDraft(written(BERK, "Offer\r\nBcc: eve@outside.example")).draftId();
+
+        // Assert: it is all subject, and there is nobody else.
+        JsonNode mail = stored(AYLA, draftId, "subject", "bcc");
+        assertThat(mail.path("subject").asString()).startsWith("Offer").endsWith("Bcc: eve@outside.example")
+                .doesNotContain("\r", "\n");
+        assertThat(mail.path("bcc").isNull() || mail.path("bcc").isMissingNode()).isTrue();
+    }
+
+    @Test
+    @DisplayName("A file the server does not have any more is told as such, and nothing is sent")
+    void unknownFile_isRefused() {
+        // Arrange: an id of no file.
+        MailboxWriteRequest mail = written(MailboxKey.OWN, BERK, "With a lost file", null,
+                List.of(new MailboxFileRequest("cnothere", "a.pdf", "application/pdf")));
+
+        // Act and Assert: its own error.
+        assertThatThrownBy(() -> bench.writeService.sendMail(mail)).isInstanceOf(ValidationException.class)
+                .hasMessage(ExceptionDomainStalwartError.VAL_FILE_GONE.getMessage());
+        assertThat(find(MailboxView.SENT, "With a lost file")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Capital letters in an address make no difference")
+    void capitals_arrive() {
+        // Act: write the colleague's address in capitals.
+        bench.writeService.sendMail(written("BERK@TEST.Example", "In capitals"));
+
+        // Assert: it is in their inbox.
+        signIn(BERK);
+        assertThat(await(MailboxView.INBOX, "In capitals").subject()).isEqualTo("In capitals");
     }
 
     @Test
