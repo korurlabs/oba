@@ -65,7 +65,11 @@ spec:
             - name: http
               containerPort: {{ $c.containerPort }}
               protocol: TCP
-          {{- with $c.env }}
+          {{- $env := $c.env }}
+          {{- if eq $name "api" }}
+          {{- $env = concat (default list $c.env) (include "oba.apiServerEnv" $ | fromYamlArray) }}
+          {{- end }}
+          {{- with $env }}
           env:
             {{- toYaml . | nindent 12 }}
           {{- end }}
