@@ -124,6 +124,7 @@ public class StalwartMailWriteClient {
         }
         // The same holds for a folder: the only one a change names is the one to put the mail in
         for (JsonNode property : refusal.path(FIELD_PROPERTIES)) {
+            // The server names the folders as what it could not accept
             if (FIELD_MAILBOX_IDS.equals(property.asString(""))) {
                 return false;
             }
