@@ -35,7 +35,13 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * {@link com.korur.oba.apps.chat.repository.ChatReadStateRepository#findChannelReadReceipts} and
  * {@link com.korur.oba.apps.chat.repository.ChatReadStateRepository#findThreadReadReceipts}, which
  * repeat the owner and admin rule; a change to the rule here must change those queries as well,
- * or a space's channels would reach someone the other reads refuse. It checks no existence: the
+ * or a space's channels would reach someone the other reads refuse. The reader rule, by name and
+ * through organization groups, is repeated in
+ * {@link com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository#existsReader},
+ * {@link com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository#findReaderIds},
+ * {@link com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository#findSpaceIdsByReader} and
+ * {@link com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository#countReadersBySpaces}; a change
+ * to it must change all four. It checks no existence: the
  * caller makes sure the space or channel belongs to the organization. It reads the space's
  * readers from the chat space member repository, not through the space query service, so that
  * service can decide a space's access with this helper as well.

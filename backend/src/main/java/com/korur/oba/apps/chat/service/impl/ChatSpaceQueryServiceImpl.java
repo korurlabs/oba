@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -16,8 +17,10 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
+import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
@@ -28,6 +31,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -55,6 +59,7 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
     private final ChatSpaceRepository chatSpaceRepository;
     private final ChatSpaceMemberRepository chatSpaceMemberRepository;
     private final ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
+    private final ChatSpaceMapper chatSpaceMapper;
     private final ChatSpaceValidator chatSpaceValidator;
     private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final LoggingService loggingService;
@@ -115,6 +120,27 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
     }
 
     @Override
+    public List<ChatSpaceResponse> listSpaces(User user, UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_LISTING);
+
+        // Owners and admins see every space, by the rule every chat read shares.
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
+        // The spaces the user reads by name or through an organization group.
+        Set<UUID> spacesTheUserReads = findSpaceIdsByUser(organizationId, user.getId());
+        // The organization's spaces in its order, kept to those the user sees.
+        List<ChatSpace> visibleSpaces = selectVisibleSpaces(
+                chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId), ownerOrAdmin,
+                spacesTheUserReads);
+        // One response per space, organization group names only for an owner or admin.
+        List<ChatSpaceResponse> responses = chatSpaceMapper.toListResponses(user.getId(), ownerOrAdmin,
+                visibleSpaces);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_LISTED,
+                responses.size());
+        return responses;
+    }
+
+    @Override
     public ChatSpace getEntityById(UUID organizationId, UUID spaceId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_FINDING,
                 organizationId, spaceId);
@@ -145,5 +171,31 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ACCESS_VERIFIED,
                 organizationId, userId, spaceId);
         return space;
+    }
+
+    /**
+     * Keeps the spaces a user sees: all for an owner or admin, the read ones
+     * otherwise, in the order given.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private List<ChatSpace> selectVisibleSpaces(List<ChatSpace> spaces, boolean ownerOrAdmin,
+                                                Set<UUID> spacesTheUserReads) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VISIBLE_SPACES_SELECTING,
+                spaces.size(), ownerOrAdmin);
+        List<ChatSpace> visibleSpaces = new ArrayList<>();
+        // Each space is kept when the user sees every space or reads this one.
+        for (ChatSpace space : spaces) {
+            // Kept for an owner or admin, or for a reader of the space.
+            if (ownerOrAdmin || spacesTheUserReads.contains(space.getId())) {
+                visibleSpaces.add(space);
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VISIBLE_SPACES_SELECTED,
+                spaces.size(), visibleSpaces.size());
+        return visibleSpaces;
     }
 }
