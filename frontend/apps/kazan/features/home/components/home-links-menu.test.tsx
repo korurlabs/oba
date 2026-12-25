@@ -109,7 +109,6 @@ describe("HomeLinksMenu", () => {
       ["https://kalkan.example.test", "Pages"],
       ["https://otak.example.test", "Relations"],
       ["https://chat.example.test", "Chat"],
-      ["https://mail.example.test", "Mail"],
       ["https://drive.example.test", "Drive"],
       ["https://vault.example.test", "Vault"],
       ["https://betiks.korur.com", "apps.betiks.name"],
@@ -122,7 +121,6 @@ describe("HomeLinksMenu", () => {
     expect(links().map(([, name]) => name)).toEqual([
       "links.openIncidents",
       "links.openSprintTickets",
-      "Mail",
       "Vault",
       "apps.betiks.name",
     ]);

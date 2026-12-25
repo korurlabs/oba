@@ -177,7 +177,7 @@ describe("menuApps", () => {
     vaultUrl: "https://v.test",
   };
 
-  test("lists the nine apps in menu order, each with its address, and leaves Account out", () => {
+  test("lists the eight apps in menu order, each with its address, and leaves Account and Mail out", () => {
     expect(menuApps(CONFIG).map((app) => [app.id, app.url])).toEqual([
       ["ulak", "https://a.test"],
       ["kazan", "https://k.test"],
@@ -185,7 +185,6 @@ describe("menuApps", () => {
       ["kalkan", "https://l.test"],
       ["otak", "https://o.test"],
       ["chat", "https://t.test"],
-      ["mail", "https://m.test"],
       ["drive", "https://r.test"],
       ["vault", "https://v.test"],
     ]);

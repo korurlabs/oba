@@ -103,7 +103,9 @@ export const OBA_APP_IDS = [
 
 /**
  * The apps of the app menu, in the order it shows them. Account is left out:
- * the profile menu leads to the user's own pages.
+ * the profile menu leads to the user's own pages. Mail is left out while no
+ * deployment serves it: owners hold every grant, so the grant alone would show
+ * them an entry that leads nowhere.
  */
 export const MENU_APP_IDS = [
   "ulak",
@@ -112,7 +114,6 @@ export const MENU_APP_IDS = [
   "kalkan",
   "otak",
   "chat",
-  "mail",
   "drive",
   "vault",
 ] as const satisfies readonly MenuAppId[];

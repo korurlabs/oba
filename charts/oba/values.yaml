@@ -1,6 +1,6 @@
 # Default values for the oba chart.
 #
-# Every component (api and the eight web apps) has the same block of keys. The
+# Every component (api and the nine web apps) has the same block of keys. The
 # defaults run each component with one replica, no Ingress and no secret: set
 # the environment each one needs (charts/oba/README.md lists the keys) through
 # `env` or through `envFrom` with a Secret or ConfigMap you create.
