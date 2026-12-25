@@ -23,13 +23,7 @@ import {
   sendMail,
   undoMailChange,
 } from "../api";
-import {
-  changeErrorKey,
-  isMailGone,
-  isNotPutBack,
-  isSendUnclear,
-  MailNotSentError,
-} from "../lib/change-error";
+import { changeErrorKey, isMailGone, isNotPutBack, MailNotSentError } from "../lib/change-error";
 import { mailProblemOf } from "../lib/mail-problem";
 import { saveFile } from "../lib/save-file";
 import type { Mail, MailChange, MailFile, MailFolder, MailPage, WrittenMail } from "../schemas";
@@ -99,11 +93,12 @@ function useChangeError() {
 const UNTIL_CLOSED = { duration: Infinity };
 
 /** A failed send says whether the mail can still have gone out, and keeps saying it. */
-function useSendError() {
+function useSendError(textKey: string) {
+  const sendIds = useSendIds();
   const t = useTranslations("mail.changes.errors");
   const onError = useChangeError();
   return (error: Error) => {
-    const key = isSendUnclear(error) ? "sendUnclear" : changeErrorKey(error);
+    const key = sendIds.mayBeSent(textKey, error) ? "sendUnclear" : changeErrorKey(error);
     if (!key) return onError(error);
     console.error("[mail] send failed:", error);
     const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
@@ -224,7 +219,7 @@ export function useReplyToMail(mailId: string) {
   const [, change, forget] = useUnsentReply(mailId);
   return useUndoableChange(
     (reply: Omit<Parameters<typeof replyToMail>[0], "mailId" | "sendId">) =>
-      replyToMail({ mailId, ...reply, sendId: sendIds.of(textKey, reply) }),
+      replyToMail({ mailId, ...reply, sendId: sendIds.startTry(textKey, reply) }),
     () => t("replySent"),
     {
       refresh: () => {
@@ -233,7 +228,7 @@ export function useReplyToMail(mailId: string) {
         return reload();
       },
       afterUndo: change,
-      onError: useSendError(),
+      onError: useSendError(textKey),
       textKey,
     }
   );
@@ -252,7 +247,7 @@ export function useSendMail(textKey: string, onSent: () => void) {
   return useUndoableChange(
     ({ draftId, ...mail }: WrittenMail) =>
       // Saving a draft on the way does not make it another mail.
-      sendMail({ ...mail, draftId, sendId: sendIds.of(textKey, mail) }),
+      sendMail({ ...mail, draftId, sendId: sendIds.startTry(textKey, mail) }),
     () => t("mailSent"),
     {
       refresh: ({ draftId }) => {
@@ -260,7 +255,7 @@ export function useSendMail(textKey: string, onSent: () => void) {
         onSent();
         drop(draftId);
       },
-      onError: useSendError(),
+      onError: useSendError(textKey),
       textKey,
     }
   );
