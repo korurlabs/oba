@@ -57,18 +57,10 @@ export const CHAT_ERROR_CODES = {
   /** A mentioned user cannot read the conversation: no active member, or not on a private channel's list (422). */
   mentionNotMember: "KAZ_VAL_044",
   /**
-   * A private channel member, or a person a direct message or group chat is
-   * opened with or extended by, who cannot open Chat in the organization
-   * (422). Purpose channels carry no member list, so Kazan is never the app
-   * refused here.
+   * A person a direct message or group chat is opened with or extended by,
+   * who cannot open Chat in the organization (422).
    */
   memberWithoutChatAccess: "APP_VAL_002",
-  /** `memberIds` sent in a channel update that does not make the channel private (422). */
-  channelMembersNotExpected: "KAZ_VAL_051",
-  /** Members added to or removed from a public channel (422). */
-  channelNotPrivate: "KAZ_VAL_052",
-  /** A channel with a purpose other than GENERAL made private, or a private channel given such a purpose (422). */
-  channelPurposePrivate: "KAZ_VAL_053",
   /** A daily update entry sent to a channel that is not the daily updates channel (422). */
   dailyUpdateWrongChannel: "KAZ_VAL_054",
   /** A daily update entry for another user's update (403). */
@@ -94,8 +86,6 @@ export const CHAT_ERROR_CODES = {
   threadExists: "KAZ_STA_013",
   /** A delete by a reader who is neither the author nor an organization OWNER or ADMIN (403). */
   deleteRefused: "KAZ_SEC_007",
-  /** Removal of another member from a private channel by a reader who is not an organization OWNER or ADMIN (403). */
-  channelMemberRemoveRefused: "KAZ_SEC_011",
   /** Message absent, deleted or of another organization (404). */
   messageNotFound: "KAZ_NOT_013",
   /** Thread absent or of another organization (404). */
@@ -120,14 +110,8 @@ export const CHAT_ERROR_CODES = {
  * here without a text does not compile.
  */
 const CHAT_CHANNEL_DIALOG_ERROR_CODE_LIST = [
-  CHAT_ERROR_CODES.channelMembersNotExpected,
-  CHAT_ERROR_CODES.channelNotPrivate,
-  CHAT_ERROR_CODES.channelPurposePrivate,
   CHAT_ERROR_CODES.channelPurposeTaken,
-  CHAT_ERROR_CODES.mentionNotMember,
   CHAT_ERROR_CODES.channelNotFound,
-  CHAT_ERROR_CODES.channelMemberRemoveRefused,
-  CHAT_ERROR_CODES.memberWithoutChatAccess,
   "ORG_SEC_003",
 ] as const;
 
@@ -351,17 +335,15 @@ export const chatThreadStatusUpdateRequestSchema = z.object({
 });
 
 /**
- * Without `channelId` the organization's active members. With it, a private
- * channel lists its members; `authorsOnly` lists the distinct authors of the
- * channel's live messages instead. `includeAgents` adds the agents, for the
- * `@` list only, so a person can address an agent in its thread.
+ * Without `channelId` the organization's active members. With it, the
+ * channel's readers. `includeAgents` adds the agents, for the `@` list only,
+ * so a person can address an agent in its thread.
  */
 export const chatMembersParamsSchema = z.object({
   search: z.string().optional(),
   channelId: z.string().optional(),
   /** The readers of a space, when no `channelId` is given. */
   spaceId: z.string().optional(),
-  authorsOnly: z.boolean().optional(),
   includeAgents: z.boolean().optional(),
 });
 

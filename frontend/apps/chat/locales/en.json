@@ -409,13 +409,13 @@
       "deleted": "{name} was deleted.",
       "lost": {
         "title": "You no longer have access to this channel",
-        "description": "It was deleted or made private, or you were removed from it.",
+        "description": "It was deleted, or you no longer read its space.",
         "notice": "You no longer have access to {name}. Another channel is open now.",
         "dismiss": "Dismiss"
       },
       "none": {
         "title": "No channels",
-        "description": "There is no channel you can read. An owner or admin of the organization can create one or add you to one."
+        "description": "There is no channel you can read. An owner or admin of the organization can create one or add you to a space."
       },
       "dialog": {
         "createTitle": "New channel",
@@ -447,14 +447,9 @@
         "confirm": "Delete"
       },
       "errors": {
-        "membersNotExpected": "Members can only be chosen when a channel becomes private.",
-        "notPrivate": "Members are managed only in a private channel.",
-        "purposePrivate": "Set this channel to General before making it private.",
         "purposeTaken": "Another channel already has this purpose. Delete that channel first.",
-        "memberNotActive": "Everyone you add must be an active member of the organization.",
         "notFound": "This channel no longer exists, or you no longer have access to it.",
-        "notAllowed": "Only an owner or admin of the organization can do this.",
-        "noChatAccess": "Everyone you add must have Chat access. An owner or admin can grant it in the Admin app."
+        "notAllowed": "Only an owner or admin of the organization can do this."
       }
     },
     "forward": {
