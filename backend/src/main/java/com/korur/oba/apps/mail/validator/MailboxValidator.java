@@ -10,7 +10,10 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
@@ -24,8 +27,11 @@ import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
+import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -132,6 +138,120 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures the user may send from a mailbox.
+     *
+     * @param sender  the mail server's entry for its address, or empty when the user may not send from it
+     * @param mailbox the mailbox
+     * @return the sender
+     * @throws ValidationException VAL_SENDER_NOT_ALLOWED when there is no entry
+     */
+    public StalwartIdentity ensureSender(Optional<StalwartIdentity> sender, MailboxKey mailbox) {
+        // The mail server lists only the addresses this user may send from
+        if (sender.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDER_NOT_ALLOWED,
+                    mailbox);
+            throw new ValidationException(ExceptionDomainMailError.VAL_SENDER_NOT_ALLOWED);
+        }
+        return sender.get();
+    }
+
+    /**
+     * Ensures a mail about to be sent goes to real addresses.
+     *
+     * @param recipients its recipients
+     * @throws ValidationException VAL_RECIPIENT_INVALID when there is none, or one is no address
+     */
+    public void ensureRecipients(List<StalwartEmailAddress> recipients) {
+        boolean isValid = !recipients.isEmpty();
+        // One wrong address is enough, because the mail goes to all or to none
+        for (StalwartEmailAddress recipient : recipients) {
+            isValid = isValid && recipient.email() != null
+                    && MailboxConstant.ADDRESS.matcher(recipient.email()).matches();
+        }
+        // A draft may be incomplete, a mail that is sent may not
+        if (!isValid) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.RECIPIENT_INVALID);
+            throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENT_INVALID);
+        }
+    }
+
+    /**
+     * Ensures a mail to send has an id of its own, which is what keeps it from being sent twice.
+     *
+     * @param sendId the id the client made
+     * @throws ValidationException VAL_SEND_ID_MISSING when there is none
+     */
+    public void ensureSendId(UUID sendId) {
+        // Without it a second request would send the mail again
+        if (sendId == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SEND_ID_MISSING);
+            throw new ValidationException(ExceptionDomainMailError.VAL_SEND_ID_MISSING);
+        }
+    }
+
+    /**
+     * Ensures no other request is handing over the same mail right now.
+     *
+     * @param isOnly    whether this request is the only one
+     * @param messageId the id the mail carries
+     * @throws BadGatewayException UPS_SENDING_UNCLEAR when another one is, because that one may still fail
+     */
+    public void ensureOnlyRequest(boolean isOnly, String messageId) {
+        // Saying that it was sent would be a guess, so the web app asks again
+        if (!isOnly) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_IN_HAND,
+                    messageId);
+            throw new BadGatewayException(ExceptionDomainMailError.UPS_SENDING_UNCLEAR);
+        }
+    }
+
+    /**
+     * Ensures no earlier request may still be sending a mail.
+     *
+     * @param isSettled whether it is known what became of the earlier request, or there was none
+     * @param messageId the id both requests carry
+     * @throws BadGatewayException UPS_SENDING_UNCLEAR when the mail server may still be working on it
+     */
+    public void ensureSettled(boolean isSettled, String messageId) {
+        // Sending it now could send it twice
+        if (!isSettled) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_UNSETTLED,
+                    messageId);
+            throw new BadGatewayException(ExceptionDomainMailError.UPS_SENDING_UNCLEAR);
+        }
+    }
+
+    /**
+     * Ensures the mail server took a mail to send, or refused it for its addresses, which the answer names.
+     *
+     * @param sent    what the server answered
+     * @param outside the addresses it does not send to
+     * @throws ValidationException VAL_MAIL_NOT_SENT when it refused the mail for any other reason
+     */
+    public void ensureTaken(StalwartSentEmail sent, List<String> outside) {
+        // The user can correct an address, but not what the server says otherwise
+        if (sent.isRefused() && outside.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_SENT,
+                    sent.emailId());
+            throw new ValidationException(ExceptionDomainMailError.VAL_MAIL_NOT_SENT);
+        }
+    }
+
+    /**
+     * Ensures a mail that is continued or replaced is a draft of the user's own.
+     *
+     * @param mail the mail
+     * @throws NotFoundException NOT_MAIL_FOUND for any other mail
+     */
+    public void ensureOwnDraft(FoundMail mail) {
+        // Continuing replaces the mail, which must never happen to a received or a sent one
+        if (mail.folder() != MailboxFolder.DRAFTS || mail.location().mailbox() != MailboxKey.OWN) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.DRAFT_NOT_FOUND, mail);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_MAIL_FOUND);
+        }
+    }
+
+    /**
      * Ensures the user is in a mailbox.
      *
      * @param mailboxes the mailboxes the user's sign-in opened
@@ -199,6 +319,22 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures a mail was called back before it left.
+     *
+     * @param isInTime     whether the mail server canceled the sending
+     * @param submissionId the sending
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail is on its way
+     */
+    public void ensureCanceled(boolean isInTime, String submissionId) {
+        // Putting the mail back would tell the user it was not sent
+        if (!isInTime) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_NOT_CANCELED,
+                    submissionId);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
+        }
+    }
+
+    /**
      * Ensures there is a folder that can take the role the server refused a new folder for.
      *
      * @param folder the folder of the same name, when it has no role
@@ -239,9 +375,11 @@ public class MailboxValidator {
      * @throws NotFoundException NOT_CHANGE_FOUND when the mail is gone or was moved again since
      */
     public void ensureStillThere(Optional<StalwartEmail> email, MailRestore restore) {
-        // A change that moved nothing can be undone wherever the mail is now
+        // A change that moved nothing can be undone wherever the mail is now. One that is back already is fine too: the
+        // undo may be sent again when it got stuck halfway
         boolean isMovedOn = email.isPresent() && restore.movedTo() != null
-                && !email.get().mailboxIds().containsKey(restore.movedTo());
+                && !email.get().mailboxIds().containsKey(restore.movedTo())
+                && !email.get().mailboxIds().keySet().equals(Set.copyOf(restore.folderIds()));
         // Both are too late to undo, and the web app says the same for them
         if (email.isEmpty() || isMovedOn) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.CHANGE_NOT_FOUND,

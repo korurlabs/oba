@@ -1,6 +1,6 @@
 package com.korur.oba.apps.mail.util;
 
-// 2. Third-party
+// 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -66,6 +66,27 @@ class MailFileNameUtilUnitTest {
 
             // Assert: no longer than a file system takes.
             assertThat(cleaned).hasSize(200).startsWith("a".repeat(199));
+        }
+    }
+
+    @Nested
+    @DisplayName("Cleaning a type")
+    class CleanType {
+
+        @Test
+        @DisplayName("A type that looks like one stays")
+        void type_stays() {
+            // Act and Assert: as the sender gave it.
+            assertThat(MailFileNameUtil.cleanType("application/vnd.ms-excel")).isEqualTo("application/vnd.ms-excel");
+        }
+
+        @ParameterizedTest(name = "<{0}>")
+        @NullSource
+        @ValueSource(strings = {"", "pdf", "text/html; charset=x", "text/html\r\nX-Other: 1"})
+        @DisplayName("Anything else is the type of an unknown file, so it carries nothing into a header")
+        void strangeType_isUnknown(String type) {
+            // Act and Assert: nothing of it is passed on.
+            assertThat(MailFileNameUtil.cleanType(type)).isEqualTo("application/octet-stream");
         }
     }
 }

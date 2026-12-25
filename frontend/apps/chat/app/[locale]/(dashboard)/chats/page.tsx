@@ -7,7 +7,7 @@ import {
   CHAT_CHANNEL_CONTENT_PARAMS,
   chatChannelPath,
   chatRouteHref,
-  defaultChatChannel,
+  firstReadableChatChannel,
   LEGACY_CHANNEL_ID_PARAM,
 } from "@/features/chat/lib/chat-route";
 import { chatDirectPath } from "@/features/chat/lib/chat-space";
@@ -32,7 +32,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * - an old link that names a direct message or group chat, as a notification
  *   about a mention there does, to the page of that conversation;
  * - otherwise, or when the reader cannot read that channel, to the reader's
- *   default channel: the first readable GENERAL channel in their own order.
+ *   default channel: the first GENERAL text channel in the shared order,
+ *   one of a space they are on first.
  *   What pointed into another channel is dropped.
  *
  * Without a readable channel, or when the channel list is unknown on the
@@ -41,18 +42,16 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function ChatsPage({ params, searchParams }: ChatsPageProps) {
   const [{ locale }, query] = await Promise.all([params, searchParams]);
-  const { channels, orgId, preferences } = await loadChatRoute();
+  const { channels } = await loadChatRoute();
 
-  if (channels && orgId) {
+  if (channels) {
     const legacyValue = query[LEGACY_CHANNEL_ID_PARAM];
     const legacyId = typeof legacyValue === "string" ? legacyValue : undefined;
-    const named = legacyId
-      ? channels.find((channel) => channel.id === legacyId && channel.member)
-      : undefined;
+    const named = legacyId ? channels.find((channel) => channel.id === legacyId) : undefined;
     if (legacyId && !named && (await isChatDirectConversation(legacyId))) {
       redirect({ href: chatRouteHref(chatDirectPath(legacyId), query, [LEGACY_CHANNEL_ID_PARAM]), locale });
     }
-    const target = named ?? defaultChatChannel(channels, preferences, orgId);
+    const target = named ?? firstReadableChatChannel(channels);
     if (target) {
       const drop = named
         ? [LEGACY_CHANNEL_ID_PARAM]
