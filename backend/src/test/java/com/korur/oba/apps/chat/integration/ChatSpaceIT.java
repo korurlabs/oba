@@ -6,31 +6,39 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+// 2. Third-party
 
 // 3. Java SDK
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.support.AbstractTenantIT;
+import com.korur.oba.support.RequestStatements;
 
 /**
  * Purpose:
- * Proves the member list of a space over HTTP: a space the caller does not read, or that does not exist,
- * answers 404, and an admin lists the readers of a space the admin does not read.
+ * Proves the space list over HTTP: a member sees the spaces they read and not the others, an admin sees
+ * every space with member false where they do not read it and with the assigned organization group names,
+ * a member never sees those names, the member list of a space the caller does not read answers 404, and
+ * a list of five spaces runs as many statements as a list of two.
  *
  * Bigger picture:
- * A space must never reach a user who neither reads it nor owns or administers the organization, so its
- * member list answers exactly like a missing space.
+ * The space rail of the Chat client is built from this list, so a space must never reach a user who
+ * neither reads it nor owns or administers the organization.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
  * @updated 2026-12-24
  */
-@DisplayName("Chat space member list")
+@DisplayName("Chat space list")
 class ChatSpaceIT extends AbstractTenantIT {
 
     private Tenant tenant;
@@ -60,6 +68,74 @@ class ChatSpaceIT extends AbstractTenantIT {
         jdbcTemplate.update("INSERT INTO kazan.chat_spaces (id, name, position, organization_id) VALUES (?, ?, ?, ?)",
                 spaceId, name, position, organizationId);
         return spaceId;
+    }
+
+    /**
+     * Inserts a space with a named reader, a space group and a custom group, so that every per-space
+     * lookup of the list would show in its statement count.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private void insertSpaceWithReadersAndGroups(String name, int position) {
+        UUID spaceId = insertSpace(name, position);
+        jdbcTemplate.update("INSERT INTO kazan.chat_space_members (space_id, user_id) VALUES (?, ?)",
+                spaceId, tenant.member().getUser().getId());
+        jdbcTemplate.update("INSERT INTO kazan.chat_space_groups (id, name, position, space_id, organization_id) "
+                + "VALUES (?, ?, 0, ?, ?)", UUID.randomUUID(), name + " group", spaceId, organizationId);
+        UUID groupId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO shrine.organization_groups (id, organization_id, name, type) "
+                + "VALUES (?, ?, ?, 'CUSTOM'::shrine_organization_group_type_enum)", groupId, organizationId,
+                name + " team");
+        jdbcTemplate.update("INSERT INTO kazan.chat_space_organization_groups (space_id, group_id) VALUES (?, ?)",
+                spaceId, groupId);
+    }
+
+    /**
+     * Lists the spaces as the admin and counts the SQL statements the listing ran.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private long countStatementsOfListing(int amount) throws Exception {
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
+                mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.admin().getUser()), null))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.length()").value(amount))).size();
+    }
+
+    @Test
+    @DisplayName("A member lists the spaces they read, without organization group names")
+    void member_listsTheSpacesTheyRead() throws Exception {
+        // Arrange: the member is named on the team space only, as set up above.
+
+        // Act and Assert: the team space is listed as read, with one reader and no group names; the board is not.
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(hasItem(teamSpaceId.toString())))
+                .andExpect(jsonPath("$.data[*].id").value(not(hasItem(boardSpaceId.toString()))))
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].member").value(contains(true)))
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberCount").value(contains(1)))
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].organizationGroups[*]").isEmpty());
+    }
+
+    @Test
+    @DisplayName("An admin lists every space, with member false and the organization group names")
+    void admin_listsEverySpaceWithGroupNames() throws Exception {
+        // Arrange: the admin is named on neither space.
+
+        // Act and Assert: both spaces are listed, the board with member false and the team with its group name.
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(hasItem(boardSpaceId.toString())))
+                .andExpect(jsonPath("$.data[?(@.id == '" + boardSpaceId + "')].member").value(contains(false)))
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].organizationGroups[*].name")
+                        .value(contains("Developers")));
     }
 
     @Test
@@ -97,5 +173,32 @@ class ChatSpaceIT extends AbstractTenantIT {
                         jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
+    }
+
+    /**
+     * A space shows its reader count, its space groups and its organization groups, so these are read for
+     * the whole list at once, never one space at a time.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    @Test
+    @DisplayName("A list of 2 and a list of 5 spaces with readers and groups run the same number of statements")
+    void listSpaces_twoAndFiveSpaces_runTheSameNumberOfStatements() throws Exception {
+        // Arrange: the two spaces of the setup; the first call warms the plan caches and the connection pool.
+        countStatementsOfListing(2);
+        long statementsForTwo = countStatementsOfListing(2);
+        // Three more spaces, each with a named reader, a space group and an organization group.
+        for (int index = 0; index < 3; index++) {
+            insertSpaceWithReadersAndGroups("Space " + index, 10 + index);
+        }
+
+        // Act: the admin lists the five spaces.
+        long statementsForFive = countStatementsOfListing(5);
+
+        // Assert: the longer list runs no more statements.
+        assertEquals(statementsForTwo, statementsForFive, "statements for 5 vs 2 spaces");
     }
 }
