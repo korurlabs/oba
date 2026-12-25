@@ -154,6 +154,19 @@ describe("files of a new mail", () => {
     expect(screen.byAttribute("aria-label", "Remove a.txt")).toEqual([]);
   });
 
+  test("go once more by themselves when the server passed nothing on", async () => {
+    const screen = await compose();
+    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", 0.2));
+    await attach(screen, file("a.txt"));
+    allowRequests();
+    await screen.act(() => Bun.sleep(400));
+    await screen.settle();
+    expect(uploads()).toBe(2);
+    expect(texts()).toEqual([]);
+    await submit(screen);
+    expect(sentFiles("post /mail/messages")).toEqual(["upload-a.txt"]);
+  });
+
   test("hold the mail back while they are on their way, and stop when the user leaves", async () => {
     const screen = await renderMail(<TwoPages views={["sent", "inbox"]} />, "?compose=new");
     failRequests(UPLOAD, "pending");
