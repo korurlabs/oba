@@ -55,6 +55,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 public class ChatSpaceGroupController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatSpaceGroupController.class);
+    private static final String CHAT_SPACES_PATH = "/chat/spaces";
     private static final String CHAT_GROUPS_PATH = "/chat/groups";
 
     private final ChatSpaceGroupService chatSpaceGroupService;
@@ -73,13 +74,14 @@ public class ChatSpaceGroupController {
      * @param request        the name
      * @return the space
      */
-    @PostMapping("/chat/spaces/{spaceId}/groups")
+    @PostMapping(CHAT_SPACES_PATH + "/{spaceId}/groups")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Create chat space group",
             description = "OWNER or ADMIN only; the group goes after the last one; at most 50 groups per space")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Group created"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
             @ApiResponse(responseCode = "422", description = "Blank or too long name (GEN_VAL_001), or the space has "
@@ -121,6 +123,7 @@ public class ChatSpaceGroupController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Group not found (KAZ_NOT_036)"),
             @ApiResponse(responseCode = "422", description = "Blank or too long name (GEN_VAL_001)"),
@@ -162,6 +165,7 @@ public class ChatSpaceGroupController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Group not found (KAZ_NOT_036)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

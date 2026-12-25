@@ -1108,113 +1108,27 @@ class ChatValidatorUnitTest {
     class EnsureSpaceOrganizationGroupLimitNotExceeded {
 
         @Test
-        @DisplayName("A space with 50 groups is within its limit")
-        void fiftyGroups_pass() {
+        @DisplayName("A space with as many groups as the limit allows is within its limit")
+        void groupsAtTheLimit_pass() {
             // Arrange: a space that carries exactly the most groups allowed, as passed below.
 
             // Act and Assert: the check passes.
-            assertThatCode(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(UUID.randomUUID(), 50))
+            assertThatCode(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(UUID.randomUUID(),
+                    ChatConstant.MAX_ORGANIZATION_GROUPS_PER_SPACE))
                     .doesNotThrowAnyException();
         }
 
         @Test
-        @DisplayName("A space with 51 groups is refused")
-        void fiftyOneGroups_areRefused() {
+        @DisplayName("A space with one group more than the limit allows is refused")
+        void groupsAboveTheLimit_areRefused() {
             // Arrange: a space that carries one group more than allowed, as passed below.
 
             // Act and Assert: the check refuses it with the group limit code.
-            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(UUID.randomUUID(), 51))
+            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(UUID.randomUUID(),
+                    ChatConstant.MAX_ORGANIZATION_GROUPS_PER_SPACE + 1))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("ensureSpaceGroupLimitNotReached: a space has at most 50 groups")
-    class EnsureSpaceGroupLimitNotReached {
-
-        @Test
-        @DisplayName("A space below the limit takes another group")
-        void belowLimit_passes() {
-            // Arrange: a space with 49 groups.
-            long liveGroups = 49;
-
-            // Act and Assert: the check passes.
-            assertThatCode(() -> validator.ensureSpaceGroupLimitNotReached(UUID.randomUUID(), liveGroups))
-                    .doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A space with 50 groups takes no more")
-        void atLimit_isRefused() {
-            // Arrange: a space with 50 groups.
-            long liveGroups = 50;
-
-            // Act and Assert: the check refuses another group with KAZ_VAL_124.
-            assertThatThrownBy(() -> validator.ensureSpaceGroupLimitNotReached(UUID.randomUUID(), liveGroups))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_GROUP_LIMIT_REACHED.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("ensureLayoutCurrent: an order names exactly the live items, each once")
-    class EnsureLayoutCurrent {
-
-        @Test
-        @DisplayName("An order naming every live item once, in any order, passes")
-        void everyLiveItemOnce_passes() {
-            // Arrange: two live items.
-            UUID first = UUID.randomUUID();
-            UUID second = UUID.randomUUID();
-
-            // Act and Assert: an order naming both once, the other way round, is accepted.
-            assertThatCode(() -> validator.ensureLayoutCurrent(List.of(first, second),
-                    List.of(second, first))).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("An order missing an item added meanwhile is stale")
-        void missingItem_isStale() {
-            // Arrange: a second live item the order does not know of.
-            UUID first = UUID.randomUUID();
-
-            // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first, UUID.randomUUID()), List.of(first)))
-                    .isInstanceOf(ConflictException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
-        }
-
-        @Test
-        @DisplayName("An order naming an item removed meanwhile is stale")
-        void removedItem_isStale() {
-            // Arrange: one live item, and an order that also names one that is gone.
-            UUID first = UUID.randomUUID();
-
-            // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first),
-                    List.of(first, UUID.randomUUID())))
-                    .isInstanceOf(ConflictException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
-        }
-
-        @Test
-        @DisplayName("An order naming an item twice is stale even when it names every live item")
-        void repeatedItem_isStale() {
-            // Arrange: two live items, and an order that names the first one twice.
-            UUID first = UUID.randomUUID();
-            UUID second = UUID.randomUUID();
-
-            // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first, second),
-                    List.of(first, second, first)))
-                    .isInstanceOf(ConflictException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
         }
     }
 

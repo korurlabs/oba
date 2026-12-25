@@ -150,6 +150,7 @@ public class ChatChannelController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space group not found (KAZ_NOT_036)"),
             @ApiResponse(responseCode = "422", description = "Blank or too long name, missing purpose, or blank or too "
@@ -199,6 +200,7 @@ public class ChatChannelController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Channel or space group not found (KAZ_NOT_015, KAZ_NOT_036)"),
             @ApiResponse(responseCode = "422", description = "Blank or too long name, missing purpose, or blank or too "

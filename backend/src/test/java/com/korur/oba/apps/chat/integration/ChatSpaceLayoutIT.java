@@ -57,6 +57,7 @@ class ChatSpaceLayoutIT extends AbstractTenantIT {
                 spaceId, "Engineering", 5, organizationId);
     }
 
+    // A live group of the space stored directly, at the given position.
     private UUID insertGroup(String name, int position) {
         UUID groupId = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO kazan.chat_space_groups (id, name, position, space_id, organization_id) "
@@ -64,13 +65,7 @@ class ChatSpaceLayoutIT extends AbstractTenantIT {
         return groupId;
     }
 
-    private void expectStaleLayout(String body) throws Exception {
-        mockMvc.perform(in(tenant, put("/chat/spaces/" + spaceId + "/layout"), jwtOf(tenant.admin().getUser()),
-                        body))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAZ_STA_048"));
-    }
-
+    // A live general channel of the space stored directly, in the given group or none, at the given position.
     private UUID insertChannel(String name, UUID spaceGroupId, int position) {
         UUID channelId = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, "
@@ -81,6 +76,7 @@ class ChatSpaceLayoutIT extends AbstractTenantIT {
         return channelId;
     }
 
+    // The ids written as a JSON array of strings, for a request body.
     private static String jsonArray(List<UUID> items) {
         List<String> quoted = new ArrayList<>();
         // Every item is written as a quoted JSON string.
@@ -90,10 +86,59 @@ class ChatSpaceLayoutIT extends AbstractTenantIT {
         return "[" + String.join(",", quoted) + "]";
     }
 
+    // The admin saves a layout of the space that answers 409 KAZ_STA_048 as stale.
+    private void expectStaleLayout(String body) throws Exception {
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + spaceId + "/layout"), jwtOf(tenant.admin().getUser()),
+                        body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_048"));
+    }
+
+    // The organization's live spaces in their stored order.
+    private List<UUID> selectLiveSpacesInOrder() {
+        return jdbcTemplate.queryForList("SELECT id FROM kazan.chat_spaces WHERE organization_id = ? "
+                + "AND deleted = false ORDER BY position, id", UUID.class, organizationId);
+    }
+
     @Test
-    @DisplayName("An admin's layout reorders groups and channels, moves a channel into a group, "
-            + "and the channel list follows it")
-    void currentLayout_isStoredAndListedInOrder() throws Exception {
+    @DisplayName("An admin's layout swaps the groups and is answered with the space in the new order")
+    void currentLayout_answersTheSpaceInItsNewOrder() throws Exception {
+        // Arrange: two groups, and a layout that puts sales above design.
+        UUID design = insertGroup("Design", 0);
+        UUID sales = insertGroup("Sales", 1);
+        String body = "{\"channelIds\":[],\"groups\":[{\"spaceGroupId\":\"" + sales + "\",\"channelIds\":[]},"
+                + "{\"spaceGroupId\":\"" + design + "\",\"channelIds\":[]}]}";
+
+        // Act and Assert: the admin saves the layout and gets the space with sales above design.
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + spaceId + "/layout"), jwtOf(tenant.admin().getUser()),
+                        body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.groups[*].name").value(contains("Sales", "Design")));
+    }
+
+    @Test
+    @DisplayName("A channel the layout lists under another group moves into it")
+    void currentLayout_movesTheChannelIntoItsGroup() throws Exception {
+        // Arrange: an ungrouped channel, and a layout that lists it under the sales group.
+        UUID sales = insertGroup("Sales", 0);
+        UUID general = insertChannel("general", null, 0);
+        String body = "{\"channelIds\":[],\"groups\":[{\"spaceGroupId\":\"" + sales + "\",\"channelIds\":"
+                + jsonArray(List.of(general)) + "}]}";
+
+        // Act: the admin saves the layout.
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + spaceId + "/layout"), jwtOf(tenant.admin().getUser()),
+                        body))
+                .andExpect(status().isOk());
+
+        // Assert: general now sits in sales.
+        UUID generalGroup = jdbcTemplate.queryForObject("SELECT space_group_id FROM kazan.chat_channels WHERE id = ?",
+                UUID.class, general);
+        assertThat(generalGroup).isEqualTo(sales);
+    }
+
+    @Test
+    @DisplayName("The channel list follows the saved layout: ungrouped first, then each group in order")
+    void currentLayout_ordersTheChannelList() throws Exception {
         // Arrange: two groups, two ungrouped channels and one channel in each group; the layout swaps the
         // groups and moves general into sales behind leads.
         UUID design = insertGroup("Design", 0);
@@ -105,17 +150,11 @@ class ChatSpaceLayoutIT extends AbstractTenantIT {
         String body = "{\"channelIds\":" + jsonArray(List.of(random)) + ",\"groups\":["
                 + "{\"spaceGroupId\":\"" + sales + "\",\"channelIds\":" + jsonArray(List.of(leads, general)) + "},"
                 + "{\"spaceGroupId\":\"" + design + "\",\"channelIds\":" + jsonArray(List.of(mockups)) + "}]}";
-
-        // Act: the admin saves the layout and gets the space with sales above design.
         mockMvc.perform(in(tenant, put("/chat/spaces/" + spaceId + "/layout"), jwtOf(tenant.admin().getUser()),
                         body))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.groups[*].name").value(contains("Sales", "Design")));
+                .andExpect(status().isOk());
 
-        // Assert: general now sits in sales, and the channel list follows the new layout.
-        UUID generalGroup = jdbcTemplate.queryForObject("SELECT space_group_id FROM kazan.chat_channels WHERE id = ?",
-                UUID.class, general);
-        assertThat(generalGroup).isEqualTo(sales);
+        // Act and Assert: the channel list shows the space's channels in the new layout.
         mockMvc.perform(in(tenant, get("/chat/channels"), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.spaceId == '" + spaceId + "')].id").value(contains(
@@ -139,13 +178,22 @@ class ChatSpaceLayoutIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("A layout that names a channel twice, or names one that is gone, answers 409")
-    void repeatedOrRemovedChannel_isRefused() throws Exception {
+    @DisplayName("A layout that names a channel twice answers 409")
+    void repeatedChannel_isRefused() throws Exception {
         // Arrange: the space has one channel.
         UUID general = insertChannel("general", null, 0);
 
-        // Act and Assert: naming it twice, or naming a channel the space does not have, is refused.
+        // Act and Assert: naming it twice is refused as stale.
         expectStaleLayout("{\"channelIds\":" + jsonArray(List.of(general, general)) + ",\"groups\":[]}");
+    }
+
+    @Test
+    @DisplayName("A layout that names a channel the space does not have answers 409")
+    void removedChannel_isRefused() throws Exception {
+        // Arrange: the space has one channel.
+        UUID general = insertChannel("general", null, 0);
+
+        // Act and Assert: naming a channel that is gone as well is refused as stale.
         expectStaleLayout("{\"channelIds\":" + jsonArray(List.of(general, UUID.randomUUID()))
                 + ",\"groups\":[]}");
     }
@@ -168,13 +216,18 @@ class ChatSpaceLayoutIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("A space of another organization answers 404, and a body without its lists answers 422")
-    void unknownSpaceOrIncompleteBody_isRefused() throws Exception {
+    @DisplayName("A space the organization does not have answers 404")
+    void unknownSpace_isNotFound() throws Exception {
         // Act and Assert: a space ID the organization does not have is not found.
         mockMvc.perform(in(tenant, put("/chat/spaces/" + UUID.randomUUID() + "/layout"),
                         jwtOf(tenant.admin().getUser()), "{\"channelIds\":[],\"groups\":[]}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
+    }
+
+    @Test
+    @DisplayName("A layout without its group list answers 422")
+    void layoutWithoutGroups_isInvalid() throws Exception {
         // Act and Assert: a layout without its group list is invalid.
         mockMvc.perform(in(tenant, put("/chat/spaces/" + spaceId + "/layout"), jwtOf(tenant.admin().getUser()),
                         "{\"channelIds\":[]}"))
@@ -183,12 +236,10 @@ class ChatSpaceLayoutIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("An admin's space order is stored, and one missing a live space answers 409")
-    void spaceOrder_isStoredAndStaleOrderRefused() throws Exception {
-        // Arrange: the organization's live spaces, and the same list the other way round.
-        List<UUID> live = jdbcTemplate.queryForList("SELECT id FROM kazan.chat_spaces WHERE organization_id = ? "
-                + "AND deleted = false ORDER BY position, id", UUID.class, organizationId);
-        List<UUID> reversed = new ArrayList<>(live);
+    @DisplayName("An admin's space order is stored")
+    void spaceOrder_isStored() throws Exception {
+        // Arrange: the organization's live spaces the other way round.
+        List<UUID> reversed = new ArrayList<>(selectLiveSpacesInOrder());
         Collections.reverse(reversed);
 
         // Act: the admin saves the reversed order.
@@ -196,10 +247,14 @@ class ChatSpaceLayoutIT extends AbstractTenantIT {
                         "{\"spaceIds\":" + jsonArray(reversed) + "}"))
                 .andExpect(status().isOk());
 
-        // Assert: the spaces are stored in the new order, and an order missing a live space answers 409.
-        List<UUID> stored = jdbcTemplate.queryForList("SELECT id FROM kazan.chat_spaces WHERE organization_id = ? "
-                + "AND deleted = false ORDER BY position", UUID.class, organizationId);
-        assertThat(stored).containsExactlyElementsOf(reversed);
+        // Assert: the spaces are stored in the new order.
+        assertThat(selectLiveSpacesInOrder()).containsExactlyElementsOf(reversed);
+    }
+
+    @Test
+    @DisplayName("A space order missing a live space answers 409")
+    void staleSpaceOrder_isRefused() throws Exception {
+        // Act and Assert: an order naming only one of the organization's spaces is refused as stale.
         mockMvc.perform(in(tenant, put("/chat/spaces/order"), jwtOf(tenant.admin().getUser()),
                         "{\"spaceIds\":" + jsonArray(List.of(spaceId)) + "}"))
                 .andExpect(status().isConflict())
@@ -207,13 +262,18 @@ class ChatSpaceLayoutIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("A member may neither arrange a space nor order the spaces")
-    void member_mayNotArrangeOrOrder() throws Exception {
+    @DisplayName("A member may not arrange a space")
+    void member_mayNotArrangeASpace() throws Exception {
         // Act and Assert: a member saving a layout is refused.
         mockMvc.perform(in(tenant, put("/chat/spaces/" + spaceId + "/layout"), jwtOf(tenant.member().getUser()),
                         "{\"channelIds\":[],\"groups\":[]}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
+    }
+
+    @Test
+    @DisplayName("A member may not order the spaces")
+    void member_mayNotOrderTheSpaces() throws Exception {
         // Act and Assert: a member saving the space order is refused.
         mockMvc.perform(in(tenant, put("/chat/spaces/order"), jwtOf(tenant.member().getUser()),
                         "{\"spaceIds\":" + jsonArray(List.of(spaceId)) + "}"))
