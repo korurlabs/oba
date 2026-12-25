@@ -16,12 +16,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
@@ -127,7 +129,7 @@ public class MailboxWriteController {
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "422",
-                    description = "A wrong field (GEN_VAL_001), files too large together (STW_VAL_001) or gone "
+                    description = "A wrong field or id (GEN_VAL_001), files too large together (STW_VAL_001) or gone "
                             + "(STW_VAL_002), a full mailbox (STW_VAL_003), not a sender (MAIL_VAL_003) "
                             + "or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an address outside the "
                             + "organization (MAIL_VAL_006) or without a mailbox (MAIL_VAL_007)"),
@@ -138,7 +140,8 @@ public class MailboxWriteController {
     public ResponseEntity<CustomResponse<MailboxSentResponse>> replyToMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "The mail to answer, as a list named it", example = "own.eaaaaab")
-            @PathVariable String mailId,
+            @PathVariable @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN,
+                    message = MailboxConstant.MAIL_ID_REFUSED) String mailId,
             @Valid @RequestBody MailboxReplyRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REPLY_REQUEST);
         MailboxSentResponse response = mailboxWriteService.replyToMail(mailId, request);

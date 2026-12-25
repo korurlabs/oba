@@ -6,6 +6,7 @@ package com.korur.oba.apps.chat.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,8 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * A channel is listed under a group through the spaceGroupId column of {@link ChatChannel}. The database does not
  * check that a group shares its space's organization or that its channels are in its space; the writing code must.
  * Deleting is soft, and the foreign key clears a channel's group only on a hard delete, so channels leave first.
+ * The version is Hibernate's optimistic lock: a write from a copy older than the stored row fails instead of
+ * overwriting a newer change.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -97,4 +100,17 @@ public class ChatSpaceGroup extends SoftDeleteBaseEntity {
      */
     @Column(name = "created_by_id", nullable = true)
     private UUID createdBy;
+
+    /**
+     * Optimistic locking counter, raised by every write, so a client that updates an older version is refused
+     * instead of overwriting a newer change.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
 }
