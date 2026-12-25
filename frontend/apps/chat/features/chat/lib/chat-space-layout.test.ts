@@ -11,6 +11,7 @@ import {
 
 const space: ChatSpaceResponse = {
   id: "s1",
+  version: 0,
   name: "Space",
   position: 0,
   member: true,
