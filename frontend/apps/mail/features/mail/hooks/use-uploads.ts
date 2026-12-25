@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import { uploadFile } from "../api";
 import { mailProblemOf } from "../lib/mail-problem";
-import { MAX_FILES, MAX_FILE_BYTES, type MailFile } from "../schemas";
+import { MAX_FILES, MAX_FILE_BYTES, MAX_MAIL_BYTES, type MailFile } from "../schemas";
 
 /** The mail server took as much from the user as it allows for now. */
 const QUOTA_USED = "STW_API_001";
@@ -33,6 +33,8 @@ export function useUploads(attached: readonly MailFile[], onUploaded: (file: Mai
   const tProblem = useTranslations("problems");
   const [uploads, setUploads] = useState<Upload[]>([]);
   const running = useRef(new Map<string, AbortController>());
+  // Sizes of the files this form uploads, by id; the API counts what a forward or draft brings.
+  const sizes = useRef(new Map<string, number>());
 
   useEffect(() => {
     const all = running.current;
@@ -47,9 +49,11 @@ export function useUploads(attached: readonly MailFile[], onUploaded: (file: Mai
     const id = crypto.randomUUID();
     const controller = new AbortController();
     running.current.set(id, controller);
+    sizes.current.set(id, file.size);
     setUploads((before) => [...before, { id, name: file.name }]);
     try {
       const { data } = await uploadFile(file, controller.signal);
+      if (data) sizes.current.set(data.id, file.size);
       if (data && !controller.signal.aborted) onUploaded(data);
     } catch (error) {
       // The page told the user when it stopped the upload.
@@ -61,6 +65,7 @@ export function useUploads(attached: readonly MailFile[], onUploaded: (file: Mai
       showError(t(refusal ?? "failed", { name: file.name, reason }));
     } finally {
       running.current.delete(id);
+      sizes.current.delete(id);
       if (!controller.signal.aborted) {
         setUploads((before) => before.filter((it) => it.id !== id));
       }
@@ -70,9 +75,16 @@ export function useUploads(attached: readonly MailFile[], onUploaded: (file: Mai
   const pick = (files: readonly File[]) => {
     const room = MAX_FILES - attached.length - running.current.size;
     if (files.length > room) showError(t("tooMany", { count: MAX_FILES }));
+    const ids = [...attached.map((file) => file.id), ...running.current.keys()];
+    let total = ids.reduce((sum, id) => sum + (sizes.current.get(id) ?? 0), 0);
     for (const file of files.slice(0, Math.max(room, 0))) {
       if (file.size > MAX_FILE_BYTES) showError(t("tooLarge", { name: file.name }));
-      else void upload(file);
+      else if (total + file.size > MAX_MAIL_BYTES) {
+        showError(t("tooLargeTogether", { name: file.name }));
+      } else {
+        total += file.size;
+        void upload(file);
+      }
     }
   };
 

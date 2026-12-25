@@ -91,6 +91,21 @@ describe("files of a new mail", () => {
     expect(uploads()).toBe(1);
   });
 
+  test("over 25 MB together are refused before anything is sent, also in a second pick", async () => {
+    const MB = 1024 * 1024;
+    const screen = await compose();
+    await attach(screen, file("a.pdf", 10 * MB), file("b.pdf", 10 * MB), file("c.pdf", 10 * MB));
+    await attach(screen, file("d.pdf", 6 * MB), file("e.pdf", 5 * MB));
+    expect(texts()).toEqual([
+      "c.pdf was not attached. The files of one mail can be at most 25 MB together.",
+      "d.pdf was not attached. The files of one mail can be at most 25 MB together.",
+    ]);
+    expect(uploads()).toBe(3);
+    await press(screen, "Remove a.pdf");
+    await attach(screen, file("d.pdf", 6 * MB));
+    expect(uploads()).toBe(4);
+  });
+
   test("stop at twenty", async () => {
     const screen = await compose();
     await attach(screen, ...Array.from({ length: 22 }, (_, index) => file(`${index}.txt`)));

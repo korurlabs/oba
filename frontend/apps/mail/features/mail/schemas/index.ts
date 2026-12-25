@@ -155,9 +155,10 @@ export const composeFormSchema = (t: (key: "toRequired" | "toInvalid") => string
 /** The longest values the API takes. */
 export const LONGEST = { to: 320, subject: 900, text: 200_000 } as const;
 
-/** The files the API takes with one mail, and the size of each. */
+/** The files the API takes with one mail, the size of each, and of all together. */
 export const MAX_FILES = 20;
 export const MAX_FILE_BYTES = 12 * 1024 * 1024;
+export const MAX_MAIL_BYTES = 25 * 1024 * 1024;
 
 /** A written mail, to send or to keep as a draft. */
 export const writtenMailSchema = composeValuesSchema.extend({
