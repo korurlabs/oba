@@ -120,7 +120,7 @@ class ChatSpaceGroupServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("createGroup: adding a section to a space")
+    @DisplayName("createGroup: adding a group to a space")
     class CreateGroup {
 
         private final ChatSpaceGroupCreateRequest request = new ChatSpaceGroupCreateRequest("Projects");
@@ -247,7 +247,7 @@ class ChatSpaceGroupServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("updateGroup: renaming a section")
+    @DisplayName("updateGroup: renaming a group")
     class UpdateGroup {
 
         private final ChatSpaceGroup group = aGroupAt(1);
@@ -355,7 +355,7 @@ class ChatSpaceGroupServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("deleteGroup: removing a section")
+    @DisplayName("deleteGroup: removing a group")
     class DeleteGroup {
 
         private final ChatSpaceGroup group = aGroupAt(0);
