@@ -23,9 +23,9 @@ import com.korur.oba.apps.chat.entity.ChatChannel;
  * The organization and the creator of a new channel are set by the channel
  * service; the reader's membership and the member count of a response are
  * computed there and passed in. The space, the space group and the position
- * are managed by the channel and space group services, so the request
- * mappings leave them unchanged. Names and topics are stored trimmed, so two
- * that differ only in surrounding spaces read the same.
+ * are managed by the channel and space group services, so the request mappings leave
+ * them unchanged. Names and topics are stored trimmed, so two that
+ * differ only in surrounding spaces read the same.
  *
  * @docType STANDARD
  * @author Merthan Tukus

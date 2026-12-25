@@ -714,7 +714,7 @@ class ChatChannelServiceImplUnitTest {
                     anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED.getCode());
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_CHANNEL_VERSION_OUTDATED.getCode());
             assertThat(channel.getName()).isEqualTo("release");
             verify(chatChannelRepository, never()).saveAndFlush(any());
             verify(applicationEventPublisher, never()).publishEvent(any());
@@ -731,6 +731,22 @@ class ChatChannelServiceImplUnitTest {
                     anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL));
 
             // Assert: the renamed channel is flushed, which raises its version for the response.
+            assertThat(savedChannel().getName()).isEqualTo("renamed");
+        }
+
+        @Test
+        @DisplayName("An update without a version, from an installed mobile app, is stored as before")
+        void missingVersion_isStoredUnchecked() {
+            // Arrange: a general channel another admin changed since, and an update that sends no version.
+            ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
+            channel.setVersion(5L);
+            ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("renamed", ChatChannelVisibility.PUBLIC,
+                    ChatChannelPurpose.GENERAL, null, null);
+
+            // Act: the admin renames it.
+            service.updateChannel(admin, organizationId, channelId, request);
+
+            // Assert: the rename is stored without a version comparison.
             assertThat(savedChannel().getName()).isEqualTo("renamed");
         }
 

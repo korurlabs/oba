@@ -18,13 +18,14 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
  * Purpose:
- * Full update of a channel: name, purpose and topic, with the version the
- * client read.
+ * Full update of a channel: name, purpose and topic, with the version the client read.
  *
  * Bigger picture:
  * The type and the visibility never change. Visibility is still accepted, as
  * null or PUBLIC, for clients that send it. A stale version is refused with
  * 409, so an admin who edits from an old copy does not overwrite a newer change.
+ * The version is optional because installed mobile apps do not send it; it
+ * becomes required once they are gone.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -58,10 +59,8 @@ public record ChatChannelUpdateRequest(
         @Size(max = ChatConstant.MAX_CHANNEL_TOPIC_LENGTH, message = "Topic must be at most 250 characters")
         String topic,
 
-        // The version the client read; a missing one is refused with 422, any other than the stored one with 409.
-        @Schema(description = "The channel version the change is based on",
-                requiredMode = Schema.RequiredMode.REQUIRED, example = "3")
-        @NotNull(message = "Version is required")
+        @Schema(description = "The channel version the change is based on; another one answers 409. Optional because "
+                + "installed mobile apps do not send it: an update without it runs unchecked", nullable = true, example = "3")
         Long version
 ) {
 }
