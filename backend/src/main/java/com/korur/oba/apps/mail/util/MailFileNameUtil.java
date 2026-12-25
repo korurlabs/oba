@@ -48,6 +48,11 @@ public final class MailFileNameUtil {
      */
     public static String cleanType(String type) {
         // It only chooses an icon, and must not carry anything else into a header
+        return selectType(type);
+    }
+
+    private static String selectType(String type) {
+        // The sender can write anything there
         if (type != null && MailboxConstant.CONTENT_TYPE.matcher(type).matches()) {
             return type;
         }

@@ -1,9 +1,7 @@
 package com.korur.oba.apps.mail.service.impl;
 
 // 1. Framework-level
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
@@ -27,7 +25,6 @@ import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.internal.SentMail;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
-import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
@@ -40,9 +37,7 @@ import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.service.MailboxWriteService;
-import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
-import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
@@ -78,7 +73,6 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
     private final MailboxMapper mailboxMapper;
     private final StalwartMailClient stalwartMailClient;
     private final StalwartSubmissionClient stalwartSubmissionClient;
-    private final StalwartFileClient stalwartFileClient;
     private final LoggingService loggingService;
 
     @Override
@@ -91,21 +85,26 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         Optional<FoundMail> earlierDraft = mailLocator.findDraft(mailboxes, request.draftId());
         // Only an address the user may send from
         StalwartIdentity sender = mailComposeHelper.findSender(mailboxes, request.from());
-        // Where it goes, and where the undo puts it
+        // The folders of the user's own mailbox
         MailFolders folders = readOwnFolders(mailboxes);
+        // Where the draft goes
         String draftsId = findFolder(mailboxes, folders, MailboxFolder.DRAFTS.getRole());
+        // Where the undo puts it
         String trashId = findFolder(mailboxes, folders, MailboxConstant.ROLE_TRASH);
         // Save the new text first, so a failure never loses the old one
         String emailId = stalwartSubmissionClient.createEmail(mailboxes.accessToken(), mailboxes.ownAccountId(),
                 mailComposeHelper.buildMail(request, null, sender, draftsId));
+        // The id the web app goes on with
         String draftId = toOwnMailId(mailboxes, emailId);
-        // The undo throws the new draft away and brings the old one back
-        List<MailRestore> restores = new ArrayList<>();
-        restores.add(new MailRestore(draftId, List.of(trashId), draftsId, Map.of()));
+        // The undo throws the new draft away
+        List<MailRestore> restores = new ArrayList<>(List.of(new MailRestore(draftId, List.of(trashId), draftsId,
+                Map.of())));
+        // The old draft leaves, and the undo brings it back
         restores.addAll(discard(mailboxes, earlierDraft));
         // The token that does both
         String undoToken = mailUndoTokenHelper.write(new MailUndo(null, restores));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.DRAFT_SAVED, draftId);
+        // What the web app goes on with
         return mailboxMapper.toDraftResponse(draftId, undoToken);
     }
 
@@ -119,9 +118,11 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // Only an address the user may send from
         StalwartIdentity sender = mailComposeHelper.findSender(mailboxes, request.from());
-        // It starts as a draft and moves to Sent
+        // The folders of the user's own mailbox
         MailFolders folders = readOwnFolders(mailboxes);
+        // It starts as a draft
         String draftsId = findFolder(mailboxes, folders, MailboxFolder.DRAFTS.getRole());
+        // It moves there once the server takes it
         String sentId = findFolder(mailboxes, folders, MailboxFolder.SENT.getRole());
         // Hand it over to be sent
         SentMail sent = mailSendHelper.send(mailboxes, folders,
@@ -131,8 +132,10 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         // The undo makes it a draft again
         MailRestore backToDrafts = new MailRestore(toOwnMailId(mailboxes, sent.emailId()), List.of(draftsId), sentId,
                 Map.of(MailboxConstant.KEYWORD_DRAFT, true));
+        // The token that calls it back first
         String undoToken = writeUndo(sent, List.of(backToDrafts));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.MAIL_SENT, sent.emailId());
+        // How to undo it, and who did not get it
         return mailboxMapper.toSentResponse(sent, undoToken);
     }
 
@@ -147,38 +150,26 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         StalwartIdentity sender = mailComposeHelper.findSender(mailboxes, mail.location().mailbox());
         // The reply is kept in the user's own mailbox, also when it is from info
         MailFolders folders = readOwnFolders(mailboxes);
+        // It starts as a draft
         String draftsId = findFolder(mailboxes, folders, MailboxFolder.DRAFTS.getRole());
+        // It moves there once the server takes it
         String sentId = findFolder(mailboxes, folders, MailboxFolder.SENT.getRole());
+        // Where the undo puts it
         String trashId = findFolder(mailboxes, folders, MailboxConstant.ROLE_TRASH);
         // Hand it over to be sent
         SentMail sent = mailSendHelper.send(mailboxes, folders, mailComposeHelper.buildReply(request,
                 mail.email(), mail.folder() == MailboxFolder.SENT, sender, draftsId), sender, sentId);
-        // The undo throws the reply away and leaves the mail unanswered
-        List<MailRestore> restores = new ArrayList<>();
-        restores.add(new MailRestore(toOwnMailId(mailboxes, sent.emailId()), List.of(trashId), sentId, Map.of()));
+        // The undo throws the reply away
+        List<MailRestore> restores = new ArrayList<>(List.of(new MailRestore(toOwnMailId(mailboxes, sent.emailId()),
+                List.of(trashId), sentId, Map.of())));
+        // The mail counts as answered, until the undo takes that back
         restores.addAll(markAnswered(mailboxes, mail));
         // The token that does both
         String undoToken = writeUndo(sent, restores);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.REPLY_SENT, sent.emailId(),
                 mailId);
+        // How to undo it, and who did not get it
         return mailboxMapper.toSentResponse(sent, undoToken);
-    }
-
-    @Override
-    public MailboxAttachmentResponse uploadFile(MultipartFile file) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADING,
-                file.getSize());
-        // Refused before the mail server is asked
-        mailboxValidator.ensureFileSize(file.getSize());
-        // The mailboxes this user's sign-in opens
-        OpenMailboxes mailboxes = mailboxAccessHelper.open();
-        // The type is only passed on to the recipient; Oba never acts on it
-        String contentType = MailFileNameUtil.cleanType(file.getContentType());
-        // The mail server keeps it until a mail names it, or removes it after a while
-        String fileId = stalwartFileClient.uploadFile(mailboxes.accessToken(), mailboxes.ownAccountId(),
-                MediaType.parseMediaType(contentType), file.getResource());
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADED, fileId);
-        return mailboxMapper.toAttachmentResponse(fileId, file.getOriginalFilename(), contentType, file.getSize());
     }
 
     private MailFolders readOwnFolders(OpenMailboxes mailboxes) {

@@ -93,12 +93,16 @@ public class MailLocator {
      * @throws NotFoundException NOT_MAIL_FOUND when the id means no draft of the user's own
      */
     public Optional<FoundMail> findDraft(OpenMailboxes mailboxes, String draftId) {
+        // Any other mail would be lost, because the new text takes its place
+        return selectDraft(mailboxes, draftId);
+    }
+
+    private Optional<FoundMail> selectDraft(OpenMailboxes mailboxes, String draftId) {
         // Most mails are written in one go
         if (draftId == null) {
             return Optional.empty();
         }
         FoundMail draft = find(mailboxes, draftId);
-        // The new text takes its place, so it must not be any other mail
         mailboxValidator.ensureOwnDraft(draft);
         return Optional.of(draft);
     }

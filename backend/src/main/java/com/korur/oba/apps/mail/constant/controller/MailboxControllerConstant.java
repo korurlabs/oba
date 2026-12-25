@@ -36,8 +36,6 @@ public final class MailboxControllerConstant {
     public static final String SEND_COMPLETED = "Mail request completed: send";
     public static final String UNDO_REQUEST = "Mail request received: undo";
     public static final String UNDO_COMPLETED = "Mail request completed: undo";
-    public static final String UPLOAD_REQUEST = "Mail request received: upload";
-    public static final String UPLOAD_COMPLETED = "Mail request completed: upload";
 
     public static final String MAILS_RETRIEVED = "Mails retrieved successfully";
     public static final String MAIL_RETRIEVED = "Mail retrieved successfully";
@@ -47,7 +45,6 @@ public final class MailboxControllerConstant {
     public static final String CHANGE_UNDONE = "Change undone successfully";
     public static final String DRAFT_SAVED = "Draft saved successfully";
     public static final String MAIL_SENT = "Mail sent successfully";
-    public static final String FILE_UPLOADED = "File uploaded successfully";
     public static final String COUNTS_RETRIEVED = "Mail counts retrieved successfully";
 
     // Tells the browser to save the file as it is and not to guess what it could show.

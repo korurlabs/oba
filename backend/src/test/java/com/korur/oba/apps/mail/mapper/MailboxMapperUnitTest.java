@@ -9,7 +9,10 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.SentMail;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,6 +64,35 @@ class MailboxMapperUnitTest {
         void token_isPassedOn() {
             // Act and Assert: the only field.
             assertThat(mapper.toChangeResponse("token").undoToken()).isEqualTo("token");
+        }
+    }
+
+    @Nested
+    @DisplayName("The answer to saving a draft")
+    class ToDraftResponse {
+
+        @Test
+        @DisplayName("It holds the draft's id and the token that undoes the save")
+        void draft_isMapped() {
+            // Act and Assert: every field.
+            assertThat(mapper.toDraftResponse("own.m9", "token"))
+                    .isEqualTo(new MailboxDraftResponse("own.m9", "token"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The answer to sending a mail")
+    class ToSentResponse {
+
+        @Test
+        @DisplayName("It holds the token that calls the mail back and who did not get it")
+        void sentMail_isMapped() {
+            // Arrange: a mail one of its recipients did not get.
+            SentMail sent = new SentMail("m9", "s1", List.of("nobody@example.test"));
+
+            // Act and Assert: every field.
+            assertThat(mapper.toSentResponse(sent, "token"))
+                    .isEqualTo(new MailboxSentResponse("token", List.of("nobody@example.test")));
         }
     }
 }

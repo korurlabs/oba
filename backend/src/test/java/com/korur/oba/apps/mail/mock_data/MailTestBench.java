@@ -128,7 +128,7 @@ public final class MailTestBench implements AutoCloseable {
         sendHelper = new MailSendHelper(sentHelper, changeHelper, validator, submissionClient, loggingService);
         writeService = new MailboxWriteServiceImpl(accessHelper, mailLocator, changeHelper,
                 new MailComposeHelper(submissionClient, validator, loggingService), sendHelper, undoTokenHelper,
-                validator, new MailboxMapper(), mailClient, submissionClient, fileClient, loggingService);
+                validator, new MailboxMapper(), mailClient, submissionClient, loggingService);
         accountProperties.setDomains(List.of(ORGANIZATION + ":example.test"));
         signIn(AYLA);
     }

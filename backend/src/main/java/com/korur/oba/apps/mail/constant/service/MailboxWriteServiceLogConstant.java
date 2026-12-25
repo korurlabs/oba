@@ -20,6 +20,4 @@ public final class MailboxWriteServiceLogConstant {
     public static final String MAIL_SENT = "Sent mail {}";
     public static final String REPLY_SENDING = "Sending a reply to mail {}";
     public static final String REPLY_SENT = "Sent reply {} to mail {}";
-    public static final String FILE_UPLOADING = "Uploading a file of {} bytes";
-    public static final String FILE_UPLOADED = "Uploaded file {}";
 }
