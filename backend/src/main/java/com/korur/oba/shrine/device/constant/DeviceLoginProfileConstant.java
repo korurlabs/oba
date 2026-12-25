@@ -1,5 +1,8 @@
 package com.korur.oba.shrine.device.constant;
 
+// 3. Java SDK
+import java.time.Duration;
+
 /**
  * Purpose:
  * Keys and fixed values of the profile that gives one Mac its Korur login. Every key in this class that is
@@ -27,6 +30,12 @@ public final class DeviceLoginProfileConstant {
     public static final String LOGIN_APP_IDENTIFIER = "com.korur.login";
     public static final String LOGIN_EXTENSION_IDENTIFIER = "com.korur.login.sso";
     public static final String LOGIN_CLIENT_ID = "korur-login-mac";
+
+    // ── Delivery ────────────────────────────────────────────────────────────
+    // A Mac whose token was asked for is left alone this long, whatever came of it.
+    public static final Duration REQUEST_INTERVAL = Duration.ofMinutes(30);
+    // A profile the Mac refused is sent again after a day, never in a loop.
+    public static final Duration RETRY_INTERVAL = Duration.ofHours(24);
 
     // ── Profile ─────────────────────────────────────────────────────────────
     // Fixed PayloadIdentifier: a new profile with a fresh token replaces the one the Mac has.
