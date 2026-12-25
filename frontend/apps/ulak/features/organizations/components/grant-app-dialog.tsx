@@ -18,7 +18,7 @@ import { SelectField, type SelectOption } from "@oba/shared/features/form";
 import {
   appGrantFormSchema,
   AppGrantTargetTypeSchema,
-  GrantedAppSchema,
+  OFFERED_APPS,
   type AppGrantFormValues,
 } from "@oba/shared/features/organizations/schemas";
 import { toAppGrantRequest } from "@oba/shared/features/organizations/lib/organization-request";
@@ -76,7 +76,7 @@ export function GrantAppDialog({ organizationId, open, onOpenChange }: GrantAppD
   } = useOrganizationGroups(organizationId);
 
   const appOptions = useMemo<SelectOption[]>(
-    () => GrantedAppSchema.options.map((app) => ({ value: app, label: appName(app) })),
+    () => OFFERED_APPS.map((app) => ({ value: app, label: appName(app) })),
     [appName]
   );
 

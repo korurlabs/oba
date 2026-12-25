@@ -34,9 +34,6 @@ export function organizationsWithApp(
  *
  * - Account and Vault are open to every user; Vault keeps its own access rules.
  * - Ulak needs an organization the user manages.
- * - Chat is a page of Kazan, so it needs an ACTIVE organization that grants
- *   both: without Kazan the page is closed, and without Chat the API lists
- *   none of its channels.
  * - Every other app needs an ACTIVE organization that grants it, or any ACTIVE
  *   organization while the API knows no grant for the app.
  */
@@ -47,8 +44,6 @@ export function canOpenApp(me: UserMe | null | undefined, appId: ObaAppId | Menu
       return true;
     case "ulak":
       return canManageOrganizations(me);
-    case "chat":
-      return organizationsWithApp(me, "KAZAN").some((organization) => hasApp(organization, "CHAT"));
     default: {
       const app = GRANTED_APP_OF[appId];
       if (app) return organizationsWithApp(me, app).length > 0;

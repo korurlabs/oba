@@ -1,6 +1,7 @@
 package com.korur.oba.apps.mail.controller;
 
 // 1. Framework-level
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -22,8 +23,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
-import org.springdoc.core.annotations.ParameterObject;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
@@ -31,6 +32,7 @@ import java.time.ZoneId;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
 import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
@@ -111,13 +113,15 @@ public class MailboxController {
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
                     + "no mailbox (STW_NOT_001)"),
+            @ApiResponse(responseCode = "422", description = "The id has not the form of a mail's id (GEN_VAL_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
     public ResponseEntity<CustomResponse<MailboxMessageResponse>> getMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "The mail, as a list named it", example = "own.eaaaaab")
-            @PathVariable String mailId,
+            @PathVariable @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN,
+                    message = MailboxConstant.MAIL_ID_REFUSED) String mailId,
             @Parameter(description = "Whether to show pictures from other servers, which tells the sender it was read")
             @RequestParam(defaultValue = "false") boolean showRemoteImages,
             @Parameter(description = "The user's time zone, which says when their day begins",
@@ -142,16 +146,19 @@ public class MailboxController {
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
                     + "mailbox (STW_NOT_001), or the file is not in it (MAIL_NOT_003) or gone (STW_NOT_003)"),
-            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001), or an id "
+                    + "has not the form of one (GEN_VAL_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
     public ResponseEntity<InputStreamResource> downloadAttachment(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "The mail, as a list named it", example = "own.eaaaaab")
-            @PathVariable String mailId,
+            @PathVariable @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN,
+                    message = MailboxConstant.MAIL_ID_REFUSED) String mailId,
             @Parameter(description = "The file, as the mail named it", example = "Gaaaaab")
-            @PathVariable String attachmentId) {
+            @PathVariable @Pattern(regexp = MailboxConstant.SERVER_ID_PATTERN,
+                    message = MailboxConstant.FILE_ID_REFUSED) String attachmentId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.FILE_REQUEST);
         MailFile file = mailboxQueryService.openAttachment(mailId, attachmentId);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.FILE_COMPLETED);

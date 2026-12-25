@@ -130,6 +130,12 @@ function ChatHeader({
         <h1 className={search ? "sr-only" : "flex min-w-0 text-sm font-semibold"}>
           <span className="truncate">{channel?.name ?? t("title")}</span>
         </h1>
+        {/* The topic says what the channel is for; hidden while the search takes the name's place. */}
+        {channel?.topic && !search && (
+          <p className="text-muted-foreground border-border min-w-0 truncate border-l pl-2 text-xs" title={channel.topic}>
+            {channel.topic}
+          </p>
+        )}
         {search}
       </div>
       {controls}

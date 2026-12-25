@@ -85,7 +85,8 @@ public class StalwartMailWriteClient {
                 FIELD_CREATE, Map.of(CALL_FOLDER, Map.of(FIELD_NAME, name, FIELD_ROLE, role))));
         // The server answers under the same name, with the id it gave the folder or with what stands in the way
         StalwartNewFolder folder = readNewFolder(accountId, answer);
-        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FOLDER_CREATED, role, accountId, folder.folderId());
+        // Without an id nothing was created, and the caller looks for the folder that is there
+        logNewFolder(role, accountId, folder);
         return folder;
     }
 
@@ -152,6 +153,15 @@ public class StalwartMailWriteClient {
         }
         loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, type);
         throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+    }
+
+    private void logNewFolder(String role, String accountId, StalwartNewFolder folder) {
+        // The name or the role is taken
+        if (folder.folderId() == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FOLDER_REFUSED, role, accountId, folder.sameNameId());
+            return;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FOLDER_CREATED, role, accountId, folder.folderId());
     }
 
     private void ensureNotRefused(String accountId, JsonNode refusal) {
