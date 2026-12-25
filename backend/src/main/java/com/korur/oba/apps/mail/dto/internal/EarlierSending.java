@@ -15,9 +15,9 @@ import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
  * @author Merthan Tukus
  * @since 2026-12-25
  * @updated 2026-12-25
- * @param sent      the mail one of them sent, or empty when none did
- * @param unsentIds the copies they left in Drafts, which are in the way once the mail is sent
- * @param state     the state of the mailbox that was looked through
+ * @param sent         the mail one of them sent, or empty when none did
+ * @param unsentCopies the copies they left in Drafts, which are in the way once the mail is sent
+ * @param state        the state of the mailbox that was looked through
  */
-public record EarlierSending(Optional<StalwartSentEmail> sent, List<String> unsentIds, StalwartMailboxState state) {
+public record EarlierSending(Optional<StalwartSentEmail> sent, List<String> unsentCopies, StalwartMailboxState state) {
 }
