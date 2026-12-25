@@ -17,8 +17,9 @@ public final class StalwartManagementConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
+    public static final String CAPABILITY_MANAGEMENT = "urn:stalwart:jmap";
     public static final List<String> USING_MANAGEMENT = List.of(StalwartConstant.CAPABILITY_CORE,
-            "urn:stalwart:jmap");
+            CAPABILITY_MANAGEMENT);
 
     // Signing in with any program. An account nobody can sign in to is shut, whatever else it may do.
     public static final String PERMISSION_SIGN_IN = "authenticate";
