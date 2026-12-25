@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from "bun:test";
 import { useState } from "react";
 import type { Handle, Screen } from "@oba/shared/testing/live-render";
-import { changeMails, findMail } from "../__tests__/mail-store";
+import { changeMails, findMail, findMails } from "../__tests__/mail-store";
 import { lateRefusals } from "../__tests__/mail-routes";
 import { allowRequests, failRequests, holdAnswers, Refusal, requests } from "../__tests__/fake-api";
 import {
@@ -176,6 +176,23 @@ describe("sending once", () => {
     expect(new Set(sendIds(SEND)).size).toBe(2);
   });
 
+  test("a reply that was stopped but not put back says so, and its text comes back", async () => {
+    const mail = findMail("atlas-network");
+    if (!mail) throw new Error("The sample has no mail to answer");
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
+    await screen.byTag("textarea")[0]?.change("Thanks!");
+    await submit(screen);
+    // The answered mail is as it was; only the reply in Sent was moved by somebody.
+    changeMails([mail]);
+    failRequests("post /mail/undo", new Refusal(409, "MAIL_STA_001"));
+    await undo(screen);
+    expect(toasts.at(-1)?.text).toBe(
+      "This mail was not sent, but we could not put it back as it was. It was moved or deleted in the meantime."
+    );
+    await press(screen, "Atlas network check");
+    expect(screen.byTag("textarea")[0]?.value).toBe("Thanks!");
+  });
+
   test("a reply whose outcome is unclear keeps its text, and its id for another try", async () => {
     const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
     await screen.byTag("textarea")[0]?.change("Thanks!");
@@ -214,7 +231,7 @@ describe("a send that fails", () => {
     }
   );
 
-  test.each([
+  const refusals = [
     [
       "someone@outside.example",
       "This mail was not sent. Mail to addresses outside Korur cannot be sent yet: someone@outside.example",
@@ -223,11 +240,40 @@ describe("a send that fails", () => {
       "ghost@korur.example",
       "This mail was not sent to anybody. These addresses cannot receive mail: ghost@korur.example",
     ],
-  ])("a refusal of %s names the address and keeps it in the form", async (address, text) => {
-    const screen = await written(address);
+  ] as const;
+
+  test.each(refusals)(
+    "a refusal of %s names the address, offers no undo and keeps the text and the draft",
+    async (address, text) => {
+      const before = await written(address);
+      await press(before, "Save as draft");
+      await before.unmount();
+      toasts.length = 0;
+      const [draft] = findMails("drafts", "");
+      const screen = await renderMail(<MailView view="drafts" />);
+      await submit(screen);
+      expect(requests.find(({ line }) => line === SEND)?.body).toMatchObject({
+        draftId: draft?.id,
+        to: address,
+      });
+      expect(toasts.map(({ text, action }) => ({ text, action }))).toEqual([
+        { text, action: undefined },
+      ]);
+      expect(field(screen, "to").value).toBe(address);
+      expect(findMail(draft?.id ?? "")).toEqual(draft);
+    }
+  );
+
+  test.each(refusals)("a refusal of %s keeps the text of a reply", async (address, text) => {
+    const mail = findMail("atlas-network");
+    if (!mail) throw new Error("The sample has no mail to answer");
+    changeMails([{ ...mail, contact: { ...mail.contact, address } }]);
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
+    await screen.byTag("textarea")[0]?.change("Thanks!");
     await submit(screen);
     expect(toasts.map((toast) => toast.text)).toEqual([text]);
-    expect(field(screen, "to").value).toBe(address);
+    expect(screen.byTag("textarea")[0]?.value).toBe("Thanks!");
+    expect(findMail("atlas-network")?.answer).toBe(mail.answer);
   });
 });
 

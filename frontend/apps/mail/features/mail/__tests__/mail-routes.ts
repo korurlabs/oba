@@ -5,6 +5,7 @@ import {
   type Attachment,
   type Mail,
   type MailView,
+  type SentAnswer,
   type SentReply,
   type WrittenMail,
 } from "../schemas";
@@ -21,7 +22,7 @@ export function setPageSize(size: number): void {
 export const closedMailboxes = new Set<string>();
 
 /** What was sent under an id, so a second request sends nothing. */
-const sent = new Map<string, { undoToken: string }>();
+const sent = new Map<string, SentAnswer>();
 
 export function resetMailRoutes(): void {
   pageSize.current = 50;
@@ -99,23 +100,33 @@ function answerDraft(written: WrittenMail) {
 /** Addresses the server finds out about after the others already have the mail. */
 export const lateRefusals: string[] = [];
 
+/** What keeps a mail to this address from being sent, if anything does. */
+function refusalOf(address: string): SentAnswer | null {
+  const refused = { undoToken: null, refusedRecipients: [address] };
+  if (address.endsWith("@outside.example")) return { ...refused, outcome: "recipientOutside" };
+  return address.startsWith("ghost@") ? { ...refused, outcome: "recipientRefused" } : null;
+}
+
 /** Sends once per id, as the server does, and refuses what it refuses. */
 function sendOnce(
   { sendId, text }: { sendId?: string | null; text: string },
+  to: string,
   send: () => string
 ): unknown {
   if (!sendId || text.length > LONGEST.text) return new Refusal(422, "GEN_VAL_001");
-  const answer = sent.get(sendId) ?? { undoToken: send(), refusedRecipients: [...lateRefusals] };
+  const refusal = refusalOf(to);
+  if (refusal) return refusal;
+  const answer = sent.get(sendId) ?? {
+    undoToken: send(),
+    outcome: "sent",
+    refusedRecipients: [...lateRefusals],
+  };
   sent.set(sendId, answer);
   return answer;
 }
 
 function answerSend(mail: WrittenMail & { sendId: string }) {
-  if (mail.to.endsWith("@outside.example"))
-    return new Refusal(422, "MAIL_VAL_006", { recipients: [mail.to] });
-  if (mail.to.startsWith("ghost@"))
-    return new Refusal(422, "MAIL_VAL_007", { recipients: [mail.to] });
-  return sendOnce(mail, () => {
+  return sendOnce(mail, mail.to, () => {
     const draft = toDraft(mail);
     // The draft comes first, so the undo gives the text back.
     changeMails([draft], mail.draftId ? [mail.draftId] : []);
@@ -124,7 +135,7 @@ function answerSend(mail: WrittenMail & { sendId: string }) {
 }
 
 function answerReply(mail: Mail, reply: SentReply) {
-  return sendOnce(reply, () =>
+  return sendOnce(reply, mail.contact.address, () =>
     changeMails([
       { ...mail, answer: MailAnswer.replied, needsAnswer: false },
       {

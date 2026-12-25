@@ -2,6 +2,7 @@ import type { ApiResponse } from "@oba/shared/schema";
 import { API_ROUTES } from "@/lib/api-routes";
 import { api } from "@/lib/api/client";
 import { withData } from "@/lib/api/envelope";
+import { ensureSent } from "../lib/change-error";
 import {
   mailCountsSchema,
   attachmentSchema,
@@ -16,8 +17,9 @@ import {
   type MailFolder,
   type MailListRequest,
   type MailPage,
-  type SentReply,
+  type SentAnswer,
   type SentMail,
+  type SentReply,
   type WrittenMail,
 } from "../schemas";
 
@@ -78,11 +80,11 @@ const toFiles = (files: readonly Attachment[]): MailFile[] =>
 
 /** Sends a reply: it appears in Sent, and the mail no longer asks for an answer. */
 export async function replyToMail({ mailId, ...reply }: SentReply) {
-  const res = await api.post<ApiResponse<MailChange>>(API_ROUTES.mails.reply(mailId), {
+  const res = await api.post<ApiResponse<SentAnswer>>(API_ROUTES.mails.reply(mailId), {
     ...reply,
     attachments: toFiles(reply.attachments),
   });
-  return res.data;
+  return ensureSent(res.data);
 }
 
 /** Accepts or declines the invitation in a mail. */
@@ -110,11 +112,11 @@ export async function saveDraft(written: WrittenMail) {
 
 /** Sends a written mail. The undo stops it and gives the text back as a draft. */
 export async function sendMail(mail: SentMail) {
-  const res = await api.post<ApiResponse<MailChange>>(API_ROUTES.mails.send, {
+  const res = await api.post<ApiResponse<SentAnswer>>(API_ROUTES.mails.send, {
     ...mail,
     attachments: toFiles(mail.attachments),
   });
-  return res.data;
+  return ensureSent(res.data);
 }
 
 /** A large file on a slow line needs longer than the answer to a press. */

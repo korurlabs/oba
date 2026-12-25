@@ -68,6 +68,9 @@ public record ChatChannelResponse(
         int memberCount,
 
         @Schema(description = "Creation time (UTC), the order of the channel list", example = "2026-10-20T08:15:00Z")
-        Instant createdAt
+        Instant createdAt,
+
+        @Schema(description = "Version of the channel; an update sends it back", example = "3")
+        long version
 ) {
 }
