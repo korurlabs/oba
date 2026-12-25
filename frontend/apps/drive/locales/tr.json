@@ -102,7 +102,7 @@
     },
     "filters": {
       "searchLabel": "Belgelerde ara",
-      "searchPlaceholder": "Başlığa göre ara",
+      "searchPlaceholder": "{name} içinde ara",
       "relationLabel": "İlişki",
       "legalEntityLabel": "Tüzel kişi",
       "legalEntityUnknown": "Seçili tüzel kişi",
@@ -249,8 +249,8 @@
       "breadcrumb": "Klasör yolu",
       "contents": {
         "folders": "{count, plural, other {# klasör}}",
-        "documents": "{count, plural, other {# belge}}",
-        "both": "{folders, plural, other {# klasör}}, {documents, plural, other {# belge}}",
+        "documents": "{count, plural, other {# dosya}}",
+        "both": "{folders, plural, other {# klasör}}, {documents, plural, other {# dosya}}",
         "empty": "Boş"
       },
       "empty": "Bu klasör boş",

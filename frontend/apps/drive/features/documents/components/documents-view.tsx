@@ -2,30 +2,28 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, ArrowLeft } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Upload } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
-import { SearchInput } from "@oba/ui/sky/search-input";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
-import { FilterPopover, type FilterCategory } from "@oba/ui/sky/filter-popover";
+import { SearchInput } from "@oba/ui/sky/search-input";
 import { ListToolbar } from "@oba/ui/sky/list-toolbar";
+import { PageHeading } from "@oba/ui/sky/page-heading";
+import { DocumentNewMenu } from "@/features/document-folders/components/document-new-menu";
+import { FilterPopover, type FilterCategory } from "@oba/ui/sky/filter-popover";
 import { EmptyState, ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { TablePagination } from "@oba/ui/sky/table-pagination";
-import { PageHeading } from "@oba/ui/sky/page-heading";
-import { DataTable } from "@/components/data-table";
 import { useFilterPopoverLabels, useSearchClearLabel } from "@/components/list-labels";
 import {
   DocumentLanguageSchema,
   DOCUMENT_TYPES,
   DocumentTypeSchema,
 } from "@oba/shared/features/document-templates/schemas";
-import { DocumentNewMenu } from "@/features/document-folders/components/document-new-menu";
 import { FolderBreadcrumb } from "@/features/document-folders/components/folder-breadcrumb";
 import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
 import { useCanReadRelations } from "@/features/relations/hooks/use-can-read-relations";
 import { relationErrorText } from "@/features/relations/lib/relation-error";
-import { useDocumentColumns } from "../hooks/use-document-columns";
 import { useDocumentFilterParams } from "../hooks/use-document-filter-params";
 import {
   useDocuments,
@@ -34,17 +32,15 @@ import {
 import { useLegalEntities } from "@oba/shared/features/documents/hooks/use-legal-entities";
 import { useRelationOptions } from "../hooks/use-relation-options";
 import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
-import { isEditableInOffice } from "../lib/document-file";
+import { documentPageHref } from "../lib/document-file";
 import { hasActiveDocumentFilter, toDocumentQuery } from "../lib/document-filters";
-import {
-  buildDocumentLibraryRows,
-  documentLibraryRowId,
-  type DocumentLibraryRow,
-} from "../lib/document-library-rows";
-import { isFileDocument } from "@oba/shared/features/documents/schemas";
-import { DocumentLibraryDnd, DraggableLibraryRow } from "./document-library-dnd";
+import { buildDocumentLibraryRows } from "../lib/document-library-rows";
+import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 import { DocumentDropZone } from "./document-drop-zone";
+import { DocumentLibraryDnd } from "./document-library-dnd";
 import { DocumentUploadButton } from "./document-upload-button";
+import { DocumentTable } from "./document-table";
+import { FolderCards } from "./folder-cards";
 import { useLibraryActions } from "./library-actions";
 
 /** Every filter cleared; the list goes back to its first page. */
@@ -67,24 +63,24 @@ const CLEARED_POPOVER_FILTERS = {
 };
 
 /**
- * The organization's document library, one folder at a time as a file
- * library shows it: the open folder's subfolders, then its documents last
- * changed first. The folder, a search on the title, filters on relation,
- * legal entity, language and type, and paging live in the URL. A folder opens
- * in place, with the way back above its name. A click opens a Word or Excel
- * file in the office editor and downloads any other stored file, instead of
- * opening its page. Files from the computer upload into the
- * open folder, picked or dropped on the list. A row dragged onto a folder
- * row or a step of the way back moves there. Every member with Drive access
- * opens, uploads and edits documents; the server checks access to the owning
- * relation. Relations belong to Otak, so the relation filter and the new
- * document of a relation appear only for members with Otak access too.
+ * The organization's document library, one folder at a time: the folders in
+ * the open folder as cards, then its files last changed first, in groups by
+ * period. The folder, a search on the title, filters on relation, legal
+ * entity, language and type, and paging live in the URL. A folder opens in
+ * place, with the way back above its name. A click opens a Word or Excel file
+ * in the office editor and downloads any other stored file. Files from the
+ * computer upload into the open folder, picked or dropped on the list. Every
+ * member with Drive access opens, uploads and edits documents; the server
+ * checks access to the owning relation. Relations belong to Otak, so the
+ * relation filter and a new document of a relation appear only for members
+ * with Otak access too.
  */
 export function DocumentsView() {
   const t = useTranslations("documents");
-  const searchClearLabel = useSearchClearLabel();
   const tTemplates = useTranslations("documentTemplates");
   const tRelations = useTranslations("relations");
+  const searchClearLabel = useSearchClearLabel();
+  const tApps = useTranslations("apps");
   const tErrors = useTranslations("errors");
   const router = useRouter();
   const filterLabels = useFilterPopoverLabels();
@@ -97,7 +93,8 @@ export function DocumentsView() {
   const isRecent = filters.view === "recent";
   const relations = useRelationOptions(filters.relation);
   const downloadFile = useDownloadDocumentFile();
-  const { folderId, upload, uploadFiles, openNewFolder, openNewDocument } = useLibraryActions();
+  const { folderId, upload, uploadFiles, pickFiles, openNewFolder, openNewDocument } =
+    useLibraryActions();
 
   const typeOptions = useMemo(
     () =>
@@ -124,7 +121,6 @@ export function DocumentsView() {
     }
     return options;
   }, [legalEntities.data?.data, filters.legalEntity, t]);
-  const columns = useDocumentColumns();
 
   const relationCategory: FilterCategory = {
     key: "relation",
@@ -180,10 +176,11 @@ export function DocumentsView() {
 
   const folderList = folders.data?.data;
   const rows = useMemo(
-    (): DocumentLibraryRow[] =>
-      buildDocumentLibraryRows(folderList ?? [], documents.data?.data ?? [], filters),
+    () => buildDocumentLibraryRows(folderList ?? [], documents.data?.data ?? [], filters),
     [folderList, documents.data?.data, filters]
   );
+  const folderRows = rows.filter((row) => row.kind === "folder");
+  const files = rows.flatMap((row) => (row.kind === "document" ? [row.document] : []));
   const pagination = documents.data?.pagination;
   const isFiltered = hasActiveDocumentFilter(filters);
   const currentFolder = folderList?.find((folder) => folder.id === filters.folder);
@@ -200,16 +197,18 @@ export function DocumentsView() {
         ? folders.error
         : null;
 
-  const openFolder = (folderId: string) =>
-    // Pushed, so the browser's back button returns to the folder before.
-    void setFilters({ view: null, folder: folderId, page: 1, search: null }, { history: "push" });
+  const openDocument = (document: DocumentListItem) => {
+    const href = documentPageHref(document);
+    if (href === null) void downloadFile(document.id);
+    else router.push(href);
+  };
 
   const title = isRecent ? t("recentTitle") : (currentFolder?.name ?? t("title"));
-  const newMenu = <DocumentNewMenu onNewFolder={openNewFolder} onNewDocument={openNewDocument} />;
+  const canAdd = !folderMissing && !isRecent;
 
   return (
     <DocumentLibraryDnd folders={folderList ?? []}>
-      <div className="flex flex-col gap-6">
+      <div className="@container flex flex-col gap-6">
         {filters.folder !== null && !isRecent && (
           <FolderBreadcrumb folders={folderList ?? []} folderId={filters.folder} droppable />
         )}
@@ -217,14 +216,15 @@ export function DocumentsView() {
           title={title}
           description={filters.folder === null && !isRecent ? t("subtitle") : undefined}
         />
-
         <ListToolbar
           search={
             <SearchInput
               value={filters.search}
               label={t("filters.searchLabel")}
               clearLabel={searchClearLabel}
-              placeholder={t("filters.searchPlaceholder")}
+              placeholder={t("filters.searchPlaceholder", {
+                name: isRecent ? tApps("drive.name") : title,
+              })}
               onSearchChange={(search) => void setFilters({ search: search ?? null, page: 1 })}
             />
           }
@@ -236,16 +236,12 @@ export function DocumentsView() {
             />
           }
           actions={
-            <DocumentUploadButton
-              disabled={upload.isUploading || folderMissing || isRecent}
-              onFiles={uploadFiles}
-            />
+            <DocumentUploadButton disabled={upload.isUploading || !canAdd} onFiles={uploadFiles} />
           }
-          create={newMenu}
+          create={<DocumentNewMenu onNewFolder={openNewFolder} onNewDocument={openNewDocument} />}
         />
-
         <DocumentDropZone
-          disabled={upload.isUploading || folderMissing || isRecent}
+          disabled={upload.isUploading || !canAdd}
           targetName={title}
           onFiles={uploadFiles}
         >
@@ -278,7 +274,14 @@ export function DocumentsView() {
             <ListEmptyState
               filtered={isFiltered}
               onClearFilters={() => void setFilters(CLEARED_FILTERS)}
-              create={newMenu}
+              create={
+                canAdd && (
+                  <Button disabled={upload.isUploading} onClick={pickFiles}>
+                    <Upload aria-hidden="true" />
+                    {t("upload.pick")}
+                  </Button>
+                )
+              }
               labels={{
                 emptyTitle: folderId === null ? t("empty") : t("folders.empty"),
                 emptyDescription: folderId === null ? t("emptyHint") : t("folders.emptyHint"),
@@ -295,25 +298,14 @@ export function DocumentsView() {
                   {t("reloadError")}
                 </p>
               )}
-              <DataTable<DocumentLibraryRow>
-                label={t("tableLabel")}
-                columns={columns}
-                data={rows}
-                isFetching={documents.isFetching && documents.isPlaceholderData}
-                getRowId={documentLibraryRowId}
-                renderRow={(row, props) => (
-                  <DraggableLibraryRow row={row} folders={folderList} props={props} />
-                )}
-                onRowClick={(row) =>
-                  row.kind === "folder"
-                    ? openFolder(row.folder.id)
-                    : isEditableInOffice(row.document)
-                      ? router.push(`/documents/${row.document.id}/edit`)
-                      : isFileDocument(row.document)
-                        ? void downloadFile(row.document.id)
-                        : router.push(`/documents/${row.document.id}`)
-                }
-              />
+              {folderRows.length > 0 && <FolderCards rows={folderRows} folders={folderList} />}
+              {files.length > 0 && (
+                <DocumentTable
+                  documents={files}
+                  isFetching={documents.isFetching && documents.isPlaceholderData}
+                  onOpen={openDocument}
+                />
+              )}
               {pagination && pagination.totalPages > 1 && (
                 <TablePagination
                   page={pagination.currentPage}

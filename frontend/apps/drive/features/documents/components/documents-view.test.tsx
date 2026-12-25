@@ -277,9 +277,9 @@ afterEach(async () => {
   await cleanup();
 });
 
-function render(): Promise<Screen> {
+function render(timeZone = "UTC"): Promise<Screen> {
   return renderLive(
-    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+    <NextIntlClientProvider locale="en" messages={en} timeZone={timeZone}>
       <LibraryActionsProvider>
         <DocumentsView />
       </LibraryActionsProvider>
@@ -287,100 +287,87 @@ function render(): Promise<Screen> {
   );
 }
 
+/** The rows of the files, without the header and the period headings. */
+function fileRows(screen: Screen) {
+  return screen.byTag("tr").filter((row) => row.text.includes(tr.folders.actions.moveToFolder));
+}
+
 /** The body rows of the table, as their text. */
 function rowTexts(screen: Screen): string[] {
-  return screen
-    .byTag("tr")
-    .slice(1)
-    .map((row) => row.text);
+  return fileRows(screen).map((row) => row.text);
+}
+
+/** The card of a folder, as its text. */
+function cardText(screen: Screen, name: string): string {
+  return (
+    screen
+      .byTag("li")
+      .map((item) => item.text)
+      .find((text) => text.startsWith(name)) ?? ""
+  );
 }
 
 describe("DocumentsView", () => {
-  test("at the root the folders come first, with their count and the document columns blank", async () => {
+  test("the folders stand as cards above the files, each with what it holds", async () => {
     const screen = await render();
 
-    const [folderRow, documentRow] = rowTexts(screen);
-    expect(rowTexts(screen)).toHaveLength(2);
-    expect(folderRow).toContain("Sales");
-    // Sales holds the folder Offers and three documents of its own.
-    expect(folderRow).toContain("1 folder, 3 documents");
-    expect(folderRow).toContain("Dec 1");
-    expect(folderRow).toContain("Merthan T.");
-    expect(folderRow).not.toContain("Acme BV");
-    expect(folderRow).not.toContain("4");
-    expect(documentRow).toContain("Offer 2026");
-    expect(documentRow).toContain("Acme BV");
+    expect(rowTexts(screen)).toHaveLength(1);
+    // Sales holds the folder Offers and three files of its own.
+    expect(cardText(screen, "Sales")).toContain("1 folder, 3 files");
     expect(screen.byText("Sales")?.attribute("href")).toBe("/documents?folder=f-sales");
+    expect(rowTexts(screen)[0]).toContain("Offer 2026");
+    expect(rowTexts(screen)[0]).toContain("Acme BV");
     expect(screen.byTag("h1")[0]?.text).toBe(tr.title);
     expect(screen.byAttribute("aria-label", tr.folders.breadcrumb)).toHaveLength(0);
   });
 
-  test("the table shows the name, owner, type and last change, and leaves language, size and copies sent to the page", async () => {
-    documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
+  test("the files are grouped by when they last changed", async () => {
+    const older = { ...IMPORTED_FILE, updatedAt: "2026-11-20T09:00:00Z" };
+    const recent = { ...OFFER, id: "d-0", updatedAt: "2026-12-16T09:00:00Z" };
+    documents = { data: { data: [recent, OFFER, older] }, isError: false, error: null };
     const screen = await render();
 
-    const headers = screen.byTag("th").map((header) => header.text.trim());
-    expect(headers).toEqual([
-      tr.columns.title,
-      tr.columns.relation,
-      tr.columns.legalEntity,
-      tr.columns.type,
-      tr.columns.updatedAt,
-      tr.columns.updatedBy,
-      tr.columns.actions,
-    ]);
-    expect(headers).not.toContain("Language");
-    expect(headers).not.toContain("Size");
-    expect(headers).not.toContain("Sent copies");
-    // The offer was sent four times and is in English; the file is 47.1 KB.
-    expect(rowTexts(screen)[1]).not.toContain("4");
-    expect(rowTexts(screen)[1]).not.toContain("English");
-    expect(rowTexts(screen)[2]).not.toContain("47.1 KB");
+    const headings = screen.byAttribute("scope", "rowgroup").map((heading) => heading.text);
+    expect(headings).toEqual([tr.periods.thisWeek, "Earlier in December", "November"]);
   });
 
-  test("a name and a folder's contents keep their full text on hover, and the last change its exact time", async () => {
-    documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
-    const screen = await render();
+  test("a month of an earlier year names its year, as the viewer's calendar has it", async () => {
+    // Already January in Istanbul, while it is still December in UTC.
+    setSystemTime(new Date("2026-12-31T22:30:00Z"));
+    documents.data = {
+      data: [
+        { ...OFFER, updatedAt: "2026-12-04T09:00:00Z" },
+        { ...IMPORTED_FILE, updatedAt: "2026-10-31T21:30:00Z" },
+      ],
+    };
+    const screen = await render("Europe/Istanbul");
 
-    expect(screen.byAttribute("title", "Sales")).toHaveLength(1);
-    expect(screen.byAttribute("title", "1 folder, 3 documents")).toHaveLength(1);
-    expect(screen.byAttribute("title", "Offer 2026")).toHaveLength(1);
-    expect(screen.byAttribute("title", "Prijslijst.xlsx")).toHaveLength(1);
-    expect(screen.byAttribute("title", "Dec 1, 2026, 09:00")).toHaveLength(1);
-    expect(screen.byAttribute("title", "Dec 2, 2026, 09:00")).toHaveLength(2);
-    expect(screen.byAttribute("title", "Merthan Tukus")).toHaveLength(1);
+    const headings = screen.byAttribute("scope", "rowgroup").map((heading) => heading.text);
+    expect(headings).toEqual(["December 2026", "November 2026"]);
   });
 
-  test("the last change shows its day and a short name, and a change nobody is recorded for a dash", async () => {
-    documents = { data: { data: [OFFER] }, isError: false, error: null };
+  test("a name that opens a page is a link, one that downloads a button", async () => {
+    const pdf = { ...IMPORTED_FILE, id: "d-3", title: "Scan.pdf", fileName: "Scan.pdf" };
+    documents.data = { data: [OFFER, IMPORTED_FILE, pdf] };
     const screen = await render();
 
-    const [folderRow, documentRow] = rowTexts(screen);
-    expect(folderRow).toContain("Dec 1");
-    expect(folderRow).not.toContain("2026");
-    expect(folderRow).toContain("MT");
-    expect(folderRow).toContain("Merthan T.");
-    expect(folderRow).not.toContain("Merthan Tukus");
-    expect(documentRow).toContain("Dec 2");
+    expect(screen.byText("Offer 2026")?.attribute("href")).toBe("/documents/d-1");
+    expect(screen.byText("Prijslijst.xlsx")?.attribute("href")).toBe("/documents/d-2/edit");
+    expect(screen.byText("Scan.pdf")?.attribute("type")).toBe("button");
+  });
+
+  test("a change shows its exact time on hover, and one nobody is recorded for a dash", async () => {
+    const screen = await render();
+
+    expect(screen.byAttribute("title", "Dec 2, 2026, 09:00")).toHaveLength(1);
     expect(screen.byAttribute("title", tr.modified.unknownEditor)).toHaveLength(1);
   });
 
-  test("the root offers an upload beside New, under the library's subtitle", async () => {
+  test("a click on a document written in the app opens its page", async () => {
     const screen = await render();
 
-    expect(screen.text()).toContain(tr.subtitle);
-    expect(screen.byText(tr.upload.button)?.disabled).toBe(false);
-  });
+    await fileRows(screen)[0]?.click();
 
-  test("a click on a folder row opens it in place, on page 1 with the search cleared", async () => {
-    const screen = await render();
-
-    await screen.byTag("tr")[1]?.click();
-    await screen.byTag("tr")[2]?.click();
-
-    expect(filterUpdates).toEqual([
-      [{ view: null, folder: "f-sales", page: 1, search: null }, { history: "push" }],
-    ]);
     expect(pushed).toEqual(["/documents/d-1"]);
   });
 
@@ -391,8 +378,7 @@ describe("DocumentsView", () => {
     expect(screen.byTag("h1")[0]?.text).toBe("Sales");
     expect(screen.byAttribute("aria-label", tr.folders.breadcrumb)).toHaveLength(1);
     expect(screen.byText(tr.title)?.attribute("href")).toBe("/documents");
-    expect(rowTexts(screen)[0]).toContain("Offers");
-    expect(screen.text()).not.toContain(tr.subtitle);
+    expect(screen.byText("Offers")?.attribute("href")).toBe("/documents?folder=f-offers");
   });
 
   test("the recent view lists documents of every folder, without folders or a place to upload to", async () => {
@@ -419,11 +405,7 @@ describe("DocumentsView", () => {
     documents = { data: { data: [] }, isError: false, error: null };
     const screen = await render();
 
-    const newDocumentItems = screen.byTag("li").filter((item) => item.text === tr.new);
-    // One menu in the toolbar, one in the empty state.
-    expect(newDocumentItems).toHaveLength(2);
-    expect(screen.text()).toContain(tr.folders.newFolder);
-    await newDocumentItems[1]?.click();
+    await screen.byText(tr.new)?.click();
 
     expect(createDialog).toMatchObject({ open: true, folderId: "f-offers" });
   });
@@ -433,39 +415,37 @@ describe("DocumentsView", () => {
     const screen = await render();
 
     // A new document belongs to a relation, which only Otak members can pick.
-    expect(screen.byTag("li").filter((item) => item.text === tr.new)).toHaveLength(0);
+    expect(screen.byText(tr.new)).toBeNull();
     expect(screen.text()).toContain(tr.folders.newFolder);
     expect(createDialog).toBeNull();
     expect(screen.byText(tr.upload.button)?.disabled).toBe(false);
     expect(rowTexts(screen).some((row) => row.includes("Offer 2026"))).toBe(true);
   });
 
-  test("a folder row offers Rename, Move and Delete, a document row Move to folder", async () => {
+  test("a folder card offers Rename, Move and Delete, a document row Move to folder", async () => {
     const screen = await render();
 
     const menus = screen.byAttribute("aria-label", "Actions for Sales");
     expect(menus).toHaveLength(1);
     expect(screen.byAttribute("aria-label", "Actions for Offer 2026")).toHaveLength(1);
-    expect(rowTexts(screen)[0]).toContain(tr.folders.actions.rename);
-    expect(rowTexts(screen)[0]).toContain(tr.folders.actions.move);
-    expect(rowTexts(screen)[0]).toContain(tr.folders.actions.delete);
-    expect(rowTexts(screen)[0]).not.toContain(tr.folders.actions.moveToFolder);
-    expect(rowTexts(screen)[1]).not.toContain(tr.folders.actions.rename);
-    expect(rowTexts(screen)[1]).toContain(tr.folders.actions.moveToFolder);
+    const card = cardText(screen, "Sales");
+    expect(card).toContain(tr.folders.actions.rename);
+    expect(card).toContain(tr.folders.actions.delete);
+    expect(card).not.toContain(tr.folders.actions.moveToFolder);
+    expect(rowTexts(screen)[0]).not.toContain(tr.folders.actions.rename);
   });
 
-  test("a stored Word or Excel file shows blank owner columns, and a click opens it in the editor", async () => {
+  test("a stored Word or Excel file opens in the editor on a click", async () => {
     documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
     const screen = await render();
 
-    const fileRow = rowTexts(screen)[2];
+    const fileRow = rowTexts(screen)[1];
     expect(fileRow).toContain("Prijslijst.xlsx");
     expect(fileRow).not.toContain(tr.noRelation);
     expect(fileRow).toContain(tr.folders.actions.openDetails);
-    expect(rowTexts(screen)[1]).not.toContain(tr.folders.actions.openDetails);
-    expect(screen.byAttribute("href", "/documents/d-2/edit")).toHaveLength(1);
+    expect(rowTexts(screen)[0]).not.toContain(tr.folders.actions.openDetails);
 
-    await screen.byTag("tr")[3]?.click();
+    await fileRows(screen)[1]?.click();
 
     expect(pushed).toEqual(["/documents/d-2/edit"]);
     expect(downloaded).toEqual([]);
@@ -481,7 +461,7 @@ describe("DocumentsView", () => {
     documents = { data: { data: [OFFER, pdf] }, isError: false, error: null };
     const screen = await render();
 
-    await screen.byTag("tr")[3]?.click();
+    await fileRows(screen)[1]?.click();
     await screen.byText("Contract.pdf")?.click();
 
     expect(downloaded).toEqual(["d-2", "d-2"]);
