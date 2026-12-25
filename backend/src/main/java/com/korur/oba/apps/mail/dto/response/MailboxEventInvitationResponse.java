@@ -17,7 +17,7 @@ import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 @Schema(description = "Calendar event invitation response")
 public record MailboxEventInvitationResponse(
 
-        @Schema(description = "The answer; null while the user has not given one", example = "accepted",
+        @Schema(description = "The answer; null while the user has neither accepted nor declined", example = "accepted",
                 nullable = true)
         MailboxInvitationAnswer answer
 ) {

@@ -66,12 +66,18 @@ class MailboxChangeControllerContractTest {
         }
 
         @Test
-        @DisplayName("Sent is refused with 422, a missing folder too")
-        void wrongFolders_areRefused() throws Exception {
-            // Act and Assert: each with its status.
+        @DisplayName("Sent is refused with the code the web app knows")
+        void sentFolder_answers422() throws Exception {
+            // Act and Assert: nobody moves a mail there.
             mockMvc.perform(send(post("/mail/messages/own.m1/move"), "{\"folder\":\"sent\"}"))
                     .andExpect(status().is(422))
                     .andExpect(jsonPath("$.error.code").value("MAIL_VAL_002"));
+        }
+
+        @Test
+        @DisplayName("A request without a folder is refused")
+        void missingFolder_answers422() throws Exception {
+            // Act and Assert: refused before the mail is looked for.
             mockMvc.perform(send(post("/mail/messages/own.m1/move"), "{}")).andExpect(status().is(422));
         }
     }
@@ -91,24 +97,91 @@ class MailboxChangeControllerContractTest {
     }
 
     @Nested
+    @DisplayName("POST /mail/messages/{mailId}/read")
+    class MarkRead {
+
+        @Test
+        @DisplayName("The answer is the token that undoes it")
+        void read_answersAToken() throws Exception {
+            // Act and Assert: a click too many can be taken back.
+            mockMvc.perform(send(post("/mail/messages/own.m1/read"), ""))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.undoToken").isNotEmpty());
+        }
+    }
+
+    @Nested
     @DisplayName("POST /mail/messages/{mailId}/invitation-answer")
     class AnswerInvitation {
 
+        private static final String PATH = "/mail/messages/own.m1/invitation-answer";
+
         @Test
-        @DisplayName("Without an invitation 404 with its own code, an unknown answer 400")
-        void wrongRequests_areRefused() throws Exception {
-            // Act and Assert: each with its status.
-            mockMvc.perform(send(post("/mail/messages/own.m1/invitation-answer"), "{\"answer\":\"accepted\"}"))
+        @DisplayName("The answer is the token that undoes it")
+        void answer_answersAToken() throws Exception {
+            // Arrange: an invitation that is in the calendar already.
+            String event = MailTestBench.event("e1", "2026-12-28", "needs-action", "");
+            bench.stalwart.answerMethod("Email/get", MailTestBench.INVITING_MAIL);
+            bench.stalwart.answerMethod("CalendarEvent/parse", MailTestBench.parsed(event));
+            bench.stalwart.answerMethod("CalendarEvent/query", "{\"ids\":[\"e1\"]}");
+            bench.stalwart.answerMethod("CalendarEvent/get", MailTestBench.listed(event));
+            bench.stalwart.answerMethod("CalendarEvent/set", "{\"updated\":{\"e1\":null}}");
+
+            // Act and Assert: a wrong click can be taken back.
+            mockMvc.perform(send(post(PATH), "{\"answer\":\"declined\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.undoToken").isNotEmpty());
+        }
+
+        @Test
+        @DisplayName("A mail without an invitation answers 404 with the code the web app knows")
+        void otherMail_answers404() throws Exception {
+            // Act and Assert: there is nothing to answer.
+            mockMvc.perform(send(post(PATH), "{\"answer\":\"accepted\"}"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("MAIL_NOT_004"));
-            mockMvc.perform(send(post("/mail/messages/own.m1/invitation-answer"), "{\"answer\":\"maybe\"}"))
-                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("An answer that does not exist is refused")
+        void unknownAnswer_answers400() throws Exception {
+            // Act and Assert: only yes and no.
+            mockMvc.perform(send(post(PATH), "{\"answer\":\"perhaps\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("GEN_API_001"));
+        }
+
+        @Test
+        @DisplayName("A request without an answer is refused")
+        void missingAnswer_answers422() throws Exception {
+            // Act and Assert: nothing to tell the organizer.
+            mockMvc.perform(send(post(PATH), "{}"))
+                    .andExpect(status().is(422))
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         }
     }
 
     @Nested
     @DisplayName("POST /mail/undo")
     class UndoChange {
+
+        @Test
+        @DisplayName("The token of a change undoes it")
+        void tokenOfAChange_answers200() throws Exception {
+            // Arrange: a mail that was marked as read.
+            String undoToken = bench.changeService.markRead("own.m1").undoToken();
+
+            // Act and Assert: there is nothing more to say.
+            mockMvc.perform(send(post("/mail/undo"), "{\"undoToken\":\"" + undoToken + "\"}"))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("A request without a token is refused")
+        void missingToken_answers422() throws Exception {
+            // Act and Assert: nothing to undo.
+            mockMvc.perform(send(post("/mail/undo"), "{}")).andExpect(status().is(422));
+        }
 
         @Test
         @DisplayName("What cannot be undone answers 404 with the code the web app knows")
