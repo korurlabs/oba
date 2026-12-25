@@ -54,6 +54,8 @@ public final class MailboxServiceLogConstant {
     public static final String REFUSED_FOUND = "Read which addresses of mail {} were refused: count={}";
     public static final String SENDER_FINDING = "Finding the address of mailbox {}";
     public static final String SENDER_FOUND = "Found the address of mailbox {}";
+    public static final String REPLY_SENDER_FINDING = "Finding the address a reply to mail {} leaves from";
+    public static final String REPLY_SENDER_FOUND = "Found the address a reply to mail {} leaves from";
     public static final String UNDO_WRITING = "Writing an undo token: mails={}";
     public static final String UNDO_WRITTEN = "Wrote an undo token: mails={}";
     public static final String UNDO_READING = "Reading an undo token";
