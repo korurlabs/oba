@@ -82,11 +82,11 @@ class StalwartMailClientUnitTest {
         }
 
         @Test
-        @DisplayName("A folder without its numbers is a failure of the mail server")
-        void folderWithoutNumbers_throwsBadGateway() {
-            // Arrange: the server leaves the number of mails out.
+        @DisplayName("A folder whose number is none is a failure of the mail server")
+        void folderWithoutANumber_throwsBadGateway() {
+            // Arrange: a word stands where the number of mails should be.
             stalwart.answerMethod("Mailbox/get",
-                    "{\"list\":[{\"id\":\"f1\",\"role\":\"inbox\",\"totalEmails\":null,\"unreadEmails\":0}]}");
+                    "{\"list\":[{\"id\":\"f1\",\"role\":\"inbox\",\"totalEmails\":\"many\",\"unreadEmails\":0}]}");
 
             // Act and Assert: the caller may try again later.
             assertThatThrownBy(() -> client.listMailboxes(TOKEN, ACCOUNT)).isInstanceOf(BadGatewayException.class);
