@@ -155,9 +155,7 @@ function GrantsList({ organizationId, search, isFiltered, onClearSearch }: Acces
   });
 
   const grantsByApp = useMemo(() => {
-    const byApp = new Map<string, AppGrant[]>(
-      OFFERED_APPS.map((app) => [app, [] as AppGrant[]])
-    );
+    const byApp = new Map<string, AppGrant[]>(OFFERED_APPS.map((app) => [app, [] as AppGrant[]]));
     for (const grant of filterGrants(grantsResponse?.data ?? [], search)) {
       const appGrants = byApp.get(grant.app);
       if (appGrants) {
