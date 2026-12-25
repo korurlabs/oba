@@ -79,7 +79,6 @@ class OrganizationServiceImplUnitTest {
     @Mock
     private OrganizationMapper organizationMapper;
 
-
     @Mock
     private AnonymizationHelper anonymizationHelper;
 

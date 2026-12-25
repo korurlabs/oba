@@ -2,10 +2,11 @@ package com.korur.oba.apps.mail.listener;
 
 // 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 // 4. Internal
-import com.korur.oba.apps.mail.service.MailAccountService;
+import com.korur.oba.apps.mail.service.MailAccountQueueService;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -14,21 +15,39 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 /**
- * What happens to the mail accounts when Oba starts.
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-25
+ * @updated 2026-12-25
  */
-@DisplayName("MailAccountStartListener")
+@DisplayName("The mail accounts when Oba starts")
 class MailAccountStartListenerUnitTest {
 
-    @Test
-    @DisplayName("Everybody is queued, and a failure does not keep Oba from starting")
-    void start_neverFails() {
-        // Arrange: a database that is not there.
-        MailAccountService service = mock(MailAccountService.class);
-        doThrow(new IllegalStateException("down")).when(service).queueAllAccounts();
-        MailAccountStartListener listener = new MailAccountStartListener(service, new LoggingService());
+    private final MailAccountQueueService service = mock(MailAccountQueueService.class);
+    private final MailAccountStartListener listener = new MailAccountStartListener(service, new LoggingService());
 
-        // Act and Assert: tried, and logged.
-        assertThatCode(listener::queueAccountsOnStart).doesNotThrowAnyException();
-        verify(service).queueAllAccounts();
+    @Nested
+    @DisplayName("Starting")
+    class QueueAccountsOnStart {
+
+        @Test
+        @DisplayName("Everybody is queued")
+        void start_queuesEverybody() {
+            // Act: Oba is ready.
+            listener.queueAccountsOnStart();
+
+            // Assert: asked once.
+            verify(service).queueAllAccounts();
+        }
+
+        @Test
+        @DisplayName("A failure does not keep Oba from starting")
+        void failure_doesNotStopTheStart() {
+            // Arrange: a database that is not there.
+            doThrow(new IllegalStateException("down")).when(service).queueAllAccounts();
+
+            // Act and Assert: logged, and no more.
+            assertThatCode(listener::queueAccountsOnStart).doesNotThrowAnyException();
+        }
     }
 }

@@ -18,10 +18,12 @@ import java.util.List;
 public record MailboxSentResponse(
 
         @Schema(description = "The token that calls the mail back; null when an earlier request sent it too long ago",
+                example = "eyJyZXN0b3JlcyI6W3sibWFpbElkIjoib3duLmVhYWFhYWIiLCJmb2xkZXJJZHMiOlsiYS",
                 nullable = true)
         String undoToken,
 
         @Schema(description = "The addresses that did not get the mail although the others did, almost always empty",
+                example = "[]",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         List<String> refusedRecipients
 ) {
