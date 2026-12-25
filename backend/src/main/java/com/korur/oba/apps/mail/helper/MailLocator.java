@@ -80,6 +80,7 @@ public class MailLocator {
      * @throws NotFoundException NOT_MAIL_FOUND when the id names none of these mailboxes
      */
     public MailLocation locate(OpenMailboxes mailboxes, String mailId) {
+        // Any other id gets the answer for a mail that is not there
         return mailboxValidator.ensureMail(findLocation(mailboxes, mailId), mailId);
     }
 
