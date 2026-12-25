@@ -8,7 +8,7 @@ import { usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { useUpdateUserPreferences } from "@oba/shared/features/users/hooks/use-update-user-preferences";
 import { useChatOpen } from "@/components/layout/use-chat-access";
-import { listChatSpaces, requireChatData } from "../api";
+import { listChatMembers, listChatSpaces, requireChatData } from "../api";
 import {
   activeChatSpaceId,
   CHAT_COLLAPSED_SPACE_GROUPS_KEY,
@@ -33,6 +33,16 @@ export function useChatSpaces() {
     queryKey: CHAT_KEYS.spaces(orgId ?? ""),
     queryFn: async () => requireChatData(await listChatSpaces()),
     enabled: !!orgId && chatOpen,
+  });
+}
+
+/** Everyone who reads the space; the space dialog offers only the others. */
+export function useChatSpaceMembers(spaceId: string | undefined, enabled: boolean) {
+  const orgId = useChatOrganizationId();
+  return useQuery({
+    queryKey: CHAT_KEYS.spaceMembers(orgId ?? "", spaceId ?? ""),
+    queryFn: async () => requireChatData(await listChatMembers({ spaceId })),
+    enabled: !!orgId && !!spaceId && enabled,
   });
 }
 
