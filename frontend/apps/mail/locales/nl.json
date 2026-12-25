@@ -112,7 +112,9 @@
         "recipientOutside": "Deze mail is niet verzonden. Mail naar adressen buiten Korur kan nog niet worden verstuurd: {addresses}",
         "recipientRefused": "Deze mail is naar niemand verzonden. Deze adressen kunnen geen mail ontvangen: {addresses}",
         "partlyRefused": "De mail is verzonden, maar deze adressen hebben hem niet gekregen: {addresses}",
-        "filesTooLarge": "De bestanden zijn samen groter dan 25 MB. Verwijder er een en probeer het opnieuw."
+        "filesTooLarge": "De bestanden van deze mail zijn samen groter dan 25 MB. Verwijder een bestand en probeer het opnieuw.",
+        "fileGone": "Een bestand van deze mail is niet meer opgeslagen. Verwijder het en voeg het opnieuw toe.",
+        "mailboxFull": "Je mailbox is vol. Verwijder eerst wat mail."
       }
     },
     "response": {
@@ -178,14 +180,14 @@
       "attachAgain": "De pagina is opnieuw geladen. Voeg deze bestanden nog een keer toe: {files}",
       "tooLarge": "{name} is niet bijgevoegd. Een bestand mag maximaal 12 MB zijn.",
       "tooMany": "Een mail kan maximaal {count} bestanden hebben.",
+      "tooLargeTogether": "{name} is niet bijgevoegd. De bestanden van één mail mogen samen maximaal 25 MB zijn.",
       "quotaUsed": "{name} is niet bijgevoegd. Je hebt in een uur 300 MB geüpload, en meer mag niet. Probeer het later opnieuw.",
       "failed": "{name} is niet bijgevoegd. {reason}",
       "stopped": "Het uploaden is gestopt omdat je de mail verliet. Voeg het bestand opnieuw toe.",
       "download": "{name} downloaden",
       "gone": "{name} is er niet meer.",
       "tooLargeToOpen": "{name} is te groot om hier te downloaden.",
-      "total": "{used, number} MB van {most, number} MB",
-      "tooLargeTogether": "{name} is niet bijgevoegd. De bestanden van een mail mogen samen maximaal 25 MB zijn."
+      "total": "{used, number} MB van {most, number} MB"
     },
     "html": {
       "title": "Tekst van de mail",
@@ -219,6 +221,8 @@
   "problems": {
     "retry": "Opnieuw proberen",
     "signIn": "Opnieuw inloggen",
+    "signInAnyway": "Toch aanmelden",
+    "unsentNotKept": "Dit tabblad kan wat je nog niet hebt verzonden niet bewaren tijdens een nieuwe aanmelding. Kopieer het eerst.",
     "notRefreshed": "Dit is misschien niet actueel: het bijwerken is niet gelukt.",
     "sessionEnded": {
       "title": "Je sessie is verlopen",

@@ -12,23 +12,53 @@ export function keepOverSignOut(): void {
 }
 
 /**
+ * Whether this tab can keep text at all. A browser that blocks storage says so
+ * only when it is used, and the page that leaves for a sign-in is the last
+ * moment the user can still be told.
+ */
+export function canKeepUnsent(): boolean {
+  try {
+    sessionStorage.setItem(`${KEY}-probe`, "");
+    sessionStorage.removeItem(`${KEY}-probe`);
+    return true;
+  } catch (error) {
+    console.error("[mail] this tab cannot keep unsent text:", error);
+    return false;
+  }
+}
+
+/**
  * Keeps unsent text for this user in this tab, over the sign-in after a lost
  * or refused session, which loads the page again. It is not kept when the user
- * logs out, and nothing stays behind when there is no text.
+ * logs out, and nothing stays behind when there is no text. It runs as the
+ * page leaves, so a full or blocked storage can only be logged.
  */
 export function keepUnsent(userId: string, texts: Record<string, object>): void {
   const isEmpty = Object.values(texts).every((group) =>
     Object.values(group).every((text) => text === undefined)
   );
-  if (isEmpty || (isSigningOut() && !comesBack)) sessionStorage.removeItem(KEY);
-  else sessionStorage.setItem(KEY, JSON.stringify({ userId, texts }));
+  try {
+    if (isEmpty || (isSigningOut() && !comesBack)) sessionStorage.removeItem(KEY);
+    else sessionStorage.setItem(KEY, JSON.stringify({ userId, texts }));
+  } catch (error) {
+    console.error("[mail] unsent text could not be kept in this tab:", error);
+  }
 }
 
-/** Takes the kept text out, whoever it is from, and gives it to nobody but the user who wrote it. */
+/**
+ * Takes the kept text out, whoever it is from, and gives it to nobody but the
+ * user who wrote it. Text that cannot be read is logged and left out, so that
+ * Mail still opens.
+ */
 export function takeUnsent<T>(userId: string): T | null {
-  const kept = sessionStorage.getItem(KEY);
-  sessionStorage.removeItem(KEY);
-  if (!kept) return null;
-  const { userId: writer, texts } = JSON.parse(kept) as { userId: string; texts: T };
-  return writer === userId ? texts : null;
+  try {
+    const kept = sessionStorage.getItem(KEY);
+    sessionStorage.removeItem(KEY);
+    if (!kept) return null;
+    const { userId: writer, texts } = JSON.parse(kept) as { userId: string; texts: T };
+    return writer === userId ? texts : null;
+  } catch (error) {
+    console.error("[mail] kept unsent text could not be read:", error);
+    return null;
+  }
 }

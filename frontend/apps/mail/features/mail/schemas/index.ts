@@ -122,7 +122,10 @@ export const mailSchema = mailSummarySchema.extend({
     .object({ texts: z.record(ReplyVersionSchema, z.string()) })
     .nullable()
     .default(null),
-  invitation: eventTimeSchema.and(z.object({ isFree: z.boolean() })).nullable(),
+  invitation: eventTimeSchema
+    .and(z.object({ isFree: z.boolean() }))
+    .nullable()
+    .default(null),
   /** Why a dangerous mail was kept out of the inbox. */
   block: z
     .object({
@@ -162,41 +165,59 @@ export const MAX_FILE_BYTES = 12 * 1024 * 1024;
 export const MAX_MAIL_BYTES = 25 * 1024 * 1024;
 
 /** A written mail, to send or to keep as a draft. */
-export type WrittenMail = ComposeValues & {
+export const writtenMailSchema = composeValuesSchema.extend({
   /** The draft it continues; null when it was never saved. */
-  draftId: string | null;
-};
+  draftId: z.string().nullable(),
+});
+export type WrittenMail = z.infer<typeof writtenMailSchema>;
 
 /**
  * Names one mail or reply for as long as the user tries to send it, so the
  * server sends it once however often it is asked to.
  */
-type WithSendId = { sendId: string };
-export type SentMail = WrittenMail & WithSendId;
-export type SentReply = WithSendId & { mailId: string; text: string; attachments: Attachment[] };
+const withSendId = { sendId: z.string() };
+export const sentMailSchema = writtenMailSchema.extend(withSendId);
+export type SentMail = z.infer<typeof sentMailSchema>;
+export const sentReplySchema = writtenMailSchema.pick({ text: true, attachments: true }).extend({
+  mailId: z.string(),
+  ...withSendId,
+});
+export type SentReply = z.infer<typeof sentReplySchema>;
 
 /** The answer to a change of mail: the token that undoes it, or null when it can no longer be undone. */
-export type MailChange = {
-  undoToken: string | null;
+export const mailChangeSchema = z.object({
+  undoToken: z.string().nullable().default(null),
   /** The addresses of a send that did not get the mail, when the others already had it. */
-  refusedRecipients?: string[];
-};
+  refusedRecipients: z.string().array().optional(),
+});
+export type MailChange = z.infer<typeof mailChangeSchema>;
 
-/** The answer to a send. Unless the outcome is "sent", nobody got the mail. */
-export type SentAnswer = MailChange & {
-  outcome: "sent" | "recipientOutside" | "recipientRefused";
+export const savedDraftSchema = mailChangeSchema.extend({
+  /** A new id after every save: a mail on the server never changes. */
+  draftId: z.string(),
+});
+
+/** What became of a send. Unless it is "sent", nobody got the mail. */
+export const SendOutcomeSchema = z.enum(["sent", "recipientOutside", "recipientRefused"]);
+export type SendOutcome = z.infer<typeof SendOutcomeSchema>;
+export const SendOutcome = SendOutcomeSchema.enum;
+
+export const sentAnswerSchema = mailChangeSchema.extend({
+  outcome: SendOutcomeSchema,
   /** The addresses that did not get the mail. When it was sent, the others did. */
-  refusedRecipients: string[];
-};
+  refusedRecipients: z.string().array().default([]),
+});
+export type SentAnswer = z.infer<typeof sentAnswerSchema>;
 
 /** What a mail list is asked for. */
-export type MailListRequest = {
-  view: MailView;
-  search?: string;
+export const mailListRequestSchema = z.object({
+  view: MailViewSchema,
+  search: z.string().optional(),
   /** The mail after which the page starts; the newest mail when left out. */
-  before?: string;
-  limit?: number;
-};
+  before: z.string().optional(),
+  limit: z.number().int().positive().optional(),
+});
+export type MailListRequest = z.infer<typeof mailListRequestSchema>;
 
 /** The numbers beside the menu's folders: unread mail in the inbox, all mail in the others. */
 export const mailCountsSchema = z.object({
