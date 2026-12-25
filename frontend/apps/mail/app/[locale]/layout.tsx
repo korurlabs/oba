@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Alexandria, Inter } from "next/font/google";
 import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
+import { OBA_API_PATH } from "@/lib/routes";
 import { APP_TITLE, PAGE_TITLE_TEMPLATE } from "@/lib/page-title";
 import { routing } from "@oba/shared/libs/i18n/routing";
 import "../globals.css";
@@ -47,7 +48,9 @@ export default async function LocaleLayout({
   // The public URLs belong to the deployment, not the build: waiting for the
   // request keeps Next.js from prerendering them into a page at build time.
   await connection();
-  const runtimeConfig = readRuntimeConfig();
+  // The browser never calls the API itself: only Mail's server holds the access
+  // token, so the address the browser gets is Mail's own route.
+  const runtimeConfig = { ...readRuntimeConfig(), apiBaseUrl: OBA_API_PATH };
 
   return (
     <html lang={locale} suppressHydrationWarning>

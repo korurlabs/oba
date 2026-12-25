@@ -1,0 +1,24 @@
+package com.korur.oba.shrine.device.constant.service;
+
+/**
+ * Purpose:
+ * Log messages of the Mac login settings service.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-25
+ */
+public final class DeviceLoginSettingsServiceLogConstant {
+
+    private DeviceLoginSettingsServiceLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String SETTINGS_SAVING = "Saving the device login settings: issuer={}, teamId={}";
+    public static final String SETTINGS_SAVED = "Saved the device login settings: settingsId={}, issuer={}, teamId={}";
+    public static final String SETTINGS_REMOVING = "Removing the device login settings";
+    public static final String SETTINGS_REMOVED = "Removed the device login settings: settingsId={}, issuer={}";
+    public static final String STEP_STARTING = "Starting a device login settings step: step={}";
+    public static final String STEP_FINISHED = "Finished a device login settings step: step={}";
+}
