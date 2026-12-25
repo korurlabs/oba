@@ -7,12 +7,14 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.MailAccountSyncPayload;
-import com.korur.oba.apps.mail.mock_data.MovableClock;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
 import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
@@ -54,7 +56,7 @@ class MailAccountQueueHelperUnitTest {
         MailAccountProperties properties = new MailAccountProperties();
         properties.setDomains(List.of(organizationId + ":example.test", sisterId + ":other.test"));
         helper = new MailAccountQueueHelper(properties, organizationMemberQueryService, outboxEventService,
-                new LoggingService(), new MovableClock());
+                new LoggingService(), Clock.fixed(Instant.parse("2026-12-24T10:00:00Z"), ZoneOffset.UTC));
     }
 
     private OutboxCreateDTO sync(UUID organization, UUID memberId) {
