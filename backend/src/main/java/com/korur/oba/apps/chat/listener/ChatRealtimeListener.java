@@ -288,10 +288,10 @@ public class ChatRealtimeListener {
     /**
      * Signals a created, renamed or deleted space, or a changed member list
      * or set of organization groups, so the clients that show it reload their
-     * spaces and channels. It goes to the user queues of the space's readers, the users the change
-     * concerns (for a deletion the readers it had) and the online owners and
-     * admins, who see every space; nobody else learns of the space. A lookup
-     * that fails tells nobody.
+     * spaces and channels. It goes to the user queues of the space's readers,
+     * the users the change concerns (for a deletion the readers it had) and
+     * the online owners and admins, who see every space; nobody else learns
+     * of the space. A lookup that fails tells nobody.
      *
      * The open subscriptions a removal may end are checked by
      * {@link #onSpaceAccessChanged(ChatSpaceChangedEvent)}; a deleted space
@@ -783,12 +783,10 @@ public class ChatRealtimeListener {
         loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_ACCESS_LOSERS_SELECTING,
                 event.spaceId(), event.type());
         List<UUID> usersWhoMayHaveLostTheSpace = List.of();
-        // Taking users off the list cuts them off; creations, renames, deletions and additions cut off nobody.
-        if (event.type() == ChatSpaceChangedEvent.Type.MEMBERS_REMOVED) {
-            usersWhoMayHaveLostTheSpace = event.affectedUserIds();
-        }
-        // Taking a group off the space cuts off the group's readers who are not named on it.
-        if (event.type() == ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_REMOVED) {
+        // Taking users off the list, or a group off the space, cuts off the users the change names; creations,
+        // renames, deletions of an empty space and additions cut off nobody.
+        if (event.type() == ChatSpaceChangedEvent.Type.MEMBERS_REMOVED
+                || event.type() == ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_REMOVED) {
             usersWhoMayHaveLostTheSpace = event.affectedUserIds();
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_ACCESS_LOSERS_SELECTED,

@@ -318,7 +318,7 @@ public class ChatSpaceController {
      * @updated 2026-12-24
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
-     * @param spaceId        the space
+     * @param spaceId        ID of the space
      * @param request        the groups to assign
      * @return the space
      */
@@ -330,6 +330,7 @@ public class ChatSpaceController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034), or a group that is missing, "
                     + "deleted or of another organization (APP_NOT_001)"),
@@ -362,8 +363,8 @@ public class ChatSpaceController {
      * @since 2026-12-22
      * @updated 2026-12-24
      * @param organizationId the request's organization
-     * @param spaceId        the space
-     * @param groupId        the organization group to take off
+     * @param spaceId        ID of the space
+     * @param groupId        ID of the organization group to take off
      * @return an empty success response
      */
     @DeleteMapping(CHAT_SPACES_PATH + "/{spaceId}/organization-groups/{groupId}")
@@ -372,7 +373,8 @@ public class ChatSpaceController {
             description = "OWNER or ADMIN only; the group's members who read the space by no other path lose it")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed ID"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034) or group not assigned (KAZ_NOT_035)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

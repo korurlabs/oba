@@ -35,6 +35,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
@@ -722,37 +723,48 @@ class ChatSpaceServiceImplUnitTest {
     @DisplayName("addOrganizationGroups: assigning organization groups to a space")
     class AddOrganizationGroups {
 
-        @Test
-        @DisplayName("Live groups are assigned in one statement and only the users they bring in are told")
-        void liveGroups_areAssignedAndNewReadersAnnounced() {
-            // Arrange: one live group that brings in a newcomer, next to a reader named on the space already.
-            ChatSpace space = space(0);
-            UUID groupId = UUID.randomUUID();
-            UUID namedId = UUID.randomUUID();
-            UUID newcomerId = UUID.randomUUID();
-            ChatSpaceOrganizationGroupsRequest request = new ChatSpaceOrganizationGroupsRequest(List.of(groupId));
-            ChatSpaceResponse answer = ChatSpaceResponse.builder().name(space.getName()).build();
+        private final ChatSpace space = aSpaceAt(0);
+        private final UUID groupId = UUID.randomUUID();
+        private final UUID namedId = UUID.randomUUID();
+        private final UUID newcomerId = UUID.randomUUID();
+        private final ChatSpaceOrganizationGroupsRequest request =
+                new ChatSpaceOrganizationGroupsRequest(List.of(groupId));
+
+        // One live group of the organization that brings in a newcomer next to a reader named on the space,
+        // and leaves the space with one live group.
+        private void aSpaceAndALiveGroupThatBringsInANewcomer() {
             when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatSpaceOrganizationGroupRepository.findLiveGroupIdsByOrganizationIdAndIds(organizationId,
-                    request.groupIds())).thenReturn(List.of(groupId));
+            when(chatSpaceOrganizationGroupRepository.findLiveOrganizationGroups(organizationId, request.groupIds()))
+                    .thenReturn(List.of(groupId));
             when(chatSpaceQueryService.findMemberIds(space.getId()))
                     .thenReturn(List.of(namedId), List.of(namedId, newcomerId));
-            when(chatSpaceOrganizationGroupRepository.insertGroupsIfAbsent(space.getId(), request.groupIds(),
-                    admin.getId())).thenReturn(1);
             when(chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(space.getId())).thenReturn(1);
-            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
-            when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(answer);
+        }
+
+        @Test
+        @DisplayName("Live groups are assigned in one statement")
+        void liveGroups_areAssignedInOneStatement() {
+            // Arrange: one live group of the organization.
+            aSpaceAndALiveGroupThatBringsInANewcomer();
 
             // Act: the admin assigns the group.
-            ChatSpaceResponse response = service.addOrganizationGroups(admin, organizationId, space.getId(), request);
+            service.addOrganizationGroups(admin, organizationId, space.getId(), request);
 
-            // Assert: the group is checked, assigned and counted, the space comes back and only the newcomer is named.
-            assertThat(response).isSameAs(answer);
-            verify(chatValidator).ensureSpaceOrganizationGroupsLive(request.groupIds(),
-                    List.of(groupId));
+            // Assert: the group goes in with the one statement that leaves an assigned group as it is.
             verify(chatSpaceOrganizationGroupRepository).insertGroupsIfAbsent(space.getId(), request.groupIds(),
                     admin.getId());
-            verify(chatValidator).ensureSpaceOrganizationGroupLimitNotExceeded(space.getId(), 1);
+        }
+
+        @Test
+        @DisplayName("Only the users the groups bring in are announced as gaining the space")
+        void liveGroups_announceOnlyTheUsersTheyBringIn() {
+            // Arrange: the group brings in a newcomer; another reader is named on the space already.
+            aSpaceAndALiveGroupThatBringsInANewcomer();
+
+            // Act: the admin assigns the group.
+            service.addOrganizationGroups(admin, organizationId, space.getId(), request);
+
+            // Assert: a groups-added change of the space names the newcomer only.
             ChatSpaceChangedEvent event = publishedEvent();
             assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.ORGANIZATION_GROUPS_ADDED);
             assertThat(event.spaceId()).isEqualTo(space.getId());
@@ -760,18 +772,67 @@ class ChatSpaceServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("An owner or admin gets the space marked as one they read in full")
+        void ownerOrAdmin_getsTheSpaceAsAnOwnerOrAdmin() {
+            // Arrange: the caller is an admin, and the mapper answers the space for an admin.
+            aSpaceAndALiveGroupThatBringsInANewcomer();
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
+            ChatSpaceResponse answer = ChatSpaceResponse.builder().name(space.getName()).build();
+            when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(answer);
+
+            // Act: the admin assigns the group.
+            ChatSpaceResponse spaceWithItsGroups = service.addOrganizationGroups(admin, organizationId,
+                    space.getId(), request);
+
+            // Assert: the admin gets the space as the mapper answers it for an owner or admin.
+            assertThat(spaceWithItsGroups).isSameAs(answer);
+        }
+
+        @Test
+        @DisplayName("The space row is locked before the groups are counted, so a concurrent assign waits")
+        void assign_locksTheSpaceBeforeItCountsTheGroups() {
+            // Arrange: one live group of the organization.
+            aSpaceAndALiveGroupThatBringsInANewcomer();
+
+            // Act: the admin assigns the group.
+            service.addOrganizationGroups(admin, organizationId, space.getId(), request);
+
+            // Assert: the space lock comes first, then the assign, then the count the limit is checked on.
+            InOrder order = inOrder(chatSpaceRepository, chatSpaceOrganizationGroupRepository, chatValidator);
+            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(space.getId(), organizationId);
+            order.verify(chatSpaceOrganizationGroupRepository).insertGroupsIfAbsent(space.getId(), request.groupIds(),
+                    admin.getId());
+            order.verify(chatSpaceOrganizationGroupRepository).countLiveGroupsBySpaceId(space.getId());
+            order.verify(chatValidator).ensureSpaceOrganizationGroupLimitNotExceeded(space.getId(), 1);
+        }
+
+        @Test
+        @DisplayName("Going above the space's group limit tells nobody")
+        void limitExceeded_tellsNobody() {
+            // Arrange: once the group is assigned the space would carry one group more than allowed.
+            int groupsAboveTheLimit = ChatConstant.MAX_ORGANIZATION_GROUPS_PER_SPACE + 1;
+            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
+            when(chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(space.getId()))
+                    .thenReturn(groupsAboveTheLimit);
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED))
+                    .when(chatValidator).ensureSpaceOrganizationGroupLimitNotExceeded(space.getId(),
+                            groupsAboveTheLimit);
+
+            // Act and Assert: the assignment is refused, which rolls it back, and nobody is told.
+            assertThatThrownBy(() -> service.addOrganizationGroups(admin, organizationId, space.getId(), request))
+                    .isInstanceOf(ValidationException.class);
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
         @DisplayName("A group that is no live group of the organization assigns nothing and tells nobody")
         void groupNotLive_assignsNothing() {
-            // Arrange: the requested group is not among the organization's live groups.
-            ChatSpace space = space(0);
-            UUID groupId = UUID.randomUUID();
-            ChatSpaceOrganizationGroupsRequest request = new ChatSpaceOrganizationGroupsRequest(List.of(groupId));
+            // Arrange: the requested group is not among the organization's live groups, which the validator refuses.
             when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatSpaceOrganizationGroupRepository.findLiveGroupIdsByOrganizationIdAndIds(organizationId,
-                    request.groupIds())).thenReturn(List.of());
+            when(chatSpaceOrganizationGroupRepository.findLiveOrganizationGroups(organizationId, request.groupIds()))
+                    .thenReturn(List.of());
             doThrow(new NotFoundException(ExceptionDomainAccessError.NOT_GROUP_FOUND))
-                    .when(chatValidator).ensureSpaceOrganizationGroupsLive(request.groupIds(),
-                            List.of());
+                    .when(chatValidator).ensureSpaceOrganizationGroupsLive(request.groupIds(), List.of());
 
             // Act and Assert: the assignment is refused before anything is written or told.
             assertThatThrownBy(() -> service.addOrganizationGroups(admin, organizationId, space.getId(), request))
@@ -781,59 +842,14 @@ class ChatSpaceServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("Going above the space's group limit tells nobody")
-        void limitExceeded_tellsNobody() {
-            // Arrange: once the group is assigned the space would carry 51 live groups.
-            ChatSpace space = space(0);
-            UUID groupId = UUID.randomUUID();
-            ChatSpaceOrganizationGroupsRequest request = new ChatSpaceOrganizationGroupsRequest(List.of(groupId));
-            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(space.getId())).thenReturn(51);
-            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED))
-                    .when(chatValidator).ensureSpaceOrganizationGroupLimitNotExceeded(space.getId(), 51);
-
-            // Act and Assert: the assignment is refused, which rolls it back, and nobody is told.
-            assertThatThrownBy(() -> service.addOrganizationGroups(admin, organizationId, space.getId(), request))
-                    .isInstanceOf(ValidationException.class);
-            verifyNoInteractions(applicationEventPublisher);
-        }
-
-        @Test
-        @DisplayName("The space row is locked before the groups are counted, so a concurrent assign waits")
-        void assign_locksTheSpaceBeforeItCountsTheGroups() {
-            // Arrange: one live group assigned to a space without readers.
-            ChatSpace space = space(0);
-            UUID groupId = UUID.randomUUID();
-            ChatSpaceOrganizationGroupsRequest request = new ChatSpaceOrganizationGroupsRequest(List.of(groupId));
-            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatSpaceOrganizationGroupRepository.findLiveGroupIdsByOrganizationIdAndIds(organizationId,
-                    request.groupIds())).thenReturn(List.of(groupId));
-            when(chatSpaceQueryService.findMemberIds(space.getId())).thenReturn(List.of());
-            when(chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(space.getId())).thenReturn(1);
-
-            // Act: the admin assigns the group.
-            service.addOrganizationGroups(admin, organizationId, space.getId(), request);
-
-            // Assert: the space lock comes first, then the assign, then the count.
-            InOrder order = inOrder(chatSpaceRepository, chatSpaceOrganizationGroupRepository);
-            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(space.getId(), organizationId);
-            order.verify(chatSpaceOrganizationGroupRepository).insertGroupsIfAbsent(space.getId(), request.groupIds(),
-                    admin.getId());
-            order.verify(chatSpaceOrganizationGroupRepository).countLiveGroupsBySpaceId(space.getId());
-        }
-
-        @Test
         @DisplayName("A space of another organization assigns nothing")
         void unknownSpace_assignsNothing() {
-            // Arrange: a space ID that names no live space of the organization.
-            UUID spaceId = UUID.randomUUID();
-            ChatSpaceOrganizationGroupsRequest request =
-                    new ChatSpaceOrganizationGroupsRequest(List.of(UUID.randomUUID()));
-            when(chatSpaceQueryService.getEntityById(organizationId, spaceId))
+            // Arrange: the organization has no such space.
+            when(chatSpaceQueryService.getEntityById(organizationId, space.getId()))
                     .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND));
 
             // Act and Assert: the space is reported missing and no group is looked up or assigned.
-            assertThatThrownBy(() -> service.addOrganizationGroups(admin, organizationId, spaceId, request))
+            assertThatThrownBy(() -> service.addOrganizationGroups(admin, organizationId, space.getId(), request))
                     .isInstanceOf(NotFoundException.class);
             verifyNoInteractions(chatSpaceOrganizationGroupRepository, applicationEventPublisher);
         }
@@ -843,24 +859,41 @@ class ChatSpaceServiceImplUnitTest {
     @DisplayName("removeOrganizationGroup: taking an organization group off a space")
     class RemoveOrganizationGroup {
 
-        @Test
-        @DisplayName("Members who read only through the group lose the space and are told")
-        void assignedGroup_isRemovedAndLostReadersAnnounced() {
-            // Arrange: a named reader and a reader who reads only through the group.
-            ChatSpace space = space(0);
-            UUID groupId = UUID.randomUUID();
-            UUID namedId = UUID.randomUUID();
-            UUID groupOnlyId = UUID.randomUUID();
+        private final ChatSpace space = aSpaceAt(0);
+        private final UUID groupId = UUID.randomUUID();
+        private final UUID namedId = UUID.randomUUID();
+        private final UUID groupOnlyId = UUID.randomUUID();
+
+        // The group is assigned to the space; one reader is named on it, another reads it only through the group.
+        private void aSpaceWithAnAssignedGroupAndAGroupOnlyReader() {
             when(chatSpaceQueryService.findMemberIds(space.getId()))
                     .thenReturn(List.of(namedId, groupOnlyId), List.of(namedId));
             when(chatSpaceOrganizationGroupRepository.deleteBySpaceIdAndGroupId(space.getId(), groupId)).thenReturn(1);
+        }
+
+        @Test
+        @DisplayName("An assigned group passes the assignment check with the one assignment taken off")
+        void assignedGroup_isCheckedAsAssigned() {
+            // Arrange: the group is assigned to the space.
+            aSpaceWithAnAssignedGroupAndAGroupOnlyReader();
 
             // Act: the admin takes the group off.
             service.removeOrganizationGroup(organizationId, space.getId(), groupId);
 
-            // Assert: the group was assigned, and only the reader who read through it is named as losing the space.
-            verify(chatSpaceQueryService).getEntityById(organizationId, space.getId());
+            // Assert: the check learns that one assignment was taken off.
             verify(chatValidator).ensureSpaceOrganizationGroupAssigned(space.getId(), groupId, 1);
+        }
+
+        @Test
+        @DisplayName("Only the members who read through the group alone are announced as losing the space")
+        void assignedGroup_announcesOnlyTheUsersWhoLostTheSpace() {
+            // Arrange: a named reader and a reader who reads only through the group.
+            aSpaceWithAnAssignedGroupAndAGroupOnlyReader();
+
+            // Act: the admin takes the group off.
+            service.removeOrganizationGroup(organizationId, space.getId(), groupId);
+
+            // Assert: a group-removed change of the space names the group-only reader.
             ChatSpaceChangedEvent event = publishedEvent();
             assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_REMOVED);
             assertThat(event.affectedUserIds()).containsExactly(groupOnlyId);
@@ -869,9 +902,7 @@ class ChatSpaceServiceImplUnitTest {
         @Test
         @DisplayName("A group not assigned to the space is reported missing and tells nobody")
         void unassignedGroup_isNotFound() {
-            // Arrange: taking the group off removes no assignment.
-            ChatSpace space = space(0);
-            UUID groupId = UUID.randomUUID();
+            // Arrange: taking the group off removes no assignment, which the validator refuses.
             when(chatSpaceOrganizationGroupRepository.deleteBySpaceIdAndGroupId(space.getId(), groupId)).thenReturn(0);
             doThrow(new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND))
                     .when(chatValidator).ensureSpaceOrganizationGroupAssigned(space.getId(), groupId, 0);
@@ -885,13 +916,12 @@ class ChatSpaceServiceImplUnitTest {
         @Test
         @DisplayName("A space of another organization removes nothing")
         void unknownSpace_removesNothing() {
-            // Arrange: a space ID that names no live space of the organization.
-            UUID spaceId = UUID.randomUUID();
-            when(chatSpaceQueryService.getEntityById(organizationId, spaceId))
+            // Arrange: the organization has no such space.
+            when(chatSpaceQueryService.getEntityById(organizationId, space.getId()))
                     .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND));
 
             // Act and Assert: the space is reported missing and no group is taken off.
-            assertThatThrownBy(() -> service.removeOrganizationGroup(organizationId, spaceId, UUID.randomUUID()))
+            assertThatThrownBy(() -> service.removeOrganizationGroup(organizationId, space.getId(), groupId))
                     .isInstanceOf(NotFoundException.class);
             verifyNoInteractions(chatSpaceOrganizationGroupRepository, applicationEventPublisher);
         }

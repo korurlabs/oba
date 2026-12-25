@@ -279,6 +279,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Transactional
     public ChatSpaceResponse addOrganizationGroups(User user, UUID organizationId, UUID spaceId,
                                                    ChatSpaceOrganizationGroupsRequest request) {
+        // Record which space gets groups and how many were asked for; the log context says who asked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADDING, spaceId, request.groupIds().size());
 
@@ -286,33 +287,45 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
-        // Every group must be a live group of the same organization.
-        chatValidator.ensureSpaceOrganizationGroupsLive(request.groupIds(),
-                chatSpaceOrganizationGroupRepository.findLiveGroupIdsByOrganizationIdAndIds(organizationId,
-                        request.groupIds()));
+        // The requested groups that are live groups of the same organization.
+        List<UUID> liveGroups = chatSpaceOrganizationGroupRepository.findLiveOrganizationGroups(organizationId,
+                request.groupIds());
+        // Every requested group must be one of them.
+        chatValidator.ensureSpaceOrganizationGroupsLive(request.groupIds(), liveGroups);
         // Who reads the space before the groups reach anyone.
         List<UUID> readersBefore = chatSpaceQueryService.findMemberIds(spaceId);
         // The groups are assigned in one statement; groups assigned already stay as they are.
-        int assigned = chatSpaceOrganizationGroupRepository.insertGroupsIfAbsent(spaceId, request.groupIds(),
+        int newlyAssigned = chatSpaceOrganizationGroupRepository.insertGroupsIfAbsent(spaceId, request.groupIds(),
                 user.getId());
-        // A space carries at most 50 live groups, the new ones included.
-        chatValidator.ensureSpaceOrganizationGroupLimitNotExceeded(spaceId,
-                chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(spaceId));
+        // The space's live groups, the new ones included, counted under the space-row lock taken above.
+        int groupsOnTheSpace = chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(spaceId);
+        // A space carries at most 50 live groups; a refusal rolls the assignment back.
+        chatValidator.ensureSpaceOrganizationGroupLimitNotExceeded(spaceId, groupsOnTheSpace);
+        // Who reads the space now that the groups reach their members.
+        List<UUID> readersAfter = chatSpaceQueryService.findMemberIds(spaceId);
         // The users the groups brought in are the readers now who did not read the space before.
-        List<UUID> gained = selectReadersMissingFrom(chatSpaceQueryService.findMemberIds(spaceId), readersBefore);
+        List<UUID> usersWhoGainedTheSpace = selectReadersMissingFrom(readersAfter, readersBefore);
         // They hear of the space, with its readers and the online owners and admins.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(
-                ChatSpaceChangedEvent.Type.ORGANIZATION_GROUPS_ADDED, organizationId, spaceId, gained));
+                ChatSpaceChangedEvent.Type.ORGANIZATION_GROUPS_ADDED, organizationId, spaceId,
+                usersWhoGainedTheSpace));
+        // An owner or admin reads every space, which the response tells the client.
+        boolean callerIsOwnerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)
+                .contains(user.getId());
+        // The caller gets the space as the space list shows it.
+        ChatSpaceResponse spaceWithItsGroups = chatSpaceMapper.toResponse(user.getId(), callerIsOwnerOrAdmin,
+                space);
 
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADDED, spaceId, assigned, gained.size());
-        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
-        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
+        // Record how many groups were newly assigned and how many users gained the space, the business event.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADDED,
+                spaceId, newlyAssigned, usersWhoGainedTheSpace.size());
+        return spaceWithItsGroups;
     }
 
     @Override
     @Transactional
     public void removeOrganizationGroup(UUID organizationId, UUID spaceId, UUID groupId) {
+        // Record which group is taken off which space; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVING, spaceId, groupId);
 
@@ -321,17 +334,21 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // Who reads the space while the group still reaches its members.
         List<UUID> readersBefore = chatSpaceQueryService.findMemberIds(spaceId);
         // The group is taken off the space.
-        int removed = chatSpaceOrganizationGroupRepository.deleteBySpaceIdAndGroupId(spaceId, groupId);
+        int removedAssignments = chatSpaceOrganizationGroupRepository.deleteBySpaceIdAndGroupId(spaceId, groupId);
         // Only a group assigned to the space can be taken off it.
-        chatValidator.ensureSpaceOrganizationGroupAssigned(spaceId, groupId, removed);
+        chatValidator.ensureSpaceOrganizationGroupAssigned(spaceId, groupId, removedAssignments);
+        // Who reads the space now that the group no longer reaches its members.
+        List<UUID> readersAfter = chatSpaceQueryService.findMemberIds(spaceId);
         // Members who read the space by no other path lose it; their voice seats go at the next reconciliation.
-        List<UUID> lost = selectReadersMissingFrom(readersBefore, chatSpaceQueryService.findMemberIds(spaceId));
+        List<UUID> usersWhoLostTheSpace = selectReadersMissingFrom(readersBefore, readersAfter);
         // The readers and the users who lost the space hear of it; their open subscriptions are checked again.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(
-                ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_REMOVED, organizationId, spaceId, lost));
+                ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_REMOVED, organizationId, spaceId,
+                usersWhoLostTheSpace));
 
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVED, spaceId, groupId, lost.size());
+        // Record the unassignment and how many users lost the space, the business event of this write.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVED,
+                spaceId, groupId, usersWhoLostTheSpace.size());
     }
 
     /**
@@ -347,12 +364,12 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     private List<UUID> selectReadersMissingFrom(List<UUID> readers, List<UUID> otherReaders) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_READER_CHANGES_SELECTING,
                 readers.size(), otherReaders.size());
-        Set<UUID> others = new HashSet<>(otherReaders);
+        Set<UUID> readersOnTheOtherList = new HashSet<>(otherReaders);
         List<UUID> missing = new ArrayList<>();
         // Every reader of the first list is looked at, in its order.
         for (UUID readerId : readers) {
             // A reader the other list does not hold changed sides.
-            if (!others.contains(readerId)) {
+            if (!readersOnTheOtherList.contains(readerId)) {
                 missing.add(readerId);
             }
         }
