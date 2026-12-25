@@ -1,6 +1,6 @@
 package com.korur.oba.apps.mail.util;
 
-// 2. Third-party
+// 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
