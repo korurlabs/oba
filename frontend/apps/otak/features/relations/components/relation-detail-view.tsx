@@ -18,12 +18,7 @@ import { ReachOutDialog } from "@/features/outreaches/components/reach-out-dialo
 import { useIsOrganizationAdmin } from "@/hooks/use-is-organization-admin";
 import { useDeleteRelation, useRelation, useUpdateRelation } from "../hooks/use-relations";
 import { relationErrorText } from "../lib/relation-error";
-import {
-  RelationType,
-  relationToFormValues,
-  toRelationUpdateRequest,
-  type RelationDetail,
-} from "../schemas";
+import { relationToFormValues, toRelationUpdateRequest, type RelationDetail } from "../schemas";
 import { DeleteRelationDialog } from "./delete-relation-dialog";
 import { RelationAttachmentsCard } from "./relation-attachments-card";
 import { applyRelationFieldErrors, RelationForm } from "./relation-form";
@@ -36,7 +31,7 @@ import { RelationTypeActions } from "./relation-type-actions";
  * change, the edit form in its Company, Address and Sales panels, its
  * contacts, its attachments, its outreaches, its notes and what mentions it.
  * An OWNER or ADMIN also gets the delete action, which the server refuses to
- * anyone else, and on a lead the Reach out dialog.
+ * anyone else, and the Reach out dialog.
  */
 export function RelationDetailView({ relationId }: { relationId: string }) {
   const t = useTranslations("relations");
@@ -115,9 +110,7 @@ function RelationDetailContent({ relation }: { relation: RelationDetail }) {
         }
         actions={
           <>
-            {isAdmin && relation.type === RelationType.LEAD && (
-              <ReachOutDialog relationId={relation.id} relationName={relation.name} />
-            )}
+            {isAdmin && <ReachOutDialog relationId={relation.id} relationName={relation.name} />}
             <RelationTypeActions relation={relation} />
             {isAdmin && (
               <DeleteRelationDialog
