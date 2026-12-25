@@ -67,9 +67,9 @@ public class MailChangeHelper {
     public MailRestore move(OpenMailboxes mailboxes, FoundMail mail, String role) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGING, mail);
         // The folder to put it in
-        String folderId = findOrCreateFolder(mailboxes, mail.location().accountId(), mail.folders(), role);
+        String folderId = selectOrCreateFolder(mailboxes, mail.location().accountId(), mail.folders(), role);
         // It leaves every folder it was in
-        update(mailboxes, mail.location(), Map.of(FIELD_MAILBOX_IDS, Map.of(folderId, true)));
+        update(mailboxes, mail.location(), toPatch(List.of(folderId), Map.of()));
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGED, mail);
         return new MailRestore(mail.location().toMailId(), List.copyOf(mail.email().mailboxIds().keySet()), folderId,
                 Map.of());
@@ -123,7 +123,7 @@ public class MailChangeHelper {
     public void discard(OpenMailboxes mailboxes, MailLocation location, MailFolders folders) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGING, location);
         // The mail server empties the trash by itself after a while
-        String trashId = findOrCreateFolder(mailboxes, location.accountId(), folders, MailboxConstant.ROLE_TRASH);
+        String trashId = selectOrCreateFolder(mailboxes, location.accountId(), folders, MailboxConstant.ROLE_TRASH);
         // It leaves every folder it was in
         update(mailboxes, location, Map.of(FIELD_MAILBOX_IDS, Map.of(trashId, true)));
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGED, location);

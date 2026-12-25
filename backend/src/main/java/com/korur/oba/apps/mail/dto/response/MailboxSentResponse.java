@@ -2,6 +2,7 @@ package com.korur.oba.apps.mail.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.List;
@@ -14,6 +15,7 @@ import java.util.List;
  * @since 2026-12-24
  * @updated 2026-12-24
  */
+@Builder
 @Schema(description = "Mail sent response")
 public record MailboxSentResponse(
 

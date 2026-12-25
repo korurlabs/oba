@@ -8,24 +8,19 @@ import type {
   ChatChannelCreateRequest,
   ChatChannelResponse,
   ChatChannelUpdateRequest,
-  ChatMemberResponse,
 } from "../schemas";
 
 // The dialog shell and the select need a browser, so they render in place as
-// plain parts; the channel and member hooks are replaced and the create
-// and update requests are recorded. The member picker lists its options as
-// text. The form, its schema and the messages are real.
+// plain parts; the channel hooks are replaced and the create and update
+// requests are recorded. The form, its schema and the messages are real.
 let created: ChatChannelCreateRequest[];
 let updated: { channelId: string; data: ChatChannelUpdateRequest }[];
-let members: ChatMemberResponse[];
-let authors: ChatMemberResponse[];
 
 const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualSelect = { ...(await import("@/components/ui/select")) };
 const actualChannels = { ...(await import("../hooks/use-chat-channels")) };
 const actualMessages = { ...(await import("../hooks/use-chat-messages")) };
 const actualSonner = { ...(await import("sonner")) };
-const actualFormComponents = { ...(await import("@oba/shared/features/form/components")) };
 
 const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
 const idleMutation = () => ({ isPending: false, error: null, reset: () => undefined, mutate: () => undefined });
@@ -73,24 +68,6 @@ mock.module("../hooks/use-chat-channels", () => ({
 mock.module("../hooks/use-chat-messages", () => ({
   ...actualMessages,
   useChatOrganizationId: () => "org-1",
-  useChatMeId: () => "u-admin",
-  useChatMembers: (params?: { authorsOnly?: boolean }) => ({
-    data: params?.authorsOnly ? authors : members,
-    isLoading: false,
-  }),
-}));
-mock.module("@oba/shared/features/form/components", () => ({
-  ...actualFormComponents,
-  SelectField: ({ options }: { options: { value: string; label: string; disabled?: boolean; disabledLabel?: string }[] }) => (
-    <ul>
-      {options.map((option) => (
-        <li key={option.value}>
-          {option.label}
-          {option.disabled ? ` (${option.disabledLabel})` : ""}
-        </li>
-      ))}
-    </ul>
-  ),
 }));
 mock.module("sonner", () => ({
   ...actualSonner,
@@ -102,7 +79,6 @@ afterAll(() => {
   mock.module("../hooks/use-chat-channels", () => actualChannels);
   mock.module("../hooks/use-chat-messages", () => actualMessages);
   mock.module("sonner", () => actualSonner);
-  mock.module("@oba/shared/features/form/components", () => actualFormComponents);
 });
 afterEach(cleanup);
 
@@ -110,10 +86,10 @@ const { ChatChannelDialog, chatChannelErrorKey } = await import("./chat-channel-
 
 const t = en.chat.channels.dialog;
 
-async function openCreateDialog(): Promise<Screen> {
+async function openDialog(channel?: ChatChannelResponse): Promise<Screen> {
   const screen = await renderLive(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-      <ChatChannelDialog open onOpenChange={() => undefined} />
+      <ChatChannelDialog open onOpenChange={() => undefined} channel={channel} />
     </NextIntlClientProvider>
   );
   await screen.settle();
@@ -129,36 +105,30 @@ async function nameAndSubmit(screen: Screen): Promise<void> {
 beforeEach(() => {
   created = [];
   updated = [];
-  members = [];
-  authors = [];
 });
 
 describe("ChatChannelDialog create", () => {
-  test("a text channel is created with type TEXT and the GENERAL purpose, with no purpose to choose", async () => {
-    const screen = await openCreateDialog();
-    expect(screen.text()).not.toContain("Purpose");
+  test("a text channel is created with type TEXT and the GENERAL purpose, with no purpose, visibility or members to choose", async () => {
+    const screen = await openDialog();
+    for (const field of ["Purpose", "Visibility", "Private", "Members"]) expect(screen.text()).not.toContain(field);
     await nameAndSubmit(screen);
 
     expect(created).toEqual([
-      { name: "lounge", type: "TEXT", visibility: "PUBLIC", purpose: "GENERAL", memberIds: undefined },
+      { name: "lounge", type: "TEXT", purpose: "GENERAL" },
     ]);
   });
 
   test("a voice channel is created with type VOICE and the GENERAL purpose", async () => {
-    const screen = await openCreateDialog();
+    const screen = await openDialog();
     await screen.byText(t.typeVoice)?.click();
     await screen.settle();
     await nameAndSubmit(screen);
 
     expect(created).toEqual([
-      { name: "lounge", type: "VOICE", visibility: "PUBLIC", purpose: "GENERAL", memberIds: undefined },
+      { name: "lounge", type: "VOICE", purpose: "GENERAL" },
     ]);
   });
 });
-
-function member(userId: string, firstName: string, chatAccess: boolean, kazanAccess: boolean): ChatMemberResponse {
-  return { userId, firstName, lastName: "Doe", email: `${userId}@example.test`, role: "MEMBER", online: false, chatAccess, kazanAccess };
-}
 
 const publicChannel: ChatChannelResponse = {
   id: "c-1",
@@ -169,55 +139,27 @@ const publicChannel: ChatChannelResponse = {
   visibility: "PUBLIC",
   member: true,
   memberCount: 3,
+  spaceId: "s-1",
+  spaceGroupId: null,
+  position: 0,
+  topic: null,
   createdAt: "2026-12-01T00:00:00Z",
 };
 
-describe("ChatChannelDialog making a channel private", () => {
-  async function makePrivate(): Promise<Screen> {
-    const screen = await renderLive(
-      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-        <ChatChannelDialog open onOpenChange={() => undefined} channel={publicChannel} />
-      </NextIntlClientProvider>
-    );
-    await screen.settle();
-    await screen.byText(t.visibilityPrivate)?.click();
-    await screen.settle();
-    return screen;
-  }
+describe("ChatChannelDialog change", () => {
+  test("sends the new name and no visibility or members, which the server refuses or ignores", async () => {
+    await nameAndSubmit(await openDialog({ ...publicChannel, name: "hall" }));
 
-  test("prefills the authors who hold Chat, whatever their Kazan access", async () => {
-    authors = [
-      member("u-admin", "Admin", true, true),
-      member("u-chat", "Chatty", true, false),
-      member("u-kazan", "Kaz", false, true),
-    ];
-    const screen = await makePrivate();
-    await screen.byTag("form")[0]?.submit();
-    await screen.settle();
-
-    expect(updated).toEqual([
-      {
-        channelId: "c-1",
-        data: { name: "lounge", visibility: "PRIVATE", purpose: "GENERAL", memberIds: ["u-chat"] },
-      },
-    ]);
-  });
-
-  test("marks a member without Chat access as such in the picker", async () => {
-    members = [member("u-chat", "Chatty", true, false), member("u-kazan", "Kaz", false, true)];
-    const screen = await makePrivate();
-
-    expect(screen.text()).toContain(`Kaz Doe (${en.memberAccess.noChatAccess})`);
-    expect(screen.text()).not.toContain(`Chatty Doe (`);
+    expect(updated).toEqual([{ channelId: "c-1", data: { name: "lounge", purpose: "GENERAL" } }]);
   });
 });
 
 describe("chatChannelErrorKey", () => {
-  test("explains a member without Chat access in Chat's words", () => {
-    const refused = new ApiError("refused", { status: 422, code: "APP_VAL_002" });
+  test("explains a channel that is gone", () => {
+    const refused = new ApiError("refused", { status: 404, code: "KAZ_NOT_015" });
 
-    expect(chatChannelErrorKey(refused)).toBe("noChatAccess");
-    expect(en.chat.channels.errors.noChatAccess).toContain("Chat access");
+    expect(chatChannelErrorKey(refused)).toBe("notFound");
+    expect(en.chat.channels.errors.notFound).toContain("no longer exists");
   });
 
   test("is null for an unmapped refusal", () => {

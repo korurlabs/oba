@@ -36,16 +36,19 @@ import { useChatDirectDisplay } from "./use-direct-display";
 export function ChatDirectConversation({
   channelId,
   jumpTo = null,
+  onBack = () => chatDirectPanel.inbox(),
   onClose,
 }: {
   channelId: string;
   /** A message to open at, from a search; null opens at the newest or the unread divider. */
   jumpTo?: string | null;
+  /** Back to the list; the panel's inbox by default, none on the conversation's own page. */
+  onBack?: (() => void) | null;
   onClose: () => void;
 }) {
   const t = useTranslations("chat.direct");
   const meId = useChatMeId();
-  const { data: conversation, isPending, isError, error } = useChatDirectConversation(channelId);
+  const { data: conversation, isPending, isError, error, refetch, isFetching } = useChatDirectConversation(channelId);
   // Deleted, left or removed: React Query keeps the last data, so this is checked before it.
   const gone = useChatDirectGone(channelId, isError, error);
   const display = useChatDirectDisplay(meId);
@@ -89,7 +92,7 @@ export function ChatDirectConversation({
     [canWrite],
   );
 
-  const back = () => chatDirectPanel.inbox();
+  const back = onBack ?? undefined;
 
   if (gone || !conversation) {
     return (
@@ -104,9 +107,16 @@ export function ChatDirectConversation({
           <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
             <AlertCircle className="text-destructive h-6 w-6" />
             <p className="text-foreground text-sm">{gone ? t("gone") : t("loadError")}</p>
-            <Button variant="outline" size="sm" onClick={back}>
-              {t("backToInbox")}
-            </Button>
+            {back && (
+              <Button variant="outline" size="sm" onClick={back}>
+                {t("backToInbox")}
+              </Button>
+            )}
+            {!back && !gone && (
+              <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+                {t("retry")}
+              </Button>
+            )}
           </div>
         )}
       </>
