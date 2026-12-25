@@ -3,12 +3,8 @@ package com.korur.oba.connect.stalwart.client;
 // 1. Framework-level
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.ClientHttpResponse;
-import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-
-// 2. Third-party
-import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -18,7 +14,6 @@ import java.io.InputStream;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
-import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
@@ -28,7 +23,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
-import static com.korur.oba.connect.stalwart.constant.StalwartJmapConstant.*;
 import static com.korur.oba.connect.stalwart.constant.client.StalwartFileClientLogConstant.*;
 
 /**
@@ -81,31 +75,6 @@ public class StalwartFileClient {
         InputStream content = fetch(accessToken, accountId, blobId);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FILE_OPENED, blobId, accountId);
         return content;
-    }
-
-        // Send the file; a server that does not take it is a failure
-        JsonNode answer = send(accessToken, accountId, contentType, file);
-        // The id a mail names the file by
-        String blobId = readBlobId(accountId, answer);
-        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FILE_UPLOADED, blobId, accountId);
-        return blobId;
-    }
-
-        } catch (HttpClientErrorException.TooManyRequests exception) {
-            // The user can do something about this one, which is to wait
-            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_LIMIT_REACHED, accountId);
-            throw new TooManyRequestsException(ExceptionDomainStalwartError.API_UPLOAD_LIMIT);
-        } catch (RestClientException exception) {
-            // The class only: the message of a failed read quotes the answer
-            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_REFUSED, accountId,
-                    exception.getClass().getSimpleName());
-            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
-        }
-    }
-
-            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
-        }
-        return answer.path(FIELD_BLOB_ID).asString("");
     }
 
     private InputStream fetch(String accessToken, String accountId, String blobId) {

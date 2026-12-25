@@ -18,8 +18,6 @@ public final class StalwartJmapConstant {
     public static final String METHOD_EMAIL_GET = "Email/get";
     public static final String METHOD_EMAIL_QUERY = "Email/query";
     public static final String METHOD_EMAIL_SET = "Email/set";
-    public static final String METHOD_EMAIL_SUBMISSION_GET = "EmailSubmission/get";
-    public static final String METHOD_EMAIL_SUBMISSION_QUERY = "EmailSubmission/query";
     public static final String METHOD_EMAIL_SUBMISSION_SET = "EmailSubmission/set";
     public static final String METHOD_IDENTITY_GET = "Identity/get";
     public static final String METHOD_MAILBOX_GET = "Mailbox/get";
@@ -30,18 +28,14 @@ public final class StalwartJmapConstant {
     public static final String FIELD_ACCOUNT_ID = "accountId";
     public static final String FIELD_ANCHOR = "anchor";
     public static final String FIELD_ANCHOR_OFFSET = "anchorOffset";
-    public static final String FIELD_BLOB_ID = "blobId";
     public static final String FIELD_BODY_PROPERTIES = "bodyProperties";
     public static final String FIELD_BODY_VALUES = "bodyValues";
     public static final String FIELD_CONDITIONS = "conditions";
     public static final String FIELD_CREATE = "create";
     public static final String FIELD_CREATED = "created";
-    public static final String FIELD_DELIVERED = "delivered";
-    public static final String FIELD_DELIVERY_STATUS = "deliveryStatus";
     public static final String FIELD_DESCRIPTION = "description";
     public static final String FIELD_EMAIL = "email";
     public static final String FIELD_EMAIL_ID = "emailId";
-    public static final String FIELD_EMAIL_IDS = "emailIds";
     public static final String FIELD_ENVELOPE = "envelope";
     public static final String FIELD_FETCH_HTML_BODY_VALUES = "fetchHTMLBodyValues";
     public static final String FIELD_FETCH_TEXT_BODY_VALUES = "fetchTextBodyValues";
@@ -79,27 +73,20 @@ public final class StalwartJmapConstant {
     public static final String FIELD_SORT = "sort";
     public static final String FIELD_TEXT = "text";
     public static final String FIELD_TYPE = "type";
-    public static final String FIELD_UNDO_STATUS = "undoStatus";
     public static final String FIELD_UPDATE = "update";
-    public static final String FIELD_UPDATED = "updated";
     public static final String FIELD_USING = "using";
 
     // Fixed values of those fields.
     public static final String VALUE_AND = "AND";
-    public static final String VALUE_CANCELED = "canceled";
     public static final String VALUE_CREATED_HERE = "#";
-    public static final String VALUE_NO = "no";
     public static final String VALUE_NOT_FOUND = "notFound";
-    public static final String VALUE_OR = "OR";
     public static final String VALUE_PATH_IDS = "/ids";
 
     // The ids Oba gives its calls and the objects it creates, by which it finds the answers.
     public static final String CALL_CHANGE = "change";
     public static final String CALL_FOLDER = "folder";
     public static final String CALL_FOLDERS = "folders";
-    public static final String CALL_FOUND = "found";
     public static final String CALL_IDENTITIES = "identities";
-    public static final String CALL_LATEST = "latest";
     public static final String CALL_MAIL = "mail";
     public static final String CALL_MAILS = "mails";
     public static final String CALL_NEWEST = "newest";

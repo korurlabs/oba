@@ -9,19 +9,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
-import com.korur.oba.connect.stalwart.constant.StalwartMailConstant;
-import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
-import com.korur.oba.connect.stalwart.dto.StalwartSubmission;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
@@ -134,54 +130,6 @@ public class StalwartSubmissionClient {
         return sent;
     }
 
-        // The latest mails of these folders, and in the same request which ids they carry
-        StalwartMethodCall findLatest = new StalwartMethodCall(METHOD_EMAIL_QUERY, Map.of(FIELD_ACCOUNT_ID, accountId,
-                FIELD_FILTER, Map.of(FIELD_OPERATOR, VALUE_OR, FIELD_CONDITIONS, buildFolderFilters(folderIds)),
-                FIELD_SORT, List.of(Map.of(FIELD_PROPERTY, FIELD_RECEIVED_AT, FIELD_IS_ASCENDING, false)),
-                FIELD_LIMIT, StalwartMailConstant.RECENT_LIMIT), CALL_LATEST);
-        // What it reads of each, without any text
-        StalwartMethodCall readFound = buildReadFound(METHOD_EMAIL_GET, METHOD_EMAIL_QUERY, CALL_LATEST, accountId,
-                StalwartMailConstant.IDENTITY_PROPERTIES, CALL_MAIL);
-        // One request with the user's own token
-        StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
-                List.of(findLatest, readFound));
-        // The one with that id
-        Optional<StalwartEmail> email = selectEmail(answers.find(CALL_MAIL), messageId);
-        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_FOUND, accountId, email.isPresent());
-        return email;
-    }
-
-        // Every sending of this mail, and in the same request what became of each
-        StalwartMethodCall findOfMail = new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_QUERY, Map.of(
-                FIELD_ACCOUNT_ID, accountId, FIELD_FILTER, Map.of(FIELD_EMAIL_IDS, List.of(emailId))), CALL_FOUND);
-        // What became of each, also for every recipient
-        StalwartMethodCall readFound = buildReadFound(METHOD_EMAIL_SUBMISSION_GET, METHOD_EMAIL_SUBMISSION_QUERY,
-                CALL_FOUND, accountId, List.of(FIELD_ID, FIELD_UNDO_STATUS, FIELD_DELIVERY_STATUS), CALL_SENDING);
-        // One request with the user's own token
-        StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION,
-                List.of(findOfMail, readFound));
-        // The one that is still valid if there is one, with the addresses the server turned down
-        Optional<StalwartSubmission> submission = selectSubmission(answers.find(CALL_SENDING));
-        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_FOUND, emailId, submission.isPresent());
-        return submission;
-    }
-
-        // Only a confirmed cancel counts: the user must not believe a mail is back that went out
-        boolean isCanceled = askToCancel(accessToken, accountId, submissionId)
-                || isCanceledAlready(accessToken, accountId, submissionId);
-        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_CANCELED, submissionId, isCanceled);
-        return isCanceled;
-    }
-
-        return jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION, List.of(cancel)).find(CALL_SENDING)
-                .path(FIELD_UPDATED).has(submissionId);
-    }
-
-        JsonNode sending = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION, List.of(read))
-                .find(CALL_SENDING).path(FIELD_LIST).path(0);
-        return VALUE_CANCELED.equals(sending.path(FIELD_UNDO_STATUS).asString(""));
-    }
-
     private List<StalwartIdentity> selectIdentities(JsonNode answer) {
         List<StalwartIdentity> identities = new ArrayList<>();
         // In the order of the server, which names the user's own address first
@@ -189,45 +137,6 @@ public class StalwartSubmissionClient {
             identities.add(answerReader.read(identity, StalwartIdentity.class));
         }
         return identities;
-    }
-
-        // JMAP takes one folder per condition
-        for (String folderId : folderIds) {
-            folders.add(Map.of(FIELD_IN_MAILBOX, folderId));
-        }
-        return folders;
-    }
-
-    }
-
-            // A mail may carry more than one id
-            if (email.messageId().contains(messageId)) {
-                return Optional.of(email);
-            }
-        }
-        return Optional.empty();
-    }
-
-        // A mail that was called back can have been sent again
-        for (JsonNode submission : answer.path(FIELD_LIST)) {
-            List<String> refused = new ArrayList<>();
-            // The server says for each recipient what became of the mail
-            for (Map.Entry<String, JsonNode> recipient : submission.path(FIELD_DELIVERY_STATUS).properties()) {
-                // Anything but a clear no may still arrive
-                if (VALUE_NO.equals(recipient.getValue().path(FIELD_DELIVERED).asString(""))) {
-                    refused.add(recipient.getKey());
-                }
-            }
-            boolean isCanceled = VALUE_CANCELED.equals(submission.path(FIELD_UNDO_STATUS).asString(""));
-            Optional<StalwartSubmission> found = Optional.of(new StalwartSubmission(
-                    submission.path(FIELD_ID).asString(""), isCanceled, refused));
-            // The one that is not canceled decides
-            if (!isCanceled) {
-                return found;
-            }
-            canceled = found;
-        }
-        return canceled;
     }
 
     private StalwartMethodCall buildCreation(String accountId, StalwartNewEmail email) {
