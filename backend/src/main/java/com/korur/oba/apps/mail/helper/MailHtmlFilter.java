@@ -92,15 +92,13 @@ public class MailHtmlFilter {
      * Writes plain text as HTML, for a mail that shows both together.
      *
      * @param text the text as the sender wrote it
-     * @return the HTML that shows the same characters on the same lines; it still has to be filtered
+     * @return the HTML that shows the same characters on the same lines, empty for a text without words; it
+     *         still has to be filtered
      */
     public String toHtml(String text) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_WRITING, text.length());
-        // A bracket in it is a character and not the beginning of a tag
-        String escaped = Entities.escape(text);
-        // A browser shows a line end of the source as a space
-        String html = MailHtmlConstant.HTML_OF_TEXT.formatted(
-                escaped.replace("\n", MailHtmlConstant.HTML_LINE_BREAK));
+        // A box around the words, so they stand apart from the HTML beside them
+        String html = writeBox(text);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_WRITTEN, html.length());
         return html;
     }
@@ -121,8 +119,8 @@ public class MailHtmlFilter {
         StringBuilder text = new StringBuilder();
         // Words and line ends, in the order they are read
         document.body().traverse(new LineWriter(text));
-        // Lay-out tables leave many empty lines behind; one is enough to part two paragraphs
-        String lines = joinLines(text.toString());
+        // Nothing follows the last line
+        String lines = text.toString().stripTrailing();
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, TEXT_TAKEN, lines.length());
         return lines;
     }
@@ -136,29 +134,15 @@ public class MailHtmlFilter {
         return tags;
     }
 
-    private String joinLines(String wholeText) {
-        StringBuilder text = new StringBuilder();
-        int emptyLines = 0;
-        // Go through the lines from the top
-        for (String line : wholeText.split("\n")) {
-            String stripped = line.strip();
-            // Remember that lines were empty, but not how many
-            if (stripped.isEmpty()) {
-                emptyLines++;
-                continue;
-            }
-            // The first line has nothing before it to be parted from
-            if (!text.isEmpty()) {
-                text.append('\n');
-                // Two paragraphs are parted by one empty line
-                if (emptyLines > 0) {
-                    text.append('\n');
-                }
-            }
-            text.append(stripped);
-            emptyLines = 0;
+    private String writeBox(String text) {
+        // Nothing was written, or the part was not fetched, and an empty box would hide the text of the mail
+        if (text.isBlank()) {
+            return "";
         }
-        return text.toString();
+        // A bracket in it is a character and not the beginning of a tag
+        String escaped = Entities.escape(text);
+        // A browser shows a line end of the source as a space
+        return MailHtmlConstant.HTML_OF_TEXT.formatted(escaped.replace("\n", MailHtmlConstant.HTML_LINE_BREAK));
     }
 
     private Document clean(String html) {
@@ -214,10 +198,6 @@ public class MailHtmlFilter {
 
         @Override
         public void head(Node node, int depth) {
-            // The lines of preformatted text are those of the source
-            if (MailHtmlConstant.TAG_PREFORMATTED.equals(node.nodeName())) {
-                openPreformatted++;
-            }
             boolean isAtLineStart = text.isEmpty() || text.charAt(text.length() - 1) == '\n';
             boolean isAfterSpace = isAtLineStart || text.charAt(text.length() - 1) == ' ';
             // Words are text, a line break is written as one, and a paragraph starts on a line of its own
@@ -225,7 +205,11 @@ public class MailHtmlFilter {
                 appendWords(words.getWholeText(), isAfterSpace);
             } else if (MailHtmlConstant.TAG_LINE_BREAK.equals(node.nodeName())
                     || (MailHtmlConstant.LINE_ENDING_TAGS.contains(node.nodeName()) && !isAtLineStart)) {
-                text.append('\n');
+                endLine();
+            }
+            // The lines of preformatted text are those of the source
+            if (MailHtmlConstant.TAG_PREFORMATTED.equals(node.nodeName())) {
+                openPreformatted++;
             }
         }
 
@@ -237,10 +221,28 @@ public class MailHtmlFilter {
             }
             // The end of a paragraph, a row or a heading ends the line, and a cell is parted from the next one
             if (MailHtmlConstant.LINE_ENDING_TAGS.contains(node.nodeName())) {
-                text.append('\n');
+                endLine();
             } else if (MailHtmlConstant.CELL_TAGS.contains(node.nodeName()) && !text.isEmpty()
                     && text.charAt(text.length() - 1) != '\n') {
                 text.append(' ');
+            }
+        }
+
+        private void endLine() {
+            // Preformatted text keeps its empty lines and the spaces around its words
+            if (openPreformatted > 0) {
+                text.append('\n');
+                return;
+            }
+            // A space at the end of a line is not seen
+            while (!text.isEmpty() && text.charAt(text.length() - 1) == ' ') {
+                text.setLength(text.length() - 1);
+            }
+            boolean isAfterEmptyLine = text.length() > 1 && text.charAt(text.length() - 1) == '\n'
+                    && text.charAt(text.length() - 2) == '\n';
+            // Lay-out tables leave many empty lines behind; one is enough to part two paragraphs, and none at the top
+            if (!text.isEmpty() && !isAfterEmptyLine) {
+                text.append('\n');
             }
         }
 
