@@ -7,9 +7,6 @@ export const API_ROUTES = {
   chat: {
     channels: "/chat/channels",
     channel: (channelId: string) => `/chat/channels/${channelId}`,
-    channelMembers: (channelId: string) => `/chat/channels/${channelId}/members`,
-    channelMember: (channelId: string, userId: string) =>
-      `/chat/channels/${channelId}/members/${userId}`,
     spaces: "/chat/spaces",
     space: (spaceId: string) => `/chat/spaces/${spaceId}`,
     spacesOrder: "/chat/spaces/order",
