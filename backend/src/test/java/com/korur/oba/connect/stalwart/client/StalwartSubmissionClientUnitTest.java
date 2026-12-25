@@ -123,7 +123,7 @@ class StalwartSubmissionClientUnitTest {
         }
 
         @Test
-        @DisplayName("Files that are too large together are told to the user, for a mail and for a draft")
+        @DisplayName("Files that are too large together are told to the user")
         void largeFiles_areRefused() {
             // Arrange: what the server says about them.
             stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"invalidProperties\","
@@ -133,7 +133,6 @@ class StalwartSubmissionClientUnitTest {
             // Act and Assert: nothing was made, and the user can take a file out.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
                     .isInstanceOf(ValidationException.class);
-            assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL)).isInstanceOf(ValidationException.class);
         }
 
         @Test
@@ -324,6 +323,17 @@ class StalwartSubmissionClientUnitTest {
 
             // Act and Assert: the mail server's failure.
             assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL)).isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("Files that are too large together are told to the user of a draft too")
+        void largeFilesOfADraft_areRefused() {
+            // Arrange: what the server says about them.
+            stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"invalidProperties\","
+                    + "\"properties\":[\"attachments\"],\"description\":\"Too large.\"}}}");
+
+            // Act and Assert: the draft is not saved.
+            assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL)).isInstanceOf(ValidationException.class);
         }
     }
 }
