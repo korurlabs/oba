@@ -43,9 +43,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * being deleted, lets only owners and admins take someone else off a
  * space, and checks the organization groups assigned to a space; the space
  * group writes call it to hold a space's group limit and to refuse a
- * rename based on an outdated version, the order and layout writes to
- * refuse a stale arrangement or one built from an outdated item version, and the channel writes to keep a channel in a
- * group of its own space. It depends on
+ * rename based on an outdated version, and the order and layout writes to
+ * refuse a stale arrangement or one built from an outdated item version; the channel writes keep a channel in a group
+ * of its own space. It depends on
  * nothing but logging, so the space query
  * service, which the channel and pull request share services reach, can use
  * it without a constructor cycle through the wider chat validator.
@@ -368,17 +368,17 @@ public class ChatSpaceValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-24
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      * @param spaceId the channel's space, null for a purpose channel
      * @param group   the group the channel goes into
-     * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH for a group of another space
+     * @throws ValidationException VAL_CHAT_CHANNEL_GROUP_SPACE_MISMATCH for a group of another space
      */
     public void ensureChannelSpaceGroup(UUID spaceId, ChatSpaceGroup group) {
         // A group of another space, or any group for a channel without a space, is refused.
         if (!group.getSpaceId().equals(spaceId)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     ChatExceptionLogConstant.CHAT_CHANNEL_SPACE_GROUP_MISMATCH, group.getId(), spaceId);
-            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_GROUP_SPACE_MISMATCH);
         }
     }
 
@@ -393,14 +393,14 @@ public class ChatSpaceValidator {
      * @updated 2026-12-25
      * @param purpose the purpose the update asks for
      * @param spaceId the space the update names, or null
-     * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH for a GENERAL channel without a space
+     * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_REQUIRED for a GENERAL channel without a space
      */
     public void ensureGeneralChannelSpaceNamed(ChatChannelPurpose purpose, UUID spaceId) {
         // A GENERAL channel without a named space is refused; a purpose channel names none.
         if (purpose == ChatChannelPurpose.GENERAL && spaceId == null) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_CHANNEL_SPACE_MISSING,
                     purpose);
-            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_REQUIRED);
         }
     }
 

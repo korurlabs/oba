@@ -156,7 +156,7 @@ public class ChatChannelController {
             @ApiResponse(responseCode = "422", description = "Blank or too long name, missing purpose, or blank or too "
                     + "long topic (GEN_VAL_001), visibility DIRECT (KAZ_VAL_065), a voice channel with a purpose "
                     + "other than GENERAL (KAZ_VAL_112), or a named space that is not a live space of the organization "
-                    + "or is named for a purpose channel, or a group of another space (KAZ_VAL_125)"),
+                    + "or is named for a purpose channel (KAZ_VAL_125), or a group of another space (KAZ_VAL_126)"),
             @ApiResponse(responseCode = "409", description = "Another live channel holds the requested purpose (KAZ_STA_016), "
                     + "or a concurrent write took the channel's slug; retrying succeeds (KAZ_STA_017)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -207,9 +207,9 @@ public class ChatChannelController {
             @ApiResponse(responseCode = "404", description = "Channel or space group not found (KAZ_NOT_015, KAZ_NOT_036)"),
             @ApiResponse(responseCode = "422", description = "Blank or too long name, missing purpose, or blank or too "
                     + "long topic (GEN_VAL_001), visibility DIRECT (KAZ_VAL_065), a voice channel with a purpose "
-                    + "other than GENERAL (KAZ_VAL_112), a change between GENERAL and another purpose, a named "
-                    + "space that is not a live space of the organization, a group of another space, or a GENERAL "
-                    + "channel sent with a version and without a space (KAZ_VAL_125)"),
+                    + "other than GENERAL (KAZ_VAL_112), a change between GENERAL and another purpose or a named "
+                    + "space that is not a live space of the organization (KAZ_VAL_125), a group of another space "
+                    + "(KAZ_VAL_126), or a GENERAL channel sent with a version and without a space (KAZ_VAL_127)"),
             @ApiResponse(responseCode = "409", description = "Another live channel holds the requested purpose (KAZ_STA_016), "
                     + "a concurrent write took the channel's new slug; retrying succeeds (KAZ_STA_017), or the channel "
                     + "was changed since the version read (KAZ_STA_050)"),
