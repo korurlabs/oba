@@ -104,10 +104,10 @@ export async function createTicket(mailId: string) {
   }));
 }
 
-/** Saves the attachment of a mail in the Aru library. */
+/** Saves the attachment of a mail in the Drive library. */
 export async function saveAttachment(mailId: string) {
   return changeMail(mailId, ({ attachment }) => ({
-    attachment: attachment && { ...attachment, isSavedToAru: true },
+    attachment: attachment && { ...attachment, isSavedToDrive: true },
   }));
 }
 
@@ -153,7 +153,7 @@ export async function replyToMail({
     summary: null,
     attachment:
       hasAttachment && mail.preparedReply?.attachment
-        ? { name: mail.preparedReply.attachment, isSavedToAru: true }
+        ? { name: mail.preparedReply.attachment, isSavedToDrive: true }
         : null,
     preparedReply: null,
   };
@@ -186,7 +186,7 @@ function toDraft({ draftId, from, to, subject, text, attachment }: WrittenMail):
     text,
     isAutomatic: false,
     summary: null,
-    attachment: attachment === null ? null : { name: attachment, isSavedToAru: false },
+    attachment: attachment === null ? null : { name: attachment, isSavedToDrive: false },
     preparedReply: null,
     invitation: null,
     block: null,

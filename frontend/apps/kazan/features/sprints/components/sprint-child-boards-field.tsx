@@ -110,7 +110,7 @@ export function SprintChildBoardsField({ boards, disabled = false }: SprintChild
                     disabled={disabled}
                     className={cn(
                       "border-input bg-background dark:bg-input/30 text-foreground h-auto min-h-11 w-full justify-between gap-2 rounded-lg border-[1.5px] px-3 py-2 text-sm font-normal shadow-xs",
-                      "hover:border-border hover:bg-background dark:hover:bg-input/50",
+                      "hover:border-primary/75 hover:bg-background dark:hover:bg-input/50",
                       "focus-visible:border-primary focus-visible:ring-primary/20 focus-visible:ring-[3px]",
                       open && "border-primary ring-primary/20 ring-[3px]"
                     )}
