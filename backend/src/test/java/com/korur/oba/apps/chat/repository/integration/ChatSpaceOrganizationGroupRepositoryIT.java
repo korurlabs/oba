@@ -156,29 +156,6 @@ class ChatSpaceOrganizationGroupRepositoryIT extends ObaIntegrationTest {
     }
 
     @Nested
-    @DisplayName("findLiveOrganizationGroups: which groups may be assigned")
-    class FindLiveOrganizationGroups {
-
-        @Test
-        @DisplayName("Only the live groups of the organization come back")
-        void liveGroupsOfTheOrganization_comeBack() {
-            // Arrange
-            // A live group, a deleted group and a group of another organization, and an ID no group has.
-            UUID liveGroup = insertGroup(organizationId, false);
-            UUID deletedGroup = insertGroup(organizationId, true);
-            UUID foreignGroup = insertGroup(insertOrganization(), false);
-            UUID unknownGroup = UUID.randomUUID();
-
-            // Act: ask which of them are live groups of the organization.
-            List<UUID> liveGroups = chatSpaceOrganizationGroupRepository.findLiveOrganizationGroups(
-                    organizationId, List.of(liveGroup, deletedGroup, foreignGroup, unknownGroup));
-
-            // Assert: only the live group of the organization.
-            assertThat(liveGroups).containsExactly(liveGroup);
-        }
-    }
-
-    @Nested
     @DisplayName("countLiveGroupsBySpaceId: the groups that count toward a space's limit")
     class CountLiveGroupsBySpaceId {
 

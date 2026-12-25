@@ -94,29 +94,6 @@ public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<Chat
             @Param("spaceIds") Collection<UUID> spaceIds);
 
     /**
-     * Finds which of the given groups are live groups of the organization, so
-     * a group that is missing, deleted or of another organization is refused
-     * before it is assigned.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-24
-     * @updated 2026-12-24
-     * @param organizationId ID of the organization
-     * @param groupIds       IDs of the organization groups
-     * @return the IDs of the live groups of the organization among them
-     */
-    @Query(value = """
-            SELECT g.id
-            FROM shrine.organization_groups g
-            WHERE g.organization_id = :organizationId
-              AND g.deleted = false
-              AND g.id IN (:groupIds)
-            """, nativeQuery = true)
-    List<UUID> findLiveOrganizationGroups(@Param("organizationId") UUID organizationId,
-                                          @Param("groupIds") Collection<UUID> groupIds);
-
-    /**
      * Counts the live groups of the space's organization assigned to a space.
      * A link to a deleted group is ignored everywhere, so it does not count
      * toward the space's limit.

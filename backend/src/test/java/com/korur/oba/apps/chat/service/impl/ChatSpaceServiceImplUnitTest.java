@@ -640,6 +640,22 @@ class ChatSpaceServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("The space row is locked before anything is read, so a concurrent removal waits for the add")
+        void add_locksTheSpaceFirst() {
+            // Arrange: two active members who may open Chat.
+            aSpaceAndTwoActiveMembers();
+
+            // Act: the admin names both on the space.
+            service.addMembers(admin, organizationId, space.getId(), request);
+
+            // Assert: the space lock comes first, then the space lookup, then the insert.
+            InOrder order = inOrder(chatSpaceRepository, chatSpaceQueryService, chatSpaceMemberRepository);
+            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(space.getId(), organizationId);
+            order.verify(chatSpaceQueryService).getEntityById(organizationId, space.getId());
+            order.verify(chatSpaceMemberRepository).insertMembersIfAbsent(space.getId(), request.userIds());
+        }
+
+        @Test
         @DisplayName("The change is announced with every requested user, the one named already included")
         void activeMembers_areAnnounced() {
             // Arrange: two active members, one of them named on the space already.
@@ -737,6 +753,21 @@ class ChatSpaceServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("The space row is locked before the access check, so a concurrent group removal sees this one")
+        void removal_locksTheSpaceFirst() {
+            // Arrange: the admin sees the space.
+
+            // Act: the admin takes the user off.
+            service.removeMember(admin, organizationId, space.getId(), userId);
+
+            // Assert: the space lock comes first, then the access check, then the delete.
+            InOrder order = inOrder(chatSpaceRepository, chatSpaceQueryService, chatSpaceMemberRepository);
+            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(space.getId(), organizationId);
+            order.verify(chatSpaceQueryService).verifySpaceAccess(organizationId, admin.getId(), space.getId());
+            order.verify(chatSpaceMemberRepository).deleteBySpaceIdAndUserId(space.getId(), userId);
+        }
+
+        @Test
         @DisplayName("An allowed removal is announced with the removed user")
         void allowedRemoval_namesTheRemovedUser() {
             // Arrange: the admin sees the space.
@@ -806,7 +837,7 @@ class ChatSpaceServiceImplUnitTest {
         // and leaves the space with one live group.
         private void aSpaceAndALiveGroupThatBringsInANewcomer() {
             when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatSpaceOrganizationGroupRepository.findLiveOrganizationGroups(organizationId, request.groupIds()))
+            when(organizationGroupQueryService.findLiveGroupIds(organizationId, request.groupIds()))
                     .thenReturn(List.of(groupId));
             when(chatSpaceQueryService.findMemberIds(space.getId()))
                     .thenReturn(List.of(namedId), List.of(namedId, newcomerId));
@@ -901,7 +932,7 @@ class ChatSpaceServiceImplUnitTest {
         void groupNotLive_assignsNothing() {
             // Arrange: the requested group is not among the organization's live groups, which the validator refuses.
             when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatSpaceOrganizationGroupRepository.findLiveOrganizationGroups(organizationId, request.groupIds()))
+            when(organizationGroupQueryService.findLiveGroupIds(organizationId, request.groupIds()))
                     .thenReturn(List.of());
             doThrow(new NotFoundException(ExceptionDomainAccessError.NOT_GROUP_FOUND))
                     .when(chatSpaceValidator).ensureSpaceOrganizationGroupsLive(request.groupIds(), List.of());
@@ -954,6 +985,23 @@ class ChatSpaceServiceImplUnitTest {
 
             // Assert: the check learns that one assignment was taken off.
             verify(chatSpaceValidator).ensureSpaceOrganizationGroupAssigned(space.getId(), groupId, 1);
+        }
+
+        @Test
+        @DisplayName("The space row is locked before the readers are read, so a concurrent removal is seen")
+        void removal_locksTheSpaceBeforeItReadsTheReaders() {
+            // Arrange: the group is assigned to the space.
+            aSpaceWithAnAssignedGroupAndAGroupOnlyReader();
+
+            // Act: the admin takes the group off.
+            service.removeOrganizationGroup(organizationId, space.getId(), groupId);
+
+            // Assert: the space lock comes first, then the space lookup, the readers before, and the delete.
+            InOrder order = inOrder(chatSpaceRepository, chatSpaceQueryService, chatSpaceOrganizationGroupRepository);
+            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(space.getId(), organizationId);
+            order.verify(chatSpaceQueryService).getEntityById(organizationId, space.getId());
+            order.verify(chatSpaceQueryService).findMemberIds(space.getId());
+            order.verify(chatSpaceOrganizationGroupRepository).deleteBySpaceIdAndGroupId(space.getId(), groupId);
         }
 
         @Test
