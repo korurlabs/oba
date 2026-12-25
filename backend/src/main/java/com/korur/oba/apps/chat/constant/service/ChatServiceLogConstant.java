@@ -151,10 +151,10 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_FOUND = "Chat space found: organization {}, space {}";
     public static final String CHAT_SPACE_ACCESS_VERIFYING = "Chat space access check: organization {}, user {}, space {}";
     public static final String CHAT_SPACE_ACCESS_VERIFIED = "Chat space access granted: organization {}, user {}, space {}";
-    public static final String CHAT_CHANNEL_SPACE_SELECTING = "Chat channel space requested: organization {}, purpose {}, space {}";
+    public static final String CHAT_CHANNEL_SPACE_SELECTING = "Chat channel space requested: purpose {}, space {}";
     public static final String CHAT_CHANNEL_POSITION_SELECTING = "Chat channel position requested: organization {}, space {}";
     public static final String CHAT_CHANNEL_POSITION_SELECTED = "Chat channel position selected: organization {}, space {}, position {}";
-    public static final String CHAT_CHANNEL_SPACE_SELECTED = "Chat channel space selected: organization {}, purpose {}, space {}";
+    public static final String CHAT_CHANNEL_SPACE_SELECTED = "Chat channel space selected: purpose {}, space {}";
 
     // ── Direct messages ──────────────────────────────────────────────────────
     public static final String CHAT_DIRECT_OPENED = "Chat direct message opened: channelId={}, organizationId={}, created={}";

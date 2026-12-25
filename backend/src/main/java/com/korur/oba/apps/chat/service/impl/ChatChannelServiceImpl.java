@@ -238,7 +238,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     private UUID selectChannelSpace(UUID organizationId, ChatChannelPurpose purpose, UUID requestedSpaceId) {
         // Record the space choice the request asks for.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTING,
-                organizationId, purpose, requestedSpaceId);
+                purpose, requestedSpaceId);
         // A purpose channel without a named space stays outside every space.
         UUID spaceId = null;
         // A space the request names is taken as asked; without one a General channel goes into the first space.
@@ -259,7 +259,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         }
         // Record the space the channel goes into.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTED,
-                organizationId, purpose, spaceId);
+                purpose, spaceId);
         return spaceId;
     }
 
