@@ -25,21 +25,26 @@ const MENU_ORDER: readonly ChatChannelMenuActionId[] = [
   "delete",
 ];
 
+/** True for a reader of the channel's space, and for an owner or admin, who reads every space. */
+export function chatChannelReadable(channel: { member: boolean }, role: string | null): boolean {
+  return channel.member || chatCanModerate(role);
+}
+
 /**
  * The channel menu for a reader with the organization `role` (null while the
  * profile loads, which offers nothing role-gated). Members and pins read the
- * channel, so they need a reader: a reader of its space, or an owner or
- * admin, who reads every space; New channel, Change channel and Delete
- * channel are for owners and admins.
+ * channel, so they need a reader of it; New channel, Change channel and
+ * Delete channel are for owners and admins.
  */
 export function chatChannelMenuActions(
   channel: Pick<ChatChannelResponse, "member">,
   role: string | null
 ): ChatChannelMenuActionId[] {
   const canManage: boolean = chatCanModerate(role);
+  const readable: boolean = chatChannelReadable(channel, role);
   const allowed: Record<ChatChannelMenuActionId, boolean> = {
-    members: channel.member || canManage,
-    pins: channel.member || canManage,
+    members: readable,
+    pins: readable,
     create: canManage,
     change: canManage,
     delete: canManage,

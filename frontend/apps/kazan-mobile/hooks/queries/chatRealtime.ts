@@ -180,6 +180,8 @@ export function useChatChannelListRealtime(): void {
           queryClient.invalidateQueries({ queryKey: chatKeys.spaces(orgId) }),
           queryClient.invalidateQueries({ queryKey: chatKeys.channels(orgId) }),
           queryClient.invalidateQueries({ queryKey: chatKeys.unread(orgId) }),
+          queryClient.invalidateQueries({ queryKey: chatKeys.previewsAll(orgId) }),
+          queryClient.invalidateQueries({ queryKey: chatKeys.membersAll(orgId) }),
         ])
       );
     } else if (signal.type === "UNREAD_CHANGED") {

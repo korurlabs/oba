@@ -8,6 +8,7 @@ import {
   chatChannelManageActions,
   chatChannelMenuActions,
   chatChannelPurposeChoices,
+  chatChannelReadable,
   chatChannelUpdateChanged,
   chatChannelUpdateDraft,
   chatChannelUpdateRequest,
@@ -58,6 +59,19 @@ describe("chatChannelMenuActions", () => {
 
   it("gives a reader outside the space and without a manager role nothing", () => {
     expect(chatChannelMenuActions(chatChannel({ member: false }), "MEMBER")).toEqual([]);
+  });
+});
+
+describe("chatChannelReadable", () => {
+  it("opens a channel for the readers of its space, whatever their role", () => {
+    for (const role of ROLES) {
+      expect(chatChannelReadable(chatChannel({ member: true }), role)).toBe(true);
+    }
+  });
+
+  it("opens a channel of another space for owners and admins only", () => {
+    const outside = chatChannel({ member: false });
+    expect(ROLES.filter((role) => chatChannelReadable(outside, role))).toEqual(["OWNER", "ADMIN"]);
   });
 });
 

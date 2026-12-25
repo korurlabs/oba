@@ -9,6 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import {
   chatChannelContentHidden,
   chatChannelMenuActions,
+  chatChannelReadable,
 } from "@/components/chat/chatChannelMenuModel";
 import { chatAuthorName, chatMemberName } from "@/components/chat/chatDisplay";
 import { chatOnlineCount } from "@/components/chat/chatMembersModel";
@@ -16,11 +17,7 @@ import { ChatComposer, type ChatComposerMode } from "@/components/chat/ChatCompo
 import type { ChatJumpTarget } from "@/components/chat/chatFoundModel";
 import { TypingLine } from "@/components/chat/ChatListParts";
 import { chatOutboxText } from "@/components/chat/chatMentions";
-import {
-  chatCanModerate,
-  chatCanWrite,
-  chatMessageActions,
-} from "@/components/chat/chatMessageActions";
+import { chatCanWrite, chatMessageActions } from "@/components/chat/chatMessageActions";
 import {
   ChatMessageList,
   useChatUnreadMarkerAtOpen,
@@ -387,6 +384,7 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
     [editMessage]
   );
 
+  const readable: boolean = !!channel && chatChannelReadable(channel, role);
   const menuActions: ActionSheetAction[] = channel
     ? channelMenu.rows(channel, chatChannelMenuActions(channel, role))
     : [];
@@ -398,7 +396,7 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
           <ChannelTitle channel={shownChannel} members={people} canSwitch={!share && !hidden} />
         ),
         headerRight: () =>
-          channel?.member && !share && !hidden ? (
+          readable && !share && !hidden ? (
             <View className="flex-row items-center">
               <ChatThreadsButton channelId={channelId} />
               <IconButton
@@ -421,8 +419,7 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
     return <View className="flex-1 bg-screen">{header}</View>;
   }
 
-  // Owners and admins read every space, also one they only see listed.
-  if (channel && !channel.member && !chatCanModerate(role)) {
+  if (channel && !readable) {
     return (
       <View className="flex-1 justify-center bg-screen">
         {header}
