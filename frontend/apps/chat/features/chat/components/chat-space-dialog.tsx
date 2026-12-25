@@ -231,12 +231,12 @@ function SpaceFormFields({
       {space && space.memberIds.length > 0 && (
         <section className="flex flex-col gap-2">
           <span className="text-sm font-medium">{t("named")}</span>
-          <ul className="divide-border flex flex-col divide-y divide-dashed">
+          <ul className="divide-border flex max-h-48 flex-col divide-y divide-dashed overflow-y-auto">
             {space.memberIds.map((userId) => {
               const member = members?.find((candidate) => candidate.userId === userId);
               const name = member ? memberDisplayName(member) : tAll("chat.userCard.unknown");
               return (
-                <li key={userId} className="flex h-9 items-center gap-2 text-sm">
+                <li key={userId} className="flex h-9 shrink-0 items-center gap-2 text-sm">
                   <span className="min-w-0 flex-1 truncate">{name}</span>
                   <Button
                     type="button"

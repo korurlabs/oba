@@ -283,7 +283,7 @@ function ChannelFormFields({
         name="spaceGroupId"
         label={t("group")}
         control={control}
-        disabled={isPending || groupOptions.length === 0}
+        disabled={isPending || groups.length === 0}
         options={groupOptions}
       />
       <TextField
