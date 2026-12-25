@@ -177,6 +177,11 @@ describe("LibraryPanel", () => {
     expect((await render()).text()).toContain(tr.foldersError);
   });
 
+  test("says when there are no folders yet", async () => {
+    folders = { data: { data: [] }, isError: false };
+    expect((await render()).text()).toContain(tr.foldersEmpty);
+  });
+
   test("New starts a folder, an upload or a document", async () => {
     const screen = await render();
     for (const item of screen.byAttribute("data-item", "")) await item.click();
