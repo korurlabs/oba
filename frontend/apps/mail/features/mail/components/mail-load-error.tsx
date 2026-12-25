@@ -53,9 +53,7 @@ export function MailLoadError({ error, onRetry, isSharedMailbox = false }: MailL
     <LoadError
       title={t(`${text}.title`)}
       message={t(`${text}.hint`)}
-      retryLabel={
-        signIn ? t("signIn") : wait > 0 ? t("retryIn", { seconds: wait }) : t("retry")
-      }
+      retryLabel={signIn ? t("signIn") : wait > 0 ? t("retryIn", { seconds: wait }) : t("retry")}
       onRetry={() => {
         if (signIn) signIn();
         // A busy server would only turn the request away again.
