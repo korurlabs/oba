@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
-import { changeErrorKey, isMailGone, isSendUnclear, refusedAddresses } from "./change-error";
+import { changeErrorKey, ensureSent, isMailGone, isSendUnclear } from "./change-error";
 
 const refusal = (status?: number, code?: string) => new ApiError("refused", { status, code });
 
@@ -14,14 +14,6 @@ describe("a refused change", () => {
     ["GEN_VAL_001", null],
   ] as const)("%s is told as %s", (code, key) => {
     expect(changeErrorKey(refusal(422, code))).toBe(key);
-  });
-
-  test("a refused address is named, and without its name the mail is only not sent", () => {
-    const errorValues = { recipients: ["ghost@korur.example"] };
-    const named = new ApiError("refused", { status: 422, code: "MAIL_VAL_007", errorValues });
-    expect(changeErrorKey(named)).toBe("recipientRefused");
-    expect(refusedAddresses(named)).toEqual(["ghost@korur.example"]);
-    expect(changeErrorKey(refusal(422, "MAIL_VAL_006"))).toBe("notSent");
   });
 
   test("a bug in the page has no text of its own", () => {
@@ -39,5 +31,35 @@ describe("a refused change", () => {
     ["a refused address", refusal(422, "MAIL_VAL_005"), false],
   ] as const)("after %s the mail may have been sent: %o", (_, error, isUnclear) => {
     expect(isSendUnclear(error)).toBe(isUnclear);
+  });
+});
+
+describe("an answer without an error", () => {
+  const answer = (data: object | null) =>
+    ({ success: true, data }) as Parameters<typeof ensureSent>[0];
+  const ghost = ["ghost@korur.example"];
+
+  test("passes when the mail was sent, also when some addresses did not get it", () => {
+    const sent = answer({ undoToken: "t", outcome: "sent", refusedRecipients: ghost });
+    expect(ensureSent(sent)).toBe(sent);
+  });
+
+  test.each([
+    [{ outcome: "recipientOutside", refusedRecipients: ghost }, "recipientOutside", ghost],
+    [{ outcome: "recipientRefused", refusedRecipients: ghost }, "recipientRefused", ghost],
+    [{ outcome: "recipientRefused", refusedRecipients: [] }, "notSent", []],
+    [{ outcome: "somethingNew", refusedRecipients: ghost }, "sendUnclear", []],
+    [{ undoToken: "t" }, "sendUnclear", []],
+    [null, "sendUnclear", []],
+  ])("%j does not count as sent", (data, key, addresses) => {
+    let error: unknown;
+    try {
+      ensureSent(answer(data));
+    } catch (caught) {
+      error = caught;
+    }
+    expect(changeErrorKey(error)).toBe(key as ReturnType<typeof changeErrorKey>);
+    expect(error).toMatchObject({ addresses });
+    expect(isSendUnclear(error)).toBe(false);
   });
 });

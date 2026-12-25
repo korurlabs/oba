@@ -9,6 +9,7 @@ import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
+import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
@@ -40,6 +41,18 @@ public class MailboxMapper {
                 .later(findFolder(foldersByRole, MailboxFolder.LATER).totalEmails())
                 .drafts(findFolder(foldersByRole, MailboxFolder.DRAFTS).totalEmails())
                 .blocked(findFolder(foldersByRole, MailboxFolder.BLOCKED).totalEmails())
+                .build();
+    }
+
+    /**
+     * Maps what undoes a change to the answer to that change.
+     *
+     * @param undoToken the token the web app sends back to undo it
+     * @return the answer
+     */
+    public MailboxChangeResponse toChangeResponse(String undoToken) {
+        return MailboxChangeResponse.builder()
+                .undoToken(undoToken)
                 .build();
     }
 
