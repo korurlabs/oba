@@ -85,9 +85,13 @@ public final class DeviceLoginProfileQueryConstant {
               )
             """;
 
-    // Every live Mac of an organization with login settings that accepted the login app between :installedAfter
-    // and :installedBefore, but has not listed it since. A Mac asked for its apps after :askedAfter, and after
-    // it accepted the app, is left alone.
+    // Every live, ENROLLED Mac of an organization with login settings that accepted the login app between
+    // :installedAfter and :installedBefore, but has not listed it since. A Mac that is not ENROLLED takes no
+    // commands, so asking it would only leave a command waiting. A Mac asked for its apps after :askedAfter, and
+    // after it accepted the app, is left alone.
+    //
+    // A Mac never asked since it accepted the app comes first, then the one asked longest ago, so offline Macs
+    // that are asked again every hour never hold a newer Mac back from the batch.
     public static final String MACS_TO_ASK_FOR_THEIR_APPS = """
             SELECT e.organization_id AS organizationId, e.device_id AS deviceId
             FROM shrine.device_enrollments e
@@ -99,6 +103,7 @@ public final class DeviceLoginProfileQueryConstant {
             JOIN shrine.device_commands c ON c.id = i.last_command_id AND c.enrollment_id = e.id
             WHERE e.status = 'ACTIVE'
               AND d.deleted = false
+              AND d.status = 'ENROLLED'
               AND c.status = 'ACKNOWLEDGED'
               AND c.completed_at > :installedAfter AND c.completed_at < :installedBefore
               AND NOT EXISTS (
@@ -111,7 +116,11 @@ public final class DeviceLoginProfileQueryConstant {
                   WHERE listing.enrollment_id = e.id AND listing.request_type = 'INSTALLED_APPLICATION_LIST'
                     AND listing.created_at > :askedAfter AND listing.created_at > c.completed_at
               )
-            ORDER BY c.completed_at ASC, e.id ASC
+            ORDER BY (
+                SELECT max(asked.created_at) FROM shrine.device_commands asked
+                WHERE asked.enrollment_id = e.id AND asked.request_type = 'INSTALLED_APPLICATION_LIST'
+                  AND asked.created_at > c.completed_at
+            ) ASC NULLS FIRST, c.completed_at ASC, e.id ASC
             LIMIT :limit
             """;
 }

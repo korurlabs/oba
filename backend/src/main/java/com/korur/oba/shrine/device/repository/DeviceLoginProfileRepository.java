@@ -106,7 +106,7 @@ public interface DeviceLoginProfileRepository extends JpaRepository<DeviceLoginP
 
     /**
      * Purpose:
-     * Lists, across every organization, the Macs that accepted the login app and have not listed it since.
+     * Lists, across every organization, the ENROLLED Macs that accepted the login app and have not listed it since.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -117,7 +117,7 @@ public interface DeviceLoginProfileRepository extends JpaRepository<DeviceLoginP
      * @param installedBefore a Mac that accepted the app after this time is left out
      * @param askedAfter      a Mac asked for its apps after this time is left out
      * @param limit           the most Macs to return
-     * @return the Macs, the longest waiting first
+     * @return the Macs, those never asked since they accepted the app first, then those asked longest ago
      */
     @Query(value = DeviceLoginProfileQueryConstant.MACS_TO_ASK_FOR_THEIR_APPS, nativeQuery = true)
     List<DeviceAppListTargetProjection> findMacsToAskForTheirApps(

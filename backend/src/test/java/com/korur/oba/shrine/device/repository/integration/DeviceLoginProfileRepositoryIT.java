@@ -678,6 +678,147 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
             // Assert: the Mac is not listed.
             assertThat(theTestMacIn(macsToAsk)).isEmpty();
         }
+
+        @Test
+        @DisplayName("A deleted Mac is not asked for its apps")
+        void deletedMac_isLeftOut() {
+            // Arrange: the Mac accepted the login app ten minutes ago, then the organization deleted it.
+            Instant now = Instant.now();
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            deviceRepository.delete(device);
+            deviceRepository.flush();
+
+            // Act: the Macs to ask are listed.
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
+
+            // Assert: the Mac is not listed.
+            assertThat(theTestMacIn(macsToAsk)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac whose enrollment ended without a renewal is not asked for its apps")
+        void endedEnrollment_isLeftOut() {
+            // Arrange: the Mac accepted the login app ten minutes ago, then its only enrollment ended.
+            Instant now = Instant.now();
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            endEnrollment(DeviceDeactivationReason.REMOVED);
+
+            // Act: the Macs to ask are listed.
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
+
+            // Assert: the Mac is not listed.
+            assertThat(theTestMacIn(macsToAsk)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac that has not finished enrolling is not asked, because it takes no commands yet")
+        void pendingMac_isLeftOut() {
+            // Arrange: the Mac accepted the login app ten minutes ago but is still PENDING.
+            Instant now = Instant.now();
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            device.setStatus(DeviceStatus.PENDING);
+            device = deviceRepository.saveAndFlush(device);
+
+            // Act: the Macs to ask are listed.
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
+
+            // Assert: the Mac is not listed.
+            assertThat(theTestMacIn(macsToAsk)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac asked for its apps more than an hour ago, with no list since, is asked again")
+        void macAskedOverAnHourAgo_isAskedAgain() {
+            // Arrange: the Mac accepted the login app ten minutes ago and was asked for its apps just now.
+            Instant now = Instant.now();
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+            aCommand(device, enrollment, DeviceCommandRequestType.INSTALLED_APPLICATION_LIST,
+                    DeviceCommandStatus.QUEUED, null);
+
+            // Act: the Macs to ask are listed seventy minutes later.
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(Instant.now().plusSeconds(4200));
+
+            // Assert: the Mac is listed again.
+            assertThat(theTestMacIn(macsToAsk)).isPresent();
+        }
+
+        @Test
+        @DisplayName("An app list request from before the Mac accepted the login app does not count")
+        void askedBeforeAccepting_macIsFound() {
+            // Arrange: the Mac was asked for its apps just now and accepted the login app a minute later.
+            aCommand(device, enrollment, DeviceCommandRequestType.INSTALLED_APPLICATION_LIST,
+                    DeviceCommandStatus.ACKNOWLEDGED, Instant.now());
+            Instant acceptedAt = Instant.now().plusSeconds(60);
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, acceptedAt);
+
+            // Act: the Macs to ask are listed ten minutes after the Mac accepted the app.
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(acceptedAt.plusSeconds(600));
+
+            // Assert: the Mac is listed.
+            assertThat(theTestMacIn(macsToAsk)).isPresent();
+        }
+
+        @Test
+        @DisplayName("Login settings of another organization do not make a Mac ask")
+        void settingsOfAnotherOrganization_macIsLeftOut() {
+            // Arrange: the Mac's organization has no login settings, another one has, and the Mac accepted the app.
+            Instant now = Instant.now();
+            deviceLoginSettingsRepository.delete(settings);
+            deviceLoginSettingsRepository.flush();
+            Organization otherOrganization = createOrganization();
+            deviceLoginSettingsRepository.saveAndFlush(DeviceLoginSettings.builder()
+                    .organizationId(otherOrganization.getId()).issuer(ISSUER).teamId(TEAM_ID).build());
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+
+            // Act: the Macs to ask are listed.
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
+
+            // Assert: the Mac is not listed.
+            assertThat(theTestMacIn(macsToAsk)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac that accepted another package is not asked for its apps")
+        void otherPackageIdentifier_macIsLeftOut() {
+            // Arrange: the Mac accepted another required app ten minutes ago.
+            Instant now = Instant.now();
+            anAppAccepted(device, enrollment, "com.korur.other",
+                    DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+
+            // Act: the Macs to ask are listed.
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(now);
+
+            // Assert: the Mac is not listed.
+            assertThat(theTestMacIn(macsToAsk)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A newer Mac never asked comes ahead of an older Mac asked again every hour")
+        void neverAskedNewerMac_comesBeforeReAskedOlderMac() {
+            // Arrange
+            // The test's Mac accepted the login app twenty hours ago and was asked for its apps just now.
+            Instant now = Instant.now();
+            theLoginAppAccepted(device, enrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(72_000));
+            aCommand(device, enrollment, DeviceCommandRequestType.INSTALLED_APPLICATION_LIST,
+                    DeviceCommandStatus.QUEUED, null);
+            // A newer Mac accepted the login app ten minutes ago and was never asked.
+            Device newerMac = aMac(organization);
+            DeviceEnrollment newerEnrollment = anActiveEnrollment(newerMac, null, now.minusSeconds(3600));
+            theLoginAppAccepted(newerMac, newerEnrollment, DeviceCommandStatus.ACKNOWLEDGED, now.minusSeconds(600));
+
+            // Act: the Macs to ask are listed seventy minutes later, when the older Mac is due again.
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAsk(Instant.now().plusSeconds(4200));
+
+            // Assert: of this organization's Macs, the never asked one comes first.
+            List<UUID> organizationMacs = new ArrayList<>();
+            for (DeviceAppListTargetProjection mac : macsToAsk) {
+                // Keep only the Macs of this test's organization.
+                if (mac.getOrganizationId().equals(organization.getId())) {
+                    organizationMacs.add(mac.getDeviceId());
+                }
+            }
+            assertThat(organizationMacs).containsExactly(newerMac.getId(), device.getId());
+        }
     }
 
     /** A live, ENROLLED Mac of the organization, last seen now. */
@@ -759,24 +900,40 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
     /** The login app of the Mac's organization, whose install the Mac answered with the status at the time. */
     private void theLoginAppAccepted(Device mac, DeviceEnrollment macEnrollment, DeviceCommandStatus status,
             Instant completedAt) {
-        DevicePackage loginApp = devicePackageRepository.saveAndFlush(DevicePackage.builder()
-                .organizationId(mac.getOrganizationId())
-                .identifier("com.korur.login")
-                .displayName("Korur Login")
-                .bundleVersion("1.0")
-                .packageUrl("https://downloads.example.com/login.pkg")
-                .packageSha256("a".repeat(64))
-                .packageSizeBytes(1000L)
-                .manifestPlist("<plist/>")
-                .required(true)
-                .build());
+        anAppAccepted(mac, macEnrollment, "com.korur.login", status, completedAt);
+    }
+
+    /**
+     * A package of the Mac's organization with the identifier, whose install the Mac answered with the status.
+     * The organization holds one package per identifier, so a second Mac reuses it.
+     */
+    private void anAppAccepted(Device mac, DeviceEnrollment macEnrollment, String identifier,
+            DeviceCommandStatus status, Instant completedAt) {
+        DevicePackage app;
+        Optional<DevicePackage> existing = devicePackageRepository
+                .findByOrganizationIdAndIdentifier(mac.getOrganizationId(), identifier);
+        if (existing.isPresent()) {
+            app = existing.get();
+        } else {
+            app = devicePackageRepository.saveAndFlush(DevicePackage.builder()
+                    .organizationId(mac.getOrganizationId())
+                    .identifier(identifier)
+                    .displayName("Korur Login")
+                    .bundleVersion("1.0")
+                    .packageUrl("https://downloads.example.com/login.pkg")
+                    .packageSha256("a".repeat(64))
+                    .packageSizeBytes(1000L)
+                    .manifestPlist("<plist/>")
+                    .required(true)
+                    .build());
+        }
         DeviceCommand install = aCommand(mac, macEnrollment, DeviceCommandRequestType.INSTALL_ENTERPRISE_APPLICATION,
                 status, completedAt);
         devicePackageInstallRepository.saveAndFlush(DevicePackageInstall.builder()
                 .organizationId(mac.getOrganizationId())
                 .deviceId(mac.getId())
-                .packageId(loginApp.getId())
-                .packageSha256(loginApp.getPackageSha256())
+                .packageId(app.getId())
+                .packageSha256(app.getPackageSha256())
                 .lastCommandId(install.getId())
                 .build());
     }
