@@ -387,6 +387,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         Set<UUID> lockedSpaceIds = new HashSet<>();
         // Both spaces are locked in one statement; a purpose channel that stays without one locks none.
         if (!spaceIds.isEmpty()) {
+            // Every space found is live and now locked for this update.
             for (ChatSpace space : chatSpaceRepository.findByIdInAndOrganizationIdForUpdate(spaceIds,
                     organizationId)) {
                 lockedSpaceIds.add(space.getId());

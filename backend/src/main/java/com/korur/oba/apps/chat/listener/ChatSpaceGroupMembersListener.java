@@ -57,6 +57,7 @@ public class ChatSpaceGroupMembersListener {
         loggingService.observe(LOG_PREFIX, LogLayer.HANDLER,
                 ChatListenerLogConstant.CHAT_SPACE_GROUP_MEMBERS_CHANGE_RECEIVED, event.groupId(),
                 event.addedUserIds().size(), event.removedUserIds().size());
+        // A failure is logged for alerting, not thrown: the group change has already committed.
         try {
             // Apply the change to every space the group is assigned to.
             chatSpaceService.applyOrganizationGroupMembersChange(event);

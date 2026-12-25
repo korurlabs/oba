@@ -171,6 +171,7 @@ public class OrganizationGroupServiceImpl implements OrganizationGroupService {
                 apps.stream().map(App::name).toList());
 
         organizationGroupMemberRepository.deleteAll(memberRows);
+        // Every member left with the group, which other apps apply after the commit.
         publishMembersLeft(organizationId, groupId, accessHelper.userIdsOf(memberRows));
         appGrantRepository.deleteAll(grants);
         organizationGroupRepository.delete(group);
@@ -216,6 +217,7 @@ public class OrganizationGroupServiceImpl implements OrganizationGroupService {
 
         if (!newRows.isEmpty()) {
             organizationGroupMemberRepository.saveAll(newRows);
+            // Other apps the group reaches let the new members in after the commit.
             applicationEventPublisher.publishEvent(new OrganizationGroupMembersChangedEvent(organizationId, groupId,
                     accessHelper.userIdsOf(newRows), Set.of()));
 
@@ -246,6 +248,7 @@ public class OrganizationGroupServiceImpl implements OrganizationGroupService {
                 organizationId, accessHelper.appsOf(appGrantRepository.findByGroup_Id(groupId)), Set.of(userId));
 
         organizationGroupMemberRepository.delete(memberRow);
+        // The user left the group, which other apps apply after the commit.
         publishMembersLeft(organizationId, groupId, Set.of(userId));
 
         appAccessRevocationService.publishLostAppAccess(organizationId, holdersBefore);
