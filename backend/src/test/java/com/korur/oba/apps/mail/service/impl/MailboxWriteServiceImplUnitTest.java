@@ -239,10 +239,11 @@ class MailboxWriteServiceImplUnitTest {
             MailboxWriteRequest request = mailTo(MailboxKey.OWN, "berk@example.test", "own.m1");
             service.sendMail(request);
 
-            // Arrange: the mail is in Sent, and the draft in the trash.
+            // Arrange: the state comes first, then the mail in Sent, then the draft in the trash.
             bench.stalwart.answerMethod("Email/query", "{\"ids\":[\"m9\"]}");
-            bench.stalwart.answerMethod("Email/get", mailIn("m9", "f-sent", ",\"messageId\":[\"" + request.sendId()
-                    + "@example.test\"]"), mailIn("m1", "f-trash", ""));
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[]}",
+                    mailIn("m9", "f-sent", ",\"messageId\":[\"" + request.sendId() + "@example.test\"]"),
+                    mailIn("m1", "f-trash", ""));
             bench.stalwart.answerMethod("EmailSubmission/get",
                     "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"pending\"}]}");
 
