@@ -24,35 +24,41 @@ import com.korur.oba.apps.mail.enums.MailboxEventPlace;
 @Schema(description = "Calendar event response")
 public record MailboxEventResponse(
 
-        @Schema(description = "The event's id", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The event's id", example = "eaaaaab", requiredMode = Schema.RequiredMode.REQUIRED)
         String id,
 
-        @Schema(description = "The title", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The title; empty when it has none", example = "Planning",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         String title,
 
-        @Schema(description = "Whether the event takes whole days", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Whether the event takes whole days", example = "false",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         boolean isAllDay,
 
-        @Schema(description = "When it starts; null for whole days", nullable = true)
+        @Schema(description = "When it starts; null for whole days", example = "2026-12-28T08:00:00Z",
+                nullable = true)
         Instant startsAt,
 
-        @Schema(description = "When it ends; null for whole days", nullable = true)
+        @Schema(description = "When it ends; null for whole days", example = "2026-12-28T09:00:00Z", nullable = true)
         Instant endsAt,
 
-        @Schema(description = "The first of its whole days; null for an event with a time", nullable = true)
+        @Schema(description = "The first of its whole days; null for an event with a time", example = "2026-12-28",
+                nullable = true)
         LocalDate startDate,
 
-        @Schema(description = "The last of them, which can be the first one", nullable = true)
+        @Schema(description = "The last of its whole days, which can be the first one; null for an event with a time",
+                example = "2026-12-29", nullable = true)
         LocalDate endDate,
 
         @Schema(description = "Where it takes place", example = "chat", requiredMode = Schema.RequiredMode.REQUIRED)
         MailboxEventPlace place,
 
-        @Schema(description = "The others who take part, by name or else by address",
+        @Schema(description = "The others who take part, by name or else by address", example = "[\"Berk Demir\"]",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         List<String> people,
 
-        @Schema(description = "The notes, as plain text", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The notes, as plain text; empty when it has none", example = "Room 4",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         String notes,
 
         @Schema(description = "The invitation the user got for it; null for an event of their own", nullable = true)

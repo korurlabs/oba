@@ -12,7 +12,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.helper.ChatSpaceAccessHelperLogConstant;
-import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
+import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -35,8 +35,16 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * {@link com.korur.oba.apps.chat.repository.ChatReadStateRepository#findChannelReadReceipts} and
  * {@link com.korur.oba.apps.chat.repository.ChatReadStateRepository#findThreadReadReceipts}, which
  * repeat the owner and admin rule; a change to the rule here must change those queries as well,
- * or a space's channels would reach someone the other reads refuse. It checks no existence: the
- * caller makes sure the space or channel belongs to the organization.
+ * or a space's channels would reach someone the other reads refuse. The reader rule, by name and
+ * through organization groups, is repeated in
+ * {@link com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository#existsReader},
+ * {@link com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository#findReaderIds},
+ * {@link com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository#findSpaceIdsByReader} and
+ * {@link com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository#countReadersBySpaces}; a change
+ * to it must change all four. It checks no existence: the
+ * caller makes sure the space or channel belongs to the organization. It reads the space's
+ * readers from the chat space member repository, not through the space query service, so that
+ * service can decide a space's access with this helper as well.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -53,7 +61,7 @@ public class ChatSpaceAccessHelper {
             OrganizationMemberRole.ADMIN);
 
     private final OrganizationMemberQueryService organizationMemberQueryService;
-    private final ChatSpaceQueryService chatSpaceQueryService;
+    private final ChatSpaceMemberRepository chatSpaceMemberRepository;
     private final LoggingService loggingService;
 
     /**
@@ -131,7 +139,7 @@ public class ChatSpaceAccessHelper {
             ownerAdminOrReader = true;
         } else {
             // Anyone else reads it only by name or through an organization group.
-            ownerAdminOrReader = chatSpaceQueryService.isMember(spaceId, userId);
+            ownerAdminOrReader = chatSpaceMemberRepository.existsReader(spaceId, userId);
         }
         // Record the outcome.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,

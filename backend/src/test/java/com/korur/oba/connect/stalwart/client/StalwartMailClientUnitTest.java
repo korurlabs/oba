@@ -6,9 +6,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.client.RestClient;
 
 // 2. Third-party
+import org.mockito.Mockito;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -28,11 +31,13 @@ import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 @DisplayName("Reading mail on Stalwart")
 class StalwartMailClientUnitTest {
@@ -40,6 +45,7 @@ class StalwartMailClientUnitTest {
     private static final String TOKEN = "token-of-ayla";
     private static final String ACCOUNT = "acc-ayla";
 
+    private final LoggingService loggingService = mock(LoggingService.class);
     private StalwartServerStub stalwart;
     private StalwartMailClient client;
 
@@ -49,7 +55,7 @@ class StalwartMailClientUnitTest {
         stalwart.allow(TOKEN, Map.entry(ACCOUNT, "ayla@example.test"), Map.of());
         StalwartProperties properties = new StalwartProperties();
         properties.setInternalUrl(stalwart.url());
-        StalwartConfig config = new StalwartConfig(new LoggingService());
+        StalwartConfig config = new StalwartConfig(loggingService);
         client = config.stalwartMailClient(config.stalwartJmapClient(RestClient.builder(), properties),
                 JsonMapper.builder().build());
     }
@@ -76,6 +82,29 @@ class StalwartMailClientUnitTest {
             // Assert: both, as the server gave them.
             assertThat(folders).containsExactly(new StalwartMailbox("f1", "inbox", 9, 4),
                     new StalwartMailbox("f2", null, 1, 0));
+        }
+
+        @Test
+        @DisplayName("A folder with a word for the number of its mails is a failure of the mail server")
+        void folderWithoutANumber_throwsBadGateway() {
+            // Arrange: a word stands where the number of mails should be.
+            stalwart.answerMethod("Mailbox/get",
+                    "{\"list\":[{\"id\":\"f1\",\"role\":\"inbox\",\"totalEmails\":\"many\",\"unreadEmails\":0}]}");
+
+            // Act and Assert: the caller may try again later.
+            assertThatThrownBy(() -> client.listMailboxes(TOKEN, ACCOUNT)).isInstanceOf(BadGatewayException.class);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"\"totalEmails\":null,\"unreadEmails\":0", "\"unreadEmails\":0"})
+        @DisplayName("A number the server leaves out is 0, its default")
+        void folderWithoutNumbers_countsNothing(String numbers) {
+            // Arrange: the server says null, or leaves the number out.
+            stalwart.answerMethod("Mailbox/get", "{\"list\":[{\"id\":\"f1\",\"role\":\"inbox\"," + numbers + "}]}");
+
+            // Act and Assert: a folder without mails.
+            assertThat(client.listMailboxes(TOKEN, ACCOUNT))
+                    .containsExactly(new StalwartMailbox("f1", "inbox", 0, 0));
         }
     }
 
@@ -130,19 +159,31 @@ class StalwartMailClientUnitTest {
             stalwart.answerMethod("Email/query", "{\"ids\":[]}");
             stalwart.answerMethod("Email/get", "{\"list\":[]}");
 
-            // Act: once all, once unread only.
-            client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, false), null, 50);
+            // Act: list the unread mail of the folder.
             client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, true), null, 50);
 
-            // Assert: the condition is only in the second.
+            // Assert: both conditions were asked.
             assertThat(stalwart.callsOf("Email/query").getFirst().path("filter").toString())
-                    .doesNotContain("notKeyword");
-            assertThat(stalwart.callsOf("Email/query").getLast().path("filter").toString())
-                    .contains("\"notKeyword\":\"$seen\"", "\"inMailbox\":\"f1\"");
+                    .contains("\"inMailbox\":\"f1\"", "\"notKeyword\":\"$seen\"");
         }
 
         @Test
-        @DisplayName("The next page is counted from the last mail seen, and a mail that is gone is told apart")
+        @DisplayName("A list of all mail does not ask for a mark")
+        void allMail_isNotFilteredByMark() {
+            // Arrange: nothing matches.
+            stalwart.answerMethod("Email/query", "{\"ids\":[]}");
+            stalwart.answerMethod("Email/get", "{\"list\":[]}");
+
+            // Act: list the folder.
+            client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, false), null, 50);
+
+            // Assert: read mail is in it.
+            assertThat(stalwart.callsOf("Email/query").getFirst().path("filter").toString())
+                    .doesNotContain("notKeyword");
+        }
+
+        @Test
+        @DisplayName("The next page is counted from the last mail seen")
         void nextPage_goesOnAfterTheLastMail() {
             // Arrange: nothing older.
             stalwart.answerMethod("Email/query", "{\"ids\":[]}");
@@ -155,9 +196,15 @@ class StalwartMailClientUnitTest {
             JsonNode query = stalwart.callsOf("Email/query").getFirst();
             assertThat(query.path("anchor").asString()).isEqualTo("m1");
             assertThat(query.path("anchorOffset").asInt()).isEqualTo(1);
+        }
 
-            // Act and Assert: the mail was moved elsewhere meanwhile.
+        @Test
+        @DisplayName("A list that no longer has the mail to go on after is told apart from a missing mailbox")
+        void lastMailGone_throwsNotFound() {
+            // Arrange: the mail was moved elsewhere meanwhile.
             stalwart.refuseMethod("Email/query", "anchorNotFound");
+
+            // Act and Assert: the caller can start again with the newest mails.
             assertThatThrownBy(() -> client.listEmails(TOKEN, ACCOUNT,
                     new StalwartEmailFilter("f1", null, false), "m1", 50))
                     .isInstanceOf(NotFoundException.class)
@@ -168,6 +215,17 @@ class StalwartMailClientUnitTest {
     @Nested
     @DisplayName("Reading one mail")
     class FindEmail {
+
+        @Test
+        @DisplayName("A part without a size is refused, or a mail of any length would pass the limit")
+        void partWithoutSize_throwsBadGateway() {
+            // Arrange: the server leaves the size out.
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"textBody\":[{\"partId\":\"1\","
+                    + "\"blobId\":\"b1\",\"type\":\"text/plain\"}]}]}");
+
+            // Act and Assert: a failure of the mail server, not a part of 0 bytes.
+            assertThatThrownBy(() -> client.findEmail(TOKEN, ACCOUNT, "m1")).isInstanceOf(BadGatewayException.class);
+        }
 
         @Test
         @DisplayName("The mail comes with the parts of its text and their sizes, and never with the text")
@@ -188,6 +246,21 @@ class StalwartMailClientUnitTest {
             assertThat(call.has("fetchTextBodyValues")).isFalse();
             assertThat(call.has("fetchHTMLBodyValues")).isFalse();
             assertThat(call.path("properties").toString()).doesNotContain("bodyValues");
+        }
+
+        @Test
+        @DisplayName("A date that is none is a failure of the mail server, and the log does not quote it")
+        void wrongDate_throwsBadGatewayAndIsNotLogged() {
+            // Arrange: a word of the mail stands where its date should be.
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"receivedAt\":\"secret subject\"}]}");
+
+            // Act and Assert: the caller may try again later.
+            assertThatThrownBy(() -> client.findEmail(TOKEN, ACCOUNT, "m1")).isInstanceOf(BadGatewayException.class);
+
+            // Assert: the failure was logged, without the word.
+            assertThat(Mockito.mockingDetails(loggingService).getInvocations()).isNotEmpty()
+                    .allSatisfy(invocation -> assertThat(List.of(invocation.getArguments()).toString())
+                            .doesNotContain("secret subject"));
         }
 
         @Test

@@ -279,6 +279,7 @@ public class UserProfileServiceImpl implements UserProfileService {
 
         user.setEmail(email);
         userRepository.save(user);
+        // What is named by the address, such as a mailbox, has to follow
         applicationEventPublisher.publishEvent(new UserEmailChangedEvent(user.getId()));
 
         loggingService.info(

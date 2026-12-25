@@ -38,11 +38,18 @@ public class MailAccountOutboxEventHandler implements OutboxEventHandler {
 
     @Override
     public void handle(OutboxEvent event) {
-        // No other event goes to the mail server; one that does is a mistake no retry repairs
+        // No other event goes to the mail server
+        ensureMailAccountSync(event);
+        // Whose account it is
+        MailAccountSyncPayload payload = JsonUtil.fromJson(event.getPayload(), MailAccountSyncPayload.class);
+        // A failure goes up to the outbox, which tries again
+        mailAccountService.syncAccount(payload.organizationId(), payload.userId());
+    }
+
+    private void ensureMailAccountSync(OutboxEvent event) {
+        // One that does is a mistake no retry repairs
         if (event.getOutboxEventType() != OutboxEventType.MAIL_ACCOUNT_SYNC) {
             throw new InternalProcessException(ExceptionDomainOutboxError.INT_UNSUPPORTED_EVENT_TYPE, null);
         }
-        MailAccountSyncPayload payload = JsonUtil.fromJson(event.getPayload(), MailAccountSyncPayload.class);
-        mailAccountService.syncAccount(payload.organizationId(), payload.userId());
     }
 }

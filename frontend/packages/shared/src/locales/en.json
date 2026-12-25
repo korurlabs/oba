@@ -96,36 +96,43 @@
   },
   "apps": {
     "switchApp": "Switch app",
+    "yourApps": "Your apps",
+    "current": "Current",
     "kazan": {
       "name": "Operate",
-      "description": "Operations, work and security"
+      "description": "Tickets, sprints and security work"
     },
     "kaya": {
       "name": "Agents",
-      "description": "Agent governance and monitoring"
+      "description": "AI agents and their rules"
     },
     "kalkan": {
       "name": "Pages",
-      "description": "Compliance and documentation"
+      "description": "Policies and documentation"
     },
     "otak": {
       "name": "Relations",
-      "description": "Contracts, SLAs and relations"
+      "description": "Customers, suppliers and contracts"
     },
     "drive": {
       "name": "Drive",
-      "description": "Files, folders and document templates"
+      "description": "Files and document templates"
     },
     "chat": {
-      "name": "Chat"
+      "name": "Chat",
+      "description": "Messages and calls"
+    },
+    "vault": {
+      "name": "Vault",
+      "description": "Passwords and app secrets"
     },
     "mail": {
       "name": "Mail",
-      "description": "Mail and calendar"
+      "description": "Email and calendar"
     },
     "ulak": {
       "name": "Admin",
-      "description": "Agents, humans and permissions"
+      "description": "People, devices and access"
     },
     "account": {
       "name": "Account"
