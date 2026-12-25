@@ -30,6 +30,9 @@ export function MailHtml({ mail, html }: { mail: Mail; html: string }) {
   const pictures = useShowPictures();
   const shown = pictures.data?.data?.html ?? html;
   const hasHidden = mail.hasBlockedImages && !pictures.isSuccess;
+  // The API still hides a picture it will not show at all, such as one over plain http.
+  const hasFailed =
+    pictures.isSuccess && (pictures.data?.data?.hasBlockedImages || REMOTE_PICTURE.test(shown));
   const [nonce] = useState(() => crypto.randomUUID());
   const srcDoc = useMemo(
     () => (isClient ? mailDocument(shown, resolvedTheme === "dark", nonce) : undefined),
@@ -59,7 +62,7 @@ export function MailHtml({ mail, html }: { mail: Mail; html: string }) {
           </button>
         </p>
       )}
-      {pictures.isSuccess && REMOTE_PICTURE.test(shown) && (
+      {hasFailed && (
         <p role="status" className="text-muted-foreground mt-3 text-sm">
           {t("picturesFailed")}
         </p>
