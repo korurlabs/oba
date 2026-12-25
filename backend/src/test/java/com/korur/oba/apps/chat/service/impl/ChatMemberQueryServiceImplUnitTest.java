@@ -4,6 +4,7 @@ package com.korur.oba.apps.chat.service.impl;
 
 // 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -26,17 +27,18 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.dto.response.ChatMemberResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
-import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatMessageMapperImpl;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketEmbeddedMapperImpl;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
@@ -59,8 +61,6 @@ class ChatMemberQueryServiceImplUnitTest {
     @Mock
     private ChatSpaceQueryService chatSpaceQueryService;
     @Mock
-    private ChatSpaceRepository chatSpaceRepository;
-    @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
     private RealtimeSessionRegistry realtimeSessionRegistry;
@@ -79,9 +79,8 @@ class ChatMemberQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ChatMemberQueryServiceImpl(chatChannelMemberRepository, chatMessageRepository,
-                chatSpaceRepository, chatChannelQueryService, chatSpaceQueryService,
-                new ChatSpaceAccessHelper(organizationMemberQueryService, chatSpaceQueryService, loggingService),
-                organizationMemberQueryService, appAccessQueryService, realtimeSessionRegistry, new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl()),
+                chatChannelQueryService, chatSpaceQueryService, organizationMemberQueryService,
+                appAccessQueryService, realtimeSessionRegistry, new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl()),
                 loggingService);
     }
 
@@ -416,9 +415,8 @@ class ChatMemberQueryServiceImplUnitTest {
     void spaceTheCallerReads_listsItsReaders() {
         // Arrange: a member who reads the space; Ada and Alan read it, Grace does not.
         UUID spaceId = UUID.randomUUID();
-        givenRole(OrganizationMemberRole.MEMBER);
-        when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(true);
-        when(chatSpaceQueryService.isMember(spaceId, reader.getId())).thenReturn(true);
+        when(chatSpaceQueryService.verifySpaceAccess(organizationId, reader.getId(), spaceId))
+                .thenReturn(ChatSpace.builder().organizationId(organizationId).build());
         when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(ada.getUserId(), alan.getUserId()));
         when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
                 .thenReturn(List.of(grace, ada, alan));
@@ -434,63 +432,18 @@ class ChatMemberQueryServiceImplUnitTest {
     }
 
     @Test
-    @DisplayName("An owner or admin lists the readers of any space of the organization")
-    void adminOutsideTheSpace_listsItsReaders() {
-        // Arrange: an admin who does not read the space; only Grace reads it.
+    @DisplayName("A space the caller does not read answers not found, so neither it nor its readers are revealed")
+    void spaceTheCallerDoesNotRead_isNotFound() {
+        // Arrange: the space check refuses the caller, as for a space that does not exist.
         UUID spaceId = UUID.randomUUID();
-        givenRole(OrganizationMemberRole.ADMIN);
-        when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(true);
-        when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(grace.getUserId()));
-        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
-                .thenReturn(List.of(grace, ada, alan));
-        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+        when(chatSpaceQueryService.verifySpaceAccess(organizationId, reader.getId(), spaceId))
+                .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND));
 
-        // Act: the admin lists the members of the space.
-        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, spaceId, false,
-                false);
-
-        // Assert: the admin sees the space's reader.
-        assertThat(members).extracting(ChatMemberResponse::userId).containsExactly(grace.getUserId());
-    }
-
-    @Test
-    @DisplayName("A member who does not read the space lists nobody, so its readers stay hidden")
-    void spaceTheCallerDoesNotRead_listsNobody() {
-        // Arrange: a plain member who does not read the live space.
-        UUID spaceId = UUID.randomUUID();
-        givenRole(OrganizationMemberRole.MEMBER);
-        when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(true);
-        when(chatSpaceQueryService.isMember(spaceId, reader.getId())).thenReturn(false);
-        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
-                .thenReturn(List.of(grace, ada, alan));
-        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
-
-        // Act: the member lists the members of the space.
-        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, spaceId, false,
-                false);
-
-        // Assert: nobody is listed and the space's readers are never read.
-        assertThat(members).isEmpty();
+        // Act and Assert: the member list of that space fails as not found, and its readers are never read.
+        assertThatThrownBy(() -> service.listMembers(reader, organizationId, null, null, spaceId, false, false))
+                .isInstanceOf(NotFoundException.class)
+                .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND.getCode());
         verify(chatSpaceQueryService, never()).findMemberIds(spaceId);
-    }
-
-    @Test
-    @DisplayName("A space of another organization lists nobody")
-    void spaceOfAnotherOrganization_listsNobody() {
-        // Arrange: the space is not a live space of the caller's organization.
-        UUID spaceId = UUID.randomUUID();
-        when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(false);
-        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
-                .thenReturn(List.of(grace, ada, alan));
-        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
-
-        // Act: list the members of that space.
-        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, spaceId, false,
-                false);
-
-        // Assert: nobody is listed and neither the caller's reading nor the space's readers are asked for.
-        assertThat(members).isEmpty();
-        verifyNoInteractions(chatSpaceQueryService);
     }
 
     @Test
@@ -511,16 +464,7 @@ class ChatMemberQueryServiceImplUnitTest {
 
         // Assert: the whole organization is listed and the space is never looked up.
         assertThat(members).hasSize(3);
-        verifyNoInteractions(chatSpaceRepository, chatSpaceQueryService);
-    }
-
-    private void givenRole(OrganizationMemberRole role) {
-        Set<UUID> ownersAndAdmins = Set.of();
-        if (role == OrganizationMemberRole.OWNER || role == OrganizationMemberRole.ADMIN) {
-            ownersAndAdmins = Set.of(reader.getId());
-        }
-        when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
-                Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN))).thenReturn(ownersAndAdmins);
+        verifyNoInteractions(chatSpaceQueryService);
     }
 
     private ChatChannel channel(ChatChannelVisibility visibility) {
