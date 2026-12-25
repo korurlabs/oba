@@ -66,10 +66,11 @@ public final class MailboxConstant {
     public static final String FIELD_LIMIT_BYTES = "limitBytes";
 
     // The mail server holds a file three times in its memory while it takes it in, and a mail with files again when it
-    // builds and sends it. Measured with these limits, it stays well within its 1 GiB; with 40 files at once it is
-    // killed, and mail stops for everybody. They count for this instance: while a new version of Oba replaces the old
-    // one, two run and the mail server can get twice as much.
-    public static final int UPLOADS_MAX = 4;
+    // builds and sends it. Measured with four files of 12 MiB at once, which is as much as two of the largest, it
+    // stays well within its 1 GiB; with 40 of them it is killed, and mail stops for everybody. The limits count for
+    // this instance: while a new version of Oba replaces the old one, two run and the mail server can get twice as
+    // much.
+    public static final int UPLOADS_MAX = 2;
     // The mail server refuses a second file of the same person, and the web app may send the next ones already.
     public static final int UPLOADS_PER_PERSON_MAX = 1;
     public static final int MAILS_WITH_FILES_MAX = 1;
