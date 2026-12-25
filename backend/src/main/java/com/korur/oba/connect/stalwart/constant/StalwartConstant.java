@@ -1,0 +1,46 @@
+package com.korur.oba.connect.stalwart.constant;
+
+// 3. Java SDK
+import java.time.Duration;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Settings of the JMAP protocol as Oba speaks it with Stalwart: the paths, the capabilities a request names,
+ * the errors that mean a mailbox is out of reach, and the timeouts.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+public final class StalwartConstant {
+
+    private StalwartConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String PROPERTIES_PREFIX = "oba.integrations.stalwart";
+
+    // The session names addresses built from the server's public name, so Oba uses these fixed paths instead.
+    public static final String SESSION_PATH = "/jmap/session";
+    public static final String API_PATH = "/jmap/";
+
+    public static final String CAPABILITY_CORE = "urn:ietf:params:jmap:core";
+    public static final String CAPABILITY_MAIL = "urn:ietf:params:jmap:mail";
+
+    // A request may only name capabilities the token's scopes allow, so each kind of request names its own.
+    public static final List<String> USING_MAIL = List.of(CAPABILITY_CORE, CAPABILITY_MAIL);
+
+    public static final String ANSWER_ERROR = "error";
+
+    // One answer for all of them: whether a mailbox exists is not told to someone who may not open it.
+    public static final Set<String> MAILBOX_OUT_OF_REACH_ERRORS = Set.of("accountNotFound", "forbidden",
+            "accountNotSupportedByMethod");
+
+    // The user can open this mailbox, but only read it.
+    public static final String ANSWER_READ_ONLY = "accountReadOnly";
+
+    public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
+    public static final Duration READ_TIMEOUT = Duration.ofSeconds(20);
+}
