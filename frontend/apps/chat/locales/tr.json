@@ -586,6 +586,10 @@
     },
     "spaces": {
       "railLabel": "Alanlar",
+      "columnLabel": "Kanallar",
+      "onlineMembers": "{online} çevrimiçi · {members}",
+      "unread": "{count} okunmamış",
+      "directHeading": "Doğrudan",
       "private": "Doğrudan mesajlar",
       "notMember": "üye değil",
       "members": "{count, plural, one {# üye} other {# üye}}",
@@ -599,7 +603,6 @@
       "retry": "Tekrar dene",
       "collapseSaveError": "Kapattığın gruplar kaydedilemedi.",
       "create": "Yeni alan",
-      "newChannel": "Yeni kanal",
       "changeGroup": "{name} grubunu değiştir",
       "dialog": {
         "createTitle": "Yeni alan",

@@ -586,6 +586,10 @@
     },
     "spaces": {
       "railLabel": "Spaces",
+      "columnLabel": "Channels",
+      "onlineMembers": "{online} online · {members}",
+      "unread": "{count} unread",
+      "directHeading": "Direct",
       "private": "Direct messages",
       "notMember": "not a member",
       "members": "{count, plural, one {# member} other {# members}}",
@@ -599,7 +603,6 @@
       "retry": "Try again",
       "collapseSaveError": "Your closed groups could not be saved.",
       "create": "New space",
-      "newChannel": "New channel",
       "changeGroup": "Change group {name}",
       "dialog": {
         "createTitle": "New space",

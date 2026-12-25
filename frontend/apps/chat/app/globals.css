@@ -256,6 +256,8 @@
   /* Chat's panes scroll on their own (the message list, the threads), never the document. */
   html {
     overflow: hidden;
+    /* No scrollbar can appear, so no strip is kept free for one: the frame runs edge to edge. */
+    scrollbar-gutter: auto;
   }
 
   /* An editable text field (a contenteditable editor) matches :focus-visible on

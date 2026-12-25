@@ -586,6 +586,10 @@
     },
     "spaces": {
       "railLabel": "Ruimtes",
+      "columnLabel": "Kanalen",
+      "onlineMembers": "{online} online · {members}",
+      "unread": "{count} ongelezen",
+      "directHeading": "Direct",
       "private": "Directe berichten",
       "notMember": "geen lid",
       "members": "{count, plural, one {# lid} other {# leden}}",
@@ -599,7 +603,6 @@
       "retry": "Opnieuw proberen",
       "collapseSaveError": "Je dichtgeklapte groepen konden niet worden opgeslagen.",
       "create": "Nieuwe ruimte",
-      "newChannel": "Nieuw kanaal",
       "changeGroup": "Groep {name} wijzigen",
       "dialog": {
         "createTitle": "Nieuwe ruimte",
