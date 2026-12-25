@@ -104,7 +104,7 @@ class ChatSpaceControllerUnitTest {
         void renamedSpace_isReturnedWith200() {
             // Arrange: the service renames the space to Design.
             UUID spaceId = UUID.randomUUID();
-            ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design");
+            ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design", 0L);
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Design").build();
             when(chatSpaceService.updateSpace(user, organizationId, spaceId, request)).thenReturn(space);
 
@@ -123,17 +123,29 @@ class ChatSpaceControllerUnitTest {
     class DeleteSpace {
 
         @Test
-        @DisplayName("The space is deleted and 200 is answered")
-        void space_isDeletedWith200() {
+        @DisplayName("The service deletes the space")
+        void space_isDeletedByTheService() {
+            // Arrange: a space to delete.
+            UUID spaceId = UUID.randomUUID();
+
+            // Act: the controller handles the delete.
+            controller.deleteSpace(organizationId, spaceId);
+
+            // Assert: the service deletes the space of the organization.
+            verify(chatSpaceService).deleteSpace(organizationId, spaceId);
+        }
+
+        @Test
+        @DisplayName("A deleted space is answered with 200")
+        void space_isAnsweredWith200() {
             // Arrange: a space to delete.
             UUID spaceId = UUID.randomUUID();
 
             // Act: the controller handles the delete.
             ResponseEntity<CustomResponse<Void>> response = controller.deleteSpace(organizationId, spaceId);
 
-            // Assert: the service deletes the space and 200 is answered.
+            // Assert: 200 is answered.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-            verify(chatSpaceService).deleteSpace(organizationId, spaceId);
         }
     }
 

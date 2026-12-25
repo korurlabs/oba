@@ -1,0 +1,126 @@
+package com.korur.oba.apps.mail.mock_data;
+
+// 1. Framework-level
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.client.RestClient;
+
+// 2. Third-party
+import tools.jackson.databind.json.JsonMapper;
+
+// 3. Java SDK
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
+import com.korur.oba.apps.mail.enums.MailboxView;
+import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
+import com.korur.oba.apps.mail.properties.MailAccountProperties;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
+import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
+import com.korur.oba.connect.stalwart.client.StalwartMailClient;
+import com.korur.oba.connect.stalwart.config.StalwartConfig;
+import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.constant.SecurityConstant;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.entity.Organization;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.support.StalwartServerStub;
+
+/**
+ * The Mail app's own classes around the real JMAP client and a stub mail server, for tests that follow a request
+ * from the signed-in user to the wire. Ayla has her own mailbox and the shared info; Berk has only his own.
+ */
+public final class MailTestBench implements AutoCloseable {
+
+    public static final String AYLA = "token-of-ayla";
+    public static final String BERK = "token-of-berk";
+    public static final String AYLA_ACCOUNT = "acc-ayla";
+    public static final String INFO_ACCOUNT = "acc-info";
+
+    /** The folders a new mailbox has, with some mail in them. */
+    public static final String FOLDERS = """
+            {"list":[
+              {"id":"f-inbox","role":"inbox","totalEmails":9,"unreadEmails":4},
+              {"id":"f-drafts","role":"drafts","totalEmails":2,"unreadEmails":0},
+              {"id":"f-sent","role":"sent","totalEmails":7,"unreadEmails":0},
+              {"id":"f-junk","role":"junk","totalEmails":3,"unreadEmails":3},
+              {"id":"f-trash","role":"trash","totalEmails":5,"unreadEmails":0}]}""";
+
+    public static final UUID ORGANIZATION = UUID.fromString("7b0a6f0e-3f0e-4a0e-9a55-1c1f1a6b2d01");
+
+    public final MockHttpServletRequest request = new MockHttpServletRequest();
+    public final MailAccountProperties accountProperties = new MailAccountProperties();
+    public final StalwartServerStub stalwart;
+    public final LoggingService loggingService = new LoggingService();
+    public final StalwartProperties properties = new StalwartProperties();
+    public final StalwartJmapClient jmapClient;
+    public final StalwartMailClient mailClient;
+    public final MailboxValidator validator = new MailboxValidator(loggingService);
+    public final MailboxAccessHelper accessHelper;
+
+    public MailTestBench() throws IOException {
+        stalwart = new StalwartServerStub();
+        stalwart.allow(AYLA, Map.entry(AYLA_ACCOUNT, "ayla@example.test"),
+                Map.of(INFO_ACCOUNT, "info@example.test", "acc-foreign", "sales@other.test"));
+        stalwart.allow(BERK, Map.entry("acc-berk", "berk@example.test"), Map.of());
+        stalwart.answerMethod("Mailbox/get", FOLDERS);
+        properties.setInternalUrl(stalwart.url());
+        StalwartConfig config = new StalwartConfig(loggingService);
+        jmapClient = config.stalwartJmapClient(RestClient.builder(), properties);
+        mailClient = config.stalwartMailClient(jmapClient, JsonMapper.builder().build());
+        accessHelper = new MailboxAccessHelper(properties, request, accountProperties, jmapClient, validator,
+                loggingService);
+        accountProperties.setDomains(List.of(ORGANIZATION + ":example.test"));
+        signIn(AYLA);
+    }
+
+    /** Signs a user in with the access token Keycloak gave them. */
+    public void signIn(String token) {
+        String address = "ayla@example.test";
+        if (BERK.equals(token)) {
+            address = "berk@example.test";
+        }
+        signIn(token, address, ORGANIZATION, address);
+    }
+
+    /** Signs a member in with a token that names a mailbox, or none. */
+    public void signIn(String token, String email, UUID organizationId, String mailbox) {
+        Jwt.Builder jwt = Jwt.withTokenValue(token).header("alg", "none").subject("subject").claim("email", email);
+        if (mailbox != null) {
+            jwt.claim("mail_address", mailbox);
+        }
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt.build()));
+        request.setAttribute(SecurityConstant.REQUEST_ATTRIBUTE_ORGANIZATION_MEMBER, OrganizationMember.builder()
+                .user(User.builder().email(email).build())
+                .organization(Organization.builder().id(organizationId).build()).build());
+    }
+
+    /** Asks for the newest mails of a view. */
+    public MailboxMessageQueryRequest query(MailboxView view, String search, int limit) {
+        MailboxMessageQueryRequest request = new MailboxMessageQueryRequest();
+        request.setView(view);
+        request.setSearch(search);
+        request.setLimit(limit);
+        return request;
+    }
+
+    /** Asks for the mails of a view that come after a given one. */
+    public MailboxMessageQueryRequest query(MailboxView view, String search, String before, int limit) {
+        MailboxMessageQueryRequest request = query(view, search, limit);
+        request.setBefore(before);
+        return request;
+    }
+
+    @Override
+    public void close() {
+        SecurityContextHolder.clearContext();
+        stalwart.close();
+    }
+}

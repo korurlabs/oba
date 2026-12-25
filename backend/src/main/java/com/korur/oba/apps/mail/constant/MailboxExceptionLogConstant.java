@@ -1,0 +1,24 @@
+package com.korur.oba.apps.mail.constant;
+
+/**
+ * Log messages written before the Mail app refuses a request. They name ids only, never an address or a subject.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+public final class MailboxExceptionLogConstant {
+
+    private MailboxExceptionLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String MAIL_NOT_CONFIGURED = "Mail is not available: no mail server is set";
+    public static final String SIGN_IN_REQUIRED = "Mail was asked for without the user's own sign-in";
+    public static final String MAILBOX_NOT_OPEN = "The user has no mailbox {}";
+    public static final String MEMBER_UNKNOWN = "Mail was asked for by a request without a checked member";
+    public static final String MAILBOX_NOT_OWN =
+            "The sign-in does not name the mailbox of the member: hasMailbox={}, claimSet={}";
+    public static final String PAGE_START_ELSEWHERE = "Mail {} is not in the mailbox of view {}";
+}

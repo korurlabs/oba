@@ -40,7 +40,10 @@ public enum App {
     DRIVE(OrganizationMemberRole.MEMBER),
 
     // The chat app: channels, direct messages, spaces and voice channels; open to a guest, as Kazan is.
-    CHAT(OrganizationMemberRole.GUEST);
+    CHAT(OrganizationMemberRole.GUEST),
+
+    // The mail app: the user's own mailbox, shared mailboxes and calendar; a guest has no mailbox.
+    MAIL(OrganizationMemberRole.MEMBER);
 
     private final OrganizationMemberRole minimumRole;
 

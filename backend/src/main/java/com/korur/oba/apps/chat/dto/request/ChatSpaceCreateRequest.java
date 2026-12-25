@@ -37,6 +37,6 @@ public record ChatSpaceCreateRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "[\"3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f\"]")
         @NotNull(message = "Member IDs are required")
         @Size(max = ChatConstant.MAX_CHANNEL_MEMBERS_PER_REQUEST, message = "At most 200 members per request")
-        List<UUID> memberIds
+        List<@NotNull UUID> memberIds
 ) {
 }
