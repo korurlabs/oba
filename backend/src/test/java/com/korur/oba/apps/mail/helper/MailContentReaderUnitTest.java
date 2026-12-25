@@ -113,6 +113,17 @@ class MailContentReaderUnitTest {
         }
 
         @Test
+        @DisplayName("A mail too large to read shows its beginning, also with a plain part beside its HTML")
+        void unreadableMailWithPlainPart_showsItsBeginning() {
+            // Arrange: none of its parts was fetched.
+            StalwartEmail email = mail(List.of(PLAIN), List.of(PLAIN, HTML));
+
+            // Act and Assert: no empty box in the place of the first lines.
+            assertThat(reader.read(email, Map.of(), false))
+                    .isEqualTo(new MailContent("The beginning", null, false, true));
+        }
+
+        @Test
         @DisplayName("A mail of text only has no HTML")
         void textOnly_hasNoHtml() {
             // Arrange: JMAP names the plain part as the HTML body too.
