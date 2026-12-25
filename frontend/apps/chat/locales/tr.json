@@ -610,6 +610,18 @@
       "notReadYet": "Henüz okumayanlar"
     },
     "spaces": {
+      "railLabel": "Alanlar",
+      "private": "Doğrudan mesajlar",
+      "notMember": "üye değil",
+      "members": "{count, plural, one {# üye} other {# üye}}",
+      "menu": "{name} menüsü",
+      "settings": "Alan ayarları",
+      "createChannel": "Kanal oluştur",
+      "createGroup": "Grup oluştur",
+      "channelsLabel": "{name} kanalları",
+      "empty": "Bu alanda henüz kanal yok.",
+      "loadError": "Alanlar yüklenemedi.",
+      "retry": "Tekrar dene",
       "collapseSaveError": "Kapattığın gruplar kaydedilemedi."
     }
   },

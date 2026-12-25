@@ -610,6 +610,18 @@
       "notReadYet": "Nog niet gelezen"
     },
     "spaces": {
+      "railLabel": "Ruimtes",
+      "private": "Directe berichten",
+      "notMember": "geen lid",
+      "members": "{count, plural, one {# lid} other {# leden}}",
+      "menu": "Menu van {name}",
+      "settings": "Ruimte-instellingen",
+      "createChannel": "Kanaal maken",
+      "createGroup": "Groep maken",
+      "channelsLabel": "Kanalen van {name}",
+      "empty": "Nog geen kanalen in deze ruimte.",
+      "loadError": "Ruimtes konden niet worden geladen.",
+      "retry": "Opnieuw proberen",
       "collapseSaveError": "Je dichtgeklapte groepen konden niet worden opgeslagen."
     }
   },

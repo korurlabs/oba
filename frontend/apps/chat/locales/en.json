@@ -610,6 +610,18 @@
       "notReadYet": "Not read yet"
     },
     "spaces": {
+      "railLabel": "Spaces",
+      "private": "Direct messages",
+      "notMember": "not a member",
+      "members": "{count, plural, one {# member} other {# members}}",
+      "menu": "Menu of {name}",
+      "settings": "Space settings",
+      "createChannel": "Create channel",
+      "createGroup": "Create group",
+      "channelsLabel": "Channels of {name}",
+      "empty": "No channels in this space yet.",
+      "loadError": "Spaces could not be loaded.",
+      "retry": "Try again",
       "collapseSaveError": "Your closed groups could not be saved."
     }
   },
