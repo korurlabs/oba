@@ -4,10 +4,14 @@ package com.korur.oba.shrine.device.constant.scheduler;
  * Purpose:
  * Log messages of the login profile rollout. They name devices and organizations by id only.
  *
+ * Bigger picture:
+ * A registration token lets one Mac join the organization's login, so no message carries it, and none carries a
+ * serial number.
+ *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-25
  */
 public final class UlakLoginProfileSchedulerLogConstant {
 
@@ -23,4 +27,6 @@ public final class UlakLoginProfileSchedulerLogConstant {
             "A login profile could not be sent to a Mac: deviceId={}, organizationId={}, errorCode={}";
     public static final String ROLLOUT_FAILED =
             "A login profile could not be sent to a Mac: deviceId={}, organizationId={}";
+    public static final String STEP_STARTING = "Starting a login profile rollout step: step={}";
+    public static final String STEP_FINISHED = "Finished a login profile rollout step: step={}";
 }

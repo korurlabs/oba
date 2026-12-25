@@ -30,14 +30,16 @@ import com.korur.oba.shrine.device.service.DeviceLoginProfileQueryService;
  * Sends every enrolled Mac that has the login app its login profile.
  *
  * Bigger picture:
- * Every run takes one batch of Macs without a working profile: a Mac that just got the app, a Mac set up again,
- * a Mac whose token expired unused, and every Mac after the organization changed its login settings. One broken
- * Mac never stops the rest.
+ * Every run takes one batch of Macs without a working profile, across every organization with login settings: a
+ * Mac that just got the app, a Mac set up again, a Mac whose token expired unused, and every Mac after its
+ * organization changed its login settings. Each Mac is delivered on its own with its failure caught, so one broken
+ * Mac never stops the rest. Each Mac is claimed under its device lock right before its token is asked for, so two
+ * overlapping runs, such as on two API pods during a deploy, never ask for two tokens for one Mac.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-25
  */
 @Component
 @RequiredArgsConstructor
@@ -56,49 +58,78 @@ public class UlakLoginProfileScheduler {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-22
+     * @updated 2026-12-25
      */
     @Scheduled(cron = DeviceLoginProfileConstant.DELIVERY_CRON, zone = BusinessCalendar.SCHEDULER_ZONE_ID)
     public void deliverLoginProfiles() {
         // One request id for the whole run, so its log lines can be read together as one job.
         LoggingMdc.putManaged(LoggingConstant.KEY_REQUEST_ID, UUID.randomUUID().toString());
         try {
+            // Record the start of the run.
             loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER,
                     UlakLoginProfileSchedulerLogConstant.ROLLOUT_STARTING);
             // The Macs that have the app and no working profile.
-            List<DeviceLoginProfileTargetProjection> macs = findMacs();
+            List<DeviceLoginProfileTargetProjection> macs = findMacsMissingProfile();
             // Each Mac on its own, so one broken Mac never stops the rest of the batch.
-            deliverToEach(macs);
+            deliverToEachMac(macs);
         } finally {
             // The scheduler thread is reused, so the next job must not log under this run's request id.
             LoggingMdc.clearManagedContext();
         }
     }
 
-    /** The Macs of this run; none when the read fails, which is logged as an error. */
-    private List<DeviceLoginProfileTargetProjection> findMacs() {
+    /**
+     * Purpose:
+     * Reads one batch of the Macs that need a login profile; none when the read fails, which is logged as an
+     * error.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @return the Macs of this run; empty when the read failed
+     */
+    private List<DeviceLoginProfileTargetProjection> findMacsMissingProfile() {
+        loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, UlakLoginProfileSchedulerLogConstant.STEP_STARTING,
+                "findMacsMissingProfile");
+        List<DeviceLoginProfileTargetProjection> macs = List.of();
+        // A failed read ends this run without a token asked for; the next run reads again.
         try {
-            return deviceLoginProfileQueryService.listMacsMissingLoginProfile(
+            macs = deviceLoginProfileQueryService.listMacsMissingLoginProfile(
                     DeviceLoginProfileConstant.DELIVERY_BATCH_SIZE);
         } catch (RuntimeException e) {
             // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job has no
             // caller to rethrow to, and the next run reads again.
             loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER,
                     UlakLoginProfileSchedulerLogConstant.ROLLOUT_NOT_READ, e);
-            return List.of();
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, UlakLoginProfileSchedulerLogConstant.STEP_FINISHED,
+                "findMacsMissingProfile");
+        return macs;
     }
 
-    /** Delivers to each Mac and logs how many were queued, skipped and failed. */
-    private void deliverToEach(List<DeviceLoginProfileTargetProjection> macs) {
+    /**
+     * Purpose:
+     * Delivers the profile of each Mac on its own and logs how many were queued, skipped and failed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @param macs the Macs of this run
+     */
+    private void deliverToEachMac(List<DeviceLoginProfileTargetProjection> macs) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, UlakLoginProfileSchedulerLogConstant.STEP_STARTING,
+                "deliverToEachMac");
         int queued = 0;
         int skipped = 0;
         int failed = 0;
+        // Each Mac is claimed, gets its token and has its profile queued under its own organization.
         for (DeviceLoginProfileTargetProjection mac : macs) {
             try {
                 boolean queuedNow = deviceLoginProfileDeliveryService.deliverLoginProfile(mac.getOrganizationId(),
                         mac.getDeviceId());
-                // A Mac another run claimed since it was listed is skipped.
+                // A Mac another run claimed since it was listed is skipped, so it never gets two tokens.
                 if (queuedNow) {
                     queued++;
                 } else {
@@ -106,21 +137,26 @@ public class UlakLoginProfileScheduler {
                 }
             } catch (ApplicationException e) {
                 failed++;
-                // rule-10-no-op -- reason: the cause was logged where it was thrown; the other Macs must still be
-                // served, and a later run finds this one again.
+                // rule-10-no-op -- reason: the cause was logged as an error where it was thrown, such as a login
+                // server that gave no token; the other Macs must still be served, and a run after the request
+                // interval finds this one again.
                 loggingService.warn(LOG_PREFIX, LogLayer.SCHEDULER,
                         UlakLoginProfileSchedulerLogConstant.ROLLOUT_REFUSED, mac.getDeviceId(),
                         mac.getOrganizationId(), e.getErrorCode());
             } catch (RuntimeException e) {
                 failed++;
-                // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the other Macs must
-                // still be served, and a later run finds this one again.
+                // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job has
+                // no caller to rethrow to, the other Macs must still be served, and a later run finds this one
+                // again.
                 loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER,
                         UlakLoginProfileSchedulerLogConstant.ROLLOUT_FAILED, e, mac.getDeviceId(),
                         mac.getOrganizationId());
             }
         }
+        // The outcome of the run is a business event, so it is logged once at info.
         loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, UlakLoginProfileSchedulerLogConstant.ROLLOUT_COMPLETED,
                 macs.size(), queued, skipped, failed);
+        loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, UlakLoginProfileSchedulerLogConstant.STEP_FINISHED,
+                "deliverToEachMac");
     }
 }

@@ -26,10 +26,14 @@ import com.korur.oba.shrine.device.service.DeviceLoginProfileQueryService;
  * Purpose:
  * Reads which Macs still need a login profile; see {@link DeviceLoginProfileQueryService}.
  *
+ * Bigger picture:
+ * The list spans every organization on purpose, because the scheduled delivery serves them all; each Mac is
+ * checked again under its own organization when it is claimed.
+ *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-25
  */
 @Service
 @RequiredArgsConstructor
@@ -44,14 +48,17 @@ public class DeviceLoginProfileQueryServiceImpl implements DeviceLoginProfileQue
 
     @Override
     public List<DeviceLoginProfileTargetProjection> listMacsMissingLoginProfile(int limit) {
+        // Record how many Macs are asked for.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.MISSING_LISTING,
                 limit);
-        // The same margins as the check of a single Mac.
+        // One time for the whole list, measured with the same intervals as the claim of a single Mac.
         Instant now = Instant.now(clock);
+        // The Macs with the login app and no working profile, claimed by no run within the request interval.
         List<DeviceLoginProfileTargetProjection> macs = deviceLoginProfileRepository.findMacsMissingLoginProfile(
                 DeviceLoginProfileConstant.LOGIN_APP_IDENTIFIER,
                 now.minus(DeviceLoginProfileConstant.REQUEST_INTERVAL),
                 now.minus(DeviceLoginProfileConstant.RETRY_INTERVAL), limit);
+        // Record how many Macs need a profile.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.MISSING_LISTED,
                 macs.size());
         return macs;
