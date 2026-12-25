@@ -25,6 +25,8 @@ public class MailAccountMapper {
      */
     public MailAccountSyncResponse toSyncResponse(int queued) {
         // Only the number: whether each worked out is known later
-        return new MailAccountSyncResponse(queued);
+        return MailAccountSyncResponse.builder()
+                .queued(queued)
+                .build();
     }
 }
