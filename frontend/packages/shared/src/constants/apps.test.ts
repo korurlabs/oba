@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { ACCOUNT_LINKS, ULAK_LINKS, accountOnboardingUrl, appUrl, obaApps } from "./apps";
 import { DriveMark } from "../components/app-marks/drive-mark";
-import { ChatMark } from "../components/app-marks/chat-mark";
 import { KalkanMark } from "../components/app-marks/kalkan-mark";
 import { KayaMark } from "../components/app-marks/kaya-mark";
 import { KazanMark } from "../components/app-marks/kazan-mark";
@@ -159,7 +158,7 @@ describe("accountOnboardingUrl", () => {
 });
 
 describe("obaApps", () => {
-  test("lists Kazan, Kaya, Kalkan, Otak, Drive, Chat and Ulak in that order, each with its given origin and its mark, and leaves Mail and Account out", () => {
+  test("lists Kazan, Kaya, Kalkan, Otak, Drive and Ulak in that order, each with its given origin and its mark, and leaves Chat, Mail and Account out", () => {
     const appUrls = {
       kazan: "https://k.test",
       kaya: "https://y.test",
@@ -174,22 +173,13 @@ describe("obaApps", () => {
 
     const apps = obaApps(appUrls);
 
-    expect(apps.map((app) => app.id)).toEqual([
-      "kazan",
-      "kaya",
-      "kalkan",
-      "otak",
-      "drive",
-      "chat",
-      "ulak",
-    ]);
+    expect(apps.map((app) => app.id)).toEqual(["kazan", "kaya", "kalkan", "otak", "drive", "ulak"]);
     expect(apps.map((app) => app.url)).toEqual([
       "https://k.test",
       "https://y.test",
       "https://l.test",
       "https://o.test",
       "https://r.test",
-      "https://t.test",
       "https://a.test",
     ]);
     expect(apps.map((app) => app.mark)).toEqual([
@@ -198,7 +188,6 @@ describe("obaApps", () => {
       KalkanMark,
       OtakMark,
       DriveMark,
-      ChatMark,
       UlakMark,
     ]);
   });
