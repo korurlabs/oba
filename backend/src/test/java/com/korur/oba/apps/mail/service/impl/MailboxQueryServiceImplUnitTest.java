@@ -39,6 +39,10 @@ import com.korur.oba.support.StalwartServerStub.StoredBlob;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 @DisplayName("Reading the user's mail")
 class MailboxQueryServiceImplUnitTest {
@@ -296,7 +300,7 @@ class MailboxQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A mail can be read although its invitation ends on the last day there is")
+        @DisplayName("A mail can be read although its invitation ends on the last day there is, and that is no failure")
         void endlessInvitation_leavesTheMail() {
             // Arrange: an hour before no date can follow.
             long hours = Duration.between(LocalDateTime.parse("2026-12-28T09:00:00"), LocalDateTime.MAX).toHours();
@@ -306,6 +310,7 @@ class MailboxQueryServiceImplUnitTest {
 
             // Act and Assert: the mail without a question.
             assertThat(service.getMail("own.m1", false, ZoneOffset.UTC).invitation()).isNull();
+            verify(bench.loggingService, never()).error(any(), any(), anyString(), any(Object[].class));
         }
     }
 

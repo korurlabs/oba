@@ -198,9 +198,13 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
             }
             boolean isFree = mailInvitationHelper.isFree(mailboxes, invitation.get().event(), timeZone);
             return mailboxMessageMapper.toInvitationResponse(invitation.get().event(), isFree);
-        } catch (ApplicationException | DateTimeException exception) {
+        } catch (DateTimeException exception) {
+            // rule-10-no-op -- reason: the sender wrote its times, which can lie beyond every calendar.
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE,
+                    mail, exception.getClass().getSimpleName());
+            return null;
+        } catch (ApplicationException exception) {
             // rule-10-no-op -- reason: a broken invitation must not keep the user from reading the mail it came in.
-            // The sender wrote its times, which can lie beyond every calendar.
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE,
                     mail, exception.getClass().getSimpleName());
             return null;
