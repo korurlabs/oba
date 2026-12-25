@@ -133,9 +133,10 @@ export function collapsedChatSpaceGroups(preferences: UserPreferences | null | u
   return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
 }
 
-/** Closes an open group or opens a closed one. */
-export function toggleChatSpaceGroup(collapsed: readonly string[], groupId: string): string[] {
-  return collapsed.includes(groupId) ? collapsed.filter((id) => id !== groupId) : [...collapsed, groupId];
+/** The closed groups with one group closed or opened; the same list when it already is. */
+export function withChatSpaceGroupClosed(collapsed: string[], groupId: string, close: boolean): string[] {
+  if (collapsed.includes(groupId) === close) return collapsed;
+  return close ? [...collapsed, groupId] : collapsed.filter((id) => id !== groupId);
 }
 
 /** The rail's label of a space: the first letters of its first two words. */
