@@ -117,6 +117,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_DEFAULT_SPACE_FOUND = "Chat default space found: organization {}, space {}";
     public static final String CHAT_DEFAULT_SPACE_SELECTING = "Chat default space selecting: organization {}, live space found: {}";
     public static final String CHAT_DEFAULT_SPACE_CREATED = "Chat default space created: organization {}, space {}, everyone group assigned: {}";
+    public static final String CHAT_SPACES_LISTING = "Chat spaces requested";
+    public static final String CHAT_SPACES_LISTED = "Chat spaces listed: {}";
     public static final String CHAT_SPACES_MAPPING = "Mapping chat spaces: {}";
     public static final String CHAT_SPACES_MAPPED = "Mapped chat spaces: {}";
     public static final String CHAT_LISTED_SPACES_SELECTING = "Chat listed spaces selecting: spaces {}";
@@ -131,6 +133,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_ORGANIZATION_GROUPS_FOUND = "Chat space organization groups found: spaces {}, assignments {}";
     public static final String CHAT_SPACE_RESPONSES_BUILDING = "Chat space responses building: spaces {}";
     public static final String CHAT_SPACE_RESPONSES_BUILT = "Chat space responses built: {}";
+    public static final String CHAT_VISIBLE_SPACES_SELECTING = "Chat visible spaces selecting: spaces {}, ownerOrAdmin {}";
+    public static final String CHAT_VISIBLE_SPACES_SELECTED = "Chat visible spaces selected: spaces {}, visible {}";
     public static final String CHAT_SPACE_FINDING = "Chat space requested: organization {}, space {}";
     public static final String CHAT_SPACE_FOUND = "Chat space found: organization {}, space {}";
     public static final String CHAT_SPACE_ACCESS_VERIFYING = "Chat space access check: organization {}, user {}, space {}";
