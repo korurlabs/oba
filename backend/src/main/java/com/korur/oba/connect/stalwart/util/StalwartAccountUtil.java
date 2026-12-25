@@ -77,8 +77,12 @@ public final class StalwartAccountUtil {
     public static boolean isBlocked(JsonNode permissions) {
         // Given by the account itself
         boolean isGiven = permissions.path(FIELD_ENABLED_PERMISSIONS).path(PERMISSION_SIGN_IN).asBoolean(false);
-        // A denial wins over what is given
+        // Or taken away, which wins
         boolean isDenied = permissions.path(FIELD_DISABLED_PERMISSIONS).path(PERMISSION_SIGN_IN).asBoolean(false);
+        return isShut(isGiven, isDenied);
+    }
+
+    private static boolean isShut(boolean isGiven, boolean isDenied) {
         return !isGiven || isDenied;
     }
 
