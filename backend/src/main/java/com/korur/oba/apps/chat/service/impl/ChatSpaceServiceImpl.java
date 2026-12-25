@@ -417,8 +417,9 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         chatSpaceValidator.ensureLayoutCurrent(selectArrangedItems(groups), groupOrder);
         // It names every live channel of the space exactly once, on top or in a group.
         chatSpaceValidator.ensureLayoutCurrent(selectArrangedItems(channels), selectChannelsInTheLayout(request));
-        // Groups and channels take the places the layout gives them.
+        // Groups take the places the layout gives them.
         chatSpaceGroupRepository.saveAll(buildGroupsInOrder(groups, groupOrder));
+        // Channels take theirs, on top or in a group.
         chatChannelRepository.saveAll(buildChannelsInTheLayout(channels, request));
         // The space's readers reload its groups and channels.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.LAYOUT_CHANGED,
