@@ -237,7 +237,11 @@ export function DocumentsView() {
             </>
           }
         />
-        <div className="min-h-0 flex-1 overflow-auto">
+        {/* The view stays mounted between folders, so without a key the next one opens part-way down. */}
+        <div
+          key={isRecent ? "recent" : (filters.folder ?? "root")}
+          className="min-h-0 flex-1 overflow-auto"
+        >
           <DocumentDropZone
             disabled={upload.isUploading || !canAdd}
             targetName={title}
