@@ -31,13 +31,15 @@ public final class MailboxServiceLogConstant {
     public static final String FOLDER_FOUND = "Found the folder {} of mailbox {}";
     public static final String MAIL_CHANGING = "Changing mail {}";
     public static final String MAIL_CHANGED = "Changed mail {}";
+    public static final String MAIL_CHECKING = "Checking whether mail {} can be put back";
+    public static final String MAIL_CHECKED = "Mail {} can be put back";
     public static final String MAIL_RESTORING = "Putting mail {} back";
     public static final String MAIL_RESTORED = "Put mail {} back";
     public static final String MAIL_COMPOSING = "Putting a mail together: files={}";
     public static final String MAIL_COMPOSED = "Put a mail together: files={}, recipients={}";
     public static final String COPIES_DISCARDING = "Moving {} unsent copies of a mail to the trash";
     public static final String MAIL_SENDING = "Sending a mail once: messageId={}";
-    public static final String MAIL_SENT = "Sent a mail once: messageId={}, mail={}";
+    public static final String MAIL_SENT = "Sending a mail ended: messageId={}, mail={}, outcome={}";
     public static final String SENDING_CHECKED = "Checked whether mail {} may still be on its way: settled={}";
     public static final String SENDING_MARKED = "Mail {} may still be on its way to the mail server";
     public static final String SENDING_RELEASED = "Let go of mail {}";

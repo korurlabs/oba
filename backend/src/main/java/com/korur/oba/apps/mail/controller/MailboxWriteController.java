@@ -98,15 +98,14 @@ public class MailboxWriteController {
             description = "The mail leaves after 20 seconds; until then the undo makes it a draft again. A second "
                     + "request with the same sendId sends nothing and answers for the first one")
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "200", description = "The outcome says whether it was sent"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "422",
                     description = "A wrong field (GEN_VAL_001), files too large together (STW_VAL_001) or gone "
                             + "(STW_VAL_002), a full mailbox (STW_VAL_003), no sendId (MAIL_VAL_008), "
                             + "not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), "
-                            + "refused (MAIL_VAL_005), an address outside the organization (MAIL_VAL_006) or "
-                            + "without a mailbox (MAIL_VAL_007)"),
+                            + "refused (MAIL_VAL_005)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed and nothing was sent "
                     + "(STW_UPS_001), or it is unclear whether it was (MAIL_UPS_002)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
@@ -117,7 +116,7 @@ public class MailboxWriteController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.SEND_REQUEST);
         MailboxSentResponse response = mailboxWriteService.sendMail(request);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.SEND_COMPLETED);
-        return ResponseUtil.ok(MailboxControllerConstant.MAIL_SENT, response);
+        return ResponseUtil.ok(MailboxControllerConstant.SENDING_ENDED, response);
     }
 
     /**
@@ -128,15 +127,14 @@ public class MailboxWriteController {
     @Operation(summary = "Reply to a mail",
             description = "From the mailbox the mail arrived in. The reply leaves after 20 seconds, once per sendId")
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "200", description = "The outcome says whether it was sent"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "422",
                     description = "A wrong field or id (GEN_VAL_001), files too large together (STW_VAL_001) or gone "
                             + "(STW_VAL_002), a full mailbox (STW_VAL_003), not a sender (MAIL_VAL_003) "
-                            + "or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an address outside the "
-                            + "organization (MAIL_VAL_006) or without a mailbox (MAIL_VAL_007)"),
+                            + "or recipient (MAIL_VAL_004), refused (MAIL_VAL_005)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed and nothing was sent "
                     + "(STW_UPS_001), or it is unclear whether it was (MAIL_UPS_002)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
@@ -150,7 +148,7 @@ public class MailboxWriteController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REPLY_REQUEST);
         MailboxSentResponse response = mailboxWriteService.replyToMail(mailId, request);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REPLY_COMPLETED);
-        return ResponseUtil.ok(MailboxControllerConstant.MAIL_SENT, response);
+        return ResponseUtil.ok(MailboxControllerConstant.SENDING_ENDED, response);
     }
 
     /**

@@ -12,6 +12,7 @@ import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxChangeServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
@@ -19,6 +20,7 @@ import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.helper.MailChangeHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
@@ -27,6 +29,8 @@ import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.service.MailboxChangeService;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -112,6 +116,8 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         MailUndo undo = mailUndoTokenHelper.read(undoToken);
         // Undoing needs the same mailboxes open as the change did
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // A refused undo must leave a sending as it was, so this comes before the cancel
+        ensureRestorable(mailboxes, undo);
         // A mail that was sent is called back first; once it has left there is nothing to undo
         cancelSending(mailboxes, undo);
         // Each mail goes back to where it was
@@ -122,6 +128,17 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
 
     private MailboxChangeResponse toResponse(MailRestore restore) {
         return mailboxMapper.toChangeResponse(mailUndoTokenHelper.write(new MailUndo(null, List.of(restore))));
+    }
+
+    private void ensureRestorable(OpenMailboxes mailboxes, MailUndo undo) {
+        // Without a sending nothing happens before the mails go back, and that checks each of them itself
+        if (undo.submissionId() == null) {
+            return;
+        }
+        // One that cannot go back keeps the whole undo from starting
+        for (MailRestore restore : undo.restores()) {
+            mailChangeHelper.ensureRestorable(mailboxes, restore);
+        }
     }
 
     private void cancelSending(OpenMailboxes mailboxes, MailUndo undo) {
@@ -137,7 +154,18 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     private void restoreMails(OpenMailboxes mailboxes, MailUndo undo) {
         // A change may have touched more than one mail
         for (MailRestore restore : undo.restores()) {
-            mailChangeHelper.restore(mailboxes, restore);
+            try {
+                mailChangeHelper.restore(mailboxes, restore);
+            } catch (NotFoundException exception) {
+                // Nothing was called back, so being too late is all there is to say
+                if (undo.submissionId() == null) {
+                    throw exception;
+                }
+                // Somebody moved the mail after the check, and the user must not believe that it went out
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.MAIL_NOT_RESTORED,
+                        exception, undo.submissionId(), restore.mailId());
+                throw new ConflictException(ExceptionDomainMailError.STA_MAIL_NOT_RESTORED);
+            }
         }
     }
 }
