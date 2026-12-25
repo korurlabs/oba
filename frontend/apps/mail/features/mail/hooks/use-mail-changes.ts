@@ -23,7 +23,7 @@ import {
   sendMail,
   undoMailChange,
 } from "../api";
-import { changeErrorKey, isMailGone, isSendUnclear, refusedAddresses } from "../lib/change-error";
+import { changeErrorKey, isMailGone, isSendUnclear, MailNotSentError } from "../lib/change-error";
 import { mailProblemOf } from "../lib/mail-problem";
 import { saveFile } from "../lib/save-file";
 import type { Mail, MailChange, MailFile, MailFolder, MailPage, WrittenMail } from "../schemas";
@@ -100,7 +100,8 @@ function useSendError() {
     const key = isSendUnclear(error) ? "sendUnclear" : changeErrorKey(error);
     if (!key) return onError(error);
     console.error("[mail] send failed:", error);
-    toast.error(t(key, { addresses: refusedAddresses(error).join(", ") }), UNTIL_CLOSED);
+    const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
+    toast.error(t(key, { addresses }), UNTIL_CLOSED);
   };
 }
 

@@ -1,4 +1,6 @@
 import { isApiError } from "@oba/shared/api/axios";
+import type { ApiResponse } from "@oba/shared/schema";
+import type { SentAnswer } from "../schemas";
 import { mailProblemOf } from "./mail-problem";
 
 /** The texts under `mail.changes.errors`. */
@@ -19,25 +21,36 @@ const KEY_OF_CODE: Partial<Record<string, ChangeErrorKey>> = {
   MAIL_VAL_003: "senderRefused",
   MAIL_VAL_004: "recipientInvalid",
   MAIL_VAL_005: "notSent",
-  MAIL_VAL_006: "recipientOutside",
-  MAIL_VAL_007: "recipientRefused",
   [SEND_UNCLEAR]: "sendUnclear",
 };
 
 /** Refusals of a failing mail server that are given before anything is sent. */
 const SURELY_NOT_SENT = ["STW_UPS_001", "MAIL_UPS_001"];
 
-/** The addresses the server turned a mail down for. */
-export function refusedAddresses(error: unknown): string[] {
-  const recipients = isApiError(error) ? error.errorValues?.recipients : null;
-  return Array.isArray(recipients) ? recipients.filter((it) => typeof it === "string") : [];
+/** A mail that was not sent, although the API answered without an error. */
+export class MailNotSentError extends Error {
+  constructor(
+    readonly key: ChangeErrorKey,
+    readonly addresses: string[] = []
+  ) {
+    super(`The mail was not sent: ${key}`);
+  }
+}
+
+/** Fails for an answer that does not say "sent", so the text and the draft stay as after any refusal. */
+export function ensureSent(response: ApiResponse<SentAnswer>): ApiResponse<SentAnswer> {
+  const { outcome, refusedRecipients = [] } = response.data ?? {};
+  if (outcome === "sent") return response;
+  // Only an outcome this page knows proves that nobody got the mail.
+  if (outcome !== "recipientOutside" && outcome !== "recipientRefused")
+    throw new MailNotSentError("sendUnclear");
+  throw new MailNotSentError(refusedRecipients.length > 0 ? outcome : "notSent", refusedRecipients);
 }
 
 /** What the user is told about a refused change; null when only the general reason is known. */
 export function changeErrorKey(error: unknown): ChangeErrorKey | null {
-  const key = (isApiError(error) && KEY_OF_CODE[error.code ?? ""]) || null;
-  const namesAddresses = key === "recipientOutside" || key === "recipientRefused";
-  return namesAddresses && refusedAddresses(error).length === 0 ? "notSent" : key;
+  if (error instanceof MailNotSentError) return error.key;
+  return (isApiError(error) && KEY_OF_CODE[error.code ?? ""]) || null;
 }
 
 /**

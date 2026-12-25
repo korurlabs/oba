@@ -173,6 +173,13 @@ export type SentReply = WithSendId & { mailId: string; text: string; attachments
 /** The answer to a change of mail: the token that undoes it, or null when it can no longer be undone. */
 export type MailChange = { undoToken: string | null };
 
+/** The answer to a send. Unless the outcome is "sent", nobody got the mail. */
+export type SentAnswer = MailChange & {
+  outcome: "sent" | "recipientOutside" | "recipientRefused";
+  /** The addresses that did not get the mail. When it was sent, the others did. */
+  refusedRecipients: string[];
+};
+
 /** What a mail list is asked for. */
 export type MailListRequest = {
   view: MailView;
