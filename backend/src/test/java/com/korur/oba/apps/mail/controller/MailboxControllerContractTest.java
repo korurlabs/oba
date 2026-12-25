@@ -35,6 +35,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * What the web app sends and gets when it reads mail, from the request to a stub mail server and back. The access
  * rule of the endpoints is not part of it: the access matrix test covers every handler.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-25
  */
 @DisplayName("The contract of reading mail")
 class MailboxControllerContractTest {

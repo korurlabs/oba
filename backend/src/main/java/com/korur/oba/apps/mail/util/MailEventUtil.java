@@ -32,7 +32,59 @@ public final class MailEventUtil {
      */
     public static Optional<Map.Entry<String, StalwartParticipant>> findParticipant(StalwartCalendarEvent event,
                                                                                    String address) {
-        // Everybody the event names, its organizer included
+        // Its organizer is among those the event names, and was not invited by anybody
+        return selectInvited(event, address);
+    }
+
+    /**
+     * Tells whether an event read from a mail asks the user to come.
+     *
+     * @param event   the event
+     * @param address the user's own address
+     * @return whether they can answer it
+     */
+    public static boolean isInvitationTo(StalwartCalendarEvent event, String address) {
+        // Only somebody who was invited can answer
+        boolean isInvited = findParticipant(event, address).isPresent();
+        // Nobody answers a meeting that is off
+        boolean isHeld = isHeld(event);
+        // The mail can also carry the answer of somebody else
+        return isQuestion(event, isInvited, isHeld);
+    }
+
+    /**
+     * Tells whether an event of the user's calendar takes place for them.
+     *
+     * @param event   the event
+     * @param address the user's own address
+     * @return false when they declined, when it was called off, and when it has no time
+     */
+    public static boolean isAttended(StalwartCalendarEvent event, String address) {
+        // What the user answered, if they were invited
+        Optional<Map.Entry<String, StalwartParticipant>> user = findParticipant(event, address);
+        // One that was called off takes place for nobody
+        boolean isHeld = isHeld(event);
+        // The user can have declined it
+        return isComing(user, isHeld);
+    }
+
+    /**
+     * Tells whether an event of the user's calendar takes their time.
+     *
+     * @param event   the event
+     * @param address the user's own address
+     * @return whether it does
+     */
+    public static boolean isBusy(StalwartCalendarEvent event, String address) {
+        // One the user does not go to takes no time
+        boolean isAttended = isAttended(event, address);
+        // Nor does a note such as a birthday
+        return takesTime(event, isAttended);
+    }
+
+    private static Optional<Map.Entry<String, StalwartParticipant>> selectInvited(StalwartCalendarEvent event,
+                                                                                 String address) {
+        // One after the other, until the user is found
         for (Map.Entry<String, StalwartParticipant> participant : event.participants().entrySet()) {
             boolean isOrganizer = Boolean.TRUE.equals(participant.getValue().roles()
                     .get(MailboxConstant.EVENT_ORGANIZER));
@@ -44,48 +96,26 @@ public final class MailEventUtil {
         return Optional.empty();
     }
 
-    /**
-     * Tells whether an event read from a mail asks the user to come.
-     *
-     * @param event   the event
-     * @param address the user's own address
-     * @return whether they can answer it
-     */
-    public static boolean isInvitationTo(StalwartCalendarEvent event, String address) {
+    private static boolean isQuestion(StalwartCalendarEvent event, boolean isInvited, boolean isHeld) {
         // The answer of a participant to the organizer comes as a calendar file too
         boolean isRequest = MailboxConstant.EVENT_REQUEST.equalsIgnoreCase(event.method());
         // Every calendar finds the event by this id, so without it there is nothing to answer
         boolean isKnown = event.uid() != null && !event.uid().isBlank();
-        return isRequest && isKnown && isHeld(event) && findParticipant(event, address).isPresent();
+        return isRequest && isKnown && isInvited && isHeld;
     }
 
-    /**
-     * Tells whether an event of the user's calendar takes place for them.
-     *
-     * @param event   the event
-     * @param address the user's own address
-     * @return false when they declined, when it was called off, and when it has no time
-     */
-    public static boolean isAttended(StalwartCalendarEvent event, String address) {
-        Optional<Map.Entry<String, StalwartParticipant>> user = findParticipant(event, address);
+    private static boolean isComing(Optional<Map.Entry<String, StalwartParticipant>> user, boolean isHeld) {
         // The user said that they do not come
         if (user.isPresent()
                 && MailboxConstant.EVENT_DECLINED.equals(user.get().getValue().participationStatus())) {
             return false;
         }
-        return isHeld(event);
+        return isHeld;
     }
 
-    /**
-     * Tells whether an event of the user's calendar takes their time.
-     *
-     * @param event   the event
-     * @param address the user's own address
-     * @return whether it does
-     */
-    public static boolean isBusy(StalwartCalendarEvent event, String address) {
-        // A note such as a birthday can be marked as free
-        return isAttended(event, address) && !MailboxConstant.EVENT_FREE.equals(event.freeBusyStatus());
+    private static boolean takesTime(StalwartCalendarEvent event, boolean isAttended) {
+        // The calendar can mark an event as free
+        return isAttended && !MailboxConstant.EVENT_FREE.equals(event.freeBusyStatus());
     }
 
     private static boolean isHeld(StalwartCalendarEvent event) {
