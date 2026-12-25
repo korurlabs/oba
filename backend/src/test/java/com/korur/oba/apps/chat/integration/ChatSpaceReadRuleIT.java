@@ -22,11 +22,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 3. Java SDK
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.dto.projection.ChatReadReceiptProjection;
 import com.korur.oba.apps.chat.dto.signal.ChatChannelSignal;
+import com.korur.oba.apps.chat.repository.ChatReadStateRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.connect.realtime.service.RealtimeSignalBus;
 import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
@@ -49,7 +56,7 @@ import com.korur.oba.support.AbstractTenantIT;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @DisplayName("Read rule of the channels in a space")
 class ChatSpaceReadRuleIT extends AbstractTenantIT {
@@ -59,6 +66,8 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
 
     @Autowired
     private ChatChannelQueryService chatChannelQueryService;
+    @Autowired
+    private ChatReadStateRepository chatReadStateRepository;
 
     @Autowired
     private RealtimeSignalBus realtimeSignalBus;
@@ -86,6 +95,28 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
         jdbcTemplate.update("INSERT INTO kazan.chat_messages (id, channel_id, organization_id, author_id, content) "
                 + "VALUES (?, ?::uuid, ?, ?, 'Board notes.')", UUID.randomUUID(), channelId, organizationId,
                 tenant.owner().getUser().getId());
+    }
+
+    private UUID postMessageAsOwnerAt(Instant createdAt) {
+        UUID messageId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO kazan.chat_messages (id, channel_id, organization_id, author_id, content, "
+                + "created_at) VALUES (?, ?::uuid, ?, ?, 'Board notes.', ?)", messageId, channelId, organizationId,
+                tenant.owner().getUser().getId(), Timestamp.from(createdAt));
+        return messageId;
+    }
+
+    private void nameOnSpace(User user, Instant joinedAt) {
+        jdbcTemplate.update("INSERT INTO kazan.chat_space_members (space_id, user_id, created_at) VALUES (?, ?, ?)",
+                spaceId, user.getId(), Timestamp.from(joinedAt));
+    }
+
+    private List<UUID> userIdsOf(List<ChatReadReceiptProjection> receipts) {
+        List<UUID> userIds = new ArrayList<>();
+        // One user ID per receipt, in the receipts' order.
+        for (ChatReadReceiptProjection receipt : receipts) {
+            userIds.add(receipt.getUserId());
+        }
+        return userIds;
     }
 
     private UUID assignCustomGroupWith(User user) {
@@ -166,12 +197,12 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
         assignEveryone();
         UUID agentId = UUID.fromString(createAgent(tenant, "Scout", AgentFlow.API, AgentProvider.OPENAI, "CHAT"));
 
-        // Act
+        // Act: ask whether the human member and the agent may read the channel.
         boolean humanReads = chatChannelQueryService.canRead(organizationId, tenant.member().getUser().getId(),
                 UUID.fromString(channelId));
         boolean agentReads = chatChannelQueryService.canRead(organizationId, agentId, UUID.fromString(channelId));
 
-        // Assert
+        // Assert: the human reads it, the agent does not.
         assertTrue(humanReads);
         assertFalse(agentReads);
     }
@@ -222,7 +253,7 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
     @Test
     @DisplayName("The member list of a space shows its readers to a reader and answers 404 to a non-reader")
     void membersOfASpace_areListedOnlyToItsReaders() throws Exception {
-        // Arrange
+        // Arrange: the member reads the space neither by name nor through a group.
         User member = tenant.member().getUser();
 
         // Act and Assert: before the member reads the space, it answers as a missing space.
@@ -237,5 +268,122 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, get("/chat/members").param("spaceId", spaceId.toString()), jwtOf(member), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].userId").value(hasItem(member.getId().toString())));
+    }
+
+    @Test
+    @DisplayName("The member list of a space channel shows the space's readers and leaves out everyone else")
+    void membersOfASpaceChannel_leaveOutNonReaders() throws Exception {
+        // Arrange: the admin reads every space; the member reads this one neither by name nor through a group.
+        User admin = tenant.admin().getUser();
+        User member = tenant.member().getUser();
+
+        // Act and Assert: the admin's list of the channel holds the admin and not the member.
+        mockMvc.perform(in(tenant, get("/chat/members").param("channelId", channelId), jwtOf(admin), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].userId").value(hasItem(admin.getId().toString())))
+                .andExpect(jsonPath("$.data[*].userId").value(not(hasItem(member.getId().toString()))));
+    }
+
+    @Test
+    @DisplayName("The unread counts of a space channel name its space")
+    void unreadCountsOfASpaceChannel_nameItsSpace() throws Exception {
+        // Arrange: the admin reads every space; the owner posts in the space channel.
+        User admin = tenant.admin().getUser();
+        postMessageAsOwner();
+
+        // Act and Assert: the admin's unread row of the channel carries the space's ID.
+        mockMvc.perform(in(tenant, get("/chat/unread"), jwtOf(admin), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.channels[?(@.channelId == '" + channelId + "')].spaceId")
+                        .value(hasItem(spaceId.toString())));
+    }
+
+    @Test
+    @DisplayName("A member named on the space reads its channel")
+    void namedMember_readsTheChannel() {
+        // Arrange: the member is named on the space.
+        User member = tenant.member().getUser();
+        nameOnSpace(member, Instant.now());
+
+        // Act: ask whether the member may read the space's channel.
+        boolean reads = chatChannelQueryService.canRead(organizationId, member.getId(), UUID.fromString(channelId));
+
+        // Assert: the member reads it.
+        assertTrue(reads);
+    }
+
+    @Test
+    @DisplayName("A member named on a deleted space no longer reads its channel")
+    void namedMemberOfDeletedSpace_doesNotRead() {
+        // Arrange: the member is named on the space, and the space is deleted.
+        User member = tenant.member().getUser();
+        nameOnSpace(member, Instant.now());
+        jdbcTemplate.update("UPDATE kazan.chat_spaces SET deleted = TRUE WHERE id = ?", spaceId);
+
+        // Act: ask whether the member may still read the channel.
+        boolean reads = chatChannelQueryService.canRead(organizationId, member.getId(), UUID.fromString(channelId));
+
+        // Assert: the member no longer reads it.
+        assertFalse(reads);
+    }
+
+    @Test
+    @DisplayName("Unread counting in a space channel starts when the member joins the space")
+    void namedMember_countsOnlyMessagesAfterJoiningTheSpace() throws Exception {
+        // Arrange: the member joins the space an hour from now; one message comes before that, one after.
+        User member = tenant.member().getUser();
+        Instant spaceJoin = Instant.now().plus(Duration.ofHours(1));
+        nameOnSpace(member, spaceJoin);
+        postMessageAsOwnerAt(spaceJoin.minus(Duration.ofMinutes(30)));
+        postMessageAsOwnerAt(spaceJoin.plus(Duration.ofMinutes(30)));
+
+        // Act and Assert: only the message after the join is unread.
+        mockMvc.perform(in(tenant, get("/chat/unread"), jwtOf(member), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.channels[?(@.channelId == '" + channelId + "')].unread")
+                        .value(hasItem(1)));
+    }
+
+    @Test
+    @DisplayName("The channel's read receipts list the space's readers, owners and admins, and nobody else")
+    void channelReceipts_listSpaceReadersOwnersAndAdmins() {
+        // Arrange: the space has no member and no group yet; then the member is named on it.
+        User member = tenant.member().getUser();
+        List<UUID> before = userIdsOf(chatReadStateRepository.findChannelReadReceipts(organizationId,
+                UUID.fromString(channelId)));
+        nameOnSpace(member, Instant.now());
+
+        // Act: read the channel's receipts again after the member is named.
+        List<UUID> after = userIdsOf(chatReadStateRepository.findChannelReadReceipts(organizationId,
+                UUID.fromString(channelId)));
+
+        // Assert: the owner and admin read in both cases, the member only once named.
+        assertTrue(before.contains(tenant.owner().getUser().getId()));
+        assertTrue(before.contains(tenant.admin().getUser().getId()));
+        assertFalse(before.contains(member.getId()));
+        assertTrue(after.contains(member.getId()));
+    }
+
+    @Test
+    @DisplayName("A thread's read receipts leave out a thread member who does not read the space")
+    void threadReceipts_leaveOutMembersWhoDoNotReadTheSpace() {
+        // Arrange: a thread in the space channel followed by the admin and by the member, who does not read the space.
+        UUID rootId = postMessageAsOwnerAt(Instant.now());
+        UUID threadId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO kazan.chat_threads (id, title, root_message_id, last_message_at, channel_id, "
+                + "organization_id, created_by_id) VALUES (?, 'Plan', ?, now(), ?::uuid, ?, ?)", threadId, rootId,
+                channelId, organizationId, tenant.owner().getUser().getId());
+        UUID adminId = tenant.admin().getUser().getId();
+        UUID memberId = tenant.member().getUser().getId();
+        jdbcTemplate.update("INSERT INTO kazan.chat_thread_members (id, thread_id, user_id) "
+                + "VALUES (gen_random_uuid(), ?, ?), (gen_random_uuid(), ?, ?)",
+                threadId, adminId, threadId, memberId);
+
+        // Act: read the thread's receipts.
+        List<UUID> readers = userIdsOf(chatReadStateRepository.findThreadReadReceipts(organizationId, threadId));
+
+        // Assert: the admin is listed, the member outside the space is not.
+        assertTrue(readers.contains(adminId));
+        assertFalse(readers.contains(memberId));
     }
 }

@@ -16,12 +16,21 @@ import com.korur.oba.shrine.identity.entity.User;
  * Write operations for the groups (sections) of a chat space, which order
  * its channels under collapsible labels. Every write answers the space,
  * whose groups are part of it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-23
+ * @updated 2026-12-24
  */
 public interface ChatSpaceGroupService {
 
     /**
-     * Creates a group at the end of its space.
+     * Creates a group after the last group of its space.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      * @param user           the creator, an owner or admin
      * @param organizationId ID of the organization
      * @param spaceId        ID of the space
@@ -36,6 +45,10 @@ public interface ChatSpaceGroupService {
     /**
      * Renames a group.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      * @param user           the caller, an owner or admin
      * @param organizationId ID of the organization
      * @param spaceGroupId   ID of the group
@@ -47,8 +60,12 @@ public interface ChatSpaceGroupService {
 
     /**
      * Deletes a group. Its channels stay in the space without a group, after
-     * the channels already there, in the order they had in the group.
+     * the space's channels that are in no group, in the order they had in the group.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param spaceGroupId   ID of the group
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_CHAT_SPACE_GROUP_FOUND

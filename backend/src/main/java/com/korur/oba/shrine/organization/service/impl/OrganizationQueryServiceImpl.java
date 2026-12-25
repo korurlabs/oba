@@ -2,6 +2,7 @@ package com.korur.oba.shrine.organization.service.impl;
 
 // 1. Framework-level
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
@@ -76,6 +77,13 @@ public class OrganizationQueryServiceImpl implements OrganizationQueryService {
     @Override
     public Optional<OrganizationStatus> findOrganizationStatus(UUID organizationId) {
         return organizationRepository.findStatusById(organizationId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockOrganization(UUID organizationId) {
+        // The lock lives as long as the caller's transaction, so it only makes sense inside one.
+        organizationRepository.lockById(organizationId);
     }
 
     /**

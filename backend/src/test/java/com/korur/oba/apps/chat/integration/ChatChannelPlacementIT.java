@@ -32,7 +32,7 @@ import com.korur.oba.support.AbstractTenantIT;
  * Purpose:
  * Proves where a channel sits over HTTP: a channel moved to another space is read by the new space's readers
  * and no longer by the old space's, who still hear of the move; a group of another space is refused with
- * 422 KAZ_VAL_120 and moves nothing; a new channel goes after the last channel of its group.
+ * 422 KAZ_VAL_125 and moves nothing; a new channel goes after the last channel of its group.
  *
  * Bigger picture:
  * A space decides who reads its channels, so moving a channel between spaces must hand it to exactly the
@@ -158,7 +158,7 @@ class ChatChannelPlacementIT extends AbstractTenantIT {
         // Act
         mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()), body))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_120"));
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_125"));
 
         // Assert
         UUID storedGroup = jdbcTemplate.queryForObject("SELECT space_group_id FROM kazan.chat_channels WHERE id = ?",

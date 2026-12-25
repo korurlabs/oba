@@ -35,8 +35,15 @@ import com.korur.oba.shrine.access.enums.OrganizationGroupType;
 /**
  * Maps chat spaces to responses for one reader: whether the reader reads a
  * space, and whether the reader may see its organization group names, which
- * are admin data. Lookups go to the chat repositories once per list, because
- * the chat space query service maps through this class.
+ * are admin data. The read spaces, the space groups and the organization
+ * groups are each read once per list, the reader count once per space. The
+ * lookups go to the chat repositories, because the chat space query service
+ * maps through this class.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Component
 @RequiredArgsConstructor
@@ -50,17 +57,25 @@ public class ChatSpaceMapper {
     private final LoggingService loggingService;
 
     /**
-     * Maps a create request to a new space of an organization, without its
-     * position and creator, which the space service sets.
+     * Maps a create request to a new space of an organization, at the given
+     * position and created by the caller.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the organization of the space
+     * @param creatorId      the user who creates the space
+     * @param position       the place of the space in the organization's order
      * @param request        the create request
      * @return the new space
      */
-    public ChatSpace toEntity(UUID organizationId, ChatSpaceCreateRequest request) {
+    public ChatSpace toEntity(UUID organizationId, UUID creatorId, int position, ChatSpaceCreateRequest request) {
         return ChatSpace.builder()
                 // Names are stored trimmed, so names that differ only in surrounding spaces read the same.
                 .name(request.name().trim())
+                .position(position)
+                .createdBy(creatorId)
                 .organizationId(organizationId)
                 .build();
     }
@@ -68,6 +83,10 @@ public class ChatSpaceMapper {
     /**
      * Applies a full update of a space: its name, stored trimmed as on create.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param space   the stored space
      * @param request the update request
      */
@@ -76,19 +95,28 @@ public class ChatSpaceMapper {
     }
 
     /**
-     * Maps a request to a new group of an organization's space, without its
-     * position and creator, which the group service sets.
+     * Maps a request to a new group (section) of an organization's space, at
+     * the given position and created by the caller.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      * @param organizationId the organization of the space
      * @param spaceId        the space the group goes into
+     * @param creatorId      the user who creates the group
+     * @param position       the place of the group in the space
      * @param request        the create request
      * @return the new group
      */
-    public ChatSpaceGroup toGroupEntity(UUID organizationId, UUID spaceId, ChatSpaceGroupRequest request) {
+    public ChatSpaceGroup toGroupEntity(UUID organizationId, UUID spaceId, UUID creatorId, int position,
+                                        ChatSpaceGroupRequest request) {
         return ChatSpaceGroup.builder()
-                // Stored trimmed, as space names.
+                // Names are stored trimmed, as space names are.
                 .name(request.name().trim())
+                .position(position)
                 .spaceId(spaceId)
+                .createdBy(creatorId)
                 .organizationId(organizationId)
                 .build();
     }
@@ -96,6 +124,10 @@ public class ChatSpaceMapper {
     /**
      * Applies a full update of a group: its name, stored trimmed as on create.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      * @param group   the stored group
      * @param request the update request
      */
@@ -106,6 +138,10 @@ public class ChatSpaceMapper {
     /**
      * Maps one space for a reader, as a write answers it.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param readerId     the reader
      * @param ownerOrAdmin true when the reader owns or administers the organization
      * @param space        the space
@@ -118,123 +154,213 @@ public class ChatSpaceMapper {
     /**
      * Maps the spaces of one organization for a reader, in the given order.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param readerId     the reader
      * @param ownerOrAdmin true when the reader owns or administers the organization
      * @param spaces       the spaces, all of one organization
      * @return one response per space
      */
     public List<ChatSpaceResponse> toListResponses(UUID readerId, boolean ownerOrAdmin, List<ChatSpace> spaces) {
-        loggingService.debug(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACES_MAPPING, spaces.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACES_MAPPING,
+                spaces.size());
 
         // The spaces, to read their groups in one lookup each.
-        List<UUID> spaceIds = selectSpaceIds(spaces);
+        List<UUID> listedSpaces = selectListedSpaces(spaces);
         // The spaces the reader reads by name or through an organization group.
-        Set<UUID> readSpaceIds = findReadSpaceIds(readerId, spaces);
+        Set<UUID> spacesTheReaderReads = findSpacesTheReaderReads(readerId, spaces);
         // The readers of each space, each counted once.
-        Map<UUID, Integer> readerCounts = countReaders(spaceIds);
+        Map<UUID, Integer> readerCounts = countReaders(listedSpaces);
         // The space groups of each space, in their order.
-        Map<UUID, List<ChatSpaceResponse.Group>> spaceGroups = findSpaceGroups(spaceIds);
+        Map<UUID, List<ChatSpaceResponse.Group>> spaceGroups = findSpaceGroups(listedSpaces);
         // The organization groups of each space; their names are shown to owners and admins only.
         Map<UUID, List<ChatSpaceResponse.OrganizationGroup>> organizationGroups =
-                findOrganizationGroups(ownerOrAdmin, spaceIds);
+                findOrganizationGroups(ownerOrAdmin, listedSpaces);
         // One response per space.
-        List<ChatSpaceResponse> responses = buildResponses(spaces, readSpaceIds, readerCounts, spaceGroups,
+        List<ChatSpaceResponse> responses = buildResponses(spaces, spacesTheReaderReads, readerCounts, spaceGroups,
                 organizationGroups);
 
-        loggingService.debug(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACES_MAPPED, responses.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACES_MAPPED,
+                responses.size());
         return responses;
     }
 
-    private static List<UUID> selectSpaceIds(List<ChatSpace> spaces) {
-        List<UUID> spaceIds = new ArrayList<>();
+    /**
+     * Collects the IDs of the spaces, in their order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private List<UUID> selectListedSpaces(List<ChatSpace> spaces) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_LISTED_SPACES_SELECTING,
+                spaces.size());
+        List<UUID> listedSpaces = new ArrayList<>();
+        // The ID of each space.
         for (ChatSpace space : spaces) {
-            spaceIds.add(space.getId());
+            listedSpaces.add(space.getId());
         }
-        return spaceIds;
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_LISTED_SPACES_SELECTED,
+                listedSpaces.size());
+        return listedSpaces;
     }
 
-    /** Finds the listed organization's spaces the reader reads; an empty list has no organization. */
-    private Set<UUID> findReadSpaceIds(UUID readerId, List<ChatSpace> spaces) {
-        if (spaces.isEmpty()) {
-            return Set.of();
+    /**
+     * Finds the spaces of the listed organization that the reader reads. An
+     * empty list names no organization, so nothing is read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private Set<UUID> findSpacesTheReaderReads(UUID readerId, List<ChatSpace> spaces) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACES_READ_BY_READER_FINDING,
+                readerId, spaces.size());
+        Set<UUID> spacesTheReaderReads = new HashSet<>();
+        // The organization of the first space is the organization of every listed space.
+        if (!spaces.isEmpty()) {
+            UUID organizationId = spaces.getFirst().getOrganizationId();
+            spacesTheReaderReads.addAll(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId));
         }
-        UUID organizationId = spaces.getFirst().getOrganizationId();
-        return new HashSet<>(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId));
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACES_READ_BY_READER_FOUND,
+                readerId, spacesTheReaderReads.size());
+        return spacesTheReaderReads;
     }
 
-    /** Counts the readers of each space, one query per space: an organization has few spaces. */
-    private Map<UUID, Integer> countReaders(List<UUID> spaceIds) {
+    /**
+     * Counts the readers of each space, by name and through organization
+     * groups, each once. It reads once per space, because an organization
+     * has few spaces.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private Map<UUID, Integer> countReaders(List<UUID> listedSpaces) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_READERS_COUNTING,
+                listedSpaces.size());
         Map<UUID, Integer> readerCounts = new HashMap<>();
-        for (UUID spaceId : spaceIds) {
+        // The distinct readers of each space.
+        for (UUID spaceId : listedSpaces) {
             readerCounts.put(spaceId, chatSpaceMemberRepository.findReaderIds(spaceId).size());
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_READERS_COUNTED,
+                readerCounts.size());
         return readerCounts;
     }
 
-    private Map<UUID, List<ChatSpaceResponse.Group>> findSpaceGroups(List<UUID> spaceIds) {
+    /**
+     * Finds the live space groups of each space, lowest position first, in
+     * one lookup. No spaces need no lookup.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private Map<UUID, List<ChatSpaceResponse.Group>> findSpaceGroups(List<UUID> listedSpaces) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_GROUPS_FINDING,
+                listedSpaces.size());
         Map<UUID, List<ChatSpaceResponse.Group>> spaceGroups = new HashMap<>();
-        if (spaceIds.isEmpty()) {
-            return spaceGroups;
+        List<ChatSpaceGroup> groups = List.of();
+        // An empty list of spaces is not sent to the database as an empty IN list.
+        if (!listedSpaces.isEmpty()) {
+            groups = chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(listedSpaces);
         }
-        for (ChatSpaceGroup group : chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(spaceIds)) {
-            List<ChatSpaceResponse.Group> groups = spaceGroups.get(group.getSpaceId());
-            if (groups == null) {
-                groups = new ArrayList<>();
-                spaceGroups.put(group.getSpaceId(), groups);
+        // Each group goes under its space, keeping the order of the lookup.
+        for (ChatSpaceGroup group : groups) {
+            List<ChatSpaceResponse.Group> groupsOfTheSpace = spaceGroups.get(group.getSpaceId());
+            // The first group of a space opens its list.
+            if (groupsOfTheSpace == null) {
+                groupsOfTheSpace = new ArrayList<>();
+                spaceGroups.put(group.getSpaceId(), groupsOfTheSpace);
             }
-            groups.add(ChatSpaceResponse.Group.builder()
+            groupsOfTheSpace.add(ChatSpaceResponse.Group.builder()
                     .id(group.getId())
                     .name(group.getName())
                     .position(group.getPosition())
                     .build());
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_GROUPS_FOUND,
+                listedSpaces.size(), groups.size());
         return spaceGroups;
     }
 
     /**
-     * Finds the live organization groups assigned to each space. A reader
-     * who is not an owner or admin gets none, because group names are admin
-     * data.
+     * Finds the live organization groups assigned to each space, by name, in
+     * one lookup. A reader who is not an owner or admin gets none, because
+     * group names are admin data.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     private Map<UUID, List<ChatSpaceResponse.OrganizationGroup>> findOrganizationGroups(boolean ownerOrAdmin,
-                                                                                         List<UUID> spaceIds) {
+                                                                                         List<UUID> listedSpaces) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_FINDING, listedSpaces.size(), ownerOrAdmin);
         Map<UUID, List<ChatSpaceResponse.OrganizationGroup>> organizationGroups = new HashMap<>();
-        if (!ownerOrAdmin || spaceIds.isEmpty()) {
-            return organizationGroups;
+        List<ChatSpaceOrganizationGroupProjection> rows = List.of();
+        // Only an owner or admin reads the group names, and only for at least one space.
+        if (ownerOrAdmin && !listedSpaces.isEmpty()) {
+            rows = chatSpaceOrganizationGroupRepository.findOrganizationGroupsBySpaceIds(listedSpaces);
         }
-        for (ChatSpaceOrganizationGroupProjection row
-                : chatSpaceOrganizationGroupRepository.findOrganizationGroupsBySpaceIds(spaceIds)) {
-            List<ChatSpaceResponse.OrganizationGroup> groups = organizationGroups.get(row.getSpaceId());
-            if (groups == null) {
-                groups = new ArrayList<>();
-                organizationGroups.put(row.getSpaceId(), groups);
+        // Each assigned group goes under its space, keeping the order by name.
+        for (ChatSpaceOrganizationGroupProjection row : rows) {
+            List<ChatSpaceResponse.OrganizationGroup> groupsOfTheSpace = organizationGroups.get(row.getSpaceId());
+            // The first assigned group of a space opens its list.
+            if (groupsOfTheSpace == null) {
+                groupsOfTheSpace = new ArrayList<>();
+                organizationGroups.put(row.getSpaceId(), groupsOfTheSpace);
             }
-            groups.add(ChatSpaceResponse.OrganizationGroup.builder()
+            groupsOfTheSpace.add(ChatSpaceResponse.OrganizationGroup.builder()
                     .id(row.getGroupId())
                     .name(row.getName())
                     .type(OrganizationGroupType.valueOf(row.getType()))
                     .build());
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_FOUND, listedSpaces.size(), rows.size());
         return organizationGroups;
     }
 
-    private static List<ChatSpaceResponse> buildResponses(
-            List<ChatSpace> spaces, Set<UUID> readSpaceIds, Map<UUID, Integer> readerCounts,
+    /**
+     * Builds one response per space from the values read for the whole
+     * list. A space without groups gets empty group lists.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private List<ChatSpaceResponse> buildResponses(
+            List<ChatSpace> spaces, Set<UUID> spacesTheReaderReads, Map<UUID, Integer> readerCounts,
             Map<UUID, List<ChatSpaceResponse.Group>> spaceGroups,
             Map<UUID, List<ChatSpaceResponse.OrganizationGroup>> organizationGroups) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_RESPONSES_BUILDING,
+                spaces.size());
         List<ChatSpaceResponse> responses = new ArrayList<>();
+        // One response per space, member meaning the reader reads it.
         for (ChatSpace space : spaces) {
             responses.add(ChatSpaceResponse.builder()
                     .id(space.getId())
                     .name(space.getName())
                     .position(space.getPosition())
-                    .member(readSpaceIds.contains(space.getId()))
+                    .member(spacesTheReaderReads.contains(space.getId()))
                     .memberCount(readerCounts.get(space.getId()))
                     .groups(spaceGroups.getOrDefault(space.getId(), List.of()))
                     .organizationGroups(organizationGroups.getOrDefault(space.getId(), List.of()))
                     .createdAt(space.getCreatedAt())
                     .build());
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_RESPONSES_BUILT,
+                responses.size());
         return responses;
     }
 }

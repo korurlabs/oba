@@ -19,6 +19,10 @@ import java.util.UUID;
  * Other apps that let a group reach their resources, as Chat does with spaces, use it to tell the users who
  * gained or lost those resources and to end what the removed users may no longer hold.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
  * @param organizationId the organization of the group
  * @param groupId        the group whose members changed
  * @param addedUserIds   the users who joined the group
