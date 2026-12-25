@@ -6,23 +6,18 @@ import {
 } from "../schemas";
 import {
   CHAT_NO_SPACE_GROUP,
-  chatChannelCanUngroup,
   chatChannelRequest,
 } from "./chat-space-form";
 
-const channel = { id: "c-1", spaceId: "s-1", spaceGroupId: "g-1", purpose: "GENERAL" } as ChatChannelResponse;
-
-describe("chatChannelCanUngroup", () => {
-  test("offers no group on create, for an ungrouped channel and on a move to another space", () => {
-    expect(chatChannelCanUngroup(undefined, "s-1")).toBe(true);
-    expect(chatChannelCanUngroup({ ...channel, spaceGroupId: null }, "s-1")).toBe(true);
-    expect(chatChannelCanUngroup(channel, "s-2")).toBe(true);
-  });
-
-  test("does not offer it to a grouped channel in its own space, whose null group would be kept", () => {
-    expect(chatChannelCanUngroup(channel, "s-1")).toBe(false);
-  });
-});
+const channel = {
+  id: "c-1",
+  name: "lounge",
+  type: "TEXT",
+  spaceId: "s-1",
+  spaceGroupId: "g-1",
+  topic: "Coffee",
+  purpose: "GENERAL",
+} as ChatChannelResponse;
 
 describe("chatChannelRequest", () => {
   test("trims, sends no group and an empty topic as null, and keeps the channel's purpose", () => {

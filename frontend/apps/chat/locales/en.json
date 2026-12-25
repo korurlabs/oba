@@ -615,7 +615,8 @@
         "delete": "Delete group",
         "deleteHint": "Its channels move to the top of the space.",
         "created": "Group created.",
-        "saved": "Group saved."
+        "saved": "Group saved.",
+        "changedElsewhere": "Someone else changed this group. Its name is now \"{name}\". Look at it, then save again to use your name."
       }
     }
   },

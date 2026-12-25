@@ -130,7 +130,8 @@ export async function createChatSpaceGroup(spaceId: string, data: ChatSpaceNameR
   return res.data;
 }
 
-export async function renameChatSpaceGroup(spaceGroupId: string, data: ChatSpaceNameRequest) {
+/** 409 `KAZ_STA_051` when `version` is outdated. */
+export async function renameChatSpaceGroup(spaceGroupId: string, data: ChatSpaceUpdateRequest) {
   const res = await api.put<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.spaceGroup(spaceGroupId), data);
   return res.data;
 }
