@@ -138,6 +138,8 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_UPDATING,
                 channelId, request.purpose());
         ChatChannel channel = requireChannel(organizationId, user.getId(), channelId);
+        // An update based on an older version would overwrite another admin's newer change.
+        chatValidator.ensureChannelVersionCurrent(channel, request.version());
         chatValidator.ensureNotDirect(request.visibility(), channelId);
         chatValidator.ensureVoiceChannelGeneral(channelId, channel.getType(), request.purpose());
         chatValidator.ensurePurposeChangeKeepsSpace(channelId, channel.getPurpose(), request.purpose());

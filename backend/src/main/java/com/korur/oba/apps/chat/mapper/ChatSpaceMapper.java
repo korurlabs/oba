@@ -21,6 +21,7 @@ import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjecti
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -119,11 +120,11 @@ public class ChatSpaceMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-23
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      * @param group   the stored group
      * @param request the update request
      */
-    public void updateGroupEntity(ChatSpaceGroup group, ChatSpaceGroupRequest request) {
+    public void updateGroupEntity(ChatSpaceGroup group, ChatSpaceGroupUpdateRequest request) {
         group.setName(request.name().trim());
     }
 
@@ -258,7 +259,7 @@ public class ChatSpaceMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      */
     private Map<UUID, List<ChatSpaceResponse.Group>> findSpaceGroups(List<UUID> listedSpaces) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_GROUPS_FINDING,
@@ -281,6 +282,7 @@ public class ChatSpaceMapper {
                     .id(group.getId())
                     .name(group.getName())
                     .position(group.getPosition())
+                    .version(group.getVersion())
                     .build());
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_GROUPS_FOUND,

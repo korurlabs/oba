@@ -182,7 +182,7 @@ class ChatChannelServiceImplUnitTest {
     // An update request that renames the channel to "renamed" with the given visibility and purpose.
     private static ChatChannelUpdateRequest anUpdateRequest(ChatChannelVisibility visibility,
                                                             ChatChannelPurpose purpose) {
-        return new ChatChannelUpdateRequest("renamed", visibility, purpose, null);
+        return new ChatChannelUpdateRequest("renamed", visibility, purpose, null, 0L);
     }
 
     @Nested
@@ -703,6 +703,38 @@ class ChatChannelServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("An update based on an outdated version is a conflict, nothing is stored and nobody is told")
+        void outdatedVersion_isConflictAndStoresNothing() {
+            // Arrange: another admin changed the channel since this client read version 0.
+            ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
+            channel.setVersion(1L);
+
+            // Act and Assert: the update is refused with the outdated-version code, before any change.
+            assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
+                    anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL)))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED.getCode());
+            assertThat(channel.getName()).isEqualTo("release");
+            verify(chatChannelRepository, never()).saveAndFlush(any());
+            verify(applicationEventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        @DisplayName("An update based on the stored version is stored with a flush before the response is built")
+        void currentVersion_isStoredAndFlushed() {
+            // Arrange: a general channel at the version the client read.
+            aStoredPublicChannel(ChatChannelPurpose.GENERAL);
+
+            // Act: the admin renames it.
+            service.updateChannel(admin, organizationId, channelId,
+                    anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL));
+
+            // Assert: the renamed channel is flushed, which raises its version for the response.
+            assertThat(savedChannel().getName()).isEqualTo("renamed");
+        }
+
+        @Test
         @DisplayName("A channel that is not a live channel of the organization is not found")
         void unknownChannel_isNotFound() {
             // Arrange: the organization has no such live channel.
@@ -892,7 +924,7 @@ class ChatChannelServiceImplUnitTest {
             // Act: the admin renames the channel to "RENAMED!", whose base slug is "renamed".
             service.updateChannel(admin, organizationId, channelId,
                     new ChatChannelUpdateRequest("RENAMED!", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL,
-                            null));
+                            null, 0L));
 
             // Assert: the slug stays "renamed-3" and no slug is looked up.
             assertThat(channel.getSlug()).isEqualTo("renamed-3");

@@ -33,6 +33,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -47,6 +48,7 @@ import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.validator.ChatSpaceValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -249,7 +251,7 @@ class ChatSpaceGroupServiceImplUnitTest {
     class UpdateGroup {
 
         private final ChatSpaceGroup group = aGroupAt(1);
-        private final ChatSpaceGroupRequest request = new ChatSpaceGroupRequest("Roadmap");
+        private final ChatSpaceGroupUpdateRequest request = new ChatSpaceGroupUpdateRequest("Roadmap", 0L);
 
         // The group is a live group of one of the organization's spaces.
         private void aGroupOfTheOrganization() {
@@ -302,6 +304,38 @@ class ChatSpaceGroupServiceImplUnitTest {
 
             // Assert: the caller gets the group's space as the mapper answers it for them.
             assertThat(spaceWithTheGroup).isSameAs(answer);
+        }
+
+        @Test
+        @DisplayName("The version is checked before the new name is applied")
+        void liveGroup_isCheckedBeforeTheRename() {
+            // Arrange: a live group of the organization.
+            aGroupOfTheOrganization();
+
+            // Act: the admin renames the group.
+            service.updateGroup(admin, organizationId, group.getId(), request);
+
+            // Assert: the version check comes before the rename and the store.
+            InOrder order = inOrder(chatSpaceValidator, chatSpaceMapper, chatSpaceGroupRepository);
+            order.verify(chatSpaceValidator).ensureSpaceGroupVersionCurrent(group, 0L);
+            order.verify(chatSpaceMapper).updateGroupEntity(group, request);
+            order.verify(chatSpaceGroupRepository).saveAndFlush(group);
+        }
+
+        @Test
+        @DisplayName("A rename based on an outdated version stores nothing and nobody is told")
+        void outdatedVersion_changesNothing() {
+            // Arrange: a live group whose version the validator finds outdated.
+            when(chatSpaceQueryService.getGroupEntityById(organizationId, group.getId())).thenReturn(group);
+            doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED))
+                    .when(chatSpaceValidator).ensureSpaceGroupVersionCurrent(group, 0L);
+
+            // Act and Assert: the rename is refused, nothing is applied or stored and nobody is told.
+            assertThatThrownBy(() -> service.updateGroup(admin, organizationId, group.getId(), request))
+                    .isInstanceOf(ConflictException.class);
+            verify(chatSpaceMapper, never()).updateGroupEntity(any(), any());
+            verify(chatSpaceGroupRepository, never()).saveAndFlush(any());
+            verify(applicationEventPublisher, never()).publishEvent(any());
         }
 
         @Test
