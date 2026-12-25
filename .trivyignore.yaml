@@ -22,6 +22,8 @@ misconfigurations:
   - id: KSV-0011
     paths:
       - charts/oba/templates/deployment.yaml
+      - charts/oba/templates/livekit.yaml
+      - charts/oba/templates/euro-office.yaml
     statement: >-
       No CPU limit by design. A CPU limit throttles the JVM and Node.js under
       load through CFS quotas while the node has idle CPU. Every component
@@ -32,6 +34,8 @@ misconfigurations:
   - id: KSV-0110
     paths:
       - charts/oba/templates/deployment.yaml
+      - charts/oba/templates/livekit.yaml
+      - charts/oba/templates/euro-office.yaml
     statement: >-
       Trivy renders the chart into the default namespace. The templates set
       no namespace, so Helm installs every resource into the release
@@ -41,10 +45,76 @@ misconfigurations:
   - id: KSV-0125
     paths:
       - charts/oba/templates/deployment.yaml
+      - charts/oba/templates/livekit.yaml
+      - charts/oba/templates/euro-office.yaml
     statement: >-
-      ghcr.io is the registry the project publishes its images to. Every
-      component's image.repository is a value a chart user can point at a
-      mirror or private registry.
+      ghcr.io is the registry the project publishes its images to. The LiveKit
+      and Euro Office images come from their publishers' own repositories and
+      are pinned by digest. Every image.repository is a value a chart user can
+      point at a mirror or private registry.
+
+  # The Euro Office image: one container that starts several servers as root.
+  # KSV-0001: privilege escalation not disabled.
+  - id: KSV-0001
+    paths:
+      - charts/oba/templates/euro-office.yaml
+    statement: >-
+      The Euro Office entrypoint starts PostgreSQL, Redis, RabbitMQ and nginx
+      (on port 80) as root and switches to each server's own user, and the
+      seed container copies files of the postgres user, so both need root.
+      The publisher documents no reduced set of capabilities and none has
+      been tested, so the defaults stay. The proxy container in the same pod
+      runs unprivileged.
+  # KSV-0003: capabilities not dropped.
+  - id: KSV-0003
+    paths:
+      - charts/oba/templates/euro-office.yaml
+    statement: >-
+      The Euro Office image starts as root, as KSV-0001 above explains.
+  # KSV-0004: capabilities not dropped.
+  - id: KSV-0004
+    paths:
+      - charts/oba/templates/euro-office.yaml
+    statement: >-
+      The Euro Office image starts as root, as KSV-0001 above explains.
+  # KSV-0012: runs as root.
+  - id: KSV-0012
+    paths:
+      - charts/oba/templates/euro-office.yaml
+    statement: >-
+      The Euro Office image starts as root, as KSV-0001 above explains.
+  # KSV-0020: low user id.
+  - id: KSV-0020
+    paths:
+      - charts/oba/templates/euro-office.yaml
+    statement: >-
+      The Euro Office image starts as root, as KSV-0001 above explains.
+  # KSV-0021: low group id.
+  - id: KSV-0021
+    paths:
+      - charts/oba/templates/euro-office.yaml
+    statement: >-
+      The Euro Office image starts as root, as KSV-0001 above explains.
+  # KSV-0106: capabilities not dropped.
+  - id: KSV-0106
+    paths:
+      - charts/oba/templates/euro-office.yaml
+    statement: >-
+      The Euro Office image starts as root, as KSV-0001 above explains.
+  # KSV-0117: port below 1024.
+  - id: KSV-0117
+    paths:
+      - charts/oba/templates/euro-office.yaml
+    statement: >-
+      The Euro Office image starts as root, as KSV-0001 above explains.
+  # KSV-0014: root filesystem not read-only.
+  - id: KSV-0014
+    paths:
+      - charts/oba/templates/euro-office.yaml
+    statement: >-
+      The Euro Office entrypoint rewrites its configuration under
+      /etc/euro-office at every start and exits on a read-only root. The
+      other containers of the pod have a read-only root filesystem.
 
   # DS-0026: no HEALTHCHECK instruction.
   - id: DS-0026

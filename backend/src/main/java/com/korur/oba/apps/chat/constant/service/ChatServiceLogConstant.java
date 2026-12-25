@@ -117,6 +117,10 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_DEFAULT_SPACE_FOUND = "Chat default space found: organization {}, space {}";
     public static final String CHAT_DEFAULT_SPACE_SELECTING = "Chat default space selecting: organization {}, live space found: {}";
     public static final String CHAT_DEFAULT_SPACE_CREATED = "Chat default space created: organization {}, space {}, everyone group assigned: {}";
+    public static final String CHAT_SPACE_FINDING = "Chat space requested: organization {}, space {}";
+    public static final String CHAT_SPACE_FOUND = "Chat space found: organization {}, space {}";
+    public static final String CHAT_SPACE_ACCESS_VERIFYING = "Chat space access check: organization {}, user {}, space {}";
+    public static final String CHAT_SPACE_ACCESS_VERIFIED = "Chat space access granted: organization {}, user {}, space {}";
     public static final String CHAT_CHANNEL_SPACE_SELECTING = "Chat channel space requested: organization {}, purpose {}, space {}";
     public static final String CHAT_CHANNEL_POSITION_SELECTING = "Chat channel position requested: organization {}, space {}";
     public static final String CHAT_CHANNEL_POSITION_SELECTED = "Chat channel position selected: organization {}, space {}, position {}";

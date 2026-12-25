@@ -24,11 +24,9 @@ import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.response.ChatMemberResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
-import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatMessageMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatMemberQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
@@ -95,10 +93,8 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
 
     private final ChatChannelMemberRepository chatChannelMemberRepository;
     private final ChatMessageRepository chatMessageRepository;
-    private final ChatSpaceRepository chatSpaceRepository;
     private final ChatChannelQueryService chatChannelQueryService;
     private final ChatSpaceQueryService chatSpaceQueryService;
-    private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final AppAccessQueryService appAccessQueryService;
     private final RealtimeSessionRegistry realtimeSessionRegistry;
@@ -115,7 +111,7 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
         // list then narrows to the people the channel lists, or stays open (null) for a channel every member reads.
         Set<UUID> peopleListedForTheChannel = selectPeopleListedForTheChannel(user, organizationId, channelId,
                 authorsOnly);
-        // A space named without a channel narrows the list to its readers, empty when the reader may not see them.
+        // A space named without a channel narrows the list to its readers; one the reader may not see answers 404.
         Set<UUID> readersOfTheSpace = findReadersOfTheSpace(user, organizationId, channelId, spaceId);
         // The active members left after the agent, narrowing and search filters.
         List<OrganizationMemberKindSummaryProjection> members = selectListedMembers(organizationId,
@@ -275,12 +271,11 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
 
     /**
      * Returns the readers of a space named without a channel, by name and
-     * through organization groups, when the reader may see them: the space
-     * is a live space of the organization and the reader may read it under
-     * {@link ChatSpaceAccessHelper#isAllowedToReadSpace}. Anyone else gets an
-     * empty list, exactly as for a space that does not exist, so neither the
-     * space nor its readers are revealed. Null, when a channel is named or no
-     * space is, leaves the list to the channel.
+     * through organization groups, after the space access check, which
+     * refuses a space the reader may not see with the same 404 as a space
+     * that does not exist, so neither the space nor its readers are
+     * revealed. Null, when a channel is named or no space is, leaves the
+     * list to the channel.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -290,18 +285,17 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
     private Set<UUID> findReadersOfTheSpace(User user, UUID organizationId, UUID channelId, UUID spaceId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBERS_SPACE_READERS_FINDING,
                 spaceId, user.getId());
-        Set<UUID> readers = null;
-        // A space named without a channel narrows the list; a named channel decides the list itself.
-        if (channelId == null && spaceId != null) {
-            readers = Set.of();
+        // A named channel decides the list itself, and without a space nothing narrows it.
+        if (channelId != null || spaceId == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    ChatServiceLogConstant.CHAT_MEMBERS_SPACE_READERS_FOUND, spaceId, user.getId(), false);
+            return null;
         }
-        // A live space of the organization is shown to those who may read it.
-        if (readers != null && chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)
-                && chatSpaceAccessHelper.isAllowedToReadSpace(organizationId, spaceId, user.getId())) {
-            readers = new HashSet<>(chatSpaceQueryService.findMemberIds(spaceId));
-        }
+        // The space is checked before its readers are read.
+        chatSpaceQueryService.verifySpaceAccess(organizationId, user.getId(), spaceId);
+        Set<UUID> readers = new HashSet<>(chatSpaceQueryService.findMemberIds(spaceId));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBERS_SPACE_READERS_FOUND,
-                spaceId, user.getId(), readers != null);
+                spaceId, user.getId(), true);
         return readers;
     }
 
