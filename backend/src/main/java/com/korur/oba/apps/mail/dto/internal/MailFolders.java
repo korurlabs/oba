@@ -85,6 +85,7 @@ public record MailFolders(List<StalwartMailbox> folders) {
     }
 
     private Optional<StalwartMailbox> selectWithoutRole(String folderId) {
+        // Among all folders of the mailbox
         for (StalwartMailbox folder : folders) {
             // Without an id there is no folder to look for
             if (folder.id().equals(folderId) && folder.role() == null) {

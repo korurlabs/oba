@@ -128,12 +128,14 @@ public class MailChangeHelper {
         }
         StalwartNewFolder newFolder = stalwartMailWriteClient.createFolder(mailboxes.accessToken(), accountId, role,
                 MailboxConstant.NEW_FOLDER_NAMES.getOrDefault(role, role));
+        // The usual answer: the server made it
         if (newFolder.folderId() != null) {
             return newFolder.folderId();
         }
         // Two mails archived at the same moment both ask for the folder, and the slower request finds it here
         MailFolders foldersNow = new MailFolders(stalwartMailClient.listMailboxes(mailboxes.accessToken(), accountId));
         Optional<StalwartMailbox> folderNow = foldersNow.find(role);
+        // It has the role, so the other request made it
         if (folderNow.isPresent()) {
             return folderNow.get().id();
         }
