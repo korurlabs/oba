@@ -12,6 +12,9 @@ describe("mailProblemOf", () => {
     [refusal(403, "APP_SEC_001"), "noAccess"],
     [refusal(403, "STW_SEC_001"), "noAccess"],
     [refusal(404, "STW_NOT_001"), "noMailbox"],
+    [refusal(403, "MAIL_SEC_002"), "noMailbox"],
+    // Only an API token gets this one, which this app never sends.
+    [refusal(403, "MAIL_SEC_001"), "failed"],
     [refusal(404, "MAIL_NOT_001"), "mailGone"],
     [refusal(502, "STW_UPS_001"), "unreachable"],
     [refusal(503, "MAIL_UPS_001"), "unreachable"],

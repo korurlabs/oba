@@ -11,14 +11,22 @@ export type MailProblem =
   | "unreachable"
   | "failed";
 
-/** The user has no mailbox, or is not in the shared one that was asked for. */
+/** The user is not in the shared mailbox that was asked for. */
 export const MAILBOX_NOT_FOUND = "STW_NOT_001";
+
+/** The sign-in has no mailbox of its own, so no other one opens either. */
+export const NO_OWN_MAILBOX = "MAIL_SEC_002";
 
 /** The mail does not exist (any more) or is not the user's. */
 export const MAIL_NOT_FOUND = "MAIL_NOT_001";
 
+/**
+ * `MAIL_SEC_001` is not here: it refuses an API token, and this app always
+ * sends the token of the user's own sign-in.
+ */
 const PROBLEM_OF_CODE: Partial<Record<string, MailProblem>> = {
   [MAILBOX_NOT_FOUND]: "noMailbox",
+  [NO_OWN_MAILBOX]: "noMailbox",
   [MAIL_NOT_FOUND]: "mailGone",
   // The session was refreshed before this reached the page, so it is Mail that refuses it.
   GEN_AUT_001: "signInRefused",
