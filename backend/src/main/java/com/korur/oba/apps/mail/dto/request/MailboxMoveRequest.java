@@ -1,10 +1,8 @@
 package com.korur.oba.apps.mail.dto.request;
 
-// 1. Framework-level
-import jakarta.validation.constraints.NotNull;
-
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
