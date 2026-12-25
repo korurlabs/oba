@@ -39,7 +39,11 @@ abstract class AbstractRealStalwartIT {
 
     @AfterAll
     static void stopServer() throws IOException, InterruptedException {
-        server.close();
+        // A server that failed to start has stopped itself
+        if (server != null) {
+            server.close();
+            server = null;
+        }
     }
 
     @BeforeEach

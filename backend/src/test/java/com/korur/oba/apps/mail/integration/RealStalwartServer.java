@@ -85,14 +85,20 @@ final class RealStalwartServer implements AutoCloseable {
         this.isLocalOnly = isLocalOnly;
         binary = Path.of(System.getProperty("stalwart.binary")).toAbsolutePath();
         directory = Files.createTempDirectory("real-stalwart");
-        issuer = new StalwartTestIssuer();
-        sink = new StalwartSmtpSink();
-        httpPort = findFreePort();
-        smtpPort = findFreePort();
         Files.writeString(directory.resolve("config.json"), JSON.writeValueAsString(Map.of(
                 "@type", "RocksDb", "path", directory.resolve("data").toString())));
-        setUp();
-        start();
+        httpPort = findFreePort();
+        smtpPort = findFreePort();
+        issuer = new StalwartTestIssuer();
+        sink = new StalwartSmtpSink();
+        try {
+            setUp();
+            start();
+        } catch (IOException | InterruptedException | RuntimeException exception) {
+            // Nobody gets this server, so nobody else can stop what already runs
+            closeAfter(exception);
+            throw exception;
+        }
     }
 
     String url() {
@@ -189,10 +195,24 @@ final class RealStalwartServer implements AutoCloseable {
 
     @Override
     public void close() throws IOException, InterruptedException {
-        stop();
-        issuer.close();
-        sink.close();
+        try {
+            // The binary may not have started at all
+            if (process != null) {
+                stop();
+            }
+        } finally {
+            issuer.close();
+            sink.close();
+        }
         new ProcessBuilder("rm", "-rf", directory.resolve("data").toString()).start().waitFor();
+    }
+
+    private void closeAfter(Exception failure) {
+        try {
+            close();
+        } catch (IOException | InterruptedException exception) {
+            failure.addSuppressed(exception);
+        }
     }
 
     private Process run(Map<String, String> environment) throws IOException {

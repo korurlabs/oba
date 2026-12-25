@@ -125,8 +125,8 @@ final class RealStalwartBench {
                 transferLimiter, undoTokenHelper, validator, new MailboxMapper(), mailClient, submissionClient,
                 fileClient, loggingService);
         calendarService = new MailboxCalendarQueryServiceImpl(accessHelper,
-                new MailInvitationMailHelper(mailClient, calendarClient, loggingService), new MailboxEventMapper(),
-                calendarClient, loggingService);
+                new MailInvitationMailHelper(mailClient, calendarClient, loggingService), validator,
+                new MailboxEventMapper(), calendarClient, loggingService);
     }
 
     /** Signs a member of the organization in to the app, with this access token and the mailbox it names. */

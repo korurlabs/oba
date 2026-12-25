@@ -2,6 +2,7 @@ package com.korur.oba.apps.mail.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
@@ -89,7 +90,7 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
                 OrganizationMember.builder().status(status).role(OrganizationMemberRole.MEMBER)
                         .organization(Organization.builder().status(OrganizationStatus.ACTIVE).build()).build()));
         MailAccountSyncHelper syncHelper = new MailAccountSyncHelper(properties, repository,
-                new MailAccountRecorder(repository), new MailboxValidator(bench.loggingService),
+                new MailAccountRecorder(repository, bench.loggingService), new MailboxValidator(bench.loggingService),
                 memberQueryService, bench.managementClient, bench.loggingService);
         new MailAccountServiceImpl(properties, repository, syncHelper, userQueryService, bench.loggingService)
                 .syncAccount(organizationId, userId);
@@ -104,50 +105,6 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
         return accounts(name).getFirst();
     }
 
-    @Test
-    @DisplayName("An account made in advance is the one the first sign-in opens, and doing it again changes nothing")
-    void createdInAdvance() {
-        // Act: twice, then sign in.
-        sync("carol", OrganizationMemberStatus.ACTIVE);
-        String created = account("carol").id();
-        sync("carol", OrganizationMemberStatus.ACTIVE);
-        String opened = accountId("carol@TEST.example");
-
-        // Assert: one and the same account.
-        assertThat(account("carol").id()).isEqualTo(created);
-        assertThat(opened).isEqualTo(created);
-    }
-
-    @Test
-    @DisplayName("Blocking stops the still valid token and keeps the mail that comes; unblocking shows it")
-    void blockAndUnblock() throws IOException {
-        // Arrange: somebody with mail and a token that stays valid.
-        String dave = "dave@" + RealStalwartServer.DOMAIN;
-        sync("dave", OrganizationMemberStatus.ACTIVE);
-        String token = server.issuer.token(dave);
-        bench.signIn(token, dave, dave);
-        receive(MailboxView.INBOX, dave, "Before", "\nHi\n");
-
-        // Act: the membership ends.
-        sync("dave", OrganizationMemberStatus.DISABLED);
-        sync("dave", OrganizationMemberStatus.DISABLED);
-
-        // Assert: neither the old token nor a new one opens anything, and mail that comes is kept.
-        assertThat(account("dave").isBlocked()).isTrue();
-        assertThatThrownBy(() -> bench.jmapClient.findSession(token)).isInstanceOf(ApplicationException.class);
-        assertThatThrownBy(() -> bench.list(MailboxView.INBOX, null))
-                .isInstanceOf(ApplicationException.class);
-        assertThatThrownBy(() -> bench.jmapClient.findSession(server.issuer.token(dave)))
-                .isInstanceOf(ApplicationException.class);
-        server.deliver("sam@outside.example", dave, source(dave, "While away", "\nHi\n"));
-        sync("dave", OrganizationMemberStatus.ACTIVE);
-        assertThat(account("dave").isBlocked()).isFalse();
-        assertThat(find(MailboxView.INBOX, "Before")).hasSize(1);
-        receive(MailboxView.INBOX, dave, "After", "\nHi\n");
-        assertThat(await(MailboxView.INBOX, "While away").subject()).isEqualTo("While away");
-        assertThat(isBounced(dave)).isFalse();
-    }
-
     private static boolean isBounced(String address) {
         for (StalwartSmtpSink.Delivered mail : server.sink.delivered()) {
             if (mail.recipients().contains("sam@outside.example") && mail.source().contains(address)) {
@@ -157,132 +114,9 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
         return false;
     }
 
-    @Test
-    @DisplayName("A sign-in of somebody without a mailbox is refused and leaves no account behind")
-    void refusalCreatesNothing() {
-        // Arrange: no claim, the claim of somebody else, and the own one with a capital letter.
-        String zed = "zed@" + RealStalwartServer.DOMAIN;
-        String capital = "Zed@" + RealStalwartServer.DOMAIN;
-
-        // Act and Assert: refused by Oba each time.
-        bench.signIn(server.issuer.tokenWithoutMailbox(zed), zed, null);
-        assertRefused();
-        bench.signIn(server.issuer.token(RealStalwartServer.AYLA), zed, RealStalwartServer.AYLA);
-        assertRefused();
-        bench.signIn(server.issuer.token(capital), zed, capital);
-        assertRefused();
-        assertThat(accounts("zed")).isEmpty();
-    }
-
     private void assertRefused() {
         assertThatThrownBy(() -> bench.queryService.countMail()).isInstanceOf(ForbiddenException.class)
                 .hasMessage("Your account has no mailbox yet. Ask an admin for help.");
-    }
-
-    @Test
-    @DisplayName("An account that a sign-in made too early is shut, and Oba opens it instead of failing on its name")
-    void shutAccountIsOpened() throws IOException {
-        // Arrange: somebody signs in before Oba made the account.
-        String finn = "finn@" + RealStalwartServer.DOMAIN;
-        String token = server.issuer.token(finn);
-        assertThatThrownBy(() -> bench.jmapClient.findSession(token)).isInstanceOf(ApplicationException.class);
-        List<StalwartUserAccount> early = accounts("finn");
-
-        // Act: the membership is handled.
-        sync("finn", OrganizationMemberStatus.ACTIVE);
-
-        // Assert: the same account, now open, and mail arrives in it.
-        assertThat(early).singleElement().satisfies(account -> assertThat(account.isBlocked()).isTrue());
-        assertThat(accountId(finn)).isEqualTo(early.getFirst().id());
-        bench.signIn(token, finn, finn);
-        receive(MailboxView.INBOX, finn, "Welcome", "\nHi\n");
-    }
-
-    @Test
-    @DisplayName("Making an account that a sign-in just made answers that one, shut")
-    void accountMadeMeanwhile() {
-        // Arrange: a sign-in that was faster.
-        String hana = server.issuer.token("hana@" + RealStalwartServer.DOMAIN);
-        assertThatThrownBy(() -> bench.jmapClient.findSession(hana)).isInstanceOf(ApplicationException.class);
-        String domainId = bench.managementClient.findDomainId(RealStalwartServer.DOMAIN);
-
-        // Act: make it.
-        StalwartUserAccount account = bench.managementClient.createAccount(domainId, "hana", "Hana");
-
-        // Assert: the one that is there; an address of a group is never answered.
-        assertThat(account.id()).isEqualTo(account("hana").id());
-        assertThat(account.isBlocked()).isTrue();
-        assertThatThrownBy(() -> bench.managementClient.createAccount(domainId, "info", "Info"))
-                .isInstanceOf(ApplicationException.class);
-    }
-
-    @Test
-    @DisplayName("A shut account that Oba gave to nobody is opened with the mail that came to its address")
-    void unknownAccountWithMail() throws IOException {
-        // Arrange: a sign-in made the account, and mail came before Oba knew of the person.
-        String ines = "ines@" + RealStalwartServer.DOMAIN;
-        bench.signIn(server.issuer.token(ines), ines, ines);
-        assertRefused();
-        server.deliver("sam@outside.example", ines, source(ines, "Before Oba", "\nHi\n"));
-
-        // Act: the membership is handled.
-        sync("ines", OrganizationMemberStatus.ACTIVE);
-
-        // Assert: open, and the mail is there.
-        assertThat(account("ines").isBlocked()).isFalse();
-        assertThat(await(MailboxView.INBOX, "Before Oba").subject()).isEqualTo("Before Oba");
-    }
-
-    @Test
-    @DisplayName("The account of a former colleague stays shut for whoever gets the address, who is told so")
-    void accountOfAFormerColleague() throws IOException {
-        // Arrange: used by a colleague who left; the address is given to somebody else.
-        String jan = "jan@" + RealStalwartServer.DOMAIN;
-        sync("jan", OrganizationMemberStatus.ACTIVE);
-        bench.signIn(server.issuer.token(jan), jan, jan);
-        receive(MailboxView.INBOX, jan, "For the first Jan", "\nHi\n");
-        sync("jan", OrganizationMemberStatus.DISABLED);
-        MailAccount first = stored.removeLast();
-        stored.add(MailAccount.builder().userId(UUID.randomUUID()).mailDomain(first.getMailDomain())
-                .accountId(first.getAccountId()).build());
-
-        // Act and Assert: refused, still shut, and the user reads that there is no mailbox yet.
-        assertThatThrownBy(() -> sync("jan", OrganizationMemberStatus.ACTIVE))
-                .isInstanceOf(InternalProcessException.class);
-        assertThat(account("jan").isBlocked()).isTrue();
-        bench.signIn(server.issuer.token(jan), jan, jan);
-        assertRefused();
-    }
-
-    @Test
-    @DisplayName("The key of Oba can make a shared mailbox and put a member into it")
-    void sharedMailboxMadeWithTheKey() throws IOException, InterruptedException {
-        // Arrange: an organization's member, and the domain.
-        String kim = "kim@" + RealStalwartServer.DOMAIN;
-        sync("kim", OrganizationMemberStatus.ACTIVE);
-        String domainId = bench.managementClient.findDomainId(RealStalwartServer.DOMAIN);
-        String kimId = account("kim").id();
-
-        // Act: the two calls of the go-live steps, and a change of access afterwards.
-        JsonNode group = manage("x:Account/set", Map.of("create", Map.of("shared", Map.of("@type", "Group",
-                "name", "team", "domainId", domainId, "description", "Team", "permissions", Map.of("@type", "Merge",
-                        "enabledPermissions", Map.of("emailReceive", true), "disabledPermissions", Map.of())))));
-        String groupId = group.path("created").path("shared").path("id").asString("");
-        JsonNode joined = manage("x:Account/set", Map.of("update", Map.of(kimId,
-                Map.of("memberGroupIds/" + groupId, true))));
-        sync("kim", OrganizationMemberStatus.DISABLED);
-        sync("kim", OrganizationMemberStatus.ACTIVE);
-        String team = "team@" + RealStalwartServer.DOMAIN;
-        server.deliver("sam@outside.example", team, source(team, "For the team", "\nHi\n"));
-
-        // Assert: Kim opens it, and the mail is in it.
-        assertThat(groupId).as(group.toString()).isNotEmpty();
-        assertThat(joined.path("updated").has(kimId)).as(joined.toString()).isTrue();
-        String token = server.issuer.token(kim);
-        assertThat(bench.jmapClient.findSession(token).accounts()).extracting(StalwartAccount::id)
-                .contains(groupId);
-        RealStalwartBench.waitFor("the mail in the shared mailbox", () -> hasMail(token, groupId));
-        assertThat(isBounced(team)).isFalse();
     }
 
     private static JsonNode manage(String method, Map<String, Object> arguments) throws IOException,
@@ -298,82 +132,269 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
         }
     }
 
-    @Test
-    @DisplayName("An account in capitals stays shut and does not keep the right one from being made")
-    void capitalsStayShut() {
-        // Arrange: a sign-in with a capital letter.
-        String capital = server.issuer.token("Gwen@" + RealStalwartServer.DOMAIN);
-        assertThatThrownBy(() -> bench.jmapClient.findSession(capital)).isInstanceOf(ApplicationException.class);
+    @Nested
+    @DisplayName("syncAccount: the account of a member")
+    class SyncAccount {
 
-        // Act: the membership is handled.
-        sync("gwen", OrganizationMemberStatus.ACTIVE);
+        @Test
+        @DisplayName("An account made in advance is the one the first sign-in opens, also when it is made twice")
+        void accountMadeInAdvance_isTheOneThatOpens() {
+            // Act: twice, then sign in.
+            sync("carol", OrganizationMemberStatus.ACTIVE);
+            String created = account("carol").id();
+            sync("carol", OrganizationMemberStatus.ACTIVE);
+            String opened = accountId("carol@TEST.example");
 
-        // Assert: the one in lower case opens, the other does not.
-        assertThat(account("gwen").name()).isEqualTo("gwen");
-        assertThat(accountId("gwen@" + RealStalwartServer.DOMAIN)).isEqualTo(account("gwen").id());
-        assertThatThrownBy(() -> bench.jmapClient.findSession(capital)).isInstanceOf(ApplicationException.class);
-    }
-
-    @Test
-    @DisplayName("Somebody in a shared mailbox is blocked and opened like everybody, and stays in it")
-    void memberOfSharedMailbox() {
-        // Act: get to know Ayla, then block and open her.
-        sync("ayla", OrganizationMemberStatus.ACTIVE);
-        sync("ayla", OrganizationMemberStatus.DISABLED);
-        boolean isBlocked = account("ayla").isBlocked();
-        sync("ayla", OrganizationMemberStatus.ACTIVE);
-
-        // Assert: open again, with info.
-        assertThat(isBlocked).isTrue();
-        assertThat(bench.list(MailboxView.INFO, null)).isNotNull();
-    }
-
-    @Test
-    @DisplayName("An account with permissions of its own keeps them through blocking and unblocking")
-    void ownPermissions() throws IOException, InterruptedException {
-        // Arrange: an administrator took one thing away from this person.
-        sync("erin", OrganizationMemberStatus.ACTIVE);
-        String id = account("erin").id();
-        server.jmap(server.managementKey(), "urn:stalwart:jmap", "x:Account/set", Map.of("update", Map.of(id,
-                Map.of("permissions", Map.of("@type", "Merge", "enabledPermissions", OPEN,
-                        "disabledPermissions", Map.of("sieveAuthenticate", true))))));
-
-        // Act: block and open.
-        sync("erin", OrganizationMemberStatus.DISABLED);
-        boolean isBlocked = account("erin").isBlocked();
-        sync("erin", OrganizationMemberStatus.ACTIVE);
-
-        // Assert: what was set stays, what blocking added is gone.
-        JsonNode permissions = server.jmap(server.managementKey(), "urn:stalwart:jmap", "x:Account/get",
-                Map.of("ids", List.of(id), "properties", List.of("permissions")))
-                .path("list").path(0).path("permissions");
-        assertThat(isBlocked).isTrue();
-        assertThat(permissions.path("disabledPermissions").propertyNames()).containsExactly("sieveAuthenticate");
-        assertThat(accountId("erin@" + RealStalwartServer.DOMAIN)).isEqualTo(id);
-    }
-
-    @Test
-    @DisplayName("The management key reads nobody's mail and destroys no account")
-    void managementKeyIsNarrow() throws IOException, InterruptedException {
-        // Arrange: Ayla has a mail.
-        receive(MailboxView.INBOX, RealStalwartServer.AYLA, "Not for Oba", "\nHi\n");
-        String aylaAccount = accountId(RealStalwartServer.AYLA);
-        String key = server.managementKey();
-
-        // Act: try with the key what a person can do with theirs.
-        List<String> visible = new ArrayList<>();
-        for (StalwartAccount account : bench.jmapClient.findSession(key).accounts()) {
-            visible.add(account.name());
+            // Assert: one and the same account.
+            assertThat(account("carol").id()).isEqualTo(created);
+            assertThat(opened).isEqualTo(created);
         }
-        JsonNode mail = server.jmap(key, MAIL, "Email/query", Map.of("accountId", aylaAccount));
-        JsonNode destroyed = server.jmap(key, "urn:stalwart:jmap", "x:Account/set",
-                Map.of("destroy", List.of(aylaAccount)));
 
-        // Assert: only its own empty mailbox, and no destroying.
-        assertThat(visible).containsExactly("oba-accounts@" + RealStalwartServer.DOMAIN);
-        assertThat(mail.path("type").asString("")).isIn("accountNotFound", "forbidden");
-        assertThat(destroyed.path("destroyed").size()).isZero();
-        assertThatThrownBy(() -> bench.mailClient.listMailboxes(key, aylaAccount))
-                .isInstanceOf(ApplicationException.class);
+        @Test
+        @DisplayName("Blocking stops the still valid token and keeps the mail that comes; unblocking shows it")
+        void endedMembership_blocksAndKeepsTheMail() throws IOException {
+            // Arrange: somebody with mail and a token that stays valid.
+            String dave = "dave@" + RealStalwartServer.DOMAIN;
+            sync("dave", OrganizationMemberStatus.ACTIVE);
+            String token = server.issuer.token(dave);
+            bench.signIn(token, dave, dave);
+            receive(MailboxView.INBOX, dave, "Before", "\nHi\n");
+
+            // Act: the membership ends.
+            sync("dave", OrganizationMemberStatus.DISABLED);
+            sync("dave", OrganizationMemberStatus.DISABLED);
+
+            // Assert: neither the old token nor a new one opens anything, and mail that comes is kept.
+            assertThat(account("dave").isBlocked()).isTrue();
+            assertThatThrownBy(() -> bench.jmapClient.findSession(token)).isInstanceOf(ApplicationException.class);
+            assertThatThrownBy(() -> bench.list(MailboxView.INBOX, null))
+                    .isInstanceOf(ApplicationException.class);
+            assertThatThrownBy(() -> bench.jmapClient.findSession(server.issuer.token(dave)))
+                    .isInstanceOf(ApplicationException.class);
+            server.deliver("sam@outside.example", dave, source(dave, "While away", "\nHi\n"));
+            sync("dave", OrganizationMemberStatus.ACTIVE);
+            assertThat(account("dave").isBlocked()).isFalse();
+            assertThat(find(MailboxView.INBOX, "Before")).hasSize(1);
+            receive(MailboxView.INBOX, dave, "After", "\nHi\n");
+            assertThat(await(MailboxView.INBOX, "While away").subject()).isEqualTo("While away");
+            assertThat(isBounced(dave)).isFalse();
+        }
+
+        @Test
+        @DisplayName("An account that a sign-in made too early is shut, and Oba opens that one")
+        void accountOfAnEarlySignIn_isOpened() throws IOException {
+            // Arrange: somebody signs in before Oba made the account.
+            String finn = "finn@" + RealStalwartServer.DOMAIN;
+            String token = server.issuer.token(finn);
+            assertThatThrownBy(() -> bench.jmapClient.findSession(token)).isInstanceOf(ApplicationException.class);
+            List<StalwartUserAccount> early = accounts("finn");
+
+            // Act: the membership is handled.
+            sync("finn", OrganizationMemberStatus.ACTIVE);
+
+            // Assert: the same account, now open, and mail arrives in it.
+            assertThat(early).singleElement().satisfies(account -> assertThat(account.isBlocked()).isTrue());
+            assertThat(accountId(finn)).isEqualTo(early.getFirst().id());
+            bench.signIn(token, finn, finn);
+            receive(MailboxView.INBOX, finn, "Welcome", "\nHi\n");
+        }
+
+        @Test
+        @DisplayName("A shut account that Oba gave to nobody is opened with the mail that came to its address")
+        void shutAccountWithMail_isOpenedWithIt() throws IOException {
+            // Arrange: a sign-in made the account, and mail came before Oba knew of the person.
+            String ines = "ines@" + RealStalwartServer.DOMAIN;
+            bench.signIn(server.issuer.token(ines), ines, ines);
+            assertRefused();
+            server.deliver("sam@outside.example", ines, source(ines, "Before Oba", "\nHi\n"));
+
+            // Act: the membership is handled.
+            sync("ines", OrganizationMemberStatus.ACTIVE);
+
+            // Assert: open, and the mail is there.
+            assertThat(account("ines").isBlocked()).isFalse();
+            assertThat(await(MailboxView.INBOX, "Before Oba").subject()).isEqualTo("Before Oba");
+        }
+
+        @Test
+        @DisplayName("The account of a former colleague stays shut for whoever gets the address, who is told so")
+        void accountOfAFormerColleague_staysShut() throws IOException {
+            // Arrange: used by a colleague who left; the address is given to somebody else.
+            String jan = "jan@" + RealStalwartServer.DOMAIN;
+            sync("jan", OrganizationMemberStatus.ACTIVE);
+            bench.signIn(server.issuer.token(jan), jan, jan);
+            receive(MailboxView.INBOX, jan, "For the first Jan", "\nHi\n");
+            sync("jan", OrganizationMemberStatus.DISABLED);
+            MailAccount first = stored.removeLast();
+            stored.add(MailAccount.builder().userId(UUID.randomUUID()).mailDomain(first.getMailDomain())
+                    .accountId(first.getAccountId()).build());
+
+            // Act and Assert: refused, still shut, and the user reads that there is no mailbox yet.
+            assertThatThrownBy(() -> sync("jan", OrganizationMemberStatus.ACTIVE))
+                    .isInstanceOf(InternalProcessException.class);
+            assertThat(account("jan").isBlocked()).isTrue();
+            bench.signIn(server.issuer.token(jan), jan, jan);
+            assertRefused();
+        }
+
+        @Test
+        @DisplayName("An account in capitals stays shut and does not keep the right one from being made")
+        void accountInCapitals_staysShut() {
+            // Arrange: a sign-in with a capital letter.
+            String capital = server.issuer.token("Gwen@" + RealStalwartServer.DOMAIN);
+            assertThatThrownBy(() -> bench.jmapClient.findSession(capital)).isInstanceOf(ApplicationException.class);
+
+            // Act: the membership is handled.
+            sync("gwen", OrganizationMemberStatus.ACTIVE);
+
+            // Assert: the one in lower case opens, the other does not.
+            assertThat(account("gwen").name()).isEqualTo("gwen");
+            assertThat(accountId("gwen@" + RealStalwartServer.DOMAIN)).isEqualTo(account("gwen").id());
+            assertThatThrownBy(() -> bench.jmapClient.findSession(capital)).isInstanceOf(ApplicationException.class);
+        }
+
+        @Test
+        @DisplayName("Somebody in a shared mailbox is blocked and opened like everybody, and stays in it")
+        void memberOfSharedMailbox_staysInIt() {
+            // Act: get to know Ayla, then block and open her.
+            sync("ayla", OrganizationMemberStatus.ACTIVE);
+            sync("ayla", OrganizationMemberStatus.DISABLED);
+            boolean isBlocked = account("ayla").isBlocked();
+            sync("ayla", OrganizationMemberStatus.ACTIVE);
+
+            // Assert: open again, with info.
+            assertThat(isBlocked).isTrue();
+            assertThat(bench.list(MailboxView.INFO, null)).isNotNull();
+        }
+
+        @Test
+        @DisplayName("An account with permissions of its own keeps them through blocking and unblocking")
+        void ownPermissions_areKept() throws IOException, InterruptedException {
+            // Arrange: an administrator took one thing away from this person.
+            sync("erin", OrganizationMemberStatus.ACTIVE);
+            String id = account("erin").id();
+            server.jmap(server.managementKey(), "urn:stalwart:jmap", "x:Account/set", Map.of("update", Map.of(id,
+                    Map.of("permissions", Map.of("@type", "Merge", "enabledPermissions", OPEN,
+                            "disabledPermissions", Map.of("sieveAuthenticate", true))))));
+
+            // Act: block and open.
+            sync("erin", OrganizationMemberStatus.DISABLED);
+            boolean isBlocked = account("erin").isBlocked();
+            sync("erin", OrganizationMemberStatus.ACTIVE);
+
+            // Assert: what was set stays, what blocking added is gone.
+            JsonNode permissions = server.jmap(server.managementKey(), "urn:stalwart:jmap", "x:Account/get",
+                    Map.of("ids", List.of(id), "properties", List.of("permissions")))
+                    .path("list").path(0).path("permissions");
+            assertThat(isBlocked).isTrue();
+            assertThat(permissions.path("disabledPermissions").propertyNames()).containsExactly("sieveAuthenticate");
+            assertThat(accountId("erin@" + RealStalwartServer.DOMAIN)).isEqualTo(id);
+        }
+    }
+
+    @Nested
+    @DisplayName("createAccount: an account at the mail server")
+    class CreateAccount {
+
+        @Test
+        @DisplayName("Making an account that a sign-in just made answers that one, shut")
+        void accountMadeMeanwhile_isAnswered() {
+            // Arrange: a sign-in that was faster.
+            String hana = server.issuer.token("hana@" + RealStalwartServer.DOMAIN);
+            assertThatThrownBy(() -> bench.jmapClient.findSession(hana)).isInstanceOf(ApplicationException.class);
+            String domainId = bench.managementClient.findDomainId(RealStalwartServer.DOMAIN);
+
+            // Act: make it.
+            StalwartUserAccount account = bench.managementClient.createAccount(domainId, "hana", "Hana");
+
+            // Assert: the one that is there; an address of a group is never answered.
+            assertThat(account.id()).isEqualTo(account("hana").id());
+            assertThat(account.isBlocked()).isTrue();
+            assertThatThrownBy(() -> bench.managementClient.createAccount(domainId, "info", "Info"))
+                    .isInstanceOf(ApplicationException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("open: the mailboxes of a sign-in")
+    class Open {
+
+        @Test
+        @DisplayName("A sign-in of somebody without a mailbox is refused and leaves no account behind")
+        void signInWithoutMailbox_leavesNoAccount() {
+            // Arrange: no claim, the claim of somebody else, and the own one with a capital letter.
+            String zed = "zed@" + RealStalwartServer.DOMAIN;
+            String capital = "Zed@" + RealStalwartServer.DOMAIN;
+
+            // Act and Assert: refused by Oba each time.
+            bench.signIn(server.issuer.tokenWithoutMailbox(zed), zed, null);
+            assertRefused();
+            bench.signIn(server.issuer.token(RealStalwartServer.AYLA), zed, RealStalwartServer.AYLA);
+            assertRefused();
+            bench.signIn(server.issuer.token(capital), zed, capital);
+            assertRefused();
+            assertThat(accounts("zed")).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("What the key of Oba may do")
+    class ManagementKey {
+
+        @Test
+        @DisplayName("The key of Oba can make a shared mailbox and put a member into it")
+        void sharedMailbox_canBeMade() throws IOException, InterruptedException {
+            // Arrange: an organization's member, and the domain.
+            String kim = "kim@" + RealStalwartServer.DOMAIN;
+            sync("kim", OrganizationMemberStatus.ACTIVE);
+            String domainId = bench.managementClient.findDomainId(RealStalwartServer.DOMAIN);
+            String kimId = account("kim").id();
+
+            // Act: the two calls of the go-live steps, and a change of access afterwards.
+            JsonNode group = manage("x:Account/set", Map.of("create", Map.of("shared", Map.of("@type", "Group",
+                    "name", "team", "domainId", domainId, "description", "Team", "permissions", Map.of("@type", "Merge",
+                            "enabledPermissions", Map.of("emailReceive", true), "disabledPermissions", Map.of())))));
+            String groupId = group.path("created").path("shared").path("id").asString("");
+            JsonNode joined = manage("x:Account/set", Map.of("update", Map.of(kimId,
+                    Map.of("memberGroupIds/" + groupId, true))));
+            sync("kim", OrganizationMemberStatus.DISABLED);
+            sync("kim", OrganizationMemberStatus.ACTIVE);
+            String team = "team@" + RealStalwartServer.DOMAIN;
+            server.deliver("sam@outside.example", team, source(team, "For the team", "\nHi\n"));
+
+            // Assert: Kim opens it, and the mail is in it.
+            assertThat(groupId).as(group.toString()).isNotEmpty();
+            assertThat(joined.path("updated").has(kimId)).as(joined.toString()).isTrue();
+            String token = server.issuer.token(kim);
+            assertThat(bench.jmapClient.findSession(token).accounts()).extracting(StalwartAccount::id)
+                    .contains(groupId);
+            RealStalwartBench.waitFor("the mail in the shared mailbox", () -> hasMail(token, groupId));
+            assertThat(isBounced(team)).isFalse();
+        }
+
+        @Test
+        @DisplayName("The management key reads nobody's mail and destroys no account")
+        void mailAndDestroying_areRefused() throws IOException, InterruptedException {
+            // Arrange: Ayla has a mail.
+            receive(MailboxView.INBOX, RealStalwartServer.AYLA, "Not for Oba", "\nHi\n");
+            String aylaAccount = accountId(RealStalwartServer.AYLA);
+            String key = server.managementKey();
+
+            // Act: try with the key what a person can do with theirs.
+            List<String> visible = new ArrayList<>();
+            for (StalwartAccount account : bench.jmapClient.findSession(key).accounts()) {
+                visible.add(account.name());
+            }
+            JsonNode mail = server.jmap(key, MAIL, "Email/query", Map.of("accountId", aylaAccount));
+            JsonNode destroyed = server.jmap(key, "urn:stalwart:jmap", "x:Account/set",
+                    Map.of("destroy", List.of(aylaAccount)));
+
+            // Assert: only its own empty mailbox, and no destroying.
+            assertThat(visible).containsExactly("oba-accounts@" + RealStalwartServer.DOMAIN);
+            assertThat(mail.path("type").asString("")).isIn("accountNotFound", "forbidden");
+            assertThat(destroyed.path("destroyed").size()).isZero();
+            assertThatThrownBy(() -> bench.mailClient.listMailboxes(key, aylaAccount))
+                    .isInstanceOf(ApplicationException.class);
+        }
     }
 }
