@@ -28,6 +28,7 @@ import com.korur.oba.connect.outbox.repository.OutboxEventRepository;
 import com.korur.oba.connect.outbox.service.impl.OutboxEventServiceImpl;
 import com.korur.oba.dojo.config.AsyncConfig;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.time.ClockConfig;
 import com.korur.oba.shrine.identity.event.UserEmailChangedEvent;
 import com.korur.oba.shrine.organization.event.AccessGrantedEvent;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
@@ -69,7 +70,7 @@ class MailAccountListenerUnitWiringTest {
         context.registerBean(MailAccountProperties.class, () -> properties);
         context.registerBean(OutboxEventRepository.class, () -> outboxEventRepository);
         context.registerBean(OrganizationMemberQueryService.class, () -> mock(OrganizationMemberQueryService.class));
-        context.register(AsyncConfig.class, LoggingService.class, OutboxEventServiceImpl.class,
+        context.register(AsyncConfig.class, ClockConfig.class, LoggingService.class, OutboxEventServiceImpl.class,
                 MailAccountQueueHelper.class, MailAccountListener.class);
         context.refresh();
     }
