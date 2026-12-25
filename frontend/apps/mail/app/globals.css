@@ -142,9 +142,8 @@
   background: var(--card);
 }
 
-/* No corner brackets, and the menu starts at the top of its column. */
-:root [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"]::before,
-:root [data-slot="sidebar"][data-variant="floating"] > [data-slot="sidebar-container"]::before {
+/* No corner brackets. */
+:root [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"]::before {
   content: none;
 }
 
@@ -170,14 +169,10 @@
   color: var(--foreground);
 }
 
-/* The folder in view is a filled row; a coloured line at its edge is not used in Mail. */
+/* The folder in view is a filled row. */
 :root [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
   background: var(--selected);
   color: var(--foreground);
-}
-
-:root [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"]::before {
-  content: none;
 }
 
 :root [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] > svg {
