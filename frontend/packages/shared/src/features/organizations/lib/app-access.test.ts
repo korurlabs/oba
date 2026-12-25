@@ -68,6 +68,26 @@ describe("organizationsWithApp", () => {
 });
 
 describe("canOpenApp", () => {
+  test("vault is open to every user, also while the user is unknown", () => {
+    expect(canOpenApp(null, "vault")).toBe(true);
+    expect(canOpenApp(me([]), "vault")).toBe(true);
+  });
+
+  test("mail needs an ACTIVE organization that grants it", () => {
+    expect(canOpenApp(me([organization("Korur", ["MAIL"])]), "mail")).toBe(true);
+    expect(canOpenApp(me([organization("Korur", ["KAZAN"])]), "mail")).toBe(false);
+    expect(canOpenApp(me([organization("Closed", ["MAIL"], "DISABLED")]), "mail")).toBe(false);
+    expect(canOpenApp(me([]), "mail")).toBe(false);
+    expect(canOpenApp(null, "mail")).toBe(false);
+  });
+
+  test("chat needs its own grant from an ACTIVE organization, and not Kazan's", () => {
+    expect(canOpenApp(me([organization("Korur", ["CHAT"])]), "chat")).toBe(true);
+    expect(canOpenApp(me([organization("Korur", ["KAZAN"])]), "chat")).toBe(false);
+    expect(canOpenApp(me([organization("Closed", ["CHAT"], "DISABLED")]), "chat")).toBe(false);
+    expect(canOpenApp(null, "chat")).toBe(false);
+  });
+
   test("opens account for every user, known or not", () => {
     expect(canOpenApp(null, "account")).toBe(true);
     expect(canOpenApp(me([]), "account")).toBe(true);

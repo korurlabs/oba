@@ -262,7 +262,7 @@
     },
     "signInRefused": {
       "title": "Mail accepteert je aanmelding niet",
-      "hint": "Log opnieuw in. Neem contact op met support als dat niet helpt."
+      "hint": "Log opnieuw in. De andere Oba-apps in deze browser vragen je daarna ook om opnieuw in te loggen. Neem contact op met support als dat niet helpt."
     }
   }
 }

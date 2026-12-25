@@ -1,7 +1,12 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
-import { press, renderMail, restore } from "../__tests__/harness";
+import { markSigningOut } from "@oba/shared/libs/auth/session-recovery";
+import { press, renderMail, restore, tabHolds } from "../__tests__/harness";
+import { keepUnsent } from "../lib/kept-unsent";
 
+const logout = { ...(await import("@oba/shared/libs/auth/logout-client")) };
+const submitLogout = mock(markSigningOut);
+mock.module("@oba/shared/libs/auth/logout-client", () => ({ ...logout, submitLogout }));
 const { MailLoadError, MailRefreshError } = await import("./mail-load-error");
 
 afterEach(restore);
@@ -24,6 +29,17 @@ describe("MailLoadError", () => {
     const error = new ApiError("refused", { status: 401 });
     const screen = await renderMail(<MailLoadError error={error} onRetry={() => undefined} />);
     expect(screen.byTag("button").map((button) => button.text)).toEqual(["Sign in again"]);
+  });
+
+  test("ends a session that Mail refuses, and says what that does to the other apps", async () => {
+    const error = new ApiError("refused", { status: 401, code: "GEN_AUT_001" });
+    const screen = await renderMail(<MailLoadError error={error} onRetry={() => undefined} />);
+    expect(screen.text()).toContain("other Oba apps in this browser then ask you to sign in again");
+    expect(submitLogout).not.toHaveBeenCalled();
+    await press(screen, "Sign in again");
+    expect(submitLogout).toHaveBeenCalledTimes(1);
+    keepUnsent("u-1", { mails: { new: { text: "Half a mail" } } });
+    expect(tabHolds("Half a mail")).toBe(true);
   });
 
   test("tells no mailbox of one's own from a shared one the user is not in", async () => {

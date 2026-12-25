@@ -10,15 +10,6 @@ const APP_ID_OF_GRANTED_APP: Readonly<Record<string, ObaAppId>> = Object.fromEnt
 );
 
 /**
- * Key under `apps` of each grantable app value. CHAT has a grant but no web app
- * of its own yet, so its name comes from its own key, not from a web app id.
- */
-const NAME_KEY_OF_GRANTED_APP: Readonly<Record<string, ObaAppId | "chat">> = {
-  ...APP_ID_OF_GRANTED_APP,
-  CHAT: "chat",
-};
-
-/**
  * Display name of a wire app value. The API sends app values as plain
  * strings, so a value this build does not know yet is shown as it came
  * instead of failing the page.
@@ -26,8 +17,8 @@ const NAME_KEY_OF_GRANTED_APP: Readonly<Record<string, ObaAppId | "chat">> = {
 export function useAppName() {
   const t = useTranslations("apps");
   return (app: string): string => {
-    const nameKey = NAME_KEY_OF_GRANTED_APP[app];
-    return nameKey ? t(`${nameKey}.name`) : app;
+    const appId = APP_ID_OF_GRANTED_APP[app];
+    return appId ? t(`${appId}.name`) : app;
   };
 }
 
