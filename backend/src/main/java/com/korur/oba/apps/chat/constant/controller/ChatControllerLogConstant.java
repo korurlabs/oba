@@ -125,4 +125,8 @@ public final class ChatControllerLogConstant {
     public static final String CHAT_VOICE_PARTICIPANTS_COMPLETED = "List voice channel participants request completed";
     public static final String CHAT_VOICE_WEBHOOK_REQUEST = "Received LiveKit webhook {}";
     public static final String CHAT_VOICE_WEBHOOK_COMPLETED = "LiveKit webhook {} handled";
+
+    // ── Spaces ───────────────────────────────────────────────────────────────
+    public static final String CHAT_SPACES_LIST_REQUEST = "Received request to list chat spaces";
+    public static final String CHAT_SPACES_LIST_COMPLETED = "List chat spaces request completed";
 }

@@ -6,16 +6,20 @@ import org.springframework.stereotype.Component;
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Entities;
 import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
+import org.jsoup.parser.Parser;
+import org.jsoup.parser.StreamParser;
 import org.jsoup.safety.Cleaner;
 import org.jsoup.safety.Safelist;
 import org.jsoup.select.NodeVisitor;
 
 // 3. Java SDK
+import java.util.Iterator;
 import java.util.Locale;
 
 // 4. Internal
@@ -53,18 +57,18 @@ public class MailHtmlFilter {
     private final LoggingService loggingService;
 
     /**
-     * Tells whether HTML has so many tags that parsing it could use up the memory. Such HTML must not be given to the
-     * other methods.
+     * Tells whether HTML would use up the memory: a tag that is left open is repeated with its attributes in every
+     * paragraph after it. Such HTML must not be given to the other methods.
      *
      * @param html the HTML as the sender wrote it
-     * @return whether it has too many tags
+     * @return whether it has too many tags, or too much in their attributes
      */
     public boolean isTooComplex(String html) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, TAGS_COUNTING, html.length());
         // Every tag, closed or not, can make the parser repeat others
         int tags = countTags(html);
-        // Sent to the parser it would take seconds and hundreds of megabytes
-        boolean isTooComplex = tags > MailHtmlConstant.TAGS_MAX;
+        // Few tags can still repeat one long title or address until the memory is full
+        boolean isTooComplex = isBeyondLimits(html, tags);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, TAGS_COUNTED, tags, isTooComplex);
         return isTooComplex;
     }
@@ -134,6 +138,26 @@ public class MailHtmlFilter {
         return tags;
     }
 
+    private boolean isBeyondLimits(String html, int tags) {
+        // Sent to the parser it would take seconds and hundreds of megabytes
+        if (tags > MailHtmlConstant.TAGS_MAX) {
+            return true;
+        }
+        long length = 0;
+        // This parser hands out one element after the other, so it stops before the repeated ones fill the memory
+        try (StreamParser parser = new StreamParser(Parser.htmlParser()).parse(html, NO_BASE_ADDRESS)) {
+            Iterator<Element> elements = parser.iterator();
+            // Until the end of the mail, or until it is too much
+            while (elements.hasNext() && length <= MailHtmlConstant.ATTRIBUTES_MAX_LENGTH) {
+                // The names count too: a tag can have hundreds of attributes without a value
+                for (Attribute attribute : elements.next().attributes()) {
+                    length += attribute.getKey().length() + attribute.getValue().length();
+                }
+            }
+        }
+        return length > MailHtmlConstant.ATTRIBUTES_MAX_LENGTH;
+    }
+
     private String writeBox(String text) {
         // Nothing was written, or the part was not fetched, and an empty box would hide the text of the mail
         if (text.isBlank()) {
@@ -149,6 +173,8 @@ public class MailHtmlFilter {
         Document parsed = Jsoup.parse(html, NO_BASE_ADDRESS);
         // The words of a tag that is left out stay, so those that a browser never shows go first
         parsed.select(MailHtmlConstant.UNSEEN_ELEMENTS).remove();
+        // The words of two forms or two choices stand apart, also without the form
+        parsed.select(MailHtmlConstant.REPLACED_BLOCKS).tagName(MailHtmlConstant.TAG_BLOCK);
         Document document = new Cleaner(SAFELIST).clean(parsed);
         document.outputSettings(new Document.OutputSettings().prettyPrint(false));
         return document;
