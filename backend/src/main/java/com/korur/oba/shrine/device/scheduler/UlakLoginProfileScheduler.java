@@ -161,8 +161,7 @@ public class UlakLoginProfileScheduler {
                 // server that gave no token; the other Macs must still be served, and a run after the request
                 // interval finds this one again.
                 loggingService.warn(LOG_PREFIX, LogLayer.SCHEDULER,
-                        UlakLoginProfileSchedulerLogConstant.ROLLOUT_REFUSED, mac.getDeviceId(),
-                        mac.getOrganizationId(), e.getErrorCode());
+                        UlakLoginProfileSchedulerLogConstant.ROLLOUT_REFUSED, mac.getDeviceId(), e.getErrorCode());
                 String errorCode = e.getErrorCode();
                 // This server may not register the organization's Macs, so the same refusal awaits the others.
                 if (ExceptionDomainKeycloakError.UPS_KEYCLOAK_REALM_NOT_SERVED.getCode().equals(errorCode)) {
@@ -186,8 +185,7 @@ public class UlakLoginProfileScheduler {
                 // no caller to rethrow to, the other Macs must still be served, and a later run finds this one
                 // again.
                 loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER,
-                        UlakLoginProfileSchedulerLogConstant.ROLLOUT_FAILED, e, mac.getDeviceId(),
-                        mac.getOrganizationId());
+                        UlakLoginProfileSchedulerLogConstant.ROLLOUT_FAILED, e, mac.getDeviceId());
             }
         }
         // The outcome of the run is a business event, so it is logged once at info.
