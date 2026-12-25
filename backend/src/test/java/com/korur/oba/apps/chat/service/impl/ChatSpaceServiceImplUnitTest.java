@@ -691,6 +691,30 @@ class ChatSpaceServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("The space row is locked before the groups are counted, so a concurrent assign waits")
+        void assign_locksTheSpaceBeforeItCountsTheGroups() {
+            // Arrange: one live group assigned to a space without readers.
+            ChatSpace space = space(0);
+            UUID groupId = UUID.randomUUID();
+            ChatSpaceOrganizationGroupsRequest request = new ChatSpaceOrganizationGroupsRequest(List.of(groupId));
+            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
+            when(chatSpaceOrganizationGroupRepository.findLiveGroupIdsByOrganizationIdAndIds(organizationId,
+                    request.groupIds())).thenReturn(List.of(groupId));
+            when(chatSpaceQueryService.findMemberIds(space.getId())).thenReturn(List.of());
+            when(chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(space.getId())).thenReturn(1);
+
+            // Act: the admin assigns the group.
+            service.addOrganizationGroups(admin, organizationId, space.getId(), request);
+
+            // Assert: the space lock comes first, then the assign, then the count.
+            InOrder order = inOrder(chatSpaceRepository, chatSpaceOrganizationGroupRepository);
+            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(space.getId(), organizationId);
+            order.verify(chatSpaceOrganizationGroupRepository).insertGroupsIfAbsent(space.getId(), request.groupIds(),
+                    admin.getId());
+            order.verify(chatSpaceOrganizationGroupRepository).countLiveGroupsBySpaceId(space.getId());
+        }
+
+        @Test
         @DisplayName("A space of another organization assigns nothing")
         void unknownSpace_assignsNothing() {
             // Arrange: a space ID that names no live space of the organization.

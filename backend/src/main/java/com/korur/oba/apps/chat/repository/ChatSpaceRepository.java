@@ -79,7 +79,9 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
      * PostgreSQL). A space delete takes it before it checks that the space
      * holds no channel, and a channel create takes it before it puts the
      * channel into the space, so the two run one after the other: the delete
-     * sees the new channel, or the create finds the space gone.
+     * sees the new channel, or the create finds the space gone. A group
+     * assign takes it before it counts the space's groups, so two assigns at
+     * the limit never both pass.
      *
      * @docType STANDARD
      * @author Merthan Tukus
