@@ -141,7 +141,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         // The new channel goes last in its group, or last among the space's ungrouped channels.
         buildChannelPlace(newChannel, spaceId, spaceGroupId);
         // Its URL slug comes from its name, the first one free in the organization.
-        newChannel.setSlug(nextFreeSlug(organizationId, newChannel.getName(), null));
+        newChannel.setSlug(nextFreeSlug(organizationId, newChannel.getName()));
         // The channel is stored; a concurrent write that took its purpose or slug is refused.
         ChatChannel channel = saveChannel(newChannel, organizationId);
         // Its readers hear of the new channel.
@@ -568,15 +568,11 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     /**
      * Picks the slug a channel with the given name gets in its organization:
      * the name's base slug, or the first free numeric suffix after it.
-     *
-     * @param ignoreChannelId the channel whose own slug does not count as taken, or null on create
      */
-    private String nextFreeSlug(UUID organizationId, String name, UUID ignoreChannelId) {
+    private String nextFreeSlug(UUID organizationId, String name) {
         String base = SlugUtil.slugify(name, ChatConstant.CHANNEL_SLUG_FALLBACK);
-        return SlugUtil.firstFree(base, candidate -> ignoreChannelId == null
-                ? chatChannelRepository.existsByOrganizationIdAndSlug(organizationId, candidate)
-                : chatChannelRepository.existsByOrganizationIdAndSlugAndIdNot(organizationId, candidate,
-                        ignoreChannelId));
+        return SlugUtil.firstFree(base,
+                candidate -> chatChannelRepository.existsByOrganizationIdAndSlug(organizationId, candidate));
     }
 
     /**
