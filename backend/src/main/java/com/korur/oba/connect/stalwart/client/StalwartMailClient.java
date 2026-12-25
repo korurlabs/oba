@@ -102,7 +102,7 @@ public class StalwartMailClient {
                 FIELD_IDS_FOUND_BY, Map.of(FIELD_RESULT_OF, CALL_NEWEST, FIELD_NAME, METHOD_EMAIL_QUERY,
                         FIELD_PATH, VALUE_PATH_IDS),
                 FIELD_PROPERTIES, StalwartMailConstant.SUMMARY_PROPERTIES), CALL_MAILS);
-        // Both in one request, so nothing can change between the two
+        // Both in one request, which saves a second call to the server
         StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
                 List.of(findNewest, readFound));
         // The server returns the mails in any order, so they are put in the order they were found
