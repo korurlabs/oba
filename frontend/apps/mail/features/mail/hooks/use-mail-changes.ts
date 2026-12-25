@@ -30,7 +30,6 @@ import {
   isMailElsewhere,
   isMailGone,
   isNotPutBack,
-  isSendUnclear,
   MailNotSentError,
 } from "../lib/change-error";
 import { mailProblemOf } from "../lib/mail-problem";
@@ -87,7 +86,7 @@ function useMustWait(): boolean {
   return useSecondsUntil(useOnItsWay().busyUntil) > 0;
 }
 
-type BusyKey = "busy" | "busySend";
+type BusyKey = "busy" | "busySend" | "sendUnclear";
 
 /** A calm word for a change a busy mail server turned away. False when that was not the reason. */
 function useBusyMessage() {
@@ -127,15 +126,18 @@ const UNTIL_CLOSED = { duration: Infinity };
 
 /**
  * A failed send says whether the mail can still have gone out, and keeps saying
- * it until a later try succeeds or fails in another way.
+ * it until a later try succeeds or the server tells that nobody got it.
  */
-function useSendError(messageId: string) {
+function useSendError(messageId: string, textKey: string) {
+  const sendIds = useSendIds();
   const t = useTranslations("mail.changes.errors");
   const onError = useChangeError();
   const showBusy = useBusyMessage();
   return (error: Error) => {
-    if (showBusy(error, "busySend", { id: messageId })) return;
-    const key = isSendUnclear(error) ? "sendUnclear" : changeErrorKey(error);
+    const isUnclear = sendIds.mayBeSent(textKey, error);
+    const options = { id: messageId, ...(isUnclear && UNTIL_CLOSED) };
+    if (showBusy(error, isUnclear ? "sendUnclear" : "busySend", options)) return;
+    const key = isUnclear ? "sendUnclear" : changeErrorKey(error);
     if (!key) return onError(error);
     console.error("[mail] send failed:", error);
     const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
@@ -275,7 +277,7 @@ export function useReplyToMail(mailId: string) {
   const [, change, forget] = useUnsentReply(mailId);
   return useUndoableChange(
     (reply: Omit<Parameters<typeof replyToMail>[0], "mailId" | "sendId">) =>
-      replyToMail({ mailId, ...reply, sendId: sendIds.of(textKey, reply) }),
+      replyToMail({ mailId, ...reply, sendId: sendIds.startTry(textKey, reply) }),
     () => t("replySent"),
     {
       refresh: () => {
@@ -285,7 +287,7 @@ export function useReplyToMail(mailId: string) {
         return reload();
       },
       afterUndo: change,
-      onError: useSendError(REPLY_FAILED),
+      onError: useSendError(REPLY_FAILED, textKey),
       textKey,
     }
   );
@@ -304,7 +306,7 @@ export function useSendMail(textKey: string, onSent: () => void) {
   return useUndoableChange(
     ({ draftId, ...mail }: WrittenMail) =>
       // Saving a draft on the way does not make it another mail.
-      sendMail({ ...mail, draftId, sendId: sendIds.of(textKey, mail) }),
+      sendMail({ ...mail, draftId, sendId: sendIds.startTry(textKey, mail) }),
     () => t("mailSent"),
     {
       refresh: ({ draftId }) => {
@@ -313,7 +315,7 @@ export function useSendMail(textKey: string, onSent: () => void) {
         onSent();
         drop(draftId);
       },
-      onError: useSendError(SEND_FAILED),
+      onError: useSendError(SEND_FAILED, textKey),
       textKey,
     }
   );
