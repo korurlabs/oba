@@ -20,6 +20,8 @@ export interface AppSession {
   cookiePrefix?: string;
   /** What the access token may be used for, as asked for at sign-in. */
   scope: string;
+  /** True when no response to the browser may hold the access token; the app's own server then calls the API. */
+  tokenStaysOnServer?: boolean;
 }
 
 const IDENTITY_SCOPE = "openid profile email";
@@ -31,6 +33,7 @@ const OWN_SESSIONS = new Map<string, AppSession>([
     "mail",
     {
       cookiePrefix: "oba-mail",
+      tokenStaysOnServer: true,
       // The scope names are the ones the mail server reads from the token.
       scope: [
         IDENTITY_SCOPE,
