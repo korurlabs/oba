@@ -122,6 +122,17 @@ class MailEventUtilUnitTest {
         }
 
         @Test
+        @DisplayName("One without a time does not")
+        void eventWithoutTime_isNotAttended() {
+            // Arrange: only a note.
+            StalwartCalendarEvent event = read(MailTestBench.event("e1", "2026-12-28", "accepted", "")
+                    .replace("\"utcStart\":\"2026-12-28T08:00:00Z\",", ""));
+
+            // Act and Assert: it takes place at no time.
+            assertThat(MailEventUtil.isAttended(event, AYLA)).isFalse();
+        }
+
+        @Test
         @DisplayName("One marked as free does")
         void freeEvent_isAttended() {
             // Act and Assert: such as a birthday, which takes no time.
