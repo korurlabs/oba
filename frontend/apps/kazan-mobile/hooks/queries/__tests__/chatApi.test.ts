@@ -38,8 +38,14 @@ mock.module("expo-auth-session", () => ({
 const { ORGANIZATION_HEADER, api } = await import("@/lib/api");
 const { clearActiveOrganizationId, setActiveOrganizationId } =
   await import("@/lib/organizationStore");
-const { createChatMessage, deleteChatChannel, listChatMembers, updateChatChannel } =
-  await import("@/hooks/queries/chatApi");
+const {
+  ChatChannelChangedError,
+  createChatMessage,
+  deleteChatChannel,
+  listChatMembers,
+  saveChatChannel,
+  updateChatChannel,
+} = await import("@/hooks/queries/chatApi");
 const { isApiError } = await import("@/lib/api");
 
 describe("createChatMessage", () => {
@@ -103,6 +109,7 @@ const UPDATED_BODY = {
     member: true,
     memberCount: 4,
     createdAt: "2026-11-11T15:56:12.848171Z",
+    version: 4,
   },
   pagination: null,
   error: null,
@@ -178,8 +185,8 @@ describe("channel management requests", () => {
       purpose: "GENERAL",
       spaceId: SPACE_ID,
       spaceGroupId: null,
-      clearSpaceGroup: true,
       topic: "Release planning",
+      version: 3,
     });
 
     expect(channel.spaceId).toBe(SPACE_ID);
@@ -192,8 +199,8 @@ describe("channel management requests", () => {
       purpose: "GENERAL",
       spaceId: SPACE_ID,
       spaceGroupId: null,
-      clearSpaceGroup: true,
       topic: "Release planning",
+      version: 3,
     });
   });
 
@@ -203,10 +210,59 @@ describe("channel management requests", () => {
     const error: unknown = await updateChatChannel(THROWAWAY_ID, {
       name: "x",
       purpose: "GENERAL",
+      spaceId: SPACE_ID,
+      spaceGroupId: null,
       topic: "x".repeat(251),
+      version: 3,
     }).catch((caught: unknown) => caught);
 
     expect(isApiError(error, "GEN_VAL_001")).toBe(true);
+  });
+
+  describe("a save based on an outdated version", () => {
+    const update = {
+      name: "release",
+      purpose: "GENERAL" as const,
+      spaceId: "s1",
+      spaceGroupId: null,
+      topic: null,
+      version: 3,
+    };
+    const outdated = {
+      success: false,
+      message: "The channel was changed meanwhile",
+      data: null,
+      pagination: null,
+      error: { code: "KAZ_STA_050", message: "The channel was changed meanwhile", errorValues: {} },
+    };
+
+    /** Refuses the save as outdated and lists `channels` as they are now. */
+    function changedMeanwhile(channels: unknown[]): void {
+      answer(409, outdated);
+      const refuse = api.defaults.adapter as (
+        config: InternalAxiosRequestConfig
+      ) => Promise<AxiosResponse>;
+      answer(200, { ...UPDATED_BODY, data: channels });
+      const list = api.defaults.adapter as typeof refuse;
+      api.defaults.adapter = (config) => (config.method === "put" ? refuse(config) : list(config));
+    }
+
+    it("tells how the channel is now", async () => {
+      changedMeanwhile([UPDATED_BODY.data]);
+      const error: unknown = await saveChatChannel(THROWAWAY_ID, update).catch(
+        (caught: unknown) => caught
+      );
+      expect(error).toBeInstanceOf(ChatChannelChangedError);
+      expect((error as ChatChannelChangedError).current.version).toBe(4);
+    });
+
+    it("stays the server's refusal when the channel is gone", async () => {
+      changedMeanwhile([]);
+      const error: unknown = await saveChatChannel(THROWAWAY_ID, update).catch(
+        (caught: unknown) => caught
+      );
+      expect(isApiError(error, "KAZ_STA_050")).toBe(true);
+    });
   });
 
   it("deletes the channel, whose answer has no data", async () => {

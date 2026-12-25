@@ -76,6 +76,8 @@ export const CHAT_ERROR_CODES = {
   threadExists: "KAZ_STA_013",
   /** Another live channel holds the purpose (409). */
   channelPurposeTaken: "KAZ_STA_016",
+  /** The channel was changed since the version the update names (409); nothing was saved. */
+  channelOutdated: "KAZ_STA_050",
   /** The organization-level refusal of a reader who is no longer an OWNER or ADMIN (403). */
   organizationRoleRefused: "ORG_SEC_003",
   /** A thread change by a reader who is neither its creator nor an OWNER or ADMIN (403). */
@@ -245,14 +247,14 @@ export const chatChannelCreateRequestSchema = z.object({
 export const chatChannelUpdateRequestSchema = z.object({
   name: z.string().trim().min(1).max(CHAT_CHANNEL_NAME_MAX),
   purpose: ChatChannelPurposeSchema,
-  /** Another space moves a general channel there; null keeps the space. */
-  spaceId: z.string().nullish(),
-  /** A group of the (new) space; null keeps the group unless `clearSpaceGroup` is true. */
-  spaceGroupId: z.string().nullish(),
-  /** True takes the channel out of its group; wins over `spaceGroupId`. */
-  clearSpaceGroup: z.boolean().optional(),
-  /** The update is a full one: a missing topic clears it. */
-  topic: z.string().nullish(),
+  /** A general channel names its space, and another one moves it there; null for a purpose channel. */
+  spaceId: z.string().nullable(),
+  /** A group of that space; null lists the channel above the groups. */
+  spaceGroupId: z.string().nullable(),
+  /** The update is a full one: null clears the topic. */
+  topic: z.string().nullable(),
+  /** The version the reader saw. Without one the server would keep the stored topic and place. */
+  version: z.number(),
 });
 
 /** Renames a thread and sets how long it may stay idle before it archives. */
@@ -469,6 +471,8 @@ export const chatChannelResponseSchema = z.object({
   member: z.boolean(),
   memberCount: z.number(),
   createdAt: z.string(),
+  /** Sent back with an update, so it does not overwrite a change made meanwhile. */
+  version: z.number(),
 });
 
 /** A group of channels inside a space. */

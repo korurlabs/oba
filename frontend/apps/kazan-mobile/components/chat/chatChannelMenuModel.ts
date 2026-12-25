@@ -171,13 +171,13 @@ export function chatChannelUpdateChanged(
 
 /**
  * The update a change sends: the trimmed name and the purpose. A general
- * channel also sends its space and group, with `clearSpaceGroup` when it
- * leaves its group, because a null group keeps the current one. The topic,
- * which only the web edits, goes back unchanged: the update is a full one,
- * and a missing topic would clear it.
+ * channel also sends its space and group. The topic, which only the web
+ * edits, goes back unchanged: the update is a full one, and a missing topic
+ * would clear it. `channel` is the channel as the sheet opened with it, so
+ * its version covers the values the reader saw.
  */
 export function chatChannelUpdateRequest(
-  channel: Pick<ChatChannelResponse, "spaceGroupId" | "topic">,
+  channel: Pick<ChatChannelResponse, "topic" | "version">,
   draft: ChatChannelDraft
 ): ChatChannelUpdateRequest {
   const general: boolean = draft.purpose === ChatChannelPurpose.GENERAL;
@@ -186,8 +186,8 @@ export function chatChannelUpdateRequest(
     purpose: draft.purpose,
     spaceId: general ? draft.spaceId : null,
     spaceGroupId: general ? draft.spaceGroupId : null,
-    clearSpaceGroup: general && draft.spaceGroupId === null && !!channel.spaceGroupId,
     topic: channel.topic ?? null,
+    version: channel.version,
   };
 }
 
@@ -198,6 +198,7 @@ export function chatChannelUpdateRequest(
  */
 const CHANNEL_ERROR_KEYS: Readonly<Record<string, TranslationKey>> = {
   [CHAT_ERROR_CODES.channelPurposeTaken]: "chatChannelErrorPurposeTaken",
+  [CHAT_ERROR_CODES.channelOutdated]: "chatChannelErrorOutdated",
   [CHAT_ERROR_CODES.mentionNotMember]: "chatChannelErrorMemberNotActive",
   [CHAT_ERROR_CODES.channelNotFound]: "chatChannelErrorNotFound",
   [CHAT_ERROR_CODES.organizationRoleRefused]: "chatChannelErrorNotAllowed",

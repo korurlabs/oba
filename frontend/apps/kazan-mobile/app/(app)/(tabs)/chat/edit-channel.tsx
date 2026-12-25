@@ -16,6 +16,7 @@ import { EmptyState, InlineError } from "@/components/kazan/EmptyState";
 import { toast } from "@/components/ui/toast";
 import { useThemeColors } from "@/components/ui/use-theme-colors";
 import { useChatChannels } from "@/hooks/queries/chat";
+import { ChatChannelChangedError } from "@/hooks/queries/chatApi";
 import { chatChannelErrorMessage, useUpdateChatChannel } from "@/hooks/queries/chatMutations";
 import { useOnlineWriteGuard } from "@/hooks/useOnlineWriteGuard";
 import { useTranslation, type TranslationKey } from "@/i18n";
@@ -29,7 +30,9 @@ import {
 /**
  * Changes a channel (owners and admins): its name, its purpose, and for a
  * general channel its space and group. The values are taken when the sheet
- * opens, so a refetch of the channel does not wipe the edits.
+ * opens, so a refetch of the channel does not wipe the edits. When someone else
+ * changed the channel meanwhile nothing is saved, and the sheet starts again
+ * from the channel as it is now.
  */
 export default function EditChannelSheet() {
   const { t } = useTranslation();
@@ -40,9 +43,9 @@ export default function EditChannelSheet() {
   const channel: ChatChannelResponse | undefined = channelsQuery.data?.find(
     (known) => known.id === channelId
   );
-  const [initial, setInitial] = React.useState<ChatChannelDraft | null>(() =>
-    channel ? chatChannelUpdateDraft(channel) : null
-  );
+  // The channel as the reader saw it: a save is based on its version.
+  const [opened, setOpened] = React.useState<ChatChannelResponse | null>(channel ?? null);
+  const initial: ChatChannelDraft | null = opened ? chatChannelUpdateDraft(opened) : null;
   const [draft, setDraft] = React.useState<ChatChannelDraft | null>(initial);
   // A refusal the sheet explains, shown under the purpose list.
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -54,11 +57,10 @@ export default function EditChannelSheet() {
 
   // The channel list may still be loading when the sheet opens.
   React.useEffect(() => {
-    if (initial || !channel) return;
-    const start: ChatChannelDraft = chatChannelUpdateDraft(channel);
-    setInitial(start);
-    setDraft(start);
-  }, [channel, initial]);
+    if (opened || !channel) return;
+    setOpened(channel);
+    setDraft(chatChannelUpdateDraft(channel));
+  }, [channel, opened]);
 
   const onChange = React.useCallback((next: ChatChannelDraft): void => {
     setDraft(next);
@@ -69,17 +71,23 @@ export default function EditChannelSheet() {
   const valid: boolean = !!channel && !!draft && chatChannelUpdateValid(draft);
 
   const submit = (): void => {
-    if (!channel || !draft || !valid || !online()) return;
+    if (!opened || !draft || !valid || !online()) return;
     setFormError(null);
     setFieldErrors({});
     updateChannel(
-      { channelId: channel.id, data: chatChannelUpdateRequest(channel, draft) },
+      { channelId: opened.id, data: chatChannelUpdateRequest(opened, draft) },
       {
         onSuccess: () => {
           toast.success(t("chatChannelSaved"));
           setSaved(true);
         },
         onError: (error: Error) => {
+          if (error instanceof ChatChannelChangedError) {
+            setOpened(error.current);
+            setDraft(chatChannelUpdateDraft(error.current));
+            setFormError(t("chatChannelErrorOutdated"));
+            return;
+          }
           // Deleted meanwhile, or the reader lost access: nothing is left to change.
           if (isApiError(error, CHAT_ERROR_CODES.channelNotFound)) {
             toast.error(chatChannelErrorMessage(error));

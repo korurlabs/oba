@@ -29,6 +29,12 @@ public final class OrganizationGroupServiceLogConstant {
     public static final String GROUP_MEMBER_REMOVED =
             "Organization group member removed: organizationId={}, groupId={}, userId={}";
 
+    // Log messages around telling other apps which users left a group.
+    public static final String GROUP_MEMBERS_LEFT_PUBLISHING =
+            "Organization group members left publishing: groupId={}, left={}";
+    public static final String GROUP_MEMBERS_LEFT_PUBLISHED =
+            "Organization group members left published: groupId={}, left={}";
+
     // Log message when a new organization gets its Everyone group with a grant of every app.
     public static final String EVERYONE_GROUP_CREATED =
             "Everyone group created: organizationId={}, groupId={}, grants={}";
@@ -44,6 +50,18 @@ public final class OrganizationGroupServiceLogConstant {
     // Log message when the Everyone group lookup ends; the groupId is null when the organization has none.
     public static final String EVERYONE_GROUP_FOUND =
             "Everyone group looked up: organizationId={}, groupId={}";
+
+    // Log message when another app asks which of the given groups are live groups of the organization.
+    public static final String LIVE_GROUPS_FINDING = "Live groups requested: requested={}";
+
+    // Log message when the live groups lookup ends.
+    public static final String LIVE_GROUPS_FOUND = "Live groups looked up: live={}";
+
+    // Log message when the identifiers of the live groups found start to be built.
+    public static final String LIVE_GROUP_IDENTIFIERS_BUILDING = "Live group identifiers building: groups={}";
+
+    // Log message when the identifiers of the live groups found are built.
+    public static final String LIVE_GROUP_IDENTIFIERS_BUILT = "Live group identifiers built: identifiers={}";
 
     // Audit constants
     public static final String AUDIT_ENTITY_TYPE = "OrganizationGroup";

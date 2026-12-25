@@ -24,12 +24,12 @@ All under one version number `X.Y.Z`:
 
 | What | Where |
 |---|---|
-| Eight images: `api`, `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak`, `account` | `ghcr.io/korurlabs/oba-<component>:X.Y.Z`, and `:latest` for a stable version |
+| Ten images: `api`, `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `chat`, `ulak`, `account`, `mail` | `ghcr.io/korurlabs/oba-<component>:X.Y.Z`, and `:latest` for a stable version |
 | The Helm chart, `version` and `appVersion` `X.Y.Z` | `oci://ghcr.io/korurlabs/charts/oba` |
 | Artifact Hub metadata | `ghcr.io/korurlabs/charts/oba:artifacthub.io` |
 | A GitHub release with the chart package and install notes | the repository's Releases page, marked pre-release for an `-rc` tag |
 
-The chart is pushed only after all eight images, so a chart version never points at a missing image. A pre-release tag never moves `latest`.
+The chart is pushed only after all ten images, so a chart version never points at a missing image. A pre-release tag never moves `latest`.
 
 Install a release:
 

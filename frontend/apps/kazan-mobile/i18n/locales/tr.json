@@ -434,6 +434,7 @@
   "chatChannelDeleteBodyDailyUpdates": "Kanal; mesajları, konuları ve dosyalarıyla birlikte herkes için kaldırılır. Başka bir kanal günlük güncellemeler amacını alana kadar yeni günlük güncellemeler sohbette görünmez.",
   "chatChannelDeleteBodyPullRequests": "Kanal; mesajları, konuları ve dosyalarıyla birlikte herkes için kaldırılır. Başka bir kanal pull request'ler amacını alana kadar yeni pull request'ler sohbette görünmez.",
   "chatChannelErrorPurposeTaken": "Bu amaç zaten başka bir kanala ait. Önce o kanalı silin.",
+  "chatChannelErrorOutdated": "Bu kanal bu arada başka biri tarafından değiştirildi. Bunlar güncel değerler: değişikliğinizi yeniden yapın.",
   "chatChannelErrorMemberNotActive": "Eklediğiniz herkes kuruluşun aktif bir üyesi olmalıdır.",
   "chatChannelErrorNotFound": "Bu kanal artık yok veya artık erişiminiz yok.",
   "chatChannelErrorNotAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",

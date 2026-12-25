@@ -208,13 +208,7 @@ export function chatUnreadSeekStep(input: ChatUnreadSeekInput): ChatUnreadSeekSt
  * - `settled`: the reader is where the list opened, or moved on.
  */
 export type ChatUnreadOpenPhase =
-  | "deciding"
-  | "seeking"
-  | "loadingAround"
-  | "aroundLoaded"
-  | "placing"
-  | "failed"
-  | "settled";
+  "deciding" | "seeking" | "loadingAround" | "aroundLoaded" | "placing" | "failed" | "settled";
 
 /**
  * The phase a list enters for its open step. Only `stay` settles at once:
