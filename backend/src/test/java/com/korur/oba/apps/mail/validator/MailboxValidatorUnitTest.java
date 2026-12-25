@@ -28,6 +28,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
@@ -42,6 +43,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
@@ -271,6 +273,55 @@ class MailboxValidatorUnitTest {
             // Act and Assert: she may not send from it.
             assertThatThrownBy(() -> bench.validator.ensureSender(Optional.empty(), MailboxKey.INFO))
                     .isInstanceOf(ValidationException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("A turn to pass a file on")
+    class EnsureTurn {
+
+        @Test
+        @DisplayName("Whoever has one goes on")
+        void turn_passes() {
+            // Act and Assert: nothing to say.
+            assertThatCode(() -> bench.validator.ensureTurn(true, "acc-ayla")).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("Whoever has none is told when to try again")
+        void noTurn_isRefused() {
+            // Act and Assert: the web app tells it from other refusals by the code, and waits as long as it is told.
+            assertThatThrownBy(() -> bench.validator.ensureTurn(false, "acc-ayla")).isInstanceOfSatisfying(
+                    TooManyRequestsException.class, refusal -> {
+                        assertThat(refusal.getErrorCode())
+                                .isEqualTo(ExceptionDomainMailError.API_TRANSFERS_BUSY.getCode());
+                        assertThat(refusal.getRetryAfter()).isEqualTo(MailboxConstant.TRANSFER_RETRY_AFTER);
+                    });
+        }
+    }
+
+    @Nested
+    @DisplayName("The mailbox a reply leaves from")
+    class EnsureSenderMailbox {
+
+        private final FoundMail answered = new FoundMail(new MailLocation(MailboxKey.OWN, "acc-ayla", "m1"),
+                MailboxFolder.SENT, new MailFolders(List.of()), null);
+
+        @Test
+        @DisplayName("One the user is in is fine")
+        void openMailbox_passes() {
+            // Act and Assert: the mailbox is handed on.
+            assertThat(bench.validator.ensureSenderMailbox(Optional.of(MailboxKey.INFO), answered))
+                    .isEqualTo(MailboxKey.INFO);
+        }
+
+        @Test
+        @DisplayName("One the user has left is refused")
+        void leftMailbox_isRefused() {
+            // Act and Assert: the web app tells it from a wrong recipient by the code.
+            assertThatThrownBy(() -> bench.validator.ensureSenderMailbox(Optional.empty(), answered))
+                    .isInstanceOfSatisfying(ValidationException.class, refusal -> assertThat(refusal.getErrorCode())
+                            .isEqualTo(ExceptionDomainMailError.VAL_SENDER_NOT_ALLOWED.getCode()));
         }
     }
 

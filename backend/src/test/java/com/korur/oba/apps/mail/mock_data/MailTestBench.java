@@ -54,6 +54,8 @@ import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.support.StalwartServerStub;
 
+import static org.mockito.Mockito.spy;
+
 /**
  * The Mail app's own classes around the real JMAP client and a stub mail server, for tests that follow a request
  * from the signed-in user to the wire. Ayla has her own mailbox and the shared info; Berk has only his own.
@@ -92,7 +94,8 @@ public final class MailTestBench implements AutoCloseable {
     /** Oba's clock, which stands still. */
     public final Clock clock = Clock.fixed(Instant.parse("2026-12-24T10:00:00Z"), ZoneOffset.UTC);
     public final StalwartServerStub stalwart;
-    public final LoggingService loggingService = new LoggingService();
+    /** Logs as usual, and a test can ask what was logged. */
+    public final LoggingService loggingService = spy(new LoggingService());
     public final StalwartProperties properties = new StalwartProperties();
     public final StalwartJmapClient jmapClient;
     public final StalwartMailClient mailClient;
@@ -108,6 +111,7 @@ public final class MailTestBench implements AutoCloseable {
     public final MailboxWriteServiceImpl writeService;
     public final MailSentHelper sentHelper;
     public final MailSendHelper sendHelper;
+    /** Gives turns as usual, and a test can make it refuse one. */
     public final MailTransferLimiter transferLimiter;
     public final MailboxQueryServiceImpl queryService;
 
@@ -142,7 +146,7 @@ public final class MailTestBench implements AutoCloseable {
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, invitationHelper,
                 undoTokenHelper, submissionClient, validator, new MailboxMapper(), loggingService);
         sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService, clock);
-        transferLimiter = new MailTransferLimiter(validator, loggingService);
+        transferLimiter = spy(new MailTransferLimiter(validator, loggingService));
         sendHelper = new MailSendHelper(new MailSendRegister(loggingService, clock), sentHelper, transferLimiter,
                 validator, submissionClient, loggingService);
         writeService = new MailboxWriteServiceImpl(accessHelper, mailLocator, changeHelper,
