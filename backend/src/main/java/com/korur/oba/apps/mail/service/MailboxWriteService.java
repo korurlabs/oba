@@ -38,7 +38,7 @@ public interface MailboxWriteService {
     MailboxSentResponse sendMail(MailboxWriteRequest request);
 
     /**
-     * Replies to a mail from the mailbox it arrived in.
+     * Replies to a mail from the mailbox it arrived in, or was sent from.
      *
      * @param mailId  the mail
      * @param request what the user wrote
