@@ -85,7 +85,15 @@ export const organizationStatusSchema = z.enum(["ACTIVE", "DISABLED"]);
  * Account are not grantable: Ulak is gated by the organization role, and
  * Account is open to every user.
  */
-export const grantedAppSchema = z.enum(["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT"]);
+export const grantedAppSchema = z.enum([
+  "KAZAN",
+  "KAYA",
+  "KALKAN",
+  "OTAK",
+  "DRIVE",
+  "CHAT",
+  "MAIL",
+]);
 
 /**
  * Ids are checked with `z.guid()`, not `z.uuid()`: the backend accepts any

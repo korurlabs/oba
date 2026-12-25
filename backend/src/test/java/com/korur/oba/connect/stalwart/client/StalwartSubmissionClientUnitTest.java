@@ -31,7 +31,6 @@ import com.korur.oba.connect.stalwart.dto.StalwartSubmission;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
-import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
