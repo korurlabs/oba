@@ -177,6 +177,11 @@ public class OrganizationMemberQueryServiceImpl implements OrganizationMemberQue
     }
 
     @Override
+    public List<UUID> listActiveMemberUserIds(UUID organizationId) {
+        return organizationMemberRepository.findUserIdsByStatus(organizationId, OrganizationMemberStatus.ACTIVE);
+    }
+
+    @Override
     public List<OrganizationMemberSummaryProjection> listActiveMemberSummaries(UUID organizationId,
                                                                                Instant joinedBefore) {
         return new ArrayList<>(organizationMemberRepository.findActiveMemberSummaries(organizationId, joinedBefore));
