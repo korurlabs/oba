@@ -168,7 +168,7 @@ describe("files of a new mail", () => {
 
   test("are sent again after the time a busy server asked for", async () => {
     const screen = await compose();
-    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", {}, 0.2));
+    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", 0.2));
     await attach(screen, file("a.txt"), file("b.txt"), file("c.txt"));
     expect(uploads()).toBe(2);
     expect(screen.text()).toContain("a.txt is waiting to be uploaded");
@@ -186,7 +186,7 @@ describe("files of a new mail", () => {
 
   test("fail after three more tries, hold the mail back, and go up when the user asks", async () => {
     const screen = await compose();
-    failRequests(UPLOAD, new Refusal(429, "STW_API_003", {}, 0.1));
+    failRequests(UPLOAD, new Refusal(429, "STW_API_003", 0.1));
     await attach(screen, file("a.txt"));
     await screen.act(() => Bun.sleep(900));
     await screen.settle();
@@ -220,7 +220,7 @@ describe("Close", () => {
   test("works while files wait, and the text and their names are there again", async () => {
     const screen = await renderMail(<DraftsWithNewMail />, "?compose=new");
     await screen.byAttribute("name", "text")[0]?.change("Hello");
-    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", {}, 30));
+    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", 30));
     await attach(screen, file("a.txt"), file("b.txt"));
     expect(screen.byText("Save as draft")?.disabled).toBe(true);
     await press(screen, "Close");
@@ -234,7 +234,7 @@ describe("Close", () => {
 
   test("works while a busy server wants no draft yet", async () => {
     const screen = await compose();
-    failRequests("post /mail/drafts", new Refusal(429, "STW_API_003", {}, 30));
+    failRequests("post /mail/drafts", new Refusal(429, "STW_API_003", 30));
     await press(screen, "Close");
     expect(closed(screen)).toBe(false);
     await press(screen, "Close");
@@ -314,12 +314,12 @@ describe("files after a new load of the page", () => {
     expect(sentFiles("post /mail/messages")).toEqual([]);
   });
 
-  const busy = new Refusal(429, "MAIL_API_001", {}, 30);
+  const busy = new Refusal(429, "MAIL_API_001", 30);
 
   test("are named as well when they waited or failed", async () => {
     const before = await compose();
     await attach(before, file("stored.txt"));
-    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", {}, 0.05));
+    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", 0.05));
     await attach(before, file("failed.txt"));
     await before.act(() => Bun.sleep(500));
     await before.settle();
