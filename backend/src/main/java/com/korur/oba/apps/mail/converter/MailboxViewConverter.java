@@ -26,7 +26,7 @@ public class MailboxViewConverter implements Converter<String, MailboxView> {
      *
      * @param name the name, such as inbox
      * @return the view
-     * @throws IllegalArgumentException when there is none, which answers 400
+     * @throws IllegalArgumentException when there is none, which answers 422
      */
     @Override
     public MailboxView convert(String name) {

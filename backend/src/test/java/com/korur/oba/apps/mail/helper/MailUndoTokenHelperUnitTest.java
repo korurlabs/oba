@@ -75,7 +75,10 @@ class MailUndoTokenHelperUnitTest {
 
     static Stream<Arguments> wrongTokens() {
         return Stream.of(Arguments.of("no Base64", "%%%"), Arguments.of("no JSON", tokenOf("hello")),
-                Arguments.of("no mails", tokenOf("{}")),
+                Arguments.of("no mails", tokenOf("{}")), Arguments.of("the word null", tokenOf("null")),
+                Arguments.of("an empty place among the mails", tokenOf("{\"restores\":[null]}")),
+                Arguments.of("an empty place among the folders", tokenOf(
+                        "{\"restores\":[{\"mailId\":\"own.m1\",\"folderIds\":[null],\"keywords\":{}}]}")),
                 Arguments.of("a mail without its state", tokenOf("{\"restores\":[{\"mailId\":\"own.m1\"}]}")),
                 Arguments.of("more mails than a change touches", tokenOf("{\"restores\":["
                         + String.join(",", Collections.nCopies(5, RESTORE)) + "]}")));

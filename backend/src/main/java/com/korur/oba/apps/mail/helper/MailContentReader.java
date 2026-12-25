@@ -41,6 +41,7 @@ import static com.korur.oba.apps.mail.constant.helper.MailContentLogConstant.*;
 public class MailContentReader {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailContentReader.class);
+    private static final StalwartEmailText TEXT_NOT_FETCHED = new StalwartEmailText("", true);
 
     private final MailHtmlFilter mailHtmlFilter;
     private final LoggingService loggingService;
@@ -73,11 +74,12 @@ public class MailContentReader {
     public MailContent read(StalwartEmail email, Map<String, StalwartEmailText> texts, boolean showRemoteImages) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, CONTENT_READING, email.id(), texts.size());
         // The parts the sender wrote as plain text, or as HTML where there is no plain text
-        JoinedText plainText = joinText(texts, email.textBody(), MailboxConstant.TYPE_TEXT);
+        JoinedText plainText = joinTexts(selectTexts(texts, email.textBody(), MailboxConstant.TYPE_TEXT));
         // A mail without plain text names its HTML in the place of the text
-        JoinedText htmlOfText = joinText(texts, email.textBody(), MailboxConstant.TYPE_HTML);
-        // The parts the sender wrote as HTML
-        JoinedText html = joinText(texts, email.htmlBody(), MailboxConstant.TYPE_HTML);
+        JoinedText htmlOfText = dropTooComplex(joinTexts(selectTexts(texts, email.textBody(),
+                MailboxConstant.TYPE_HTML)));
+        // The parts the sender wrote as HTML, with the plain notes between them
+        JoinedText html = dropTooComplex(joinTexts(selectShownHtml(texts, email.htmlBody())));
         // The reader is told when anything is missing, whichever part it was in
         boolean isCut = plainText.isCut() || htmlOfText.isCut() || html.isCut();
         // The text to show: both kinds, when a mail mixes them
@@ -126,21 +128,48 @@ public class MailContentReader {
         return mailHtmlFilter.filter(html, showRemoteImages);
     }
 
-    private JoinedText joinText(Map<String, StalwartEmailText> texts, List<StalwartEmailPart> parts, String type) {
-        StringBuilder joined = new StringBuilder();
-        boolean isCut = false;
-        // Put the parts of this kind one after the other, as the sender ordered them
+    private List<StalwartEmailText> selectTexts(Map<String, StalwartEmailText> texts, List<StalwartEmailPart> parts,
+                                                String type) {
+        List<StalwartEmailText> selected = new ArrayList<>();
+        // As the sender ordered them
         for (StalwartEmailPart part : parts) {
             // The parts of the other kind are read by themselves
-            if (!type.equalsIgnoreCase(part.type())) {
-                continue;
+            if (type.equalsIgnoreCase(part.type())) {
+                // Without its text the part was too much to fetch
+                selected.add(texts.getOrDefault(part.partId(), TEXT_NOT_FETCHED));
             }
-            StalwartEmailText text = texts.get(part.partId());
+        }
+        return selected;
+    }
+
+    private List<StalwartEmailText> selectShownHtml(Map<String, StalwartEmailText> texts,
+                                                    List<StalwartEmailPart> parts) {
+        List<StalwartEmailText> selected = new ArrayList<>();
+        boolean hasHtml = false;
+        // As the sender ordered them
+        for (StalwartEmailPart part : parts) {
             // Without its text the part was too much to fetch
-            if (text == null) {
-                isCut = true;
-                continue;
+            StalwartEmailText text = texts.getOrDefault(part.partId(), TEXT_NOT_FETCHED);
+            // A note above a forwarded mail or the footer of a mailing list is plain, and is shown with the HTML
+            if (MailboxConstant.TYPE_HTML.equalsIgnoreCase(part.type())) {
+                selected.add(text);
+                hasHtml = true;
+            } else if (MailboxConstant.TYPE_TEXT.equalsIgnoreCase(part.type())) {
+                selected.add(new StalwartEmailText(mailHtmlFilter.toHtml(text.value()), text.isTruncated()));
             }
+        }
+        // A mail of plain text only names it here too, and is shown as text
+        if (!hasHtml) {
+            return List.of();
+        }
+        return selected;
+    }
+
+    private JoinedText joinTexts(List<StalwartEmailText> texts) {
+        StringBuilder joined = new StringBuilder();
+        boolean isCut = false;
+        // One after the other
+        for (StalwartEmailText text : texts) {
             // The limit is for all parts together
             int room = MailboxConstant.TEXT_MAX_BYTES - joined.length();
             isCut = isCut || text.isTruncated() || text.value().length() > room;
@@ -150,11 +179,15 @@ public class MailContentReader {
                 joined.append('\n');
             }
         }
-        // HTML that would use up the memory is not parsed, and its text is shown instead
-        if (MailboxConstant.TYPE_HTML.equals(type) && mailHtmlFilter.isTooComplex(joined.toString())) {
+        return new JoinedText(joined.toString(), isCut);
+    }
+
+    private JoinedText dropTooComplex(JoinedText html) {
+        // HTML that would use up the memory is not parsed, and the text of the mail is shown instead
+        if (mailHtmlFilter.isTooComplex(html.value())) {
             return new JoinedText("", true);
         }
-        return new JoinedText(joined.toString(), isCut);
+        return html;
     }
 
     // The text of several parts, and whether something of it is missing.
