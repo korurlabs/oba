@@ -22,6 +22,7 @@ const space: ChatSpaceResponse = {
   ],
   organizationGroups: [],
   memberIds: [],
+  users: {},
   createdAt: "2026-12-22T00:00:00Z",
 };
 

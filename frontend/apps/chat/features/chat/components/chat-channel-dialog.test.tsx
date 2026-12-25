@@ -32,6 +32,7 @@ function space(id: string, name: string, groups: { id: string; name: string }[])
     groups: groups.map((group, position) => ({ ...group, version: 0, position })),
     organizationGroups: [],
     memberIds: [],
+    users: {},
     createdAt: "2026-12-01T00:00:00Z",
   };
 }

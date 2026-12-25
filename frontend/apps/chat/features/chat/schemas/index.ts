@@ -786,6 +786,8 @@ export const chatSpaceResponseSchema = z.object({
   groups: z.array(z.object({ id: z.string(), version: z.number(), name: z.string(), position: z.number() })),
   organizationGroups: z.array(z.object({ id: z.string(), name: z.string(), type: z.string() })),
   memberIds: z.array(z.string()),
+  /** The people of `memberIds` by id; `member` false for someone who left the organization. */
+  users: z.record(z.string(), chatUserResponseSchema),
   createdAt: z.string(),
 });
 
