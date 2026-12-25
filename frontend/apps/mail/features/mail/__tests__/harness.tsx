@@ -5,6 +5,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { createContext, useContext, useState, type ReactElement, type ReactNode } from "react";
 import * as sonner from "sonner";
 import * as organizationId from "@oba/shared/features/organizations/hooks/use-organization-id";
+import * as clientSession from "@oba/shared/libs/auth/client-session";
 import shared from "@oba/shared/locales/en.json";
 import { RuntimeConfigProvider } from "@oba/shared/providers";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
@@ -28,7 +29,7 @@ mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () =
   useOrganizationId: () => useContext(OrganizationContext),
 }));
 
-const actualSession = { ...(await import("@oba/shared/libs/auth/client-session")) };
+const actualSession = { ...clientSession };
 mock.module("@oba/shared/libs/auth/client-session", () => ({
   ...actualSession,
   getClientSession: async () => ({ user: { defaultOrganizationId: "org-1" } }),
