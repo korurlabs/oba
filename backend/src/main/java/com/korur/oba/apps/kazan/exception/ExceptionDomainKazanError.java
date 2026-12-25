@@ -221,6 +221,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_TICKET_NOT_EXPIRATION("KAZ_VAL_119", "Only an Expiration ticket has expiry reminders.", ExceptionCategory.VAL),
     // A general channel is read through its space, so it goes only into a live space of its own organization; a purpose channel is read by every member and goes into none.
     VAL_CHAT_CHANNEL_SPACE_MISMATCH("KAZ_VAL_125", "Only a General channel goes into a space, the space must be a chat space of this organization, and a channel does not change between General and another purpose.", ExceptionCategory.VAL),
+    // A channel is listed under a section of the space it is read through, so a section of another space would show it to the wrong readers.
+    VAL_CHAT_CHANNEL_GROUP_SPACE_MISMATCH("KAZ_VAL_126", "The section is not in the channel's space; a channel goes only into a section of its own space, and a channel without a space into none.", ExceptionCategory.VAL),
+    // An update with a version states the whole channel, so a General channel that leaves out its space would be placed by guesswork.
+    VAL_CHAT_CHANNEL_SPACE_REQUIRED("KAZ_VAL_127", "A General channel updated with a version must name its space.", ExceptionCategory.VAL),
     // A space list an admin cannot scan at a glance stops helping anyone find a channel.
     VAL_CHAT_SPACE_LIMIT_REACHED("KAZ_VAL_121", "Space limit reached: an organization has at most 50 chat spaces.", ExceptionCategory.VAL),
     // Only someone who belongs to the organization and may open Chat can be named on one of its spaces.

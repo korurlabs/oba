@@ -35,7 +35,7 @@ import com.korur.oba.support.AbstractTenantIT;
  * Purpose:
  * Proves where a channel sits over HTTP: a channel moved to another space is read by the new space's readers
  * and no longer by the old space's, who still hear of the move; a group of another space is refused with
- * 422 KAZ_VAL_125 and moves nothing; a new channel goes after the last channel of its group; an update
+ * 422 KAZ_VAL_126 and moves nothing; a new channel goes after the last channel of its group; an update
  * without a version keeps a grouped channel in its group, one with a version and no group lists it after
  * the space's ungrouped channels, and a member may not do either.
  *
@@ -192,10 +192,10 @@ class ChatChannelPlacementIT extends AbstractTenantIT {
         String body = "{\"name\":\"board\",\"purpose\":\"GENERAL\",\"version\":0,\"spaceId\":\"" + oldSpaceId
                 + "\",\"spaceGroupId\":\"" + otherGroupId + "\"}";
 
-        // Act: the admin tries to put the channel into that group, which is refused with 422 KAZ_VAL_125.
+        // Act: the admin tries to put the channel into that group, which is refused with 422 KAZ_VAL_126.
         mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()), body))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_125"));
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_126"));
 
         // Assert: the stored channel is still in no group.
         UUID storedGroup = jdbcTemplate.queryForObject("SELECT space_group_id FROM kazan.chat_channels WHERE id = ?",

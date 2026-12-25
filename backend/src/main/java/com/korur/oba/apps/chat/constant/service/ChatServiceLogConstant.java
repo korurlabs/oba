@@ -177,6 +177,10 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_CHANNEL_SPACE_SELECTED = "Chat channel space selected: purpose {}, space {}";
     public static final String CHAT_CHANNEL_SPACES_LOCKING = "Chat channel spaces lock requested: current {}, named {}";
     public static final String CHAT_CHANNEL_SPACES_LOCKED = "Chat channel spaces locked: live {}";
+    public static final String CHAT_CHANNEL_UPDATE_KIND_SELECTING = "Chat channel update kind requested: version {}";
+    public static final String CHAT_CHANNEL_UPDATE_KIND_SELECTED = "Chat channel update kind selected: full {}";
+    public static final String CHAT_CHANNEL_TOPIC_SELECTING = "Chat channel topic requested: channel {}, full update {}";
+    public static final String CHAT_CHANNEL_TOPIC_SELECTED = "Chat channel topic selected: channel {}, has topic {}";
     public static final String CHAT_SPACES_ORDERING = "Chat spaces order requested: spaces: {}";
     public static final String CHAT_SPACES_ORDERED = "Chat spaces ordered: spaces: {}";
     public static final String CHAT_SPACE_LAYOUT_UPDATING = "Chat space layout requested: space {}, ungrouped channels: {}, groups: {}";
