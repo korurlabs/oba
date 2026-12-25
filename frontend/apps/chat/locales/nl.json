@@ -42,7 +42,6 @@
   "chat": {
     "channel": {
       "title": "Chat",
-      "postDailyUpdate": "Dagelijkse update plaatsen",
       "logLabelNamed": "Berichten in {name}"
     },
     "list": {
@@ -69,11 +68,11 @@
       "jumpNotFound": "Dat bericht bestaat niet meer.",
       "empty": {
         "title": "Nog geen berichten",
-        "description": "Zeg hallo tegen je team, of plaats je dagelijkse update."
+        "description": "Zeg hallo tegen je team."
       },
       "noOrganization": {
         "title": "Geen organisatie",
-        "description": "Word lid van een organisatie of maak er een aan om het Updates-kanaal te gebruiken."
+        "description": "Word lid van een organisatie of maak er een aan om Chat te gebruiken."
       }
     },
     "message": {
@@ -227,7 +226,6 @@
       "create": "Draad maken",
       "cancel": "Annuleren",
       "defaultTitle": "Draad",
-      "dailyUpdateTitle": "Dagelijkse update - {name} - {day}",
       "settings": {
         "title": "Draad bewerken",
         "name": "Naam van de draad",
@@ -273,16 +271,10 @@
       "jump": "Ga naar",
       "jumpTo": "Ga naar het bericht van {name}"
     },
-    "filters": {
-      "person": "Persoon",
-      "peopleUnavailable": "De personen van dit kanaal konden niet worden geladen."
-    },
     "search": {
       "button": "Zoeken",
       "title": "Berichten zoeken",
       "placeholder": "Berichten zoeken…",
-      "updatesPlaceholder": "Updates zoeken…",
-      "pullRequestsPlaceholder": "Pull requests zoeken…",
       "author": "Auteur",
       "anyAuthor": "Elke auteur",
       "selectedAuthor": "Gekozen auteur",
@@ -314,8 +306,8 @@
       "loadError": "Leden konden niet worden geladen.",
       "retry": "Opnieuw proberen",
       "empty": "Geen leden",
-      "online": "Online — {count}",
-      "offline": "Offline — {count}",
+      "online": "Online ({count})",
+      "offline": "Offline ({count})",
       "statusOnline": "online",
       "statusOffline": "offline"
     },
@@ -358,7 +350,7 @@
     "shortcuts": {
       "button": "Sneltoetsen",
       "title": "Sneltoetsen",
-      "description": "Sneltoetsen van het Updates-kanaal. Ze werken niet terwijl een dialoog, popover of menu open is.",
+      "description": "Sneltoetsen van Chat. Ze werken niet terwijl een dialoog, popover of menu open is.",
       "or": "of",
       "groups": {
         "composer": "Een bericht schrijven",
@@ -415,7 +407,6 @@
       "new": "Nieuw kanaal",
       "unread": "{count} ongelezen",
       "unreadMentions": "{count} ongelezen, {mentions, plural, one {# melding} other {# meldingen}}",
-      "dailyUpdatesBadge": "Dagelijkse updates",
       "notMember": "Je bent geen lid van de ruimte van dit kanaal, dus het opent niet.",
       "joinVoice": "Deelnemen aan het gesprek in {name}",
       "rowActions": "Acties voor {name}",
@@ -449,7 +440,7 @@
         "createTitle": "Nieuw kanaal",
         "createDescription": "Iedereen in de organisatie leest een openbaar kanaal. Alleen de leden lezen een privékanaal.",
         "changeTitle": "Kanaal wijzigen",
-        "changeDescription": "Wijzig de naam, wie het kanaal kan lezen en het doel.",
+        "changeDescription": "Wijzig de naam en wie het kanaal kan lezen.",
         "name": "Naam",
         "namePlaceholder": "Bijvoorbeeld: ontwerp",
         "type": "Type",
@@ -464,13 +455,6 @@
         "membersAuthorsHint": "Iedereen die in dit kanaal heeft geschreven is geselecteerd. Je wordt zelf als lid toegevoegd.",
         "membersPlaceholder": "Kies leden",
         "membersSearch": "Leden zoeken",
-        "purpose": "Doel",
-        "purposeGeneral": "Algemeen",
-        "purposeDailyUpdates": "Dagelijkse updates",
-        "purposePullRequests": "Pull requests",
-        "autoPostPrivate": "Dit doel vraagt om een openbaar kanaal. Maak het kanaal openbaar of kies Algemeen.",
-        "dailyUpdatesTaken": "{name} ontvangt de dagelijkse updates. Zet dat kanaal eerst op Algemeen om hier Dagelijkse updates te kiezen.",
-        "pullRequestsTaken": "{name} is het kanaal voor pull requests. Zet dat kanaal eerst op Algemeen om hier Pull requests te kiezen.",
         "saving": "Opslaan…",
         "save": "Opslaan",
         "create": "Aanmaken"
@@ -478,8 +462,6 @@
       "delete": {
         "title": "{name} verwijderen?",
         "description": "Het kanaal wordt voor iedereen verwijderd, met de berichten, threads en bestanden.",
-        "descriptionDailyUpdates": "Het kanaal wordt voor iedereen verwijderd, met de berichten, threads en bestanden. Nieuwe dagelijkse updates verschijnen niet in de chat tot een ander kanaal het doel dagelijkse updates krijgt.",
-        "descriptionPullRequests": "Het kanaal wordt voor iedereen verwijderd, met de berichten, threads en bestanden. Nieuwe pull requests verschijnen niet in de chat tot een ander kanaal het doel pull requests krijgt.",
         "cancel": "Annuleren",
         "confirm": "Verwijderen"
       },
