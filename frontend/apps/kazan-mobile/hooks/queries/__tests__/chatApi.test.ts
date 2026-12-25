@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
+import { AxiosError, getAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
 
 import { CHANNEL_ID, chatMessage } from "@/components/chat/__tests__/chatFixtures";
 
@@ -110,6 +110,9 @@ const UPDATED_PRIVATE_BODY = {
   error: null,
 };
 
+/** The fields of an update that a channel keeps from before. */
+const PLACE = { spaceId: "s1", spaceGroupId: null, topic: null, version: 3 };
+
 const DELETED_BODY = {
   success: true,
   message: "Chat channel deleted successfully",
@@ -180,10 +183,7 @@ describe("channel management requests", () => {
       visibility: "PRIVATE",
       purpose: "GENERAL",
       memberIds: undefined,
-      spaceId: "s1",
-      spaceGroupId: null,
-      topic: null,
-      version: 3,
+      ...PLACE,
     });
 
     expect(channel.visibility).toBe("PRIVATE");
@@ -195,10 +195,7 @@ describe("channel management requests", () => {
       name: "zz-u1-throwaway-1794412572-renamed",
       visibility: "PRIVATE",
       purpose: "GENERAL",
-      spaceId: "s1",
-      spaceGroupId: null,
-      topic: null,
-      version: 3,
+      ...PLACE,
     });
   });
 
@@ -210,59 +207,34 @@ describe("channel management requests", () => {
       visibility: "PRIVATE",
       purpose: "GENERAL",
       memberIds: ["da554751-f027-495c-8019-aa3898742ec3"],
-      spaceId: "s1",
-      spaceGroupId: null,
-      topic: null,
-      version: 3,
+      ...PLACE,
     }).catch((caught: unknown) => caught);
 
     expect(isApiError(error, "KAZ_VAL_051")).toBe(true);
   });
 
   describe("a save based on an outdated version", () => {
-    const update = {
-      name: "release",
-      visibility: "PUBLIC" as const,
-      purpose: "GENERAL" as const,
-      spaceId: "s1",
-      spaceGroupId: null,
-      topic: null,
-      version: 3,
-    };
-    const outdated = {
-      success: false,
-      message: "The channel was changed meanwhile",
-      data: null,
-      pagination: null,
-      error: { code: "KAZ_STA_050", message: "The channel was changed meanwhile", errorValues: {} },
-    };
+    const refusal = { code: "KAZ_STA_050", message: "changed meanwhile", errorValues: {} };
 
-    /** Refuses the save as outdated and lists `channels` as they are now. */
-    function changedMeanwhile(channels: unknown[]): void {
-      answer(409, outdated);
-      const refuse = api.defaults.adapter as (
-        config: InternalAxiosRequestConfig
-      ) => Promise<AxiosResponse>;
+    /** Saves the channel, is refused as outdated, and then finds `channels` in the list. */
+    function saveOutdated(channels: unknown[]): Promise<unknown> {
+      answer(409, { ...DELETED_BODY, success: false, error: refusal });
+      const refuse = getAdapter(api.defaults.adapter);
       answer(200, { ...UPDATED_PRIVATE_BODY, data: channels });
-      const list = api.defaults.adapter as typeof refuse;
+      const list = getAdapter(api.defaults.adapter);
       api.defaults.adapter = (config) => (config.method === "put" ? refuse(config) : list(config));
+      const update = { name: "x", visibility: "PUBLIC", purpose: "GENERAL", ...PLACE } as const;
+      return saveChatChannel(THROWAWAY_ID, update).catch((caught: unknown) => caught);
     }
 
     it("tells how the channel is now", async () => {
-      changedMeanwhile([UPDATED_PRIVATE_BODY.data]);
-      const error: unknown = await saveChatChannel(THROWAWAY_ID, update).catch(
-        (caught: unknown) => caught
-      );
+      const error: unknown = await saveOutdated([UPDATED_PRIVATE_BODY.data]);
       expect(error).toBeInstanceOf(ChatChannelChangedError);
       expect((error as ChatChannelChangedError).current.version).toBe(4);
     });
 
     it("stays the server's refusal when the channel is gone", async () => {
-      changedMeanwhile([]);
-      const error: unknown = await saveChatChannel(THROWAWAY_ID, update).catch(
-        (caught: unknown) => caught
-      );
-      expect(isApiError(error, "KAZ_STA_050")).toBe(true);
+      expect(isApiError(await saveOutdated([]), "KAZ_STA_050")).toBe(true);
     });
   });
 

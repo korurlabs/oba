@@ -35,11 +35,17 @@ const VISIBILITIES: readonly ChatChannelVisibility[] = [
   ChatChannelVisibility.PRIVATE,
 ];
 
+/** Who reads a channel: its members, and an owner or admin unless it is private. */
+function reads(role: string | null, visibility: ChatChannelVisibility, member: boolean): boolean {
+  const manager: boolean = role === "OWNER" || role === "ADMIN";
+  return member || (manager && visibility === ChatChannelVisibility.PUBLIC);
+}
+
 /** The menu each case expects, written out the way the web app's channel menu lists it. */
-function expectedMenu(role: string | null, member: boolean): ChatChannelMenuActionId[] {
+function expectedMenu(role: string | null, readable: boolean): ChatChannelMenuActionId[] {
   const manager: boolean = role === "OWNER" || role === "ADMIN";
   const ids: ChatChannelMenuActionId[] = [];
-  if (member) ids.push("members", "pins");
+  if (readable) ids.push("members", "pins");
   if (manager) ids.push("create", "change", "delete");
   return ids;
 }
@@ -50,7 +56,7 @@ describe("chatChannelMenuActions", () => {
       for (const member of [true, false]) {
         it(`${role ?? "loading"} on a ${visibility.toLowerCase()} channel, member ${member}`, () => {
           expect(chatChannelMenuActions(chatChannel({ visibility, member }), role)).toEqual(
-            expectedMenu(role, member)
+            expectedMenu(role, reads(role, visibility, member))
           );
         });
       }
@@ -108,7 +114,9 @@ describe("chatChannelManageActions", () => {
       for (const visibility of VISIBILITIES) {
         for (const member of [true, false]) {
           expect(chatChannelManageActions(chatChannel({ visibility, member }), role)).toEqual(
-            expectedMenu(role, member).filter((id) => id !== "members" && id !== "pins")
+            expectedMenu(role, reads(role, visibility, member)).filter(
+              (id) => id !== "members" && id !== "pins"
+            )
           );
         }
       }
@@ -225,10 +233,7 @@ describe("chatChannelUpdateRequest", () => {
 
   it("sends no group when a grouped channel leaves it", () => {
     const grouped = chatChannel({ spaceId: "s1", spaceGroupId: "g1" });
-    expect(chatChannelUpdateRequest(grouped, draft({ spaceId: "s1" }))).toMatchObject({
-      spaceId: "s1",
-      spaceGroupId: null,
-    });
+    expect(chatChannelUpdateRequest(grouped, draft({ spaceId: "s1" })).spaceGroupId).toBeNull();
   });
 
   it("sends no place for a channel with a purpose", () => {
@@ -443,10 +448,9 @@ describe("chatChannelUpdateChanged", () => {
   });
 
   it("is true for another space or group", () => {
-    expect(chatChannelUpdateChanged(publicChannel, initial, draft({ spaceId: "s2" }))).toBe(true);
-    expect(chatChannelUpdateChanged(publicChannel, initial, draft({ spaceGroupId: "g1" }))).toBe(
-      true
-    );
+    for (const moved of [draft({ spaceId: "s2" }), draft({ spaceGroupId: "g1" })]) {
+      expect(chatChannelUpdateChanged(publicChannel, initial, moved)).toBe(true);
+    }
   });
 
   it("is false when the draft went back to public with the authors still picked", () => {

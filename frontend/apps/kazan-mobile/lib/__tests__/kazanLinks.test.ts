@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { chatChannelReadable } from "@/components/chat/chatScreenModel";
 import { sprintForView } from "@/components/boards/boardModel";
 
 import {
@@ -285,25 +286,36 @@ describe("linkedMessageInConversation", () => {
 describe("chatLinkOutcome", () => {
   const target = { messageId: MESSAGE, threadId: THREAD };
 
-  it("opens a channel the reader is on at the linked message", () => {
-    expect(chatLinkOutcome({ id: CHANNEL, purpose: "GENERAL", member: true }, target)).toEqual({
-      kind: "open",
-      href: {
-        pathname: "/chat/channel/[channelId]",
-        params: { channelId: CHANNEL, message: MESSAGE, thread: THREAD },
-      },
-    });
+  const open = (role: string, member: boolean) => {
+    const channel = { id: CHANNEL, purpose: "GENERAL", visibility: "PUBLIC" as const, member };
+    return chatLinkOutcome(channel, target, chatChannelReadable(channel, role));
+  };
+  const atMessage = {
+    kind: "open",
+    href: {
+      pathname: "/chat/channel/[channelId]",
+      params: { channelId: CHANNEL, message: MESSAGE, thread: THREAD },
+    },
+  };
+
+  it("opens a channel of the reader's space at the linked message", () => {
+    expect(open("MEMBER", true)).toEqual(atMessage);
   });
 
-  it("opens a listed private channel the reader is not on in its own screen, without the message", () => {
-    expect(chatLinkOutcome({ id: CHANNEL, purpose: "GENERAL", member: false }, target)).toEqual({
+  it("opens a channel outside their spaces at the linked message for an owner or admin", () => {
+    expect(open("OWNER", false)).toEqual(atMessage);
+    expect(open("ADMIN", false)).toEqual(atMessage);
+  });
+
+  it("opens a listed channel the reader cannot read in its own screen, without the message", () => {
+    expect(open("MEMBER", false)).toEqual({
       kind: "open",
       href: { pathname: "/chat/channel/[channelId]", params: { channelId: CHANNEL } },
     });
   });
 
   it("finds no channel the reader's list does not hold", () => {
-    expect(chatLinkOutcome(undefined, target)).toEqual({ kind: "channelNotFound" });
+    expect(chatLinkOutcome(undefined, target, false)).toEqual({ kind: "channelNotFound" });
   });
 
   it("reads a refused message lookup by its error code", () => {

@@ -5,6 +5,7 @@ import { View } from "react-native";
 
 import { chatCanModerate } from "@/components/chat/chatMessageActions";
 import {
+  chatChannelReadable,
   chatChannelUnread,
   chatDefaultSpace,
   chatSpaceSections,
@@ -52,7 +53,8 @@ function ChannelSwitcherContent() {
   const channels: ChatChannelResponse[] = React.useMemo(() => query.data ?? [], [query.data]);
   const spaces: ChatSpace[] = useChatSpaces().data ?? [];
   const unread = useChatUnread().data;
-  const canManage: boolean = chatCanModerate(useOrganizationRole());
+  const role: string | null = useOrganizationRole();
+  const canManage: boolean = chatCanModerate(role);
   const [search, setSearch] = React.useState<string>("");
   const currentSpaceId: string | null | undefined = channels.find(
     (channel) => channel.id === currentId
@@ -106,15 +108,13 @@ function ChannelSwitcherContent() {
         {section.channels.map((channel) => {
           const channelUnread = chatChannelUnread(unread, channel.id);
           const isPrivate: boolean = channel.visibility === ChatChannelVisibility.PRIVATE;
-          // Owners and admins read every space; anyone else reads only their own.
-          // A private channel stays closed to a non-member, an owner or admin included.
-          const readable: boolean = channel.member || (canManage && !isPrivate);
+          const readable: boolean = chatChannelReadable(channel, role);
           return (
             <ListRow
               key={channel.id}
               icon={isPrivate ? Lock : Hash}
               title={channel.name}
-              subtitle={channel.member || !isPrivate ? undefined : t("chatPrivateNotMember")}
+              subtitle={readable ? undefined : t("chatPrivateNotMember")}
               badge={channelUnread?.unread}
               mentions={channelUnread?.mentionCount}
               unread={(channelUnread?.unread ?? 0) > 0}

@@ -1,4 +1,5 @@
 import { chatCanModerate } from "@/components/chat/chatMessageActions";
+import { chatChannelReadable, type ChatChannelAccess } from "@/components/chat/chatScreenModel";
 import type { TranslationKey } from "@/i18n";
 import {
   CHAT_CHANNEL_MAX_MEMBER_IDS,
@@ -31,17 +32,18 @@ const MENU_ORDER: readonly ChatChannelMenuActionId[] = [
 /**
  * The channel menu for a reader with the organization `role` (null while the
  * profile loads, which offers nothing role-gated). Members and pins read the
- * channel, so they need the reader on it; New channel, Change channel and
+ * channel, so they need a reader of it; New channel, Change channel and
  * Delete channel are for owners and admins.
  */
 export function chatChannelMenuActions(
-  channel: Pick<ChatChannelResponse, "member">,
+  channel: ChatChannelAccess,
   role: string | null
 ): ChatChannelMenuActionId[] {
   const canManage: boolean = chatCanModerate(role);
+  const readable: boolean = chatChannelReadable(channel, role);
   const allowed: Record<ChatChannelMenuActionId, boolean> = {
-    members: channel.member,
-    pins: channel.member,
+    members: readable,
+    pins: readable,
     create: canManage,
     change: canManage,
     delete: canManage,
@@ -55,7 +57,7 @@ export function chatChannelMenuActions(
  * screens list among their own rows.
  */
 export function chatChannelManageActions(
-  channel: Pick<ChatChannelResponse, "member">,
+  channel: ChatChannelAccess,
   role: string | null
 ): ChatChannelMenuActionId[] {
   return chatChannelMenuActions(channel, role).filter((id) => id !== "members" && id !== "pins");

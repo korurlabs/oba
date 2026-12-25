@@ -24,7 +24,11 @@ import {
 } from "@/components/chat/ChatMessageList";
 import { chatShareTicketDraft, type ChatSharedTicket } from "@/components/chat/chatShare";
 import { ChatThreadsButton } from "@/components/chat/ChatThreadsButton";
-import { chatChannelScreenFollow, type ChatShownChannel } from "@/components/chat/chatScreenModel";
+import {
+  chatChannelReadable,
+  chatChannelScreenFollow,
+  type ChatShownChannel,
+} from "@/components/chat/chatScreenModel";
 import {
   clearChatScreenRequest,
   useChatScreenRequest,
@@ -385,6 +389,7 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
     [editMessage]
   );
 
+  const readable: boolean = !!channel && chatChannelReadable(channel, role);
   const menuActions: ActionSheetAction[] = channel
     ? channelMenu.rows(channel, chatChannelMenuActions(channel, role))
     : [];
@@ -396,7 +401,7 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
           <ChannelTitle channel={shownChannel} members={people} canSwitch={!share && !hidden} />
         ),
         headerRight: () =>
-          channel?.member && !share && !hidden ? (
+          readable && !share && !hidden ? (
             <View className="flex-row items-center">
               <ChatThreadsButton channelId={channelId} />
               <IconButton
@@ -419,7 +424,7 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
     return <View className="flex-1 bg-screen">{header}</View>;
   }
 
-  if (channel && !channel.member) {
+  if (channel && !readable) {
     return (
       <View className="flex-1 justify-center bg-screen">
         {header}

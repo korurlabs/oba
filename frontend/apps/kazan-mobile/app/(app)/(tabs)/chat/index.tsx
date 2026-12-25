@@ -19,6 +19,7 @@ import { ChatDirectRow } from "@/components/chat/ChatDirectRow";
 import { useChatDirectDisplay } from "@/components/chat/useChatDirectDisplay";
 import { chatCanModerate } from "@/components/chat/chatMessageActions";
 import {
+  chatChannelReadable,
   chatChannelUnread,
   chatDefaultSpace,
   chatHomeSections,
@@ -102,7 +103,8 @@ export default function ChatHomeScreen() {
   const directUnread = useChatDirectUnread();
   const directDisplay = useChatDirectDisplay(meId);
   const direct = directQuery.data ?? [];
-  const canModerate: boolean = chatCanModerate(useOrganizationRole());
+  const role: string | null = useOrganizationRole();
+  const canModerate: boolean = chatCanModerate(role);
   // Only owners and admins may read who has posted; anyone else keeps the preview.
   const report = useMissingUpdates(businessToday(), canModerate).data;
   // With nobody expected (a weekend, or every membership newer than the
@@ -167,7 +169,8 @@ export default function ChatHomeScreen() {
     ]
       .filter(Boolean)
       .join(", ");
-    const subtitle: string = !channel.member
+    const readable: boolean = chatChannelReadable(channel, role);
+    const subtitle: string = !readable
       ? t("chatPrivateNotMember")
       : purposeRow && channel.purpose === ChatChannelPurpose.DAILY_UPDATES && postedLine
         ? postedLine
@@ -186,8 +189,8 @@ export default function ChatHomeScreen() {
         mentions={channelUnread?.mentionCount}
         unread={unreadMessages > 0 || threadMarks.unread > 0}
         accessibilityValue={unreadValue || undefined}
-        disabled={!channel.member && !canModerate}
-        onPress={channel.member ? () => openChannel(channel) : undefined}
+        disabled={!readable}
+        onPress={readable ? () => openChannel(channel) : undefined}
       />
     );
   };

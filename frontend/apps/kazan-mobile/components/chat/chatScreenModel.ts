@@ -2,10 +2,12 @@ import { isSameDay, subDays } from "date-fns";
 import { RTM_SEC_002 } from "@oba/shared/realtime";
 
 import { chatMessageSnippet } from "@/components/chat/chatDisplay";
+import { chatCanModerate } from "@/components/chat/chatMessageActions";
 import { chatLinkHref, type ChatLinkHref } from "@/lib/kazanLinks";
 import type { RealtimeSnapshot } from "@/lib/realtime";
 import {
   ChatChannelPurpose,
+  ChatChannelVisibility,
   type ChatChannelResponse,
   type ChatConversationUnreadResponse,
   type ChatMessageResponse,
@@ -86,6 +88,19 @@ export function chatSwitcherChannels(
   );
 }
 
+/** What decides whether a reader can read a channel. */
+export type ChatChannelAccess = Pick<ChatChannelResponse, "member" | "visibility">;
+
+/**
+ * True when the reader can read this channel: a member of it, or an owner or admin, who reads
+ * every space.
+ * A private channel stays closed to a non-member, an owner or admin included.
+ */
+export function chatChannelReadable(channel: ChatChannelAccess, role: string | null): boolean {
+  if (channel.visibility === ChatChannelVisibility.PRIVATE) return channel.member;
+  return channel.member || chatCanModerate(role);
+}
+
 // ── Spaces ──────────────────────────────────────────────────────────
 
 /** One block of a space's channel list: the channels outside a group (`group` null), or one group. */
@@ -100,12 +115,9 @@ export function chatDefaultSpace(spaces: readonly ChatSpace[]): ChatSpace | null
 }
 
 /**
- * The general channels of one space as the server lays them out: the
- * channels outside a group first, then each group in its order, every
- * channel in server order. A channel whose group the space no longer lists
- * counts as ungrouped, and a group without a channel is left out. Without a
- * space (an API from before spaces, or a member without Chat) every general
- * channel forms one block.
+ * The general channels of one space in server order: the ungrouped ones first, then each group. A
+ * channel whose group the space no longer lists counts as ungrouped, and an empty group is left
+ * out. Without a space (a member without Chat) every general channel forms one block.
  */
 export function chatSpaceSections(
   channels: readonly ChatChannelResponse[],
@@ -130,15 +142,18 @@ export function chatSpaceSections(
   return sections.filter((section) => section.channels.length > 0);
 }
 
-/** Unread messages of a space's own channels, for the count on its picker chip. */
+/** Unread messages of a space's channels and of the reader's threads in them, for its picker chip. */
 export function chatSpaceUnread(
   channels: readonly ChatChannelResponse[],
   spaceId: string,
   unread: ChatUnread | undefined
 ): number {
-  return channels
-    .filter((channel) => channel.spaceId === spaceId)
-    .reduce((total, channel) => total + (chatChannelUnread(unread, channel.id)?.unread ?? 0), 0);
+  const ids = new Set<string>(
+    channels.filter((channel) => channel.spaceId === spaceId).map((channel) => channel.id)
+  );
+  return [...(unread?.channels ?? []), ...(unread?.threads ?? [])]
+    .filter((entry) => ids.has(entry.channelId))
+    .reduce((total, entry) => total + entry.unread, 0);
 }
 
 /** The reader's unread entry of one channel itself (not its threads). */
