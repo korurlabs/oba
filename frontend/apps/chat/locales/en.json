@@ -602,7 +602,6 @@
       "newChannel": "New channel",
       "dialog": {
         "name": "Name",
-        "namePlaceholder": "For example: Engineering",
         "nameRequired": "Enter a name.",
         "nameTooLong": "Use at most 80 characters.",
         "deleted": "{name} was deleted."

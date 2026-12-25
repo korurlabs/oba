@@ -23,8 +23,6 @@ export const CHAT_KEYS = {
   all: (orgId: string) => ["chat", orgId] as const,
   /** The `ChatSpaceResponse[]` the reader sees, by position. */
   spaces: (orgId: string) => [...CHAT_KEYS.all(orgId), "spaces"] as const,
-  /** The organization's groups, offered to a space. */
-  organizationGroups: (orgId: string) => [...CHAT_KEYS.all(orgId), "organization-groups"] as const,
   /** The `ChatChannelResponse[]` the reader sees. */
   channels: (orgId: string) => [...CHAT_KEYS.all(orgId), "channels"] as const,
   /** Every message list of every channel. */
@@ -74,8 +72,6 @@ export const CHAT_KEYS = {
     channelId: string | null = null,
     includeAgents: boolean = false,
   ) => [...CHAT_KEYS.channelMembers(orgId, channelId), includeAgents] as const,
-  /** Everyone who reads a space, by name or through its organization groups. */
-  spaceMembers: (orgId: string, spaceId: string) => [...CHAT_KEYS.membersAll(orgId), "space", spaceId] as const,
   /** A channel's member lists; `channelId` null is the organization's list. */
   channelMembers: (orgId: string, channelId: string | null) => [...CHAT_KEYS.membersAll(orgId), channelId] as const,
   /** One message by ID, the preview of a message link; one entry per message however often it is linked. */

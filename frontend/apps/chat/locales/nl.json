@@ -602,7 +602,6 @@
       "newChannel": "Nieuw kanaal",
       "dialog": {
         "name": "Naam",
-        "namePlaceholder": "Bijvoorbeeld: Engineering",
         "nameRequired": "Vul een naam in.",
         "nameTooLong": "Gebruik hoogstens 80 tekens.",
         "deleted": "{name} is verwijderd."

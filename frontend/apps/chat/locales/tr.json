@@ -602,7 +602,6 @@
       "newChannel": "Yeni kanal",
       "dialog": {
         "name": "Ad",
-        "namePlaceholder": "Örneğin: Mühendislik",
         "nameRequired": "Bir ad girin.",
         "nameTooLong": "En fazla 80 karakter kullanın.",
         "deleted": "{name} silindi."
