@@ -118,7 +118,7 @@ public class StalwartJmapClient {
     private JsonNode send(String path, String accessToken, Map<String, Object> request) {
         try {
             JsonNode answer;
-            // The session is asked for with a GET, methods are called with a POST that names them.
+            // The session is asked for with a GET, methods are called with a POST that names them
             if (request == null) {
                 answer = restClient.get()
                         .uri(properties.buildAddress(path))
@@ -136,7 +136,7 @@ public class StalwartJmapClient {
                         .retrieve()
                         .body(JsonNode.class);
             }
-            // JMAP answers an object always; anything else comes from something that is no mail server.
+            // JMAP answers an object always; anything else comes from something that is no mail server
             if (answer != null && answer.isObject()) {
                 return answer;
             }
@@ -144,12 +144,12 @@ public class StalwartJmapClient {
             throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         } catch (RestClientResponseException exception) {
             int status = exception.getStatusCode().value();
-            // A token that is not accepted is a 401, so the web app lets the user sign in again.
+            // A token that is not accepted is a 401, so the web app lets the user sign in again
             if (status == HttpStatus.UNAUTHORIZED.value()) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TOKEN_REFUSED, path);
                 throw new UnauthorizedException(ExceptionSecurityError.UNAUTHORIZED);
             }
-            // A user the server refuses, such as one with a blocked account, is told that they may not.
+            // A user the server refuses, such as one with a blocked account, is told that they may not
             if (status == HttpStatus.FORBIDDEN.value()) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, ACCESS_REFUSED, path);
                 throw new ForbiddenException(ExceptionDomainStalwartError.SEC_ACCESS_REFUSED);
@@ -165,7 +165,7 @@ public class StalwartJmapClient {
 
     private List<StalwartAccount> selectAccounts(JsonNode session) {
         List<StalwartAccount> accounts = new ArrayList<>();
-        // Take every mailbox the token opens, with whether it is a person's or a group's.
+        // Take every mailbox the token opens, with whether it is a person's or a group's
         for (Map.Entry<String, JsonNode> account : session.path(FIELD_ACCOUNTS).properties()) {
             accounts.add(new StalwartAccount(account.getKey(), account.getValue().path(FIELD_NAME).asString(""),
                     account.getValue().path(FIELD_IS_PERSONAL).asBoolean(false)));
@@ -175,9 +175,9 @@ public class StalwartJmapClient {
 
     private StalwartAccount findOwnAccount(JsonNode session, List<StalwartAccount> accounts) {
         String ownAccountId = session.path(FIELD_PRIMARY_ACCOUNTS).path(StalwartConstant.CAPABILITY_MAIL).asString("");
-        // Look for the mailbox the server names as the user's own.
+        // Look for the mailbox the server names as the user's own
         for (StalwartAccount account : accounts) {
-            // It has to be among those the token opens; a name alone would open nothing.
+            // It has to be among those the token opens; a name alone would open nothing
             if (account.id().equals(ownAccountId)) {
                 return account;
             }
@@ -188,7 +188,7 @@ public class StalwartJmapClient {
 
     private Map<String, Object> buildRequest(List<String> capabilities, List<StalwartMethodCall> calls) {
         List<List<Object>> methodCalls = new ArrayList<>();
-        // Write each method as JMAP wants it: its name, its arguments, and the id its answer comes back with.
+        // Write each method as JMAP wants it: its name, its arguments, and the id its answer comes back with
         for (StalwartMethodCall call : calls) {
             methodCalls.add(List.of(call.name(), call.arguments(), call.callId()));
         }
@@ -197,18 +197,18 @@ public class StalwartJmapClient {
 
     private Map<String, JsonNode> selectAnswers(JsonNode answer) {
         Map<String, JsonNode> answers = new HashMap<>();
-        // Look at every answer; an error can stand at any place among them.
+        // Look at every answer; an error can stand at any place among them
         for (JsonNode methodResponse : answer.path(FIELD_METHOD_RESPONSES)) {
             String callId = methodResponse.path(2).asString("");
-            // One refused method fails the request, so no caller goes on with half of an answer.
+            // One refused method fails the request, so no caller goes on with half of an answer
             if (StalwartConstant.ANSWER_ERROR.equals(methodResponse.path(0).asString(""))) {
                 String error = methodResponse.path(1).path(FIELD_TYPE).asString("");
-                // A mailbox the user may not open is not found, whether it exists or not.
+                // A mailbox the user may not open is not found, whether it exists or not
                 if (StalwartConstant.MAILBOX_OUT_OF_REACH_ERRORS.contains(error)) {
                     loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, METHOD_OUT_OF_REACH, callId, error);
                     throw new NotFoundException(ExceptionDomainStalwartError.NOT_MAILBOX_FOUND);
                 }
-                // A mailbox the user may only read is known to them, so they are told that they may not change it.
+                // A mailbox the user may only read is known to them, so they are told that they may not change it
                 if (StalwartConstant.ANSWER_READ_ONLY.equals(error)) {
                     loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, METHOD_READ_ONLY, callId);
                     throw new ForbiddenException(ExceptionDomainStalwartError.SEC_ACCESS_REFUSED);
@@ -225,9 +225,9 @@ public class StalwartJmapClient {
     }
 
     private void ensureAnswered(List<StalwartMethodCall> calls, Map<String, JsonNode> answers) {
-        // Go through what was asked, not through what was answered.
+        // Go through what was asked, not through what was answered
         for (StalwartMethodCall call : calls) {
-            // A gap is a failure of the mail server, because the caller cannot tell what happened.
+            // A gap is a failure of the mail server, because the caller cannot tell what happened
             if (!answers.containsKey(call.callId())) {
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, ANSWER_MISSING, call.callId());
                 throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
