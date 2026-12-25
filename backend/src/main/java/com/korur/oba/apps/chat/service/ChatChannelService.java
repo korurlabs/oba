@@ -63,8 +63,7 @@ public interface ChatChannelService {
      * (KAZ_STA_017) and a retry succeeds. An update based on a version other
      * than the stored one is refused with 409
      * {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_CHAT_CHANNEL_VERSION_OUTDATED}
-     * (KAZ_STA_050). An update without a version, from an installed mobile app, runs unchecked and keeps
-     * the stored topic, space and group, which such an app does not send.
+     * (KAZ_STA_050). An update without a version, from an installed mobile app, runs unchecked and keeps topic and place.
      *
      * @docType STANDARD
      * @author Merthan Tukus

@@ -19,7 +19,7 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
  * Purpose:
-  * Full update of a channel: name, purpose, topic, space and group, with the version the client read.
+ * Full update of a channel: name, purpose, topic, space and group, with the version the client read.
  *
  * Bigger picture:
  * The type and the visibility never change. Visibility is still accepted, as
@@ -55,8 +55,6 @@ public record ChatChannelUpdateRequest(
         @NotNull(message = "Purpose is required")
         ChatChannelPurpose purpose,
 
-        // The place rides on this update under one version check, so a full update states where the channel
-        // is; only an update without a version, which predates the place, leaves it as stored.
         @Schema(description = "With a version: the channel's space, required for a GENERAL channel and null for "
                 + "a purpose channel; another space moves the channel there, last. Ignored without a version",
                 nullable = true, example = "3f6c2a1e-8b4d-4c9a-9e2f-1a7b5c3d9e01")
@@ -75,8 +73,7 @@ public record ChatChannelUpdateRequest(
         String topic,
 
         @Schema(description = "The channel version the change is based on; another one answers 409. Optional because "
-                + "installed mobile apps do not send it: an update without it runs unchecked and keeps the topic, "
-                + "space and group", nullable = true, example = "3")
+                + "installed mobile apps do not send it: an update without it runs unchecked", nullable = true, example = "3")
         Long version
 ) {
 }

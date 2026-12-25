@@ -65,9 +65,8 @@ public record ChatChannelCreateRequest(
                 nullable = true, example = "3f6c2a1e-8b4d-4c9a-9e2f-1a7b5c3d9e01")
         UUID spaceId,
 
-        @Schema(description = "Optional; a group of the channel's space the channel is listed under, last. Null "
-                + "lists it last among the ungrouped channels at the top of its space", nullable = true,
-                example = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b")
+        @Schema(description = "Optional; a group of the channel's space, listed last there. Null lists it last at the "
+                + "top of its space", nullable = true, example = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b")
         UUID spaceGroupId,
 
         @Schema(description = "Optional line under the channel name, stored trimmed; null sets none",

@@ -204,9 +204,8 @@ public interface ChatSpaceService {
      * @param request        every live channel and group of the space, in order
      * @return the space, with the new versions of its groups and channels; the space's own version is unchanged
      * @throws NotFoundException NOT_CHAT_SPACE_FOUND for a missing space or one of another organization
-     * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the request does not name exactly the live
-     *                           channels and groups of the space; STA_CHAT_SPACE_VERSION_OUTDATED when it names
-     *                           one with an outdated version
+     * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE unless the request names exactly the space's live items;
+     *                           STA_CHAT_SPACE_VERSION_OUTDATED when it names one with an outdated version
      */
     ChatSpaceLayoutResponse updateLayout(User user, UUID organizationId, UUID spaceId, ChatSpaceLayoutRequest request);
 }
