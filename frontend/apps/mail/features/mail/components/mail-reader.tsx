@@ -118,7 +118,13 @@ export function MailReader({
         )
       ) : mail ? (
         <>
-          <MailToolbar mail={mail} onForward={() => onForward(mail.id)} onClose={onClose} />
+          <MailToolbar
+            // A change still on its way closes its own mail, never one picked after it.
+            key={`toolbar-${mail.id}`}
+            mail={mail}
+            onForward={() => onForward(mail.id)}
+            onClose={onClose}
+          />
           <MailContent key={mail.id} mail={mail} />
           <MailResponse
             key={`response-${mail.id}`}

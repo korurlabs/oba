@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { Screen } from "@oba/shared/testing/live-render";
-import { requests } from "../__tests__/fake-api";
+import { holdAnswers, requests } from "../__tests__/fake-api";
 import { mailRows, press, renderMail, restore, toasts, undo } from "../__tests__/harness";
 import { changeMails } from "../__tests__/mail-store";
 
@@ -54,6 +54,18 @@ describe("reading a mail", () => {
     await undo(screen);
     expect(mailRows(screen)[0]).toContain("SLA appendix before go-live");
     expect(mailRows(screen)).toHaveLength(8);
+  });
+
+  test("a delete still on its way leaves open the mail that was picked after it", async () => {
+    const screen = await renderMail(<MailView view="inbox" />);
+    await press(screen, "Atlas network check");
+    await press(screen, "SLA appendix before go-live");
+    const letGo = holdAnswers("delete /mail/messages/atlas-sla");
+    await press(screen, "Delete");
+    await press(screen, "Atlas network check");
+    letGo();
+    await screen.settle();
+    expect(openSubject(screen)).toBe("Atlas network check");
   });
 
   test("an archived mail can go back to the inbox", async () => {
