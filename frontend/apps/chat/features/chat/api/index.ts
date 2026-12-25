@@ -5,7 +5,6 @@ import type { ApiResponse } from "@oba/shared/schema";
 import type { OrganizationGroup } from "@oba/shared/features/organizations/schemas";
 import type {
   ChatChannelCreateRequest,
-  ChatChannelMembersRequest,
   ChatChannelMessageQueryParams,
   ChatChannelResponse,
   ChatChannelUpdateRequest,

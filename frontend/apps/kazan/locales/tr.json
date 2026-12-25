@@ -852,29 +852,8 @@
     "noBoardsDescription": "Panolar biletlerinizi, sprintlerinizi ve backlog'unuzu bir arada tutar. İşinizi düzenlemeye başlamak için bir pano oluşturun.",
     "createBoard": "İlk panonuzu oluşturun",
     "apps": {
-      "kagi": {
-        "name": "Vault",
-        "description": "Parolalar, gizli anahtarlar ve sertifikalar tek bir yerde"
-      },
-      "kaya": {
-        "name": "Agents",
-        "description": "Tüm ajanlarımızı yönettiğimiz, 7/24 çalışan ajan platformumuz"
-      },
-      "kazan": {
-        "name": "Operate",
-        "description": "Biletler, olay yönetimi, dokümanlar ve mesajlaşma"
-      },
-      "kalkan": {
-        "name": "Pages",
-        "description": "ISO 27001 uyumu, diğer standartlar yakında"
-      },
-      "otag": {
-        "name": "Otag",
-        "description": "İş yönetimi: sözleşmeler ve sosyal medya gönderileri"
-      },
       "betiks": {
-        "name": "Betiks",
-        "description": "Değerlerimiz ve çalışma biçimimiz, çevrimiçi kitap olarak"
+        "name": "Betiks"
       }
     },
     "links": {

@@ -1,4 +1,5 @@
 import type { NextAuthConfig } from "next-auth";
+import { appSession } from "./app-session";
 
 /**
  * Auth.js cookie names and options, derived from AUTH_URL.
@@ -16,12 +17,19 @@ import type { NextAuthConfig } from "next-auth";
  *  - https AUTH_URL "-dev" -> "__Secure-authjs-dev.session-token"
  *  - http AUTH_URL        -> "oba.session-token"
  *  - missing or invalid   -> "authjs.session-token" (the Auth.js default)
+ *
+ * An app with a session of its own (see ./app-session) uses its own prefix:
+ *
+ *  - https AUTH_URL -> "__Host-<prefix>.session-token"
+ *  - otherwise      -> "<prefix>.session-token"
  */
 
 const DEFAULT_SESSION_COOKIE_NAME = "authjs.session-token";
 const SECURE_SESSION_COOKIE_NAME = "__Secure-authjs.session-token";
 const SECURE_DEV_SESSION_COOKIE_NAME = "__Secure-authjs-dev.session-token";
 const DEV_ENVIRONMENT_MARKER = "-dev";
+/** Browsers accept this name only without a Domain, so no other host can ever receive or set the cookie. */
+const HOST_ONLY_PREFIX = "__Host-";
 
 /**
  * Prefix of every Auth.js cookie on a plain-http (local) origin. Browsers do not
@@ -70,6 +78,10 @@ function parseAuthUrl(authUrl?: string): URL | undefined {
 /** Base name of the (possibly chunked) session cookie for this AUTH_URL. */
 export function sessionCookieName(authUrl?: string): string {
   const url = parseAuthUrl(authUrl);
+  const { cookiePrefix } = appSession();
+  if (cookiePrefix) {
+    return `${url?.protocol === "https:" ? HOST_ONLY_PREFIX : ""}${cookiePrefix}.session-token`;
+  }
   if (!url) return DEFAULT_SESSION_COOKIE_NAME;
   if (url.protocol === "https:") {
     return authUrl?.includes(DEV_ENVIRONMENT_MARKER) ? SECURE_DEV_SESSION_COOKIE_NAME : SECURE_SESSION_COOKIE_NAME;
@@ -96,6 +108,15 @@ export function sessionCookieDomain(authUrl?: string): string | undefined {
 }
 
 /**
+ * The `Domain` this app writes its session cookie with: the parent domain for
+ * the shared session, none for an app with a session of its own. The locale
+ * cookie stays on the parent domain in both cases, so it does not use this.
+ */
+export function ownSessionCookieDomain(authUrl?: string): string | undefined {
+  return appSession().cookiePrefix ? undefined : sessionCookieDomain(authUrl);
+}
+
+/**
  * Prefix of the sign-in handshake cookies on a plain-http origin: the platform
  * name and the AUTH_URL port, "oba-3002" for http://localhost:3002 and
  * "oba-80" for a URL without an explicit port.
@@ -116,7 +137,8 @@ function localHandshakePrefix(url: URL): string {
 
 /**
  * The `cookies` option for NextAuth. Without a usable AUTH_URL it returns
- * undefined, so Auth.js keeps its own defaults.
+ * undefined, so Auth.js keeps its own defaults; an app with a session of its
+ * own keeps its session name even then.
  *
  * On a plain-http origin the session cookie gets the shared platform name, so
  * every local Oba app reads one session, while the CSRF, callback URL, PKCE,
@@ -128,10 +150,12 @@ function localHandshakePrefix(url: URL): string {
  */
 export function authCookieOverrides(authUrl?: string): NextAuthConfig["cookies"] {
   const url = parseAuthUrl(authUrl);
-  if (!url) return undefined;
+  if (!url) {
+    return appSession().cookiePrefix ? { sessionToken: { name: sessionCookieName(authUrl) } } : undefined;
+  }
 
   const secure = url.protocol === "https:";
-  const domain = sessionCookieDomain(authUrl);
+  const domain = ownSessionCookieDomain(authUrl);
   const sessionToken: AuthCookies["sessionToken"] = {
     name: sessionCookieName(authUrl),
     options: {

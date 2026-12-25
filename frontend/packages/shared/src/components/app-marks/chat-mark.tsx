@@ -1,15 +1,14 @@
 import { AppMarkSvg, MARK_BODY, type AppMarkProps } from "./app-mark";
 
-/** The Chat mark: two speech bubbles, a message with a line of text and the reply behind it. */
+/** The Chat mark: a speech bubble with two lines of text. */
 export function ChatMark(props: AppMarkProps) {
   return (
     <AppMarkSvg {...props}>
       <path
         {...MARK_BODY}
-        d="M5 4H14A2 2 0 0 1 16 6V11A2 2 0 0 1 14 13H9L5.5 16V13H5A2 2 0 0 1 3 11V6A2 2 0 0 1 5 4Z"
+        d="M5 4H19A2 2 0 0 1 21 6V15A2 2 0 0 1 19 17H12L7.5 20.8V17H5A2 2 0 0 1 3 15V6A2 2 0 0 1 5 4Z"
       />
-      <path d="M6.5 8.5H12.5" />
-      <path d="M19 9A2 2 0 0 1 21 11V16A2 2 0 0 1 19 18H18.5V21L15 18H11.5A2 2 0 0 1 9.5 16" />
+      <path d="M7.5 8.7H16.5M7.5 12.3H13" />
     </AppMarkSvg>
   );
 }
