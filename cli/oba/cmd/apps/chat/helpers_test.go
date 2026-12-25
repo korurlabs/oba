@@ -21,6 +21,7 @@ const (
 
 	userAda  = "dddddddd-0000-4000-8000-000000000001"
 	userBob1 = "dddddddd-0000-4000-8000-000000000002"
+	userGone = "dddddddd-0000-4000-8000-000000000009"
 
 	msgRoot  = "eeeeeeee-0000-4000-8000-000000000001"
 	msgReply = "eeeeeeee-0000-4000-8000-000000000002"

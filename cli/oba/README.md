@@ -1196,7 +1196,7 @@ oba chat read general --limit 10                # newest 10, oldest first
 
 - `oba chat` works in the current organization against the Chat API (`/chat/...`); the member needs the Chat app.
 - A channel is named by id, by its slug as `channel list` prints it (`general` or `#general`, case ignored), or by exact name, then by name with case ignored; a space by id or name the same way. A partial name never matches. No match exits 2 and lists the candidates; several matches are refused with their ids. A channel id is used as it is, so a direct message channel can be read too.
-- `read` prints each message with its local time, author and id, then its text with mentions as `@name`; `--limit` is 1 to 50 (default 20). A daily update and a pull request share print their plain text, a system message of a group chat what changed.
+- `read` prints each message with its local time, author and id, then its text with mentions as `@name` and tickets by key and title; `--limit` is 1 to 50 (default 20). A daily update and a pull request share print their plain text, a system message of a group chat what changed.
 - `--json` prints the API data of the command's result only: the spaces, the channels (filtered by `--space`) or the message page (`items`, `hasOlder`, `hasNewer`). Lookups stay out of it.
 
 ## Token storage

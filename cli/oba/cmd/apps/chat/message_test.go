@@ -136,7 +136,7 @@ func TestReadSaysWhatAMessageWithoutTextIs(t *testing.T) {
 		"pull request":             {`"content":"","pullRequestShareId":"p-1","pullRequestShare":{"summaryText":"Sidebar\nStatus: In Review"}`, "  Sidebar\n  Status: In Review\n"},
 		"deleted pull request":     {`"content":"","pullRequestShareId":"p-1","pullRequestShare":null`, "  [pull request share, deleted]\n"},
 		"group created":            {system("GROUP_CREATED", bob, ""), "  [created the group with Bob Stone]\n"},
-		"members added":            {system("MEMBERS_ADDED", bob+`,"u-9"`, ""), "  [added Bob Stone, u-9]\n"},
+		"members added":            {system("MEMBERS_ADDED", bob+`,"`+userGone+`"`, ""), "  [added Bob Stone, unknown member]\n"},
 		"member removed":           {system("MEMBER_REMOVED", bob, ""), "  [removed Bob Stone]\n"},
 		"member left":              {system("MEMBER_LEFT", `"`+userAda+`"`, ""), "  [left the group]\n"},
 		"group renamed":            {system("GROUP_RENAMED", "", "Launch"), "  [renamed the group to Launch]\n"},
@@ -150,13 +150,52 @@ func TestReadSaysWhatAMessageWithoutTextIs(t *testing.T) {
 			api := newChatAPI(t)
 			api.Respond("GET /chat/messages", http.StatusOK, `{"data":{"items":[{"id":"`+msgRoot+`","author":{"userId":"`+userAda+
 				`","firstName":"Ada","lastName":"Lovelace"},"createdAt":"2026-12-24T08:15:00Z","users":{`+bob+
-				`:{"userId":`+bob+`,"firstName":"Bob","lastName":"Stone"}},`+tc.fields+`}],"hasOlder":false}}`)
+				`:{"userId":`+bob+`,"firstName":"Bob","lastName":"Stone"},"`+userGone+
+				`":{"userId":"`+userGone+`","firstName":null,"lastName":null,"email":null}},`+tc.fields+`}],"hasOlder":false}}`)
 			out, _, err := runCLI(t, "", "chat", "read", chanGeneral)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if _, body, _ := strings.Cut(out, "Ada Lovelace  "+msgRoot+"\n"); body != tc.want {
 				t.Errorf("body = %q, want %q", body, tc.want)
+			}
+		})
+	}
+}
+
+func TestReadShowsMentionsAsAReaderSeesThem(t *testing.T) {
+	const ticket, unknown = "bbbbbbbb-0000-4000-8000-000000000001", "bbbbbbbb-0000-4000-8000-000000000002"
+	for name, tc := range map[string]struct{ content, want string }{
+		"member":                    {"ask <@" + userBob1 + ">", "ask @Bob Stone"},
+		"member, id in upper case":  {"ask <@" + strings.ToUpper(userBob1) + ">", "ask @Bob Stone"},
+		"member with e-mail only":   {"ask <@" + userAda + ">", "ask @ada@example.com"},
+		"member whose account went": {"ask <@" + userGone + ">", "ask @unknown member"},
+		"everyone and here":         {"<@everyone> <@here>!", "@everyone @here!"},
+		"ticket":                    {"see <#ticket:" + ticket + ">.", "see ACME-218 Mobile menu."},
+		"ticket, older form":        {"see <#" + strings.ToUpper(ticket) + ">.", "see ACME-218 Mobile menu."},
+		"ticket without a snapshot": {"see <#ticket:" + unknown + "> <#" + unknown + ">", "see #unknown ticket #unknown ticket"},
+		"another type":              {"see <#page:" + ticket + ">", "see <#page:" + ticket + ">"},
+		"inline code":               {"type `<@everyone>`, <@here>", "type `<@everyone>`, @here"},
+		"code block":                {"```\n<#" + ticket + ">\n```\n<@here>", "```\n  <#" + ticket + ">\n  ```\n  @here"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			content, err := json.Marshal(tc.content)
+			if err != nil {
+				t.Fatal(err)
+			}
+			api := newChatAPI(t)
+			api.Respond("GET /chat/messages", http.StatusOK, `{"data":{"items":[{"id":"`+msgRoot+`","author":{"userId":"`+userGone+
+				`","firstName":null,"lastName":null,"email":null},"createdAt":"2026-12-24T08:15:00Z","content":`+string(content)+`,"users":{`+
+				`"`+userBob1+`":{"firstName":"Bob","lastName":"Stone"},"`+userAda+`":{"firstName":null,"lastName":null,"email":"ada@example.com"},`+
+				`"`+userGone+`":{"firstName":null,"lastName":null,"email":null}},`+
+				`"ticketRefs":[{"ticketId":null,"ticketKey":"ACME-1","ticketTitle":"Removed"},`+
+				`{"ticketId":"`+ticket+`","ticketKey":"ACME-218","ticketTitle":"Mobile menu"}]}],"hasOlder":false}}`)
+			out, _, err := runCLI(t, "", "chat", "read", chanGeneral)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, body, _ := strings.Cut(out, "unknown member  "+msgRoot+"\n"); body != "  "+tc.want+"\n" {
+				t.Errorf("body = %q, want %q", body, "  "+tc.want+"\n")
 			}
 		})
 	}

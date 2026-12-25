@@ -48,6 +48,13 @@ type ChatCard struct {
 	SummaryText string `json:"summaryText"`
 }
 
+// ChatTicketRef is a ticket a message names, with its key and title when the message was sent.
+type ChatTicketRef struct {
+	TicketID    string `json:"ticketId"`
+	TicketKey   string `json:"ticketKey"`
+	TicketTitle string `json:"ticketTitle"`
+}
+
 // ChatMessage is the part of a ChatMessageResponse the CLI reads. Author is nil for the placeholder
 // of a deleted thread root. DailyUpdate is nil when the reader may not read the update, and
 // PullRequestShare when the share was deleted; their ids stay set then. SystemEvent names what a
@@ -66,6 +73,7 @@ type ChatMessage struct {
 	SystemEvent        string              `json:"systemEvent"`
 	SystemUserIDs      []string            `json:"systemUserIds"`
 	Users              map[string]ChatUser `json:"users"`
+	TicketRefs         []ChatTicketRef     `json:"ticketRefs"`
 }
 
 // ChatMessagePage is one ChatMessagePageResponse: messages oldest first.
