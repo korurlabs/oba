@@ -4,6 +4,8 @@ import "next-auth/jwt";
 declare module "next-auth" {
   interface Session {
     accessToken?: string;
+    /** Set instead of `accessToken` in the browser of an app that keeps the token on its server. */
+    tokenOnServer?: boolean;
     expiresAt?: number;
     id_token?: string;
     user: {

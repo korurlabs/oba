@@ -1,4 +1,4 @@
-import { GRANTED_APP_OF, type ObaAppId } from "../../../constants/apps";
+import { GRANTED_APP_OF, type MenuAppId, type ObaAppId } from "../../../constants/apps";
 import type { GrantedApp, UserMe, UserOrganization } from "../../users/schema";
 import { canManageOrganizations } from "./managed-organizations";
 
@@ -27,15 +27,34 @@ export function organizationsWithApp(
 }
 
 /**
- * True when the app has something to show the user. Account is open to every
- * user. Ulak needs an organization the user manages. Every other app needs an
- * ACTIVE organization that grants it. False while the user is unknown (not
- * loaded, or the load failed); a caller that must not hide an app in that state
- * checks for a loaded user first.
+ * True when the app has something to show the user. False while the user is
+ * unknown (not loaded, or the load failed), except for the apps open to every
+ * user; a caller that must not hide an app in that state checks for a loaded
+ * user first.
+ *
+ * - Account and Vault are open to every user; Vault keeps its own access rules.
+ * - Ulak needs an organization the user manages.
+ * - Chat is a page of Kazan, so it needs an ACTIVE organization that grants
+ *   both: without Kazan the page is closed, and without Chat the API lists
+ *   none of its channels.
+ * - Every other app needs an ACTIVE organization that grants it, or any ACTIVE
+ *   organization while the API knows no grant for the app.
  */
-export function canOpenApp(me: UserMe | null | undefined, appId: ObaAppId): boolean {
-  if (appId === "account") return true;
-  if (appId === "ulak") return canManageOrganizations(me);
-  const app = GRANTED_APP_OF[appId];
-  return app !== undefined && organizationsWithApp(me, app).length > 0;
+export function canOpenApp(me: UserMe | null | undefined, appId: ObaAppId | MenuAppId): boolean {
+  switch (appId) {
+    case "account":
+    case "vault":
+      return true;
+    case "ulak":
+      return canManageOrganizations(me);
+    case "chat":
+      return organizationsWithApp(me, "KAZAN").some((organization) => hasApp(organization, "CHAT"));
+    default: {
+      const app = GRANTED_APP_OF[appId];
+      if (app) return organizationsWithApp(me, app).length > 0;
+      return (me?.organizations ?? []).some(
+        (organization) => organization.organizationStatus === "ACTIVE"
+      );
+    }
+  }
 }
