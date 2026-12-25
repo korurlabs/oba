@@ -14,6 +14,7 @@ import type { SkyLinkProps } from "@oba/ui/sky/app-shell";
 import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { ChatDirectPanel } from "@/features/chat/components/direct/chat-direct-panel";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
+import { LiveInboxBell } from "@/features/inbox/components/live-inbox-bell";
 import { AccountSessionSync } from "./account-session-sync";
 import { AppAccessGate } from "./app-access-gate";
 import { ChatFrame } from "./chat-frame";
@@ -35,8 +36,8 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
 /**
  * Page frame of every signed-in Chat page: the spaces and their channels
  * beside the page, and the organization selector (offering the
- * organizations that grant Chat), the app switcher and the account menu
- * in the top bar. The account session side effects run on every page, and a
+ * organizations that grant Chat), the notification bell, the app switcher
+ * and the account menu in the top bar. The account session side effects run on every page, and a
  * user without an organization, or in one that does not grant Chat, sees the
  * gate instead of the page.
  *
@@ -69,6 +70,7 @@ export function ChatAppShell({
         actions={
           <>
             <OrganizationSelector app={GrantedApp.CHAT} />
+            <LiveInboxBell />
             <AppSwitcher currentAppId="chat" />
             <ProfileDropdown
               profileHref={profileHref}
