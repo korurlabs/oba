@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { dehydrate, HydrationBoundary, type DehydratedState } from "@tanstack/react-query";
 import { SidebarProvider } from "@oba/ui/sky/sidebar";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
@@ -10,15 +10,20 @@ import { prefetchMailMenu, prefetchMails } from "./prefetch";
 const { MailMenu } = await import("../components/mail-menu");
 const { MailView } = await import("../components/mail-view");
 
-afterEach(restore);
+afterEach(async () => {
+  setSystemTime();
+  await restore();
+});
 
 const OWNER = "u-1/org-1";
 
-/** What the server sends for a page. */
+/** What the server sends for a page opened a little later, from the sample nobody changed. */
 async function serverState(view: View): Promise<DehydratedState> {
+  setSystemTime(new Date(Date.now() + 10_000));
   const queryClient = makeQueryClient();
   await prefetchMailMenu(queryClient, OWNER);
   await prefetchMails(queryClient, OWNER, { view, search: undefined }, null);
+  setSystemTime();
   return dehydrate(queryClient);
 }
 
@@ -39,9 +44,9 @@ function Page({ view, state }: { view: View; state: DehydratedState }) {
 const INVITATION = "Invitation: quarterly access review";
 const isListed = (screen: Screen) => mailRows(screen).some((row) => row.includes(INVITATION));
 
-describe("the prefetched mail", () => {
-  test("shows a change in the folder opened after it, and an older page does not take it back", async () => {
-    const inbox = await serverState("inbox");
+describe("the prefetched sample", () => {
+  test("never takes back what the user changed, in a new folder or in one seen before", async () => {
+    const [inbox, archive] = [await serverState("inbox"), await serverState("archive")];
     const browser = makeQueryClient();
 
     const first = await renderMail(<Page view="inbox" state={inbox} />, "", browser);
@@ -51,11 +56,7 @@ describe("the prefetched mail", () => {
     expect(isListed(first)).toBe(false);
     await first.unmount();
 
-    const second = await renderMail(
-      <Page view="archive" state={await serverState("archive")} />,
-      "",
-      browser
-    );
+    const second = await renderMail(<Page view="archive" state={archive} />, "", browser);
     expect(isListed(second)).toBe(true);
     await second.unmount();
 
