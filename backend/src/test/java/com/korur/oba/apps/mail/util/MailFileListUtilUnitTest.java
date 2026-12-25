@@ -28,15 +28,15 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 class MailFileListUtilUnitTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Map<String, Object> PHOTO = Map.of("blobId", "photo", "type", "image/jpeg");
-    private static final Map<String, Object> OFFER = Map.of("blobId", "offer", "type", "application/pdf");
+    private static final Map<String, Object> PHOTO = Map.of("blobId", "photo", "size", 1, "type", "image/jpeg");
+    private static final Map<String, Object> OFFER = Map.of("blobId", "offer", "size", 1, "type", "application/pdf");
 
     @Test
     @DisplayName("A photo in both bodies comes once, after the attachments, and the text is no file")
     void photoInBothBodies_isListedOnce() {
         // Arrange: text and a photo in the plain and in the HTML body, and an attachment.
-        StalwartEmail email = email(List.of(OFFER), List.of(Map.of("blobId", "t1", "type", "text/plain"), PHOTO),
-                List.of(Map.of("blobId", "t2", "type", "TEXT/HTML"), PHOTO));
+        StalwartEmail email = email(List.of(OFFER), List.of(text("t1", "text/plain"), PHOTO),
+                List.of(text("t2", "TEXT/HTML"), PHOTO));
 
         // Act and Assert: the attachment first.
         assertThat(MailFileListUtil.list(email)).extracting(StalwartEmailPart::blobId)
@@ -57,10 +57,14 @@ class MailFileListUtilUnitTest {
     @DisplayName("A mail of text only has no files")
     void textOnly_hasNoFiles() {
         // Arrange: one text part.
-        StalwartEmail email = email(List.of(), List.of(Map.of("blobId", "t1", "type", "text/plain")), List.of());
+        StalwartEmail email = email(List.of(), List.of(text("t1", "text/plain")), List.of());
 
         // Act and Assert: nothing to list.
         assertThat(MailFileListUtil.list(email)).isEmpty();
+    }
+
+    private static Map<String, Object> text(String blobId, String type) {
+        return Map.of("blobId", blobId, "size", 1, "type", type);
     }
 
     private StalwartEmail email(List<Map<String, Object>> attachments, List<Map<String, Object>> textBody,
