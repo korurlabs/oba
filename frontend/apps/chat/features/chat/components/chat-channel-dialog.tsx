@@ -34,7 +34,6 @@ import { getDisplayName } from "@/components/ui/user-avatar";
 import {
   useCreateChatChannel,
   useDeleteChatChannel,
-  useRemoveChatChannelMember,
   useUpdateChatChannel,
 } from "../hooks/use-chat-channels";
 import { useChatMeId, useChatMembers, useChatOrganizationId } from "../hooks/use-chat-messages";
@@ -71,7 +70,7 @@ const CHANNEL_ERROR_KEYS: Record<ChatChannelDialogErrorCode, string> = {
   ORG_SEC_003: "notAllowed",
 };
 
-/** True for an OWNER or ADMIN of the chat's organization, who create, change and delete channels and manage private member lists. */
+/** True for an OWNER or ADMIN of the chat's organization, who create, change and delete channels. */
 export function useCanManageChatChannels(): boolean {
   const orgId = useChatOrganizationId();
   const { data: meResponse } = useGetMe();
@@ -360,7 +359,7 @@ function ChannelFormFields({
   );
 }
 
-// ── Delete and leave ────────────────────────────────────────────────
+// ── Delete ──────────────────────────────────────────────────────
 
 interface ChatChannelConfirmProps {
   /** The channel; null keeps the dialog closed. */
@@ -417,59 +416,6 @@ export function ChatChannelDeleteDialog({ channel, onClose, onRemoving, onRemove
             onClick={confirm}
           >
             {t("delete.confirm")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-/** Confirms that the reader leaves a private channel; only an OWNER or ADMIN can add them again. */
-export function ChatChannelLeaveDialog({ channel, onClose, onRemoving, onRemoveFailed }: ChatChannelConfirmProps) {
-  const t = useTranslations("chat.channels");
-  const meId = useChatMeId();
-  const removeMember = useRemoveChatChannelMember();
-  const { reset } = removeMember;
-  useEffect(() => reset(), [channel, reset]);
-
-  const confirm = (event: MouseEvent) => {
-    event.preventDefault();
-    if (!channel || !meId) return;
-    onRemoving?.(channel.id);
-    removeMember.mutate(
-      { channelId: channel.id, userId: meId },
-      {
-        onSuccess: () => {
-          toast.success(t("left", { name: channel.name }));
-          onClose();
-        },
-        // The hook shows the failure; the dialog stays open with it.
-        onError: () => onRemoveFailed?.(channel.id),
-      }
-    );
-  };
-
-  return (
-    <AlertDialog
-      open={!!channel}
-      onOpenChange={(open) => !open && !removeMember.isPending && onClose()}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("leave.title", { name: channel?.name ?? "" })}</AlertDialogTitle>
-          <AlertDialogDescription>{t("leave.description")}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <ChatChannelWriteError error={removeMember.error} />
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={removeMember.isPending}>
-            {t("leave.cancel")}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            className={buttonVariants({ variant: "destructive" })}
-            disabled={removeMember.isPending || !meId}
-            onClick={confirm}
-          >
-            {t("leave.confirm")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
