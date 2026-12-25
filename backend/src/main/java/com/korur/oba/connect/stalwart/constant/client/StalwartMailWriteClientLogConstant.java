@@ -22,5 +22,5 @@ public final class StalwartMailWriteClientLogConstant {
             "Created no folder {} in mailbox {}, its name or role is taken: folder of the same name={}";
     public static final String ROLE_ASSIGNING = "Giving the role {} to folder {} of mailbox {}";
     public static final String ROLE_ASSIGNED = "Gave the role {} to folder {} of mailbox {}";
-    public static final String CHANGE_REFUSED = "Stalwart refused a change in mailbox {}: type={}";
+    public static final String CHANGE_REFUSED = "Stalwart refused or did not confirm a change in mailbox {}: type={}";
 }
