@@ -123,8 +123,8 @@ class ChatSpaceMapperUnitTest {
                             named(space, goneId)));
             when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any()))
                     .thenReturn(List.of(ChatMocks.member(active)));
-            when(userQueryService.getUserEntitiesByIds(List.of(disabled.getId(), goneId)))
-                    .thenReturn(List.of(disabled));
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId,
+                    List.of(disabled.getId(), goneId))).thenReturn(List.of(disabled));
 
             // Act: map the space for an owner or admin.
             List<ChatSpaceResponse> responses = mapper.toListResponses(readerId, true, List.of(space));
@@ -150,6 +150,34 @@ class ChatSpaceMapperUnitTest {
                     .createdAt(createdAt)
                     .version(4L)
                     .build());
+        }
+
+        @Test
+        @DisplayName("A named user whose account was deleted keeps their name, with member false")
+        void deletedUser_keepsTheirName() {
+            // Arrange: a space that names one user, whose account was soft deleted after they were named.
+            ChatSpace space = space("Engineering", 0);
+            User deleted = ChatMocks.user("Grace", "Hopper");
+            deleted.setDeleted(true);
+            when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId)).thenReturn(List.of());
+            when(chatSpaceMemberRepository.countReadersBySpaces(List.of(space.getId()))).thenReturn(List.of());
+            when(chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(List.of(space.getId())))
+                    .thenReturn(List.of());
+            when(chatSpaceOrganizationGroupRepository.findOrganizationGroupsBySpaceIds(List.of(space.getId())))
+                    .thenReturn(List.of());
+            when(chatSpaceMemberRepository.findBySpaceIdInOrderBySpaceIdAscUserIdAsc(List.of(space.getId())))
+                    .thenReturn(List.of(named(space, deleted.getId())));
+            when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any()))
+                    .thenReturn(List.of());
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(deleted.getId())))
+                    .thenReturn(List.of(deleted));
+
+            // Act: map the space for an owner or admin.
+            List<ChatSpaceResponse> responses = mapper.toListResponses(readerId, true, List.of(space));
+
+            // Assert: the deleted user shows with the name on their account and member false.
+            assertThat(responses.getFirst().users()).containsExactly(Map.entry(deleted.getId(),
+                    new ChatUserResponse(deleted.getId(), "Grace", "Hopper", "grace@example.com", false)));
         }
 
         @Test

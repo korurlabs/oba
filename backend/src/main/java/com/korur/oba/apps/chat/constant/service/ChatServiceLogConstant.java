@@ -151,6 +151,14 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_NAMED_MEMBERS_FOUND = "Chat space named members found: spaces {}, rows {}";
     public static final String CHAT_SPACE_NAMED_USERS_FINDING = "Chat space named users finding: spaces with names {}";
     public static final String CHAT_SPACE_NAMED_USERS_FOUND = "Chat space named users found: users {}";
+    public static final String CHAT_SPACE_ACTIVE_MEMBERS_FINDING = "Chat space active members finding: named users {}";
+    public static final String CHAT_SPACE_ACTIVE_MEMBERS_FOUND = "Chat space active members found: members {}";
+    public static final String CHAT_SPACE_OTHER_ACCOUNTS_FINDING = "Chat space other accounts finding: named users {}, active members {}";
+    public static final String CHAT_SPACE_OTHER_ACCOUNTS_FOUND = "Chat space other accounts found: others {}, accounts {}";
+    public static final String CHAT_SPACE_NAMED_USERS_BUILDING = "Chat space named users building: users {}";
+    public static final String CHAT_SPACE_NAMED_USERS_BUILT = "Chat space named users built: users {}";
+    public static final String CHAT_SPACE_USERS_BUILDING = "Chat space users of each space building: spaces {}";
+    public static final String CHAT_SPACE_USERS_BUILT = "Chat space users of each space built: spaces {}";
     public static final String CHAT_SPACE_RESPONSES_BUILDING = "Chat space responses building: spaces {}";
     public static final String CHAT_SPACE_RESPONSES_BUILT = "Chat space responses built: {}";
     public static final String CHAT_VISIBLE_SPACES_SELECTING = "Chat visible spaces selecting: spaces {}, ownerOrAdmin {}";
