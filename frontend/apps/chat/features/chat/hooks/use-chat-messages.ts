@@ -683,7 +683,7 @@ export interface UseChatMembersOptions {
 
 /**
  * Active members with their online state, for the mention list and the
- * members popover. Fetched once and filtered on the client; PRESENCE signals
+ * members panel. Fetched once and filtered on the client; PRESENCE signals
  * keep `online` current.
  */
 export function useChatMembers(options?: UseChatMembersOptions) {

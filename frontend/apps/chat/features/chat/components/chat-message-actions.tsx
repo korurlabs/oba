@@ -89,7 +89,7 @@ export const CHAT_MESSAGE_ROW_ATTRIBUTE = "data-chat-message";
 
 /**
  * The attribute on the parts of a message the reader reads or uses: the
- * header, the bubble, the reply quote, the files, the footer and the toolbar.
+ * header, the text, the reply quote, the files, the footer and the toolbar.
  * The rest of the row is margin, where a double-click replies; on a part a
  * double-click keeps selecting a word.
  */
