@@ -163,33 +163,18 @@ class ChatChannelMapperUnitTest {
         }
 
         @Test
-        @DisplayName("An update without a topic clears the stored topic")
-        void updateWithoutTopic_clearsTheTopic() {
+        @DisplayName("The topic is left to the channel service, which keeps it on an update without a version")
+        void update_leavesTheTopic() {
             // Arrange: a stored channel with the topic "Everything"; the update names no topic.
             ChatChannel channel = aStoredChannel(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("General", null,
-                    ChatChannelPurpose.GENERAL, null, null, null, 0L);
+                    ChatChannelPurpose.GENERAL, null, null, null, null);
 
             // Act: the update is applied.
             mapper.updateEntity(channel, request);
 
-            // Assert: the channel has no topic.
-            assertThat(channel.getTopic()).isNull();
-        }
-
-        @Test
-        @DisplayName("A new topic is stored without its surrounding spaces")
-        void newTopic_storesItTrimmed() {
-            // Arrange: a stored channel with the topic "Everything"; the update names " Release talk ".
-            ChatChannel channel = aStoredChannel(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
-            ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("General", null,
-                    ChatChannelPurpose.GENERAL, null, null, " Release talk ", 0L);
-
-            // Act: the update is applied.
-            mapper.updateEntity(channel, request);
-
-            // Assert: the channel has the topic "Release talk".
-            assertThat(channel.getTopic()).isEqualTo("Release talk");
+            // Assert: the channel still has the topic "Everything".
+            assertThat(channel.getTopic()).isEqualTo("Everything");
         }
 
         @Test

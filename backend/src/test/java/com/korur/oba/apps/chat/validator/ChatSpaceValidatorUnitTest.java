@@ -23,6 +23,7 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
+import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -446,6 +447,37 @@ class ChatSpaceValidatorUnitTest {
 
             // Act and Assert: the check refuses the group with the space mismatch code.
             assertThatThrownBy(() -> validator.ensureChannelSpaceGroup(null, group))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureGeneralChannelSpaceNamed: a full update of a General channel names its space")
+    class EnsureGeneralChannelSpaceNamed {
+
+        @Test
+        @DisplayName("A General channel with a space passes")
+        void generalWithSpace_passes() {
+            // Act and Assert: a General channel that names its space passes.
+            assertThatCode(() -> validator.ensureGeneralChannelSpaceNamed(ChatChannelPurpose.GENERAL, spaceId))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A purpose channel without a space passes")
+        void purposeChannelWithoutSpace_passes() {
+            // Act and Assert: a daily updates channel names no space and passes.
+            assertThatCode(() -> validator.ensureGeneralChannelSpaceNamed(ChatChannelPurpose.DAILY_UPDATES, null))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A General channel without a space is refused")
+        void generalWithoutSpace_isRefused() {
+            // Act and Assert: a General channel that names no space is refused with the space mismatch code.
+            assertThatThrownBy(() -> validator.ensureGeneralChannelSpaceNamed(ChatChannelPurpose.GENERAL, null))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());

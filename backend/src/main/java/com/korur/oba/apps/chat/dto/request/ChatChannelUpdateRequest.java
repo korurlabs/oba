@@ -19,13 +19,16 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
  * Purpose:
- * Full update of a channel: name, purpose and topic, optionally its space
- * and group, with the version the client read.
+ * Full update of a channel: name, purpose, topic, space and group, with the
+ * version the client read.
  *
  * Bigger picture:
  * The type and the visibility never change. Visibility is still accepted, as
  * null or PUBLIC, for clients that send it. A stale version answers 409, so an admin who edits from an
- * old copy does not overwrite a newer change; installed mobile apps send none, which is not checked.
+ * old copy does not overwrite a newer change. Installed mobile apps send no version and know neither the
+ * topic nor the place, so an update without a version keeps the stored topic, space and group, and is
+ * not checked. With a version every field applies: a null topic clears the topic, a null group puts the
+ * channel at the top of its space, and a GENERAL channel must name its space.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -53,27 +56,28 @@ public record ChatChannelUpdateRequest(
         @NotNull(message = "Purpose is required")
         ChatChannelPurpose purpose,
 
-        // The place rides on this update, not a move command of its own, because the channel dialog saves name
-        // and place together under one version check. Null keeps the place, so a client that only renames
-        // (installed mobile apps among them) does not move the channel.
-        @Schema(description = "Optional; another live space of the organization moves a GENERAL channel there, "
-                + "last in its group. Null keeps the space", nullable = true,
-                example = "3f6c2a1e-8b4d-4c9a-9e2f-1a7b5c3d9e01")
+        // The place rides on this update under one version check, so a full update states where the channel
+        // is; only an update without a version, which predates the place, leaves it as stored.
+        @Schema(description = "With a version: the channel's space, required for a GENERAL channel and null for "
+                + "a purpose channel; another space moves the channel there, last. Ignored without a version",
+                nullable = true, example = "3f6c2a1e-8b4d-4c9a-9e2f-1a7b5c3d9e01")
         UUID spaceId,
 
-        @Schema(description = "Optional; a group of the channel's (new) space moves the channel into it, last. "
-                + "Null keeps the group, or lists the channel at the top of a new space", nullable = true,
+        @Schema(description = "With a version: a group of that space, or null for the top of the space; a "
+                + "change of place puts the channel last there. Ignored without a version", nullable = true,
                 example = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b")
         UUID spaceGroupId,
 
-        @Schema(description = "Optional line under the channel name, stored trimmed; null clears it",
+        @Schema(description = "Line under the channel name, stored trimmed. With a version null clears it; "
+                + "without one the stored topic stays, as installed mobile apps do not send it",
                 nullable = true, example = "Release planning and status")
         @NullOrNotBlank
         @Size(max = ChatConstant.MAX_CHANNEL_TOPIC_LENGTH, message = "Topic must be at most 250 characters")
         String topic,
 
         @Schema(description = "The channel version the change is based on; another one answers 409. Optional because "
-                + "installed mobile apps do not send it: an update without it runs unchecked", nullable = true, example = "3")
+                + "installed mobile apps do not send it: an update without it runs unchecked and keeps the topic, "
+                + "space and group", nullable = true, example = "3")
         Long version
 ) {
 }
