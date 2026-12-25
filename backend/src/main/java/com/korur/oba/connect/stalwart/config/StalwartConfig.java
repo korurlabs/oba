@@ -18,6 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
+import com.korur.oba.connect.stalwart.client.StalwartMailWriteClient;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -94,6 +95,17 @@ public class StalwartConfig {
                 .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
                 .build();
         return new StalwartMailClient(stalwartJmapClient, lenientMapper, loggingService);
+    }
+
+    /**
+     * Creates the client that changes mail.
+     *
+     * @param stalwartJmapClient sends the methods
+     * @return the client
+     */
+    @Bean
+    public StalwartMailWriteClient stalwartMailWriteClient(StalwartJmapClient stalwartJmapClient) {
+        return new StalwartMailWriteClient(stalwartJmapClient, loggingService);
     }
 
     /**

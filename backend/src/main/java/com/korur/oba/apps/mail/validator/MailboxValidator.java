@@ -13,16 +13,24 @@ import lombok.RequiredArgsConstructor;
 import java.util.Optional;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.stalwart.dto.StalwartEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
+import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -94,6 +102,21 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures a file is small enough to pass on.
+     *
+     * @param size the file's size in bytes
+     * @throws ValidationException VAL_ATTACHMENT_TOO_LARGE above the limit
+     */
+    public void ensureFileSize(long size) {
+        // The mail server says how large a file is before it is fetched
+        if (size > MailboxConstant.FILE_MAX_BYTES) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_TOO_LARGE, size,
+                    MailboxConstant.FILE_MAX_BYTES);
+            throw new ValidationException(ExceptionDomainMailError.VAL_ATTACHMENT_TOO_LARGE);
+        }
+    }
+
+    /**
      * Ensures the user is in a mailbox.
      *
      * @param mailboxes the mailboxes the user's sign-in opened
@@ -105,6 +128,110 @@ public class MailboxValidator {
         if (!mailboxes.accounts().containsKey(mailbox)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAILBOX_NOT_OPEN, mailbox);
             throw new NotFoundException(ExceptionDomainStalwartError.NOT_MAILBOX_FOUND);
+        }
+    }
+
+    /**
+     * Ensures an id led to a mail. Every way it can fail gives the same answer, so nobody learns whether an id
+     * belongs to somebody else's mail.
+     *
+     * @param found  what the id led to, or empty
+     * @param mailId the id the web app sent
+     * @param <T>    a part of finding the mail: its place, the mail itself or its folder
+     * @return what was found
+     * @throws NotFoundException NOT_MAIL_FOUND when it led to nothing
+     */
+    public <T> T ensureMail(Optional<T> found, String mailId) {
+        // A mail of nobody, of somebody else and a deleted one look the same
+        if (found.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_FOUND, mailId);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_MAIL_FOUND);
+        }
+        return found.get();
+    }
+
+    /**
+     * Ensures a mail has the file that was asked for.
+     *
+     * @param found the file, or empty
+     * @param mail  the mail
+     * @return the file
+     * @throws NotFoundException NOT_ATTACHMENT_FOUND when the mail has no such file
+     */
+    public StalwartEmailPart ensureAttachment(Optional<StalwartEmailPart> found, FoundMail mail) {
+        // Also for a file of another mail of the same user
+        if (found.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_NOT_FOUND, mail);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_ATTACHMENT_FOUND);
+        }
+        return found.get();
+    }
+
+    /**
+     * Ensures the mail server still had the mail that was changed.
+     *
+     * @param isFound  whether it had the mail
+     * @param location the mail
+     * @throws NotFoundException NOT_MAIL_FOUND when it is gone
+     */
+    public void ensureChanged(boolean isFound, MailLocation location) {
+        // Another mail program can destroy a mail between reading and changing it
+        if (!isFound) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_FOUND,
+                    location.toMailId());
+            throw new NotFoundException(ExceptionDomainMailError.NOT_MAIL_FOUND);
+        }
+    }
+
+    /**
+     * Ensures there is a folder that can take the role the server refused a new folder for.
+     *
+     * @param folder the folder of the same name, when it has no role
+     * @param role   the JMAP role
+     * @return the folder
+     * @throws BadGatewayException when the server neither creates the folder nor has one
+     */
+    public StalwartMailbox ensureFolder(Optional<StalwartMailbox> folder, String role) {
+        // A mail has no place to go, and must not be told to be there
+        if (folder.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FOLDER_MISSING, role);
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        }
+        return folder.get();
+    }
+
+    /**
+     * Ensures a change was undone.
+     *
+     * @param isRestored whether the server had the mail and the folders it was in
+     * @param restore    what the change did
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail or its earlier folder is gone
+     */
+    public void ensureRestored(boolean isRestored, MailRestore restore) {
+        // A folder that was deleted since cannot take its mail back
+        if (!isRestored) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.CHANGE_NOT_FOUND,
+                    restore.mailId());
+            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
+        }
+    }
+
+    /**
+     * Ensures a mail is still where a change put it, so undoing that change does not undo a later one.
+     *
+     * @param email   the mail as it is now, or empty
+     * @param restore what the change did
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail is gone or was moved again since
+     */
+    public void ensureStillThere(Optional<StalwartEmail> email, MailRestore restore) {
+        // A change that moved nothing can be undone wherever the mail is now
+        boolean isMovedOn = email.isPresent() && restore.movedTo() != null
+                && !email.get().mailboxIds().containsKey(restore.movedTo());
+        // Both are too late to undo, and the web app says the same for them
+        if (email.isEmpty() || isMovedOn) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.CHANGE_NOT_FOUND,
+                    restore.mailId());
+            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
         }
     }
 
