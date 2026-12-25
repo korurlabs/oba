@@ -86,7 +86,7 @@ public class ChatSpaceController {
     @Operation(summary = "List chat spaces",
             description = "The spaces the caller reads by name or through an organization group; OWNER and ADMIN "
                     + "get every space, with member false where they do not read it. Organization group names "
-                    + "are filled for OWNER and ADMIN only")
+                    + "and the named members with their names are filled for OWNER and ADMIN only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),

@@ -124,8 +124,8 @@ class ChatChannelQueryServiceImplUnitTest {
     class ListChannels {
 
         @Test
-        @DisplayName("A member sees every public channel, oldest first, with everyone active in the organization as its head count")
-        void member_seesPublicChannelsInCreationOrder() {
+        @DisplayName("A member sees every public channel in the layout order (space, group, position), with everyone active in the organization as its head count")
+        void member_seesPublicChannelsInLayoutOrder() {
             // Arrange
             // The organization has two public channels.
             ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
@@ -138,7 +138,7 @@ class ChatChannelQueryServiceImplUnitTest {
             // Act: the member opens the channel list.
             List<ChatChannelResponse> channelList = service.listChannels(user, organizationId);
 
-            // Assert: both channels are listed, oldest first; the member counts as in them and sees twelve people.
+            // Assert: both channels are listed in the layout order the repository returns; the member counts as in them and sees twelve people.
             assertThat(channelList).extracting(ChatChannelResponse::id)
                     .containsExactly(general.getId(), updates.getId());
             assertThat(channelList.get(0).member()).isTrue();

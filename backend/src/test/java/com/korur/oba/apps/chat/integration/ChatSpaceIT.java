@@ -38,6 +38,8 @@ import com.korur.oba.support.RequestStatements;
  * a member never sees those names, and the member list of a space answers 404 to a member who does not
  * read it and to anyone for an unknown space, while an admin outside a space sees its readers. A list of
  * five spaces runs as many statements as a list of two.
+ * Proves the named members: an admin gets the users named on a space and not those only a group reaches,
+ * and a member gets none.
  * Proves the writes: an admin creates a space that a named member then lists, renames it, and deletes it
  * only once it holds no channel, after which the member no longer lists it; a member may not create one.
  * A rename based on an outdated version answers 409, and two renames in a row each based on the version
@@ -150,7 +152,25 @@ class ChatSpaceIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.data[*].id").value(not(hasItem(boardSpaceId.toString()))))
                 .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].member").value(contains(true)))
                 .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberCount").value(contains(1)))
-                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].organizationGroups[*]").isEmpty());
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].organizationGroups[*]").isEmpty())
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberIds[*]").isEmpty());
+    }
+
+    @Test
+    @DisplayName("An admin gets the users named on a space, without a reader that only a group reaches")
+    void admin_getsOnlyTheNamedMembers() throws Exception {
+        // Arrange: the admin reads the team space through a custom group only
+        UUID groupId = insertCustomGroup(organizationId, "Directors", tenant.admin().getUser().getId());
+        jdbcTemplate.update("INSERT INTO kazan.chat_space_organization_groups (space_id, group_id) VALUES (?, ?)",
+                teamSpaceId, groupId);
+
+        // Act and Assert: the team space counts both readers but names only the member, and the board space nobody
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberCount").value(contains(2)))
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberIds[*]")
+                        .value(contains(tenant.member().getUser().getId().toString())))
+                .andExpect(jsonPath("$.data[?(@.id == '" + boardSpaceId + "')].memberIds[*]").isEmpty());
     }
 
     @Test
