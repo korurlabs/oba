@@ -14,10 +14,6 @@ public final class MailContentLogConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
-    public static final String SIZE_CHECKING = "Checking the size of mail {}";
-    public static final String SIZE_CHECKED = "Checked the size of mail {}: bytes={}, readable={}";
-    public static final String CONTENT_READING = "Reading what mail {} says: parts={}";
-    public static final String CONTENT_READ = "Read what mail {} says: characters={}, html={}, cut={}";
     public static final String TAGS_COUNTING = "Counting the tags of HTML: characters={}";
     public static final String TAGS_COUNTED = "Counted the tags of HTML: tags={}, tooComplex={}";
     public static final String HTML_FILTERING = "Filtering HTML: characters={}, remoteImages={}";
