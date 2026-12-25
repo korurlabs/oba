@@ -1,4 +1,4 @@
-package com.korur.oba.apps.mail.helper;
+package com.korur.oba.apps.mail.util;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
@@ -11,10 +11,10 @@ import com.korur.oba.apps.mail.constant.MailboxConstant;
  * @since 2026-12-24
  * @updated 2026-12-24
  */
-public final class MailFileNameHelper {
+public final class MailFileNameUtil {
 
-    private MailFileNameHelper() {
-        throw new UnsupportedOperationException("Helper class should not be instantiated");
+    private MailFileNameUtil() {
+        throw new UnsupportedOperationException("Utility class should not be instantiated");
     }
 
     /**

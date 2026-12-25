@@ -31,6 +31,8 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
+import static com.korur.oba.connect.stalwart.constant.StalwartJmapConstant.*;
+
 /**
  * Moves and marks mails, and puts them back. Each change answers with what puts it back.
  *
@@ -44,7 +46,6 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 public class MailChangeHelper {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailChangeHelper.class);
-    private static final String PATCH_FOLDERS = "mailboxIds";
     private static final String PATCH_KEYWORD = "keywords/";
 
     private final StalwartMailClient stalwartMailClient;
@@ -65,7 +66,7 @@ public class MailChangeHelper {
         // The folder to put it in
         String folderId = findOrCreateFolder(mailboxes, mail.location().accountId(), mail.folders(), role);
         // It leaves every folder it was in
-        update(mailboxes, mail.location(), Map.of(PATCH_FOLDERS, Map.of(folderId, true)));
+        update(mailboxes, mail.location(), Map.of(FIELD_MAILBOX_IDS, Map.of(folderId, true)));
         return new MailRestore(mail.location().toMailId(), List.copyOf(mail.email().mailboxIds().keySet()), folderId,
                 Map.of());
     }
@@ -130,7 +131,7 @@ public class MailChangeHelper {
             folders.put(folderId, true);
         }
         if (!folders.isEmpty()) {
-            patch.put(PATCH_FOLDERS, folders);
+            patch.put(FIELD_MAILBOX_IDS, folders);
         }
         for (Map.Entry<String, Boolean> keyword : keywords.entrySet()) {
             // JMAP takes a mark away with null
