@@ -102,7 +102,6 @@
       "draftSaved": "Taslak kaydedildi",
       "errors": {
         "undoTooLate": "Bunu geri almak için artık çok geç.",
-        "notPutBack": "Bu posta gönderilmedi, ancak eski hâline getirilemedi. Bu arada taşınmış veya silinmiş.",
         "senderRefused": "Bu adresten posta gönderemezsiniz.",
         "recipientInvalid": "Bu tam bir posta adresi değil.",
         "notSent": "Posta sunucusu bu postayı kabul etmedi. Gönderilmedi.",

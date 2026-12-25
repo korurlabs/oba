@@ -156,23 +156,6 @@ describe("sending once", () => {
     expect(new Set(sendIds(SEND)).size).toBe(2);
   });
 
-  test("a reply that was stopped but not put back says so, and its text comes back", async () => {
-    const mail = findMail("atlas-network");
-    if (!mail) throw new Error("The sample has no mail to answer");
-    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
-    await screen.byTag("textarea")[0]?.change("Thanks!");
-    await submit(screen);
-    // The answered mail is as it was; only the reply in Sent was moved by somebody.
-    changeMails([mail]);
-    failRequests("post /mail/undo", new Refusal(409, "MAIL_STA_001"));
-    await undo(screen);
-    expect(toasts.at(-1)?.text).toBe(
-      "This mail was not sent, but we could not put it back as it was. It was moved or deleted in the meantime."
-    );
-    await press(screen, "Atlas network check");
-    expect(screen.byTag("textarea")[0]?.value).toBe("Thanks!");
-  });
-
   test("a reply whose outcome is unclear keeps its text, and its id for another try", async () => {
     const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
     await screen.byTag("textarea")[0]?.change("Thanks!");
