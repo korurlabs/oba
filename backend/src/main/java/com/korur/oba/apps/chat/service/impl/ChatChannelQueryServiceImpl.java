@@ -93,8 +93,7 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
         Set<UUID> readSpaceIds = chatSpaceQueryService.findSpaceIdsByUser(organizationId, user.getId());
         // Only the channels of the apps the reader may open are listed.
         List<ChatChannel> openChannels = selectChannelsOfOpenApps(organizationId, user.getId(),
-                chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId,
-                        ChatChannelVisibility.DIRECT));
+                chatChannelRepository.findListedChannels(organizationId, ChatChannelVisibility.DIRECT));
         // Of those, every channel without a space and the channels of the spaces the reader reads.
         List<ChatChannel> readableChannels = selectChannelsOfReadSpaces(openChannels, ownerOrAdmin, readSpaceIds);
         // One response per channel, member meaning a reader of the channel's space.
