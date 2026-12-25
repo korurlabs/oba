@@ -142,7 +142,12 @@ describe("files of a new mail", () => {
 
   test.each([
     [new Refusal(429, "STW_API_001"), "You have uploaded 300 MB in an hour"],
-    [new Refusal(413), "A file can be at most 25 MB."],
+    [new Refusal(413), "The mail server takes at most 25 MB."],
+    [
+      new Refusal(413, "GEN_API_008").withValues({ limitBytes: 26 * 1024 * 1024 }),
+      "The mail server takes at most 26 MB.",
+    ],
+    [new Refusal(422, "MAIL_VAL_006"), "The file could not be read. Pick it again."],
     ["offline", "There is no connection"],
   ] as const)("say why they were not attached after %o", async (failure, reason) => {
     const screen = await compose();
@@ -151,6 +156,19 @@ describe("files of a new mail", () => {
     expect(texts()[0]).toContain("a.txt was not attached.");
     expect(texts()[0]).toContain(reason);
     expect(screen.byAttribute("aria-label", "Remove a.txt")).toEqual([]);
+  });
+
+  test("go once more by themselves when the server passed nothing on", async () => {
+    const screen = await compose();
+    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", 0.2));
+    await attach(screen, file("a.txt"));
+    allowRequests();
+    await screen.act(() => Bun.sleep(400));
+    await screen.settle();
+    expect(uploads()).toBe(2);
+    expect(texts()).toEqual([]);
+    await submit(screen);
+    expect(sentFiles("post /mail/messages")).toEqual(["upload-a.txt"]);
   });
 
   test("hold the mail back while they are on their way, and stop when the user leaves", async () => {
