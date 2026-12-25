@@ -5,6 +5,7 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailUndoConstant;
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 
 /**
  * What undoes a change of mail. The web app keeps it as a token and sends it back, so Oba stores nothing. The token
@@ -14,9 +15,10 @@ import com.korur.oba.apps.mail.constant.MailUndoConstant;
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-24
- * @param restores the mails to put back, in order
+ * @param submissionId the sending to cancel first, or null when nothing was sent
+ * @param restores     the mails to put back, in order
  */
-public record MailUndo(List<MailRestore> restores) {
+public record MailUndo(String submissionId, List<MailRestore> restores) {
 
     // A change touches a few mails at most.
     private static final int MAX_RESTORES = 4;
@@ -27,5 +29,9 @@ public record MailUndo(List<MailRestore> restores) {
         }
         // The copy refuses an empty place in the list, which only a forged token has
         restores = List.copyOf(restores);
+        // Only a mail that was sent has one, and the token could name anything
+        if (submissionId != null && !MailboxConstant.SERVER_ID.matcher(submissionId).matches()) {
+            throw new IllegalArgumentException(MailUndoConstant.STATE_WRONG);
+        }
     }
 }
