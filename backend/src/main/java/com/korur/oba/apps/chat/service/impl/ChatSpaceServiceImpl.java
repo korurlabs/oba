@@ -212,47 +212,60 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Transactional
     public ChatSpaceResponse addMembers(User user, UUID organizationId, UUID spaceId,
                                         ChatChannelMembersRequest request) {
+        // Record which space gets members and how many users were asked for; the log context says who asked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDING,
                 spaceId, request.userIds().size());
 
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
-        // Every user is an active member of the organization, agents included.
-        chatValidator.ensureSpaceMembersActive(request.userIds(),
-                organizationMemberQueryService.findStatusesByUserIds(organizationId, request.userIds()));
-        // Every user may open Chat.
+        // The membership status of each requested user who belongs to the organization.
+        Map<UUID, OrganizationMemberStatus> memberStatuses = organizationMemberQueryService.findStatusesByUserIds(
+                organizationId, request.userIds());
+        // Every requested user is an active member of the organization, agents included.
+        chatValidator.ensureSpaceMembersActive(request.userIds(), memberStatuses);
+        // Every requested user may open Chat.
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, request.userIds());
-        // The users are named in one statement; users named already stay as they are.
+        // The users are named in one statement; users named already stay as they are and are not counted.
         int newlyNamed = chatSpaceMemberRepository.insertMembersIfAbsent(spaceId, request.userIds());
         // The space's readers, the requested users among them, and the online owners and admins hear of it.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.MEMBERS_ADDED,
                 organizationId, spaceId, request.userIds()));
+        // An owner or admin reads every space, which the response tells the client.
+        boolean callerIsOwnerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)
+                .contains(user.getId());
+        // The caller gets the space as the space list shows it.
+        ChatSpaceResponse spaceWithItsMembers = chatSpaceMapper.toResponse(user.getId(), callerIsOwnerOrAdmin,
+                space);
 
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDED,
+        // Record how many users were newly named, the business event of this write.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDED,
                 spaceId, newlyNamed);
-        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
-        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
+        return spaceWithItsMembers;
     }
 
     @Override
     @Transactional
     public void removeMember(User user, UUID organizationId, UUID spaceId, UUID userId) {
+        // Record which user is taken off which space; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBER_REMOVING,
                 spaceId, userId);
 
         // A space the caller does not see is reported as missing, before any permission check.
         chatSpaceQueryService.verifySpaceAccess(organizationId, user.getId(), spaceId);
-        // Owners and admins remove anyone, everyone else only themselves.
-        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
-        chatValidator.ensureCanRemoveSpaceMember(spaceId, user.getId(), ownerOrAdmin, userId);
+        // An owner or admin decides who reads a space.
+        boolean callerIsOwnerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)
+                .contains(user.getId());
+        // Owners and admins take anyone off the list, everyone else only themselves.
+        chatValidator.ensureCanRemoveSpaceMember(spaceId, user.getId(), callerIsOwnerOrAdmin, userId);
         // The user is taken off the list; a user reached through an organization group keeps reading the space.
-        int removed = chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, userId);
+        int removedRows = chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, userId);
         // The readers and the removed user hear of it; the removed user's open subscriptions are checked again.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(
                 ChatSpaceChangedEvent.Type.MEMBERS_REMOVED, organizationId, spaceId, List.of(userId)));
 
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBER_REMOVED,
-                spaceId, userId, removed);
+        // Record the removal and whether the user was on the list, the business event of this write.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBER_REMOVED,
+                spaceId, userId, removedRows);
     }
 
     /**

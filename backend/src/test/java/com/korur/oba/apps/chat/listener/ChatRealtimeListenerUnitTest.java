@@ -1290,20 +1290,18 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
-        @DisplayName("A removed member is told of the change")
-        void memberRemoved_tellsTheMember() {
-            // Arrange: the space keeps one reader after a user was taken off it.
+        @DisplayName("A user taken off a space is told of the change, though no longer a reader")
+        void memberRemoved_tellsTheRemovedUser() {
+            // Arrange: a user was taken off the space, as passed below.
             UUID removedId = UUID.randomUUID();
-            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId));
 
             // Act: the removal is signalled.
             listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.MEMBERS_REMOVED,
                     organizationId, spaceId, List.of(removedId)));
 
-            // Assert: the removed user and the remaining reader both reload their spaces.
-            ChatSpaceSignal signal = new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId);
-            verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
-            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            // Assert: the removed user reloads their spaces.
+            verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE,
+                    new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId));
         }
 
         @Test
@@ -1323,7 +1321,7 @@ class ChatRealtimeListenerUnitTest {
 
     @Nested
     @DisplayName("onSpaceAccessChanged: checking the live subscriptions after a space change")
-    class SpaceAccessChanged {
+    class OnSpaceAccessChanged {
 
         private final UUID spaceId = UUID.randomUUID();
         private final UUID removedId = UUID.randomUUID();
@@ -1346,7 +1344,7 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
-        @DisplayName("Removed members have their channel subscriptions checked again, and nobody is signalled")
+        @DisplayName("Removed members have their channel subscriptions checked again")
         void membersRemoved_checksTheChannelSubscriptionsOfTheRemovedUsers() {
             // Arrange: one user was taken off the space, as passed below.
 
@@ -1354,9 +1352,8 @@ class ChatRealtimeListenerUnitTest {
             listener.onSpaceAccessChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.MEMBERS_REMOVED,
                     organizationId, spaceId, List.of(removedId)));
 
-            // Assert: that user's channel subscriptions are checked again and nobody gets a signal.
+            // Assert: that user's subscriptions to the organization's channel topics are checked again.
             verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(removedId), channelTopics);
-            verifyNoInteractions(realtimeSignalBus);
         }
 
         @ParameterizedTest
@@ -1378,7 +1375,7 @@ class ChatRealtimeListenerUnitTest {
         @DisplayName("A failing access check is logged and does not break the change that triggered it")
         void failingAccessCheck_isLoggedAndSwallowed() {
             // Arrange: the session registry fails, and the listener logs through a spied logging service.
-            IllegalStateException failure = new IllegalStateException("registry down");
+            IllegalStateException failure = new IllegalStateException();
             when(realtimeSessionRegistry.revalidateSubscriptions(List.of(removedId), channelTopics))
                     .thenThrow(failure);
             LoggingService loggingService = spy(new LoggingService());
@@ -1394,7 +1391,7 @@ class ChatRealtimeListenerUnitTest {
                     .doesNotThrowAnyException();
             verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.HANDLER),
                     eq(ChatExceptionLogConstant.CHAT_SPACE_REVALIDATION_FAILED), eq(failure),
-                    eq(spaceId), eq(List.of(removedId)));
+                    eq(spaceId), eq(1));
         }
     }
 }

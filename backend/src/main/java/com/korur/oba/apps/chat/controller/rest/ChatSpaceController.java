@@ -229,7 +229,7 @@ public class ChatSpaceController {
      * @updated 2026-12-24
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
-     * @param spaceId        the space
+     * @param spaceId        ID of the space
      * @param request        the users to name
      * @return the space
      */
@@ -241,6 +241,7 @@ public class ChatSpaceController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
             @ApiResponse(responseCode = "422", description = "Missing userIds or more than 200 (GEN_VAL_001), a user who "
@@ -273,8 +274,8 @@ public class ChatSpaceController {
      * @updated 2026-12-24
      * @param user           the caller
      * @param organizationId the request's organization
-     * @param spaceId        the space
-     * @param userId         the user to take off the list
+     * @param spaceId        ID of the space
+     * @param userId         ID of the user to take off the list
      * @return an empty success response
      */
     @DeleteMapping(CHAT_SPACES_PATH + "/{spaceId}/members/{userId}")
@@ -284,7 +285,8 @@ public class ChatSpaceController {
                     + "an organization group keeps reading the space")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed ID"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Removing someone else without OWNER or ADMIN (KAZ_SEC_016), membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found or not seen (KAZ_NOT_034)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
