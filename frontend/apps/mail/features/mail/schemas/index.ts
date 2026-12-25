@@ -124,6 +124,9 @@ export const composeFormSchema = (t: (key: "toRequired" | "toInvalid") => string
     to: z.string().trim().min(1, t("toRequired")).email(t("toInvalid")),
   });
 
+/** The longest values the API takes. */
+export const LONGEST = { to: 320, subject: 900, text: 200_000 } as const;
+
 /** A written mail, to send or to keep as a draft. */
 export const writtenMailSchema = composeValuesSchema.extend({
   /** The draft it continues; null when it was never saved. */

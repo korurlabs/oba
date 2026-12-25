@@ -63,7 +63,7 @@
     },
     "empty": {
       "inbox": "Your inbox is empty.",
-      "later": "Mail you put aside with Later comes back to your inbox tomorrow morning.",
+      "later": "Mail you put aside with Later appears here.",
       "drafts": "Mail you save as a draft appears here.",
       "sent": "Mail you send appears here.",
       "archive": "Mail you archive appears here.",
@@ -89,7 +89,7 @@
       "error": "That did not work. Try again.",
       "moved": {
         "inbox": "Moved to inbox",
-        "later": "Back in your inbox tomorrow",
+        "later": "Moved to Later",
         "archive": "Mail archived"
       },
       "attachmentSaved": "Saved in Drive",

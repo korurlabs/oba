@@ -63,7 +63,7 @@
     },
     "empty": {
       "inbox": "Gelen kutunuz boş.",
-      "later": "Sonra ile ertelediğiniz postalar yarın sabah gelen kutunuza döner.",
+      "later": "Sonra ile ayırdığınız postalar burada görünür.",
       "drafts": "Taslak olarak kaydettiğiniz postalar burada görünür.",
       "sent": "Gönderdiğiniz postalar burada görünür.",
       "archive": "Arşivlediğiniz postalar burada görünür.",
@@ -89,7 +89,7 @@
       "error": "Bu işlem yapılamadı. Tekrar deneyin.",
       "moved": {
         "inbox": "Gelen kutusuna taşındı",
-        "later": "Yarın gelen kutunuzda",
+        "later": "Sonra klasörüne taşındı",
         "archive": "Posta arşivlendi"
       },
       "attachmentSaved": "Drive'a kaydedildi",

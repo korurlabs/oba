@@ -11,7 +11,7 @@ import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@oba/u
 import { cn } from "@/lib/utils";
 import { dropDraftUndo, useDeleteMail, useSaveDraft, useSendMail } from "../hooks/use-mail-changes";
 import { useUnsentMail } from "../hooks/use-unsent";
-import { composeFormSchema, MailSenderSchema, type ComposeValues } from "../schemas";
+import { composeFormSchema, LONGEST, MailSenderSchema, type ComposeValues } from "../schemas";
 
 const FIELD =
   "placeholder:text-muted-foreground h-11 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0";
@@ -134,7 +134,13 @@ export function ComposeForm({
             </ComposeRow>
             <ComposeRow name="to" label={t("to")}>
               {(field) => (
-                <Input {...field} type="email" placeholder={t("toPlaceholder")} className={FIELD} />
+                <Input
+                  {...field}
+                  type="email"
+                  maxLength={LONGEST.to}
+                  placeholder={t("toPlaceholder")}
+                  className={FIELD}
+                />
               )}
             </ComposeRow>
             <ComposeRow name="subject" label={t("subject")}>
@@ -142,6 +148,7 @@ export function ComposeForm({
                 <Input
                   {...field}
                   type="text"
+                  maxLength={LONGEST.subject}
                   placeholder={t("subjectPlaceholder")}
                   className={FIELD}
                 />
@@ -157,6 +164,7 @@ export function ComposeForm({
                 {...field}
                 aria-label={t("text")}
                 placeholder={t("textPlaceholder")}
+                maxLength={LONGEST.text}
                 className="placeholder:text-muted-foreground focus-visible:border-ring mx-2 my-2 min-h-32 w-auto flex-1 resize-none rounded-[14px] border border-transparent bg-transparent px-3 py-2 text-base leading-[1.6] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:mx-4"
               />
             )}
