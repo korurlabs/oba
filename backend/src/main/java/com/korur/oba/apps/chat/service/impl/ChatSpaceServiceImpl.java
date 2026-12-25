@@ -102,16 +102,16 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Transactional
     public ChatSpaceResponse createSpace(User user, UUID organizationId, ChatSpaceCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATING,
-                organizationId, request.memberIds().size());
+                request.memberIds().size());
 
         // The organization is locked first, so two creates count its spaces one after the other.
         organizationQueryService.lockOrganization(organizationId);
         // The organization's live spaces, in its order.
         List<ChatSpace> spaces = chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId);
         // An organization has at most 50 spaces.
-        chatValidator.ensureSpaceLimitNotReached(organizationId, spaces.size());
+        chatValidator.ensureSpaceLimitNotReached(spaces.size());
         // Every requested user is an active member of the organization.
-        chatValidator.ensureSpaceMembersActive(organizationId, request.memberIds(),
+        chatValidator.ensureSpaceMembersActive(request.memberIds(),
                 organizationMemberQueryService.findStatusesByUserIds(organizationId, request.memberIds()));
         // Every requested user may open Chat.
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, request.memberIds());
@@ -129,7 +129,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
                 organizationId, space.getId(), peopleToName));
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATED,
-                space.getId(), organizationId, space.getPosition());
+                space.getId(), space.getPosition());
         // An owner or admin reads every space, which the response tells the client.
         boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
         return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
