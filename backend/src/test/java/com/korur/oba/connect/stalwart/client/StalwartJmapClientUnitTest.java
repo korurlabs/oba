@@ -178,6 +178,24 @@ class StalwartJmapClientUnitTest {
         }
 
         @Test
+        @DisplayName("A change of a mailbox that changed meanwhile is told to the caller, who tries again")
+        void changedMailbox_isAnswered() {
+            // Arrange: the caller saw an older state, and its second method builds on the first.
+            stalwart.answerMethod("Email/set", "{}");
+            stalwart.answerMethod("EmailSubmission/set", "{}");
+            stalwart.changeState("Email", "state-2");
+
+            // Act: change it.
+            StalwartMethodAnswers answers = client.call(AYLA, StalwartConstant.USING_SUBMISSION, List.of(
+                    new StalwartMethodCall("Email/set", Map.of("accountId", "acc-ayla", "ifInState", "state-1"),
+                            "change"),
+                    new StalwartMethodCall("EmailSubmission/set", Map.of("accountId", "acc-ayla"), "sending")));
+
+            // Assert: why, for the first method, instead of an outcome that nobody knows.
+            assertThat(answers.find("change").path("type").asString()).isEqualTo("stateMismatch");
+        }
+
+        @Test
         @DisplayName("A method the server leaves unanswered fails the request")
         void missingAnswer_throwsBadGateway() {
             // Arrange: the server answers the request, but not the method in it.

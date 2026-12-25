@@ -36,6 +36,8 @@ public final class MailboxServiceLogConstant {
     public static final String SENDING_MARKED = "Mail {} may still be on its way to the mail server";
     public static final String SENDING_SETTLED = "It is known what became of mail {}";
     public static final String SENDING_CHECKED = "Checked whether mail {} may still be on its way: settled={}";
+    public static final String COPIES_DISCARDING = "Moving {} unsent copies of a mail to the trash";
+    public static final String COPIES_DISCARDED = "Moved {} unsent copies of a mail to the trash";
     public static final String EARLIER_FINDING = "Looking for an earlier mail with messageId={}";
     public static final String EARLIER_FOUND = "Looked for an earlier mail with messageId={}: sent={}";
     public static final String REFUSED_FINDING = "Reading which addresses of mail {} were refused";
