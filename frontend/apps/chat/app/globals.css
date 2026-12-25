@@ -79,6 +79,7 @@
   --color-chat-ink: var(--chat-ink);
   --color-chat-online: var(--chat-online);
   --color-chat-alert: var(--chat-alert);
+  --color-chat-alert-foreground: var(--chat-alert-foreground);
   --color-chat-alert-text: var(--chat-alert-text);
 
   --color-chat-avatar-blue: var(--chat-avatar-blue);
@@ -134,6 +135,7 @@
   --chat-ink: #08121d;
   --chat-online: #22c55e;
   --chat-alert: #eb3333;
+  --chat-alert-foreground: #ffffff;
 
   /* A person's avatar and, readable on the pane, the colour of their name. */
   --chat-avatar-blue: #4aa3ff;
