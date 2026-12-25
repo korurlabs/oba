@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 2. Third-party
+import com.jayway.jsonpath.JsonPath;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -38,6 +39,8 @@ import com.korur.oba.support.RequestStatements;
  * five spaces runs as many statements as a list of two.
  * Proves the writes: an admin creates a space that a named member then lists, renames it, and deletes it
  * only once it holds no channel, after which the member no longer lists it; a member may not create one.
+ * A rename based on an outdated version answers 409, and two renames in a row each based on the version
+ * the previous one answered both pass.
  * A create past 50 spaces, naming a non-member or a member without Chat, with a blank name or with a null
  * member ID is refused, and an unknown space answers 404 to a rename and a delete.
  * Proves the member writes: an admin names members, agents included, and a request that names a user twice
@@ -231,6 +234,24 @@ class ChatSpaceIT extends AbstractTenantIT {
         String storedName = jdbcTemplate.queryForObject("SELECT name FROM kazan.chat_spaces WHERE id = ?",
                 String.class, boardSpaceId);
         assertEquals("Owners", storedName);
+    }
+
+    @Test
+    @DisplayName("Two renames in a row, each based on the version the previous one answered, both pass")
+    void secondRename_withTheReturnedVersion_passes() throws Exception {
+        // Arrange: a first rename answers the raised version.
+        String body = mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId),
+                        jwtOf(tenant.admin().getUser()), "{\"name\":\"Directors\",\"version\":0}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        Integer returnedVersion = JsonPath.read(body, "$.data.version");
+
+        // Act and Assert: a second rename based on that version passes and raises it again.
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Owners\",\"version\":" + returnedVersion + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("Owners"))
+                .andExpect(jsonPath("$.data.version").value(returnedVersion + 1));
     }
 
     @Test
