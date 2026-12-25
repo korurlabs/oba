@@ -158,7 +158,7 @@ export const LONGEST = { to: 320, subject: 900, text: 200_000 } as const;
 
 /** The files the API takes with one mail, and the size of each. */
 export const MAX_FILES = 20;
-export const MAX_FILE_BYTES = 12 * 1024 * 1024;
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 /** A written mail, to send or to keep as a draft. */
 export type WrittenMail = ComposeValues & {
