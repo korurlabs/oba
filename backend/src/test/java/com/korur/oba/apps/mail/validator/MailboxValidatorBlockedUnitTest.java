@@ -36,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * @updated 2026-12-25
  */
 @DisplayName("What may be done with a mail that is blocked or deleted")
-class MailboxValidatorUnitBlockedTest {
+class MailboxValidatorBlockedUnitTest {
 
     private final MailboxValidator validator = new MailboxValidator(new LoggingService());
 
