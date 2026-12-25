@@ -95,6 +95,43 @@ public class MailChangeHelper {
     }
 
     /**
+     * Puts a mail in the trash that nobody needs to get back.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param location  the mail
+     * @param folders   the folders of its mailbox
+     * @throws NotFoundException NOT_MAIL_FOUND when the mail is gone
+     */
+    public void discard(OpenMailboxes mailboxes, MailLocation location, MailFolders folders) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGING, location);
+        // The mail server empties the trash by itself after a while
+        String trashId = selectOrCreateFolder(mailboxes, location.accountId(), folders, MailboxConstant.ROLE_TRASH);
+        // It leaves every folder it was in
+        update(mailboxes, location, Map.of(FIELD_MAILBOX_IDS, Map.of(trashId, true)));
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGED, location);
+    }
+
+    /**
+     * Makes sure that a mail can still be put back, without changing anything.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param restore   what it was
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail is gone or was moved again since
+     */
+    public void ensureRestorable(OpenMailboxes mailboxes, MailRestore restore) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHECKING,
+                restore.mailId());
+        // The mail, also when the change deleted it
+        MailLocation location = mailLocator.locate(mailboxes, restore.mailId());
+        // Where it is now
+        Optional<StalwartEmail> email = stalwartMailClient.findEmail(mailboxes.accessToken(), location.accountId(),
+                location.emailId());
+        // A mail that somebody moved on since stays where it is
+        mailboxValidator.ensureStillThere(email, restore);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHECKED, restore.mailId());
+    }
+
+    /**
      * Puts a mail back as it was before a change.
      *
      * @param mailboxes the mailboxes the user's sign-in opened

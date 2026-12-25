@@ -23,6 +23,19 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
 
     VAL_ATTACHMENT_TOO_LARGE("MAIL_VAL_001", "A file can be at most 25 MB.", ExceptionCategory.VAL),
     VAL_FOLDER_NOT_ALLOWED("MAIL_VAL_002", "Mail cannot be moved to this folder.", ExceptionCategory.VAL),
+    VAL_SENDER_NOT_ALLOWED("MAIL_VAL_003", "You cannot send from this address.", ExceptionCategory.VAL),
+    VAL_RECIPIENT_INVALID("MAIL_VAL_004", "Enter one valid email address.", ExceptionCategory.VAL),
+    // The server refused the sender or the size; its reason is in the log only.
+    VAL_MAIL_NOT_SENT("MAIL_VAL_005", "The mail server did not accept this mail. It was not sent.",
+            ExceptionCategory.VAL),
+    // MAIL_VAL_006 and 007 are not used: an address that cannot get the mail is no error, the answer to the request
+    // names it.
+    VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
+
+    // Not "too late to undo", which would read as if the mail had gone out.
+    STA_MAIL_NOT_RESTORED("MAIL_STA_001",
+            "The mail was not sent, but it could not be put back as it was. Somebody moved or deleted it meanwhile.",
+            ExceptionCategory.STA),
 
     // An API token carries no sign-in the mail server knows, so it can open no mailbox.
     SEC_SIGN_IN_REQUIRED("MAIL_SEC_001",
@@ -33,7 +46,12 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
             "Your account has no mailbox yet. Ask an admin for help.", ExceptionCategory.SEC),
 
     UPS_MAIL_UNAVAILABLE("MAIL_UPS_001",
-            "Mail is not available.", ExceptionCategory.UPS);
+            "Mail is not available.", ExceptionCategory.UPS),
+    // Not a failure to send: the mail server may have taken the mail before the connection broke.
+    UPS_SENDING_UNCLEAR("MAIL_UPS_002",
+            "It is not clear whether this mail was sent. Look in Sent first. Try again in two minutes "
+                    + "if it is not there.",
+            ExceptionCategory.UPS);
 
     private final String code;
     private final String message;

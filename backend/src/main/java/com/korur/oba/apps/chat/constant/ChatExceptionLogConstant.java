@@ -293,7 +293,7 @@ public final class ChatExceptionLogConstant {
     /**
      * Log message for when a channel signal could not be sent after commit.
      */
-    public static final String CHAT_CHANNEL_SIGNAL_PUBLISH_FAILED = "Chat channel signal publish failed: type={}, organizationId={}, channelId={}";
+    public static final String CHAT_CHANNEL_SIGNAL_PUBLISH_FAILED = "Chat channel signal publish failed: type={}, channelId={}";
 
     /**
      * Log message for when the subscriptions of users who may have lost a channel could not be checked again.
@@ -342,6 +342,17 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_VOICE_DISCONNECT_FAILED = "Chat voice disconnect failed: channelId={}, userIds={}, roomClosed={}";
 
     /**
+     * Log message for when Chat could not apply a committed change of an organization group's members.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    public static final String CHAT_SPACE_GROUP_MEMBERS_CHANGE_FAILED =
+            "Applying the member change of organization group {} to chat spaces failed: added={}, removed={}";
+
+    /**
      * Log message for when one voice channel could not be reconciled against LiveKit.
      */
     public static final String CHAT_VOICE_RECONCILE_FAILED = "Chat voice reconciliation failed: channelId={}";
@@ -360,6 +371,7 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_SPACE_VERSION_OUTDATED = "Chat space update based on an outdated version: spaceId={}, version={}, storedVersion={}";
     public static final String CHAT_SPACE_GROUP_VERSION_OUTDATED = "Chat space group update based on an outdated version: groupId={}, version={}, storedVersion={}";
     public static final String CHAT_CHANNEL_VERSION_OUTDATED = "Chat channel update based on an outdated version: channelId={}, version={}, storedVersion={}";
+    public static final String CHAT_ARRANGED_ITEM_VERSION_OUTDATED = "Chat arrangement based on an outdated version: itemId={}, version={}, storedVersion={}";
     public static final String CHAT_SPACE_MEMBER_NOT_ACTIVE = "Chat space member is no active member of the organization: userId={}";
     public static final String CHAT_SPACE_MEMBER_REMOVE_REFUSED = "Chat space member removal refused: spaceId={}, userId={}";
     public static final String CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED = "Chat space organization group limit reached: spaceId={}, groups={}";
@@ -367,6 +379,9 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_SPACE_ORGANIZATION_GROUP_NOT_ASSIGNED = "Chat space organization group not assigned: spaceId={}, groupId={}";
     public static final String CHAT_SPACE_REVALIDATION_FAILED = "Chat space subscription revalidation failed: spaceId={}, users={}";
     public static final String CHAT_SPACE_SIGNAL_PUBLISH_FAILED = "Chat space signal publish failed: type={}, spaceId={}";
+    public static final String CHAT_CHANNEL_SPACE_GROUP_MISMATCH = "Chat space group {} is not in space {}";
+    public static final String CHAT_CHANNEL_SPACE_MISSING = "Chat channel update with purpose {} names no space";
     public static final String CHAT_SPACE_GROUP_NOT_FOUND = "Chat space group not found: spaceGroupId={}";
+    public static final String CHAT_SPACE_LAYOUT_STALE = "Chat space layout stale: live={}, requested={}";
     public static final String CHAT_SPACE_GROUP_LIMIT_REACHED = "Chat space group limit reached: spaceId={}, groups={}";
 }

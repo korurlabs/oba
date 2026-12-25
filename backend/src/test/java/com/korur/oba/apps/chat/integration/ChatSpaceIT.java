@@ -182,7 +182,7 @@ class ChatSpaceIT extends AbstractTenantIT {
     // The admin creates a space naming one member, and gets its id back.
     private String createSpaceAsAdmin(String name, UUID memberId) throws Exception {
         MvcResult result = mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"" + name + "\",\"memberIds\":[\"" + memberId + "\"]}"))
+                        "{\"name\":\"" + name + "\",\"memberIds\":[\"" + memberId + "\"],\"groupIds\":[]}"))
                 .andExpect(status().isCreated())
                 .andReturn();
         return read(result, "$.data.id");
@@ -207,7 +207,7 @@ class ChatSpaceIT extends AbstractTenantIT {
     void member_mayNotCreateASpace() throws Exception {
         // Act and Assert: the member's create is refused by role.
         mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.member().getUser()),
-                        "{\"name\":\"Mine\",\"memberIds\":[]}"))
+                        "{\"name\":\"Mine\",\"memberIds\":[],\"groupIds\":[]}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
     }
@@ -270,7 +270,7 @@ class ChatSpaceIT extends AbstractTenantIT {
 
         // Act and Assert: the create is refused with the limit code.
         mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"One more\",\"memberIds\":[]}"))
+                        "{\"name\":\"One more\",\"memberIds\":[],\"groupIds\":[]}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_121"));
     }
@@ -283,7 +283,7 @@ class ChatSpaceIT extends AbstractTenantIT {
 
         // Act and Assert: the create is refused with the space member code.
         mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"Mine\",\"memberIds\":[\"" + strangerId + "\"]}"))
+                        "{\"name\":\"Mine\",\"memberIds\":[\"" + strangerId + "\"],\"groupIds\":[]}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_122"));
     }
@@ -296,7 +296,7 @@ class ChatSpaceIT extends AbstractTenantIT {
 
         // Act and Assert: the create is refused with the app access code.
         mockMvc.perform(in(bare, post("/chat/spaces"), jwtOf(bare.owner().getUser()),
-                        "{\"name\":\"Mine\",\"memberIds\":[\"" + bare.member().getUser().getId() + "\"]}"))
+                        "{\"name\":\"Mine\",\"memberIds\":[\"" + bare.member().getUser().getId() + "\"],\"groupIds\":[]}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("APP_VAL_002"));
     }
@@ -306,7 +306,7 @@ class ChatSpaceIT extends AbstractTenantIT {
     void blankName_isRefused() throws Exception {
         // Act and Assert: the create is refused by the request validation.
         mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"  \",\"memberIds\":[]}"))
+                        "{\"name\":\"  \",\"memberIds\":[],\"groupIds\":[]}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
     }
@@ -316,7 +316,7 @@ class ChatSpaceIT extends AbstractTenantIT {
     void nullMemberId_isRefused() throws Exception {
         // Act and Assert: the create is refused before any membership lookup.
         mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"Mine\",\"memberIds\":[null]}"))
+                        "{\"name\":\"Mine\",\"memberIds\":[null],\"groupIds\":[]}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
     }
