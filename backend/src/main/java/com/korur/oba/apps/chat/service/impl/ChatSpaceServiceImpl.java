@@ -208,8 +208,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDED,
                 spaceId, newlyNamed);
-        return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
-                user.getId()), space);
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
+        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
     }
 
     @Override
@@ -221,8 +221,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // A space the caller does not see is reported as missing, before any permission check.
         chatSpaceQueryService.verifySpaceAccess(organizationId, user.getId(), spaceId);
         // Owners and admins remove anyone, everyone else only themselves.
-        chatValidator.ensureCanRemoveSpaceMember(spaceId, user.getId(),
-                chatSpaceQueryService.readsEverySpace(organizationId, user.getId()), userId);
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
+        chatValidator.ensureCanRemoveSpaceMember(spaceId, user.getId(), ownerOrAdmin, userId);
         // The user is taken off the list; a user reached through an organization group keeps reading the space.
         int removed = chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, userId);
         // The readers and the removed user hear of it; the removed user's open subscriptions are checked again.

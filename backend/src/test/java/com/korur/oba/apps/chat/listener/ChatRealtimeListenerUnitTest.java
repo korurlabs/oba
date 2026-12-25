@@ -1384,7 +1384,7 @@ class ChatRealtimeListenerUnitTest {
                     realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
                     chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
                     chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService,
-                    organizationMemberQueryService, loggingService);
+                    chatSpaceAccessHelper, loggingService);
 
             // Act and Assert: the handler does not throw and logs the failure at error.
             assertThatCode(() -> loggingListener.onSpaceAccessChanged(new ChatSpaceChangedEvent(

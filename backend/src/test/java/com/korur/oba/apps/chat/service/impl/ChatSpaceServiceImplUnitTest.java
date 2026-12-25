@@ -483,7 +483,7 @@ class ChatSpaceServiceImplUnitTest {
             when(organizationMemberQueryService.findStatusesByUserIds(organizationId, request.userIds()))
                     .thenReturn(statuses);
             when(chatSpaceMemberRepository.insertMembersIfAbsent(space.getId(), request.userIds())).thenReturn(1);
-            when(chatSpaceQueryService.readsEverySpace(organizationId, admin.getId())).thenReturn(true);
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
             when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(answer);
 
             // Act: the admin names both on the space.
@@ -563,7 +563,7 @@ class ChatSpaceServiceImplUnitTest {
             // Arrange: an admin takes a named user off a space the admin sees.
             ChatSpace space = space(0);
             UUID userId = UUID.randomUUID();
-            when(chatSpaceQueryService.readsEverySpace(organizationId, admin.getId())).thenReturn(true);
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
             when(chatSpaceMemberRepository.deleteBySpaceIdAndUserId(space.getId(), userId)).thenReturn(1);
 
             // Act: the admin removes the user.
@@ -584,7 +584,7 @@ class ChatSpaceServiceImplUnitTest {
             // Arrange: a caller who is no owner or admin takes off someone else.
             ChatSpace space = space(0);
             UUID otherId = UUID.randomUUID();
-            when(chatSpaceQueryService.readsEverySpace(organizationId, admin.getId())).thenReturn(false);
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of());
             doThrow(new ForbiddenException(ExceptionDomainKazanError.SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED))
                     .when(chatValidator).ensureCanRemoveSpaceMember(space.getId(), admin.getId(), false, otherId);
 
