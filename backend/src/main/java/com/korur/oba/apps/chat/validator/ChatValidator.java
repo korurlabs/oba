@@ -772,19 +772,17 @@ public class ChatValidator {
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-24
-     * @param organizationId the space's organization, for the log
      * @param userIds        the users to name on the space
      * @param statuses       the membership status of each user who has a membership
      * @throws ValidationException VAL_CHAT_SPACE_MEMBER_INVALID for the first user who is no active member
      */
-    public void ensureSpaceMembersActive(UUID organizationId, Collection<UUID> userIds,
-                                         Map<UUID, OrganizationMemberStatus> statuses) {
+    public void ensureSpaceMembersActive(Collection<UUID> userIds, Map<UUID, OrganizationMemberStatus> statuses) {
         // Every user to name is checked, in the order asked.
         for (UUID userId : userIds) {
             // A user without a membership, or with one that is not ACTIVE, is refused.
             if (statuses.get(userId) != OrganizationMemberStatus.ACTIVE) {
                 loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
-                        ChatExceptionLogConstant.CHAT_SPACE_MEMBER_NOT_ACTIVE, userId, organizationId);
+                        ChatExceptionLogConstant.CHAT_SPACE_MEMBER_NOT_ACTIVE, userId);
                 throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID);
             }
         }
@@ -797,15 +795,14 @@ public class ChatValidator {
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-24
-     * @param organizationId the organization
-     * @param liveSpaces     the number of live spaces it has now
+     * @param liveSpaces the number of live spaces it has now
      * @throws ValidationException VAL_CHAT_SPACE_LIMIT_REACHED when it already has the most allowed
      */
-    public void ensureSpaceLimitNotReached(UUID organizationId, int liveSpaces) {
+    public void ensureSpaceLimitNotReached(int liveSpaces) {
         // An organization at the limit gets no further space.
         if (liveSpaces >= ChatConstant.MAX_SPACES_PER_ORGANIZATION) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LIMIT_REACHED,
-                    organizationId, liveSpaces);
+                    liveSpaces);
             throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_LIMIT_REACHED);
         }
     }
@@ -867,19 +864,17 @@ public class ChatValidator {
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
-     * @param organizationId  the space's organization, for the log
      * @param requestedGroups the groups to assign
      * @param liveGroups      the live groups of the organization among them
      * @throws NotFoundException NOT_GROUP_FOUND for the first group that is not one of them
      */
-    public void ensureSpaceOrganizationGroupsLive(UUID organizationId, Collection<UUID> requestedGroups,
-                                                  Collection<UUID> liveGroups) {
+    public void ensureSpaceOrganizationGroupsLive(Collection<UUID> requestedGroups, Collection<UUID> liveGroups) {
         // Every group to assign is checked, in the order asked.
         for (UUID groupId : requestedGroups) {
             // A group that is not a live group of the organization is refused.
             if (!liveGroups.contains(groupId)) {
                 loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
-                        ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_NOT_FOUND, groupId, organizationId);
+                        ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_NOT_FOUND, groupId);
                 throw new NotFoundException(ExceptionDomainAccessError.NOT_GROUP_FOUND);
             }
         }
@@ -956,12 +951,11 @@ public class ChatValidator {
      * @author Merthan Tukus
      * @since 2026-12-23
      * @updated 2026-12-24
-     * @param scopeId      the space or organization the order belongs to
      * @param liveItems    the live items
      * @param orderedItems the items the order names, in order
      * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the two differ or an item repeats
      */
-    public void ensureLayoutCurrent(UUID scopeId, Collection<UUID> liveItems, List<UUID> orderedItems) {
+    public void ensureLayoutCurrent(Collection<UUID> liveItems, List<UUID> orderedItems) {
         // Sorted, the two lists are equal only when the order names every live item exactly once.
         List<UUID> sortedLiveItems = new ArrayList<>(liveItems);
         Collections.sort(sortedLiveItems);
@@ -970,7 +964,7 @@ public class ChatValidator {
         // An order that misses a live item, names one that is gone or names one twice was built from an old list.
         if (!sortedLiveItems.equals(sortedOrderedItems)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LAYOUT_STALE,
-                    scopeId, liveItems.size(), orderedItems.size());
+                    liveItems.size(), orderedItems.size());
             throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE);
         }
     }

@@ -249,7 +249,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      */
     private UUID selectChannelSpace(UUID organizationId, ChatChannelPurpose purpose, UUID requestedSpaceId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTING,
-                organizationId, purpose, requestedSpaceId);
+                purpose, requestedSpaceId);
         UUID spaceId = null;
         if (requestedSpaceId != null) {
             spaceId = requestedSpaceId;
@@ -263,7 +263,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
             chatValidator.ensureChannelSpace(organizationId, purpose, spaceId, spaceOfOrganization);
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTED,
-                organizationId, purpose, spaceId);
+                purpose, spaceId);
         return spaceId;
     }
 
@@ -321,17 +321,17 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      */
     private UUID selectUpdatedSpace(UUID organizationId, UUID currentSpaceId, ChatChannelUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTING,
-                organizationId, request.purpose(), request.spaceId());
+                request.purpose(), request.spaceId());
         if (request.spaceId() == null) {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTED,
-                    organizationId, request.purpose(), currentSpaceId);
+                    request.purpose(), currentSpaceId);
             return currentSpaceId;
         }
         boolean spaceOfOrganization = chatSpaceRepository.findByIdAndOrganizationIdForUpdate(request.spaceId(),
                 organizationId).isPresent();
         chatValidator.ensureChannelSpace(organizationId, request.purpose(), request.spaceId(), spaceOfOrganization);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTED,
-                organizationId, request.purpose(), request.spaceId());
+                request.purpose(), request.spaceId());
         return request.spaceId();
     }
 

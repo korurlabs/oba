@@ -17,6 +17,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+// 2. Third-party
+
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
@@ -64,7 +66,14 @@ class ChatSpaceMapperUnitTest {
             implements ChatSpaceOrganizationGroupProjection {
     }
 
-    /** A row of the reader count query. */
+    /**
+     * A row of the reader count query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
     private record ReaderCountRow(UUID getSpaceId, Long getReaderCount) implements ChatSpaceReaderCountProjection {
     }
 
