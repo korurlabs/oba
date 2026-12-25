@@ -92,19 +92,13 @@ public class MailHtmlFilter {
      * Writes plain text as HTML, for a mail that shows both together.
      *
      * @param text the text as the sender wrote it
-     * @return the HTML that shows the same characters on the same lines; it still has to be filtered
+     * @return the HTML that shows the same characters on the same lines, empty for a text without words; it
+     *         still has to be filtered
      */
     public String toHtml(String text) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_WRITING, text.length());
-        // Nothing was written, or the part was not fetched, and an empty box would hide the text of the mail
-        if (text.isBlank()) {
-            return "";
-        }
-        // A bracket in it is a character and not the beginning of a tag
-        String escaped = Entities.escape(text);
-        // A browser shows a line end of the source as a space
-        String html = MailHtmlConstant.HTML_OF_TEXT.formatted(
-                escaped.replace("\n", MailHtmlConstant.HTML_LINE_BREAK));
+        // A box around the words, so they stand apart from the HTML beside them
+        String html = writeBox(text);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_WRITTEN, html.length());
         return html;
     }
@@ -138,6 +132,17 @@ public class MailHtmlFilter {
             tags++;
         }
         return tags;
+    }
+
+    private String writeBox(String text) {
+        // Nothing was written, or the part was not fetched, and an empty box would hide the text of the mail
+        if (text.isBlank()) {
+            return "";
+        }
+        // A bracket in it is a character and not the beginning of a tag
+        String escaped = Entities.escape(text);
+        // A browser shows a line end of the source as a space
+        return MailHtmlConstant.HTML_OF_TEXT.formatted(escaped.replace("\n", MailHtmlConstant.HTML_LINE_BREAK));
     }
 
     private Document clean(String html) {
