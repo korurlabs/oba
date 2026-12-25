@@ -7,9 +7,8 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -63,18 +62,18 @@ public class MailAccountSyncHelper {
      * @param owner the person
      */
     public void sync(MailAccountOwner owner) {
-        // The accounts at their address, which a sign-in may have made in more than one spelling
-        List<StalwartUserAccount> named = findByAddress(owner);
         // Only somebody who works here has mail
         boolean isEntitled = isEntitled(owner);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.SYNCING, owner.user().getId(),
-                isEntitled, named.size());
+                isEntitled, owner.earlier().size());
+        // Blocking comes first, by the stored ids: it must happen even when the address leads to nothing usable
+        int blocked = blockAccounts(owner, readEarlier(owner), isEntitled);
+        // The accounts at their address, which a sign-in may have made in more than one spelling
+        List<StalwartUserAccount> named = findByAddress(owner);
+        // Those that Oba opened for nobody are theirs too
+        blocked += blockAccounts(owner, selectUnknown(named), isEntitled);
         // The one they keep, when it is there already
         Optional<StalwartUserAccount> kept = selectKept(owner, named, isEntitled);
-        // Every other one of theirs
-        Map<String, StalwartUserAccount> others = selectOthers(owner, named, kept);
-        // Blocking comes first: it must happen even when their own account cannot be opened
-        int blocked = blockAccounts(others);
         // Their own account
         Optional<String> openId = openAccount(owner, kept, isEntitled);
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.SYNCED, owner.user().getId(),
@@ -109,47 +108,50 @@ public class MailAccountSyncHelper {
         return false;
     }
 
+    private List<StalwartUserAccount> readEarlier(MailAccountOwner owner) {
+        List<StalwartUserAccount> accounts = new ArrayList<>();
+        // Opened for them before, at whatever address
+        for (MailAccount stored : owner.earlier()) {
+            Optional<StalwartUserAccount> account = stalwartManagementClient.readAccount(stored.getAccountId());
+            // An administrator of the mail server can have deleted it
+            if (account.isPresent()) {
+                accounts.add(account.get());
+            }
+        }
+        return accounts;
+    }
+
+    private List<StalwartUserAccount> selectUnknown(List<StalwartUserAccount> named) {
+        List<StalwartUserAccount> unknown = new ArrayList<>();
+        // One that was opened for somebody else is left to that person's own membership
+        for (StalwartUserAccount account : named) {
+            if (mailAccountRepository.findByAccountId(account.id()).isEmpty()) {
+                unknown.add(account);
+            }
+        }
+        return unknown;
+    }
+
     private Optional<StalwartUserAccount> selectKept(MailAccountOwner owner, List<StalwartUserAccount> named,
                                                      boolean isEntitled) {
         for (StalwartUserAccount account : named) {
-            // The one in lower case; any other was made by a sign-in in another spelling
-            if (isEntitled && account.name().equals(owner.localPart())) {
+            if (isKept(owner, account, isEntitled)) {
                 return Optional.of(account);
             }
         }
         return Optional.empty();
     }
 
-    private Map<String, StalwartUserAccount> selectOthers(MailAccountOwner owner, List<StalwartUserAccount> named,
-                                                          Optional<StalwartUserAccount> kept) {
-        Map<String, StalwartUserAccount> others = new LinkedHashMap<>();
-        // At their address, unless it was opened for somebody else, whose own membership decides about it
-        for (StalwartUserAccount account : named) {
-            Optional<MailAccount> stored = mailAccountRepository.findByAccountId(account.id());
-            if (stored.isEmpty() || owner.user().getId().equals(stored.get().getUserId())) {
-                others.put(account.id(), account);
-            }
-        }
-        // Opened for them before, at whatever address
-        for (MailAccount stored : owner.earlier()) {
-            Optional<StalwartUserAccount> account = stalwartManagementClient.readAccount(stored.getAccountId());
-            // An administrator of the mail server can have deleted it
-            if (account.isPresent()) {
-                others.put(account.get().id(), account.get());
-            }
-        }
-        // All but the one they keep
-        if (kept.isPresent()) {
-            others.remove(kept.get().id());
-        }
-        return others;
+    private boolean isKept(MailAccountOwner owner, StalwartUserAccount account, boolean isEntitled) {
+        // The one in lower case; any other was made by a sign-in in another spelling
+        return isEntitled && account.name().equals(owner.localPart());
     }
 
-    private int blockAccounts(Map<String, StalwartUserAccount> accounts) {
+    private int blockAccounts(MailAccountOwner owner, List<StalwartUserAccount> accounts, boolean isEntitled) {
         int blocked = 0;
-        for (StalwartUserAccount account : accounts.values()) {
-            // Doing it twice would change nothing
-            if (!account.isBlocked()) {
+        for (StalwartUserAccount account : accounts) {
+            // All but the one they keep; doing it twice would change nothing
+            if (!account.isBlocked() && !isKept(owner, account, isEntitled)) {
                 stalwartManagementClient.changeAccess(account, true);
                 blocked++;
             }
