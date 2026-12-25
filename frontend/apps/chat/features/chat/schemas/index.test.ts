@@ -39,7 +39,7 @@ describe("chatChannelResponseSchema", () => {
 });
 
 describe("channel requests", () => {
-  const request = { name: "Lounge", visibility: "PUBLIC", purpose: "GENERAL" };
+  const request = { name: "Lounge", purpose: "GENERAL" };
 
   it("sends the type on create", () => {
     expect(chatChannelCreateRequestSchema.parse({ ...request, type: "VOICE" }).type).toBe("VOICE");
