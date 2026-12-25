@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
+import { cn } from "@oba/ui/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@oba/ui/sky/dropdown-menu";
 
 interface ChatColumnHeaderProps {
@@ -36,7 +37,7 @@ export function ChatColumnHeader({ title, meta, menu, menuLabel }: ChatColumnHea
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label={menuLabel} className={`${box} hover:bg-chat-hover cursor-pointer focus-visible:ring-inset`}>
+        <button type="button" aria-label={menuLabel} className={cn(box, "hover:bg-chat-hover cursor-pointer focus-visible:ring-inset")}>
           {content}
         </button>
       </DropdownMenuTrigger>
