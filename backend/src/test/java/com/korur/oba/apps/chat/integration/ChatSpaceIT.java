@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.hamcrest.Matchers.contains;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -21,13 +22,15 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.support.AbstractTenantIT;
+import com.korur.oba.support.RequestStatements;
 
 /**
  * Purpose:
  * Proves the space list over HTTP: a member sees the spaces they read and not the others, an admin sees
  * every space with member false where they do not read it and with the assigned organization group names,
  * a member never sees those names, and the member list of a space answers 404 to a member who does not
- * read it and to anyone for an unknown space, while an admin outside a space sees its readers.
+ * read it and to anyone for an unknown space, while an admin outside a space sees its readers. A list of
+ * five spaces runs as many statements as a list of two.
  * Proves the writes: an admin creates a space that a named member then lists, renames it, and deletes it
  * only once it holds no channel, after which the member no longer lists it; a member may not create one.
  * A create past 50 spaces, naming a non-member or a member without Chat, or with a blank name is refused,
@@ -72,6 +75,35 @@ class ChatSpaceIT extends AbstractTenantIT {
         jdbcTemplate.update("INSERT INTO kazan.chat_spaces (id, name, position, organization_id) VALUES (?, ?, ?, ?)",
                 spaceId, name, position, organizationId);
         return spaceId;
+    }
+
+    /**
+     * Inserts a space with a named reader, a space group and a custom group, so that every per-space
+     * lookup of the list would show in its statement count.
+     */
+    private void insertSpaceWithReadersAndGroups(String name, int position) {
+        UUID spaceId = insertSpace(name, position);
+        jdbcTemplate.update("INSERT INTO kazan.chat_space_members (space_id, user_id) VALUES (?, ?)",
+                spaceId, tenant.member().getUser().getId());
+        jdbcTemplate.update("INSERT INTO kazan.chat_space_groups (id, name, position, space_id, organization_id) "
+                + "VALUES (?, ?, 0, ?, ?)", UUID.randomUUID(), name + " group", spaceId, organizationId);
+        UUID groupId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO shrine.organization_groups (id, organization_id, name, type) "
+                + "VALUES (?, ?, ?, 'CUSTOM'::shrine_organization_group_type_enum)", groupId, organizationId,
+                name + " team");
+        jdbcTemplate.update("INSERT INTO kazan.chat_space_organization_groups (space_id, group_id) VALUES (?, ?)",
+                spaceId, groupId);
+    }
+
+    /**
+     * Lists the spaces as the admin and counts the SQL statements the listing ran.
+     */
+    private long countStatementsOfListing(int amount) throws Exception {
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
+                mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.admin().getUser()), null))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.length()").value(amount))).size();
     }
 
     @Test
@@ -273,5 +305,27 @@ class ChatSpaceIT extends AbstractTenantIT {
                         jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
+    }
+
+    /**
+     * A space shows its reader count, its space groups and its organization groups, so these are read for
+     * the whole list at once, never one space at a time.
+     */
+    @Test
+    @DisplayName("A list of 2 and a list of 5 spaces with readers and groups run the same number of statements")
+    void listSpaces_twoAndFiveSpaces_runTheSameNumberOfStatements() throws Exception {
+        // Arrange: the two spaces of the setup; the first call warms the plan caches and the connection pool.
+        countStatementsOfListing(2);
+        long statementsForTwo = countStatementsOfListing(2);
+        // Three more spaces, each with a named reader, a space group and an organization group.
+        for (int index = 0; index < 3; index++) {
+            insertSpaceWithReadersAndGroups("Space " + index, 10 + index);
+        }
+
+        // Act: the admin lists the five spaces.
+        long statementsForFive = countStatementsOfListing(5);
+
+        // Assert: the longer list runs no more statements.
+        assertEquals(statementsForTwo, statementsForFive, "statements for 5 vs 2 spaces");
     }
 }

@@ -289,26 +289,28 @@ export function RiskRegister() {
           resetSignal={searchResetSignal}
           className="w-full sm:w-64"
         />
-        <RegisterFilterPanel
-          fields={filterFields}
-          onClearAll={() =>
-            void setFilters({
-              status: null,
-              treatment: null,
-              approval: null,
-              owner: null,
-              asset: null,
-              control: null,
-              reviewOverdue: null,
-            })
-          }
-        />
-        {canManage && (
-          <Button className="ml-auto shrink-0 gap-1.5" onClick={handleAdd}>
-            <Plus className="size-4" aria-hidden />
-            {t("add")}
-          </Button>
-        )}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <RegisterFilterPanel
+            fields={filterFields}
+            onClearAll={() =>
+              void setFilters({
+                status: null,
+                treatment: null,
+                approval: null,
+                owner: null,
+                asset: null,
+                control: null,
+                reviewOverdue: null,
+              })
+            }
+          />
+          {canManage && (
+            <Button className="shrink-0 gap-1.5" onClick={handleAdd}>
+              <Plus className="size-4" aria-hidden />
+              {t("add")}
+            </Button>
+          )}
+        </div>
       </div>
 
       {!canManage && (
