@@ -62,7 +62,7 @@ export async function createChatChannel(data: ChatChannelCreateRequest) {
   return res.data;
 }
 
-/** OWNER and ADMIN; 422 `KAZ_VAL_051` or `KAZ_VAL_053` for a refused visibility or purpose change. */
+/** OWNER and ADMIN. */
 export async function updateChatChannel(channelId: string, data: ChatChannelUpdateRequest) {
   const res = await api.put<ApiResponse<ChatChannelResponse>>(API_ROUTES.chat.channel(channelId), data);
   return res.data;
@@ -239,8 +239,7 @@ export async function searchChatMessages(params: ChatSearchParams) {
 
 /**
  * Active members, online first; `search` matches name or email. With
- * `channelId` a private channel's members, or with `authorsOnly` the
- * channel's message authors. Not paged.
+ * `channelId` the channel's readers. Not paged.
  */
 export async function listChatMembers(params: ChatMembersParams = {}) {
   const res = await api.get<ApiResponse<ChatMemberResponse[]>>(API_ROUTES.chat.members, {

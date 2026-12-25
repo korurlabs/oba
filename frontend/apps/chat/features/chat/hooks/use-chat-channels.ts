@@ -72,7 +72,7 @@ function removeChannelContent(queryClient: QueryClient, orgId: string, channelId
   queryClient.removeQueries({ queryKey: CHAT_KEYS.channelMembers(orgId, channelId) });
 }
 
-/** The channel's member and author lists, whose content follows its member list and visibility. */
+/** The channel's member lists. */
 function invalidateChannelMembers(queryClient: QueryClient, orgId: string, channelId: string): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channelMembers(orgId, channelId) });
 }

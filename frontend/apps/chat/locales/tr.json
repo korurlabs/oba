@@ -413,7 +413,7 @@
       },
       "none": {
         "title": "Kanal yok",
-        "description": "Okuyabileceğiniz bir kanal yok. Kuruluşun bir sahibi veya yöneticisi kanal oluşturabilir ya da sizi bir kanala ekleyebilir."
+        "description": "Okuyabileceğiniz bir kanal yok. Kuruluşun bir sahibi veya yöneticisi kanal oluşturabilir ya da sizi bir alana ekleyebilir."
       },
       "dialog": {
         "createTitle": "Yeni kanal",
@@ -445,14 +445,9 @@
         "confirm": "Sil"
       },
       "errors": {
-        "membersNotExpected": "Üyeler yalnızca bir kanal özel yapılırken seçilebilir.",
-        "notPrivate": "Üyeler yalnızca özel bir kanalda yönetilir.",
-        "purposePrivate": "Bu kanalı özel yapmadan önce Genel olarak ayarlayın.",
         "purposeTaken": "Bu amaç zaten başka bir kanala ait. Önce o kanalı silin.",
-        "memberNotActive": "Eklediğiniz herkes kuruluşun aktif bir üyesi olmalıdır.",
         "notFound": "Bu kanal artık yok veya artık erişiminiz yok.",
-        "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
-        "noChatAccess": "Eklediğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Admin uygulamasından verebilir."
+        "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir."
       }
     },
     "forward": {

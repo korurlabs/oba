@@ -58,14 +58,8 @@ import {
  * the codes the channel mutations leave to the dialogs.
  */
 const CHANNEL_ERROR_KEYS: Record<ChatChannelDialogErrorCode, string> = {
-  [CHAT_ERROR_CODES.channelMembersNotExpected]: "membersNotExpected",
-  [CHAT_ERROR_CODES.channelNotPrivate]: "notPrivate",
-  [CHAT_ERROR_CODES.channelPurposePrivate]: "purposePrivate",
   [CHAT_ERROR_CODES.channelPurposeTaken]: "purposeTaken",
-  [CHAT_ERROR_CODES.mentionNotMember]: "memberNotActive",
   [CHAT_ERROR_CODES.channelNotFound]: "notFound",
-  [CHAT_ERROR_CODES.channelMemberRemoveRefused]: "notAllowed",
-  [CHAT_ERROR_CODES.memberWithoutChatAccess]: "noChatAccess",
   // The organization-level refusal of a reader who is no longer OWNER or ADMIN.
   ORG_SEC_003: "notAllowed",
 };
