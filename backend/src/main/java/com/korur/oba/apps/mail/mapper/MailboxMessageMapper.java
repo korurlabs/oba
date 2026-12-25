@@ -137,15 +137,10 @@ public class MailboxMessageMapper {
         List<MailboxAttachmentResponse> attachments = new ArrayList<>();
         // Each file under a name that is safe to save it with
         for (StalwartEmailPart file : MailFileListUtil.list(email)) {
-            String contentType = MailboxConstant.TYPE_UNKNOWN;
-            // The sender wrote the type, so only one that looks like a type is passed on
-            if (file.type() != null && MailboxConstant.CONTENT_TYPE.matcher(file.type()).matches()) {
-                contentType = file.type();
-            }
             attachments.add(MailboxAttachmentResponse.builder()
                     .id(file.blobId())
                     .name(MailFileNameUtil.clean(file.name()))
-                    .contentType(contentType)
+                    .contentType(MailFileNameUtil.cleanType(file.type()))
                     .size(file.size())
                     .build());
         }
