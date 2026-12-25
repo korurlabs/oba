@@ -83,7 +83,7 @@ export const ChatMessage = memo(function ChatMessage({
       <ChatRowFrame rowId={message.id} grouped={false} highlighted={highlighted}>
         <div className="flex gap-3">
           <span className="flex w-8 shrink-0 justify-center">
-            <MessageSquareOff className="mt-0.5 size-4" aria-hidden />
+            <MessageSquareOff className="text-chat-muted mt-0.5 size-4" aria-hidden />
           </span>
           <div className="flex min-w-0 flex-1 flex-col items-start gap-[3px]">
             <div>
