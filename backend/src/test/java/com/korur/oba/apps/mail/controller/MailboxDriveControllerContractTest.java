@@ -4,6 +4,8 @@ package com.korur.oba.apps.mail.controller;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -85,6 +87,18 @@ class MailboxDriveControllerContractTest {
                             .contentType(MediaType.APPLICATION_JSON).content("{\"folderId\":\"root\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error.code").value("GEN_API_001"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"m1/attachments/b1", "own.m1/attachments/a.b"})
+        @DisplayName("An id without the form of a mail's or a file's id answers 422")
+        void malformedId_answers422(String path) throws Exception {
+            // Act and Assert: refused before anything reads or logs it.
+            mockMvc.perform(post("/mail/messages/" + path + "/drive")
+                            .header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         }
     }
 }
