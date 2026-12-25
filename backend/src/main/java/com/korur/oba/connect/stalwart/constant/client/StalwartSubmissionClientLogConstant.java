@@ -20,11 +20,5 @@ public final class StalwartSubmissionClientLogConstant {
     public static final String MAIL_CREATED = "Created mail {}";
     public static final String MAIL_SENDING = "Sending a mail from mailbox {}";
     public static final String MAIL_SENT = "Handed mail {} over to be sent: submission={}";
-    public static final String MAIL_FINDING = "Looking for a mail that was sent before in mailbox {}";
-    public static final String MAIL_FOUND = "Looked for a mail that was sent before in mailbox {}: found={}";
-    public static final String SENDING_FINDING = "Reading the sending of mail {}";
-    public static final String SENDING_FOUND = "Read the sending of mail {}: found={}";
-    public static final String SENDING_CANCELING = "Canceling submission {} of mailbox {}";
-    public static final String SENDING_CANCELED = "Canceled submission {}: inTime={}";
     public static final String CHANGE_REFUSED = "Stalwart refused a change in mailbox {}: type={}";
 }

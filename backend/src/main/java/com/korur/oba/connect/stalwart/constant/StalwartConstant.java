@@ -27,7 +27,6 @@ public final class StalwartConstant {
     public static final String API_PATH = "/jmap/";
 
     public static final String DOWNLOAD_PATH = "/jmap/download/";
-    public static final String UPLOAD_PATH = "/jmap/upload/";
 
     public static final String CAPABILITY_CORE = "urn:ietf:params:jmap:core";
     public static final String CAPABILITY_MAIL = "urn:ietf:params:jmap:mail";
@@ -45,7 +44,10 @@ public final class StalwartConstant {
 
     // One answer for all of them: whether a mailbox exists is not told to someone who may not open it.
     public static final Set<String> MAILBOX_OUT_OF_REACH_ERRORS = Set.of("accountNotFound", "forbidden",
-            "accountNotSupportedByMethod", "accountReadOnly");
+            "accountNotSupportedByMethod");
+
+    // The user can open this mailbox, but only read it.
+    public static final String ANSWER_READ_ONLY = "accountReadOnly";
 
     public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
     public static final Duration READ_TIMEOUT = Duration.ofSeconds(20);
