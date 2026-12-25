@@ -40,14 +40,14 @@ import { useChatDirectDisplay } from "./use-direct-display";
 export function ChatDirectConversation({
   channelId,
   jumpTo = null,
-  onBack = () => chatDirectPanel.inbox(),
+  onJumpConsumed,
   onClose,
 }: {
   channelId: string;
   /** A message to open at, from a search; null opens at the newest or the unread divider. */
   jumpTo?: string | null;
-  /** Back to the list; the panel's inbox by default, none on the conversation's own page. */
-  onBack?: (() => void) | null;
+  /** Called once the message list handled `jumpTo`, so the same message can be asked for again. */
+  onJumpConsumed?: () => void;
   onClose: () => void;
 }) {
   const t = useTranslations("chat.direct");
@@ -72,6 +72,12 @@ export function ChatDirectConversation({
     [onTypingSignal, orgId, queryClient],
   );
   const [threadId, setThreadId] = useState<string | null>(null);
+  // A message to show is in the conversation, which an open thread would cover.
+  const [requestedJump, setRequestedJump] = useState(jumpTo);
+  if (requestedJump !== jumpTo) {
+    setRequestedJump(jumpTo);
+    if (jumpTo) setThreadId(null);
+  }
   const { channelNewMessageCount, threadNewMessageCount, clearNewMessageCount } = useChatRealtime({
     channelId,
     threadId,
@@ -118,12 +124,10 @@ export function ChatDirectConversation({
     [canWrite, threadId],
   );
 
-  const back = onBack ?? undefined;
-
   if (gone || !conversation) {
     return (
       <>
-        <ChatDirectHeader title={t("title")} onBack={back} onClose={onClose} />
+        <ChatDirectHeader title={t("title")} onClose={onClose} />
         {isPending && !gone ? (
           <div className="text-muted-foreground flex flex-1 items-center justify-center gap-2 text-xs">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -133,12 +137,7 @@ export function ChatDirectConversation({
           <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
             <AlertCircle className="text-destructive h-6 w-6" />
             <p className="text-foreground text-sm">{gone ? t("gone") : t("loadError")}</p>
-            {back && (
-              <Button variant="outline" size="sm" onClick={back}>
-                {t("backToInbox")}
-              </Button>
-            )}
-            {!back && !gone && (
+            {!gone && (
               <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
                 {t("retry")}
               </Button>
@@ -159,7 +158,6 @@ export function ChatDirectConversation({
       <ChatDirectHeader
         title={title}
         subtitle={group ? t("memberCount", { count: conversation.memberIds.length }) : undefined}
-        onBack={back}
         onClose={onClose}
         leading={
           group ? (
@@ -208,6 +206,7 @@ export function ChatDirectConversation({
                   ref={listRef}
                   threadId={null}
                   jumpTo={jumpTo}
+                  onJumpConsumed={onJumpConsumed}
                   label={t("logLabel", { title })}
                   startLabel={t("start")}
                   unreadMarker={marker}
