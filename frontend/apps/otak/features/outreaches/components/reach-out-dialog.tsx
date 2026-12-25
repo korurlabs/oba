@@ -68,19 +68,19 @@ export interface ReachOutDialogProps {
   relationName: string;
   /**
    * Opens the dialog from outside. When set, the dialog renders no Reach
-   * out button of its own, as the caller opens it once a lead is chosen.
+   * out button of its own, as the caller opens it once a relation is chosen.
    */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /**
-   * Where "Go to Contacts" leads when the lead has no reachable contact. Left
-   * out on the lead's own page, where the dialog scrolls to its Contacts card.
+   * Where "Go to Contacts" leads when the relation has no reachable contact.
+   * Left out on the relation's own page, where the dialog scrolls to its Contacts card.
    */
   contactsHref?: string;
 }
 
 /**
- * Prepares a reach-out to a lead: the channel, one contact, and a title. A
+ * Prepares a reach-out to a relation: the channel, one contact, and a title. A
  * mail goes to a contact with a business address and takes a mail template
  * or a text written by hand, plus optional files of the user's own; the
  * relation's documents are added to the mail once it is saved. A WhatsApp

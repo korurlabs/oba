@@ -269,6 +269,7 @@ function TicketFormContent({
     currentBoard,
     isRelatedBoardsLoading,
     availableUsers,
+    boardMembersState,
     activeParentId,
     hasPendingImages,
     pendingAttachments,
@@ -278,6 +279,7 @@ function TicketFormContent({
     isDeleting,
     isSubTicketReorderLocked,
     handleFormSubmit,
+    reloadAfterConflict,
     handleDeleteTicket,
     handleCreateSubTicket,
     handleDeleteSubTicket,
@@ -508,6 +510,8 @@ function TicketFormContent({
       renderBoardOption={renderBoardOption}
       renderBoardValue={renderBoardValue}
       availableUsers={availableUsers}
+      boardMembersState={boardMembersState}
+      onVersionConflict={reloadAfterConflict}
       availableParentTickets={availableParentTickets}
       subTickets={subTickets}
       subTicketActions={{
