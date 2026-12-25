@@ -23,7 +23,6 @@ import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.dto.request.ChatMessageQueryRequest;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
-import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.entity.ChatThread;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelType;
@@ -664,26 +663,6 @@ public class ChatValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     ChatExceptionLogConstant.CHAT_CHANNEL_PURPOSE_SPACE_MISMATCH, currentPurpose, requestedPurpose,
                     channelId);
-            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH);
-        }
-    }
-
-    /**
-     * Ensures a channel goes only into a group of its own space; a channel
-     * without a space (a purpose channel) goes into no group.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-24
-     * @updated 2026-12-24
-     * @param spaceId the channel's space, null for a purpose channel
-     * @param group   the group the channel goes into
-     * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH for a group of another space
-     */
-    public void ensureChannelSpaceGroup(UUID spaceId, ChatSpaceGroup group) {
-        if (!group.getSpaceId().equals(spaceId)) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
-                    ChatExceptionLogConstant.CHAT_CHANNEL_SPACE_GROUP_MISMATCH, group.getId(), spaceId);
             throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH);
         }
     }

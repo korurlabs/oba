@@ -29,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
@@ -83,10 +84,27 @@ import com.korur.oba.connect.realtime.event.RealtimePresenceChangedEvent;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
 import com.korur.oba.connect.realtime.service.RealtimeSignalBus;
 import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
+import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
+/**
+ * Purpose:
+ * Proves which clients hear of a committed chat change: the organization topic for what every member reads,
+ * the user queues of a space's readers or a group chat's members otherwise, and that a channel change is
+ * told under its own logging context.
+ *
+ * Bigger picture:
+ * A signal sent to a user who cannot read the channel leaks that it exists, and a missed signal leaves a
+ * client showing stale channels, so each change reaches exactly its readers.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
+ */
 @ExtendWith(MockitoExtension.class)
 class ChatRealtimeListenerUnitTest {
 
@@ -994,14 +1012,42 @@ class ChatRealtimeListenerUnitTest {
             when(chatChannelRepository.findByIdWithDeleted(channelId)).thenReturn(Optional.of(channel));
             when(chatChannelQueryService.findReaderIds(channel)).thenReturn(Set.of(memberId));
 
-            // Act
+            // Act: the move is committed, naming the old space's reader.
             listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.MOVED,
                     ChatChannelVisibility.PUBLIC, List.of(removedId)));
 
-            // Assert
+            // Assert: the new space's reader and the old space's reader hear of it, the organization topic does not.
             verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
             verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
             verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+        }
+
+        @Test
+        @DisplayName("The change is told under a new request id and the organization, and the context is cleared after")
+        void change_runsUnderItsOwnLoggingContext() {
+            // Arrange: the channel lookup notes the logging context it runs under.
+            Map<String, String> contextWhileLookingUp = new LinkedHashMap<>();
+            ChatChannel channel = ChatChannel.builder().id(channelId).organizationId(organizationId).name("Updates")
+                    .visibility(ChatChannelVisibility.PUBLIC).build();
+            when(chatChannelRepository.findByIdWithDeleted(channelId)).thenAnswer((InvocationOnMock invocation) -> {
+                contextWhileLookingUp.put(LoggingConstant.KEY_REQUEST_ID,
+                        LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID));
+                contextWhileLookingUp.put(LoggingConstant.KEY_ORGANIZATION_ID,
+                        LoggingMdc.get(LoggingConstant.KEY_ORGANIZATION_ID));
+                return Optional.of(channel);
+            });
+
+            // Act: the channel's change is committed.
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.UPDATED,
+                    ChatChannelVisibility.PUBLIC, List.of()));
+
+            // Assert: the lookup had a well-formed request id and the channel's organization; nothing stays after.
+            String requestId = contextWhileLookingUp.get(LoggingConstant.KEY_REQUEST_ID);
+            assertThat(UUID.fromString(requestId)).hasToString(requestId);
+            assertThat(contextWhileLookingUp.get(LoggingConstant.KEY_ORGANIZATION_ID))
+                    .isEqualTo(organizationId.toString());
+            assertThat(LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID)).isNull();
+            assertThat(LoggingMdc.get(LoggingConstant.KEY_ORGANIZATION_ID)).isNull();
         }
 
         @Test

@@ -55,8 +55,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_READ_STATE_SKIPPED_NOT_MEMBER = "Chat read state not stored, user is no member of the thread: user {}, organization {}, thread {}";
     public static final String CHAT_TYPING_PUBLISHED = "Chat typing signal published: user {}, organization {}, channel {}, thread {}";
 
-    public static final String CHAT_CHANNEL_CREATING = "Chat channel creating: organization {}, type {}, purpose {}";
-    public static final String CHAT_CHANNEL_CREATED = "Chat channel created: {} in organization {}. Type: {}, visibility: {}, purpose: {}";
+    public static final String CHAT_CHANNEL_CREATING = "Chat channel creating: type {}, purpose {}";
+    public static final String CHAT_CHANNEL_CREATED = "Chat channel created: {}. Type: {}, visibility: {}, purpose: {}";
     public static final String CHAT_CHANNEL_UPDATING = "Chat channel updating: {}, purpose {}";
     public static final String CHAT_CHANNEL_UPDATED = "Chat channel updated: {}. Visibility: {}, purpose: {}";
     public static final String CHAT_CHANNEL_DELETED = "Chat channel deleted: {} by {}";
@@ -171,6 +171,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_CHANNEL_GROUP_SELECTED = "Chat channel group selected: channel {}, space {}, group {}";
     public static final String CHAT_CHANNEL_PLACE_SELECTING = "Chat channel place requested: channel {}, space {}, group {}";
     public static final String CHAT_CHANNEL_PLACE_SELECTED = "Chat channel place selected: channel {}, space {}, group {}, position {}";
+    public static final String CHAT_CHANNEL_PURPOSE_CHECKING = "Chat channel purpose check requested: channel {}, purpose {}";
+    public static final String CHAT_CHANNEL_PURPOSE_CHECKED = "Chat channel purpose checked: channel {}, purpose {}";
     public static final String CHAT_CHANNEL_MOVED = "Chat channel moved: channel {}, from space {} to space {}, earlier readers told: {}";
     public static final String CHAT_CHANNEL_UPDATE_PUBLISHING = "Chat channel update publishing: channel {}, from space {} to space {}";
     public static final String CHAT_CHANNEL_UPDATE_PUBLISHED = "Chat channel update published: channel {}, earlier readers told: {}";

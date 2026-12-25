@@ -37,7 +37,6 @@ import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.dto.request.ChatMessageQueryRequest;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
-import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.entity.ChatThread;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelType;
@@ -707,48 +706,6 @@ class ChatValidatorUnitTest {
             // Act and Assert
             assertThatThrownBy(() -> validator.ensureChannelSpace(UUID.randomUUID(), ChatChannelPurpose.PULL_REQUESTS,
                     UUID.randomUUID(), true))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("Put a channel only into a group of its own space")
-    class EnsureChannelSpaceGroup {
-
-        @Test
-        @DisplayName("A group of the channel's space passes")
-        void groupOfTheChannelSpace_passes() {
-            // Arrange
-            UUID spaceId = UUID.randomUUID();
-            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(spaceId).build();
-
-            // Act and Assert
-            assertThatCode(() -> validator.ensureChannelSpaceGroup(spaceId, group)).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A group of another space is refused")
-        void groupOfAnotherSpace_isRefused() {
-            // Arrange
-            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(UUID.randomUUID()).build();
-
-            // Act and Assert
-            assertThatThrownBy(() -> validator.ensureChannelSpaceGroup(UUID.randomUUID(), group))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
-        }
-
-        @Test
-        @DisplayName("A channel without a space, a purpose channel, goes into no group")
-        void channelWithoutSpace_isRefused() {
-            // Arrange
-            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(UUID.randomUUID()).build();
-
-            // Act and Assert
-            assertThatThrownBy(() -> validator.ensureChannelSpaceGroup(null, group))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());

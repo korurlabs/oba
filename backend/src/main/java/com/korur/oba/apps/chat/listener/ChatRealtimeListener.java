@@ -62,8 +62,10 @@ import com.korur.oba.connect.realtime.event.RealtimePresenceChangedEvent;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
 import com.korur.oba.connect.realtime.service.RealtimeSignalBus;
 import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
+import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
@@ -232,7 +234,8 @@ public class ChatRealtimeListener {
      * user queues of the space's readers only, so no one else learns of the
      * channel. A change of a direct message or group chat goes to the user
      * queues of its members. The users just added or removed, and the readers
-     * of the space a channel moved out of, hear of it too.
+     * of the space a channel moved out of, hear of it too. The run logs under
+     * its own request id and the channel's organization.
      *
      * The open subscriptions the change may end are checked by
      * {@link #onChannelAccessChanged(ChatChannelChangedEvent)}.
@@ -246,25 +249,36 @@ public class ChatRealtimeListener {
     @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onChannelChanged(ChatChannelChangedEvent event) {
-        ChatChannelSignal signal = ChatChannelSignal.of(event);
-        boolean organizationWide;
-        Set<UUID> recipients;
         try {
-            // The channel as it was changed, a deleted one included, tells whose business the change is.
-            Optional<ChatChannel> channel = findChangedChannel(event);
-            // Every member reads a channel without a space, so its change goes to the organization topic.
-            organizationWide = isOrganizationWide(channel);
-            // The users told in their own queues; nobody for a channel every member reads.
-            recipients = findChannelChangeRecipients(event, channel, organizationWide);
-        } catch (RuntimeException failure) {
-            loggingService.error(LOG_PREFIX, LogLayer.HANDLER,
-                    ChatExceptionLogConstant.CHAT_CHANNEL_SIGNAL_PUBLISH_FAILED,
-                    failure, event.type(), event.organizationId(), event.channelId());
-            return;
+            // Give every log line of this run the same new request id and the channel's organization.
+            LoggingMdc.putManaged(LoggingConstant.KEY_REQUEST_ID, UUID.randomUUID().toString());
+            LoggingMdc.putManaged(LoggingConstant.KEY_ORGANIZATION_ID, event.organizationId().toString());
+            // The signal the clients receive for this change.
+            ChatChannelSignal signal = ChatChannelSignal.of(event);
+            boolean organizationWide;
+            Set<UUID> recipients;
+            try {
+                // The channel as it was changed, a deleted one included, tells whose business the change is.
+                Optional<ChatChannel> channel = findChangedChannel(event);
+                // Every member reads a channel without a space, so its change goes to the organization topic.
+                organizationWide = isOrganizationWide(channel);
+                // The users told in their own queues; nobody for a channel every member reads.
+                recipients = findChannelChangeRecipients(event, channel, organizationWide);
+            } catch (RuntimeException failure) {
+                // rule-10-no-op -- reason: the change has committed and clients see it on their next reload,
+                // and a re-throw on the realtime executor would reach nobody.
+                loggingService.error(LOG_PREFIX, LogLayer.HANDLER,
+                        ChatExceptionLogConstant.CHAT_CHANNEL_SIGNAL_PUBLISH_FAILED,
+                        failure, event.type(), event.organizationId(), event.channelId());
+                return;
+            }
+            // The organization topic for a channel every member reads, the recipients' own queues otherwise.
+            publishToReaders(event.organizationId(), organizationWide, recipients, signal,
+                    ChatConstant.SIGNAL_CHANNEL_CHANGED, event.channelId());
+        } finally {
+            // The executor reuses this thread, so its next task must not log under this run's context.
+            LoggingMdc.clearManagedContext();
         }
-        // The organization topic for a channel every member reads, the recipients' own queues otherwise.
-        publishToReaders(event.organizationId(), organizationWide, recipients, signal,
-                ChatConstant.SIGNAL_CHANNEL_CHANGED, event.channelId());
     }
 
     /**

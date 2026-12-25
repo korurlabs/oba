@@ -20,6 +20,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -29,7 +30,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Pins the checks on a chat space: the one that hides a space from users who
- * do not see it, the space's group limit, and the refusal of a stale order.
+ * do not see it, the space's group limit, the refusal of a stale order, and
+ * the rule that a channel goes only into a group of its own space.
  *
  * Bigger picture:
  * A space the user neither reads nor sees as an owner or admin must answer
@@ -165,6 +167,47 @@ class ChatSpaceValidatorUnitTest {
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureChannelSpaceGroup: a channel goes only into a group of its own space")
+    class EnsureChannelSpaceGroup {
+
+        @Test
+        @DisplayName("A group of the channel's space passes")
+        void groupOfTheChannelSpace_passes() {
+            // Arrange: a group of the channel's space.
+            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(spaceId).build();
+
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensureChannelSpaceGroup(spaceId, group)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A group of another space is refused")
+        void groupOfAnotherSpace_isRefused() {
+            // Arrange: a group of a space other than the channel's.
+            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(UUID.randomUUID()).build();
+
+            // Act and Assert: the check refuses the group with the space mismatch code.
+            assertThatThrownBy(() -> validator.ensureChannelSpaceGroup(spaceId, group))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+        }
+
+        @Test
+        @DisplayName("A channel without a space, a purpose channel, goes into no group")
+        void channelWithoutSpace_isRefused() {
+            // Arrange: a group of some space, for a channel that has none.
+            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(spaceId).build();
+
+            // Act and Assert: the check refuses the group with the space mismatch code.
+            assertThatThrownBy(() -> validator.ensureChannelSpaceGroup(null, group))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
         }
     }
 }

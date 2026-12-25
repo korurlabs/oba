@@ -16,6 +16,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
+import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -31,8 +32,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Bigger picture:
  * The space query service decides who sees a space and calls this validator
  * to refuse the others; the space group writes call it to hold a space's
- * group limit, and the order and layout writes to refuse a stale
- * arrangement. It depends on nothing but logging, so the space query
+ * group limit, the order and layout writes to refuse a stale arrangement,
+ * and the channel writes to keep a channel in a group of its own space. It depends on nothing but logging, so the space query
  * service, which the channel and pull request share services reach, can use
  * it without a constructor cycle through the wider chat validator.
  *
@@ -129,6 +130,27 @@ public class ChatSpaceValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LAYOUT_STALE,
                     liveItems.size(), orderedItems.size());
             throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE);
+        }
+    }
+
+    /**
+     * Ensures a channel goes only into a group of its own space; a channel
+     * without a space (a purpose channel) goes into no group.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param spaceId the channel's space, null for a purpose channel
+     * @param group   the group the channel goes into
+     * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH for a group of another space
+     */
+    public void ensureChannelSpaceGroup(UUID spaceId, ChatSpaceGroup group) {
+        // A group of another space, or any group for a channel without a space, is refused.
+        if (!group.getSpaceId().equals(spaceId)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_CHANNEL_SPACE_GROUP_MISMATCH, group.getId(), spaceId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH);
         }
     }
 }
