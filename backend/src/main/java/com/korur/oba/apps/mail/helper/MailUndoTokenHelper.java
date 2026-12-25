@@ -12,6 +12,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.Base64;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailUndoConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.MailUndo;
@@ -81,7 +82,7 @@ public class MailUndoTokenHelper {
         MailUndo undo = objectMapper.readValue(Base64.getUrlDecoder().decode(undoToken), MailUndo.class);
         // The JSON word null is readable too, and undoes nothing
         if (undo == null) {
-            throw new IllegalArgumentException("A token has to hold an undo");
+            throw new IllegalArgumentException(MailUndoConstant.UNDO_MISSING);
         }
         return undo;
     }

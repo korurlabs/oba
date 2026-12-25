@@ -45,6 +45,7 @@ public final class StalwartJmapConstant {
     public static final String FIELD_EMAIL_ID = "emailId";
     public static final String FIELD_EMAIL_IDS = "emailIds";
     public static final String FIELD_ENVELOPE = "envelope";
+    public static final String FIELD_EXISTING_ID = "existingId";
     public static final String FIELD_FETCH_HTML_BODY_VALUES = "fetchHTMLBodyValues";
     public static final String FIELD_FETCH_TEXT_BODY_VALUES = "fetchTextBodyValues";
     public static final String FIELD_FILTER = "filter";
@@ -89,13 +90,17 @@ public final class StalwartJmapConstant {
     public static final String FIELD_VALUE = "value";
 
     // Fixed values of those fields.
+    public static final String VALUE_ALREADY_EXISTS = "alreadyExists";
     public static final String VALUE_AND = "AND";
     public static final String VALUE_ATTACHMENT = "attachment";
+    public static final String VALUE_BLOB_NOT_FOUND = "blobNotFound";
     public static final String VALUE_CANCELED = "canceled";
     public static final String VALUE_CREATED_HERE = "#";
+    public static final String VALUE_INVALID_PROPERTIES = "invalidProperties";
     public static final String VALUE_NO = "no";
     public static final String VALUE_NOT_FOUND = "notFound";
     public static final String VALUE_OR = "OR";
+    public static final String VALUE_OVER_QUOTA = "overQuota";
     public static final String VALUE_PATH_IDS = "/ids";
 
     // The ids Oba gives its calls and the objects it creates, by which it finds the answers.

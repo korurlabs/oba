@@ -1,6 +1,6 @@
 package com.korur.oba.apps.mail.helper;
 
-// 2. Third-party
+// 1. Framework-level
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+
+// 2. Third-party
 import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
@@ -171,6 +173,30 @@ class MailComposeHelperUnitTest {
             // Act and Assert: one mark.
             assertThat(helper.buildReply(request, received(field), false, AYLA, "f-drafts").subject())
                     .isEqualTo(expected);
+        }
+
+        @Test
+        @DisplayName("A line break in a foreign subject starts no header")
+        void subjectWithLineBreak_staysOneLine() {
+            // Arrange: a subject that would add a recipient.
+            StalwartEmail mail = received(",\"subject\":\"Offer\\r\\nBcc: berk@example.test\"");
+
+            // Act and Assert: it is only words.
+            assertThat(helper.buildReply(request, mail, false, AYLA, "f-drafts").subject())
+                    .isEqualTo("Re: Offer Bcc: berk@example.test");
+        }
+
+        @Test
+        @DisplayName("Somebody the mail names twice gets one reply, at the address as they wrote it")
+        void repeatedAddress_isAnsweredOnce() {
+            // Arrange: twice the same address, with other capitals and a line break in the name.
+            StalwartEmail mail = received(",\"replyTo\":[{\"name\":\"Can\\nBcc: x\",\"email\":\"Can@Other.test\"},"
+                    + "{\"email\":\"can@other.test\"},{\"email\":\"team@other.test\"}]");
+
+            // Act and Assert: each once, in order.
+            assertThat(helper.buildReply(request, mail, false, AYLA, "f-drafts").to())
+                    .containsExactly(new StalwartEmailAddress("Can Bcc: x", "Can@Other.test"),
+                            new StalwartEmailAddress(null, "team@other.test"));
         }
     }
 }
