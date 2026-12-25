@@ -40,6 +40,7 @@ public final class MailboxExceptionLogConstant {
     public static final String SEND_ID_MISSING = "A mail to send came without an id of its own";
     public static final String DRAFT_NOT_FOUND = "The user has no draft {}";
     public static final String CANCEL_FAILED = "Submission {} was not called back and may go out: cause={}";
+    public static final String FOLLOW_UP_NOT_NEEDED = "A mail was sent, and mail {} is gone already";
     public static final String FOLLOW_UP_FAILED = "A mail was sent, but mail {} was not updated for it: cause={}";
     public static final String SENDING_NOT_CANCELED = "Submission {} had already left";
     public static final String MAIL_NOT_RESTORED = "Mail {} could not be put back: submission={}";
