@@ -242,6 +242,7 @@ const IMPORTED_FILE: DocumentListItem = {
   fileSize: 48213,
   sourceModifiedAt: "2025-03-02T14:10:00Z",
   sourceModifiedBy: "Jan de Vries",
+  updatedBy: { id: "user-2", displayName: "Jan de Vries" },
 };
 
 const FOLDERS = [folder("f-sales", "Sales", null, 3), folder("f-offers", "Offers", "f-sales")];
@@ -319,6 +320,39 @@ describe("DocumentsView", () => {
     expect(rowTexts(screen)[0]).toContain("Acme BV");
     expect(screen.byTag("h1")[0]?.text).toBe(tr.title);
     expect(screen.byAttribute("aria-label", tr.folders.breadcrumb)).toHaveLength(0);
+  });
+
+  test("the table shows the name, owner, type and last change, and leaves language and size to the page", async () => {
+    documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
+    const screen = await render();
+
+    const headers = screen.byTag("thead")[0]?.text ?? "";
+    expect(headers).toBe(
+      [
+        tr.columns.title,
+        tr.columns.relation,
+        tr.columns.legalEntity,
+        tr.columns.type,
+        tr.columns.updatedAt,
+        tr.columns.updatedBy,
+        tr.columns.actions,
+      ].join("")
+    );
+    // The offer is in English; the file is 47.1 KB.
+    expect(rowTexts(screen)[0]).not.toContain("English");
+    expect(rowTexts(screen)[1]).not.toContain("47.1 KB");
+  });
+
+  test("a file shows who changed it last as initials and a short name, with full names on hover", async () => {
+    documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
+    const screen = await render();
+
+    expect(rowTexts(screen)[1]).toContain("JD");
+    expect(rowTexts(screen)[1]).toContain("Jan V.");
+    expect(rowTexts(screen)[1]).not.toContain("Jan de Vries");
+    expect(screen.byAttribute("title", "Jan de Vries")).toHaveLength(1);
+    expect(screen.byAttribute("title", "Offer 2026")).toHaveLength(1);
+    expect(screen.byAttribute("title", "Prijslijst.xlsx")).toHaveLength(1);
   });
 
   test("the files are grouped by when they last changed", async () => {
