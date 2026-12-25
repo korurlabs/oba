@@ -46,21 +46,21 @@ class ChatSpaceGroupMembersListenerUnitTest {
         @Test
         @DisplayName("The committed change is applied to the group's chat spaces")
         void committedChange_isApplied() {
-            // Act
+            // Act: the listener receives a member change of a group after it committed.
             listener.onOrganizationGroupMembersChanged(event);
 
-            // Assert
+            // Assert: the change is handed to the chat space service, which applies it to the group's spaces.
             verify(chatSpaceService).applyOrganizationGroupMembersChange(event);
         }
 
         @Test
         @DisplayName("A failure in Chat is logged and does not reach the committed group change")
         void failingChat_staysInTheListener() {
-            // Arrange
+            // Arrange: applying the change in Chat fails.
             doThrow(new IllegalStateException("chat down")).when(chatSpaceService)
                     .applyOrganizationGroupMembersChange(event);
 
-            // Act and Assert
+            // Act and Assert: the listener logs the failure and throws nothing back to the committed group change.
             assertThatCode(() -> listener.onOrganizationGroupMembersChanged(event)).doesNotThrowAnyException();
         }
     }

@@ -93,7 +93,7 @@ class ChatSpaceGroupMembershipIT extends AbstractTenantIT {
     @Test
     @DisplayName("A user added to an assigned group reads the space's channel and hears of it")
     void addedToGroup_readsTheChannel() throws Exception {
-        // Arrange
+        // Arrange: the member is in no group of the space, and so does not read its channel.
         User member = tenant.member().getUser();
         mockMvc.perform(in(tenant, get("/chat/messages").param("channelId", channelId), jwtOf(member), null))
                 .andExpect(status().isNotFound());
@@ -112,7 +112,7 @@ class ChatSpaceGroupMembershipIT extends AbstractTenantIT {
     @Test
     @DisplayName("A user removed from an assigned group no longer reads the space's channel and hears of it")
     void removedFromGroup_losesTheChannel() throws Exception {
-        // Arrange
+        // Arrange: the member is in the group, and so reads the space's channel.
         User member = tenant.member().getUser();
         insertGroupMember(member);
         mockMvc.perform(in(tenant, get("/chat/messages").param("channelId", channelId), jwtOf(member), null))
@@ -132,7 +132,7 @@ class ChatSpaceGroupMembershipIT extends AbstractTenantIT {
     @Test
     @DisplayName("Deleting an assigned group takes the space's channel from its members, who hear of it")
     void groupDeleted_takesTheChannelFromItsMembers() throws Exception {
-        // Arrange
+        // Arrange: the member is in the group, and so reads the space's channel.
         User member = tenant.member().getUser();
         insertGroupMember(member);
         mockMvc.perform(in(tenant, get("/chat/messages").param("channelId", channelId), jwtOf(member), null))
