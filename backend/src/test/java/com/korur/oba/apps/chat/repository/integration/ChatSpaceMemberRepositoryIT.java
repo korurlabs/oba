@@ -3,6 +3,8 @@ package com.korur.oba.apps.chat.repository.integration;
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
@@ -26,7 +29,8 @@ import com.korur.oba.support.ObaIntegrationTest;
 
 /**
  * Purpose:
- * Runs the space reader queries against the Flyway-migrated PostgreSQL schema.
+ * Runs the space reader queries and the space member writes against the
+ * Flyway-migrated PostgreSQL schema.
  *
  * Bigger picture:
  * The organization group rule the queries repeat (Everyone without agents,
@@ -49,6 +53,9 @@ class ChatSpaceMemberRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private final List<UUID> organizationIds = new ArrayList<>();
     private final List<UUID> userIds = new ArrayList<>();
@@ -668,6 +675,150 @@ class ChatSpaceMemberRepositoryIT extends ObaIntegrationTest {
             // Assert: no row comes back.
             assertThat(counts).isEmpty();
         }
+    }
+
+    @Nested
+    @DisplayName("insertMembersIfAbsent: naming users on a space in one statement")
+    class InsertMembersIfAbsent {
+
+        @Test
+        @DisplayName("Users not named yet are named and counted")
+        void newUsers_areNamed() {
+            // Arrange: Ada and Alan are active members, neither named on the space.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            UUID alan = insertMember(insertUser("alan"), "ACTIVE");
+
+            // Act: name both on the space.
+            int inserted = inTransaction(() -> chatSpaceMemberRepository.insertMembersIfAbsent(spaceId,
+                    List.of(ada, alan)));
+
+            // Assert: both are named, and both count as newly named.
+            assertThat(inserted).isEqualTo(2);
+            assertThat(countSpaceMembers(spaceId, ada)).isEqualTo(1);
+            assertThat(countSpaceMembers(spaceId, alan)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A user named already stays named once and is not counted again")
+        void namedUser_staysOnce() {
+            // Arrange: Ada is named on the space already, Alan is not.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            UUID alan = insertMember(insertUser("alan"), "ACTIVE");
+            insertSpaceMember(spaceId, ada);
+
+            // Act: name both on the space.
+            int inserted = inTransaction(() -> chatSpaceMemberRepository.insertMembersIfAbsent(spaceId,
+                    List.of(ada, alan)));
+
+            // Assert: only Alan counts as newly named, and Ada still has one row.
+            assertThat(inserted).isEqualTo(1);
+            assertThat(countSpaceMembers(spaceId, ada)).isEqualTo(1);
+            assertThat(countSpaceMembers(spaceId, alan)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("An ID that is no user is not named")
+        void unknownUser_isSkipped() {
+            // Arrange: an ID no user has.
+            UUID unknown = UUID.randomUUID();
+
+            // Act: name it on the space.
+            int inserted = inTransaction(() -> chatSpaceMemberRepository.insertMembersIfAbsent(spaceId,
+                    List.of(unknown)));
+
+            // Assert: nothing is named.
+            assertThat(inserted).isZero();
+            assertThat(countSpaceMembers(spaceId, unknown)).isZero();
+        }
+    }
+
+    @Nested
+    @DisplayName("deleteBySpaceIdAndUserId: taking a user off a space's list")
+    class DeleteBySpaceIdAndUserId {
+
+        @Test
+        @DisplayName("A named user is taken off and the others stay")
+        void namedUser_isTakenOff() {
+            // Arrange: Ada and Alan are both named on the space.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            UUID alan = insertMember(insertUser("alan"), "ACTIVE");
+            insertSpaceMember(spaceId, ada);
+            insertSpaceMember(spaceId, alan);
+
+            // Act: take Ada off the space.
+            int removed = inTransaction(() -> chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, ada));
+
+            // Assert: Ada's row is gone, Alan's stays.
+            assertThat(removed).isEqualTo(1);
+            assertThat(countSpaceMembers(spaceId, ada)).isZero();
+            assertThat(countSpaceMembers(spaceId, alan)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A user who is not named removes nothing")
+        void unnamedUser_removesNothing() {
+            // Arrange: Ada is an active member, not named on the space.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+
+            // Act: take Ada off the space.
+            int removed = inTransaction(() -> chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, ada));
+
+            // Assert: no row is removed.
+            assertThat(removed).isZero();
+        }
+
+        @Test
+        @DisplayName("A user named on another space stays named there")
+        void otherSpace_staysNamed() {
+            // Arrange: Ada is named on the space and on a second space of the organization.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            UUID otherSpace = insertSpace(organizationId, 1, false);
+            insertSpaceMember(spaceId, ada);
+            insertSpaceMember(otherSpace, ada);
+
+            // Act: take Ada off the first space.
+            int removed = inTransaction(() -> chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, ada));
+
+            // Assert: she is still named on the second space.
+            assertThat(removed).isEqualTo(1);
+            assertThat(countSpaceMembers(otherSpace, ada)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A user taken off the list still reads the space through its organization group")
+        void groupMember_keepsReading() {
+            // Arrange: Ada is named on the space and a live member of its custom group.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            insertSpaceMember(spaceId, ada);
+            insertSpaceGroupLink(spaceId, aCustomGroupWith(ada, false));
+
+            // Act: take Ada off the space's list.
+            int removed = inTransaction(() -> chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, ada));
+
+            // Assert: her row is gone, and she still reads the space.
+            assertThat(removed).isEqualTo(1);
+            assertThat(chatSpaceMemberRepository.existsReader(spaceId, ada)).isTrue();
+        }
+    }
+
+    /**
+     * Runs a modifying repository call in its own transaction, as the services do.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param action the repository call
+     * @return what the call returns
+     */
+    private <T> T inTransaction(Supplier<T> action) {
+        return new TransactionTemplate(transactionManager).execute(status -> action.get());
+    }
+
+    private int countSpaceMembers(UUID space, UUID userId) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM kazan.chat_space_members WHERE space_id = ? AND user_id = ?",
+                Integer.class, space, userId);
     }
 
     /** A live custom group of the organization with this user as a member, live or removed. */

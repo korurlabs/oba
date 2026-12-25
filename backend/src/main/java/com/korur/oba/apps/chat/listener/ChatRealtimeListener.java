@@ -347,7 +347,7 @@ public class ChatRealtimeListener {
                     .organizationTopic(event.organizationId(), ChatConstant.CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX));
         } catch (RuntimeException failure) {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_SPACE_REVALIDATION_FAILED,
-                    failure, event.organizationId(), event.spaceId(), usersWhoMayHaveLostTheSpace);
+                    failure, event.spaceId(), usersWhoMayHaveLostTheSpace);
         }
     }
 
