@@ -28,8 +28,9 @@ import { NewChildPageField } from "./new-child-page-field";
 
 /**
  * The "+" in the look of the organization selector's grid panel, at row size.
- * It shows while its own row is hovered or holds the focus, and always on a
- * touch screen below `md`. The row group is the row's own line, not the list
+ * It shows while its own row is hovered or holds the focus. Below `md` there is
+ * none: without hover it would stand on every row, and a page's own menu and
+ * the space's page add pages there. The row group is the row's own line, not the list
  * item, because a list item also holds the rows below it: hovering a child
  * must not light up every "+" above it. While hidden it takes no clicks, as it
  * lies over the end of the title.
@@ -39,7 +40,7 @@ const ADD_ACTION_CLASS = cn(
   OPS_GRID_HIGHLIGHT,
   OPS_GRID_ACCENT,
   "focus-visible:ring-2 [&>svg]:size-3.5",
-  "md:pointer-events-none md:opacity-0",
+  "pointer-events-none opacity-0 max-md:hidden",
   "group-focus-within/tree-row:pointer-events-auto group-focus-within/tree-row:opacity-100",
   "group-hover/tree-row:pointer-events-auto group-hover/tree-row:opacity-100"
 );
@@ -154,10 +155,8 @@ export function PageTreeNode({
   };
 
   // The actions sit at the row's right end: the chevron outermost, the "+"
-  // beside it. Each takes a 20px square with a 4px gap. From `md` up the "+"
-  // shows on hover only and lies over the title, so the title keeps room for
-  // the chevron alone; below `md` both always show and both get room.
-  const actionCount = (hasChildren ? 1 : 0) + (canAdd ? 1 : 0);
+  // beside it. Each takes a 20px square with a 4px gap. The "+" shows on hover
+  // only and lies over the title, so the title keeps room for the chevron alone.
   const addRight = hasChildren ? "right-7" : "right-1";
   const actionTop = section ? "peer-data-[size=default]/menu-button:top-2" : "top-1";
 
@@ -180,7 +179,7 @@ export function PageTreeNode({
             ADD_ACTION_CLASS,
             actionTop,
             addRight,
-            adding && "md:pointer-events-auto md:opacity-100"
+            adding && "pointer-events-auto opacity-100"
           )}
           aria-label={t("addChild", { name: label })}
           aria-expanded={adding}
@@ -232,12 +231,9 @@ export function PageTreeNode({
               // The icon-only menu keeps its square buttons.
               "h-auto min-h-9 gap-3 px-3 py-2 group-data-[collapsible=icon]:min-h-0",
               WRAP_LABEL_CLASS,
-              actionCount === 1 && "group-has-data-[sidebar=menu-action]/menu-item:pr-8",
-              actionCount === 2 && "group-has-data-[sidebar=menu-action]/menu-item:pr-14",
-              canAdd &&
-                (hasChildren
-                  ? "md:group-has-data-[sidebar=menu-action]/menu-item:pr-8"
-                  : "md:group-has-data-[sidebar=menu-action]/menu-item:pr-3")
+              hasChildren
+                ? "group-has-data-[sidebar=menu-action]/menu-item:pr-8"
+                : "group-has-data-[sidebar=menu-action]/menu-item:pr-3"
             )}
           >
             <Link href={href} draggable={false}>
@@ -259,13 +255,7 @@ export function PageTreeNode({
         <SidebarMenuSubButton
           asChild
           isActive={isActive}
-          className={cn(
-            "h-auto min-h-7 py-1",
-            WRAP_LABEL_CLASS,
-            actionCount === 1 && "pr-7",
-            actionCount === 2 && "pr-13",
-            canAdd && (hasChildren ? "md:pr-7" : "md:pr-2")
-          )}
+          className={cn("h-auto min-h-7 py-1", WRAP_LABEL_CLASS, hasChildren ? "pr-7" : "pr-2")}
         >
           <Link href={href} draggable={false}>
             <span>{label}</span>

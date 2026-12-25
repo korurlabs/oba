@@ -460,7 +460,7 @@
   "chatChannelMakesPublicWarning": "All past messages of this channel become visible to the whole organization.",
   "chatChannelMembersAuthorsHint": "Everyone who wrote in this channel is selected. You are added as a member yourself.",
   "chatChannelMembersTooMany": "Too big: expected array to have <={{max}} items",
-  "chatChannelPurposePrivateWarning": "This purpose needs a public channel. Make the channel public or choose General.",
+  "chatChannelPurposePrivateWarning": "This purpose needs a public channel. Make the channel public.",
   "chatChannelSaved": "Channel saved.",
   "chatChannelMembersTitle": "Members of {{name}}",
   "chatChannelMembersDescription": "Only the members of a private channel read its messages.",
