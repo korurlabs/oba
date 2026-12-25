@@ -174,7 +174,7 @@
     "files": {
       "label": "Attached files",
       "attach": "Attach files",
-      "limit": "Up to 20 files and 25 MB together. You can upload 300 MB an hour.",
+      "limit": "Up to 20 files, 25 MB together. You can upload 300 MB an hour.",
       "remove": "Remove {name}",
       "uploading": "Uploading {name}",
       "attachAgain": "The page was loaded again. Attach these files once more: {files}",
