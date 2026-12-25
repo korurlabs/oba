@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -72,6 +73,9 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
      * at a limit never both pass. A space group delete takes it before it
      * moves the group's channels behind the space's ungrouped channels, so
      * no other layout write reads the same last position.
+     * A layout save takes it before it reads the space's groups and channels, so it checks the last layout write.
+     * A channel update locks the channel's space and the space it moves to
+     * through {@link #findByIdInAndOrganizationIdForUpdate} before it places the channel.
      * Every write that changes who reads the space
      * takes it first: adding members, removing a member, assigning groups and
      * taking a group off. A removal compares the readers before and after it,
@@ -91,6 +95,39 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
     @Query("SELECT s FROM ChatSpace s WHERE s.id = :id AND s.organizationId = :organizationId")
     Optional<ChatSpace> findByIdAndOrganizationIdForUpdate(@Param("id") UUID id,
                                                           @Param("organizationId") UUID organizationId);
+
+    /**
+     * Reads and locks the given live spaces of an organization until the transaction ends, in the organization's
+     * order like the space order save, so writes that lock several spaces never wait on each other in a circle.
+     * A channel move locks its two spaces with it, and a committed group member change the spaces the group reaches.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     * @param ids            IDs of the spaces, at least one
+     * @param organizationId ID of the organization
+     * @return the locked spaces that are live spaces of the organization
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM ChatSpace s WHERE s.id IN :ids AND s.organizationId = :organizationId "
+            + "ORDER BY s.position ASC, s.id ASC")
+    List<ChatSpace> findByIdInAndOrganizationIdForUpdate(@Param("ids") Collection<UUID> ids,
+                                                         @Param("organizationId") UUID organizationId);
+
+    /**
+     * Lists and locks an organization's live spaces in order, so a second order save checks what the first left.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param organizationId ID of the organization
+     * @return the locked spaces, in the organization's order
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM ChatSpace s WHERE s.organizationId = :organizationId ORDER BY s.position ASC, s.id ASC")
+    List<ChatSpace> findByOrganizationIdForUpdate(@Param("organizationId") UUID organizationId);
 
     /**
      * Lists the live spaces of an organization in its shared order, the ID
