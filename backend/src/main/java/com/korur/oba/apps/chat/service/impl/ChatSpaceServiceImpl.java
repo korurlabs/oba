@@ -55,10 +55,12 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * organization has none yet.
  *
  * Creating a space locks the organization row before it counts the
- * spaces, so two creates at the limit never both pass. Every write other
- * than the default space publishes a space change after commit, which tells
- * the space's readers, the users it concerns and the online owners and
- * admins.
+ * spaces, so two creates at the limit never both pass. Deleting a space
+ * locks the space row before it checks for channels, the lock a channel
+ * create into the space takes too, so no channel is left in a deleted
+ * space. Every write other than the default space publishes a space change
+ * after commit, which tells the space's readers, the users it concerns and
+ * the online owners and admins.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -167,6 +169,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     public void deleteSpace(UUID organizationId, UUID spaceId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_DELETING, spaceId);
 
+        // The space row is locked first, so a channel create into it waits or is seen by the check below.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
         // A space with live channels would hide them from everyone but owners and admins.

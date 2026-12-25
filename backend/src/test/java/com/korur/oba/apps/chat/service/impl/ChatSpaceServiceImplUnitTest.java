@@ -425,6 +425,25 @@ class ChatSpaceServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("The space row is locked before the channel check, so a channel create into it waits")
+        void emptySpace_locksTheSpaceBeforeItChecksForChannels() {
+            // Arrange: an empty space of the organization without named readers.
+            ChatSpace space = space(1);
+            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
+            when(chatChannelRepository.existsBySpaceId(space.getId())).thenReturn(false);
+            when(chatSpaceQueryService.findMemberIds(space.getId())).thenReturn(List.of());
+
+            // Act: the admin deletes the space.
+            service.deleteSpace(organizationId, space.getId());
+
+            // Assert: the space lock comes first, then the channel check, then the delete.
+            InOrder order = inOrder(chatSpaceRepository, chatChannelRepository);
+            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(space.getId(), organizationId);
+            order.verify(chatChannelRepository).existsBySpaceId(space.getId());
+            order.verify(chatSpaceRepository).delete(space);
+        }
+
+        @Test
         @DisplayName("A space that holds a channel is not deleted")
         void spaceWithChannels_isNotDeleted() {
             // Arrange: the space still holds a live channel, which the validator refuses.
