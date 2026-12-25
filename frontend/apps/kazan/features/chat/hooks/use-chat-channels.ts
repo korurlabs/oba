@@ -4,6 +4,7 @@ import { createContext, useContext } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
+import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { usePathname } from "@oba/shared/libs/i18n/navigation";
 import {
   addChatChannelMembers,
@@ -126,6 +127,14 @@ export const ChatReadableChannelProvider = ChatReadableChannelContext.Provider;
  */
 export function useChatReadableChannelId(): string | undefined {
   return useContext(ChatReadableChannelContext);
+}
+
+/** True for an OWNER or ADMIN of the chat's organization, who manage the pull request shares of others. */
+export function useCanManageChatChannels(): boolean {
+  const orgId = useChatOrganizationId();
+  const { data: meResponse } = useGetMe();
+  const role = meResponse?.data?.organizations?.find((organization) => organization.id === orgId)?.role;
+  return role === "OWNER" || role === "ADMIN";
 }
 
 // ── Mutations (OWNER and ADMIN, except leaving) ─────────────────────

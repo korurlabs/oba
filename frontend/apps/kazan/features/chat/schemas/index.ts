@@ -102,10 +102,6 @@ export const CHAT_ERROR_CODES = {
    * is refused until it is reopened.
    */
   threadClosed: "KAZ_STA_014",
-  /** A voice token asked for a channel that is not a voice channel (422). */
-  voiceChannelNotVoice: "KAZ_VAL_114",
-  /** Voice calls are not set up on the server (503). */
-  voiceUnavailable: "KAZ_UPS_003",
 } as const;
 
 /**

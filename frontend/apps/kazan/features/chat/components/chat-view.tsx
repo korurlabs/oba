@@ -42,7 +42,7 @@ import { UpdateFilterPanel } from "@/features/updates/components/update-filter-p
 import { useUpdateFilterParams } from "@/features/updates/hooks/use-update-filter-params";
 import { resolveUpdateDay, updateDayOf, updateToday } from "@/features/updates/lib/update-day";
 import { firstReadableChatChannel, useChatChannelOrder } from "../hooks/use-chat-channel-order";
-import { ChatReadableChannelProvider } from "../hooks/use-chat-channels";
+import { ChatReadableChannelProvider, useCanManageChatChannels } from "../hooks/use-chat-channels";
 import { useChatMessage, useChatOrganizationId } from "../hooks/use-chat-messages";
 import { CHAT_KEYS, type ChatChannelFilter } from "../hooks/query-keys";
 import { useChatParams } from "../hooks/use-chat-params";
@@ -70,7 +70,6 @@ import {
   ChatChannelDeleteDialog,
   ChatChannelDialog,
   ChatChannelLeaveDialog,
-  useCanManageChatChannels,
 } from "./chat-channel-dialog";
 import { ChatChannelMembersDialog } from "./chat-channel-members-dialog";
 import { ChatComposer, useChatCanWrite, type ChatComposerHandle } from "./chat-composer";
