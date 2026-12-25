@@ -105,7 +105,7 @@ class ChatChannelControllerUnitTest {
         void create_returns201WithTheCreatedChannel() {
             // Arrange: the service creates the requested public channel.
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("release", ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.GENERAL, null);
+                    ChatChannelPurpose.GENERAL, null, null);
             when(chatChannelService.createChannel(user, organizationId, request)).thenReturn(channelResponse);
 
             // Act: the admin creates the channel.

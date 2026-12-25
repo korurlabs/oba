@@ -33,6 +33,18 @@ public final class OrganizationGroupServiceLogConstant {
     public static final String EVERYONE_GROUP_CREATED =
             "Everyone group created: organizationId={}, groupId={}, grants={}";
 
+    // Log message when the Everyone group of an organization is looked up.
+    public static final String EVERYONE_GROUP_FINDING =
+            "Everyone group requested: organizationId={}";
+
+    // Log message when the result of the Everyone group lookup is read.
+    public static final String EVERYONE_GROUP_SELECTING =
+            "Everyone group selecting: organizationId={}, found={}";
+
+    // Log message when the Everyone group lookup ends; the groupId is null when the organization has none.
+    public static final String EVERYONE_GROUP_FOUND =
+            "Everyone group looked up: organizationId={}, groupId={}";
+
     // Audit constants
     public static final String AUDIT_ENTITY_TYPE = "OrganizationGroup";
     public static final String AUDIT_ACTION_GROUP_CREATED = "GROUP_CREATED";

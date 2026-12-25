@@ -20,6 +20,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 
 /**
@@ -101,6 +102,28 @@ public class TicketDrill {
      */
     @Column(name = "drill_rollback", length = TicketConstant.DRILL_ROLLBACK_MAX_LENGTH, nullable = true)
     private String rollback;
+
+    /**
+     * The situation the drill rehearses; null when none is written.
+     */
+    @Column(name = "drill_scenario", length = TicketConstant.DRILL_SCENARIO_MAX_LENGTH, nullable = true)
+    private String scenario;
+
+    /**
+     * What must be true for the drill to count as passed; null when none is written.
+     */
+    @Column(name = "drill_success_criteria", length = TicketConstant.DRILL_SUCCESS_CRITERIA_MAX_LENGTH,
+            nullable = true)
+    private String successCriteria;
+
+    /**
+     * How the drill ended against its success criteria; null until it is judged. A drill ticket reaches DONE only
+     * with an outcome, and the next ticket of a series starts without one.
+     */
+    @Enumerated(EnumType.STRING)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "drill_outcome", nullable = true)
+    private TicketDrillOutcome outcome;
 
     /**
      * Months from the completion of this drill to the due date of the next one, 1 to 36; null for a one-off

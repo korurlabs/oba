@@ -98,6 +98,29 @@ class StalwartJmapClientUnitTest {
             // Act and Assert: the caller is told they may not.
             assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(ForbiddenException.class);
         }
+
+        @Test
+        @DisplayName("A sign-in without a mailbox of its own opens none, even when it shares one")
+        void noOwnMailbox_throwsNotFound() {
+            // Arrange: the session lists a shared mailbox and names no primary one.
+            stalwart.answerSession(AYLA, """
+                    {"accounts":{"acc-info":{"name":"info@example.test","isPersonal":false}},"primaryAccounts":{}}""");
+
+            // Act and Assert: there is no mailbox to work in.
+            assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("An answer that is no JSON object is a failure of the mail server")
+        void answerWithoutObject_throwsBadGateway() {
+            // Arrange: a list, and text that is no JSON.
+            for (String answer : List.of("[]", "<html>")) {
+                stalwart.answerSession(AYLA, answer);
+
+                // Act and Assert: nothing is read from it.
+                assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(BadGatewayException.class);
+            }
+        }
     }
 
     @Nested
@@ -139,6 +162,32 @@ class StalwartJmapClientUnitTest {
             // Act and Assert: the stub knows no method, so it answers an error.
             assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
                     .isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("A method the server leaves unanswered fails the request")
+        void missingAnswer_throwsBadGateway() {
+            // Arrange: the server answers the request, but not the method in it.
+            stalwart.answerMethod("Email/get");
+
+            // Act and Assert: no caller works with the gap.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("A redirect is not followed, because the request carries the user's token")
+        void redirect_isNotFollowed() {
+            // Arrange: the server sends the caller to another address.
+            stalwart.failWith(307);
+
+            // Act and Assert: the call fails.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(BadGatewayException.class);
+
+            // Assert: the other address was never asked.
+            assertThat(stalwart.requests()).singleElement()
+                    .satisfies(request -> assertThat(request.path()).isEqualTo("/jmap/"));
         }
 
         @Test

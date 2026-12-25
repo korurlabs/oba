@@ -8,7 +8,7 @@ package com.korur.oba.shrine.device.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public final class DeviceInventoryServiceLogConstant {
 
@@ -35,6 +35,10 @@ public final class DeviceInventoryServiceLogConstant {
     public static final String STEP_FINISHED = "Finished a device inventory step: step={}";
     public static final String INSTALLED_APPS_LISTING = "Listing installed apps: deviceId={}, page={}, amount={}";
     public static final String INSTALLED_APPS_LISTED = "Listed installed apps: deviceId={}, count={}, total={}";
+    public static final String APP_VERSIONS_LISTING = "Listing installed app versions of the Macs: bundles={}";
+    public static final String APP_VERSIONS_LISTED = "Listed installed app versions of the Macs: bundles={}, apps={}";
+    public static final String REPORTING_DEVICES_LISTING = "Listing the Macs that listed their installed apps";
+    public static final String REPORTING_DEVICES_LISTED = "Listed the Macs that listed their installed apps: count={}";
     public static final String UPDATE_STATE_STEP_STARTING = "Starting a device update state step: step={}, deviceId={}";
     public static final String UPDATE_STATE_STEP_FINISHED =
             "Finished a device update state step: step={}, deviceId={}, result={}";

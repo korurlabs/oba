@@ -242,7 +242,8 @@ class TicketCreateRequestUnitTest {
 
     private TicketCreateRequest drillRequest(Integer intervalMonths) {
         TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(), null,
-                intervalMonths, null, null, null, null, null);
+                intervalMonths, null, null, null, null, null,
+                null, null, null);
         return new TicketCreateRequest("Title", null, TicketType.DRILL, TicketPriority.MEDIUM, TicketStatus.TODO,
                 null, MissionRank.M, null, null, null, null, null, null, null, null, null, null, null, null, null, null, drill, null);
     }
@@ -283,7 +284,8 @@ class TicketCreateRequestUnitTest {
     private TicketCreateRequest chaosRequest(String hypothesis, String scope, String allowedFaults,
                                              String abortConditions, String rollback) {
         TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, null, null, hypothesis,
-                scope, allowedFaults, abortConditions, rollback);
+                scope, allowedFaults, abortConditions, rollback,
+                null, null, null);
         return new TicketCreateRequest("Title", null, TicketType.DRILL, TicketPriority.MEDIUM, TicketStatus.TODO,
                 null, MissionRank.M, null, null, null, null, null, null, null, null, null, null, null, null, null, null, drill, null);
     }
