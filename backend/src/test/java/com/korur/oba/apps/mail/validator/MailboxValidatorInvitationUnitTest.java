@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * @updated 2026-12-25
  */
 @DisplayName("What may be answered of an invitation")
-class MailboxValidatorUnitInvitationTest {
+class MailboxValidatorInvitationUnitTest {
 
     private static final StalwartCalendarEvent EVENT = JsonMapper.builder().build().readValue(
             MailTestBench.event("e1", "2026-12-28", "needs-action", ""), StalwartCalendarEvent.class);
