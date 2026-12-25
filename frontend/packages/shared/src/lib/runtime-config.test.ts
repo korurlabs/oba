@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { getRuntimeConfig, readRuntimeConfig, setBrowserRuntimeConfig, type RuntimeConfig } from "./runtime-config";
+import {
+  getRuntimeConfig,
+  readRuntimeConfig,
+  setBrowserRuntimeConfig,
+  type RuntimeConfig,
+} from "./runtime-config";
 
-const ENV_KEYS = ["NODE_ENV", "API_BASE_URL", "BASE_URL", "KAYA_URL"] as const;
+const ENV_KEYS = ["NODE_ENV", "API_BASE_URL", "BASE_URL", "KAYA_URL", "VAULT_URL"] as const;
 const saved: Record<string, string | undefined> = {};
 
 beforeEach(() => {
@@ -38,6 +43,18 @@ describe("readRuntimeConfig", () => {
     expect(config.apiBaseUrl).toBeUndefined();
     expect(config.baseUrl).toBeUndefined();
   });
+
+  test("Vault has its own address in every environment, unless one is configured", () => {
+    for (const environment of ["development", "production"]) {
+      process.env.NODE_ENV = environment;
+      delete process.env.VAULT_URL;
+      expect(readRuntimeConfig().vaultUrl).toBe("https://kagi.pw");
+      process.env.VAULT_URL = "";
+      expect(readRuntimeConfig().vaultUrl).toBe("https://kagi.pw");
+      process.env.VAULT_URL = "https://vault.example.test/";
+      expect(readRuntimeConfig().vaultUrl).toBe("https://vault.example.test");
+    }
+  });
 });
 
 describe("getRuntimeConfig", () => {
@@ -63,10 +80,12 @@ describe("getRuntimeConfig", () => {
           kalkan: "https://kalkan.example.test",
           otak: "https://otak.example.test",
           drive: "https://drive.example.test",
+          chat: "https://chat.example.test",
           mail: "https://mail.example.test",
           ulak: "https://ulak.example.test",
           account: "https://account.example.test",
         },
+        vaultUrl: "https://vault.example.test",
       };
       setBrowserRuntimeConfig(config);
 
