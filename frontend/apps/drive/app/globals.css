@@ -47,6 +47,12 @@
   --color-file-pdf-tint: var(--file-pdf-tint);
   --color-file-sheet: var(--file-sheet);
   --color-file-sheet-tint: var(--file-sheet-tint);
+  --color-person: var(--person);
+  --color-person-1: var(--person-1);
+  --color-person-2: var(--person-2);
+  --color-person-3: var(--person-3);
+  --color-person-4: var(--person-4);
+  --color-person-5: var(--person-5);
 }
 
 :root {
@@ -62,12 +68,20 @@
   --tint: #e1effd;
   --neutral-tint: #e4ecf4;
   --thumb: #e6eff8;
+  /* A family of files keeps its colour in every list: its icon on its tint. */
   --file-text: #1662b5;
   --file-text-tint: #e1effd;
   --file-pdf: #b0401f;
   --file-pdf-tint: #fde8e1;
   --file-sheet: #0b6b5c;
   --file-sheet-tint: #dbf3ed;
+  /* The colours that tell people apart, below dark initials, in both palettes. */
+  --person: #0d1c2a;
+  --person-1: #7fb2e0;
+  --person-2: #e0a08c;
+  --person-3: #b2a6e8;
+  --person-4: #7cc3b6;
+  --person-5: #e2c27a;
   --header: #ffffff;
   --hairline: linear-gradient(90deg, transparent, rgb(74 163 255 / 0.35), transparent);
 
@@ -86,7 +100,8 @@
   --accent: #eaf3fc;
   --accent-foreground: #17324a;
   --border: #d0deeb;
-  --input: #b9cde0;
+  /* The edge of a field is what shows where to type, so it keeps 3:1 against the panel and the field. */
+  --input: #6a94bd;
   --ring: #4aa3ff;
   --radius: 0.5rem;
   --shadow-md: 0 12px 32px rgb(47 79 106 / 0.14);
@@ -123,9 +138,10 @@
   --secondary: #1b2f43;
   --secondary-foreground: #e6f0fa;
   --muted: #14273a;
+  --muted-foreground: #8ea8c0;
   --accent: #16293c;
   --border: #20364d;
-  --input: #2e4964;
+  --input: #436b92;
   --shadow-md: 0 12px 32px rgb(0 0 0 / 0.45);
 }
 

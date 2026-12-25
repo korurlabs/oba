@@ -34,10 +34,10 @@ export function FolderTreeNav({
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const list = folders.data?.data;
 
-  if (list === undefined) {
+  if (list === undefined || list.length === 0) {
     return (
       <p className="text-muted-foreground px-2.5 py-1 text-xs" role="status">
-        {folders.isError ? t("foldersError") : t("foldersLoading")}
+        {t(list ? "foldersEmpty" : folders.isError ? "foldersError" : "foldersLoading")}
       </p>
     );
   }

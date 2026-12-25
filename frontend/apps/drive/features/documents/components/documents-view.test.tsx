@@ -277,9 +277,9 @@ afterEach(async () => {
   await cleanup();
 });
 
-function render(): Promise<Screen> {
+function render(timeZone = "UTC"): Promise<Screen> {
   return renderLive(
-    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+    <NextIntlClientProvider locale="en" messages={en} timeZone={timeZone}>
       <LibraryActionsProvider>
         <DocumentsView />
       </LibraryActionsProvider>
@@ -341,6 +341,31 @@ describe("DocumentsView", () => {
 
     const headings = screen.byAttribute("scope", "rowgroup").map((heading) => heading.text);
     expect(headings).toEqual([tr.periods.thisWeek, "Earlier in December", "November"]);
+  });
+
+  test("a month of an earlier year names its year, as the viewer's calendar has it", async () => {
+    // Already January in Istanbul, while it is still December in UTC.
+    setSystemTime(new Date("2026-12-31T22:30:00Z"));
+    documents.data = {
+      data: [
+        { ...OFFER, updatedAt: "2026-12-04T09:00:00Z" },
+        { ...IMPORTED_FILE, updatedAt: "2026-10-31T21:30:00Z" },
+      ],
+    };
+    const screen = await render("Europe/Istanbul");
+
+    const headings = screen.byAttribute("scope", "rowgroup").map((heading) => heading.text);
+    expect(headings).toEqual(["December 2026", "November 2026"]);
+  });
+
+  test("a name that opens a page is a link, one that downloads a button", async () => {
+    const pdf = { ...IMPORTED_FILE, id: "d-3", title: "Scan.pdf", fileName: "Scan.pdf" };
+    documents.data = { data: [OFFER, IMPORTED_FILE, pdf] };
+    const screen = await render();
+
+    expect(screen.byText("Offer 2026")?.attribute("href")).toBe("/documents/d-1");
+    expect(screen.byText("Prijslijst.xlsx")?.attribute("href")).toBe("/documents/d-2/edit");
+    expect(screen.byText("Scan.pdf")?.attribute("type")).toBe("button");
   });
 
   test("a change shows its exact time on hover, and one nobody is recorded for a dash", async () => {

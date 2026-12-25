@@ -12,6 +12,7 @@
     "foldersSection": "Folders",
     "foldersLoading": "Loading folders...",
     "foldersError": "The folders could not be loaded",
+    "foldersEmpty": "No folders yet",
     "showSubfolders": "Show the folders in {name}",
     "language": "Language"
   },
