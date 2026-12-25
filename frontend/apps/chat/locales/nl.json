@@ -400,16 +400,6 @@
       "unreadMentions": "{count} ongelezen, {mentions, plural, one {# melding} other {# meldingen}}",
       "notMember": "Je bent geen lid van de ruimte van dit kanaal, dus het opent niet.",
       "joinVoice": "Deelnemen aan het gesprek in {name}",
-      "rowActions": "Acties voor {name}",
-      "moveUp": "Omhoog",
-      "moveDown": "Omlaag",
-      "orderSaveError": "Je volgorde van kanalen kon niet worden opgeslagen.",
-      "drag": {
-        "picked": "{name} opgepakt.",
-        "over": "{name} staat op positie {position} van {total}.",
-        "dropped": "{name} is neergezet op positie {position} van {total}.",
-        "cancelled": "{name} is niet verplaatst."
-      },
       "private": "Privékanaal",
       "menu": "Kanaalinstellingen",
       "change": "Kanaal wijzigen",
