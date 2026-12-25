@@ -74,9 +74,9 @@ public class MailboxController {
      */
     @GetMapping("/messages")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
-    @Operation(summary = "List mail", description = "Keyset page, newest first: the newest mails, or those older than the mail "
-            + "in before; view is inbox, later, drafts, sent, archive or blocked of the caller's own mailbox, or info or "
-            + "sales for that shared inbox")
+    @Operation(summary = "List mail", description = "Keyset page, newest first: the newest mails, or those older "
+            + "than the mail in before; view is inbox, later, drafts, sent, archive or blocked of the caller's own "
+            + "mailbox, or info or sales for that shared inbox")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Unknown view"),
