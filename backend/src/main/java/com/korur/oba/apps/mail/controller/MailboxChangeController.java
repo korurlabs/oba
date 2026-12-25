@@ -41,7 +41,9 @@ import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for changing the signed-in user's mail. Every change answers with a token that undoes it.
+ * REST controller for changing the signed-in user's mail. Every change answers with a token that undoes it. It is
+ * apart from {@link MailboxController}, which only reads: a request here writes to the mail server, and all of them
+ * share the token and its rules.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -51,7 +53,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/mail")
-@Tag(name = "Mail | Mailbox Changes", description = "APIs that move, delete and mark mail")
+@Tag(name = "Mail | Mailbox Management", description = "APIs that move, delete and mark mail")
 public class MailboxChangeController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxChangeController.class);
