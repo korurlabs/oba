@@ -208,9 +208,9 @@ function CreateForm({
   );
 }
 
-/** The fields of the form as low as the rows of the lists. */
+/** The fields of the form as low as the rows of the lists, over the shared fields' own height. */
 const FIELDS_CLASS =
-  "[&_[role=combobox]]:h-[34px] [&_[role=combobox]]:text-[13px] [&_input]:h-[34px] [&_input]:text-[13px] [&_label]:text-[12.5px] [&_label]:font-normal";
+  "[&_:is(button,input)]:bg-field! [&_:is(button,input)]:h-[34px]! [&_:is(button,input)]:min-h-0! [&_:is(button,input)]:rounded-md! [&_:is(button,input)]:border! [&_:is(button,input)]:px-2.5! [&_:is(button,input)]:text-[13px]! [&_label]:text-[12.5px] [&_label]:font-normal";
 
 function FieldsStep({ legalEntities }: { legalEntities: LegalEntityListItem[] }) {
   const t = useTranslations("documents");
