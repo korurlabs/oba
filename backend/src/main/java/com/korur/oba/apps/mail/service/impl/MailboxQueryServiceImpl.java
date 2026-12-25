@@ -120,7 +120,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     @Override
     public MailFile openAttachment(String mailId, String attachmentId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_OPENING, mailId);
-        // The mail the file belongs to, among the user's own
+        // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // The mail itself; one of somebody else is not found
         FoundMail mail = mailLocator.find(mailboxes, mailId);
@@ -133,6 +133,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
                 file.blobId());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_OPENED, mailId,
                 file.size());
+        // Under a name that is safe to save it with
         return new MailFile(MailFileNameUtil.clean(file.name()), file.size(), content);
     }
 
