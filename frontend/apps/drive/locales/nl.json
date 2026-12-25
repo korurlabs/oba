@@ -337,6 +337,27 @@
       "excel": "Excel-werkmap",
       "powerpoint": "PowerPoint-presentatie",
       "file": "Bestand"
+    },
+    "create": {
+      "fromTemplate": "Nieuw document van",
+      "withoutTemplate": "Zonder sjabloon",
+      "backToTemplates": "Terug naar de sjablonen",
+      "loadingTemplate": "Sjabloon laden",
+      "madeFor": "Voor wie het is",
+      "document": "Document",
+      "place": "Waar het komt",
+      "folder": "Map",
+      "missing": "{count, plural, one {# veld is} other {# velden zijn}} nog leeg",
+      "back": "Terug",
+      "continue": "Doorgaan",
+      "startsEmpty": "Het document begint zonder bestanden. Je voegt ze toe op de pagina van het document.",
+      "chooseTemplate": "Kies een sjabloon",
+      "steps": {
+        "label": "Stappen",
+        "template": "Sjabloon",
+        "fields": "Velden invullen",
+        "place": "Plaatsen en maken"
+      }
     }
   },
   "documentTemplates": {

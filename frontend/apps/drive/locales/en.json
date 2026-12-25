@@ -337,6 +337,27 @@
       "excel": "Excel workbook",
       "powerpoint": "PowerPoint presentation",
       "file": "File"
+    },
+    "create": {
+      "fromTemplate": "New document from",
+      "withoutTemplate": "Without a template",
+      "backToTemplates": "Back to the templates",
+      "loadingTemplate": "Loading the template",
+      "madeFor": "Who it is for",
+      "document": "Document",
+      "place": "Where it goes",
+      "folder": "Folder",
+      "missing": "{count, plural, one {# field is} other {# fields are}} still empty",
+      "back": "Back",
+      "continue": "Continue",
+      "startsEmpty": "The document starts without files. You add them on its page.",
+      "chooseTemplate": "Choose a template",
+      "steps": {
+        "label": "Steps",
+        "template": "Template",
+        "fields": "Fill fields",
+        "place": "Place and create"
+      }
     }
   },
   "documentTemplates": {

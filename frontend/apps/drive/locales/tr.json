@@ -337,6 +337,27 @@
       "excel": "Excel çalışma kitabı",
       "powerpoint": "PowerPoint sunusu",
       "file": "Dosya"
+    },
+    "create": {
+      "fromTemplate": "Şablondan yeni belge",
+      "withoutTemplate": "Şablonsuz",
+      "backToTemplates": "Şablonlara dön",
+      "loadingTemplate": "Şablon yükleniyor",
+      "madeFor": "Kimin için",
+      "document": "Belge",
+      "place": "Nereye konacak",
+      "folder": "Klasör",
+      "missing": "{count, plural, one {# alan} other {# alan}} hâlâ boş",
+      "back": "Geri",
+      "continue": "Devam",
+      "startsEmpty": "Belge dosyasız başlar. Dosyaları belgenin sayfasında eklersiniz.",
+      "chooseTemplate": "Şablon seç",
+      "steps": {
+        "label": "Adımlar",
+        "template": "Şablon",
+        "fields": "Alanları doldur",
+        "place": "Yerleştir ve oluştur"
+      }
     }
   },
   "documentTemplates": {
