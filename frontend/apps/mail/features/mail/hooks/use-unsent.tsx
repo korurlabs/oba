@@ -83,7 +83,7 @@ type SentId = {
 type SendIds = {
   known: Map<string, SentId>;
   /** The id for one more try of this mail or reply as it is written now; a changed text is another mail. */
-  startTry: (key: string, content: unknown) => string;
+  startTry: (key: string, content: { attachments: Attachment[] }) => string;
   /**
    * Whether the mail may be sent after a try that failed. A refusal speaks for its own try only,
    * so an unclear one before it keeps the mail unclear until the server tells the outcome.
@@ -100,7 +100,9 @@ function createSendIds(): SendIds {
   return {
     known,
     startTry: (key, value) => {
-      const content = JSON.stringify(value);
+      // A saved draft names its files by new ids, and its send is still the same mail.
+      const files = value.attachments.map(({ name, contentType }) => ({ name, contentType }));
+      const content = JSON.stringify({ ...value, attachments: files });
       const before = known.get(key);
       const isSame = before?.content === content;
       const sendId = isSame ? before.sendId : crypto.randomUUID();
