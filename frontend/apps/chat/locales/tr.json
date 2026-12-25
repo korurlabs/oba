@@ -616,6 +616,7 @@
         "peopleSearch": "Kişi ara",
         "named": "Eklenen kişiler",
         "removePerson": "{name} kişisini kaldır",
+        "personRemoved": "{name} eklenen kişilerden kaldırıldı.",
         "groups": "Kuruluş grupları",
         "groupsPlaceholder": "Grup ekle",
         "groupsEmpty": "Atanmış kuruluş grubu yok.",
@@ -624,8 +625,10 @@
         "groupMembers": "{count, plural, one {# üye} other {# üye}}",
         "removeGroup": "{name} grubunu kaldır",
         "tooManyMembers": "Tek seferde en fazla 200 kişi ekleyin.",
-        "tooManyGroups": "En fazla 200 grup seçin.",
+        "tooManyGroups": "En fazla 50 grup seçin.",
         "delete": "Alanı sil",
+        "deleteTitle": "{name} silinsin mi?",
+        "deleteDescription": "Alan ve kanal grupları herkes için kaldırılır. Bu işlem geri alınamaz.",
         "deleteBlocked": "Bu alanı silmek için kanallarını taşıyın veya silin.",
         "created": "Alan oluşturuldu.",
         "saved": "Alan kaydedildi.",
@@ -644,6 +647,7 @@
         "changedElsewhere": "Bu grubu başka biri değiştirdi. Adı artık \"{name}\". Yeni ada bakın, kendi adınızı kullanmak için yeniden kaydedin."
       },
       "layout": {
+        "instructions": "Bir kanalı veya grubu taşımak için Boşluk veya Enter tuşuna basın, ok tuşlarıyla taşıyın ve bırakmak için yeniden Boşluk veya Enter tuşuna basın. İptal etmek için Escape tuşuna basın.",
         "move": "{name} öğesini taşı",
         "top": "alanın en üstü",
         "picked": "{name} alındı.",

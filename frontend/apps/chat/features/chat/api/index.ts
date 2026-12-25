@@ -52,7 +52,7 @@ export function requireChatData<T>(response: ApiResponse<T>): T {
 
 // ── Channels ────────────────────────────────────────────────────────
 
-/** The channels the reader sees, in creation order. */
+/** The channels the reader sees, by space, then group, then position. */
 export async function listChatChannels() {
   const res = await api.get<ApiResponse<ChatChannelResponse[]>>(API_ROUTES.chat.channels);
   return res.data;
@@ -64,7 +64,7 @@ export async function createChatChannel(data: ChatChannelCreateRequest) {
   return res.data;
 }
 
-/** OWNER and ADMIN; 422 `KAZ_VAL_120` for a group of another space or a purpose channel moved into a space. */
+/** OWNER and ADMIN; 422 `KAZ_VAL_125` for a purpose channel moved into a space, `KAZ_VAL_126` for a group of another space. */
 export async function updateChatChannel(channelId: string, data: ChatChannelUpdateRequest) {
   const res = await api.put<ApiResponse<ChatChannelResponse>>(API_ROUTES.chat.channel(channelId), data);
   return res.data;

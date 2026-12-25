@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@oba/ui/sky/button";
 import { useRemoveChatSpaceMember } from "../hooks/use-chat-space-mutations";
 import { chatUserName } from "../lib/chat-direct";
@@ -17,6 +18,10 @@ export function ChatSpaceNamedPeople({ space, disabled }: { space: ChatSpaceResp
   const tUser = useTranslations("chat.userCard");
   const removeMember = useRemoveChatSpaceMember();
   if (space.memberIds.length === 0) return null;
+
+  const remove = (userId: string, name: string) => {
+    removeMember.mutate({ spaceId: space.id, userId }, { onSuccess: () => toast.success(t("personRemoved", { name })) });
+  };
 
   return (
     <section className="flex flex-col gap-2">
@@ -38,7 +43,7 @@ export function ChatSpaceNamedPeople({ space, disabled }: { space: ChatSpaceResp
                 className="size-7"
                 aria-label={t("removePerson", { name })}
                 disabled={disabled || removeMember.isPending}
-                onClick={() => removeMember.mutate({ spaceId: space.id, userId })}
+                onClick={() => remove(userId, name)}
               >
                 <X className="size-3.5" />
               </Button>

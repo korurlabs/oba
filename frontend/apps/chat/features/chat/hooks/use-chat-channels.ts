@@ -95,7 +95,7 @@ function chatServedChannels(channels: ChatChannelResponse[]): ChatChannelRespons
 }
 
 /**
- * The channels the reader sees, in creation order: the
+ * The channels the reader sees, by space, then group, then position: the
  * channels of the reader's spaces, and for OWNER and ADMIN every other channel
  * too (`member` false while they do not read its space). Only GENERAL channels
  * are returned: the daily updates and pull requests channels are Kazan's and

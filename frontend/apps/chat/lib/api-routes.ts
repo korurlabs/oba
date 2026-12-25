@@ -1,7 +1,8 @@
 /**
  * Endpoints only Chat calls: spaces, channels, messages, direct conversations,
- * threads and voice, the organization's groups (for space access), and the handshake ticket of the realtime session. The
- * current user (`/users/me`) lives in `@oba/shared`.
+ * threads and voice, the organization's groups (for space access), and the
+ * handshake ticket of the realtime session. The current user (`/users/me`) lives
+ * in `@oba/shared`.
  */
 export const API_ROUTES = {
   chat: {

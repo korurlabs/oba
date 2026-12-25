@@ -5,13 +5,26 @@ import en from "@/locales/en.json";
 import type { ChatSpaceResponse } from "../schemas";
 
 const removed: unknown[] = [];
+const toasts: string[] = [];
+const actualSonner = { ...(await import("sonner")) };
+mock.module("sonner", () => ({
+  ...actualSonner,
+  toast: { ...actualSonner.toast, success: (text: string) => toasts.push(text) },
+}));
 const actualMutations = { ...(await import("../hooks/use-chat-space-mutations")) };
 mock.module("../hooks/use-chat-space-mutations", () => ({
   ...actualMutations,
-  useRemoveChatSpaceMember: () => ({ isPending: false, mutate: (variables: unknown) => removed.push(variables) }),
+  useRemoveChatSpaceMember: () => ({
+    isPending: false,
+    mutate: (variables: unknown, { onSuccess }: { onSuccess: () => void }) => {
+      removed.push(variables);
+      onSuccess();
+    },
+  }),
 }));
 afterAll(() => {
   mock.module("../hooks/use-chat-space-mutations", () => actualMutations);
+  mock.module("sonner", () => actualSonner);
 });
 afterEach(cleanup);
 
@@ -41,4 +54,5 @@ test("shows every named person by name, marks who left the organization, and rem
   expect(screen.byTag("li").map((row) => row.text)).toEqual(["Ada Sample", `Ben Sample${formerMember}`, unknown]);
   await screen.byAttribute("aria-label", "Remove Ben Sample")[0]?.click();
   expect(removed).toEqual([{ spaceId: "s-1", userId: "u-2" }]);
+  expect(toasts).toEqual(["Ben Sample was removed from the named people."]);
 });
