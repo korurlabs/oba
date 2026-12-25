@@ -16,17 +16,20 @@ export function Providers({
   children,
   locale,
   runtimeConfig,
+  nonce,
 }: {
   children: React.ReactNode;
   locale: Locale;
   runtimeConfig: RuntimeConfig;
+  /** Lets the theme's inline script run under the content security policy. */
+  nonce?: string;
 }) {
   return (
     <RuntimeConfigProvider config={runtimeConfig}>
       <NextIntlClientProvider locale={locale}>
         <QueryParamsProvider>
           {/* The theme follows the user's Oba-wide preference, light, dark or the system's. */}
-          <ThemeProvider>
+          <ThemeProvider nonce={nonce}>
             <SessionProvider>
               <QueryClientProvider>
                 <OrganizationSyncProvider>

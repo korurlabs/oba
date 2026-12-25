@@ -9,6 +9,7 @@
     "OTAK_URL",
     "DRIVE_URL",
     "MAIL_URL",
+    "VAULT_URL",
     "EURO_OFFICE_DEV_PROXY_URL",
     "ULAK_URL",
     "ACCOUNT_URL",
