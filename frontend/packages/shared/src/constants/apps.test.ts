@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { ACCOUNT_LINKS, ULAK_LINKS, accountOnboardingUrl, appUrl, obaApps } from "./apps";
-import { DriveMark } from "../components/app-marks/drive-mark";
-import { KalkanMark } from "../components/app-marks/kalkan-mark";
-import { KayaMark } from "../components/app-marks/kaya-mark";
-import { KazanMark } from "../components/app-marks/kazan-mark";
-import { OtakMark } from "../components/app-marks/otak-mark";
-import { UlakMark } from "../components/app-marks/ulak-mark";
+import type { RuntimeConfig } from "../lib/runtime-config";
+import {
+  ACCOUNT_LINKS,
+  APP_MARKS,
+  ULAK_LINKS,
+  accountOnboardingUrl,
+  appUrl,
+  menuApps,
+} from "./apps";
 
 const ENV_KEYS = [
   "NODE_ENV",
@@ -152,9 +154,11 @@ describe("accountOnboardingUrl", () => {
   });
 });
 
-describe("obaApps", () => {
-  test("lists Kazan, Kaya, Kalkan, Otak, Drive and Ulak in that order, each with its given origin and its mark, and leaves Mail and Account out", () => {
-    const appUrls = {
+describe("menuApps", () => {
+  const CONFIG: RuntimeConfig = {
+    apiBaseUrl: undefined,
+    baseUrl: undefined,
+    appUrls: {
       kazan: "https://k.test",
       kaya: "https://y.test",
       kalkan: "https://l.test",
@@ -163,26 +167,25 @@ describe("obaApps", () => {
       mail: "https://m.test",
       ulak: "https://a.test",
       account: "https://c.test",
-    };
+    },
+    vaultUrl: "https://v.test",
+  };
 
-    const apps = obaApps(appUrls);
+  test("lists the nine apps in menu order, each with its address, and leaves Account out", () => {
+    expect(menuApps(CONFIG).map((app) => [app.id, app.url])).toEqual([
+      ["ulak", "https://a.test"],
+      ["kazan", "https://k.test"],
+      ["kaya", "https://y.test"],
+      ["kalkan", "https://l.test"],
+      ["otak", "https://o.test"],
+      ["chat", "https://k.test/chats"],
+      ["mail", "https://m.test"],
+      ["drive", "https://r.test"],
+      ["vault", "https://v.test"],
+    ]);
+  });
 
-    expect(apps.map((app) => app.id)).toEqual(["kazan", "kaya", "kalkan", "otak", "drive", "ulak"]);
-    expect(apps.map((app) => app.url)).toEqual([
-      "https://k.test",
-      "https://y.test",
-      "https://l.test",
-      "https://o.test",
-      "https://r.test",
-      "https://a.test",
-    ]);
-    expect(apps.map((app) => app.mark)).toEqual([
-      KazanMark,
-      KayaMark,
-      KalkanMark,
-      OtakMark,
-      DriveMark,
-      UlakMark,
-    ]);
+  test("gives every app the mark of its header logo", () => {
+    for (const app of menuApps(CONFIG)) expect(app.mark).toBe(APP_MARKS[app.id]);
   });
 });

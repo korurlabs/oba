@@ -12,14 +12,14 @@ import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
-import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
-import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
@@ -43,6 +43,7 @@ public class MailLocator {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailLocator.class);
 
+    private final MailboxValidator mailboxValidator;
     private final StalwartMailClient stalwartMailClient;
     private final LoggingService loggingService;
 
@@ -55,15 +56,18 @@ public class MailLocator {
      * @throws NotFoundException NOT_MAIL_FOUND when the id means no mail of the user, or a deleted one
      */
     public FoundMail find(OpenMailboxes mailboxes, String mailId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_FINDING, mailId);
         // The mailbox and the mail the id names, if it is one of the user's own mailboxes
         MailLocation location = locate(mailboxes, mailId);
         // The mail itself
-        StalwartEmail email = stalwartMailClient.findEmail(mailboxes.accessToken(), location.accountId(),
-                location.emailId()).orElseThrow(() -> refuse(mailId));
+        StalwartEmail email = mailboxValidator.ensureMail(stalwartMailClient.findEmail(mailboxes.accessToken(),
+                location.accountId(), location.emailId()), mailId);
         // The folder it is in; a deleted mail is in none of them
         MailFolders folders = new MailFolders(stalwartMailClient.listMailboxes(mailboxes.accessToken(),
                 location.accountId()));
-        MailboxFolder folder = folders.findFolderOf(email).orElseThrow(() -> refuse(mailId));
+        // The first folder of the menu that has it; a deleted mail is in none
+        MailboxFolder folder = mailboxValidator.ensureMail(folders.findFolderOf(email), mailId);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_FOUND, mailId, folder);
         return new FoundMail(location, folder, folders, email);
     }
 
@@ -76,23 +80,39 @@ public class MailLocator {
      * @throws NotFoundException NOT_MAIL_FOUND when the id names none of these mailboxes
      */
     public MailLocation locate(OpenMailboxes mailboxes, String mailId) {
-        return findLocation(mailboxes, mailId).orElseThrow(() -> refuse(mailId));
+        return mailboxValidator.ensureMail(findLocation(mailboxes, mailId), mailId);
+    }
+
+    /**
+     * Finds the draft a mail continues.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param draftId   the draft's id, or null for a mail that was never saved
+     * @return the draft, or empty for a mail that was never saved
+     * @throws NotFoundException NOT_MAIL_FOUND when the id means no draft of the user's own
+     */
+    public Optional<FoundMail> findDraft(OpenMailboxes mailboxes, String draftId) {
+        // Most mails are written in one go
+        if (draftId == null) {
+            return Optional.empty();
+        }
+        FoundMail draft = find(mailboxes, draftId);
+        // The new text takes its place, so it must not be any other mail
+        mailboxValidator.ensureOwnDraft(draft);
+        return Optional.of(draft);
     }
 
     private Optional<MailLocation> findLocation(OpenMailboxes mailboxes, String mailId) {
+        // Only the mailboxes that are open for this user, so an id cannot name another one
         for (Map.Entry<MailboxKey, StalwartAccount> mailbox : mailboxes.accounts().entrySet()) {
             String prefix = mailbox.getKey().getValue() + MailLocation.SEPARATOR;
+            // What follows the mailbox goes to the mail server, so it has to look like an id of it
             if (mailId.startsWith(prefix)
                     && MailboxConstant.SERVER_ID.matcher(mailId.substring(prefix.length())).matches()) {
                 return Optional.of(new MailLocation(mailbox.getKey(), mailbox.getValue().id(),
-                        mailId.substring(prefix.length())));
+                        MailLocation.readEmailId(mailId)));
             }
         }
         return Optional.empty();
-    }
-
-    private NotFoundException refuse(String mailId) {
-        loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.MAIL_NOT_FOUND, mailId);
-        return new NotFoundException(ExceptionDomainMailError.NOT_MAIL_FOUND);
     }
 }

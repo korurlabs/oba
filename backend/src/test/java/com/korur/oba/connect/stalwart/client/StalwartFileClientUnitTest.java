@@ -9,6 +9,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.MediaType;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -18,7 +22,10 @@ import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
@@ -71,10 +78,24 @@ class StalwartFileClientUnitTest {
 
         @Test
         @DisplayName("A file of somebody else's mailbox is not given")
-        void foreignFile_throwsBadGateway() {
-            // Act and Assert: the server refuses Berk.
+        void foreignFile_throwsNotFound() {
+            // Act and Assert: the server does not say to Berk whether it exists.
             assertThatThrownBy(() -> client.openFile(BERK, "acc-ayla", "blob-1"))
-                    .isInstanceOf(BadGatewayException.class);
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainStalwartError.NOT_FILE_FOUND.getMessage());
+        }
+
+        @ParameterizedTest(name = "{0} is {1}")
+        @CsvSource({"401,UnauthorizedException", "403,ForbiddenException", "404,NotFoundException",
+                "302,BadGatewayException", "500,BadGatewayException"})
+        @DisplayName("Each refusal of the server tells the user what they can do")
+        void refusedFile_throwsForItsStatus(int status, String exceptionName) {
+            // Arrange: the server answers with this status.
+            stalwart.failWith(status);
+
+            // Act and Assert: sign in again, ask for access, look for another file, or try later.
+            assertThatThrownBy(() -> client.openFile(AYLA, "acc-ayla", "blob-1"))
+                    .satisfies(thrown -> assertThat(thrown.getClass().getSimpleName()).isEqualTo(exceptionName));
         }
 
         @Test
@@ -82,7 +103,7 @@ class StalwartFileClientUnitTest {
         void idWithSlash_isEncoded() {
             // Act: the id tries to name another path.
             assertThatThrownBy(() -> client.openFile(AYLA, "acc-ayla", "../../session"))
-                    .isInstanceOf(BadGatewayException.class);
+                    .isInstanceOf(NotFoundException.class);
 
             // Assert: it was asked for as a file.
             assertThat(stalwart.requests()).singleElement()
@@ -98,6 +119,50 @@ class StalwartFileClientUnitTest {
             // Act and Assert: the caller may try again later.
             assertThatThrownBy(() -> client.openFile(AYLA, "acc-ayla", "blob-1"))
                     .isInstanceOf(BadGatewayException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Uploading a file")
+    class UploadFile {
+
+        @Test
+        @DisplayName("The file goes to the user's own mailbox with their own token")
+        void file_isUploaded() {
+            // Act: upload three bytes.
+            String blobId = upload();
+
+            // Assert: the id, and what went over the wire.
+            assertThat(blobId).isEqualTo("blob-new");
+            StalwartServerStub.ReceivedRequest request = stalwart.requests().getLast();
+            assertThat(request.path()).isEqualTo("/jmap/upload/acc-ayla/");
+            assertThat(request.authorization()).isEqualTo("Bearer " + AYLA);
+            assertThat(request.body()).containsExactly(1, 2, 3);
+        }
+
+        @Test
+        @DisplayName("A user who uploaded too much is told to wait")
+        void tooManyUploads_areToldApart() {
+            // Arrange: the server's own limit.
+            stalwart.failWith(429);
+
+            // Act and Assert: not a failure of the server.
+            assertThatThrownBy(this::upload).isInstanceOf(TooManyRequestsException.class);
+        }
+
+        @Test
+        @DisplayName("A server that is down is a failure")
+        void serverDown_fails() {
+            // Arrange: it answers 503.
+            stalwart.failWith(503);
+
+            // Act and Assert: the mail server's failure.
+            assertThatThrownBy(this::upload).isInstanceOf(BadGatewayException.class);
+        }
+
+        private String upload() {
+            return client.uploadFile(AYLA, "acc-ayla", MediaType.APPLICATION_PDF,
+                    new ByteArrayResource(new byte[]{1, 2, 3}));
         }
     }
 }

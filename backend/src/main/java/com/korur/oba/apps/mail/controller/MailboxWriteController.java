@@ -71,7 +71,8 @@ public class MailboxWriteController {
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail or draft (MAIL_NOT_001)"),
-            @ApiResponse(responseCode = "422", description = "Not an address the caller sends from (MAIL_VAL_003)"),
+            @ApiResponse(responseCode = "422", description = "A wrong field (GEN_VAL_001), not an address the "
+                    + "caller sends from (MAIL_VAL_003), or files that are too large together (STW_VAL_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
@@ -97,7 +98,8 @@ public class MailboxWriteController {
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "422",
-                    description = "Not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an "
+                    description = "A wrong field (GEN_VAL_001), files too large together (STW_VAL_001), no "
+                            + "sendId (MAIL_VAL_008), not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an "
                             + "address outside the organization (MAIL_VAL_006) or without a mailbox (MAIL_VAL_007)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed and nothing was sent "
                     + "(STW_UPS_001), or it is unclear whether it was (MAIL_UPS_002)"),
@@ -125,7 +127,8 @@ public class MailboxWriteController {
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail or draft (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "422",
-                    description = "Not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an "
+                    description = "A wrong field (GEN_VAL_001), files too large together (STW_VAL_001), "
+                            + "not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an "
                             + "address outside the organization (MAIL_VAL_006) or without a mailbox (MAIL_VAL_007)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed and nothing was sent "
                     + "(STW_UPS_001), or it is unclear whether it was (MAIL_UPS_002)"),

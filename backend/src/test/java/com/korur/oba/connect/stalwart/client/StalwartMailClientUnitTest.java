@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.web.client.RestClient;
 
 // 2. Third-party
@@ -27,11 +28,13 @@ import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 @DisplayName("Reading mail on Stalwart")
 class StalwartMailClientUnitTest {
@@ -39,6 +42,7 @@ class StalwartMailClientUnitTest {
     private static final String TOKEN = "token-of-ayla";
     private static final String ACCOUNT = "acc-ayla";
 
+    private final LoggingService loggingService = mock(LoggingService.class);
     private StalwartServerStub stalwart;
     private StalwartMailClient client;
 
@@ -48,7 +52,7 @@ class StalwartMailClientUnitTest {
         stalwart.allow(TOKEN, Map.entry(ACCOUNT, "ayla@example.test"), Map.of());
         StalwartProperties properties = new StalwartProperties();
         properties.setInternalUrl(stalwart.url());
-        StalwartConfig config = new StalwartConfig(new LoggingService());
+        StalwartConfig config = new StalwartConfig(loggingService);
         client = config.stalwartMailClient(config.stalwartJmapClient(RestClient.builder(), properties),
                 JsonMapper.builder().build());
     }
@@ -75,6 +79,17 @@ class StalwartMailClientUnitTest {
             // Assert: both, as the server gave them.
             assertThat(folders).containsExactly(new StalwartMailbox("f1", "inbox", 9, 4),
                     new StalwartMailbox("f2", null, 1, 0));
+        }
+
+        @Test
+        @DisplayName("A folder whose number is none is a failure of the mail server")
+        void folderWithoutANumber_throwsBadGateway() {
+            // Arrange: a word stands where the number of mails should be.
+            stalwart.answerMethod("Mailbox/get",
+                    "{\"list\":[{\"id\":\"f1\",\"role\":\"inbox\",\"totalEmails\":\"many\",\"unreadEmails\":0}]}");
+
+            // Act and Assert: the caller may try again later.
+            assertThatThrownBy(() -> client.listMailboxes(TOKEN, ACCOUNT)).isInstanceOf(BadGatewayException.class);
         }
     }
 
@@ -166,6 +181,21 @@ class StalwartMailClientUnitTest {
             assertThat(call.has("fetchTextBodyValues")).isFalse();
             assertThat(call.has("fetchHTMLBodyValues")).isFalse();
             assertThat(call.path("properties").toString()).doesNotContain("bodyValues");
+        }
+
+        @Test
+        @DisplayName("A date that is none is a failure of the mail server, and the log does not quote it")
+        void wrongDate_throwsBadGatewayAndIsNotLogged() {
+            // Arrange: a word of the mail stands where its date should be.
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"receivedAt\":\"secret subject\"}]}");
+
+            // Act and Assert: the caller may try again later.
+            assertThatThrownBy(() -> client.findEmail(TOKEN, ACCOUNT, "m1")).isInstanceOf(BadGatewayException.class);
+
+            // Assert: the failure was logged, without the word.
+            assertThat(Mockito.mockingDetails(loggingService).getInvocations()).isNotEmpty()
+                    .allSatisfy(invocation -> assertThat(List.of(invocation.getArguments()).toString())
+                            .doesNotContain("secret subject"));
         }
 
         @Test

@@ -26,10 +26,11 @@ public record MailboxReplyRequest(
 
         @Schema(description = "Made by the client once per mail to send. A mail with the same id is sent only once, "
                 + "however often the request arrives",
+                example = "0f2b6a9e-51c4-4b7e-8d2a-6a1f0e9b7c55",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull UUID sendId,
 
-        @Schema(description = "The text", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The text", example = "Hello Selin", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank @Size(max = 200_000) String text,
 
         @Schema(description = "Its files", requiredMode = Schema.RequiredMode.REQUIRED)

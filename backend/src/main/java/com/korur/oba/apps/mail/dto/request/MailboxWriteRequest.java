@@ -28,24 +28,26 @@ import com.korur.oba.apps.mail.enums.MailboxKey;
 public record MailboxWriteRequest(
 
         @Schema(description = "Made by the client once per mail to send. A mail with the same id is sent only once, "
-                + "however often the request arrives. Null for a draft", nullable = true)
+                + "however often the request arrives. Null for a draft", nullable = true,
+                example = "0f2b6a9e-51c4-4b7e-8d2a-6a1f0e9b7c55")
         UUID sendId,
 
         @Schema(description = "The mailbox whose address it is from", example = "own",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull MailboxKey from,
 
-        @Schema(description = "The recipient's address; may be incomplete in a draft",
+        @Schema(description = "The recipient's address; may be incomplete in a draft", example = "selin@example.com",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull @Size(max = 320) @Pattern(regexp = "\\P{Cntrl}*") String to,
 
-        @Schema(description = "The subject", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The subject", example = "Offer", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull @Size(max = 900) @Pattern(regexp = "\\P{Cntrl}*") String subject,
 
-        @Schema(description = "The text", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The text", example = "Hello Selin", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull @Size(max = 200_000) String text,
 
-        @Schema(description = "The draft it continues; null when it was never saved", nullable = true)
+        @Schema(description = "The draft it continues; null when it was never saved", nullable = true,
+                example = "own.eaaaaab")
         @Size(max = 300) String draftId,
 
         @Schema(description = "Its files", requiredMode = Schema.RequiredMode.REQUIRED)
