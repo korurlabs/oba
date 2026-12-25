@@ -46,9 +46,9 @@ class MailTransferLimiterUnitTest {
     class EnterUpload {
 
         @Test
-        @DisplayName("With four on their way the fifth is told when to try again")
-        void fifthFile_isRefused() {
-            // Arrange: four people with a file each.
+        @DisplayName("With two on their way the third is told when to try again")
+        void thirdFile_isRefused() {
+            // Arrange: two people with a file each.
             occupyUploads(impatient);
 
             // Act and Assert: nobody else gets a turn.
@@ -59,7 +59,7 @@ class MailTransferLimiterUnitTest {
         @Test
         @DisplayName("A turn that was given back is free for the next one")
         void closedTurn_isFree() {
-            // Arrange: four, of which one is done.
+            // Arrange: two, of which one is done.
             occupyUploads(impatient).close();
 
             // Act and Assert: room for one more.
@@ -100,7 +100,7 @@ class MailTransferLimiterUnitTest {
         @Test
         @DisplayName("With twenty requests waiting anybody else is refused at once")
         void tooManyOfEverybody_areRefusedAtOnce() throws Exception {
-            // Arrange: four on their way, and as many waiting as may, each for somebody else.
+            // Arrange: two on their way, and as many waiting as may, each for somebody else.
             occupyUploads(patient);
             for (int person = 0; person < MailboxConstant.TRANSFERS_WAITING_MAX; person++) {
                 haveWaiting(1, "person-" + person);
@@ -170,9 +170,7 @@ class MailTransferLimiterUnitTest {
     }
 
     private static MailTransferLimiter.Turn occupyUploads(MailTransferLimiter limiter) {
-        for (String person : List.of("berk", "cem", "deniz")) {
-            limiter.enterUpload(person);
-        }
+        limiter.enterUpload("berk");
         return limiter.enterUpload("filiz");
     }
 
