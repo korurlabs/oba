@@ -18,7 +18,6 @@ import org.mockito.ArgumentCaptor;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Stream;
 
 // 4. Internal
 import com.korur.oba.apps.mail.helper.MailAccountQueueHelper;
@@ -84,8 +83,8 @@ class MailAccountListenerUnitWiringTest {
     @DisplayName("Publishing a change of a member")
     class PublishEvent {
 
-        static Stream<Arguments> changes() {
-            return Stream.of(
+        static List<Arguments> changes() {
+            return List.of(
                     Arguments.of("joining", AccessGrantedEvent.member(USER_ID, ORGANIZATION_ID)),
                     Arguments.of("leaving", AccessRevokedEvent.member(USER_ID, ORGANIZATION_ID)),
                     Arguments.of("another role", new MemberRoleChangedEvent(USER_ID, ORGANIZATION_ID)),

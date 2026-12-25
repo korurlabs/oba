@@ -146,10 +146,10 @@ public class MailboxValidator {
      */
     public void ensureKnownAnswer(EventAnswer answer) {
         // The token went through the browser
-        if (answer.uid() == null || answer.status() == null
+        if (answer.uid() == null || !MailboxConstant.ONE_LINE.matcher(answer.uid()).matches() || answer.status() == null
                 || !MailboxConstant.EVENT_ANSWERS.contains(answer.status())) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND,
-                    answer.uid());
+            // Not the values, which can hold anything
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ANSWER_UNKNOWN);
             throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
         }
     }

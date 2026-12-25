@@ -2,6 +2,7 @@ package com.korur.oba.apps.mail.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 /**
  * The answer to saving a draft.
@@ -11,6 +12,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @since 2026-12-24
  * @updated 2026-12-24
  */
+@Builder
 @Schema(description = "Mail draft response")
 public record MailboxDraftResponse(
 
