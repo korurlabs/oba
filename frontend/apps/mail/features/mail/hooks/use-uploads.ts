@@ -7,7 +7,7 @@ import { isApiError } from "@oba/shared/api/axios";
 import { busyUntil, QUOTA_USED } from "@/lib/api/busy";
 import { uploadFile } from "../api";
 import { mailProblemOf } from "../lib/mail-problem";
-import { MAX_FILES, MAX_FILE_BYTES, MAX_MAIL_BYTES, type Attachment } from "../schemas";
+import { MAX_FILES, MAX_MAIL_BYTES, type Attachment } from "../schemas";
 
 /** The API passes on one file at a time per person, so more at once only wait there. */
 const MOST_AT_ONCE = 2;
@@ -119,7 +119,7 @@ export function useUploads(
     for (const file of files.slice(0, Math.max(room, 0))) {
       const { name, size } = file;
       const total = sizeOf(attached) + sizeOf(jobs.current.values()) + size;
-      if (size > MAX_FILE_BYTES) toast.error(t("tooLarge", { name }));
+      if (size > MAX_MAIL_BYTES) toast.error(t("tooLarge", { name }));
       else if (total > MAX_MAIL_BYTES) toast.error(t("tooLargeTogether", { name }));
       else {
         const id = crypto.randomUUID();
