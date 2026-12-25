@@ -1,0 +1,154 @@
+package com.korur.oba.apps.mail.helper;
+
+// 2. Third-party
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+// 3. Java SDK
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+
+// 4. Internal
+import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailRestore;
+import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.mock_data.MailTestBench;
+import com.korur.oba.connect.stalwart.config.StalwartConfig;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@DisplayName("Changing a mail so that it can be put back")
+class MailChangeHelperUnitTest {
+
+    private MailTestBench bench;
+    private MailChangeHelper helper;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        bench = new MailTestBench();
+        helper = new MailChangeHelper(bench.mailClient,
+                new StalwartConfig(bench.loggingService).stalwartMailWriteClient(bench.jmapClient), bench.mailLocator,
+                bench.loggingService);
+        bench.stalwart.answerMethod("Email/get", mailIn("f-inbox"));
+        bench.stalwart.answerMethod("Email/set", "{\"updated\":{\"m1\":null}}");
+    }
+
+    @AfterEach
+    void tearDown() {
+        bench.close();
+    }
+
+    private static String mailIn(String folderId) {
+        return "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"" + folderId + "\":true},\"keywords\":{\"$seen\":true}}]}";
+    }
+
+    private String lastChange() {
+        return bench.stalwart.callsOf("Email/set").getLast().path("update").path("m1").toString();
+    }
+
+    @Nested
+    @DisplayName("Moving")
+    class Move {
+
+        @Test
+        @DisplayName("The answer names the folder the mail was in and the one it went to")
+        void move_answersWhatPutsItBack() {
+            // Arrange: a mail in the inbox.
+            OpenMailboxes mailboxes = bench.accessHelper.open();
+            FoundMail mail = bench.mailLocator.find(mailboxes, "own.m1");
+
+            // Act: block it.
+            MailRestore restore = helper.move(mailboxes, mail, "junk");
+
+            // Assert: it is in one folder only, and the way back is known.
+            assertThat(lastChange()).isEqualTo("{\"mailboxIds\":{\"f-junk\":true}}");
+            assertThat(restore).isEqualTo(new MailRestore("own.m1", List.of("f-inbox"), "f-junk", Map.of()));
+        }
+
+        @Test
+        @DisplayName("A mail that is gone when it should be moved is not found")
+        void goneMail_throwsNotFound() {
+            // Arrange: somebody destroyed it with another program meanwhile.
+            OpenMailboxes mailboxes = bench.accessHelper.open();
+            FoundMail mail = bench.mailLocator.find(mailboxes, "own.m1");
+            bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"notFound\"}}}");
+
+            // Act and Assert: said so, not taken for a success.
+            assertThatThrownBy(() -> helper.move(mailboxes, mail, "junk")).isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Marking")
+    class Mark {
+
+        @Test
+        @DisplayName("The answer holds what each mark was, and only the marks change")
+        void marks_answerWhatTheyWere() {
+            // Arrange: a mail that was read.
+            OpenMailboxes mailboxes = bench.accessHelper.open();
+            FoundMail mail = bench.mailLocator.find(mailboxes, "own.m1");
+
+            // Act: take that mark away.
+            MailRestore restore = helper.mark(mailboxes, mail, Map.of("$seen", false));
+
+            // Assert: JMAP takes a mark away with null.
+            assertThat(lastChange()).isEqualTo("{\"keywords/$seen\":null}");
+            assertThat(restore).isEqualTo(new MailRestore("own.m1", List.of(), null, Map.of("$seen", true)));
+        }
+    }
+
+    @Nested
+    @DisplayName("Putting back")
+    class Restore {
+
+        @Test
+        @DisplayName("Folders and marks come back in one change")
+        void change_isPutBack() {
+            // Arrange: the change moved the mail to Blocked and marked it as read.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-junk"));
+
+            // Act: put it back.
+            helper.restore(bench.accessHelper.open(),
+                    new MailRestore("own.m1", List.of("f-inbox"), "f-junk", Map.of("$seen", false)));
+
+            // Assert: both at once.
+            assertThat(bench.stalwart.callsOf("Email/set")).hasSize(1);
+            assertThat(lastChange()).contains("\"mailboxIds\":{\"f-inbox\":true}", "\"keywords/$seen\":null");
+        }
+
+        @Test
+        @DisplayName("A mail that somebody moved on, or destroyed, is left alone")
+        void movedOnMail_isLeftAlone() {
+            // Arrange: it went to Blocked, but is in the trash now, and later nowhere.
+            MailRestore restore = new MailRestore("own.m1", List.of("f-inbox"), "f-junk", Map.of());
+            for (String mail : List.of(mailIn("f-trash"), "{\"list\":[],\"notFound\":[\"m1\"]}")) {
+                bench.stalwart.answerMethod("Email/get", mail);
+
+                // Act and Assert: too late.
+                assertThatThrownBy(() -> helper.restore(bench.accessHelper.open(), restore))
+                        .isInstanceOf(NotFoundException.class);
+            }
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail of a mailbox the user is not in is never touched")
+        void foreignMail_throwsNotFound() {
+            // Arrange: Berk sends what puts back a mail of info, which he is not in.
+            bench.signIn(MailTestBench.BERK);
+            MailRestore restore = new MailRestore("info.m1", List.of("f-inbox"), "f-junk", Map.of());
+
+            // Act and Assert: refused before anything is read.
+            assertThatThrownBy(() -> helper.restore(bench.accessHelper.open(), restore))
+                    .isInstanceOf(NotFoundException.class);
+            assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
+        }
+    }
+}
