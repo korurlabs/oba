@@ -13,16 +13,22 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
  * Purpose:
- * Pins the check that hides a chat space from users who do not see it.
+ * Pins the check that hides a chat space from users who do not see it, and
+ * the checks on a new space's members and on the organization's space limit.
  *
  * Bigger picture:
  * A space the user neither reads nor sees as an owner or admin must answer
@@ -31,7 +37,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Chat space checks")
@@ -71,6 +77,63 @@ class ChatSpaceValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensureSpaceSeen(spaceId, userId, sees))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceMembersActive: only active members are named on a space")
+    class EnsureSpaceMembersActive {
+
+        @Test
+        @DisplayName("Users who are all ACTIVE members pass")
+        void activeMembers_pass() {
+            // Act and Assert: a user who is an ACTIVE member passes.
+            assertThatCode(() -> validator.ensureSpaceMembersActive(List.of(userId),
+                    Map.of(userId, OrganizationMemberStatus.ACTIVE))).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A user without a membership is refused")
+        void userWithoutMembership_isRefused() {
+            // Act and Assert: a user with no membership is refused with the space member code.
+            assertThatThrownBy(() -> validator.ensureSpaceMembersActive(List.of(userId), Map.of()))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID.getCode());
+        }
+
+        @Test
+        @DisplayName("A member who is not ACTIVE is refused")
+        void disabledMember_isRefused() {
+            // Act and Assert: a DISABLED member is refused with the space member code.
+            assertThatThrownBy(() -> validator.ensureSpaceMembersActive(List.of(userId),
+                    Map.of(userId, OrganizationMemberStatus.DISABLED)))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceLimitNotReached: an organization has at most 50 spaces")
+    class EnsureSpaceLimitNotReached {
+
+        @Test
+        @DisplayName("An organization below the limit may add a space")
+        void belowLimit_passes() {
+            // Act and Assert: one space below the limit passes.
+            assertThatCode(() -> validator.ensureSpaceLimitNotReached(ChatConstant.MAX_SPACES_PER_ORGANIZATION - 1))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An organization at the limit is refused another space")
+        void atLimit_isRefused() {
+            // Act and Assert: an organization at the limit is refused with the limit code.
+            assertThatThrownBy(() -> validator.ensureSpaceLimitNotReached(ChatConstant.MAX_SPACES_PER_ORGANIZATION))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_LIMIT_REACHED.getCode());
         }
     }
 }
