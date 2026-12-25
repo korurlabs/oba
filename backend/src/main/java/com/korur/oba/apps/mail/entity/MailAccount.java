@@ -18,7 +18,8 @@ import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
  * An account on the mail server that Oba opened for a user. It says whose the account is after the user's address
- * changed, and holds nothing of the mail in it.
+ * changed, and holds nothing of the mail in it. It is in the schema connect, because it is Oba's side of an account in
+ * another system, like the other tables there; Mail keeps nothing of its own in Oba and has no schema.
  *
  * @docType STANDARD
  * @author Merthan Tukus

@@ -19,6 +19,9 @@ public final class MailboxExceptionLogConstant {
     public static final String MAILBOX_NOT_OPEN = "The user has no mailbox {}";
     public static final String MAIL_NOT_FOUND = "The user has no mail {}";
     public static final String INVITATION_UNREADABLE = "Mail {} is shown without its invitation: cause={}";
+    public static final String CALENDAR_UNREADABLE =
+            "The invitation in mail {} is shown without whether the user is free: cause={}";
+    public static final String PERIOD_REFUSED = "No calendar shows the period from {} to {}";
     public static final String ATTACHMENT_NOT_FOUND = "Mail {} has no such file";
     public static final String UNDO_TOKEN_UNREADABLE = "An undo token could not be read: cause={}";
     public static final String FOLDER_MISSING = "The mail server has no folder for the role {} and creates none";
@@ -43,6 +46,9 @@ public final class MailboxExceptionLogConstant {
     public static final String CANCEL_FAILED = "Submission {} was not called back and may go out: cause={}";
     public static final String FOLLOW_UP_NOT_NEEDED = "A mail was sent, and mail {} is gone already";
     public static final String FOLLOW_UP_FAILED = "A mail was sent, but mail {} was not updated for it: cause={}";
+    public static final String ANSWERED_MAIL_GONE = "An invitation was answered, and its mail {} is gone already";
+    public static final String ANSWERED_MAIL_NOT_MARKED =
+            "An invitation was answered, but its mail {} was not marked: cause={}";
     public static final String SENDING_NOT_CANCELED = "Submission {} had already left";
     public static final String MAIL_NOT_RESTORED = "Mail {} could not be put back: submission={}";
     public static final String CHANGE_NOT_UNDONE = "A change was not undone completely: submission={}";

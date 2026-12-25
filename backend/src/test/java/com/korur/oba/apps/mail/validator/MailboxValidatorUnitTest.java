@@ -20,6 +20,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -397,6 +399,31 @@ class MailboxValidatorUnitTest {
         void otherFolder_passes(MailboxFolder folder) {
             // Act and Assert: nothing is thrown.
             assertThatCode(() -> bench.validator.ensureMoveTarget(folder)).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("The period of a calendar")
+    class EnsurePeriod {
+
+        private static final Instant START = Instant.parse("2026-12-28T00:00:00Z");
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"PT1S", "P7D", "P8D"})
+        @DisplayName("One of up to eight days passes")
+        void shortPeriod_passes(Duration length) {
+            // Act and Assert: the longest one included.
+            assertThatCode(() -> bench.validator.ensurePeriod(START, START.plus(length))).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"PT0S", "-PT1S", "P8DT1S"})
+        @DisplayName("One that does not end after its start, or is longer, is refused")
+        void otherPeriod_isRefused(Duration length) {
+            // Act and Assert: with its own code.
+            assertThatThrownBy(() -> bench.validator.ensurePeriod(START, START.plus(length)))
+                    .isInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainMailError.VAL_PERIOD_INVALID.getMessage());
         }
     }
 

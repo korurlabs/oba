@@ -5,6 +5,9 @@
 -- account by its address, and an address in Oba can change or go to somebody else. By the stored id the old account
 -- is still found and blocked, and nobody is given an account that was opened for another person.
 --
+-- Why connect: the row is Oba's side of an account in another system, like the other tables of this schema. The app
+-- Mail keeps nothing of its own in Oba, so it has no schema.
+--
 -- mail_domain: the domain of the mailbox, in lower case.
 -- account_id: the mail server's own id, which stays the same when the address changes.
 --
