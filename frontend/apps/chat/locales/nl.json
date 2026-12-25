@@ -447,7 +447,8 @@
       "errors": {
         "purposeTaken": "Een ander kanaal heeft dit doel al. Verwijder dat kanaal eerst.",
         "notFound": "Dit kanaal bestaat niet meer, of je hebt er geen toegang meer toe.",
-        "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen."
+        "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen.",
+        "changed": "Iemand anders heeft dit kanaal gewijzigd. De naam is nu \"{name}\". De velden die je niet hebt aangepast, tonen de nieuwe waarden. Bekijk ze en sla opnieuw op."
       }
     },
     "forward": {

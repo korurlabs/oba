@@ -447,7 +447,8 @@
       "errors": {
         "purposeTaken": "Bu amaç zaten başka bir kanala ait. Önce o kanalı silin.",
         "notFound": "Bu kanal artık yok veya artık erişiminiz yok.",
-        "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir."
+        "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
+        "changed": "Bu kanalı başka biri değiştirdi. Adı artık \"{name}\". Düzenlemediğiniz alanlar yeni değerleri gösteriyor. Onlara bakın, sonra yeniden kaydedin."
       }
     },
     "forward": {
