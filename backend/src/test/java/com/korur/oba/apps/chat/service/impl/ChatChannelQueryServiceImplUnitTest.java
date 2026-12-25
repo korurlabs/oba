@@ -42,6 +42,7 @@ import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -67,6 +68,8 @@ class ChatChannelQueryServiceImplUnitTest {
     private AppAccessQueryService appAccessQueryService;
     @Mock
     private ChatSpaceQueryService chatSpaceQueryService;
+    @Mock
+    private ChatSpaceMemberRepository chatSpaceMemberRepository;
 
     private ChatChannelQueryServiceImpl service;
 
@@ -77,7 +80,8 @@ class ChatChannelQueryServiceImplUnitTest {
     void setUp() {
         service = new ChatChannelQueryServiceImpl(chatChannelRepository, chatChannelMemberRepository,
                 chatMessageRepository, new ChatChannelMapperImpl(), chatSpaceQueryService,
-                new ChatSpaceAccessHelper(organizationMemberQueryService, chatSpaceQueryService, new LoggingService()),
+                new ChatSpaceAccessHelper(organizationMemberQueryService, chatSpaceMemberRepository,
+                        new LoggingService()),
                 organizationMemberQueryService, appAccessQueryService, new LoggingService());
         // Most readers may open both apps; a test about the app rule narrows this.
         givenApps(true, true);
@@ -371,7 +375,7 @@ class ChatChannelQueryServiceImplUnitTest {
             givenRole(OrganizationMemberRole.MEMBER);
             when(chatChannelRepository.findByIdAndOrganizationId(general.getId(), organizationId))
                     .thenReturn(Optional.of(general));
-            when(chatSpaceQueryService.isMember(spaceId, user.getId())).thenReturn(true);
+            when(chatSpaceMemberRepository.existsReader(spaceId, user.getId())).thenReturn(true);
 
             // Act: the member opens the channel.
             ChatChannel found = service.verifyChannelAccess(organizationId, user.getId(), general.getId());
@@ -389,7 +393,7 @@ class ChatChannelQueryServiceImplUnitTest {
             givenRole(OrganizationMemberRole.MEMBER);
             when(chatChannelRepository.findByIdAndOrganizationId(general.getId(), organizationId))
                     .thenReturn(Optional.of(general));
-            when(chatSpaceQueryService.isMember(spaceId, user.getId())).thenReturn(false);
+            when(chatSpaceMemberRepository.existsReader(spaceId, user.getId())).thenReturn(false);
 
             // Act and Assert: opening it is refused with KAZ_NOT_015.
             assertThatThrownBy(() -> service.verifyChannelAccess(organizationId, user.getId(), general.getId()))
@@ -411,7 +415,7 @@ class ChatChannelQueryServiceImplUnitTest {
 
             // Assert: the channel is returned without asking whether the owner reads the space.
             assertThat(found).isSameAs(general);
-            verify(chatSpaceQueryService, never()).isMember(any(), any());
+            verify(chatSpaceMemberRepository, never()).existsReader(any(), any());
         }
 
         @Test

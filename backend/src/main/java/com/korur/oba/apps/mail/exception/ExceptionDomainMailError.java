@@ -25,15 +25,15 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
     VAL_FOLDER_NOT_ALLOWED("MAIL_VAL_002", "Mail cannot be moved to this folder.", ExceptionCategory.VAL),
     VAL_SENDER_NOT_ALLOWED("MAIL_VAL_003", "You cannot send from this address.", ExceptionCategory.VAL),
     VAL_RECIPIENT_INVALID("MAIL_VAL_004", "Enter one valid email address.", ExceptionCategory.VAL),
+    VAL_RECIPIENT_REFUSED("MAIL_VAL_007", "This address cannot receive mail. The mail was not sent.",
+            ExceptionCategory.VAL),
+    VAL_RECIPIENT_OUTSIDE("MAIL_VAL_006",
+            "This address is outside your organization. Sending outside is not available yet.",
+            ExceptionCategory.VAL),
     // The server refused the recipient, the sender or the size; its reason is in the log only.
     VAL_MAIL_NOT_SENT("MAIL_VAL_005", "The mail server did not accept this mail. It was not sent.",
             ExceptionCategory.VAL),
 
-    VAL_RECIPIENT_OUTSIDE("MAIL_VAL_006",
-            "This address is outside your organization. Sending outside is not available yet.",
-            ExceptionCategory.VAL),
-    VAL_RECIPIENT_REFUSED("MAIL_VAL_007", "This address cannot receive mail. The mail was not sent.",
-            ExceptionCategory.VAL),
     VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
 
     // An API token carries no sign-in the mail server knows, so it can open no mailbox.

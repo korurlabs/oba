@@ -6,6 +6,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
@@ -15,6 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.request.MailboxFileRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
@@ -41,7 +45,7 @@ class MailComposeHelperUnitTest {
     @BeforeEach
     void setUp() throws IOException {
         bench = new MailTestBench();
-        helper = new MailComposeHelper(bench.submissionClient, bench.loggingService);
+        helper = new MailComposeHelper(bench.submissionClient, bench.validator, bench.loggingService);
         bench.stalwart.answerMethod("Identity/get",
                 "{\"list\":[{\"id\":\"i1\",\"name\":\"Ayla\",\"email\":\"ayla@example.test\"}]}");
     }
@@ -62,14 +66,15 @@ class MailComposeHelperUnitTest {
             assertThat(helper.findSender(bench.accessHelper.open(), MailboxKey.OWN)).isEqualTo(AYLA);
         }
 
-        @Test
-        @DisplayName("An address the server does not list, or of a mailbox the user is not in, cannot be used")
-        void otherSender_isRefused() {
-            // Act and Assert: she is in info, but may not send from it, and is not in sales.
-            for (MailboxKey mailbox : List.of(MailboxKey.INFO, MailboxKey.SALES)) {
-                assertThatThrownBy(() -> helper.findSender(bench.accessHelper.open(), mailbox))
-                        .isInstanceOf(ValidationException.class);
-            }
+        @ParameterizedTest
+        @EnumSource(value = MailboxKey.class, names = {"INFO", "SALES"})
+        @DisplayName("Of info the server lists no address for her, and in sales she is not")
+        void otherSender_isRefused(MailboxKey mailbox) {
+            // Arrange: the mailboxes Ayla is in.
+            OpenMailboxes mailboxes = bench.accessHelper.open();
+
+            // Act and Assert: neither is hers to write from.
+            assertThatThrownBy(() -> helper.findSender(mailboxes, mailbox)).isInstanceOf(ValidationException.class);
         }
     }
 
@@ -141,26 +146,31 @@ class MailComposeHelperUnitTest {
             assertThat(reply.references()).containsExactly("first@other.test", "m@other.test");
         }
 
-        @Test
+        @ParameterizedTest(name = "own mail {0}: to {1}")
+        @CsvSource({"false,team@other.test", "true,ayla@example.test"})
         @DisplayName("A reply address goes before the sender's, and the reply to an own mail to its recipient")
-        void recipient_isTheOneToAnswer() {
+        void recipient_isTheOneToAnswer(boolean isOwnMail, String recipient) {
             // Arrange: a mail that asks for answers elsewhere.
             StalwartEmail mail = received(",\"replyTo\":[{\"email\":\"team@other.test\"}]");
 
-            // Act and Assert: the reply address of a received mail, the recipient of an own one.
-            assertThat(helper.buildReply(request, mail, false, AYLA, "f-drafts").to())
-                    .containsExactly(new StalwartEmailAddress(null, "team@other.test"));
-            assertThat(helper.buildReply(request, mail, true, AYLA, "f-drafts").to())
-                    .containsExactly(new StalwartEmailAddress(null, "ayla@example.test"));
+            // Act and Assert: whom it goes to.
+            assertThat(helper.buildReply(request, mail, isOwnMail, AYLA, "f-drafts").to())
+                    .containsExactly(new StalwartEmailAddress(null, recipient));
         }
 
-        @Test
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(value = {"RE: Offer|RE: Offer", "null|Re:"}, delimiter = '|', nullValues = "null")
         @DisplayName("The subject gets its Re: only once, also when there is none")
-        void subject_isMarkedOnce() {
-            // Act and Assert: marked already, and missing.
-            assertThat(helper.buildReply(request, received(",\"subject\":\"RE: Offer\""), false, AYLA, "f-drafts")
-                    .subject()).isEqualTo("RE: Offer");
-            assertThat(helper.buildReply(request, received(""), false, AYLA, "f-drafts").subject()).isEqualTo("Re:");
+        void subject_isMarkedOnce(String subject, String expected) {
+            // Arrange: marked already, or missing.
+            String field = "";
+            if (subject != null) {
+                field = ",\"subject\":\"" + subject + "\"";
+            }
+
+            // Act and Assert: one mark.
+            assertThat(helper.buildReply(request, received(field), false, AYLA, "f-drafts").subject())
+                    .isEqualTo(expected);
         }
     }
 }

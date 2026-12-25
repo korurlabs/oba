@@ -20,7 +20,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(description = "Mail attachment request")
 public record MailboxFileRequest(
 
-        @Schema(description = "The id the upload or the draft gave it", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The id the upload or the draft gave it", example = "bq7f2",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{1,255}") String id,
 
         @Schema(description = "Its name", example = "offer.pdf", requiredMode = Schema.RequiredMode.REQUIRED)
