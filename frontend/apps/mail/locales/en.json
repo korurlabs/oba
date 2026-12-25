@@ -180,10 +180,10 @@
     "files": {
       "label": "Attached files",
       "attach": "Attach files",
-      "limit": "Up to 20 files of 12 MB each and 25 MB together. You can upload 300 MB an hour.",
+      "limit": "Up to 20 files, 25 MB together. You can upload 300 MB an hour.",
       "remove": "Remove {name}",
       "attachAgain": "Attach these files once more: {files}",
-      "tooLarge": "{name} was not attached. A file can be at most 12 MB.",
+      "tooLarge": "{name} was not attached. A file can be at most 25 MB.",
       "tooMany": "A mail can have at most {count} files.",
       "quotaUsed": "{name} was not attached. You have uploaded 300 MB in an hour, which is the most. Try again later.",
       "failed": "{name} was not attached. {reason}",
