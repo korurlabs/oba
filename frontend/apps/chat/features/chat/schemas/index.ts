@@ -380,8 +380,11 @@ export const chatSpaceCreateRequestSchema = z.object({
   groupIds: z.array(z.string()).max(CHAT_SPACE_MAX_GROUP_IDS).optional(),
 });
 
-/** Renames a space or a space group. */
+/** Names a new space group or renames one. */
 export const chatSpaceNameRequestSchema = z.object({ name: chatSpaceNameSchema });
+
+/** Renames a space. `version` is the one the reader saw, so a name that someone else gave meanwhile is not overwritten. */
+export const chatSpaceUpdateRequestSchema = chatSpaceNameRequestSchema.extend({ version: z.number() });
 
 /** Assigns organization groups to a space; assigned ones stay. */
 export const chatSpaceOrganizationGroupsRequestSchema = z.object({
@@ -754,6 +757,8 @@ export const chatChannelResponseSchema = z.object({
  */
 export const chatSpaceResponseSchema = z.object({
   id: z.string(),
+  /** Sent back with a rename, which the server refuses once the space has a newer one. */
+  version: z.number(),
   name: z.string(),
   position: z.number(),
   member: z.boolean(),
@@ -952,6 +957,7 @@ export type ChatSpaceResponse = z.infer<typeof chatSpaceResponseSchema>;
 export type ChatSpaceGroup = ChatSpaceResponse["groups"][number];
 export type ChatSpaceCreateRequest = z.infer<typeof chatSpaceCreateRequestSchema>;
 export type ChatSpaceNameRequest = z.infer<typeof chatSpaceNameRequestSchema>;
+export type ChatSpaceUpdateRequest = z.infer<typeof chatSpaceUpdateRequestSchema>;
 export type ChatSpaceOrganizationGroupsRequest = z.infer<typeof chatSpaceOrganizationGroupsRequestSchema>;
 export type ChatChannelForm = z.infer<typeof chatChannelFormSchema>;
 export type ChatSpaceForm = z.infer<typeof chatSpaceFormSchema>;
