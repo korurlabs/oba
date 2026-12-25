@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.korur.oba.connect.keycloak.dto.MacRegistrationToken;
 import com.korur.oba.shrine.device.dto.projection.DeviceLoginProfileTargetProjection;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -66,4 +67,28 @@ public interface DeviceLoginProfileService {
      */
     DeviceCommand queueLoginProfile(DeviceLoginProfileTargetProjection target,
             MacRegistrationToken registrationToken);
+
+    /**
+     * Purpose:
+     * Makes the next rollout send a Mac a new login profile with a new token, to repair its registration.
+     *
+     * Bigger picture:
+     * A registration token works once, so a Mac that must register again needs another profile. Only the row
+     * is reset here: the rollout stays the one place that asks the login server for tokens. A profile that still
+     * waits for an offline Mac is canceled when the rollout queues the new one, so the Mac installs only the new
+     * profile.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @param actor          the admin who asks
+     * @param organizationId the organization of the request
+     * @param deviceId       the device ID
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the organization
+     *         has no live device with the ID, DEV_NOT_007 when it has no login settings
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_001 when the device has no
+     *         ACTIVE enrollment
+     */
+    void renewLoginProfile(User actor, UUID organizationId, UUID deviceId);
 }

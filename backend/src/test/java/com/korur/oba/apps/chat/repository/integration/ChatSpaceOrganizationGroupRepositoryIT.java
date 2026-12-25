@@ -3,6 +3,8 @@ package com.korur.oba.apps.chat.repository.integration;
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 // 4. Internal
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
@@ -23,11 +26,11 @@ import com.korur.oba.support.ObaIntegrationTest;
 
 /**
  * Purpose:
- * Runs the query for the spaces an organization group is assigned to against the
+ * Runs the queries and writes of space group assignments against the
  * Flyway-migrated PostgreSQL schema.
  *
  * Bigger picture:
- * The query joins the access domain's group table and keeps only live spaces,
+ * The queries join the access domain's group table and keep only live spaces,
  * live groups and groups of the space's own organization, which a mock cannot
  * check. Each test creates its own organizations and removes them in the
  * cleanup, so a database shared with a running backend is not disturbed.
@@ -44,6 +47,9 @@ class ChatSpaceOrganizationGroupRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private final List<UUID> organizationIds = new ArrayList<>();
     private UUID organizationId;
@@ -147,6 +153,153 @@ class ChatSpaceOrganizationGroupRepositoryIT extends ObaIntegrationTest {
             // Assert: no space is found.
             assertThat(spacesOfTheGroup).isEmpty();
         }
+    }
+
+    @Nested
+    @DisplayName("countLiveGroupsBySpaceId: the groups that count toward a space's limit")
+    class CountLiveGroupsBySpaceId {
+
+        @Test
+        @DisplayName("Only links to live groups of the space's organization count")
+        void liveGroupsOfTheOrganization_count() {
+            // Arrange
+            // The space has two live groups of its organization.
+            insertSpaceGroupLink(spaceId, insertGroup(organizationId, false));
+            insertSpaceGroupLink(spaceId, insertGroup(organizationId, false));
+            // It also has a link to a deleted group and to a group of another organization.
+            insertSpaceGroupLink(spaceId, insertGroup(organizationId, true));
+            insertSpaceGroupLink(spaceId, insertGroup(insertOrganization(), false));
+
+            // Act: count the space's live groups.
+            int groups = chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(spaceId);
+
+            // Assert: only the two live groups of its organization count.
+            assertThat(groups).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("A space without groups counts none")
+        void spaceWithoutGroups_countsNone() {
+            // Act: count the groups of a space that has none.
+            int groups = chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(spaceId);
+
+            // Assert: zero.
+            assertThat(groups).isZero();
+        }
+    }
+
+    @Nested
+    @DisplayName("insertGroupsIfAbsent: assigning groups to a space in one statement")
+    class InsertGroupsIfAbsent {
+
+        @Test
+        @DisplayName("Groups not assigned yet are assigned and counted")
+        void newGroups_areAssigned() {
+            // Arrange: two live groups, neither assigned to the space.
+            UUID first = insertGroup(organizationId, false);
+            UUID second = insertGroup(organizationId, false);
+
+            // Act: assign both to the space.
+            int inserted = inTransaction(() -> chatSpaceOrganizationGroupRepository.insertGroupsIfAbsent(spaceId,
+                    List.of(first, second), null));
+
+            // Assert: both are assigned, and both count as newly assigned.
+            assertThat(inserted).isEqualTo(2);
+            assertThat(countLinks(spaceId, first)).isEqualTo(1);
+            assertThat(countLinks(spaceId, second)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A group assigned already stays assigned once and is not counted again")
+        void assignedGroup_staysOnce() {
+            // Arrange: one group is assigned to the space already, the other is not.
+            UUID assigned = insertGroup(organizationId, false);
+            UUID fresh = insertGroup(organizationId, false);
+            insertSpaceGroupLink(spaceId, assigned);
+
+            // Act: assign both to the space.
+            int inserted = inTransaction(() -> chatSpaceOrganizationGroupRepository.insertGroupsIfAbsent(spaceId,
+                    List.of(assigned, fresh), null));
+
+            // Assert: only the fresh group counts, and the assigned one still has one link.
+            assertThat(inserted).isEqualTo(1);
+            assertThat(countLinks(spaceId, assigned)).isEqualTo(1);
+            assertThat(countLinks(spaceId, fresh)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("An ID that is no group is not assigned")
+        void unknownGroup_isSkipped() {
+            // Arrange: an ID no group has.
+            UUID unknown = UUID.randomUUID();
+
+            // Act: assign it to the space.
+            int inserted = inTransaction(() -> chatSpaceOrganizationGroupRepository.insertGroupsIfAbsent(spaceId,
+                    List.of(unknown), null));
+
+            // Assert: nothing is assigned.
+            assertThat(inserted).isZero();
+            assertThat(countLinks(spaceId, unknown)).isZero();
+        }
+    }
+
+    @Nested
+    @DisplayName("deleteBySpaceIdAndGroupId: taking a group off a space")
+    class DeleteBySpaceIdAndGroupId {
+
+        @Test
+        @DisplayName("An assigned group is taken off and the other groups stay")
+        void assignedGroup_isTakenOff() {
+            // Arrange: two groups are assigned to the space.
+            UUID removedGroup = insertGroup(organizationId, false);
+            UUID keptGroup = insertGroup(organizationId, false);
+            insertSpaceGroupLink(spaceId, removedGroup);
+            insertSpaceGroupLink(spaceId, keptGroup);
+
+            // Act: take the first group off the space.
+            int removed = inTransaction(() -> chatSpaceOrganizationGroupRepository.deleteBySpaceIdAndGroupId(
+                    spaceId, removedGroup));
+
+            // Assert: its link is gone, the other stays.
+            assertThat(removed).isEqualTo(1);
+            assertThat(countLinks(spaceId, removedGroup)).isZero();
+            assertThat(countLinks(spaceId, keptGroup)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A group that is not assigned removes nothing")
+        void unassignedGroup_removesNothing() {
+            // Arrange: a live group of the organization, not assigned to the space.
+            UUID groupId = insertGroup(organizationId, false);
+
+            // Act: take it off the space.
+            int removed = inTransaction(() -> chatSpaceOrganizationGroupRepository.deleteBySpaceIdAndGroupId(
+                    spaceId, groupId));
+
+            // Assert: no link is removed.
+            assertThat(removed).isZero();
+        }
+    }
+
+    /**
+     * Runs a modifying repository call in its own transaction, as the services do.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param action the repository call
+     * @return what the call returns
+     */
+    private <T> T inTransaction(Supplier<T> action) {
+        return new TransactionTemplate(transactionManager).execute(status -> action.get());
+    }
+
+    // How many links assign the group to the space; the unique key allows at most one.
+    private int countLinks(UUID space, UUID groupId) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM kazan.chat_space_organization_groups WHERE space_id = ? AND group_id = ?",
+                Integer.class, space, groupId);
     }
 
     private UUID insertOrganization() {
