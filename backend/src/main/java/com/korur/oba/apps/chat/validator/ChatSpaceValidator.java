@@ -356,9 +356,8 @@ public class ChatSpaceValidator {
     }
 
     /**
-     * Ensures a full channel update of a GENERAL channel names its space. Such
-     * a channel always lives in a space, and the update states the whole
-     * channel, so a missing space is refused instead of guessed.
+     * Ensures a full channel update of a GENERAL channel names its space. Such a channel always lives in a space, and
+     * the update states the whole channel, so a missing space is refused instead of guessed.
      *
      * @docType STANDARD
      * @author Merthan Tukus

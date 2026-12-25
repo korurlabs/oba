@@ -324,7 +324,6 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      * @since 2026-12-24
      * @updated 2026-12-25
      * @param spaceId          the space the channel ends up in, or null for a purpose channel
-     * @param requestedGroupId the group the request names, or null
      * @param fullUpdate       true for a create and for an update with a version, which state the place
      * @return the group, or null for none
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
@@ -484,7 +483,6 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
-     * @param channel      the channel, new or stored
      * @param spaceId      the space the channel ends up in, or null for a purpose channel
      * @param spaceGroupId the group the channel ends up in, or null for none
      */
@@ -551,7 +549,6 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      * @updated 2026-12-24
      * @param channelId        the channel, or null on create
      * @param currentPurpose   the channel's purpose now, or null on create
-     * @param requestedPurpose the purpose the request asks for
      * @throws ConflictException STA_CHAT_PURPOSE_TAKEN while another live channel holds the purpose
      */
     private void ensurePurposeFree(UUID organizationId, UUID channelId, ChatChannelPurpose currentPurpose,

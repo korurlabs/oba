@@ -180,8 +180,7 @@ public class ChatChannelController {
     }
 
     /**
-     * Applies a full update of name, purpose, topic and place; an update without a version, from an
-     * installed mobile app, keeps the stored topic and place.
+     * Applies name, purpose, topic and place; an update without a version, from a mobile app, keeps topic and place.
      *
      * @docType STANDARD
      * @author Merthan Tukus

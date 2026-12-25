@@ -22,10 +22,8 @@ import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
  * a direct message's or group chat's change goes only to its members and the
  * users named in affectedUserIds. MEMBERS_REMOVED and DELETED can end a
  * user's right to read the channel, so the realtime layer checks the open
- * subscriptions of those users again. MOVED is a channel that went into
- * another space: it goes to the readers of the new space and, through
- * affectedUserIds, to those of the old one, whose subscriptions are checked
- * again.
+ * subscriptions of those users again. MOVED is a channel that went into another space: it goes to the readers of
+ * the new space and, through affectedUserIds, to those of the old one, whose subscriptions are checked again.
  *
  * @docType STANDARD
  * @author Merthan Tukus
