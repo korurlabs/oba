@@ -1,10 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { SidebarGroup, useSidebar } from "@oba/ui/sky/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCanManageChatChannels } from "@/features/chat/components/chat-channel-dialog";
 import { ChatPrivateSpace } from "@/features/chat/components/chat-private-space";
+import { ChatSpaceDialog } from "@/features/chat/components/chat-space-dialog";
+import { ChatSpaceGroupDialog } from "@/features/chat/components/chat-space-group-dialog";
 import { ChatSpaceGroups } from "@/features/chat/components/chat-space-groups";
 import { ChatSpaceHeader } from "@/features/chat/components/chat-space-header";
 import { ChatSpaceRail } from "@/features/chat/components/chat-space-rail";
@@ -12,6 +16,7 @@ import { useChatChannelListRealtime } from "@/features/chat/hooks/use-chat-realt
 import { useChatActiveSpace, useChatSpaces } from "@/features/chat/hooks/use-chat-spaces";
 import { chatChannelPath } from "@/features/chat/lib/chat-route";
 import { CHAT_PRIVATE_SPACE, firstChatSpaceChannel } from "@/features/chat/lib/chat-space";
+import type { ChatSpaceGroup } from "@/features/chat/schemas";
 import { VoiceConnectedBar } from "@/features/voice/components/voice-connected-bar";
 import { isChatShut, useChatAccess } from "./use-chat-access";
 
@@ -45,6 +50,9 @@ function SpacesMenu() {
   // One failed list at a time: the spaces first, without which no channel can be placed.
   const failed = [spacesQuery, channelsQuery].find((query) => query.isError);
   const closeMobile = () => setOpenMobile(false);
+  const canManage = useCanManageChatChannels();
+  const [creatingSpace, setCreatingSpace] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<ChatSpaceGroup | null>(null);
 
   const select = (spaceId: string) => {
     const picked = spaces.find((candidate) => candidate.id === spaceId);
@@ -66,7 +74,19 @@ function SpacesMenu() {
       <>
         <ChatSpaceHeader space={space} />
         {channelsQuery.isPending && <Skeleton className="m-2 h-8" />}
-        {channelsQuery.data && <ChatSpaceGroups space={space} channels={channels} onNavigate={closeMobile} />}
+        {channelsQuery.data && (
+          <ChatSpaceGroups
+            space={space}
+            channels={channels}
+            onNavigate={closeMobile}
+            onEditGroup={canManage ? setEditingGroup : undefined}
+          />
+        )}
+        <ChatSpaceGroupDialog
+          spaceId={editingGroup ? space.id : null}
+          group={editingGroup ?? undefined}
+          onClose={() => setEditingGroup(null)}
+        />
       </>
     );
   } else if (spacesQuery.isPending) {
@@ -75,7 +95,18 @@ function SpacesMenu() {
 
   return (
     <SidebarGroup className="flex-row items-start gap-2 py-0">
-      <ChatSpaceRail spaces={spaces} activeSpaceId={activeSpaceId} onSelect={select} />
+      <ChatSpaceRail
+        spaces={spaces}
+        activeSpaceId={activeSpaceId}
+        onSelect={select}
+        onCreate={canManage ? () => setCreatingSpace(true) : undefined}
+      />
+      <ChatSpaceDialog
+        open={creatingSpace}
+        onOpenChange={setCreatingSpace}
+        // A new space has no channel yet, so it is shown without opening one.
+        onCreated={(created) => choose(created.id, pathname)}
+      />
       <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
         {failed && (
           <p className="text-muted-foreground flex items-center gap-2 px-2 py-2 text-xs">
