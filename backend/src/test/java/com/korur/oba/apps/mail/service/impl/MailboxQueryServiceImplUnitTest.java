@@ -61,55 +61,135 @@ class MailboxQueryServiceImplUnitTest {
     @DisplayName("Reading one mail")
     class GetMail {
 
+        // Unread, from a list, with a script, a picture on another server and a file with a path in its name
+        private static final String NEWSLETTER = """
+                "mailboxIds":{"f-inbox":true},"from":[{"email":"selin@out.test"}],
+                "header:List-Id:asText":"<news.out.test>",
+                "textBody":[{"partId":"1","size":40,"type":"text/plain"}],
+                "htmlBody":[{"partId":"2","size":40,"type":"text/html"}],
+                "bodyValues":{"1":{"value":"Hi"},
+                  "2":{"value":"<p>Hi<script>x()</script><img src='https://t.test/a'></p>"}},
+                "attachments":[{"blobId":"b1","name":"../offer.pdf","size":12,"type":"application/pdf"}]""";
+        private static final String PHOTO = "[{\"partId\":\"1\",\"blobId\":\"t1\",\"size\":2,\"type\":\"text/plain\"},"
+                + "{\"partId\":\"2\",\"blobId\":\"b1\",\"size\":3000000,\"name\":\"photo.jpg\","
+                + "\"type\":\"image/jpeg\"}]";
+        // As Apple Mail sends a photo between two paragraphs: in both bodies and not among the attachments
+        private static final String MAIL_WITH_PHOTO = "\"mailboxIds\":{\"f-inbox\":true},\"textBody\":" + PHOTO
+                + ",\"htmlBody\":" + PHOTO + ",\"attachments\":[],\"bodyValues\":{\"1\":{\"value\":\"Hi\"}}";
+
         @Test
-        @DisplayName("Its HTML is filtered, its files are named, and it stays unread")
-        void mail_isReadSafely() {
-            // Arrange: a mail with a script, a tracking picture and a file with a path in its name.
-            answerMail("""
-                    "mailboxIds":{"f-inbox":true},"from":[{"email":"selin@out.test"}],
-                    "header:List-Id:asText":"<news.out.test>",
-                    "textBody":[{"partId":"1","size":40,"type":"text/plain"}],
-                    "htmlBody":[{"partId":"2","size":40,"type":"text/html"}],
-                    "bodyValues":{"1":{"value":"Hi"},
-                      "2":{"value":"<p>Hi<script>x()</script><img src='https://t.test/a'></p>"}},
-                    "attachments":[{"blobId":"b1","name":"../offer.pdf","size":12,"type":"application/pdf"}]""");
+        @DisplayName("It has the fields of its row in the list")
+        void mail_hasItsRow() {
+            // Arrange: a mail in the inbox.
+            answerMail(NEWSLETTER);
 
             // Act: read it.
             MailboxMessageResponse mail = service.getMail("own.m1", false);
 
-            // Assert: what is inside, and that nothing on the server changed.
+            // Assert: the id it was asked for, and its folder.
             assertThat(mail.row().id()).isEqualTo("own.m1");
             assertThat(mail.row().folder()).isEqualTo(MailboxFolder.INBOX);
-            assertThat(mail.row().isUnread()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Its HTML is filtered, and pictures on other servers are left out")
+        void html_isFiltered() {
+            // Arrange: a mail with a script and a tracking picture.
+            answerMail(NEWSLETTER);
+
+            // Act: read it.
+            MailboxMessageResponse mail = service.getMail("own.m1", false);
+
+            // Assert: the text stays, and the reader is told about the picture.
             assertThat(mail.text()).isEqualTo("Hi");
             assertThat(mail.html()).isEqualTo("<p>Hi<img></p>\n");
             assertThat(mail.hasBlockedImages()).isTrue();
-            assertThat(mail.isAutomatic()).isTrue();
-            assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "offer.pdf", 12));
+        }
+
+        @Test
+        @DisplayName("Pictures on other servers are shown when the reader asks for them, and the script is not")
+        void remoteImages_areShownOnRequest() {
+            // Arrange: the same mail.
+            answerMail(NEWSLETTER);
+
+            // Act: read it with its pictures.
+            MailboxMessageResponse mail = service.getMail("own.m1", true);
+
+            // Assert: the picture and nothing else.
+            assertThat(mail.html()).contains("https://t.test/a").doesNotContain("script");
+            assertThat(mail.hasBlockedImages()).isFalse();
+        }
+
+        @Test
+        @DisplayName("A mail of a list says that nobody reads an answer")
+        void mailOfAList_isAutomatic() {
+            // Arrange: a mail with the header of a list.
+            answerMail(NEWSLETTER);
+
+            // Act and Assert: automatic.
+            assertThat(service.getMail("own.m1", false).isAutomatic()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Its files are named, without the folders of the sender")
+        void files_areNamed() {
+            // Arrange: a file whose name leads elsewhere.
+            answerMail(NEWSLETTER);
+
+            // Act and Assert: a plain name.
+            assertThat(service.getMail("own.m1", false).attachments())
+                    .containsExactly(new MailboxAttachmentResponse("b1", "offer.pdf", 12));
+        }
+
+        @Test
+        @DisplayName("Reading a mail does not mark it as read")
+        void mail_staysUnread() {
+            // Arrange: an unread mail.
+            answerMail(NEWSLETTER);
+
+            // Act and Assert: still unread, and nothing on the server changed.
+            assertThat(service.getMail("own.m1", false).row().isUnread()).isTrue();
             assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
         }
 
         @Test
-        @DisplayName("A photo between two paragraphs is one of the files, once, and can be opened")
-        void photoInTheText_isAFile() throws IOException {
-            // Arrange: as Apple Mail sends it, in both bodies and not among the attachments.
-            String body = "[{\"partId\":\"1\",\"blobId\":\"t1\",\"size\":2,\"type\":\"text/plain\"},"
-                    + "{\"partId\":\"2\",\"blobId\":\"b1\",\"size\":3000000,\"name\":\"photo.jpg\","
-                    + "\"type\":\"image/jpeg\"}]";
-            answerMail("\"mailboxIds\":{\"f-inbox\":true},\"textBody\":" + body + ",\"htmlBody\":" + body
-                    + ",\"attachments\":[],\"bodyValues\":{\"1\":{\"value\":\"Hi\"}}");
-            bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b1", new StoredBlob("image/jpeg", new byte[]{7}));
+        @DisplayName("A member of a shared mailbox reads its mail in that mailbox")
+        void sharedMail_isRead() {
+            // Arrange: a mail in info, which Ayla is in.
+            answerMail(NEWSLETTER);
 
-            // Act: read the mail, and open the photo.
+            // Act: read it.
+            MailboxMessageResponse mail = service.getMail("info.m1", false);
+
+            // Assert: asked for in the shared mailbox.
+            assertThat(mail.row().id()).isEqualTo("info.m1");
+            assertThat(bench.stalwart.callsOf("Email/get"))
+                    .allMatch(call -> MailTestBench.INFO_ACCOUNT.equals(call.path("accountId").asString("")));
+        }
+
+        @Test
+        @DisplayName("A photo between two paragraphs is one of the files, once")
+        void photoInTheText_isAFile() {
+            // Arrange: a mail with one.
+            answerMail(MAIL_WITH_PHOTO);
+
+            // Act and Assert: listed once.
+            assertThat(service.getMail("own.m1", false).attachments())
+                    .containsExactly(new MailboxAttachmentResponse("b1", "photo.jpg", 3000000));
+        }
+
+        @Test
+        @DisplayName("The size of a photo does not keep the text away")
+        void largePhoto_leavesTheText() {
+            // Arrange: a photo larger than the text may be.
+            answerMail(MAIL_WITH_PHOTO);
+
+            // Act: read the mail.
             MailboxMessageResponse mail = service.getMail("own.m1", false);
 
-            // Assert: listed once, its size does not keep the text away, and its bytes arrive.
-            assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "photo.jpg", 3000000));
+            // Assert: the whole text.
             assertThat(mail.text()).isEqualTo("Hi");
             assertThat(mail.isCut()).isFalse();
-            try (InputStream content = service.openAttachment("own.m1", "b1").content()) {
-                assertThat(content.readAllBytes()).containsExactly(7);
-            }
         }
 
         @Test
@@ -184,6 +264,19 @@ class MailboxQueryServiceImplUnitTest {
                 assertThat(content.readAllBytes()).containsExactly(1, 2, 3);
             }
             assertThat(file.name()).isEqualTo("afdp.exe");
+        }
+
+        @Test
+        @DisplayName("A photo between two paragraphs can be opened like any other file")
+        void photoInTheText_isOpened() throws IOException {
+            // Arrange: a photo that is not among the attachments.
+            answerMail(GetMail.MAIL_WITH_PHOTO);
+            bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b1", new StoredBlob("image/jpeg", new byte[]{7}));
+
+            // Act and Assert: its bytes.
+            try (InputStream content = service.openAttachment("own.m1", "b1").content()) {
+                assertThat(content.readAllBytes()).containsExactly(7);
+            }
         }
 
         @Test

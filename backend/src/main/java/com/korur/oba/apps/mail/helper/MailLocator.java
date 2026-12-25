@@ -58,7 +58,7 @@ public class MailLocator {
     public FoundMail find(OpenMailboxes mailboxes, String mailId) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_FINDING, mailId);
         // The mailbox and the mail the id names, if it is one of the user's own mailboxes
-        MailLocation location = locate(mailboxes, mailId);
+        MailLocation location = mailboxValidator.ensureMail(findLocation(mailboxes, mailId), mailId);
         // The mail itself
         StalwartEmail email = mailboxValidator.ensureMail(stalwartMailClient.findEmail(mailboxes.accessToken(),
                 location.accountId(), location.emailId()), mailId);
@@ -69,19 +69,6 @@ public class MailLocator {
         MailboxFolder folder = mailboxValidator.ensureMail(folders.findFolderOf(email), mailId);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_FOUND, mailId, folder);
         return new FoundMail(location, folder, folders, email);
-    }
-
-    /**
-     * Reads which mailbox and which mail an id names, without asking whether the mail is there.
-     *
-     * @param mailboxes the mailboxes the user's sign-in opened
-     * @param mailId    the id the web app sent
-     * @return the mailbox and the mail server's id of the mail
-     * @throws NotFoundException NOT_MAIL_FOUND when the id names none of these mailboxes
-     */
-    public MailLocation locate(OpenMailboxes mailboxes, String mailId) {
-        // Any other id gets the answer for a mail that is not there
-        return mailboxValidator.ensureMail(findLocation(mailboxes, mailId), mailId);
     }
 
     private Optional<MailLocation> findLocation(OpenMailboxes mailboxes, String mailId) {

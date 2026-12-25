@@ -17,18 +17,18 @@ import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
-import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
-import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
+import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -182,22 +182,20 @@ public class MailboxValidator {
     }
 
     /**
-     * Ensures a mail is still where a change put it, so undoing that change does not undo a later one.
+     * Ensures there is a folder that can take the role the server refused a new folder for.
      *
-     * @param email   the mail as it is now, or empty
-     * @param restore what the change did
-     * @throws NotFoundException NOT_CHANGE_FOUND when the mail is gone or was moved again since
+     * @param folder the folder of the same name, when it has no role
+     * @param role   the JMAP role
+     * @return the folder
+     * @throws BadGatewayException when the server neither creates the folder nor has one
      */
-    public void ensureStillThere(Optional<StalwartEmail> email, MailRestore restore) {
-        // A change that moved nothing can be undone wherever the mail is now
-        boolean isMovedOn = email.isPresent() && restore.movedTo() != null
-                && !email.get().mailboxIds().containsKey(restore.movedTo());
-        // Both are too late to undo, and the web app says the same for them
-        if (email.isEmpty() || isMovedOn) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.CHANGE_NOT_FOUND,
-                    restore.mailId());
-            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
+    public StalwartMailbox ensureFolder(Optional<StalwartMailbox> folder, String role) {
+        // A mail has no place to go, and must not be told to be there
+        if (folder.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FOLDER_MISSING, role);
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         }
+        return folder.get();
     }
 
     /**

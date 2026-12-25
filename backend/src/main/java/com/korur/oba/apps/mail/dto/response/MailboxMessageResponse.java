@@ -20,7 +20,9 @@ import java.util.List;
 @Schema(description = "Mail response")
 public record MailboxMessageResponse(
 
-        @Schema(description = "The fields of its row in a list, at the same level as those below")
+        @Schema(description = "The fields of its row in a list, at the same level as those below",
+                example = "{\"id\":\"own.eaaaaab\",\"subject\":\"Offer\"}",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         @JsonUnwrapped
         MailboxMessageSummaryResponse row,
 

@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // 2. Third-party
 import tools.jackson.databind.json.JsonMapper;
@@ -89,6 +91,43 @@ class MailFoldersUnitTest {
         void deletedMail_isInNoFolder() {
             // Act and Assert: the bin is not shown.
             assertThat(folders.findFolderOf(email(Map.of("f-trash", true)))).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Whether a mail is in a folder")
+    class IsIn {
+
+        @ParameterizedTest(name = "in f-sent, asked for {0}: {1}")
+        @CsvSource({"sent,true", "inbox,false", "archive,false"})
+        @DisplayName("Only in the folder it names, and never in one the mailbox does not have")
+        void mail_isInItsFolder(String role, boolean isIn) {
+            // Act and Assert: a sent mail.
+            assertThat(folders.isIn(role, email(Map.of("f-sent", true)))).isEqualTo(isIn);
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding a folder without a role")
+    class FindWithoutRole {
+
+        private final MailFolders mixed = new MailFolders(List.of(new StalwartMailbox("f-sent", "sent", 0, 0),
+                new StalwartMailbox("f-mine", null, 0, 0)));
+
+        @Test
+        @DisplayName("A folder the user made is found")
+        void ownFolder_isFound() {
+            // Act and Assert: it has no role.
+            assertThat(mixed.findWithoutRole("f-mine")).isPresent();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @NullSource
+        @ValueSource(strings = {"f-sent", "f-other"})
+        @DisplayName("A folder with a role, an unknown one or none is not found")
+        void otherFolder_isNotFound(String folderId) {
+            // Act and Assert: it may not be given a role.
+            assertThat(mixed.findWithoutRole(folderId)).isEmpty();
         }
     }
 }
