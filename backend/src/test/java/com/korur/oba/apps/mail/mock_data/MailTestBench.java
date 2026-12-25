@@ -30,6 +30,7 @@ import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailSendHelper;
 import com.korur.oba.apps.mail.helper.MailSendRegister;
 import com.korur.oba.apps.mail.helper.MailSentHelper;
+import com.korur.oba.apps.mail.helper.MailTransferLimiter;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
@@ -100,6 +101,7 @@ public final class MailTestBench implements AutoCloseable {
     public final MailboxWriteServiceImpl writeService;
     public final MailSentHelper sentHelper;
     public final MailSendHelper sendHelper;
+    public final MailTransferLimiter transferLimiter;
     public final MailboxQueryServiceImpl queryService;
 
     public MailTestBench() throws IOException {
@@ -131,11 +133,13 @@ public final class MailTestBench implements AutoCloseable {
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
                 submissionClient, validator, new MailboxMapper(), loggingService);
         sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService, clock);
-        sendHelper = new MailSendHelper(new MailSendRegister(loggingService, clock), sentHelper, validator,
-                submissionClient, loggingService);
+        transferLimiter = new MailTransferLimiter(validator, loggingService);
+        sendHelper = new MailSendHelper(new MailSendRegister(loggingService, clock), sentHelper, transferLimiter,
+                validator, submissionClient, loggingService);
         writeService = new MailboxWriteServiceImpl(accessHelper, mailLocator, changeHelper,
-                new MailComposeHelper(submissionClient, validator, loggingService), sendHelper, undoTokenHelper,
-                validator, new MailboxMapper(), mailClient, submissionClient, fileClient, loggingService);
+                new MailComposeHelper(submissionClient, validator, loggingService), sendHelper, transferLimiter,
+                undoTokenHelper, validator, new MailboxMapper(), mailClient, submissionClient, fileClient,
+                loggingService);
         accountProperties.setDomains(List.of(ORGANIZATION + ":example.test"));
         signIn(AYLA);
     }

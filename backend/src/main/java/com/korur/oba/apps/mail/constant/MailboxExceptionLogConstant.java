@@ -30,6 +30,8 @@ public final class MailboxExceptionLogConstant {
     public static final String RECIPIENT_OUTSIDE = "The mail server does not send to {} recipients of mail {}: outside";
     public static final String RECIPIENT_REFUSED = "The mail server refused {} recipients of mail {}";
     public static final String SENDING_UNCLEAR = "It is not known whether the mail server took mail {}";
+    public static final String TRANSFER_REFUSED = "Mailbox {} got no turn to pass a file on";
+    public static final String TRANSFER_INTERRUPTED = "Mailbox {} stopped waiting for its turn: Oba is shutting down";
     public static final String SENDING_IN_HAND = "Mail {} is being sent by another request";
     public static final String SENDING_UNSETTLED = "An earlier request may still be sending mail {}";
     public static final String COPY_NOT_DISCARDED =
