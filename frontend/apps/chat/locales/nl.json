@@ -1,0 +1,659 @@
+{
+  "metadata": {
+    "description": "Ruimtes, kanalen en directe berichten van je organisatie"
+  },
+  "errors": {
+    "somethingWentWrong": "Er is iets misgegaan",
+    "unexpectedError": "Er is een onverwachte fout opgetreden. Probeer de pagina te vernieuwen of neem contact op met support als het probleem aanhoudt.",
+    "tryAgain": "Opnieuw proberen",
+    "goHome": "Naar Home",
+    "errorDetails": "Foutdetails (alleen tijdens ontwikkeling):",
+    "notFound": {
+      "title": "Pagina niet gevonden",
+      "description": "Deze pagina bestaat niet, of je hebt er geen toegang toe. Controleer de link of ga terug naar Home."
+    },
+    "signInFailed": {
+      "title": "Inloggen mislukt",
+      "description": "Je aanmelding kon niet worden voltooid. Probeer het opnieuw; neem contact op met support als het blijft mislukken.",
+      "action": "Opnieuw inloggen",
+      "code": "Foutcode: {code}"
+    }
+  },
+  "sidebar": {
+    "language": "Taal"
+  },
+  "organizationGate": {
+    "title": "Nog geen organisatie",
+    "description": "Chat bevat de ruimtes en kanalen van een organisatie. Maak er eerst een aan of word lid van een organisatie in je account.",
+    "action": "Open je account"
+  },
+  "noAppAccess": {
+    "title": "Chat is niet voor je open in deze organisatie",
+    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Chat in de Admin-app.",
+    "openAccount": "Account openen"
+  },
+  "chat": {
+    "channel": {
+      "title": "Chat",
+      "logLabelNamed": "Berichten in {name}"
+    },
+    "list": {
+      "loading": "Berichten laden…",
+      "loadError": "De berichten konden niet worden geladen.",
+      "refreshError": "De berichten konden niet worden vernieuwd.",
+      "retry": "Opnieuw proberen",
+      "loadingOlder": "Oudere berichten laden…",
+      "loadOlderError": "Oudere berichten konden niet worden geladen.",
+      "loadingNewer": "Nieuwere berichten laden…",
+      "loadNewerError": "Nieuwere berichten konden niet worden geladen.",
+      "startOfChannel": "Begin van het kanaal",
+      "today": "Vandaag",
+      "yesterday": "Gisteren",
+      "newMessagesDivider": "Nieuwe berichten",
+      "unreadBar": "{count, plural, one {# nieuw bericht} other {# nieuwe berichten}}",
+      "unreadBarCapped": "{count}+ nieuwe berichten",
+      "unreadSince": "sinds {time}",
+      "markAsRead": "Als gelezen markeren",
+      "dismiss": "Sluiten",
+      "newMessages": "{count, plural, one {# nieuw bericht} other {# nieuwe berichten}}",
+      "jumpToPresent": "Naar het heden",
+      "newMessagesJumpLabel": "{messages}, naar het heden",
+      "jumpNotFound": "Dat bericht bestaat niet meer.",
+      "empty": {
+        "title": "Nog geen berichten",
+        "description": "Zeg hallo tegen je team."
+      },
+      "noOrganization": {
+        "title": "Geen organisatie",
+        "description": "Word lid van een organisatie of maak er een aan om Chat te gebruiken."
+      }
+    },
+    "message": {
+      "unknownMember": "onbekend lid",
+      "unknownTicket": "onbekend ticket",
+      "linkedItem": "Gekoppeld item",
+      "edited": "(bewerkt)",
+      "editedAt": "Bewerkt op {time}",
+      "pinned": "Vastgezet",
+      "deleted": "Het oorspronkelijke bericht is verwijderd",
+      "threadPlaceholder": "Draad: {title}",
+      "pending": "Versturen…",
+      "notSent": "Niet verstuurd",
+      "tooFast": "Je verstuurt te snel berichten. Wacht even en probeer het opnieuw.",
+      "retry": "Opnieuw proberen",
+      "discard": "Verwijderen",
+      "forwarded": "Doorgestuurd"
+    },
+    "reply": {
+      "deleted": "Het oorspronkelijke bericht is verwijderd",
+      "jump": "Ga naar het bericht van {name}",
+      "attachmentOnly": "Bijlage",
+      "photo": "Foto"
+    },
+    "messageLink": {
+      "loading": "Gekoppeld bericht laden",
+      "unavailable": "Bericht niet beschikbaar",
+      "error": "Het gekoppelde bericht kon niet worden geladen",
+      "jump": "Ga naar het bericht van {name}",
+      "inThread": "in {title}"
+    },
+    "attachments": {
+      "open": "{name} openen",
+      "download": "{name} downloaden"
+    },
+    "connection": {
+      "connecting": "Verbinden…",
+      "reconnecting": "Opnieuw verbinden…",
+      "offline": "Live-updates zijn gepauzeerd. Nieuwe berichten verschijnen als je de pagina herlaadt of opnieuw probeert.",
+      "browserOffline": "Je bent offline. Nieuwe berichten verschijnen zodra de verbinding terug is.",
+      "noAccess": "Je hebt geen toegang meer tot dit kanaal.",
+      "retry": "Opnieuw proberen"
+    },
+    "composer": {
+      "placeholder": "Schrijf een bericht",
+      "placeholderChannel": "Bericht in #{name}",
+      "guest": "Gasten kunnen het kanaal lezen, maar er niet in schrijven.",
+      "empty": "Schrijf een bericht of voeg een bestand toe.",
+      "tooLong": "Een bericht mag maximaal {max} tekens bevatten.",
+      "tooManyMentions": "Een bericht mag maximaal {max} leden vermelden.",
+      "tooManyTicketRefs": "Een bericht mag naar maximaal {max} items verwijzen.",
+      "tooManyFiles": "Je kunt maximaal {max} bestanden toevoegen.",
+      "filesTooLarge": "De bestanden mogen samen maximaal {max} zijn.",
+      "tooFast": "Je verstuurt te snel berichten. Wacht even en probeer het opnieuw.",
+      "replyingTo": "Antwoord op <user>{name}</user>",
+      "replyingToLabel": "Antwoord op {name}",
+      "cancelReply": "Antwoord annuleren",
+      "editing": "Bericht bewerken",
+      "editHint": "Enter om op te slaan, Escape om te annuleren",
+      "cancelEdit": "Bewerken annuleren",
+      "files": "Te versturen bestanden",
+      "attach": "Bestanden toevoegen",
+      "removeFile": "{name} verwijderen",
+      "dropFiles": "Zet bestanden hier neer om ze toe te voegen",
+      "emoji": "Emoji",
+      "send": "Versturen",
+      "save": "Opslaan",
+      "counter": "{count}/{max}",
+      "mentionNotMember": "Je noemt iemand die dit gesprek niet kan lezen. Verwijder de vermelding om het bericht te versturen."
+    },
+    "mentions": {
+      "title": "Leden",
+      "loading": "Leden laden…",
+      "loadError": "De leden konden niet worden geladen.",
+      "retry": "Opnieuw proberen",
+      "empty": "Geen leden gevonden",
+      "online": "Online",
+      "offline": "Offline",
+      "everyoneHint": "Alle leden een melding sturen",
+      "hereHint": "De leden die online zijn een melding sturen"
+    },
+    "tickets": {
+      "title": "Tickets",
+      "loading": "Tickets zoeken…",
+      "loadError": "De tickets konden niet worden geladen.",
+      "retry": "Opnieuw proberen",
+      "empty": "Geen tickets gevonden"
+    },
+    "emoji": {
+      "search": "Emoji zoeken",
+      "loading": "Emoji laden…",
+      "empty": "Geen emoji gevonden",
+      "recent": "Recent gebruikt",
+      "hint": "Kies een emoji",
+      "skinTone": "Huidskleur"
+    },
+    "reactions": {
+      "label": "Reacties",
+      "add": "Reactie toevoegen",
+      "unknownMember": "onbekend lid",
+      "limitReached": "Een bericht kan maximaal {max} verschillende reacties hebben.",
+      "whoMore": "{names} en {count} anderen",
+      "reactedWith": "{names} reageerde met {emoji}",
+      "toggleMine": "{emoji} {count}, jij hebt gereageerd. Je reactie verwijderen",
+      "toggleOther": "{emoji} {count}. Je reactie toevoegen"
+    },
+    "typing": {
+      "one": "{name} is aan het typen…",
+      "two": "{first} en {second} zijn aan het typen…",
+      "several": "Meerdere mensen zijn aan het typen…",
+      "someone": "Iemand"
+    },
+    "thread": {
+      "titleRequired": "Vul een titel in.",
+      "titleTooLong": "Een titel mag maximaal {max} tekens bevatten.",
+      "panelLabel": "Draad",
+      "newTitle": "Nieuwe draad",
+      "close": "Paneel sluiten",
+      "resize": "Breedte van het draadpaneel aanpassen",
+      "loading": "Draad laden…",
+      "loadError": "De draad kon niet worden geladen.",
+      "notFound": "Deze draad bestaat niet meer.",
+      "retry": "Opnieuw proberen",
+      "archivedHint": "Deze draad is gearchiveerd. Een nieuwe reactie haalt hem terug.",
+      "status": {
+        "closed": "Gesloten",
+        "archived": "Gearchiveerd",
+        "closedBy": "Gesloten door {name}",
+        "archivedBy": "Gearchiveerd door {name}",
+        "menu": "Draadstatus",
+        "actions": {
+          "close": "Draad sluiten",
+          "reopen": "Draad heropenen",
+          "archive": "Draad archiveren",
+          "unarchive": "Draad uit archief halen"
+        },
+        "closedNotice": "Deze draad is gesloten.",
+        "closedNoticeHint": "Alleen de maker of een beheerder kan hem heropenen.",
+        "reopen": "Heropenen",
+        "closedError": "Deze draad is gesloten. Hij moet eerst worden heropend."
+      },
+      "members": "{count, plural, one {# lid} other {# leden}}",
+      "join": "Deelnemen aan draad",
+      "leave": "Draad verlaten",
+      "logLabel": "Berichten in de draad {title}",
+      "composerPlaceholder": "Reageer in de draad",
+      "empty": {
+        "title": "Nog geen reacties",
+        "description": "Begin de discussie: de eerste reactie is aan jou."
+      },
+      "create": "Draad maken",
+      "cancel": "Annuleren",
+      "defaultTitle": "Draad",
+      "settings": {
+        "title": "Draad bewerken",
+        "name": "Naam van de draad",
+        "autoArchive": "Archiveren na inactiviteit",
+        "autoArchiveHint": "De draad wordt gearchiveerd als niemand zo lang heeft gereageerd.",
+        "autoArchiveOptions": {
+          "60": "1 uur",
+          "1440": "24 uur",
+          "4320": "3 dagen",
+          "10080": "1 week"
+        },
+        "save": "Opslaan"
+      },
+      "summary": {
+        "replies": "{count, plural, =0 {Nog geen reacties} one {# reactie} other {# reacties}}",
+        "open": "Open de draad {title}"
+      },
+      "list": {
+        "button": "Draden",
+        "title": "Draden",
+        "active": "Actief",
+        "archived": "Gearchiveerd",
+        "closed": "Gesloten",
+        "loading": "Draden laden…",
+        "loadError": "De draden konden niet worden geladen.",
+        "loadMoreError": "Meer draden konden niet worden geladen.",
+        "retry": "Opnieuw proberen",
+        "loadMore": "Meer laden",
+        "emptyActive": "Geen actieve draden",
+        "emptyClosed": "Geen gesloten draden",
+        "emptyArchived": "Geen gearchiveerde draden",
+        "unread": "{count, plural, one {# ongelezen bericht} other {# ongelezen berichten}}",
+        "notifications": "{count, plural, one {# melding} other {# meldingen}}",
+        "notificationsCapped": "meer dan {count} meldingen",
+        "hasUnread": "ongelezen berichten"
+      },
+      "start": "Begin van de draad"
+    },
+    "found": {
+      "inThread": "in draad {title}",
+      "inAThread": "in een draad",
+      "noText": "Geen tekst",
+      "jump": "Ga naar",
+      "jumpTo": "Ga naar het bericht van {name}"
+    },
+    "search": {
+      "button": "Zoeken",
+      "title": "Berichten zoeken",
+      "placeholder": "Berichten zoeken…",
+      "author": "Auteur",
+      "anyAuthor": "Elke auteur",
+      "selectedAuthor": "Gekozen auteur",
+      "authorsLoadError": "Leden konden niet worden geladen",
+      "hint": "Typ minstens {min} tekens om het kanaal en de draden te doorzoeken.",
+      "loading": "Zoeken…",
+      "loadError": "Het zoeken is mislukt.",
+      "retry": "Opnieuw proberen",
+      "empty": "Geen berichten gevonden.",
+      "results": "Zoekresultaten",
+      "loadMore": "Meer laden",
+      "loadMoreError": "Meer resultaten konden niet worden geladen."
+    },
+    "pins": {
+      "button": "Vastgezet",
+      "title": "Vastgezette berichten",
+      "loading": "Vastgezette berichten laden…",
+      "loadError": "Vastgezette berichten konden niet worden geladen.",
+      "retry": "Opnieuw proberen",
+      "emptyTitle": "Geen vastgezette berichten",
+      "emptyDescription": "Zet een belangrijk bericht vast om het hier later terug te vinden.",
+      "loadMore": "Meer laden",
+      "loadMoreError": "Meer vastgezette berichten konden niet worden geladen."
+    },
+    "members": {
+      "button": "Leden",
+      "title": "Leden",
+      "loading": "Leden laden…",
+      "loadError": "Leden konden niet worden geladen.",
+      "retry": "Opnieuw proberen",
+      "empty": "Geen leden",
+      "online": "Online ({count})",
+      "offline": "Offline ({count})",
+      "statusOnline": "online",
+      "statusOffline": "offline"
+    },
+    "copy": {
+      "text": "Berichttekst gekopieerd",
+      "code": "Code gekopieerd",
+      "link": "Berichtlink gekopieerd",
+      "error": "Kopiëren naar het klembord is mislukt"
+    },
+    "codeBlock": {
+      "plain": "tekst",
+      "copy": "Kopiëren",
+      "copied": "Gekopieerd",
+      "showMore": "Meer tonen ({count} regels)",
+      "showLess": "Minder tonen"
+    },
+    "actions": {
+      "toolbar": "Berichtacties",
+      "more": "Meer",
+      "reply": "Beantwoorden",
+      "react": "Reactie toevoegen",
+      "createThread": "Thread starten",
+      "openThread": "Thread openen",
+      "pin": "Bericht vastmaken",
+      "unpin": "Bericht losmaken",
+      "copyText": "Tekst kopiëren",
+      "copyLink": "Berichtlink kopiëren",
+      "edit": "Bericht bewerken",
+      "delete": "Bericht verwijderen",
+      "sheetTitle": "Berichtacties",
+      "forward": "Doorsturen"
+    },
+    "deleteMessage": {
+      "title": "Bericht verwijderen",
+      "description": "Het bericht verdwijnt voor iedereen. Antwoorden die het citeren melden dat het is verwijderd, en een thread eronder blijft bestaan. Houd Shift ingedrukt terwijl je Verwijderen kiest om deze vraag over te slaan.",
+      "cancel": "Annuleren",
+      "confirm": "Verwijderen",
+      "refused": "Alleen de auteur of een eigenaar of beheerder van de organisatie kan dit bericht verwijderen."
+    },
+    "shortcuts": {
+      "button": "Sneltoetsen",
+      "title": "Sneltoetsen",
+      "description": "Sneltoetsen van Chat. Ze werken niet terwijl een dialoog, popover of menu open is.",
+      "or": "of",
+      "groups": {
+        "composer": "Een bericht schrijven",
+        "channel": "In het kanaal",
+        "message": "Op een geselecteerd bericht"
+      },
+      "composer": {
+        "send": "Bericht versturen",
+        "newLine": "Nieuwe regel",
+        "sendFromCode": "Versturen, ook in een codeblok",
+        "codeIndent": "Inspringen in een codeblok",
+        "editLast": "Je laatste bericht bewerken (leeg invoerveld)",
+        "escape": "Antwoord of bewerking annuleren; anders het kanaal als gelezen markeren, of een lege thread sluiten",
+        "bold": "Vet",
+        "italic": "Cursief",
+        "strike": "Doorhalen",
+        "inlineCode": "Inlinecode",
+        "codeBlock": "Codeblok"
+      },
+      "channel": {
+        "typeToCompose": "Begin met typen van een bericht",
+        "jumpToUnread": "Naar de scheidingslijn Nieuwe berichten",
+        "previousMessage": "Vorig bericht selecteren",
+        "nextMessage": "Volgend bericht selecteren",
+        "search": "Het kanaal doorzoeken",
+        "shortcuts": "Deze sneltoetsen tonen"
+      },
+      "message": {
+        "reply": "Beantwoorden",
+        "edit": "Bewerken (eigen bericht)",
+        "thread": "Thread starten of openen",
+        "pin": "Vastmaken of losmaken",
+        "react": "Reactie toevoegen",
+        "copy": "Tekst kopiëren",
+        "delete": "Verwijderen (eigen bericht; Shift slaat de vraag over)",
+        "openThread": "De thread openen",
+        "backToComposer": "Terug naar het invoerveld"
+      },
+      "keys": {
+        "enter": "Enter",
+        "escape": "Esc",
+        "tab": "Tab",
+        "pageUp": "Page Up",
+        "backspace": "Backspace",
+        "delete": "Delete",
+        "anyCharacter": "Elk teken"
+      }
+    },
+    "channels": {
+      "loadError": "De kanalen konden niet worden geladen.",
+      "retry": "Opnieuw proberen",
+      "new": "Nieuw kanaal",
+      "unread": "{count} ongelezen",
+      "unreadMentions": "{count} ongelezen, {mentions, plural, one {# melding} other {# meldingen}}",
+      "notMember": "Je bent geen lid van de ruimte van dit kanaal, dus het opent niet.",
+      "joinVoice": "Deelnemen aan het gesprek in {name}",
+      "private": "Privékanaal",
+      "menu": "Kanaalinstellingen",
+      "change": "Kanaal wijzigen",
+      "deleteChannel": "Kanaal verwijderen",
+      "created": "Kanaal aangemaakt.",
+      "updated": "Kanaal opgeslagen.",
+      "deleted": "{name} is verwijderd.",
+      "lost": {
+        "title": "Je hebt geen toegang meer tot dit kanaal",
+        "description": "Het is verwijderd, of je leest de ruimte ervan niet meer.",
+        "notice": "Je hebt geen toegang meer tot {name}. Er is nu een ander kanaal geopend.",
+        "dismiss": "Sluiten"
+      },
+      "none": {
+        "title": "Geen kanalen",
+        "description": "Er is geen kanaal dat je kunt lezen. Een eigenaar of beheerder van de organisatie kan er een aanmaken of je aan een ruimte toevoegen."
+      },
+      "dialog": {
+        "createTitle": "Nieuw kanaal",
+        "createDescription": "De ruimte van het kanaal bepaalt wie het leest: iedereen in de ruimte leest al haar kanalen.",
+        "changeTitle": "Kanaal wijzigen",
+        "changeDescription": "Wijzig de naam van het kanaal.",
+        "name": "Naam",
+        "namePlaceholder": "Bijvoorbeeld: ontwerp",
+        "type": "Type",
+        "typeText": "Tekst: berichten en threads",
+        "typeVoice": "Spraak: praten, camera en scherm delen",
+        "saving": "Opslaan…",
+        "save": "Opslaan",
+        "create": "Aanmaken"
+      },
+      "delete": {
+        "title": "{name} verwijderen?",
+        "description": "Het kanaal wordt voor iedereen verwijderd, met de berichten, threads en bestanden.",
+        "cancel": "Annuleren",
+        "confirm": "Verwijderen"
+      },
+      "errors": {
+        "purposeTaken": "Een ander kanaal heeft dit doel al. Verwijder dat kanaal eerst.",
+        "notFound": "Dit kanaal bestaat niet meer, of je hebt er geen toegang meer toe.",
+        "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen."
+      }
+    },
+    "forward": {
+      "title": "Bericht doorsturen",
+      "description": "Stuur een kopie naar maximaal {max} chats. Jij staat als afzender en er staat niet bij waar het vandaan komt.",
+      "search": "Chats zoeken",
+      "loading": "Chats laden…",
+      "empty": "Geen chats gevonden.",
+      "listLabel": "Chats",
+      "selected": "{count} van {max} gekozen",
+      "send": "Doorsturen",
+      "sent": "{count, plural, one {Doorgestuurd naar # chat} other {Doorgestuurd naar # chats}}"
+    },
+    "system": {
+      "you": "jou",
+      "groupCreated": "{actor} heeft de groep gemaakt",
+      "groupCreatedByMe": "Je hebt de groep gemaakt",
+      "membersAdded": "{actor} heeft {names} toegevoegd",
+      "membersAddedByMe": "Je hebt {names} toegevoegd",
+      "memberRemoved": "{actor} heeft {names} verwijderd",
+      "memberRemovedByMe": "Je hebt {names} verwijderd",
+      "memberLeft": "{actor} heeft de groep verlaten",
+      "meLeft": "Je hebt de groep verlaten",
+      "groupRenamed": "{actor} heeft de groep hernoemd naar ‘{name}’",
+      "groupRenamedByMe": "Je hebt de groep hernoemd naar ‘{name}’",
+      "groupNameRemoved": "{actor} heeft de groepsnaam verwijderd",
+      "groupNameRemovedByMe": "Je hebt de groepsnaam verwijderd",
+      "ownerChanged": "{names} is nu de eigenaar",
+      "meOwner": "Je bent nu de eigenaar"
+    },
+    "direct": {
+      "bubble": "Berichten",
+      "bubbleUnread": "{count, plural, one {Berichten, # ongelezen} other {Berichten, # ongelezen}}",
+      "bubbleHint": "Berichten. Sleep om te verplaatsen; Alt met de pijltjestoetsen kan ook.",
+      "panelLabel": "Directe berichten",
+      "title": "Berichten",
+      "back": "Terug",
+      "close": "Sluiten",
+      "newMessage": "Nieuw bericht",
+      "search": "Zoek personen of berichten",
+      "listLabel": "Gesprekken",
+      "loading": "Laden…",
+      "loadError": "Berichten konden niet worden geladen.",
+      "retry": "Opnieuw",
+      "emptyTitle": "Nog geen berichten",
+      "emptyDescription": "Stuur een collega een bericht of start een groep.",
+      "noMatch": "Geen gesprekken gevonden.",
+      "noMessagesYet": "Nog geen berichten",
+      "attachment": "Heeft een bijlage gestuurd",
+      "previewMine": "Jij: {text}",
+      "previewFrom": "{name}: {text}",
+      "rowUnread": "{title}, {count, plural, one {# ongelezen bericht} other {# ongelezen berichten}}",
+      "unknownMember": "onbekend lid",
+      "titleMore": "{names} +{count}",
+      "emptyGroup": "Lege groep",
+      "gone": "Dit gesprek is niet meer beschikbaar.",
+      "backToInbox": "Terug naar berichten",
+      "memberCount": "{count, plural, one {# lid} other {# leden}}",
+      "info": "Groepsinfo",
+      "logLabel": "Berichten met {title}",
+      "sayHi": "Zeg hallo tegen {name}.",
+      "composerPlaceholder": "Bericht aan {name}",
+      "addPeople": "Mensen toevoegen",
+      "add": "Toevoegen",
+      "createGroup": "Groep maken",
+      "startChat": "Chatten",
+      "peopleSearch": "Mensen zoeken",
+      "pickerHint": "Kies één persoon voor een direct bericht, of meer voor een groep.",
+      "peopleLabel": "Mensen",
+      "noPeople": "Niemand gevonden.",
+      "cannotMessage": "Kan geen berichten ontvangen",
+      "groupNamePlaceholder": "Groepsnaam (optioneel)",
+      "groupName": "Groepsnaam",
+      "groupFull": "Een groep heeft maximaal {max} mensen.",
+      "selected": "{count, plural, =0 {Niemand gekozen} one {# gekozen} other {# gekozen}}",
+      "added": "{count, plural, one {# persoon toegevoegd} other {# mensen toegevoegd}}",
+      "saveName": "Naam opslaan",
+      "rename": "Groep hernoemen",
+      "memberCountOf": "{count} van {max} mensen",
+      "members": "Leden",
+      "me": "{name} (jij)",
+      "owner": "Eigenaar",
+      "remove": "{name} verwijderen",
+      "leave": "Groep verlaten",
+      "delete": "Groep verwijderen",
+      "removeTitle": "{name} verwijderen?",
+      "deleteTitle": "Deze groep verwijderen?",
+      "leaveTitle": "Deze groep verlaten?",
+      "removeBody": "{name} ziet deze groep en de berichten niet meer.",
+      "deleteBody": "De groep en de berichten worden voor iedereen verwijderd.",
+      "leaveOwnerBody": "Je ziet de berichten niet meer. Het lid dat er het langst in zit wordt eigenaar.",
+      "leaveBody": "Je ziet de berichten niet meer.",
+      "cancel": "Annuleren",
+      "removeConfirm": "Verwijderen",
+      "removed": "{name} is verwijderd",
+      "left": "Je hebt de groep verlaten",
+      "deleted": "Groep verwijderd",
+      "start": "Begin van het gesprek",
+      "noChatAccess": "Iedereen aan wie je een bericht stuurt moet toegang tot Chat hebben. Een eigenaar of beheerder kan die toegang geven in de Admin-app.",
+      "composerPlaceholderGroup": "Bericht aan {name}",
+      "pin": "Vastzetten in de bovenbalk",
+      "unpin": "Losmaken uit de bovenbalk",
+      "sectionConversations": "Gesprekken",
+      "sectionPeople": "Personen",
+      "sectionMessages": "Berichten",
+      "searching": "Zoeken…",
+      "searchError": "Berichten konden niet worden doorzocht.",
+      "noMessageMatch": "Geen berichten gevonden.",
+      "messagePerson": "Bericht aan {name}",
+      "openMessage": "Open het bericht in {title}",
+      "you": "Jij"
+    },
+    "userCard": {
+      "unknown": "Onbekend lid",
+      "you": "{name} (jij)",
+      "online": "Online",
+      "offline": "Offline",
+      "formerMember": "Geen lid meer",
+      "message": "Bericht aan {name}",
+      "quickMessage": "Stuur een snel bericht",
+      "send": "Versturen",
+      "role": {
+        "OWNER": "Eigenaar",
+        "ADMIN": "Beheerder",
+        "MEMBER": "Lid",
+        "GUEST": "Gast"
+      }
+    },
+    "receipts": {
+      "sent": "Verzonden",
+      "readBy": "Gelezen door {read} van {total}",
+      "readByAll": "Door iedereen gelezen",
+      "readHeading": "Gelezen",
+      "notReadYet": "Nog niet gelezen"
+    },
+    "spaces": {
+      "railLabel": "Ruimtes",
+      "private": "Directe berichten",
+      "notMember": "geen lid",
+      "members": "{count, plural, one {# lid} other {# leden}}",
+      "menu": "Menu van {name}",
+      "settings": "Ruimte-instellingen",
+      "createChannel": "Kanaal maken",
+      "createGroup": "Groep maken",
+      "channelsLabel": "Kanalen van {name}",
+      "empty": "Nog geen kanalen in deze ruimte.",
+      "loadError": "Ruimtes konden niet worden geladen.",
+      "retry": "Opnieuw proberen",
+      "collapseSaveError": "Je dichtgeklapte groepen konden niet worden opgeslagen."
+    }
+  },
+  "voice": {
+    "participants": "Mensen in {name}",
+    "unknownParticipant": "Onbekend lid",
+    "bar": "Gesprek in {name}",
+    "connecting": "Verbinden…",
+    "connected": "Spraak verbonden",
+    "reconnecting": "Opnieuw verbinden…",
+    "mute": "Microfoon dempen",
+    "deafen": "Geluid uit",
+    "leave": "Gesprek verlaten",
+    "startAudio": "Geluid aanzetten",
+    "join": "Deelnemen",
+    "openStage": "Gesprek openen",
+    "camera": "Camera",
+    "shareScreen": "Scherm delen",
+    "screenOf": "Scherm van {name}",
+    "stageEmpty": "Er is nog niemand",
+    "stageEmptyHint": "Neem deel aan het gesprek om te beginnen.",
+    "stageLoadFailed": "Dit kanaal kon niet worden geladen.",
+    "stageLoadFailedHint": "Laad de kanalen in het menu opnieuw en probeer het nog eens.",
+    "notices": {
+      "unavailable": "Spraakgesprekken zijn nu niet beschikbaar.",
+      "notFound": "Dit spraakkanaal bestaat niet meer of je kunt het niet openen.",
+      "notVoice": "Dit kanaal is geen spraakkanaal.",
+      "joinFailed": "Deelnemen aan het gesprek is mislukt. Controleer je verbinding en probeer het opnieuw.",
+      "micDenied": "Je bent gedempt binnengekomen: de browser blokkeert de microfoon. Sta hem toe in de site-instellingen van de adresbalk en hef het dempen op.",
+      "micFailed": "Je bent gedempt binnengekomen: er kon geen microfoon worden gestart.",
+      "cameraDenied": "De browser blokkeert de camera. Sta hem toe in de site-instellingen van de adresbalk en probeer het opnieuw.",
+      "cameraFailed": "Er kon geen camera worden gestart.",
+      "screenDenied": "Scherm delen is niet gestart: het is geannuleerd of de browser staat het niet toe.",
+      "screenFailed": "Scherm delen kon niet worden gestart.",
+      "connectedElsewhere": "Elders verbonden: je bent dit gesprek in een ander tabblad of apparaat binnengegaan.",
+      "disconnected": "Het gesprek is verbroken.",
+      "actionFailed": "Dat is niet gelukt. Probeer het opnieuw."
+    }
+  },
+  "common": {
+    "profile": "Profiel",
+    "darkMode": "Donkere modus",
+    "themeSaveError": "Je thema kon niet worden opgeslagen",
+    "soon": "Binnenkort",
+    "logOut": "Uitloggen",
+    "close": "Sluiten",
+    "toggleMenu": "Menu tonen of verbergen",
+    "menu": "Menu",
+    "menuDescription": "De pagina's en onderdelen van de app",
+    "resizeMenu": "Zijbalk vergroten of verkleinen",
+    "cancel": "Annuleren"
+  },
+  "agents": {
+    "badge": "Agent",
+    "roles": {
+      "CYBERSECURITY_ENGINEER": "Cybersecurity-engineer",
+      "SALES_ENGINEER": "Sales-engineer"
+    }
+  },
+  "presence": {
+    "online": "Online",
+    "offline": "Offline"
+  },
+  "memberAccess": {
+    "noChatAccess": "Geen toegang tot Chat",
+    "noChatAccessHint": "Geen toegang tot Chat. Een eigenaar of beheerder kan die toegang geven in de Admin-app."
+  }
+}

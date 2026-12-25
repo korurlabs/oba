@@ -1,0 +1,110 @@
+package com.korur.oba.apps.mail.controller;
+
+// 1. Framework-level
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
+import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
+import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
+import com.korur.oba.apps.mail.service.MailboxQueryService;
+import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.dojo.dto.CustomResponse;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
+import com.korur.oba.dojo.util.ResponseUtil;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+
+/**
+ * REST controller for reading the signed-in user's mail.
+ *
+ * The organization decides whether the user may open the Mail app; the mail server decides, from the user's own
+ * sign-in, which mailboxes they may open. There is no user id in any request.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/mail")
+@Tag(name = "Mail | Mailbox Management", description = "Mail reading APIs")
+public class MailboxController {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxController.class);
+
+    private final MailboxQueryService mailboxQueryService;
+    private final LoggingService loggingService;
+
+    /**
+     * Lists a page of the mails of a folder or of a shared inbox.
+     */
+    @GetMapping("/messages")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "List mail", description = "Keyset page, newest first: the newest mails, or those older "
+            + "than the mail in before; view is inbox, later, drafts, sent, archive or blocked of the caller's own "
+            + "mailbox, or info or sales for that shared inbox")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
+            @ApiResponse(responseCode = "404", description = "The caller is not in that mailbox (STW_NOT_001), or the "
+                    + "list no longer has the mail in before (STW_NOT_002)"),
+            @ApiResponse(responseCode = "422", description = "No or an unknown view, a search over 200 characters, a "
+                    + "before that is no mail id, or a limit outside 1 to 100 (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
+            @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
+    })
+    public ResponseEntity<CustomResponse<MailboxMessagePageResponse>> listMail(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Valid @ModelAttribute @ParameterObject MailboxMessageQueryRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.LIST_REQUEST);
+        MailboxMessagePageResponse response = mailboxQueryService.listMail(request);
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.LIST_COMPLETED);
+        return ResponseUtil.ok(MailboxControllerConstant.MAILS_RETRIEVED, response);
+    }
+
+    /**
+     * Counts the mail of the menu's folders.
+     */
+    @GetMapping("/counts")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Count mail", description = "The unread mail of the inbox and all mail of later, drafts "
+            + "and blocked, in the caller's own mailbox")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
+            @ApiResponse(responseCode = "404", description = "The caller has no mailbox (STW_NOT_001)"),
+            @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
+            @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
+    })
+    public ResponseEntity<CustomResponse<MailboxCountsResponse>> countMail(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.COUNT_REQUEST);
+        MailboxCountsResponse response = mailboxQueryService.countMail();
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.COUNT_COMPLETED);
+        return ResponseUtil.ok(MailboxControllerConstant.COUNTS_RETRIEVED, response);
+    }
+}

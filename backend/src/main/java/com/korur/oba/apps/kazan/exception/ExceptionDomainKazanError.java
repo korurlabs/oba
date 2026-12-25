@@ -219,6 +219,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_TICKET_NOT_EXPIRATION("KAZ_VAL_119", "Only an Expiration ticket has expiry reminders.", ExceptionCategory.VAL),
     // A general channel is read through its space, so it goes only into a live space of its own organization; a purpose channel is read by every member and goes into none.
     VAL_CHAT_CHANNEL_SPACE_MISMATCH("KAZ_VAL_125", "Only a General channel goes into a space, the space must be a chat space of this organization, and a channel does not change between General and another purpose.", ExceptionCategory.VAL),
+    // A space list an admin cannot scan at a glance stops helping anyone find a channel.
+    VAL_CHAT_SPACE_LIMIT_REACHED("KAZ_VAL_121", "Space limit reached: an organization has at most 50 chat spaces.", ExceptionCategory.VAL),
+    // Only someone who belongs to the organization and may open Chat can be named on one of its spaces.
+    VAL_CHAT_SPACE_MEMBER_INVALID("KAZ_VAL_122", "A space member must be an active member of this organization.", ExceptionCategory.VAL),
 
     VAL_DRILL_CLOSE_REQUIRES_OUTCOME("KAZ_VAL_120", "A drill can only be set to Done once its outcome is recorded.", ExceptionCategory.VAL),
 
@@ -339,6 +343,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_TICKET_VERSION_OUTDATED("KAZ_STA_043", "The ticket was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // Device posture evidence records what Kazan saw when it checked a Mac; an edit could make it certify a check that never happened.
     STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN("KAZ_STA_044", "Operate recorded this evidence from a device check, so it cannot be edited.", ExceptionCategory.STA),
+    // Deleting a space would hide its channels from everyone but owners and admins.
+    STA_CHAT_SPACE_NOT_EMPTY("KAZ_STA_045", "Space not empty: move or delete its channels first.", ExceptionCategory.STA),
+    // A full update of a space names the version it read; another stored version means another admin changed it since.
+    STA_CHAT_SPACE_VERSION_OUTDATED("KAZ_STA_049", "The space was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),
