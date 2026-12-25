@@ -41,9 +41,12 @@ public interface OrganizationGroupRepository extends SoftDeleteRepository<Organi
     Optional<OrganizationGroup> findByIdAndOrganization_Id(UUID id, UUID organizationId);
 
     /**
-     * Lists the groups among the given ids that are not deleted and belong to the organization, so an id
-     * of another organization, of a deleted group or of no group is left out.
+     * Lists the groups among the given ids that are not deleted and belong to the organization; others are left out.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      * @param organizationId the organization identifier
      * @param ids            the group identifiers
      * @return the groups found, in no particular order
