@@ -160,6 +160,16 @@ class StalwartFileClientUnitTest {
             assertThatThrownBy(this::upload).isInstanceOf(BadGatewayException.class);
         }
 
+        @Test
+        @DisplayName("An answer without the file's id is a failure, because no mail could name the file")
+        void answerWithoutId_fails() {
+            // Arrange: the server says nothing about the file.
+            stalwart.answerUpload("{}");
+
+            // Act and Assert: the mail server's failure.
+            assertThatThrownBy(this::upload).isInstanceOf(BadGatewayException.class);
+        }
+
         private String upload() {
             return client.uploadFile(AYLA, "acc-ayla", MediaType.APPLICATION_PDF,
                     new ByteArrayResource(new byte[]{1, 2, 3}));
