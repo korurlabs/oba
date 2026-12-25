@@ -416,6 +416,21 @@ describe("a draft", () => {
     expect(field(screen, "text").value).toBe("Second");
   });
 
+  test("saved after an unclear send is the same mail when it is sent from Drafts", async () => {
+    const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
+    await field(screen, "to").change("mert@korur.example");
+    await field(screen, "subject").change("Plans for January");
+    failRequests(SEND, new Refusal(502, "MAIL_UPS_002"));
+    await submit(screen);
+    allowRequests();
+    await press(screen, "Save as draft");
+    await press(screen, "Plans for January");
+    await submit(screen);
+    const [first, second, ...others] = sendIds(SEND);
+    expect(second).toBe(first);
+    expect(others).toEqual([]);
+  });
+
   test("of a forwarded mail takes the files along", async () => {
     const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla&compose=forward");
     await field(screen, "to").change("mert@korur.example");
