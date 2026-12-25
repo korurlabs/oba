@@ -83,6 +83,18 @@ const escapeFrom = (element: Element | undefined) =>
     element?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   });
 
+/**
+ * The sheet gives the focus back in a timer of its own, which starts only once
+ * the sheet is gone. So this waits for the focus and not for a fixed time,
+ * which a busy machine can use up before that timer runs.
+ */
+async function until(condition: () => boolean): Promise<void> {
+  const deadline = Date.now() + 3000;
+  while (!condition() && Date.now() < deadline) {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+  }
+}
+
 const setWidth = (width: number) =>
   (window as unknown as { happyDOM: { setViewport: (size: { width: number }) => void } }).happyDOM.setViewport({ width });
 
@@ -110,8 +122,7 @@ describe("ChatSidePanel", () => {
       await press("Show pins");
       expect(document.querySelector("[role=dialog]")?.contains(document.activeElement)).toBe(true);
       await press(en.chat.thread.close);
-      // The sheet hands the focus over once it is gone.
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+      await until(() => hasFocus(button("Show pins")));
       expect(document.querySelector("[role=dialog]")).toBeNull();
       expect(hasFocus(button("Show pins"))).toBe(true);
     } finally {
