@@ -7,6 +7,7 @@ import {
   moveTargetOf,
   planMove,
   POSITION_GAP,
+  rarerComplianceMark,
 } from "./tree-moves";
 
 function page(id: string, parentId: string | null, position: number): PageListItem {
@@ -108,5 +109,21 @@ describe("move plan", () => {
     expect(steps.at(-1)).toEqual({ pageId: "z", parentId: "root", position: POSITION_GAP });
     expect(steps).toContainEqual({ pageId: "x", parentId: "root", position: 0 });
     expect(steps).toContainEqual({ pageId: "y", parentId: "root", position: 2 * POSITION_GAP });
+  });
+});
+
+describe("rarerComplianceMark", () => {
+  const marked = (...ids: string[]) =>
+    [...TREE, { ...page("other", null, 9), compliance: true }].map((item) =>
+      ids.includes(item.id) ? { ...item, compliance: true } : item
+    );
+
+  test("is the compliance mark up to half of the pages below the root", () => {
+    expect(rarerComplianceMark(marked(), "root")).toBe(true);
+    expect(rarerComplianceMark(marked("a", "a1"), "root")).toBe(true);
+  });
+
+  test("is its absence once more than half carry it, at any depth", () => {
+    expect(rarerComplianceMark(marked("a", "a1", "b"), "root")).toBe(false);
   });
 });

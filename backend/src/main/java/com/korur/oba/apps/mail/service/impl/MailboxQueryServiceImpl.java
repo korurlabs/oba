@@ -97,7 +97,8 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
                 view.getFolder());
         // One mail more than the page holds tells whether there are older ones
         List<StalwartEmail> emails = listFolder(mailboxes, account,
-                new StalwartEmailFilter(folder.id(), search, unreadOnly), readPageStart(view, before), limit + 1);
+                new StalwartEmailFilter(folder.id(), search, unreadOnly), readPageStart(view, before),
+                Math.addExact(limit, 1));
         MailboxMessagePageResponse page = toPage(emails, account, view, limit);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTED, view,
                 page.items().size());
@@ -132,7 +133,8 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         mailboxValidator.ensureFileSize(file.size());
         InputStream content = stalwartFileClient.openFile(mailboxes.accessToken(), mail.location().accountId(),
                 file.blobId());
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_OPENED, mailId, file.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_OPENED, mailId,
+                file.size());
         return new MailFile(MailFileNameHelper.clean(file.name()), file.size(), content);
     }
 
