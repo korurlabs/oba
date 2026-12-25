@@ -119,6 +119,7 @@
       "placeholder": "Schrijf een bericht",
       "placeholderChannel": "Bericht in #{name}",
       "guest": "Gasten kunnen het kanaal lezen, maar er niet in schrijven.",
+      "guestDirect": "Gasten kunnen dit gesprek lezen, maar er niet in schrijven.",
       "empty": "Schrijf een bericht of voeg een bestand toe.",
       "tooLong": "Een bericht mag maximaal {max} tekens bevatten.",
       "tooManyMentions": "Een bericht mag maximaal {max} leden vermelden.",

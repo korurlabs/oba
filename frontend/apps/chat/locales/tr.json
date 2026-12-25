@@ -119,6 +119,7 @@
       "placeholder": "Bir mesaj yaz",
       "placeholderChannel": "#{name} kanalına mesaj yaz",
       "guest": "Misafirler kanalı okuyabilir ancak yazamaz.",
+      "guestDirect": "Misafirler bu sohbeti okuyabilir ancak yazamaz.",
       "empty": "Bir mesaj yazın veya dosya ekleyin.",
       "tooLong": "Bir mesaj en fazla {max} karakter içerebilir.",
       "tooManyMentions": "Bir mesajda en fazla {max} üyeden bahsedilebilir.",

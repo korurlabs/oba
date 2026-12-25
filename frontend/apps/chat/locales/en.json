@@ -119,6 +119,7 @@
       "placeholder": "Write a message",
       "placeholderChannel": "Message #{name}",
       "guest": "Guests can read the channel but cannot write in it.",
+      "guestDirect": "Guests can read this conversation but cannot write in it.",
       "empty": "Write a message or attach a file.",
       "tooLong": "A message can have at most {max} characters.",
       "tooManyMentions": "A message can mention at most {max} members.",

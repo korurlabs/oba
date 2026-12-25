@@ -570,6 +570,8 @@ interface ChatComposerProps {
   onEditDone: () => void;
   /** The members typing in this conversation, from `useTypingUsers`. */
   typingUserIds: readonly string[];
+  /** True in a direct message or group chat, so a guest's notice does not call it a channel. */
+  direct?: boolean;
   /** Puts the caret in the editor once it is ready, e.g. in a thread that was just created. */
   autoFocus?: boolean;
   /** ArrowUp in an empty composer: starts editing the reader's last message; false when there is none. */
@@ -586,7 +588,7 @@ interface ChatComposerProps {
  * The message composer of the channel or a thread, with the typing line
  * above it. A `GUEST` sees a read-only notice instead of the editor.
  */
-export function ChatComposer({ typingUserIds, ...props }: ChatComposerProps) {
+export function ChatComposer({ typingUserIds, direct = false, ...props }: ChatComposerProps) {
   const t = useTranslations("chat.composer");
   const canWrite = useChatCanWrite();
 
@@ -597,14 +599,14 @@ export function ChatComposer({ typingUserIds, ...props }: ChatComposerProps) {
         <ChatComposerEditor {...props} />
       ) : (
         <p className="border-chat-border bg-chat-field text-chat-muted rounded-[3px] border px-3 py-3 text-[13px]">
-          {t("guest")}
+          {t(direct ? "guestDirect" : "guest")}
         </p>
       )}
     </div>
   );
 }
 
-type ChatComposerEditorProps = Omit<ChatComposerProps, "typingUserIds">;
+type ChatComposerEditorProps = Omit<ChatComposerProps, "typingUserIds" | "direct">;
 
 function ChatComposerEditor({
   threadId,

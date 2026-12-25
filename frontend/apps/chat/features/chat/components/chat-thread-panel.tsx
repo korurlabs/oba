@@ -245,6 +245,8 @@ export interface ChatThreadPanelProps {
   onJumpToChannelMessage: (messageId: string) => void;
   /** Typing members of the open thread, from the channel's `useTypingUsers`. */
   typingUserIds: readonly string[];
+  /** True for a thread of a group chat, which is no channel to its readers. */
+  direct?: boolean;
   /** The open thread's messages that arrived while its list was not at its newest page. */
   newMessageCount: number;
   onNewestShown: () => void;
@@ -348,6 +350,7 @@ function OpenThread({
   onClose,
   onJumpToChannelMessage,
   typingUserIds,
+  direct,
   newMessageCount,
   onNewestShown,
   jumpTo,
@@ -518,6 +521,7 @@ function OpenThread({
             editing={editing}
             onEditDone={finishEdit}
             typingUserIds={typingUserIds}
+            direct={direct}
             autoFocus={focusComposerOnOpen}
             onEditLast={editLast}
             onIdleEscape={closeWhenEmpty}

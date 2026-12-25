@@ -181,6 +181,7 @@ export function ChatDirectConversation({
       onOpenThread={setThreadId}
       onJumpToChannelMessage={jumpInConversation}
       typingUserIds={typingUserIds(threadId)}
+      direct
       newMessageCount={threadNewMessageCount}
       onNewestShown={onThreadNewestShown}
     />
@@ -244,6 +245,7 @@ export function ChatDirectConversation({
             onEditDone={() => setEditing(null)}
             onEditLast={editLast}
             typingUserIds={typingUserIds(null)}
+            direct
             autoFocus
           />
         </div>
