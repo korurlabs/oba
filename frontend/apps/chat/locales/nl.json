@@ -419,33 +419,24 @@
       "deleted": "{name} is verwijderd.",
       "lost": {
         "title": "Je hebt geen toegang meer tot dit kanaal",
-        "description": "Het is verwijderd of privé gemaakt, of je bent eruit verwijderd.",
+        "description": "Het is verwijderd, of je leest de ruimte ervan niet meer.",
         "notice": "Je hebt geen toegang meer tot {name}. Er is nu een ander kanaal geopend.",
         "dismiss": "Sluiten"
       },
       "none": {
         "title": "Geen kanalen",
-        "description": "Er is geen kanaal dat je kunt lezen. Een eigenaar of beheerder van de organisatie kan er een aanmaken of je aan een kanaal toevoegen."
+        "description": "Er is geen kanaal dat je kunt lezen. Een eigenaar of beheerder van de organisatie kan er een aanmaken of je aan een ruimte toevoegen."
       },
       "dialog": {
         "createTitle": "Nieuw kanaal",
-        "createDescription": "Iedereen in de organisatie leest een openbaar kanaal. Alleen de leden lezen een privékanaal.",
+        "createDescription": "De ruimte van het kanaal bepaalt wie het leest: iedereen in de ruimte leest al haar kanalen.",
         "changeTitle": "Kanaal wijzigen",
-        "changeDescription": "Wijzig de naam en wie het kanaal kan lezen.",
+        "changeDescription": "Wijzig de naam van het kanaal.",
         "name": "Naam",
         "namePlaceholder": "Bijvoorbeeld: ontwerp",
         "type": "Type",
         "typeText": "Tekst: berichten en threads",
         "typeVoice": "Spraak: praten, camera en scherm delen",
-        "visibility": "Zichtbaarheid",
-        "visibilityPublic": "Openbaar: iedereen in de organisatie",
-        "visibilityPrivate": "Privé: alleen de leden",
-        "makesPublicWarning": "Alle eerdere berichten van dit kanaal worden zichtbaar voor de hele organisatie.",
-        "members": "Leden",
-        "membersHint": "Je wordt zelf als lid toegevoegd.",
-        "membersAuthorsHint": "Iedereen die in dit kanaal heeft geschreven is geselecteerd. Je wordt zelf als lid toegevoegd.",
-        "membersPlaceholder": "Kies leden",
-        "membersSearch": "Leden zoeken",
         "saving": "Opslaan…",
         "save": "Opslaan",
         "create": "Aanmaken"
@@ -457,14 +448,9 @@
         "confirm": "Verwijderen"
       },
       "errors": {
-        "membersNotExpected": "Leden kunnen alleen worden gekozen als een kanaal privé wordt.",
-        "notPrivate": "Leden worden alleen in een privékanaal beheerd.",
-        "purposePrivate": "Stel dit kanaal in op Algemeen voordat je het privé maakt.",
         "purposeTaken": "Een ander kanaal heeft dit doel al. Verwijder dat kanaal eerst.",
-        "memberNotActive": "Iedereen die je toevoegt moet een actief lid van de organisatie zijn.",
         "notFound": "Dit kanaal bestaat niet meer, of je hebt er geen toegang meer toe.",
-        "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen.",
-        "noChatAccess": "Iedereen die je toevoegt moet toegang tot Chat hebben. Een eigenaar of beheerder kan die toegang geven in de Admin-app."
+        "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen."
       }
     },
     "forward": {

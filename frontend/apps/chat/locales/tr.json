@@ -419,33 +419,24 @@
       "deleted": "{name} silindi.",
       "lost": {
         "title": "Bu kanala artık erişiminiz yok",
-        "description": "Kanal silindi veya özel yapıldı ya da kanaldan çıkarıldınız.",
+        "description": "Kanal silindi veya artık kanalın alanını okumuyorsunuz.",
         "notice": "{name} kanalına artık erişiminiz yok. Şimdi başka bir kanal açık.",
         "dismiss": "Kapat"
       },
       "none": {
         "title": "Kanal yok",
-        "description": "Okuyabileceğiniz bir kanal yok. Kuruluşun bir sahibi veya yöneticisi kanal oluşturabilir ya da sizi bir kanala ekleyebilir."
+        "description": "Okuyabileceğiniz bir kanal yok. Kuruluşun bir sahibi veya yöneticisi kanal oluşturabilir ya da sizi bir alana ekleyebilir."
       },
       "dialog": {
         "createTitle": "Yeni kanal",
-        "createDescription": "Herkese açık bir kanalı kuruluştaki herkes okur. Özel bir kanalı yalnızca üyeleri okur.",
+        "createDescription": "Kanalı kimin okuyacağını alanı belirler: alandaki herkes alanın tüm kanallarını okur.",
         "changeTitle": "Kanalı değiştir",
-        "changeDescription": "Adı ve kanalı kimin okuyabileceğini değiştirin.",
+        "changeDescription": "Kanalın adını değiştirin.",
         "name": "Ad",
         "namePlaceholder": "Örneğin: tasarım",
         "type": "Tür",
         "typeText": "Metin: mesajlar ve konular",
         "typeVoice": "Ses: konuşma, kamera ve ekran paylaşımı",
-        "visibility": "Görünürlük",
-        "visibilityPublic": "Herkese açık: kuruluştaki herkes",
-        "visibilityPrivate": "Özel: yalnızca üyeleri",
-        "makesPublicWarning": "Bu kanalın geçmişteki tüm mesajları kuruluşun tamamına görünür olur.",
-        "members": "Üyeler",
-        "membersHint": "Siz kendiniz üye olarak eklenirsiniz.",
-        "membersAuthorsHint": "Bu kanala yazan herkes seçili. Siz kendiniz üye olarak eklenirsiniz.",
-        "membersPlaceholder": "Üye seçin",
-        "membersSearch": "Üye ara",
         "saving": "Kaydediliyor…",
         "save": "Kaydet",
         "create": "Oluştur"
@@ -457,14 +448,9 @@
         "confirm": "Sil"
       },
       "errors": {
-        "membersNotExpected": "Üyeler yalnızca bir kanal özel yapılırken seçilebilir.",
-        "notPrivate": "Üyeler yalnızca özel bir kanalda yönetilir.",
-        "purposePrivate": "Bu kanalı özel yapmadan önce Genel olarak ayarlayın.",
         "purposeTaken": "Bu amaç zaten başka bir kanala ait. Önce o kanalı silin.",
-        "memberNotActive": "Eklediğiniz herkes kuruluşun aktif bir üyesi olmalıdır.",
         "notFound": "Bu kanal artık yok veya artık erişiminiz yok.",
-        "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
-        "noChatAccess": "Eklediğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Admin uygulamasından verebilir."
+        "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir."
       }
     },
     "forward": {
