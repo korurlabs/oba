@@ -3,6 +3,8 @@ package com.korur.oba.apps.mail.constant;
 // 3. Java SDK
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * What the HTML of a received mail may keep. Everything not named here is removed.
@@ -74,4 +76,14 @@ public final class MailHtmlConstant {
 
     public static final String HTML_OF_TEXT = "<div>%s</div>";
     public static final String HTML_LINE_BREAK = "<br>";
+    public static final String TAG_LINE_BREAK = "br";
+    public static final String TAG_PREFORMATTED = "pre";
+    public static final Set<String> CELL_TAGS = Set.of("td", "th");
+    // What a browser shows as one space; a space that must not break a line is none of it.
+    public static final Pattern WHITE_SPACE = Pattern.compile("[ \\t\\n\\f\\r]+");
+    // The tags that end a line when a mail that has only HTML is read as plain text.
+    public static final Set<String> LINE_ENDING_TAGS = Set.of("address", "article", "aside", "blockquote", "caption",
+            "center", "dd", "details", "div", "dt", "fieldset", "figcaption", "figure", "footer", "h1", "h2", "h3",
+            "h4", "h5", "h6", "header", "hgroup", "hr", "legend", "li", "main", "nav", "p", "pre", "search", "section",
+            "summary", "tr");
 }

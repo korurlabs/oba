@@ -9,10 +9,13 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Entities;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.TextNode;
 import org.jsoup.parser.Parser;
 import org.jsoup.parser.StreamParser;
 import org.jsoup.safety.Cleaner;
 import org.jsoup.safety.Safelist;
+import org.jsoup.select.NodeVisitor;
 
 // 3. Java SDK
 import java.util.Iterator;
@@ -105,6 +108,28 @@ public class MailHtmlFilter {
         String html = writeBox(text);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_WRITTEN, html.length());
         return html;
+    }
+
+    /**
+     * Reads the HTML of a mail as plain text, for a mail that brings no text of its own.
+     *
+     * @param html the HTML as the sender wrote it
+     * @return its text as a browser shows it: a line for each paragraph and row, whatever the lines of the source, and
+     *         a space between two cells
+     */
+    public String toText(String html) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, TEXT_TAKING, html.length());
+        // Scripts and style sheets are not text, so they go first
+        Document document = clean(html);
+        // A paragraph or a row ends a line. Going through the document once keeps this fast for a mail with a hundred
+        // thousand tags, where changing the document would take minutes
+        StringBuilder text = new StringBuilder();
+        // Words and line ends, in the order they are read
+        document.body().traverse(new LineWriter(text));
+        // Nothing follows the last line
+        String lines = text.toString().stripTrailing();
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, TEXT_TAKEN, lines.length());
+        return lines;
     }
 
     private int countTags(String html) {
@@ -209,5 +234,78 @@ public class MailHtmlFilter {
             safelist.addEnforcedAttribute(MailHtmlConstant.TAG_LINK, attribute.getKey(), attribute.getValue());
         }
         return safelist;
+    }
+
+    // Writes the text of a document as a browser shows it, with the end of a line where one is seen.
+    @RequiredArgsConstructor
+    private static final class LineWriter implements NodeVisitor {
+
+        private final StringBuilder text;
+        private int openPreformatted;
+
+        @Override
+        public void head(Node node, int depth) {
+            boolean isAtLineStart = text.isEmpty() || text.charAt(text.length() - 1) == '\n';
+            boolean isAfterSpace = isAtLineStart || text.charAt(text.length() - 1) == ' ';
+            // Words are text, a line break is written as one, and a paragraph starts on a line of its own
+            if (node instanceof TextNode words) {
+                appendWords(words.getWholeText(), isAfterSpace);
+            } else if (MailHtmlConstant.TAG_LINE_BREAK.equals(node.nodeName())
+                    || (MailHtmlConstant.LINE_ENDING_TAGS.contains(node.nodeName()) && !isAtLineStart)) {
+                endLine();
+            }
+            // The lines of preformatted text are those of the source
+            if (MailHtmlConstant.TAG_PREFORMATTED.equals(node.nodeName())) {
+                openPreformatted++;
+            }
+        }
+
+        @Override
+        public void tail(Node node, int depth) {
+            // Preformatted text can hold more of it, so only the last end counts
+            if (MailHtmlConstant.TAG_PREFORMATTED.equals(node.nodeName())) {
+                openPreformatted--;
+            }
+            // The end of a paragraph, a row or a heading ends the line, and a cell is parted from the next one
+            if (MailHtmlConstant.LINE_ENDING_TAGS.contains(node.nodeName())) {
+                endLine();
+            } else if (MailHtmlConstant.CELL_TAGS.contains(node.nodeName()) && !text.isEmpty()
+                    && text.charAt(text.length() - 1) != '\n') {
+                text.append(' ');
+            }
+        }
+
+        private void endLine() {
+            // Preformatted text keeps its empty lines and the spaces around its words
+            if (openPreformatted > 0) {
+                text.append('\n');
+                return;
+            }
+            // A space at the end of a line is not seen
+            while (!text.isEmpty() && text.charAt(text.length() - 1) == ' ') {
+                text.setLength(text.length() - 1);
+            }
+            boolean isAfterEmptyLine = text.length() > 1 && text.charAt(text.length() - 1) == '\n'
+                    && text.charAt(text.length() - 2) == '\n';
+            // Lay-out tables leave many empty lines behind; one is enough to part two paragraphs, and none at the top
+            if (!text.isEmpty() && !isAfterEmptyLine) {
+                text.append('\n');
+            }
+        }
+
+        private void appendWords(String words, boolean isAfterSpace) {
+            // Preformatted text is shown as it is written
+            if (openPreformatted > 0) {
+                text.append(words);
+                return;
+            }
+            // Many mail programs wrap their source, which must not break a sentence
+            String shown = MailHtmlConstant.WHITE_SPACE.matcher(words).replaceAll(" ");
+            // The space between two tags of the source is seen once, and not at the start of a line
+            if (isAfterSpace && shown.startsWith(" ")) {
+                shown = shown.substring(1);
+            }
+            text.append(shown);
+        }
     }
 }
