@@ -13,10 +13,12 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.MailAccountSyncPayload;
 import com.korur.oba.apps.mail.service.MailAccountService;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.outbox.entity.OutboxEvent;
 import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
 import com.korur.oba.connect.outbox.enums.OutboxEventType;
 import com.korur.oba.dojo.exception.external.InternalProcessException;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.JsonUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,7 +37,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class MailAccountOutboxEventHandlerUnitTest {
 
     private final MailAccountService mailAccountService = mock(MailAccountService.class);
-    private final MailAccountOutboxEventHandler handler = new MailAccountOutboxEventHandler(mailAccountService);
+    private final MailAccountOutboxEventHandler handler = new MailAccountOutboxEventHandler(mailAccountService,
+            new MailboxValidator(new LoggingService()));
 
     @Nested
     @DisplayName("Choosing the events")

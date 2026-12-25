@@ -511,6 +511,7 @@ class OrganizationMemberServiceImplUnitTest {
     class SaveMember {
 
         @Test
+        @DisplayName("An active member is saved and gains access")
         void activeMember_isSavedAndGainsAccess() {
             // Arrange
             UUID organizationId = UUID.randomUUID();
@@ -536,6 +537,7 @@ class OrganizationMemberServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A disabled member is saved without gaining access")
         void disabledMember_isSavedWithoutAccess() {
             // Arrange
             OrganizationMember member = OrganizationMember.builder()
