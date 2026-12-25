@@ -87,7 +87,7 @@ class ChatDirectIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, get("/kazan/chat/messages").param("channelId", channelId), owner, null))
                 .andExpect(status().isNotFound());
         mockMvc.perform(in(tenant, put("/kazan/chat/channels/" + channelId), owner,
-                        "{\"name\":\"taken\",\"visibility\":\"PUBLIC\",\"purpose\":\"GENERAL\"}"))
+                        "{\"name\":\"taken\",\"visibility\":\"PUBLIC\",\"purpose\":\"GENERAL\",\"version\":0}"))
                 .andExpect(status().isNotFound());
         mockMvc.perform(in(tenant, get("/kazan/chat/direct/" + channelId), owner, null))
                 .andExpect(status().isNotFound());
