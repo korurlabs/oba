@@ -21,6 +21,7 @@ public final class StalwartJmapClientLogConstant {
     public static final String METHODS_CALLING = "Calling {} Stalwart methods";
     public static final String METHODS_ANSWERED = "Stalwart answered {} methods";
     public static final String METHOD_OUT_OF_REACH = "Stalwart refused a mailbox: call={}, error={}";
+    public static final String PAGE_START_GONE = "The list no longer has the mail that page {} goes on after";
     public static final String METHOD_READ_ONLY = "Stalwart keeps the user from changing a mailbox: call={}";
     public static final String METHOD_FAILED = "Stalwart refused a method: call={}, error={}";
     public static final String ANSWER_MISSING = "Stalwart left a call unanswered: call={}";

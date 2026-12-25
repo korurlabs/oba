@@ -55,11 +55,22 @@ class MailAccountPropertiesUnitTest {
             assertThat(properties.getDomains()).containsValue(new MailAccountDomain("other.test", "try.other.test"));
         }
 
+        @Test
+        @DisplayName("Spaces around the colons do not matter, or a member's address would match no domain")
+        void spacesAroundTheParts_areIgnored() {
+            // Act: both domains with a space on each side.
+            MailAccountProperties properties = bind(" " + ORGANIZATION + " : a.test : mail.test ");
+
+            // Assert: the domains as they are in an address.
+            assertThat(properties.findDomain(ORGANIZATION)).contains(new MailAccountDomain("a.test", "mail.test"));
+        }
+
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {ORGANIZATION_ID, ORGANIZATION_ID + ":", ORGANIZATION_ID + ":a:b:c", "korur:a.test"})
+        @ValueSource(strings = {ORGANIZATION_ID, ORGANIZATION_ID + ":", ORGANIZATION_ID + ":a:b:c",
+                ORGANIZATION_ID + ":a .test", ORGANIZATION_ID + ":ayla@a.test", "korur:a.test"})
         @DisplayName("A wrong entry stops the start")
         void wrongEntry_isRefused(String entry) {
-            // Act and Assert: no domain, an empty one, too much, or no organization.
+            // Act and Assert: no domain, an empty one, too much, a domain no address has, or no organization.
             assertThatThrownBy(() -> new MailAccountProperties().setDomains(List.of(entry)))
                     .isInstanceOf(IllegalArgumentException.class);
         }
