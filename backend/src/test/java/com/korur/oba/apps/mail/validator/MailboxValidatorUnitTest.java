@@ -454,14 +454,16 @@ class MailboxValidatorUnitTest {
         @DisplayName("The user's own account is theirs")
         void ownAccount_passes() {
             // Act and Assert: opened for them.
-            assertThatCode(() -> bench.validator.ensureAccountOwner(openedFor(userId), userId)).doesNotThrowAnyException();
+            assertThatCode(() -> bench.validator.ensureAccountOwner(openedFor(userId), userId))
+                    .doesNotThrowAnyException();
         }
 
         @Test
         @DisplayName("An account Oba gave to nobody can become theirs")
         void unknownAccount_passes() {
             // Act and Assert: made by a sign-in.
-            assertThatCode(() -> bench.validator.ensureAccountOwner(Optional.empty(), userId)).doesNotThrowAnyException();
+            assertThatCode(() -> bench.validator.ensureAccountOwner(Optional.empty(), userId))
+                    .doesNotThrowAnyException();
         }
 
         @Test
@@ -470,7 +472,7 @@ class MailboxValidatorUnitTest {
             // Act and Assert: with the mail of its first owner in it.
             assertThatThrownBy(() -> bench.validator.ensureAccountOwner(openedFor(UUID.randomUUID()), userId))
                     .isInstanceOfSatisfying(InternalProcessException.class, exception ->
-                            assertThat(exception.getError()).isEqualTo(ExceptionDomainMailError.INT_ACCOUNT_TAKEN));
+                            assertThat(exception.getCode()).isEqualTo("MAIL_INT_001"));
         }
     }
 }
