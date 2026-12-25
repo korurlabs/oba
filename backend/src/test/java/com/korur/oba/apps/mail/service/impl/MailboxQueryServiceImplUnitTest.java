@@ -381,11 +381,13 @@ class MailboxQueryServiceImplUnitTest {
             assertThat(mail.invitation()).isNull();
         }
 
-        @Test
+        @ParameterizedTest(name = "{0} hours before")
+        @ValueSource(longs = {0, 12})
         @DisplayName("A mail can be read although its invitation ends on the last day there is, and that is no failure")
-        void endlessInvitation_leavesTheMail() {
-            // Arrange: an hour before no date can follow.
-            long hours = Duration.between(LocalDateTime.parse("2026-12-28T09:00:00"), LocalDateTime.MAX).toHours();
+        void endlessInvitation_leavesTheMail(long hoursBefore) {
+            // Arrange: the end has no date, or the day after it has none when the calendar is asked.
+            long hours = Duration.between(LocalDateTime.parse("2026-12-28T09:00:00"), LocalDateTime.MAX).toHours()
+                    - hoursBefore;
             bench.stalwart.answerMethod("Email/get", MailTestBench.INVITING_MAIL);
             bench.stalwart.answerMethod("CalendarEvent/parse", MailTestBench.parsed(
                     MailTestBench.event("e1", "2026-12-28", "needs-action", "").replace("PT1H", "PT" + hours + "H")));

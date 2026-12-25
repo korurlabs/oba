@@ -62,20 +62,20 @@ public class MailAccountSyncHelper {
      * @param owner the person
      */
     public void sync(MailAccountOwner owner) {
-        // Only somebody who works here has mail
-        boolean isEntitled = isEntitled(owner);
+        // Only somebody who works here has mail, under one name; a sign-in can have made others in another spelling
+        Optional<String> openName = findOpenName(owner);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.SYNCING, owner.user().getId(),
-                isEntitled, owner.earlier().size());
+                openName.isPresent(), owner.earlier().size());
         // Blocking comes first, by the stored ids: it must happen even when the address leads to nothing usable
-        int blocked = blockAccounts(owner, readEarlier(owner), isEntitled);
+        int blocked = blockAccounts(readEarlier(owner), openName);
         // The accounts at their address, which a sign-in may have made in more than one spelling
         List<StalwartUserAccount> named = findByAddress(owner);
         // Those that Oba opened for nobody are theirs too
-        blocked += blockAccounts(owner, selectUnknown(named), isEntitled);
+        blocked += blockAccounts(selectUnknown(named), openName);
         // The one they keep, when it is there already
-        Optional<StalwartUserAccount> kept = selectKept(owner, named, isEntitled);
+        Optional<StalwartUserAccount> kept = selectKept(named, openName);
         // Their own account
-        Optional<String> openId = openAccount(owner, kept, isEntitled);
+        Optional<String> openId = openAccount(owner, kept, openName);
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.SYNCED, owner.user().getId(),
                 openId.orElse(null), blocked);
     }
@@ -89,10 +89,10 @@ public class MailAccountSyncHelper {
                 stalwartManagementClient.findDomainId(owner.domain().mailDomain()), owner.localPart());
     }
 
-    private boolean isEntitled(MailAccountOwner owner) {
+    private Optional<String> findOpenName(MailAccountOwner owner) {
         // Without an address here there is nothing to open, and a disabled user opens nothing
         if (owner.localPart().isEmpty() || owner.user().getStatus() == UserStatus.DISABLED) {
-            return false;
+            return Optional.empty();
         }
         // Someone who leaves one organization keeps the mailbox while another one with the same domain has them
         for (UUID organizationId : mailAccountProperties.listOrganizations(owner.domain())) {
@@ -102,10 +102,10 @@ public class MailAccountSyncHelper {
             if (member.isPresent() && member.get().getStatus() == OrganizationMemberStatus.ACTIVE
                     && member.get().getRole().isAtLeast(OrganizationMemberRole.MEMBER)
                     && member.get().getOrganization().getStatus() == OrganizationStatus.ACTIVE) {
-                return true;
+                return Optional.of(owner.localPart());
             }
         }
-        return false;
+        return Optional.empty();
     }
 
     private List<StalwartUserAccount> readEarlier(MailAccountOwner owner) {
@@ -132,26 +132,20 @@ public class MailAccountSyncHelper {
         return unknown;
     }
 
-    private Optional<StalwartUserAccount> selectKept(MailAccountOwner owner, List<StalwartUserAccount> named,
-                                                     boolean isEntitled) {
+    private Optional<StalwartUserAccount> selectKept(List<StalwartUserAccount> named, Optional<String> openName) {
         for (StalwartUserAccount account : named) {
-            if (isKept(owner, account, isEntitled)) {
+            if (openName.equals(Optional.of(account.name()))) {
                 return Optional.of(account);
             }
         }
         return Optional.empty();
     }
 
-    private boolean isKept(MailAccountOwner owner, StalwartUserAccount account, boolean isEntitled) {
-        // The one in lower case; any other was made by a sign-in in another spelling
-        return isEntitled && account.name().equals(owner.localPart());
-    }
-
-    private int blockAccounts(MailAccountOwner owner, List<StalwartUserAccount> accounts, boolean isEntitled) {
+    private int blockAccounts(List<StalwartUserAccount> accounts, Optional<String> openName) {
         int blocked = 0;
         for (StalwartUserAccount account : accounts) {
             // All but the one they keep; doing it twice would change nothing
-            if (!account.isBlocked() && !isKept(owner, account, isEntitled)) {
+            if (!account.isBlocked() && !openName.equals(Optional.of(account.name()))) {
                 stalwartManagementClient.changeAccess(account, true);
                 blocked++;
             }
@@ -160,8 +154,8 @@ public class MailAccountSyncHelper {
     }
 
     private Optional<String> openAccount(MailAccountOwner owner, Optional<StalwartUserAccount> kept,
-                                         boolean isEntitled) {
-        if (!isEntitled) {
+                                         Optional<String> openName) {
+        if (openName.isEmpty()) {
             return Optional.empty();
         }
         StalwartUserAccount account;

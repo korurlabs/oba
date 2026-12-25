@@ -131,8 +131,10 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
                 mail);
         // Answer it in the calendar, which tells the organizer
         EventAnswer earlierAnswer = mailInvitationHelper.answer(mailboxes, invitation, answer.getValue());
+        // The mark of this answer, and the end of the other one
+        Map<String, Boolean> marks = selectMarks(answer);
         // The mail shows the answer and no longer asks
-        List<MailRestore> restores = markInvitation(mailboxes, mail, answer);
+        List<MailRestore> restores = markInvitation(mailboxes, mail, marks);
         // The undo gives the earlier answer again and takes the mark away
         String undoToken = mailUndoTokenHelper.write(new MailUndo(null, earlierAnswer, restores));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.INVITATION_ANSWERED,
@@ -194,9 +196,9 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         mailboxValidator.ensureCanceled(isInTime, undo.submissionId());
     }
 
-    private List<MailRestore> markInvitation(OpenMailboxes mailboxes, FoundMail mail, MailboxInvitationAnswer answer) {
+    private List<MailRestore> markInvitation(OpenMailboxes mailboxes, FoundMail mail, Map<String, Boolean> marks) {
         try {
-            return List.of(mailChangeHelper.mark(mailboxes, mail, selectMarks(answer)));
+            return List.of(mailChangeHelper.mark(mailboxes, mail, marks));
         } catch (NotFoundException exception) {
             // rule-10-no-op -- reason: somebody deleted the mail meanwhile, so nothing is left to mark or to undo.
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.ANSWERED_MAIL_GONE,
