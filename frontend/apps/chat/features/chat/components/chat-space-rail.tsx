@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, Plus } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { useChatDirectUnread } from "../hooks/use-chat-direct";
 import { useChatUnread } from "../hooks/use-mark-read";
@@ -13,6 +13,8 @@ interface ChatSpaceRailProps {
   spaces: readonly ChatSpaceResponse[];
   activeSpaceId: string;
   onSelect: (spaceId: string) => void;
+  /** Opens the new space dialog; given for OWNER and ADMIN only. */
+  onCreate?: () => void;
 }
 
 /**
@@ -20,9 +22,9 @@ interface ChatSpaceRailProps {
  * (direct messages and group chats) on top, then the reader's spaces in the
  * organization's order. Each entry shows a dot for unread messages and a
  * count for notifications. An OWNER or ADMIN sees every space; one they do
- * not read is dimmed.
+ * not read is dimmed, and creates spaces from the button at its foot.
  */
-export function ChatSpaceRail({ spaces, activeSpaceId, onSelect }: ChatSpaceRailProps) {
+export function ChatSpaceRail({ spaces, activeSpaceId, onSelect, onCreate }: ChatSpaceRailProps) {
   const t = useTranslations("chat.spaces");
   const { data: unread } = useChatUnread();
   const direct = useChatDirectUnread();
@@ -55,6 +57,17 @@ export function ChatSpaceRail({ spaces, activeSpaceId, onSelect }: ChatSpaceRail
           </RailButton>
         );
       })}
+      {onCreate && (
+        <button
+          type="button"
+          aria-label={t("create")}
+          title={t("create")}
+          onClick={onCreate}
+          className="border-border text-muted-foreground hover:text-foreground hover:bg-accent flex size-10 shrink-0 items-center justify-center rounded-lg border border-dashed"
+        >
+          <Plus className="size-4" />
+        </button>
+      )}
     </nav>
   );
 }
