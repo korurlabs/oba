@@ -22,7 +22,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-19
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public enum ExceptionDomainDeviceError implements ExceptionDomainError {
 
@@ -41,6 +41,8 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     NOT_DECLARATION_FOUND("DEV_NOT_005", "Declaration not found.", ExceptionCategory.NOT),
     // Also the answer for a package of another organization, so an id reveals nothing to another tenant.
     NOT_DEVICE_PACKAGE_FOUND("DEV_NOT_006", "Device package not found.", ExceptionCategory.NOT),
+    // The organization's Macs have no Korur login yet, so there are no settings to show or remove.
+    NOT_DEVICE_LOGIN_SETTINGS_FOUND("DEV_NOT_007", "Device login settings not found.", ExceptionCategory.NOT),
 
     // ── Validation (DEV_VAL) ────────────────────────────────────────────────
     // A Mac lists declarations only under the four classes, so a type of another class is never stored.
@@ -69,6 +71,14 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     // A full baseline change from an older copy would silently undo another owner's newer change.
     STA_DEVICE_BASELINE_VERSION_OUTDATED("DEV_STA_005",
             "The device baseline was changed meanwhile; reload it and apply your change again.",
+            ExceptionCategory.STA),
+    // The operator names the login server and the organizations allowed to register Macs there.
+    STA_DEVICE_LOGIN_ISSUER_NOT_SERVED("DEV_STA_006",
+            "This server is not set up to register the organization's devices at this issuer.",
+            ExceptionCategory.STA),
+    // A full change of the login settings from an older copy would silently undo another owner's newer change.
+    STA_DEVICE_LOGIN_SETTINGS_VERSION_OUTDATED("DEV_STA_007",
+            "The device login settings were changed meanwhile; reload them and apply your change again.",
             ExceptionCategory.STA),
 
     // ── Internal (DEV_INT) ──────────────────────────────────────────────────
