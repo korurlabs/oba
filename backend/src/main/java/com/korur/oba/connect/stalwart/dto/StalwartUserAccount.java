@@ -10,7 +10,7 @@ package com.korur.oba.connect.stalwart.dto;
  * @param id                the server's id
  * @param name              the part of its address before the @
  * @param hasOwnPermissions whether its permissions differ from those of its role
- * @param isBlocked         whether it lacks a right to sign in, get mail or send it
+ * @param isBlocked         whether nobody can sign in to it
  */
 public record StalwartUserAccount(String id, String name, boolean hasOwnPermissions, boolean isBlocked) {
 }

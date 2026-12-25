@@ -127,31 +127,32 @@ public class StalwartManagementClient {
     }
 
     /**
-     * Creates a person's account, open. It gets no password: the person signs in with Oba's own login only.
+     * Creates a person's account, open. It gets no password: the person signs in with Oba's own login only. When the
+     * person signs in just before, the server has made a shut one at this address, which is then the answer.
      *
      * @param domainId    the server's id of the domain
      * @param localPart   the part of the address before the @
      * @param displayName the name others see
-     * @return the server's id of it
-     * @throws BadGatewayException when the server refuses it
+     * @return the account, a blocked one when it was there already
+     * @throws BadGatewayException when the server refuses it, or when something else than a person has the address
      */
-    public String createAccount(String domainId, String localPart, String displayName) {
+    public StalwartUserAccount createAccount(String domainId, String localPart, String displayName) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_CREATING, domainId);
         // Without the key nothing is asked
         ensureConfigured();
         // Create it, open and without a password
         JsonNode answer = call(METHOD_ACCOUNT_SET, Map.of(FIELD_CREATE, Map.of(CALL_ACCOUNT,
                 StalwartAccountUtil.buildAccount(domainId, localPart, displayName))));
-        // The id the server gave it
-        String accountId = answer.path(FIELD_CREATED).path(CALL_ACCOUNT).path(FIELD_ID).asString("");
-        // Without an id it was refused
-        ensureAccepted(!accountId.isEmpty(), answer.path(FIELD_NOT_CREATED).path(CALL_ACCOUNT));
-        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_CREATED, accountId);
-        return accountId;
+        // The server names the account that has the address already
+        Optional<StalwartUserAccount> occupant = readOccupant(answer, domainId, localPart);
+        // The new one, or else that one
+        StalwartUserAccount account = selectCreated(answer, occupant, localPart);
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_CREATED, account.id());
+        return account;
     }
 
     /**
-     * Blocks a person's account or opens it again. A blocked account keeps its mail.
+     * Blocks a person's account or opens it again. A blocked account keeps its mail, and still gets new mail.
      *
      * @param account   the account
      * @param isBlocked whether to block it
@@ -246,6 +247,38 @@ public class StalwartManagementClient {
                     StalwartAccountUtil.isBlocked(permissions)));
         }
         return users;
+    }
+
+    private Optional<StalwartUserAccount> readOccupant(JsonNode answer, String domainId, String localPart) {
+        JsonNode refusal = answer.path(FIELD_NOT_CREATED).path(CALL_ACCOUNT);
+        // Nobody has the address, or it was refused for another reason
+        if (!ERROR_ADDRESS_TAKEN.equals(refusal.path(FIELD_TYPE).asString(""))) {
+            return Optional.empty();
+        }
+        String occupantId = refusal.path(FIELD_OCCUPANT).path(FIELD_ID).asString("");
+        // An alias takes an address too, so the account must have it as its own
+        for (StalwartUserAccount account : findAccounts(domainId, localPart)) {
+            if (account.id().equals(occupantId) && account.name().equals(localPart)) {
+                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_THERE_ALREADY, occupantId);
+                return Optional.of(account);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private StalwartUserAccount selectCreated(JsonNode answer, Optional<StalwartUserAccount> occupant,
+                                              String localPart) {
+        if (occupant.isPresent()) {
+            return occupant.get();
+        }
+        String accountId = answer.path(FIELD_CREATED).path(CALL_ACCOUNT).path(FIELD_ID).asString("");
+        // Without an id it was refused; the reason can quote the address, so only its kind is logged
+        if (accountId.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED,
+                    answer.path(FIELD_NOT_CREATED).path(CALL_ACCOUNT).path(FIELD_TYPE).asString(""));
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        }
+        return new StalwartUserAccount(accountId, localPart, true, false);
     }
 
     private Optional<StalwartUserAccount> selectFirst(List<StalwartUserAccount> accounts) {
