@@ -27,8 +27,9 @@ import {
   changeErrorKey,
   isMailElsewhere,
   isMailGone,
+  isNotPutBack,
   isSendUnclear,
-  refusedAddresses,
+  MailNotSentError,
 } from "../lib/change-error";
 import { mailProblemOf } from "../lib/mail-problem";
 import { saveFile } from "../lib/save-file";
@@ -109,10 +110,8 @@ function useSendError(messageId: string) {
     const key = isSendUnclear(error) ? "sendUnclear" : changeErrorKey(error);
     if (!key) return onError(error);
     console.error("[mail] send failed:", error);
-    toast.error(t(key, { addresses: refusedAddresses(error).join(", ") }), {
-      id: messageId,
-      ...UNTIL_CLOSED,
-    });
+    const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
+    toast.error(t(key, { addresses }), { id: messageId, ...UNTIL_CLOSED });
   };
 }
 
@@ -151,7 +150,14 @@ export function useUndoableChange<Request>(
       afterUndo?.(request);
       return reload();
     },
-    onError: showError,
+    onError: (error, { request }) => {
+      if (!isNotPutBack(error)) return showError(error);
+      console.error("[mail] undo stopped the mail, but could not put it back:", error);
+      toast.error(t("errors.notPutBack"), UNTIL_CLOSED);
+      // Nobody got the reply, so its text must not be lost with it.
+      afterUndo?.(request);
+      return reload();
+    },
   });
   const mutation = useMutation({
     mutationFn: change,
