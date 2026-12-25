@@ -31,6 +31,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.exception.StalwartStateChangedException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -53,6 +54,7 @@ public class MailSendHelper {
 
     private final MailSendRegister mailSendRegister;
     private final MailSentHelper mailSentHelper;
+    private final MailTransferLimiter mailTransferLimiter;
     private final MailboxValidator mailboxValidator;
     private final StalwartSubmissionClient stalwartSubmissionClient;
     private final LoggingService loggingService;
@@ -67,6 +69,7 @@ public class MailSendHelper {
      * @param sentId    the folder it moves to
      * @return what became of it, with the addresses that did not get it. When nobody got it no copy is left behind
      * @throws ValidationException when the server did not take it for a reason that is not an address
+     * @throws TooManyRequestsException API_TRANSFERS_BUSY when it has files and got no turn; nothing was sent
      * @throws BadGatewayException UPS_SENDING_UNCLEAR when nobody knows whether it was sent
      */
     public SentMail send(OpenMailboxes mailboxes, MailFolders folders, StalwartNewEmail email,
@@ -108,7 +111,8 @@ public class MailSendHelper {
                                   StalwartIdentity sender, String sentId) {
         String messageId = email.messageId().getFirst();
         boolean isHandedOver = false;
-        try {
+        // A mail with files waits for its turn before the look, so that what was found is still true when it goes
+        try (MailTransferLimiter.Turn turn = mailTransferLimiter.enterMail(mailboxes.ownAccountId(), email)) {
             // Mail that arrives changes the mailbox too, so a refusal alone does not mean that it was sent
             for (int attempt = 1; attempt <= MailboxConstant.SEND_TRIES_MAX; attempt++) {
                 // The user tries again when an answer was lost, and the first request may have sent it
