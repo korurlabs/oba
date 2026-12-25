@@ -20,6 +20,8 @@ import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -89,6 +91,41 @@ public class ChatSpaceMapper {
     public void updateEntity(ChatSpace space, ChatSpaceUpdateRequest request) {
         // Names are stored trimmed, so names that differ only in surrounding spaces read the same.
         space.setName(request.name().trim());
+    }
+
+    /**
+     * Maps a request to a new group (section) of an organization's space. The
+     * service sets the space, the position and the creator, which the request
+     * does not carry.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param organizationId the organization of the space
+     * @param request        the create request
+     * @return the new group, without its space, position and creator
+     */
+    public ChatSpaceGroup toGroupEntity(UUID organizationId, ChatSpaceGroupCreateRequest request) {
+        return ChatSpaceGroup.builder()
+                // Names are stored trimmed, as space names are.
+                .name(request.name().trim())
+                .organizationId(organizationId)
+                .build();
+    }
+
+    /**
+     * Applies a full update of a group: its name, stored trimmed as on create.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-25
+     * @param group   the stored group
+     * @param request the update request
+     */
+    public void updateGroupEntity(ChatSpaceGroup group, ChatSpaceGroupUpdateRequest request) {
+        group.setName(request.name().trim());
     }
 
     /**
@@ -222,7 +259,7 @@ public class ChatSpaceMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      */
     private Map<UUID, List<ChatSpaceResponse.Group>> findSpaceGroups(List<UUID> listedSpaces) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_GROUPS_FINDING,
@@ -245,6 +282,7 @@ public class ChatSpaceMapper {
                     .id(group.getId())
                     .name(group.getName())
                     .position(group.getPosition())
+                    .version(group.getVersion())
                     .build());
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_GROUPS_FOUND,
