@@ -92,32 +92,27 @@ public class ChatSpaceMapper {
      * @param request the update request
      */
     public void updateEntity(ChatSpace space, ChatSpaceUpdateRequest request) {
+        // Names are stored trimmed, so names that differ only in surrounding spaces read the same.
         space.setName(request.name().trim());
     }
 
     /**
-     * Maps a request to a new group (section) of an organization's space, at
-     * the given position and created by the caller.
+     * Maps a request to a new group (section) of an organization's space. The
+     * service sets the space, the position and the creator, which the request
+     * does not carry.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-23
      * @updated 2026-12-24
      * @param organizationId the organization of the space
-     * @param spaceId        the space the group goes into
-     * @param creatorId      the user who creates the group
-     * @param position       the place of the group in the space
      * @param request        the create request
-     * @return the new group
+     * @return the new group, without its space, position and creator
      */
-    public ChatSpaceGroup toGroupEntity(UUID organizationId, UUID spaceId, UUID creatorId, int position,
-                                        ChatSpaceGroupRequest request) {
+    public ChatSpaceGroup toGroupEntity(UUID organizationId, ChatSpaceGroupRequest request) {
         return ChatSpaceGroup.builder()
                 // Names are stored trimmed, as space names are.
                 .name(request.name().trim())
-                .position(position)
-                .spaceId(spaceId)
-                .createdBy(creatorId)
                 .organizationId(organizationId)
                 .build();
     }

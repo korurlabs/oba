@@ -902,27 +902,6 @@ public class ChatValidator {
     }
 
     /**
-     * Ensures a space has room for one more group (section), so its channel
-     * column stays short enough to scan.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-23
-     * @updated 2026-12-24
-     * @param spaceId    the space
-     * @param liveGroups the number of live groups the space has now
-     * @throws ValidationException VAL_CHAT_SPACE_GROUP_LIMIT_REACHED when the space has 50 groups already
-     */
-    public void ensureSpaceGroupLimitNotReached(UUID spaceId, long liveGroups) {
-        // A space at the limit takes no further group.
-        if (liveGroups >= ChatConstant.MAX_GROUPS_PER_SPACE) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_GROUP_LIMIT_REACHED,
-                    spaceId, liveGroups);
-            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_GROUP_LIMIT_REACHED);
-        }
-    }
-
-    /**
      * Ensures an order names exactly the live items it arranges, each once. One built from an old list
      * would drop an item another admin added, or bring back a removed one, so it is refused and reloaded.
      *

@@ -112,6 +112,7 @@ class ChatSpaceGroupRepositoryIT extends ObaIntegrationTest {
         }
     }
 
+    // An organization of this test, removed again in the cleanup.
     private UUID insertOrganization() {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO shrine.organizations (id, name, status) VALUES (?, ?, 'ACTIVE')",
@@ -120,6 +121,7 @@ class ChatSpaceGroupRepositoryIT extends ObaIntegrationTest {
         return id;
     }
 
+    // A live space of the organization.
     private UUID insertSpace(UUID organization) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
@@ -129,6 +131,7 @@ class ChatSpaceGroupRepositoryIT extends ObaIntegrationTest {
         return id;
     }
 
+    // A group of the space at the given position, live or deleted.
     private void insertGroup(UUID space, int position, boolean deleted) {
         jdbc.update("""
                 INSERT INTO kazan.chat_space_groups (id, name, position, space_id, organization_id, deleted)

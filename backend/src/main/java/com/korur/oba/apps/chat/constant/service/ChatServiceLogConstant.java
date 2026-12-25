@@ -133,7 +133,7 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_MEMBER_REMOVED = "Chat space member removed: space {}, user {}, rows: {}";
     public static final String CHAT_SPACE_POSITION_SELECTING = "Chat space position selecting: live spaces {}";
     public static final String CHAT_SPACE_POSITION_SELECTED = "Chat space position selected: {}";
-    public static final String CHAT_SPACE_PEOPLE_BUILDING = "Chat space people to name building: creator {}, requested {}";
+    public static final String CHAT_SPACE_PEOPLE_BUILDING = "Chat space people to name building: requested {}";
     public static final String CHAT_SPACE_PEOPLE_BUILT = "Chat space people to name built: {}";
     public static final String CHAT_SPACE_MEMBERS_BUILDING = "Chat space member rows building: space {}, people {}";
     public static final String CHAT_SPACE_MEMBERS_BUILT = "Chat space member rows built: space {}, rows {}";

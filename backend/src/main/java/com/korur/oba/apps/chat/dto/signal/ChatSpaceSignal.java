@@ -13,7 +13,8 @@ import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
 import com.korur.oba.connect.realtime.dto.RealtimeSignal;
 
 /**
- * A created, renamed or deleted space, on the user queue of each concerned user. The client reloads its spaces and channels.
+ * A created, renamed or deleted space, on the user queue of each concerned user. The client reloads its
+ * spaces and channels.
  *
  * @docType STANDARD
  * @author Merthan Tukus

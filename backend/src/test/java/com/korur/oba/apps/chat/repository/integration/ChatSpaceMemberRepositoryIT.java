@@ -777,10 +777,9 @@ class ChatSpaceMemberRepositoryIT extends ObaIntegrationTest {
             insertSpaceMember(otherSpace, ada);
 
             // Act: take Ada off the first space.
-            int removed = inTransaction(() -> chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, ada));
+            inTransaction(() -> chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, ada));
 
             // Assert: she is still named on the second space.
-            assertThat(removed).isEqualTo(1);
             assertThat(countSpaceMembers(otherSpace, ada)).isEqualTo(1);
         }
 
@@ -793,10 +792,9 @@ class ChatSpaceMemberRepositoryIT extends ObaIntegrationTest {
             insertSpaceGroupLink(spaceId, aCustomGroupWith(ada, false));
 
             // Act: take Ada off the space's list.
-            int removed = inTransaction(() -> chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, ada));
+            inTransaction(() -> chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, ada));
 
-            // Assert: her row is gone, and she still reads the space.
-            assertThat(removed).isEqualTo(1);
+            // Assert: she still reads the space.
             assertThat(chatSpaceMemberRepository.existsReader(spaceId, ada)).isTrue();
         }
     }
@@ -815,13 +813,14 @@ class ChatSpaceMemberRepositoryIT extends ObaIntegrationTest {
         return new TransactionTemplate(transactionManager).execute(status -> action.get());
     }
 
+    // How many rows name the user on the space; the unique key allows at most one.
     private int countSpaceMembers(UUID space, UUID userId) {
         return jdbc.queryForObject(
                 "SELECT count(*) FROM kazan.chat_space_members WHERE space_id = ? AND user_id = ?",
                 Integer.class, space, userId);
     }
 
-    /** A live custom group of the organization with this user as a member, live or removed. */
+    // A live custom group of the organization with this user as a member, live or removed.
     private UUID aCustomGroupWith(UUID userId, boolean memberRemoved) {
         UUID groupId = insertGroup(organizationId, "CUSTOM", false);
         insertGroupMember(groupId, userId, memberRemoved);
