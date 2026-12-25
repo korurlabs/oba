@@ -28,6 +28,7 @@ public final class MailboxExceptionLogConstant {
     public static final String SEND_ID_MISSING = "A mail to send came without an id of its own";
     public static final String DRAFT_NOT_FOUND = "The user has no draft {}";
     public static final String SENDING_NOT_CANCELED = "Submission {} had already left";
+    public static final String MAIL_NOT_RESTORED = "Submission {} was called back, but mail {} could not be put back";
     public static final String ATTACHMENT_TOO_LARGE = "A file of {} bytes is over the limit of {}";
     public static final String MEMBER_UNKNOWN = "Mail was asked for by a request without a checked member";
     public static final String MAILBOX_NOT_OWN =
