@@ -49,6 +49,7 @@ import com.korur.oba.apps.chat.mapper.ChatChannelMapperImpl;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
 import com.korur.oba.apps.chat.service.ChatVoiceService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
@@ -76,6 +77,8 @@ class ChatChannelServiceImplUnitTest {
     private ChatSpaceRepository chatSpaceRepository;
     @Mock
     private ChatSpaceService chatSpaceService;
+    @Mock
+    private ChatSpaceQueryService chatSpaceQueryService;
 
     private ChatChannelServiceImpl service;
 
@@ -89,8 +92,8 @@ class ChatChannelServiceImplUnitTest {
         LoggingService loggingService = new LoggingService();
         ChatValidator validator = new ChatValidator(null, null, null, null, loggingService);
         service = new ChatChannelServiceImpl(chatChannelRepository, chatSpaceRepository, chatSpaceService,
-                chatVoiceService, new ChatChannelMapperImpl(), validator, organizationMemberQueryService,
-                applicationEventPublisher, loggingService);
+                chatSpaceQueryService, chatVoiceService, new ChatChannelMapperImpl(), validator,
+                organizationMemberQueryService, applicationEventPublisher, loggingService);
 
         // A save gives a new channel its ID, as the database does.
         lenient().when(chatChannelRepository.saveAndFlush(any(ChatChannel.class))).thenAnswer(invocation -> {
@@ -209,17 +212,52 @@ class ChatChannelServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("The creator reads the new channel, with everyone active in the organization as its head count")
-        void newChannel_isReturnedWithTheOrganizationHeadCount() {
-            // Arrange: the admin asks for a general channel in an organization of five active people.
-            ChatChannelCreateRequest request = aCreateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+        @DisplayName("A channel without a space counts everyone active in the organization and has the admin as member")
+        void channelWithoutSpace_isReturnedWithTheOrganizationHeadCount() {
+            // Arrange: the admin asks for a daily updates channel, which has no space, in an organization of five.
+            ChatChannelCreateRequest request = aCreateRequestInSpace(ChatChannelPurpose.DAILY_UPDATES, null);
 
             // Act: the admin creates the channel.
             ChatChannelResponse createdChannel = service.createChannel(admin, organizationId, request);
 
-            // Assert: the admin counts as in it and sees five people in it.
+            // Assert: the admin counts as in it and sees five people in it; no space is read.
             assertThat(createdChannel.member()).isTrue();
             assertThat(createdChannel.memberCount()).isEqualTo(5);
+            verifyNoInteractions(chatSpaceQueryService);
+        }
+
+        @Test
+        @DisplayName("A space channel counts its space's readers and has the admin as member when the admin reads the space")
+        void spaceChannel_isReturnedWithTheSpaceReaderCount() {
+            // Arrange: the default space has three readers, the admin among them.
+            when(chatSpaceQueryService.findMemberIds(defaultSpaceId))
+                    .thenReturn(List.of(admin.getId(), UUID.randomUUID(), UUID.randomUUID()));
+            when(chatSpaceQueryService.isMember(defaultSpaceId, admin.getId())).thenReturn(true);
+
+            // Act: the admin creates a General channel, which goes into the default space.
+            ChatChannelResponse createdChannel = service.createChannel(admin, organizationId,
+                    aCreateRequestInSpace(ChatChannelPurpose.GENERAL, null));
+
+            // Assert: the admin counts as in it and sees the three readers; the organization is not counted.
+            assertThat(createdChannel.member()).isTrue();
+            assertThat(createdChannel.memberCount()).isEqualTo(3);
+            verify(organizationMemberQueryService, never()).countActiveMembers(organizationId);
+        }
+
+        @Test
+        @DisplayName("An admin who does not read the channel's space is not a member of it")
+        void spaceChannelOfASpaceTheAdminDoesNotRead_isNoMemberForTheAdmin() {
+            // Arrange: the default space has one reader, not the admin.
+            when(chatSpaceQueryService.findMemberIds(defaultSpaceId)).thenReturn(List.of(UUID.randomUUID()));
+            when(chatSpaceQueryService.isMember(defaultSpaceId, admin.getId())).thenReturn(false);
+
+            // Act: the admin creates a General channel in the default space.
+            ChatChannelResponse createdChannel = service.createChannel(admin, organizationId,
+                    aCreateRequestInSpace(ChatChannelPurpose.GENERAL, null));
+
+            // Assert: the admin is no member and sees one reader.
+            assertThat(createdChannel.member()).isFalse();
+            assertThat(createdChannel.memberCount()).isEqualTo(1);
         }
 
         @Test
