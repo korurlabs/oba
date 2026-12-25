@@ -109,8 +109,7 @@
         "recipientOutside": "Bu posta gönderilmedi. Korur dışındaki adreslere henüz posta gönderilemiyor: {addresses}",
         "recipientRefused": "Bu posta kimseye gönderilmedi. Şu adresler posta alamıyor: {addresses}",
         "filesTooLarge": "Bu postanın dosyaları toplam 25 MB'ı aşıyor. Bir dosyayı kaldırıp tekrar deneyin.",
-        "fileGone": "Bu postanın bir dosyası artık saklanmıyor. Dosyayı kaldırıp yeniden ekleyin.",
-        "mailboxFull": "Posta kutunuz dolu. Önce biraz posta silin."
+        "fileGone": "Bu postanın bir dosyası artık saklanmıyor. Dosyayı kaldırıp yeniden ekleyin."
       }
     },
     "response": {

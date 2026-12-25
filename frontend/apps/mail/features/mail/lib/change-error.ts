@@ -13,8 +13,7 @@ export type ChangeErrorKey =
   | "notSent"
   | "sendUnclear"
   | "filesTooLarge"
-  | "fileGone"
-  | "mailboxFull";
+  | "fileGone";
 
 /** The API's own word for a send of which nobody knows whether it happened. */
 const SEND_UNCLEAR = "MAIL_UPS_002";
@@ -28,7 +27,6 @@ const KEY_OF_CODE: Partial<Record<string, ChangeErrorKey>> = {
   // Trying again cannot help with these, so the user is told what does.
   STW_VAL_001: "filesTooLarge",
   STW_VAL_002: "fileGone",
-  STW_VAL_003: "mailboxFull",
 };
 
 /** Refusals of a failing mail server that are given before anything is sent. */
