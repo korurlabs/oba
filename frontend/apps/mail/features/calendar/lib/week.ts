@@ -1,4 +1,4 @@
-import { addDaysToDateOnly } from "@oba/shared/lib/date-only";
+import { addDaysToDateOnly, parseDateOnly } from "@oba/shared/lib/date-only";
 import type { UseDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import type { EventTime } from "@/lib/event-time";
 import type { CalendarEvent } from "../schemas";
@@ -18,6 +18,23 @@ export function daysOfEvent(time: EventTime, { dayKey, hoursOfDay }: ViewerClock
 
 export function isOnDay({ first, last }: DaySpan, day: string): boolean {
   return first <= day && day <= last;
+}
+
+/** The moments a week runs between and the zone its days are counted in, as the calendar API asks for them. */
+export type WeekPeriod = { from: string; to: string; timeZone: string };
+
+/**
+ * The week from its Monday in the browser's zone: from the start of Monday up to
+ * the start of the next Monday, which is no part of it. Only the browser knows
+ * when the viewer's day begins; the zone tells the server on which days an
+ * event of whole days falls.
+ */
+export function weekPeriod(monday: string): WeekPeriod {
+  const start = parseDateOnly(monday);
+  const end = parseDateOnly(addDaysToDateOnly(monday, 7));
+  if (!start || !end) throw new Error(`Not a day: ${monday}`);
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  return { from: start.toISOString(), to: end.toISOString(), timeZone };
 }
 
 /** The days a week shows: Monday to Friday, and the weekend up to its last day with an event. */
