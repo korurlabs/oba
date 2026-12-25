@@ -153,7 +153,8 @@ class MailHtmlFilterUnitHostileTest {
                 StringBuilder html = new StringBuilder();
                 int pieces = 1 + random.nextInt(40);
                 for (int piece = 0; piece < pieces; piece++) {
-                    html.append(PIECES.get(random.nextInt(PIECES.size())).replace("%s", "A".repeat(random.nextInt(200))));
+                    String attribute = "A".repeat(random.nextInt(200));
+                    html.append(PIECES.get(random.nextInt(PIECES.size())).replace("%s", attribute));
                 }
 
                 // Act: filter it for a reader who does not want pictures.
