@@ -51,7 +51,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/mail")
-@Tag(name = "Mail | Mailbox Changes", description = "APIs that move, delete and mark mail")
+@Tag(name = "Mail | Mailbox Management", description = "APIs that move, delete and mark mail")
 public class MailboxChangeController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxChangeController.class);
