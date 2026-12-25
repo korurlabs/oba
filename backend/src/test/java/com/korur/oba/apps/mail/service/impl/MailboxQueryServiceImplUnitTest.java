@@ -6,16 +6,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.io.IOException;
-import java.io.InputStream;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
 // 4. Internal
-import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
@@ -28,8 +28,6 @@ import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
-import com.korur.oba.dojo.exception.internal.business.ValidationException;
-import com.korur.oba.support.StalwartServerStub.StoredBlob;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -88,26 +86,22 @@ class MailboxQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A photo between two paragraphs is one of the files, once, and can be opened")
-        void photoInTheText_isAFile() throws IOException {
+        @DisplayName("A photo between two paragraphs is one of the files, once")
+        void photoInTheText_isAFile() {
             // Arrange: as Apple Mail sends it, in both bodies and not among the attachments.
             String body = "[{\"partId\":\"1\",\"blobId\":\"t1\",\"size\":2,\"type\":\"text/plain\"},"
                     + "{\"partId\":\"2\",\"blobId\":\"b1\",\"size\":3000000,\"name\":\"photo.jpg\","
                     + "\"type\":\"image/jpeg\"}]";
             answerMail("\"mailboxIds\":{\"f-inbox\":true},\"textBody\":" + body + ",\"htmlBody\":" + body
                     + ",\"attachments\":[],\"bodyValues\":{\"1\":{\"value\":\"Hi\"}}");
-            bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b1", new StoredBlob("image/jpeg", new byte[]{7}));
 
-            // Act: read the mail, and open the photo.
+            // Act: read the mail.
             MailboxMessageResponse mail = service.getMail("own.m1", false);
 
-            // Assert: listed once, its size does not keep the text away, and its bytes arrive.
+            // Assert: listed once, its size does not keep the text away.
             assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "photo.jpg", 3000000));
             assertThat(mail.text()).isEqualTo("Hi");
             assertThat(mail.isCut()).isFalse();
-            try (InputStream content = service.openAttachment("own.m1", "b1").content()) {
-                assertThat(content.readAllBytes()).containsExactly(7);
-            }
         }
 
         @Test
@@ -141,13 +135,12 @@ class MailboxQueryServiceImplUnitTest {
             assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
         }
 
-        @Test
+        @ParameterizedTest(name = "[{index}]")
+        @ValueSource(strings = {"", "m1", "own.", "own.a/b", "own.a b", "acc-foreign.m1", "own.\u0000"})
         @DisplayName("An id that is no id never reaches the mail server")
-        void malformedIds_areNotFound() {
-            // Act and Assert: each is refused before a request.
-            for (String id : List.of("", "m1", "own.", "own.a/b", "own.a b", "acc-foreign.m1", "own.\u0000")) {
-                assertThatThrownBy(() -> service.getMail(id, false)).isInstanceOf(NotFoundException.class);
-            }
+        void malformedId_isNotFound(String id) {
+            // Act and Assert: refused before a request.
+            assertThatThrownBy(() -> service.getMail(id, false)).isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
         }
 
@@ -159,52 +152,6 @@ class MailboxQueryServiceImplUnitTest {
 
             // Act and Assert: gone for the web app.
             assertThatThrownBy(() -> service.getMail("own.m1", false)).isInstanceOf(NotFoundException.class);
-        }
-    }
-
-    @Nested
-    @DisplayName("Opening a file")
-    class OpenAttachment {
-
-        @Test
-        @DisplayName("The file comes with a safe name")
-        void file_isOpened() throws IOException {
-            // Arrange: a name with a line break and a character that turns the reading direction.
-            answerMail("\"mailboxIds\":{\"f-inbox\":true},\"attachments\":[{\"blobId\":\"b1\","
-                    + "\"name\":\"a\\r\\n\\u202efdp.exe\",\"size\":3}]");
-            bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b1", new StoredBlob("text/html",
-                    new byte[]{1, 2, 3}));
-
-            // Act: open it.
-            MailFile file = service.openAttachment("own.m1", "b1");
-
-            // Assert: its bytes and its cleaned name.
-            try (InputStream content = file.content()) {
-                assertThat(content.readAllBytes()).containsExactly(1, 2, 3);
-            }
-            assertThat(file.name()).isEqualTo("afdp.exe");
-        }
-
-        @Test
-        @DisplayName("A file of another mail is not found, even in the same mailbox")
-        void fileOfAnotherMail_isNotFound() {
-            // Arrange: the mail has no file, the mailbox has one.
-            answerMail("\"mailboxIds\":{\"f-inbox\":true}");
-            bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b2", new StoredBlob("text/plain", new byte[1]));
-
-            // Act and Assert: refused.
-            assertThatThrownBy(() -> service.openAttachment("own.m1", "b2")).isInstanceOf(NotFoundException.class);
-        }
-
-        @Test
-        @DisplayName("A file over the limit is refused before it is fetched")
-        void oversizedFile_isRefused() {
-            // Arrange: a file of 25 MiB and one byte.
-            answerMail("\"mailboxIds\":{\"f-inbox\":true},\"attachments\":[{\"blobId\":\"b1\",\"size\":26214401}]");
-
-            // Act and Assert: refused, and no download was started.
-            assertThatThrownBy(() -> service.openAttachment("own.m1", "b1")).isInstanceOf(ValidationException.class);
-            assertThat(bench.stalwart.requests()).noneMatch(request -> request.path().contains("/download/"));
         }
     }
 
@@ -222,7 +169,7 @@ class MailboxQueryServiceImplUnitTest {
                     + "\"receivedAt\":\"2026-12-24T09:00:00Z\"}]}");
 
             // Act: list the inbox.
-            List<MailboxMessageSummaryResponse> mails = service.listMail(MailboxView.INBOX, null, null, 50).items();
+            List<MailboxMessageSummaryResponse> mails = service.listMail(bench.query(MailboxView.INBOX, null, 50)).items();
 
             // Assert: the whole row.
             assertThat(mails).containsExactly(new MailboxMessageSummaryResponse("own.m1", MailboxFolder.INBOX, null,
@@ -239,7 +186,7 @@ class MailboxQueryServiceImplUnitTest {
                     + "\"ayla@example.test\"}],\"to\":[{\"name\":null,\"email\":\"selin@out.test\"}]}]}");
 
             // Act: list what was sent.
-            MailboxMessageSummaryResponse mail = service.listMail(MailboxView.SENT, null, null, 50).items().getFirst();
+            MailboxMessageSummaryResponse mail = service.listMail(bench.query(MailboxView.SENT, null, 50)).items().getFirst();
 
             // Assert: the recipient, never unread, and an empty subject instead of none.
             assertThat(mail.contact()).isEqualTo(new MailboxContactResponse("selin@out.test", "selin@out.test"));
@@ -258,7 +205,7 @@ class MailboxQueryServiceImplUnitTest {
                     + "{\"id\":\"m3\",\"keywords\":{\"oba-declined\":true}}]}");
 
             // Act: list the inbox.
-            List<MailboxMessageSummaryResponse> mails = service.listMail(MailboxView.INBOX, null, null, 50).items();
+            List<MailboxMessageSummaryResponse> mails = service.listMail(bench.query(MailboxView.INBOX, null, 50)).items();
 
             // Assert: each answer.
             assertThat(mails).extracting(MailboxMessageSummaryResponse::answer)
@@ -273,7 +220,7 @@ class MailboxQueryServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"}]}");
 
             // Act: open info.
-            MailboxMessageSummaryResponse mail = service.listMail(MailboxView.INFO, null, null, 50).items().getFirst();
+            MailboxMessageSummaryResponse mail = service.listMail(bench.query(MailboxView.INFO, null, 50)).items().getFirst();
 
             // Assert: its id leads back to info.
             assertThat(mail.id()).isEqualTo("info.m1");
@@ -289,7 +236,7 @@ class MailboxQueryServiceImplUnitTest {
             bench.signIn(MailTestBench.BERK);
 
             // Act and Assert: refused before any mail is asked for.
-            assertThatThrownBy(() -> service.listMail(MailboxView.INFO, null, null, 50))
+            assertThatThrownBy(() -> service.listMail(bench.query(MailboxView.INFO, null, 50)))
                     .isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/query")).isEmpty();
         }
@@ -302,9 +249,9 @@ class MailboxQueryServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"},{\"id\":\"m2\"},{\"id\":\"m3\"}]}");
 
             // Act: read both pages.
-            MailboxMessagePageResponse first = service.listMail(MailboxView.INBOX, null, null, 2);
-            MailboxMessagePageResponse second = service.listMail(MailboxView.INBOX, null,
-                    first.items().getLast().id(), 2);
+            MailboxMessagePageResponse first = service.listMail(bench.query(MailboxView.INBOX, null, 2));
+            MailboxMessagePageResponse second = service.listMail(bench.query(MailboxView.INBOX, null,
+                    first.items().getLast().id(), 2));
 
             // Assert: no mail twice and none left out.
             assertThat(first.items()).extracting(MailboxMessageSummaryResponse::id).containsExactly("own.m3", "own.m2");
@@ -318,7 +265,7 @@ class MailboxQueryServiceImplUnitTest {
         @DisplayName("A mail of another mailbox does not start a page")
         void mailOfAnotherMailbox_isNoPageStart() {
             // Act and Assert: refused before any mail is asked for.
-            assertThatThrownBy(() -> service.listMail(MailboxView.INBOX, null, "info.m1", 50))
+            assertThatThrownBy(() -> service.listMail(bench.query(MailboxView.INBOX, null, "info.m1", 50)))
                     .isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/query")).isEmpty();
         }
@@ -327,7 +274,7 @@ class MailboxQueryServiceImplUnitTest {
         @DisplayName("A folder the mailbox does not have yet is empty")
         void missingFolder_isEmpty() {
             // Act and Assert: nothing was ever archived.
-            assertThat(service.listMail(MailboxView.ARCHIVE, null, null, 50).items()).isEmpty();
+            assertThat(service.listMail(bench.query(MailboxView.ARCHIVE, null, 50)).items()).isEmpty();
         }
     }
 

@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -18,7 +20,9 @@ import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
@@ -71,10 +75,24 @@ class StalwartFileClientUnitTest {
 
         @Test
         @DisplayName("A file of somebody else's mailbox is not given")
-        void foreignFile_throwsBadGateway() {
-            // Act and Assert: the server refuses Berk.
+        void foreignFile_throwsNotFound() {
+            // Act and Assert: the server does not say to Berk whether it exists.
             assertThatThrownBy(() -> client.openFile(BERK, "acc-ayla", "blob-1"))
-                    .isInstanceOf(BadGatewayException.class);
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainStalwartError.NOT_FILE_FOUND.getMessage());
+        }
+
+        @ParameterizedTest(name = "{0} is {1}")
+        @CsvSource({"401,UnauthorizedException", "403,ForbiddenException", "404,NotFoundException",
+                "302,BadGatewayException", "500,BadGatewayException"})
+        @DisplayName("Each refusal of the server tells the user what they can do")
+        void refusedFile_throwsForItsStatus(int status, String exceptionName) {
+            // Arrange: the server answers with this status.
+            stalwart.failWith(status);
+
+            // Act and Assert: sign in again, ask for access, look for another file, or try later.
+            assertThatThrownBy(() -> client.openFile(AYLA, "acc-ayla", "blob-1"))
+                    .satisfies(thrown -> assertThat(thrown.getClass().getSimpleName()).isEqualTo(exceptionName));
         }
 
         @Test
@@ -82,7 +100,7 @@ class StalwartFileClientUnitTest {
         void idWithSlash_isEncoded() {
             // Act: the id tries to name another path.
             assertThatThrownBy(() -> client.openFile(AYLA, "acc-ayla", "../../session"))
-                    .isInstanceOf(BadGatewayException.class);
+                    .isInstanceOf(NotFoundException.class);
 
             // Assert: it was asked for as a file.
             assertThat(stalwart.requests()).singleElement()

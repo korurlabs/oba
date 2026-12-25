@@ -19,7 +19,7 @@ public final class MailboxConstant {
     }
 
     public static final int PAGE_MAX_SIZE = 100;
-    public static final String PAGE_DEFAULT_SIZE = "50";
+    public static final int PAGE_DEFAULT_SIZE = 50;
     // The id of a mail as the web app knows it: its mailbox and the mail server's id.
     public static final String MAIL_ID_PATTERN = "[a-z]{1,10}\\.[A-Za-z0-9_-]{1,255}";
     public static final int SEARCH_MAX_LENGTH = 200;
@@ -40,9 +40,6 @@ public final class MailboxConstant {
     public static final String TYPE_TEXT = "text/plain";
     public static final String FILE_WITHOUT_NAME = "attachment";
     public static final int FILE_NAME_MAX_LENGTH = 200;
-    // The largest file that is passed on (25 MiB), which is also about the most other mail servers accept.
-    public static final long FILE_MAX_BYTES = 25L * 1024 * 1024;
-
     // The value of the Auto-Submitted header that means a person wrote the mail.
     public static final String WRITTEN_BY_A_PERSON = "no";
     // Senders nobody reads an answer at.

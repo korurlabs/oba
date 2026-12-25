@@ -21,9 +21,8 @@ public final class MailboxServiceLogConstant {
     public static final String COUNTS_READ = "Read the mail counts: folders={}";
     public static final String MAILS_LISTING = "Listing mail: view={}";
     public static final String MAILS_LISTED = "Listed mail: view={}, mails={}";
+    public static final String MAIL_FINDING = "Finding mail {}";
+    public static final String MAIL_FOUND = "Found mail {}: folder={}";
     public static final String MAIL_READING = "Reading mail {}";
     public static final String MAIL_READ = "Read mail {}: attachments={}";
-    public static final String FILE_OPENING = "Opening a file of mail {}";
-    public static final String FILE_OPENED = "Opened a file of mail {}: size={}";
-    public static final String PAGE_START_ELSEWHERE = "Mail {} is not in the mailbox of view {}";
 }

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
@@ -112,6 +113,32 @@ class MailHtmlFilterUnitTest {
             // Act and Assert: both ways of reading it end.
             assertThat(filter.filter(html, false).html()).contains("x");
             assertThat(filter.toText(html)).isEqualTo("x");
+        }
+    }
+
+    @Nested
+    @DisplayName("Counting its tags")
+    class IsTooComplex {
+
+        @ParameterizedTest(name = "{0} tags: {1}")
+        @CsvSource({"0,false", "20000,false", "20001,true"})
+        @DisplayName("HTML with more tags than a person writes is too much")
+        void tags_areCounted(int tags, boolean isTooComplex) {
+            // Act and Assert: the limit itself still passes.
+            assertThat(filter.isTooComplex("<b>".repeat(tags))).isEqualTo(isTooComplex);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading it as text")
+    class ToText {
+
+        @Test
+        @DisplayName("Each paragraph gets a line, and scripts are no text")
+        void paragraphs_getALineEach() {
+            // Act and Assert: two paragraphs, a line break and a script.
+            assertThat(filter.toText("<p>Hello</p><script>evil()</script><p>Bye<br>Selin</p>"))
+                    .isEqualTo("Hello\nBye\nSelin");
         }
     }
 }

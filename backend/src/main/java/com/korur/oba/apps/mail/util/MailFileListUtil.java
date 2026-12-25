@@ -33,19 +33,33 @@ public final class MailFileListUtil {
      * @return its attachments, then the parts of its text that are no text
      */
     public static List<StalwartEmailPart> list(StalwartEmail email) {
+        // Each file by its id, in the order of the mail
         Map<String, StalwartEmailPart> files = new LinkedHashMap<>();
+        // What the sender attached comes first
+        addAttachments(files, email);
+        // Then the photos between the paragraphs
+        addFilesOfText(files, email);
+        return new ArrayList<>(files.values());
+    }
+
+    private static void addAttachments(Map<String, StalwartEmailPart> files, StalwartEmail email) {
+        // The same file can be attached twice, and one is enough to open it
         for (StalwartEmailPart attachment : email.attachments()) {
             files.putIfAbsent(attachment.blobId(), attachment);
         }
+    }
+
+    private static void addFilesOfText(Map<String, StalwartEmailPart> files, StalwartEmail email) {
         // The same photo is in both bodies
         List<StalwartEmailPart> bodies = new ArrayList<>(email.htmlBody());
         bodies.addAll(email.textBody());
+        // The bodies hold the text itself too
         for (StalwartEmailPart part : bodies) {
+            // Whatever is no text is a file
             if (!MailboxConstant.TYPE_TEXT.equalsIgnoreCase(part.type())
                     && !MailboxConstant.TYPE_HTML.equalsIgnoreCase(part.type())) {
                 files.putIfAbsent(part.blobId(), part);
             }
         }
-        return new ArrayList<>(files.values());
     }
 }

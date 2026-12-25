@@ -20,12 +20,14 @@ import java.util.UUID;
 import com.korur.oba.apps.mail.helper.MailContentReader;
 import com.korur.oba.apps.mail.helper.MailHtmlFilter;
 import com.korur.oba.apps.mail.helper.MailLocator;
+import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
+import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
+import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.service.impl.MailboxQueryServiceImpl;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
-import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
@@ -66,7 +68,6 @@ public final class MailTestBench implements AutoCloseable {
     public final StalwartProperties properties = new StalwartProperties();
     public final StalwartJmapClient jmapClient;
     public final StalwartMailClient mailClient;
-    public final StalwartFileClient fileClient;
     public final MailboxValidator validator = new MailboxValidator(loggingService);
     public final MailboxAccessHelper accessHelper;
     public final MailLocator mailLocator;
@@ -84,11 +85,10 @@ public final class MailTestBench implements AutoCloseable {
         mailClient = config.stalwartMailClient(jmapClient, JsonMapper.builder().build());
         accessHelper = new MailboxAccessHelper(properties, request, accountProperties, jmapClient, validator,
                 loggingService);
-        fileClient = config.stalwartFileClient(RestClient.builder(), properties);
-        mailLocator = new MailLocator(mailClient, loggingService);
+        mailLocator = new MailLocator(validator, mailClient, loggingService);
         queryService = new MailboxQueryServiceImpl(accessHelper, mailLocator,
-                new MailContentReader(new MailHtmlFilter(loggingService), loggingService), validator, new MailboxMessageMapper(), mailClient,
-                fileClient, loggingService);
+                new MailContentReader(new MailHtmlFilter(loggingService), loggingService), validator,
+                new MailboxMapper(), new MailboxMessageMapper(), mailClient, loggingService);
         accountProperties.setDomains(List.of(ORGANIZATION + ":example.test"));
         signIn(AYLA);
     }
@@ -112,6 +112,22 @@ public final class MailTestBench implements AutoCloseable {
         request.setAttribute(SecurityConstant.REQUEST_ATTRIBUTE_ORGANIZATION_MEMBER, OrganizationMember.builder()
                 .user(User.builder().email(email).build())
                 .organization(Organization.builder().id(organizationId).build()).build());
+    }
+
+    /** Asks for the newest mails of a view. */
+    public MailboxMessageQueryRequest query(MailboxView view, String search, int limit) {
+        MailboxMessageQueryRequest request = new MailboxMessageQueryRequest();
+        request.setView(view);
+        request.setSearch(search);
+        request.setLimit(limit);
+        return request;
+    }
+
+    /** Asks for the mails of a view that come after a given one. */
+    public MailboxMessageQueryRequest query(MailboxView view, String search, String before, int limit) {
+        MailboxMessageQueryRequest request = query(view, search, limit);
+        request.setBefore(before);
+        return request;
     }
 
     @Override
