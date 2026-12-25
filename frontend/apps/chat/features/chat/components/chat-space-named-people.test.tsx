@@ -5,6 +5,7 @@ import en from "@/locales/en.json";
 import type { ChatSpaceResponse } from "../schemas";
 
 const removed: unknown[] = [];
+const clicked: string[] = [];
 const toasts: string[] = [];
 const actualSonner = { ...(await import("sonner")) };
 mock.module("sonner", () => ({
@@ -46,13 +47,14 @@ test("shows every named person by name, marks who left the organization, and rem
   } as unknown as ChatSpaceResponse;
   const screen = await renderLive(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-      <ChatSpaceNamedPeople space={space} disabled={false} />
+      <ChatSpaceNamedPeople space={space} disabled={false} onRemove={(userId) => clicked.push(userId)} />
     </NextIntlClientProvider>,
   );
 
   const { formerMember, unknown } = en.chat.userCard;
   expect(screen.byTag("li").map((row) => row.text)).toEqual(["Ada Sample", `Ben Sample${formerMember}`, unknown]);
   await screen.byAttribute("aria-label", "Remove Ben Sample")[0]?.click();
+  expect(clicked).toEqual(["u-2"]);
   expect(removed).toEqual([{ spaceId: "s-1", userId: "u-2" }]);
   expect(toasts).toEqual(["Ben Sample was removed from the named people."]);
 });

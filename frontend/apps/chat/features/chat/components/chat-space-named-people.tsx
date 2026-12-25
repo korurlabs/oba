@@ -13,13 +13,23 @@ import type { ChatSpaceResponse } from "../schemas";
  * (OWNER and ADMIN). Someone who left the organization is still named on it,
  * so they show by name too and can be removed.
  */
-export function ChatSpaceNamedPeople({ space, disabled }: { space: ChatSpaceResponse; disabled: boolean }) {
+export function ChatSpaceNamedPeople({
+  space,
+  disabled,
+  onRemove,
+}: {
+  space: ChatSpaceResponse;
+  disabled: boolean;
+  /** Called at the click, before the answer, so that picking the person again afterwards counts. */
+  onRemove: (userId: string) => void;
+}) {
   const t = useTranslations("chat.spaces.dialog");
   const tUser = useTranslations("chat.userCard");
   const removeMember = useRemoveChatSpaceMember();
   if (space.memberIds.length === 0) return null;
 
   const remove = (userId: string, name: string) => {
+    onRemove(userId);
     removeMember.mutate({ spaceId: space.id, userId }, { onSuccess: () => toast.success(t("personRemoved", { name })) });
   };
 
