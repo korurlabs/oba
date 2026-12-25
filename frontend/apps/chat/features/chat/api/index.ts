@@ -13,6 +13,7 @@ import type {
   ChatSpaceNameRequest,
   ChatSpaceOrganizationGroupsRequest,
   ChatSpaceResponse,
+  ChatSpaceUpdateRequest,
   ChatDirectConversationResponse,
   ChatGroupCreateRequest,
   ChatMemberResponse,
@@ -86,7 +87,8 @@ export async function createChatSpace(data: ChatSpaceCreateRequest) {
   return res.data;
 }
 
-export async function renameChatSpace(spaceId: string, data: ChatSpaceNameRequest) {
+/** The space with its new version; 409 when `version` is outdated. */
+export async function renameChatSpace(spaceId: string, data: ChatSpaceUpdateRequest) {
   const res = await api.put<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.space(spaceId), data);
   return res.data;
 }

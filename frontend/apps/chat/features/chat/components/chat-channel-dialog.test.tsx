@@ -20,6 +20,7 @@ let updated: { channelId: string; data: ChatChannelUpdateRequest }[];
 function space(id: string, name: string, groups: { id: string; name: string }[]): ChatSpaceResponse {
   return {
     id,
+    version: 0,
     name,
     position: 0,
     member: true,
