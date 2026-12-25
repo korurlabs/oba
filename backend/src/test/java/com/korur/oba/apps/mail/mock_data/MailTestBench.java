@@ -126,8 +126,8 @@ public final class MailTestBench implements AutoCloseable {
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
                 submissionClient, validator, new MailboxMapper(), loggingService);
         sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService);
-        sendHelper = new MailSendHelper(new MailSendRegister(loggingService), sentHelper, changeHelper, validator,
-                submissionClient, loggingService);
+        sendHelper = new MailSendHelper(new MailSendRegister(loggingService), sentHelper, validator, submissionClient,
+                loggingService);
         writeService = new MailboxWriteServiceImpl(accessHelper, mailLocator, changeHelper,
                 new MailComposeHelper(submissionClient, validator, loggingService), sendHelper, undoTokenHelper,
                 validator, new MailboxMapper(), mailClient, submissionClient, fileClient, loggingService);
