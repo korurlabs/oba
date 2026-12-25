@@ -262,9 +262,69 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         bench.writeService.replyToMail(archived.id(),
                 new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of()));
 
-        // Assert: shown with its recipient, who gets the reply too.
+        // Assert: shown with its recipient, who gets the reply too, from info again.
         assertThat(archived.isOutgoing()).isTrue();
-        assertThat(find(MailboxView.SENT, "Re: Kept offer").getFirst().contact().address()).isEqualTo(BERK);
+        MailboxMessageSummaryResponse reply = find(MailboxView.SENT, "Re: Kept offer").getFirst();
+        assertThat(reply.contact().address()).isEqualTo(BERK);
+        assertThat(sender(reply)).isEqualTo("info@test.example");
+    }
+
+    @Test
+    @DisplayName("A mail sent from the shared mailbox is followed up from it, and nobody outside sees another address")
+    void replyToMailSentFromSharedMailbox() throws IOException, InterruptedException {
+        // Arrange: a mail from info to a customer, whose copy is in Ayla's own mailbox.
+        bench.writeService.sendMail(written(MailboxKey.INFO, "eve@outside.example", "Team offer", null, List.of()));
+        String mailId = find(MailboxView.SENT, "Team offer").getFirst().id();
+
+        // Act: write after it.
+        String undoToken = bench.writeService.replyToMail(mailId,
+                new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of())).undoToken();
+
+        // Assert: a forward would start from info too, and so did the mail that left.
+        assertThat(undoToken).isNotEmpty();
+        assertThat(bench.queryService.getMail(mailId, false, ZoneOffset.UTC).from()).isEqualTo(MailboxKey.INFO);
+        RealStalwartBench.waitFor("the reply leaves", () -> left("Re: Team offer"));
+        assertThat(server.sink.delivered()).filteredOn(mail -> mail.source().contains("Re: Team offer"))
+                .singleElement().satisfies(mail -> assertThat(mail.source()).contains("<info@test.example>")
+                        .doesNotContain("ayla"));
+    }
+
+    @Test
+    @DisplayName("A mail that was called back goes on as a draft from the shared mailbox it was sent from")
+    void undoneMailKeepsItsSender() {
+        // Arrange: a mail from info.
+        String undoToken = bench.writeService.sendMail(written(MailboxKey.INFO, BERK, "Called back", null,
+                List.of())).undoToken();
+
+        // Act: call it back.
+        bench.changeService.undoChange(undoToken);
+
+        // Assert: the draft starts from info.
+        String draftId = find(MailboxView.DRAFTS, "Called back").getFirst().id();
+        assertThat(bench.queryService.getMail(draftId, false, ZoneOffset.UTC).from()).isEqualTo(MailboxKey.INFO);
+    }
+
+    @Test
+    @DisplayName("Whoever left the shared mailbox cannot follow up a mail from it, not even from their own address")
+    void replyAfterLeavingSharedMailbox() throws IOException, InterruptedException {
+        // Arrange: Ayla sent a mail from info and is not in info any more.
+        bench.writeService.sendMail(written(MailboxKey.INFO, BERK, "Old offer", null, List.of()));
+        String mailId = find(MailboxView.SENT, "Old offer").getFirst().id();
+        server.setInfoMember(AYLA, false);
+        try {
+            RealStalwartBench.waitFor("Ayla is out of info", () -> bench.jmapClient.findSession(
+                    server.issuer.token(AYLA)).accounts().size() == 1);
+
+            // Act and Assert: refused, and nothing was sent.
+            assertThatThrownBy(() -> bench.writeService.replyToMail(mailId,
+                    new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of())))
+                    .isInstanceOf(ValidationException.class);
+            assertThat(find(MailboxView.SENT, "Re: Old offer")).isEmpty();
+        } finally {
+            server.setInfoMember(AYLA, true);
+            RealStalwartBench.waitFor("Ayla is in info again", () -> bench.jmapClient.findSession(
+                    server.issuer.token(AYLA)).accounts().size() == 2);
+        }
     }
 
     @Test
@@ -640,5 +700,13 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
             }
         }
         return answers;
+    }
+
+    private static String sender(MailboxMessageSummaryResponse row) {
+        try {
+            return stored(AYLA, row.id(), "from").path("from").path(0).path("email").asString("");
+        } catch (IOException | InterruptedException exception) {
+            throw new IllegalStateException("The mail could not be read", exception);
+        }
     }
 }

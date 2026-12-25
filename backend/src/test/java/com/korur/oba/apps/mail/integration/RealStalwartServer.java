@@ -131,6 +131,27 @@ final class RealStalwartServer implements AutoCloseable {
         return post("Bearer " + token, List.of("urn:ietf:params:jmap:core", capability), method, arguments);
     }
 
+    /** Puts a person into the shared mailbox info or takes them out, with the key of Oba. */
+    void setInfoMember(String email, boolean isMember) throws IOException, InterruptedException {
+        String personId = "";
+        String infoId = "";
+        for (JsonNode account : jmap(managementKey, "urn:stalwart:jmap", "x:Account/get", nullable("ids"))
+                .path("list")) {
+            if (email.startsWith(account.path("name").asString("") + "@")) {
+                personId = account.path("id").asString("");
+            }
+            if ("info".equals(account.path("name").asString(""))) {
+                infoId = account.path("id").asString("");
+            }
+        }
+        Map<String, Object> membership = nullable("memberGroupIds/" + infoId);
+        if (isMember) {
+            membership.put("memberGroupIds/" + infoId, true);
+        }
+        ensureAccepted("x:Account", jmap(managementKey, "urn:stalwart:jmap", "x:Account/set",
+                Map.of("update", Map.of(personId, membership))));
+    }
+
     /** What the spam filter was taught about mails with a subject. Only the administrator sees that, so it restarts. */
     List<Boolean> taughtAsSpam(String subject) throws IOException, InterruptedException {
         stop();
