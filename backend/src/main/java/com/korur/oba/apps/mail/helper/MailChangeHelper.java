@@ -67,9 +67,9 @@ public class MailChangeHelper {
     public MailRestore move(OpenMailboxes mailboxes, FoundMail mail, String role) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGING, mail);
         // The folder to put it in
-        String folderId = findOrCreateFolder(mailboxes, mail.location().accountId(), mail.folders(), role);
+        String folderId = selectOrCreateFolder(mailboxes, mail.location().accountId(), mail.folders(), role);
         // It leaves every folder it was in
-        update(mailboxes, mail.location(), Map.of(FIELD_MAILBOX_IDS, Map.of(folderId, true)));
+        update(mailboxes, mail.location(), toPatch(List.of(folderId), Map.of()));
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGED, mail);
         return new MailRestore(mail.location().toMailId(), List.copyOf(mail.email().mailboxIds().keySet()), folderId,
                 Map.of());
@@ -92,24 +92,6 @@ public class MailChangeHelper {
         update(mailboxes, mail.location(), toPatch(List.of(), keywords));
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGED, mail);
         return new MailRestore(mail.location().toMailId(), List.of(), null, earlier);
-    }
-
-    /**
-     * Finds the folder with a role, and creates it when the mailbox has none yet. A folder that already has the name
-     * is given the role instead.
-     *
-     * @param mailboxes the mailboxes the user's sign-in opened
-     * @param accountId the mailbox
-     * @param folders   its folders
-     * @param role      the JMAP role
-     * @return the folder's id
-     */
-    public String findOrCreateFolder(OpenMailboxes mailboxes, String accountId, MailFolders folders, String role) {
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.FOLDER_FINDING, role, accountId);
-        // Most folders are there from the start, the others come with the first mail put in them
-        String folderId = selectOrCreateFolder(mailboxes, accountId, folders, role);
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.FOLDER_FOUND, role, accountId);
-        return folderId;
     }
 
     /**

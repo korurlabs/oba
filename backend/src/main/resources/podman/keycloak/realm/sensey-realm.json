@@ -88,7 +88,8 @@
         "http://localhost:3017/*",
         "http://localhost:3018/*",
         "http://localhost:3019/*",
-        "http://localhost:3020/*"
+        "http://localhost:3020/*",
+        "http://localhost:3021/*"
       ],
       "webOrigins": [
         "http://localhost:3000",
@@ -105,11 +106,12 @@
         "http://localhost:3017",
         "http://localhost:3018",
         "http://localhost:3019",
-        "http://localhost:3020"
+        "http://localhost:3020",
+        "http://localhost:3021"
       ],
       "fullScopeAllowed": true,
       "attributes": {
-        "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:3001/*##http://localhost:3002/*##http://localhost:3003/*##http://localhost:3004/*##http://localhost:3005/*##http://localhost:3006/*##http://localhost:3007/*##http://localhost:3008/*##http://localhost:3014/*##http://localhost:3016/*##http://localhost:3017/*##http://localhost:3018/*##http://localhost:3019/*##http://localhost:3020/*"
+        "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:3001/*##http://localhost:3002/*##http://localhost:3003/*##http://localhost:3004/*##http://localhost:3005/*##http://localhost:3006/*##http://localhost:3007/*##http://localhost:3008/*##http://localhost:3014/*##http://localhost:3016/*##http://localhost:3017/*##http://localhost:3018/*##http://localhost:3019/*##http://localhost:3020/*##http://localhost:3021/*"
       }
     },
     {

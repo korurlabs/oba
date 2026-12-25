@@ -17,6 +17,10 @@ const channel = {
   visibility: "PUBLIC",
   member: true,
   memberCount: 4,
+  spaceId: "space-1",
+  spaceGroupId: null,
+  position: 0,
+  topic: "Daily sync",
   createdAt: "2026-12-19T10:00:00Z",
 };
 
@@ -35,7 +39,7 @@ describe("chatChannelResponseSchema", () => {
 });
 
 describe("channel requests", () => {
-  const request = { name: "Lounge", visibility: "PUBLIC", purpose: "GENERAL" };
+  const request = { name: "Lounge", purpose: "GENERAL" };
 
   it("sends the type on create", () => {
     expect(chatChannelCreateRequestSchema.parse({ ...request, type: "VOICE" }).type).toBe("VOICE");

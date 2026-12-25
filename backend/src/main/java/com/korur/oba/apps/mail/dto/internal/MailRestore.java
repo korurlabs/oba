@@ -25,7 +25,7 @@ public record MailRestore(String mailId, List<String> folderIds, String movedTo,
         if (mailId == null || folderIds == null || keywords == null) {
             throw new IllegalArgumentException(MailUndoConstant.STATE_MISSING);
         }
-        // The copy refuses an empty place in the list, which only a forged token has
+        // The copy refuses an empty place in the list, which would name no folder
         folderIds = List.copyOf(folderIds);
     }
 }
