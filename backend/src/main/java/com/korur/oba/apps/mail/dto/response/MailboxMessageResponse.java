@@ -20,6 +20,7 @@ import java.util.List;
 @Schema(description = "Mail response")
 public record MailboxMessageResponse(
 
+        @Schema(description = "The fields of its row in a list, at the same level as those below")
         @JsonUnwrapped
         MailboxMessageSummaryResponse row,
 
@@ -44,7 +45,9 @@ public record MailboxMessageResponse(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         boolean isAutomatic,
 
-        @Schema(description = "The files of the mail", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The files of the mail",
+                example = "[{\"id\":\"Gaaaaab\",\"name\":\"offer.pdf\",\"size\":48213}]",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         List<MailboxAttachmentResponse> attachments
 ) {
 }

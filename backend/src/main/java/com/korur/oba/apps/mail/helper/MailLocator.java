@@ -62,7 +62,7 @@ public class MailLocator {
         // The mail itself
         StalwartEmail email = mailboxValidator.ensureMail(stalwartMailClient.findEmail(mailboxes.accessToken(),
                 location.accountId(), location.emailId()), mailId);
-        // The folder it is in; a deleted mail is in none of them
+        // The folders of that mailbox
         MailFolders folders = new MailFolders(stalwartMailClient.listMailboxes(mailboxes.accessToken(),
                 location.accountId()));
         // The first folder of the menu that has it; a deleted mail is in none
