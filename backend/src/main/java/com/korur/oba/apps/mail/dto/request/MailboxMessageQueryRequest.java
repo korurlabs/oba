@@ -37,7 +37,8 @@ public class MailboxMessageQueryRequest {
     @Size(max = MailboxConstant.SEARCH_MAX_LENGTH, message = "A search has at most 200 characters")
     private String search;
 
-    @Schema(description = "The most mails of the page", example = "50")
+    @Schema(description = "The most mails of the page", example = "50", defaultValue = "50",
+            requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     @Min(value = 1, message = "A page has at least 1 mail")
     @Max(value = MailboxConstant.PAGE_MAX_SIZE, message = "A page has at most 100 mails")
     private int limit = MailboxConstant.PAGE_DEFAULT_SIZE;

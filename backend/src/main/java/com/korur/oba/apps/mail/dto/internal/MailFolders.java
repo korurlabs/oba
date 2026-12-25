@@ -1,0 +1,37 @@
+package com.korur.oba.apps.mail.dto.internal;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.Optional;
+
+// 4. Internal
+import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+
+/**
+ * The folders of one mailbox, found by their role on the mail server.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-25
+ * @updated 2026-12-25
+ * @param folders every folder of the mailbox
+ */
+public record MailFolders(List<StalwartMailbox> folders) {
+
+    /**
+     * Finds the folder with a role.
+     *
+     * @param role the JMAP role
+     * @return the folder, or empty while the mailbox has none
+     */
+    public Optional<StalwartMailbox> find(String role) {
+        // The mail server names a folder by its role, whatever language its name is in
+        for (StalwartMailbox folder : folders) {
+            // The first one with the role is the one the server uses itself
+            if (role.equals(folder.role())) {
+                return Optional.of(folder);
+            }
+        }
+        return Optional.empty();
+    }
+}

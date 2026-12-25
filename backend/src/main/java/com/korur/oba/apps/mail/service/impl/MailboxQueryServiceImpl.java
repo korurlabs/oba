@@ -8,14 +8,15 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
-import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
@@ -65,11 +66,12 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         mailboxValidator.ensureOpen(mailboxes, view.getMailbox());
         // The mail server's name for that mailbox
         StalwartAccount account = mailboxes.accounts().get(view.getMailbox());
-        // The folder the view shows
-        String folderId = findFolderId(stalwartMailClient.listMailboxes(mailboxes.accessToken(), account.id()),
-                view.getFolder());
+        // The folders of that mailbox
+        MailFolders folders = new MailFolders(stalwartMailClient.listMailboxes(mailboxes.accessToken(), account.id()));
+        // The one the view shows
+        Optional<StalwartMailbox> folder = folders.find(view.getFolder().getRole());
         // One mail more than the page holds tells whether there are older ones
-        List<StalwartEmail> emails = listFolder(mailboxes.accessToken(), account, folderId, request);
+        List<StalwartEmail> emails = listFolder(mailboxes.accessToken(), account, folder, request);
         // The rows the web app shows
         MailboxMessagePageResponse page = mailboxMessageMapper.toPageResponse(view, account, emails,
                 request.getLimit());
@@ -92,25 +94,13 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         return counts;
     }
 
-    private String findFolderId(List<StalwartMailbox> folders, MailboxFolder wanted) {
-        // The mail server names a folder by its role, whatever language its name is in
-        for (StalwartMailbox folder : folders) {
-            // The first one with the role is the one the server uses itself
-            if (wanted.getRole().equals(folder.role())) {
-                return folder.id();
-            }
-        }
-        // A mailbox gets some folders only once something is put in them
-        return null;
-    }
-
-    private List<StalwartEmail> listFolder(String accessToken, StalwartAccount account, String folderId,
-                                           MailboxMessageQueryRequest request) {
-        // A folder that is not there yet has no mail in it
-        if (folderId == null) {
+    private List<StalwartEmail> listFolder(String accessToken, StalwartAccount account,
+                                           Optional<StalwartMailbox> folder, MailboxMessageQueryRequest request) {
+        // A mailbox gets some folders only once something is put in them, so one that is missing is empty
+        if (folder.isEmpty()) {
             return List.of();
         }
-        return stalwartMailClient.listEmails(accessToken, account.id(), folderId, request.getSearch(),
+        return stalwartMailClient.listEmails(accessToken, account.id(), folder.get().id(), request.getSearch(),
                 Math.addExact(request.getLimit(), 1));
     }
 }

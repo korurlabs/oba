@@ -19,5 +19,5 @@ public final class MailboxExceptionLogConstant {
     public static final String MAILBOX_NOT_OPEN = "The user has no mailbox {}";
     public static final String MEMBER_UNKNOWN = "Mail was asked for by a request without a checked member";
     public static final String MAILBOX_NOT_OWN =
-            "The sign-in of user {} does not name their mailbox in organization {}: hasMailbox={}, claimSet={}";
+            "The sign-in does not name the mailbox of the member: hasMailbox={}, claimSet={}";
 }
