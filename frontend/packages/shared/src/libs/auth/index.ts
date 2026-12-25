@@ -10,6 +10,7 @@ import { decodeToken } from "./token-decode";
 import { devLog } from "@oba/shared/helpers/dev-log";
 import { handleUserStatus } from "./handle-user-status";
 import { isDevelopmentLocalhostUrl } from "./callback-url";
+import { appSession } from "./app-session";
 import { authCookieOverrides } from "./session-cookie";
 import { clientDefaultOrganizationId } from "./session-update";
 
@@ -25,6 +26,9 @@ const LOGOUT_PAGE_URL = "/";
 // already assumes this env var is set; when it is missing we fall back to
 // OIDC discovery, which only defers the failure to the first sign-in.
 const keycloakIssuer = process.env.AUTH_KEYCLOAK_ISSUER;
+
+// An app with a session of its own signs in at Keycloak's page only.
+const { scope, cookiePrefix: ownSession } = appSession();
 
 const result = NextAuth({
   cookies: authCookieOverrides(process.env.AUTH_URL),
@@ -43,9 +47,9 @@ const result = NextAuth({
       authorization: keycloakIssuer
         ? {
             url: `${keycloakIssuer}/protocol/openid-connect/auth`,
-            params: { scope: "openid profile email" },
+            params: { scope },
           }
-        : { params: { scope: "openid profile email" } },
+        : { params: { scope } },
       ...(keycloakIssuer && {
         token: `${keycloakIssuer}/protocol/openid-connect/token`,
         userinfo: `${keycloakIssuer}/protocol/openid-connect/userinfo`,
@@ -61,7 +65,7 @@ const result = NextAuth({
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        if (process.env.NODE_ENV !== "development") return null;
+        if (process.env.NODE_ENV !== "development" || ownSession) return null;
 
         const issuer = process.env.AUTH_KEYCLOAK_ISSUER;
         const clientId = process.env.AUTH_KEYCLOAK_ID;

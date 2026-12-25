@@ -1,25 +1,32 @@
 import type { AppMark } from "../components/app-marks/app-mark";
 import { AccountMark } from "../components/app-marks/account-mark";
-import { DriveMark } from "../components/app-marks/drive-mark";
 import { ChatMark } from "../components/app-marks/chat-mark";
+import { DriveMark } from "../components/app-marks/drive-mark";
 import { KalkanMark } from "../components/app-marks/kalkan-mark";
 import { KayaMark } from "../components/app-marks/kaya-mark";
 import { KazanMark } from "../components/app-marks/kazan-mark";
 import { MailMark } from "../components/app-marks/mail-mark";
 import { OtakMark } from "../components/app-marks/otak-mark";
 import { UlakMark } from "../components/app-marks/ulak-mark";
+import { VaultMark } from "../components/app-marks/vault-mark";
 import type { GrantedApp } from "../features/users/schema";
-import { getRuntimeConfig } from "../lib/runtime-config";
+import { getRuntimeConfig, type RuntimeConfig } from "../lib/runtime-config";
 
 /** Identifier of an Oba web app; also its key under `apps` in the shared locales. */
 export type ObaAppId =
   "kazan" | "kaya" | "kalkan" | "otak" | "drive" | "chat" | "mail" | "ulak" | "account";
 
-export interface ObaApp {
-  id: ObaAppId;
-  /** Absolute origin of the app, without a trailing slash. */
+/**
+ * An app of the app menu; also its key under `apps` in the shared locales.
+ * Vault is another product, not an Oba web app, so it has no session and no
+ * place in the lists that drive those.
+ */
+export type MenuAppId = Exclude<ObaAppId, "account"> | "vault";
+
+export interface MenuApp {
+  id: MenuAppId;
+  /** Absolute address the menu opens. */
   url: string;
-  /** The picture of the app's header logo, without its name. */
   mark: AppMark;
 }
 
@@ -80,11 +87,10 @@ export function accountOnboardingUrl(callbackUrl: string, appBaseUrl: string): s
 }
 
 /**
- * The Oba web apps the app switcher lists, in catalogue order. Account is not
- * one of them: it holds the user's own pages, which the profile menu opens.
- * Mail is not listed either, because no organization can grant it yet. Chat is
- * not listed, although organizations grant it: no deployment serves the Chat
- * app yet, so its tile would lead nowhere.
+ * The Oba web apps an organization works in, in catalogue order. Account is
+ * not one of them, because it holds the user's own pages, and Mail is not,
+ * because no organization can grant it yet. Chat is not, although
+ * organizations grant it: no deployment serves the Chat app yet.
  */
 export const OBA_APP_IDS = [
   "kazan",
@@ -96,10 +102,26 @@ export const OBA_APP_IDS = [
 ] as const satisfies readonly ObaAppId[];
 
 /**
+ * The apps of the app menu, in the order it shows them. Account is left out:
+ * the profile menu leads to the user's own pages.
+ */
+export const MENU_APP_IDS = [
+  "ulak",
+  "kazan",
+  "kaya",
+  "kalkan",
+  "otak",
+  "chat",
+  "mail",
+  "drive",
+  "vault",
+] as const satisfies readonly MenuAppId[];
+
+/**
  * The mark of each app, the same picture its header logo shows, so a user
  * finds an app by the sign they already know from its top bar.
  */
-export const APP_MARKS: Record<ObaAppId, AppMark> = {
+export const APP_MARKS: Record<ObaAppId | MenuAppId, AppMark> = {
   kazan: KazanMark,
   kaya: KayaMark,
   kalkan: KalkanMark,
@@ -107,13 +129,28 @@ export const APP_MARKS: Record<ObaAppId, AppMark> = {
   drive: DriveMark,
   chat: ChatMark,
   mail: MailMark,
+  vault: VaultMark,
   ulak: UlakMark,
   account: AccountMark,
 };
 
-/** The apps of the app switcher with their origins in this deployment, in catalogue order. */
-export function obaApps(appUrls: Record<ObaAppId, string>): ObaApp[] {
-  return OBA_APP_IDS.map((id) => ({ id, url: appUrls[id], mark: APP_MARKS[id] }));
+/** The page of Kazan that holds the chat. */
+export const CHAT_PATH = "/chats";
+
+function menuAppUrl(id: MenuAppId, { appUrls, vaultUrl }: RuntimeConfig): string {
+  switch (id) {
+    case "chat":
+      return appUrls.kazan + CHAT_PATH;
+    case "vault":
+      return vaultUrl;
+    default:
+      return appUrls[id];
+  }
+}
+
+/** The apps of the app menu with their addresses in this deployment, in menu order. */
+export function menuApps(config: RuntimeConfig): MenuApp[] {
+  return MENU_APP_IDS.map((id) => ({ id, url: menuAppUrl(id, config), mark: APP_MARKS[id] }));
 }
 
 /**
