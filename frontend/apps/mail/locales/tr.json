@@ -162,7 +162,7 @@
       "send": "Gönder",
       "forwarded": "{name} tarafından gönderilen posta:",
       "forwardedTo": "{name} alıcısına gönderilen posta:",
-      "leftOut": "Paylaşılan posta kutusunda oldukları için eklenmedi: {files}"
+      "leftOut": "Ortak posta kutusunda oldukları için eklenmedi: {files}"
     },
     "showOlder": "Eski postaları göster",
     "olderError": "Eski postalar yüklenemedi.",
