@@ -50,6 +50,7 @@
       "today": "Today",
       "yesterday": "Yesterday",
       "newMessagesDivider": "New messages",
+      "new": "New",
       "unreadBar": "{count, plural, one {# new message} other {# new messages}}",
       "unreadBarCapped": "{count}+ new messages",
       "unreadSince": "since {time}",

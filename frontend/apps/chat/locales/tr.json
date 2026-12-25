@@ -50,6 +50,7 @@
       "today": "Bugün",
       "yesterday": "Dün",
       "newMessagesDivider": "Yeni mesajlar",
+      "new": "Yeni",
       "unreadBar": "{count, plural, one {# yeni mesaj} other {# yeni mesaj}}",
       "unreadBarCapped": "{count}+ yeni mesaj",
       "unreadSince": "{time} itibarıyla",

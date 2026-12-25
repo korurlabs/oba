@@ -51,6 +51,8 @@ export interface ChatMarkdownContext {
    * chip with a preview; without it the link renders as any other link.
    */
   renderMessageLink?: (link: ChatMessageLink, key: number) => ReactNode;
+  /** Ends the last paragraph's line; follows as a line of its own after a list, a quote or code. */
+  trailing?: ReactNode;
 }
 
 /** The name a mention or a quote shows for a user of a page. */
@@ -483,12 +485,13 @@ function renderLines(lines: readonly string[], ctx: RenderContext): ReactNode[] 
   return nodes;
 }
 
-function renderBlock(block: Block, ctx: RenderContext, key: number): ReactNode {
+function renderBlock(block: Block, ctx: RenderContext, key: number, trailing?: ReactNode): ReactNode {
   switch (block.type) {
     case "paragraph":
       return (
         <p key={key} className="break-words whitespace-pre-wrap">
           {renderLines(block.lines, ctx)}
+          {trailing}
         </p>
       );
     case "code":
@@ -527,5 +530,11 @@ function renderBlock(block: Block, ctx: RenderContext, key: number): ReactNode {
  */
 export function renderChatMarkdown(content: string, context: ChatMarkdownContext): ReactNode[] {
   const ctx = prepare(content, context);
-  return parseBlocks(content).map((block, index) => renderBlock(block, ctx, index));
+  const blocks = parseBlocks(content);
+  const inline = blocks[blocks.length - 1]?.type === "paragraph";
+  const nodes = blocks.map((block, index) =>
+    renderBlock(block, ctx, index, inline && index === blocks.length - 1 ? context.trailing : undefined),
+  );
+  if (context.trailing && !inline) nodes.push(<p key="trailing">{context.trailing}</p>);
+  return nodes;
 }

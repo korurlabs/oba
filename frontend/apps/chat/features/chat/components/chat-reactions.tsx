@@ -84,8 +84,7 @@ export const ChatReactions = memo(function ChatReactions({ message, canReact }: 
   if (reactions.length === 0) return null;
 
   return (
-    // Under the reader's own message the row sits on the right with it.
-    <div className="flex flex-wrap items-center gap-1 group-data-[own]/row:justify-end" aria-label={t("label")}>
+    <div className="flex flex-wrap items-center gap-1" aria-label={t("label")}>
       <TooltipProvider delayDuration={300}>
         {reactions.map((reaction) => (
           <ReactionPill

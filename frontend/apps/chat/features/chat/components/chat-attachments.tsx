@@ -22,20 +22,15 @@ export function formatChatFileSize(bytes: number | null | undefined): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** The side a message sits on: the reader's own messages sit at the end. */
-export type ChatMessageSide = "start" | "end";
-
 interface ChatAttachmentsProps {
   attachments: readonly AttachmentResponse[];
-  side?: ChatMessageSide;
-  className?: string;
 }
 
 /**
  * The files of a message: images inline as thumbnails that open the
  * attachment preview, other files as cards with name, size and download.
  */
-export function ChatAttachments({ attachments, side = "start", className }: ChatAttachmentsProps) {
+export function ChatAttachments({ attachments }: ChatAttachmentsProps) {
   const t = useTranslations("chat.attachments");
   const [preview, setPreview] = useState<AttachmentResponse | null>(null);
 
@@ -44,9 +39,9 @@ export function ChatAttachments({ attachments, side = "start", className }: Chat
   const files = attachments.filter((attachment) => !isChatImageType(attachment.contentType));
 
   return (
-    <div className={cn("mt-1 space-y-2", className)}>
+    <div className="mt-1 max-w-full space-y-2">
       {images.length > 0 && (
-        <div className={cn("flex flex-wrap gap-2", side === "end" && "justify-end")}>
+        <div className="flex flex-wrap gap-2">
           {images.map((image) => (
             <button
               key={image.id}
@@ -68,7 +63,7 @@ export function ChatAttachments({ attachments, side = "start", className }: Chat
       )}
 
       {files.length > 0 && (
-        <ul className={cn("flex flex-col gap-1.5", side === "end" && "items-end")}>
+        <ul className="flex flex-col gap-1.5">
           {files.map((file) => (
             <li
               key={file.id}
@@ -233,7 +228,6 @@ export function ChatComposerFiles({ files, onRemove }: ChatComposerFilesProps) {
 
 interface ChatPendingFilesProps {
   files: readonly File[];
-  side?: ChatMessageSide;
 }
 
 /**
@@ -241,14 +235,14 @@ interface ChatPendingFilesProps {
  * chat shows them once sent, so the message keeps its shape when the server
  * confirms it, and other files by name and size.
  */
-export function ChatPendingFiles({ files, side = "start" }: ChatPendingFilesProps) {
+export function ChatPendingFiles({ files }: ChatPendingFilesProps) {
   const { images, others, markUndecodable } = useLocalFileGroups(files);
 
   if (files.length === 0) return null;
   return (
-    <div className={cn("flex flex-col gap-1.5", side === "end" && "items-end")}>
+    <div className="flex flex-col gap-1.5">
       {images.length > 0 && (
-        <ul className={cn("flex flex-wrap gap-2", side === "end" && "justify-end")}>
+        <ul className="flex flex-wrap gap-2">
           {images.map(({ file, key }) => (
             <li key={key} className="border-border overflow-hidden rounded-md border">
               <ChatLocalImage
@@ -262,7 +256,7 @@ export function ChatPendingFiles({ files, side = "start" }: ChatPendingFilesProp
       )}
 
       {others.length > 0 && (
-        <ul className={cn("flex flex-wrap gap-1.5", side === "end" && "justify-end")}>
+        <ul className="flex flex-wrap gap-1.5">
           {others.map(({ file, key }) => (
             <li
               key={key}

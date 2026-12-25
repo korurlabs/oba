@@ -50,6 +50,7 @@
       "today": "Vandaag",
       "yesterday": "Gisteren",
       "newMessagesDivider": "Nieuwe berichten",
+      "new": "Nieuw",
       "unreadBar": "{count, plural, one {# nieuw bericht} other {# nieuwe berichten}}",
       "unreadBarCapped": "{count}+ nieuwe berichten",
       "unreadSince": "sinds {time}",
