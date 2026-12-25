@@ -162,7 +162,10 @@ public class MailHtmlFilter {
     }
 
     private Document clean(String html) {
-        Document document = new Cleaner(SAFELIST).clean(Jsoup.parse(html, NO_BASE_ADDRESS));
+        Document parsed = Jsoup.parse(html, NO_BASE_ADDRESS);
+        // The words of a tag that is left out stay, so those that a browser never shows go first
+        parsed.select(MailHtmlConstant.UNSEEN_ELEMENTS).remove();
+        Document document = new Cleaner(SAFELIST).clean(parsed);
         document.outputSettings(new Document.OutputSettings().prettyPrint(false));
         return document;
     }

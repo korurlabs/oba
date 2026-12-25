@@ -27,6 +27,27 @@ class MailHtmlFilterUnitTest {
     @DisplayName("Filtering it")
     class Filter {
 
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("Words that a browser does not show stay unseen, also after other text")
+        @ValueSource(strings = {
+                "<html><head><title>unseen</title></head><body></body></html>",
+                "<template><p>unseen</p></template>",
+                "<iframe><p>unseen</p></iframe>",
+                "<noframes>unseen</noframes>",
+                "<noembed>unseen</noembed>",
+                "<datalist><option>unseen</option></datalist>",
+                "<video>unseen</video>",
+                "<svg><title>unseen</title><style>unseen</style></svg>",
+                "<p hidden>unseen</p>",
+                "<div style=\"color:red; DISPLAY : none\">unseen</div>"})
+        void unseenWords_areLeftOut(String html) {
+            // Act: filter it below a note, where the head of a page is no head any more.
+            String filtered = filter.filter("<div>Note</div>" + html + "<p>Hello</p>", false).html();
+
+            // Assert: only what a browser shows.
+            assertThat(filtered).contains("Note", "Hello").doesNotContain("unseen");
+        }
+
         @ParameterizedTest
         @DisplayName("Nothing that runs, loads, asks or covers the page gets through")
         @ValueSource(strings = {
