@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.access.service.impl;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -9,6 +10,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -21,6 +23,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+// 2. Third-party
 
 // 3. Java SDK
 import java.util.List;
@@ -36,6 +40,7 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.constant.AccessConstant;
 import com.korur.oba.shrine.access.dto.request.OrganizationGroupCreateRequest;
 import com.korur.oba.shrine.access.dto.request.OrganizationGroupMemberAddRequest;
 import com.korur.oba.shrine.access.dto.request.OrganizationGroupUpdateRequest;
@@ -45,6 +50,7 @@ import com.korur.oba.shrine.access.entity.OrganizationGroup;
 import com.korur.oba.shrine.access.entity.OrganizationGroupMember;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.OrganizationGroupType;
+import com.korur.oba.shrine.access.event.OrganizationGroupMembersChangedEvent;
 import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.access.helper.AccessHelper;
 import com.korur.oba.shrine.access.mapper.OrganizationGroupMapper;
@@ -55,7 +61,6 @@ import com.korur.oba.shrine.access.repository.OrganizationGroupRepository;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.service.AppAccessRevocationService;
 import com.korur.oba.shrine.access.service.OrganizationGroupQueryService;
-import com.korur.oba.shrine.access.constant.AccessConstant;
 import com.korur.oba.shrine.access.validator.OrganizationGroupValidator;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -112,6 +117,9 @@ class OrganizationGroupServiceImplUnitTest {
 
     @Mock
     private AuditService auditService;
+
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
 
     @Mock
     private LoggingService loggingService;
@@ -346,6 +354,25 @@ class OrganizationGroupServiceImplUnitTest {
             order.verify(appAccessRevocationService).publishLostAppAccess(organizationId, holders);
             verify(organizationGroupMemberRepository).deleteAll(List.of(row));
             verify(appGrantRepository).deleteAll(List.of(kazan, kaya));
+            verify(applicationEventPublisher).publishEvent(new OrganizationGroupMembersChangedEvent(
+                    organizationId, groupId, Set.of(), Set.of(member.getId())));
+        }
+
+        @Test
+        @DisplayName("Deleting a group without members deletes it and tells no other app")
+        void groupWithoutMembers_publishesNoMemberChange() {
+            // Arrange: a custom group of the organization that has no members.
+            UUID organizationId = UUID.randomUUID();
+            UUID groupId = UUID.randomUUID();
+            OrganizationGroup group = customGroup(organization(organizationId), groupId);
+            when(organizationGroupQueryService.getGroupEntity(organizationId, groupId)).thenReturn(group);
+
+            // Act: the group is deleted.
+            organizationGroupServiceImpl.deleteGroup(actor(), organizationId, groupId);
+
+            // Assert: the group is deleted and no member change is published, as nobody left it.
+            verify(organizationGroupRepository).delete(group);
+            verifyNoInteractions(applicationEventPublisher);
         }
     }
 
@@ -366,6 +393,7 @@ class OrganizationGroupServiceImplUnitTest {
                     .thenReturn(OrganizationMember.builder().user(already).build());
             when(organizationGroupMemberRepository.existsByGroup_IdAndUser_Id(groupId, fresh.getId())).thenReturn(false);
             when(organizationGroupMemberRepository.existsByGroup_IdAndUser_Id(groupId, already.getId())).thenReturn(true);
+            when(accessHelper.userIdsOf(any())).thenReturn(Set.of(fresh.getId()));
 
             organizationGroupServiceImpl.addMembers(actor(), organizationId, groupId,
                     new OrganizationGroupMemberAddRequest(List.of(fresh.getId(), already.getId(), fresh.getId())));
@@ -374,6 +402,30 @@ class OrganizationGroupServiceImplUnitTest {
             verify(organizationGroupMemberRepository).saveAll(saved.capture());
             assertEquals(1, saved.getValue().size());
             assertSame(fresh, saved.getValue().get(0).getUser());
+            verify(applicationEventPublisher).publishEvent(new OrganizationGroupMembersChangedEvent(
+                    organizationId, groupId, Set.of(fresh.getId()), Set.of()));
+        }
+
+        @Test
+        @DisplayName("Adding only users who are already members saves nothing and tells no other app")
+        void onlyExistingUsers_publishesNoMemberChange() {
+            // Arrange: a custom group that already has the one user the request names.
+            UUID organizationId = UUID.randomUUID();
+            UUID groupId = UUID.randomUUID();
+            User already = userWithId();
+            when(organizationGroupQueryService.getGroupEntity(organizationId, groupId))
+                    .thenReturn(customGroup(organization(organizationId), groupId));
+            when(organizationValidator.ensureMemberExists(organizationId, already.getId()))
+                    .thenReturn(OrganizationMember.builder().user(already).build());
+            when(organizationGroupMemberRepository.existsByGroup_IdAndUser_Id(groupId, already.getId())).thenReturn(true);
+
+            // Act: the user is added again.
+            organizationGroupServiceImpl.addMembers(actor(), organizationId, groupId,
+                    new OrganizationGroupMemberAddRequest(List.of(already.getId())));
+
+            // Assert: no row is saved and no member change is published, as nobody joined.
+            verify(organizationGroupMemberRepository, never()).saveAll(any());
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
@@ -465,6 +517,8 @@ class OrganizationGroupServiceImplUnitTest {
             order.verify(appAccessQueryService).findAppHolders(organizationId, List.of(App.KAYA), Set.of(userId));
             order.verify(organizationGroupMemberRepository).delete(row);
             order.verify(appAccessRevocationService).publishLostAppAccess(organizationId, holders);
+            verify(applicationEventPublisher).publishEvent(new OrganizationGroupMembersChangedEvent(
+                    organizationId, groupId, Set.of(), Set.of(userId)));
         }
     }
 

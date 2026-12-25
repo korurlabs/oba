@@ -81,6 +81,8 @@ class MailUndoTokenHelperUnitTest {
                 Arguments.of("an empty place among the mails", tokenOf("{\"restores\":[null]}")),
                 Arguments.of("an empty place among the folders", tokenOf(
                         "{\"restores\":[{\"mailId\":\"own.m1\",\"folderIds\":[null],\"keywords\":{}}]}")),
+                Arguments.of("free text as the sending", tokenOf(
+                        "{\"submissionId\":\"any text\",\"restores\":[" + RESTORE + "]}")),
                 Arguments.of("free text as the mail", tokenOf(
                         "{\"restores\":[{\"mailId\":\"any text\",\"folderIds\":[],\"keywords\":{}}]}")),
                 Arguments.of("free text as a folder", tokenOf(

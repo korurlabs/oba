@@ -88,6 +88,33 @@ public class MailLocator {
         return location;
     }
 
+    /**
+     * Finds the draft a mail continues.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param draftId   the draft's id, or null for a mail that was never saved
+     * @return the draft, or empty for a mail that was never saved
+     * @throws NotFoundException NOT_MAIL_FOUND when the id means no draft of the user's own
+     */
+    public Optional<FoundMail> findDraft(OpenMailboxes mailboxes, String draftId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.DRAFT_FINDING, draftId);
+        // Any other mail would be lost, because the new text takes its place
+        Optional<FoundMail> draft = selectDraft(mailboxes, draftId);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.DRAFT_FOUND, draftId,
+                draft.isPresent());
+        return draft;
+    }
+
+    private Optional<FoundMail> selectDraft(OpenMailboxes mailboxes, String draftId) {
+        // Most mails are written in one go
+        if (draftId == null) {
+            return Optional.empty();
+        }
+        FoundMail draft = find(mailboxes, draftId);
+        mailboxValidator.ensureOwnDraft(draft);
+        return Optional.of(draft);
+    }
+
     private Optional<MailLocation> findLocation(OpenMailboxes mailboxes, String mailId) {
         // Only the mailboxes that are open for this user, so an id cannot name another one
         for (Map.Entry<MailboxKey, StalwartAccount> mailbox : mailboxes.accounts().entrySet()) {
