@@ -225,7 +225,8 @@ class MailboxQueryServiceImplUnitTest {
                     + "\"receivedAt\":\"2026-12-24T09:00:00Z\"}]}");
 
             // Act: list the inbox.
-            List<MailboxMessageSummaryResponse> mails = service.listMail(bench.query(MailboxView.INBOX, null, 50)).items();
+            List<MailboxMessageSummaryResponse> mails =
+                    service.listMail(bench.query(MailboxView.INBOX, null, 50)).items();
 
             // Assert: the whole row.
             assertThat(mails).containsExactly(new MailboxMessageSummaryResponse("own.m1", MailboxFolder.INBOX, null,
@@ -242,7 +243,8 @@ class MailboxQueryServiceImplUnitTest {
                     + "\"ayla@example.test\"}],\"to\":[{\"name\":null,\"email\":\"selin@out.test\"}]}]}");
 
             // Act: list what was sent.
-            MailboxMessageSummaryResponse mail = service.listMail(bench.query(MailboxView.SENT, null, 50)).items().getFirst();
+            MailboxMessageSummaryResponse mail =
+                    service.listMail(bench.query(MailboxView.SENT, null, 50)).items().getFirst();
 
             // Assert: the recipient, never unread, and an empty subject instead of none.
             assertThat(mail.contact()).isEqualTo(new MailboxContactResponse("selin@out.test", "selin@out.test"));
@@ -261,7 +263,8 @@ class MailboxQueryServiceImplUnitTest {
                     + "{\"id\":\"m3\",\"keywords\":{\"oba-declined\":true}}]}");
 
             // Act: list the inbox.
-            List<MailboxMessageSummaryResponse> mails = service.listMail(bench.query(MailboxView.INBOX, null, 50)).items();
+            List<MailboxMessageSummaryResponse> mails =
+                    service.listMail(bench.query(MailboxView.INBOX, null, 50)).items();
 
             // Assert: each answer.
             assertThat(mails).extracting(MailboxMessageSummaryResponse::answer)
@@ -276,7 +279,8 @@ class MailboxQueryServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"}]}");
 
             // Act: open info.
-            MailboxMessageSummaryResponse mail = service.listMail(bench.query(MailboxView.INFO, null, 50)).items().getFirst();
+            MailboxMessageSummaryResponse mail =
+                    service.listMail(bench.query(MailboxView.INFO, null, 50)).items().getFirst();
 
             // Assert: its id leads back to info.
             assertThat(mail.id()).isEqualTo("info.m1");

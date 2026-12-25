@@ -219,7 +219,8 @@ class MailboxChangeServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/get", mailIn("f-sent", ""));
             bench.stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s1\":null}}",
                     "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
-            bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"canceled\"}]}");
+            bench.stalwart.answerMethod("EmailSubmission/get",
+                    "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"canceled\"}]}");
             bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"serverFail\"}}}",
                     "{\"updated\":{\"m1\":null}}");
 

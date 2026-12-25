@@ -129,10 +129,12 @@ public class MailboxController {
     @Operation(summary = "Download a file of a mail", description = "The file as a download, at most 25 MB")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The file"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "No such mail (MAIL_NOT_001) or file (MAIL_NOT_003)"),
             @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001)"),
-            @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)")
+            @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
+            @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
     public ResponseEntity<InputStreamResource> downloadAttachment(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
@@ -145,7 +147,8 @@ public class MailboxController {
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .contentLength(file.size())
                 .cacheControl(CacheControl.noStore())
-                .header("X-Content-Type-Options", "nosniff")
+                .header(MailboxControllerConstant.HEADER_CONTENT_TYPE_OPTIONS,
+                        MailboxControllerConstant.VALUE_NO_GUESSING)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename(file.name(), StandardCharsets.UTF_8).build().toString())
                 .body(new InputStreamResource(file.content()));

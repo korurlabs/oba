@@ -18,9 +18,11 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
+import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
@@ -121,7 +123,7 @@ class StalwartSubmissionClientUnitTest {
         }
 
         @Test
-        @DisplayName("Files that are too large together are told to the user, for a mail and for a draft")
+        @DisplayName("Files that are too large together are told to the user")
         void largeFiles_areRefused() {
             // Arrange: what the server says about them.
             stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"invalidProperties\","
@@ -131,13 +133,7 @@ class StalwartSubmissionClientUnitTest {
             // Act and Assert: nothing was made, and the user can take a file out.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
                     .isInstanceOf(ValidationException.class);
-            assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL)).isInstanceOf(ValidationException.class);
         }
-    }
-
-    @Nested
-    @DisplayName("Sending without an answer")
-    class SendWithoutAnswer {
 
         @Test
         @DisplayName("A server that failed may have sent the mail")
@@ -179,18 +175,40 @@ class StalwartSubmissionClientUnitTest {
     @DisplayName("Finding a mail that was sent before")
     class FindRecentEmail {
 
-        @Test
-        @DisplayName("It is found by the id it carries, among the latest mails of the folders")
-        void email_isFoundByItsId() {
-            // Arrange: two mails.
+        @BeforeEach
+        void setUp() {
+            // Two mails, of which the second is the one that was sent.
             stalwart.answerMethod("Email/query", "{\"ids\":[\"m1\",\"m2\"]}");
             stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"messageId\":[\"a@x\"]},"
                     + "{\"id\":\"m2\",\"messageId\":[\"b@x\"]}]}");
+        }
 
-            // Act and Assert: the second one, and none for another id.
-            assertThat(client.findRecentEmail("token", "acc", List.of("f1", "f2"), "b@x").orElseThrow().id())
-                    .isEqualTo("m2");
+        @Test
+        @DisplayName("It is found by the id it carries")
+        void sentMail_isFoundByItsId() {
+            // Act: look for the second one.
+            Optional<StalwartEmail> email = client.findRecentEmail("token", "acc", List.of("f1", "f2"), "b@x");
+
+            // Assert: that mail.
+            assertThat(email.orElseThrow().id()).isEqualTo("m2");
+        }
+
+        @Test
+        @DisplayName("An id none of the latest mails carries finds nothing")
+        void unknownId_findsNothing() {
+            // Act and Assert: it was never sent.
             assertThat(client.findRecentEmail("token", "acc", List.of("f1", "f2"), "c@x")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("It is looked for in each of the folders")
+        void folders_areAllAskedFor() {
+            // Act: look in Drafts and in Sent.
+            client.findRecentEmail("token", "acc", List.of("f1", "f2"), "b@x");
+
+            // Assert: a mail in either of them counts.
+            assertThat(stalwart.callsOf("Email/query").getFirst().path("filter").toString())
+                    .contains("\"operator\":\"OR\"", "{\"inMailbox\":\"f1\"}", "{\"inMailbox\":\"f2\"}");
         }
     }
 
@@ -211,6 +229,17 @@ class StalwartSubmissionClientUnitTest {
             // Act and Assert: the second, with one refused address.
             assertThat(client.findSubmission("token", "acc", "m9"))
                     .contains(new StalwartSubmission("s2", false, List.of("nobody@example.test")));
+        }
+
+        @Test
+        @DisplayName("A mail that was never sent has none")
+        void unsentMail_hasNone() {
+            // Arrange: a draft.
+            stalwart.answerMethod("EmailSubmission/query", "{\"ids\":[]}");
+            stalwart.answerMethod("EmailSubmission/get", "{\"list\":[]}");
+
+            // Act and Assert: nothing to cancel.
+            assertThat(client.findSubmission("token", "acc", "m9")).isEmpty();
         }
 
         @Test
@@ -294,6 +323,17 @@ class StalwartSubmissionClientUnitTest {
 
             // Act and Assert: the mail server's failure.
             assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL)).isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("Files that are too large together are told to the user of a draft too")
+        void largeFilesOfADraft_areRefused() {
+            // Arrange: what the server says about them.
+            stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"invalidProperties\","
+                    + "\"properties\":[\"attachments\"],\"description\":\"Too large.\"}}}");
+
+            // Act and Assert: the draft is not saved.
+            assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL)).isInstanceOf(ValidationException.class);
         }
     }
 }

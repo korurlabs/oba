@@ -77,7 +77,7 @@ public class MailboxAccessHelper {
         OrganizationMember member = mailboxValidator.ensureMember(
                 request.getAttribute(SecurityConstant.REQUEST_ATTRIBUTE_ORGANIZATION_MEMBER));
         // The mail server believes the address in the token, so Oba first checks that it is the member's own
-        mailboxValidator.ensureOwnMailbox(token.getClaimAsString(CLAIM_MAILBOX), findOwnMailbox(member), member);
+        mailboxValidator.ensureOwnMailbox(token.getClaimAsString(CLAIM_MAILBOX), findOwnMailbox(member));
         // The mail server says what this sign-in opens
         StalwartSession session = stalwartJmapClient.findSession(token.getTokenValue());
         // Their own mailbox, and the shared ones by their name

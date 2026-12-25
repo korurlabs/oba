@@ -35,6 +35,9 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 /**
  * Maps a mail of the mail server to the responses of the Mail app.
  *
+ * A missing subject, preview, name or address is answered as an empty text and not as null: the web app shows each of
+ * them as it is, and its schema refuses the whole list for one null.
+ *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
@@ -97,6 +100,7 @@ public class MailboxMessageMapper {
     public MailboxMessageResponse toMessageResponse(FoundMail mail, OpenMailboxes mailboxes, MailContent content) {
         // The user's own address in that mailbox tells sent mail from received mail
         StalwartAccount account = mailboxes.accounts().get(mail.location().mailbox());
+        // Its row in a list, and what is inside it
         return MailboxMessageResponse.builder()
                 .row(toSummaryResponse(mail.location().mailbox(), account, mail.folder(), mail.email()))
                 .from(findSender(mail.email(), mailboxes))

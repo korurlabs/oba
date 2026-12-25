@@ -201,7 +201,8 @@ class MailSendHelperUnitTest {
             // Arrange: the server only delivers within the organization.
             bench.stalwart.answerMethod("EmailSubmission/set", """
                     {"notCreated":{"sending":{"type":"forbiddenToSend","description":"Server rejected DATA: 550 5.7.1 \
-                    Not sent: this server only delivers mail to its own domains, and out.test is not one of them."}}}""");
+                    Not sent: this server only delivers mail to its own domains, and out.test \
+                    is not one of them."}}}""");
 
             // Act: write to someone inside and someone outside.
             ApplicationException refusal = catchThrowableOfType(ValidationException.class,

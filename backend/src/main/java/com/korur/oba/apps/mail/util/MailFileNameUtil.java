@@ -32,7 +32,12 @@ public final class MailFileNameUtil {
         String givenName = Objects.requireNonNullElse(name, "");
         // The sender's folders are nobody else's business, and could lead out of the folder it is saved in
         String fileName = givenName.substring(Math.max(givenName.lastIndexOf('/'), givenName.lastIndexOf('\\')) + 1);
-        return selectName(removeHiddenCharacters(fileName).strip());
+        // A program must not look like a document
+        String visibleName = removeHiddenCharacters(fileName);
+        // A name no disk takes is shortened
+        String shortName = shorten(visibleName.strip());
+        // Something has to be left to call it by
+        return selectName(shortName);
     }
 
     /**
@@ -54,12 +59,26 @@ public final class MailFileNameUtil {
         // Keep what the reader can see
         for (char character : fileName.toCharArray()) {
             boolean isHidden = Character.isISOControl(character) || Character.getType(character) == Character.FORMAT;
-            // A name no disk takes is cut
-            if (!isHidden && cleaned.length() < MailboxConstant.FILE_NAME_MAX_LENGTH) {
+            // Control characters, and those that turn the reading direction
+            if (!isHidden) {
                 cleaned.append(character);
             }
         }
         return cleaned.toString();
+    }
+
+    private static String shorten(String fileName) {
+        // Most names fit
+        if (fileName.length() <= MailboxConstant.FILE_NAME_MAX_LENGTH) {
+            return fileName;
+        }
+        int lastDot = fileName.lastIndexOf('.');
+        String extension = "";
+        // The computer chooses the program to open the file with by what follows the last dot
+        if (lastDot >= 0 && fileName.length() - lastDot <= MailboxConstant.FILE_EXTENSION_MAX_LENGTH) {
+            extension = fileName.substring(lastDot);
+        }
+        return fileName.substring(0, MailboxConstant.FILE_NAME_MAX_LENGTH - extension.length()) + extension;
     }
 
     private static String selectName(String cleaned) {

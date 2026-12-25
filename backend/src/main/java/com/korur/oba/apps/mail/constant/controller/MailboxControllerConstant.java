@@ -49,4 +49,8 @@ public final class MailboxControllerConstant {
     public static final String MAIL_SENT = "Mail sent successfully";
     public static final String FILE_UPLOADED = "File uploaded successfully";
     public static final String COUNTS_RETRIEVED = "Mail counts retrieved successfully";
+
+    // Tells the browser to save the file as it is and not to guess what it could show.
+    public static final String HEADER_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
+    public static final String VALUE_NO_GUESSING = "nosniff";
 }
