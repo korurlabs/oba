@@ -55,7 +55,7 @@ public class StalwartMailWriteClient {
      * @param emailId     the mail
      * @param changes     the JMAP patch
      * @return whether the mailbox has the mail and the folders it should go to
-     * @throws BadGatewayException when the server refuses the change
+     * @throws BadGatewayException when the server refuses the change, or does not say that it made it
      */
     public boolean updateEmail(String accessToken, String accountId, String emailId, Map<String, Object> changes) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_UPDATING, emailId, accountId);
@@ -63,7 +63,7 @@ public class StalwartMailWriteClient {
         JsonNode answer = change(accessToken, METHOD_EMAIL_SET, Map.of(FIELD_ACCOUNT_ID, accountId,
                 FIELD_UPDATE, Map.of(emailId, changes)));
         // A mail or a folder that is gone is an answer, any other refusal is a failure
-        boolean isFound = isFound(accountId, answer.path(FIELD_NOT_UPDATED).path(emailId));
+        boolean isFound = isFound(accountId, emailId, answer);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_UPDATED, emailId, isFound);
         return isFound;
     }
@@ -76,7 +76,7 @@ public class StalwartMailWriteClient {
      * @param role        the JMAP role
      * @param name        the name other mail programs show
      * @return the new folder, or what the server has in its place
-     * @throws BadGatewayException when the server refuses it for another reason
+     * @throws BadGatewayException when the server refuses it for another reason, or does not say that it made it
      */
     public StalwartNewFolder createFolder(String accessToken, String accountId, String role, String name) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FOLDER_CREATING, role, accountId);
@@ -97,7 +97,7 @@ public class StalwartMailWriteClient {
      * @param accountId   the mailbox
      * @param folderId    the folder
      * @param role        the JMAP role
-     * @throws BadGatewayException when the server refuses it
+     * @throws BadGatewayException when the server refuses it, or does not say that it did it
      */
     public void assignRole(String accessToken, String accountId, String folderId, String role) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ROLE_ASSIGNING, role, folderId, accountId);
@@ -105,7 +105,7 @@ public class StalwartMailWriteClient {
         JsonNode answer = change(accessToken, METHOD_MAILBOX_SET, Map.of(FIELD_ACCOUNT_ID, accountId,
                 FIELD_UPDATE, Map.of(folderId, Map.of(FIELD_ROLE, role))));
         // Without the role the next mail would not find the folder either
-        ensureNotRefused(accountId, answer.path(FIELD_NOT_UPDATED).path(folderId));
+        ensureUpdated(accountId, folderId, answer);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ROLE_ASSIGNED, role, folderId, accountId);
     }
 
@@ -114,11 +114,12 @@ public class StalwartMailWriteClient {
                 List.of(new StalwartMethodCall(method, arguments, CALL_CHANGE))).find(CALL_CHANGE);
     }
 
-    private boolean isFound(String accountId, JsonNode refusal) {
-        // No refusal means that the server made the change
-        if (refusal.isMissingNode()) {
+    private boolean isFound(String accountId, String emailId, JsonNode answer) {
+        // The server names every mail it changed
+        if (answer.path(FIELD_UPDATED).has(emailId)) {
             return true;
         }
+        JsonNode refusal = answer.path(FIELD_NOT_UPDATED).path(emailId);
         // A mail that another program destroyed is told to the caller, who says so to the user
         if (VALUE_NOT_FOUND.equals(refusal.path(FIELD_TYPE).asString(""))) {
             return false;
@@ -130,6 +131,7 @@ public class StalwartMailWriteClient {
                 return false;
             }
         }
+        // Another refusal, or an answer that does not name the mail at all
         loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
                 refusal.path(FIELD_TYPE).asString(""));
         throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
@@ -151,6 +153,7 @@ public class StalwartMailWriteClient {
         if (VALUE_INVALID_PROPERTIES.equals(type)) {
             return new StalwartNewFolder(null, null);
         }
+        // Another refusal, or an answer that does not name the folder at all
         loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, type);
         throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
     }
@@ -164,11 +167,11 @@ public class StalwartMailWriteClient {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FOLDER_CREATED, role, accountId, folder.folderId());
     }
 
-    private void ensureNotRefused(String accountId, JsonNode refusal) {
-        // No refusal means that the server made the change
-        if (!refusal.isMissingNode()) {
+    private void ensureUpdated(String accountId, String folderId, JsonNode answer) {
+        // The server names every folder it changed
+        if (!answer.path(FIELD_UPDATED).has(folderId)) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
-                    refusal.path(FIELD_TYPE).asString(""));
+                    answer.path(FIELD_NOT_UPDATED).path(folderId).path(FIELD_TYPE).asString(""));
             throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         }
     }
