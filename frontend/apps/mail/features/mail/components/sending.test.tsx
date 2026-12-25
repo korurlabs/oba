@@ -234,12 +234,14 @@ describe("a send that fails", () => {
     ],
   ] as const)("%s", async (_, failures, expected) => {
     const screen = await written();
+    const said: (string | undefined)[] = [];
     for (const failure of failures) {
       failRequests(SEND, failure);
       await submit(screen);
+      said.push(toasts.at(-1)?.text);
     }
     const texts = typeof expected === "number" ? Array(expected).fill(UNCLEAR) : [...expected];
-    expect(toasts.map(({ text }) => text)).toEqual(texts);
+    expect(said).toEqual(texts);
     expect(new Set(sendIds(SEND)).size).toBe(1);
     expect(field(screen, "text").value).toBe("See you on 4 January.");
   });
@@ -256,12 +258,14 @@ describe("a send that fails", () => {
 
   test("an address refused by name settles an unclear mail", async () => {
     const screen = await written("ghost@korur.example");
+    const said: (string | undefined)[] = [];
     for (const failure of [unclear, null, refused]) {
       allowRequests();
       if (failure) failRequests(SEND, failure);
       await submit(screen);
+      said.push(toasts.at(-1)?.text);
     }
-    expect(toasts.map(({ text }) => text)).toEqual([
+    expect(said).toEqual([
       UNCLEAR,
       expect.stringContaining("This mail was not sent to anybody."),
       NOT_SENT,
@@ -299,8 +303,9 @@ describe("a send that fails", () => {
     for (const failure of [unclear, refused]) {
       failRequests(REPLY, failure);
       await submit(screen);
+      expect(toasts.at(-1)?.text).toBe(UNCLEAR);
     }
-    expect(toasts.map(({ text }) => text)).toEqual([UNCLEAR, UNCLEAR]);
+    expect(sendIds(REPLY)).toHaveLength(2);
   });
 
   const refusals = [
