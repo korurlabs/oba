@@ -67,6 +67,13 @@ export const OPS_GRID_CURRENT =
   "data-[state=checked]:bg-[rgb(26_100_184/0.10)] data-[state=checked]:font-semibold data-[state=checked]:text-[#1a64b8] dark:data-[state=checked]:text-[#7abeff] data-[state=checked]:before:absolute data-[state=checked]:before:inset-y-1.5 data-[state=checked]:before:start-0 data-[state=checked]:before:w-0.5 data-[state=checked]:before:bg-[#1a64b8] dark:data-[state=checked]:before:bg-[#7abeff]";
 
 /**
+ * The chosen row of a menu that draws a check mark at the row's end: a deeper
+ * tint and a heavier weight beside that mark, and no line at the edge.
+ */
+export const OPS_GRID_CHOSEN =
+  "data-[state=checked]:bg-[rgb(26_100_184/0.10)] data-[state=checked]:font-semibold";
+
+/**
  * A submenu trigger whose submenu is open keeps the highlight tint and the
  * ink colour, instead of the theme's accent fill.
  */

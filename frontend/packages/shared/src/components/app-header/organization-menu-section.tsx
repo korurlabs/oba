@@ -11,6 +11,7 @@ import {
 } from "@oba/ui/components/dropdown-menu";
 import {
   OPS_GRID_ACCENT,
+  OPS_GRID_CHOSEN,
   OPS_GRID_HAIRLINE,
   OPS_GRID_HEADING,
   OPS_GRID_HIGHLIGHT,
@@ -26,7 +27,8 @@ const ORGANIZATION_ROW = cn(
   OPS_GRID_NO_INDICATOR,
   OPS_GRID_HIGHLIGHT,
   OPS_GRID_HAIRLINE,
-  "cursor-pointer last:border-b-0 data-[state=checked]:bg-[rgb(26_100_184/0.10)] data-[state=checked]:font-semibold"
+  OPS_GRID_CHOSEN,
+  "cursor-pointer last:border-b-0"
 );
 
 /**

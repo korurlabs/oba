@@ -272,7 +272,9 @@ describe("ProfileDropdown", () => {
     expect(html).toContain('data-value="nl" data-state="checked"');
     expect(html).toContain('data-value="en" data-state="unchecked"');
     const current = html.match(/data-value="nl" data-state="checked" class="([^"]*)"/)?.[1];
-    expect(current).toContain("data-[state=checked]:before:w-0.5");
+    expect(current).toContain("data-[state=checked]:bg-[rgb(26_100_184/0.10)]");
+    expect(current).not.toContain("before:");
+    expect(html.match(/lucide-check/g)).toHaveLength(1);
   });
 });
 
