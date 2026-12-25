@@ -852,29 +852,8 @@
     "noBoardsDescription": "Borden bevatten je tickets, sprints en backlog. Maak er een aan om je werk te organiseren.",
     "createBoard": "Maak je eerste bord",
     "apps": {
-      "kagi": {
-        "name": "Vault",
-        "description": "Wachtwoorden, secrets en certificaten op één plek"
-      },
-      "kaya": {
-        "name": "Agents",
-        "description": "Ons agentplatform, waar al onze agents 24/7 draaien"
-      },
-      "kazan": {
-        "name": "Operate",
-        "description": "Tickets, incidentbeheer, documentatie en berichten"
-      },
-      "kalkan": {
-        "name": "Pages",
-        "description": "ISO 27001-compliance, later ook andere kaders"
-      },
-      "otag": {
-        "name": "Otag",
-        "description": "Bedrijfsbeheer: contracten en socialemediaberichten"
-      },
       "betiks": {
-        "name": "Betiks",
-        "description": "Onze waarden en werkwijze, online te lezen als boeken"
+        "name": "Betiks"
       }
     },
     "links": {
