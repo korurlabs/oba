@@ -57,25 +57,21 @@ public class ChatSpaceMapper {
     private final LoggingService loggingService;
 
     /**
-     * Maps a create request to a new space of an organization, at the given
-     * position and created by the caller.
+     * Maps a create request to a new space of an organization. The service
+     * sets its position and its creator.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      * @param organizationId the organization of the space
-     * @param creatorId      the user who creates the space
-     * @param position       the place of the space in the organization's order
      * @param request        the create request
      * @return the new space
      */
-    public ChatSpace toEntity(UUID organizationId, UUID creatorId, int position, ChatSpaceCreateRequest request) {
+    public ChatSpace toEntity(UUID organizationId, ChatSpaceCreateRequest request) {
         return ChatSpace.builder()
                 // Names are stored trimmed, so names that differ only in surrounding spaces read the same.
                 .name(request.name().trim())
-                .position(position)
-                .createdBy(creatorId)
                 .organizationId(organizationId)
                 .build();
     }

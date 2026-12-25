@@ -53,7 +53,7 @@ import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
-import com.korur.oba.apps.chat.validator.ChatValidator;
+import com.korur.oba.apps.chat.validator.ChatSpaceValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -92,7 +92,7 @@ class ChatSpaceServiceImplUnitTest {
     @Mock
     private ChatSpaceMapper chatSpaceMapper;
     @Mock
-    private ChatValidator chatValidator;
+    private ChatSpaceValidator chatSpaceValidator;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
@@ -235,14 +235,12 @@ class ChatSpaceServiceImplUnitTest {
         private final UUID memberId = UUID.randomUUID();
         private final ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("Engineering", List.of(memberId));
 
-        // The organization has these live spaces, and the new space is built at the given position.
-        private void anOrganizationWithSpaces(int newPosition, ChatSpaceCreateRequest createRequest,
-                                              ChatSpace... liveSpaces) {
+        // The organization has these live spaces, and the mapper builds the new space from the request.
+        private void anOrganizationWithSpaces(ChatSpaceCreateRequest createRequest, ChatSpace... liveSpaces) {
             when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId))
                     .thenReturn(List.of(liveSpaces));
-            when(chatSpaceMapper.toEntity(organizationId, admin.getId(), newPosition, createRequest)).thenReturn(
-                    ChatSpace.builder().name("Engineering").position(newPosition).createdBy(admin.getId())
-                            .organizationId(organizationId).build());
+            when(chatSpaceMapper.toEntity(organizationId, createRequest)).thenReturn(
+                    ChatSpace.builder().name("Engineering").organizationId(organizationId).build());
         }
 
         // The member rows the create stored for the new space.
@@ -257,20 +255,21 @@ class ChatSpaceServiceImplUnitTest {
         @DisplayName("The new space goes after the organization's last space")
         void organizationWithSpaces_putsTheSpaceLast() {
             // Arrange: the organization has spaces at positions 0 and 4.
-            anOrganizationWithSpaces(5, request, aSpaceAt(0), aSpaceAt(4));
+            anOrganizationWithSpaces(request, aSpaceAt(0), aSpaceAt(4));
 
             // Act: the admin creates the space.
             service.createSpace(admin, organizationId, request);
 
-            // Assert: the space is stored at position 5, right after the last one.
+            // Assert: the space is stored at position 5, right after the last one, with the admin as its creator.
             assertThat(savedSpace().getPosition()).isEqualTo(5);
+            assertThat(savedSpace().getCreatedBy()).isEqualTo(admin.getId());
         }
 
         @Test
         @DisplayName("The first space of an organization goes to the top of the order")
         void organizationWithoutSpace_putsTheSpaceFirst() {
             // Arrange: the organization has no live space yet.
-            anOrganizationWithSpaces(0, request);
+            anOrganizationWithSpaces(request);
 
             // Act: the admin creates the space.
             service.createSpace(admin, organizationId, request);
@@ -283,23 +282,23 @@ class ChatSpaceServiceImplUnitTest {
         @DisplayName("The organization is locked before its spaces are counted against the limit")
         void validRequest_locksTheOrganizationBeforeCounting() {
             // Arrange: the organization has no live space yet.
-            anOrganizationWithSpaces(0, request);
+            anOrganizationWithSpaces(request);
 
             // Act: the admin creates the space.
             service.createSpace(admin, organizationId, request);
 
             // Assert: the lock comes first, so a create running at the same time counts after this one.
-            InOrder order = inOrder(organizationQueryService, chatSpaceRepository, chatValidator);
+            InOrder order = inOrder(organizationQueryService, chatSpaceRepository, chatSpaceValidator);
             order.verify(organizationQueryService).lockOrganization(organizationId);
             order.verify(chatSpaceRepository).findByOrganizationIdOrderByPositionAscIdAsc(organizationId);
-            order.verify(chatValidator).ensureSpaceLimitNotReached(0);
+            order.verify(chatSpaceValidator).ensureSpaceLimitNotReached(0);
         }
 
         @Test
         @DisplayName("The creator and then the requested members are named on the new space")
         void validRequest_namesTheCreatorAndTheMembers() {
             // Arrange: the organization has no live space yet.
-            anOrganizationWithSpaces(0, request);
+            anOrganizationWithSpaces(request);
 
             // Act: the admin creates the space with one member.
             service.createSpace(admin, organizationId, request);
@@ -314,7 +313,7 @@ class ChatSpaceServiceImplUnitTest {
         @DisplayName("The new space is announced to the people named on it")
         void validRequest_announcesTheSpaceToThePeopleNamed() {
             // Arrange: the organization has no live space yet.
-            anOrganizationWithSpaces(0, request);
+            anOrganizationWithSpaces(request);
 
             // Act: the admin creates the space with one member.
             service.createSpace(admin, organizationId, request);
@@ -330,7 +329,7 @@ class ChatSpaceServiceImplUnitTest {
         @DisplayName("An owner or admin gets the new space marked as one they read in full")
         void ownerOrAdmin_getsTheSpaceAsAnOwnerOrAdmin() {
             // Arrange: the creator is an admin of the organization, and the mapper answers the space for an admin.
-            anOrganizationWithSpaces(0, request);
+            anOrganizationWithSpaces(request);
             when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
             ChatSpaceResponse answer = ChatSpaceResponse.builder().name("Engineering").build();
             when(chatSpaceMapper.toResponse(eq(admin.getId()), eq(true), any(ChatSpace.class))).thenReturn(answer);
@@ -349,7 +348,7 @@ class ChatSpaceServiceImplUnitTest {
             when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId))
                     .thenReturn(List.of(aSpaceAt(0)));
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_LIMIT_REACHED))
-                    .when(chatValidator).ensureSpaceLimitNotReached(1);
+                    .when(chatSpaceValidator).ensureSpaceLimitNotReached(1);
 
             // Act and Assert: the create is refused, nothing is stored and nobody is told.
             assertThatThrownBy(() -> service.createSpace(admin, organizationId, request))
@@ -366,7 +365,7 @@ class ChatSpaceServiceImplUnitTest {
             when(organizationMemberQueryService.findStatusesByUserIds(organizationId, request.memberIds()))
                     .thenReturn(Map.of());
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID))
-                    .when(chatValidator).ensureSpaceMembersActive(request.memberIds(), Map.of());
+                    .when(chatSpaceValidator).ensureSpaceMembersActive(request.memberIds(), Map.of());
 
             // Act and Assert: the create is refused and nobody is named.
             assertThatThrownBy(() -> service.createSpace(admin, organizationId, request))
@@ -395,7 +394,7 @@ class ChatSpaceServiceImplUnitTest {
         void creatorRequestedAsMember_isNamedOnce() {
             // Arrange: the admin asks to name themselves in an organization without a space.
             ChatSpaceCreateRequest twice = new ChatSpaceCreateRequest("Engineering", List.of(admin.getId()));
-            anOrganizationWithSpaces(0, twice);
+            anOrganizationWithSpaces(twice);
 
             // Act: the admin creates the space.
             service.createSpace(admin, organizationId, twice);
@@ -526,7 +525,7 @@ class ChatSpaceServiceImplUnitTest {
             // Arrange: the space still holds a live channel, which the validator refuses.
             aSpaceOfTheOrganizationThatHoldsChannels(true);
             doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_NOT_EMPTY))
-                    .when(chatValidator).ensureSpaceEmpty(space.getId(), true);
+                    .when(chatSpaceValidator).ensureSpaceEmpty(space.getId(), true);
 
             // Act and Assert: the delete is refused, the space stays and nobody is told.
             assertThatThrownBy(() -> service.deleteSpace(organizationId, space.getId()))
@@ -608,7 +607,7 @@ class ChatSpaceServiceImplUnitTest {
             when(organizationMemberQueryService.findStatusesByUserIds(organizationId, request.userIds()))
                     .thenReturn(Map.of());
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID))
-                    .when(chatValidator).ensureSpaceMembersActive(request.userIds(), Map.of());
+                    .when(chatSpaceValidator).ensureSpaceMembersActive(request.userIds(), Map.of());
 
             // Act and Assert: the request is refused before anyone is named or told.
             assertThatThrownBy(() -> service.addMembers(admin, organizationId, space.getId(), request))
@@ -688,7 +687,7 @@ class ChatSpaceServiceImplUnitTest {
             service.removeMember(admin, organizationId, space.getId(), userId);
 
             // Assert: the check is told the caller may take anyone off.
-            verify(chatValidator).ensureCanRemoveSpaceMember(space.getId(), admin.getId(), true, userId);
+            verify(chatSpaceValidator).ensureCanRemoveSpaceMember(space.getId(), admin.getId(), true, userId);
         }
 
         @Test
@@ -697,7 +696,7 @@ class ChatSpaceServiceImplUnitTest {
             // Arrange: the caller is no owner or admin, and the check refuses removing someone else.
             when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of());
             doThrow(new ForbiddenException(ExceptionDomainKazanError.SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED))
-                    .when(chatValidator).ensureCanRemoveSpaceMember(space.getId(), admin.getId(), false, userId);
+                    .when(chatSpaceValidator).ensureCanRemoveSpaceMember(space.getId(), admin.getId(), false, userId);
 
             // Act and Assert: the removal is refused, nothing is deleted and nobody is told.
             assertThatThrownBy(() -> service.removeMember(admin, organizationId, space.getId(), userId))
@@ -715,7 +714,7 @@ class ChatSpaceServiceImplUnitTest {
             // Act and Assert: the removal answers as a missing space, with no check or delete after it.
             assertThatThrownBy(() -> service.removeMember(admin, organizationId, space.getId(), userId))
                     .isInstanceOf(NotFoundException.class);
-            verifyNoInteractions(chatValidator, chatSpaceMemberRepository, applicationEventPublisher);
+            verifyNoInteractions(chatSpaceValidator, chatSpaceMemberRepository, applicationEventPublisher);
         }
     }
 
@@ -798,12 +797,12 @@ class ChatSpaceServiceImplUnitTest {
             service.addOrganizationGroups(admin, organizationId, space.getId(), request);
 
             // Assert: the space lock comes first, then the assign, then the count the limit is checked on.
-            InOrder order = inOrder(chatSpaceRepository, chatSpaceOrganizationGroupRepository, chatValidator);
+            InOrder order = inOrder(chatSpaceRepository, chatSpaceOrganizationGroupRepository, chatSpaceValidator);
             order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(space.getId(), organizationId);
             order.verify(chatSpaceOrganizationGroupRepository).insertGroupsIfAbsent(space.getId(), request.groupIds(),
                     admin.getId());
             order.verify(chatSpaceOrganizationGroupRepository).countLiveGroupsBySpaceId(space.getId());
-            order.verify(chatValidator).ensureSpaceOrganizationGroupLimitNotExceeded(space.getId(), 1);
+            order.verify(chatSpaceValidator).ensureSpaceOrganizationGroupLimitNotExceeded(space.getId(), 1);
         }
 
         @Test
@@ -815,7 +814,7 @@ class ChatSpaceServiceImplUnitTest {
             when(chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(space.getId()))
                     .thenReturn(groupsAboveTheLimit);
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED))
-                    .when(chatValidator).ensureSpaceOrganizationGroupLimitNotExceeded(space.getId(),
+                    .when(chatSpaceValidator).ensureSpaceOrganizationGroupLimitNotExceeded(space.getId(),
                             groupsAboveTheLimit);
 
             // Act and Assert: the assignment is refused, which rolls it back, and nobody is told.
@@ -832,7 +831,7 @@ class ChatSpaceServiceImplUnitTest {
             when(chatSpaceOrganizationGroupRepository.findLiveOrganizationGroups(organizationId, request.groupIds()))
                     .thenReturn(List.of());
             doThrow(new NotFoundException(ExceptionDomainAccessError.NOT_GROUP_FOUND))
-                    .when(chatValidator).ensureSpaceOrganizationGroupsLive(request.groupIds(), List.of());
+                    .when(chatSpaceValidator).ensureSpaceOrganizationGroupsLive(request.groupIds(), List.of());
 
             // Act and Assert: the assignment is refused before anything is written or told.
             assertThatThrownBy(() -> service.addOrganizationGroups(admin, organizationId, space.getId(), request))
@@ -881,7 +880,7 @@ class ChatSpaceServiceImplUnitTest {
             service.removeOrganizationGroup(organizationId, space.getId(), groupId);
 
             // Assert: the check learns that one assignment was taken off.
-            verify(chatValidator).ensureSpaceOrganizationGroupAssigned(space.getId(), groupId, 1);
+            verify(chatSpaceValidator).ensureSpaceOrganizationGroupAssigned(space.getId(), groupId, 1);
         }
 
         @Test
@@ -905,7 +904,7 @@ class ChatSpaceServiceImplUnitTest {
             // Arrange: taking the group off removes no assignment, which the validator refuses.
             when(chatSpaceOrganizationGroupRepository.deleteBySpaceIdAndGroupId(space.getId(), groupId)).thenReturn(0);
             doThrow(new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND))
-                    .when(chatValidator).ensureSpaceOrganizationGroupAssigned(space.getId(), groupId, 0);
+                    .when(chatSpaceValidator).ensureSpaceOrganizationGroupAssigned(space.getId(), groupId, 0);
 
             // Act and Assert: the group is reported missing and nobody is told.
             assertThatThrownBy(() -> service.removeOrganizationGroup(organizationId, space.getId(), groupId))

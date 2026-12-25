@@ -26,7 +26,7 @@ Kazan is where the work happens and Kalkan is where the standard is kept. A defi
 
 Oba is not a monitoring tool. It stores no metrics or logs and evaluates no alert rules. It takes signals from the monitoring and security tools an organization already runs, and answers what a signal means, who is on it and how its handling is proven. A status that stops arriving is shown as unknown, never as the last green value.
 
-The `oba` CLI reaches every app from the terminal (`oba kazan`, `oba otak`, `oba kalkan`, `oba kaya`, `oba ulak`, `oba drive`), so agents work through the same API as people. `kazan-mobile` is the Kazan app for phones.
+The `oba` CLI reaches every app from the terminal (`oba kazan`, `oba otak`, `oba kalkan`, `oba kaya`, `oba ulak`, `oba drive`, `oba chat`), so agents work through the same API as people. `kazan-mobile` is the Kazan app for phones.
 
 ## Architecture
 
