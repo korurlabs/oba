@@ -109,7 +109,7 @@
         "undoTooLate": "It is too late to undo this.",
         "notPutBack": "This mail was not sent, but we could not put it back as it was. It was moved or deleted in the meantime.",
         "noDrive": "You have no access to Drive. Ask your administrator for it.",
-        "senderRefused": "You cannot send from this address.",
+        "senderRefused": "You can no longer send from this address, so this mail was not sent. Your text is still here.",
         "recipientInvalid": "This is not a full mail address.",
         "notSent": "The mail server did not accept this mail. It was not sent.",
         "sendUnclear": "We could not confirm that this mail was sent. Check Sent before you try again.",
@@ -121,7 +121,8 @@
         "mailboxFull": "Your mailbox is full. Delete some mail first.",
         "alreadyInBin": "This mail is in the bin already.",
         "busy": "Your mailbox is busy, so this was not done yet. Try again in {seconds, plural, one {# second} other {# seconds}}.",
-        "busySend": "Your mailbox is busy, so this mail was not sent yet. Your text and files are still here. Try again in {seconds, plural, one {# second} other {# seconds}}."
+        "busySend": "Your mailbox is busy, so this mail was not sent yet. Your text and files are still here. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+        "mailTooLarge": "This mail is too large for the mail server, which takes at most {limit, number} MB. Your text is still here."
       }
     },
     "response": {
@@ -191,6 +192,8 @@
       "tooMany": "A mail can have at most {count} files.",
       "tooLargeTogether": "{name} was not attached. The files of one mail can be at most 25 MB together.",
       "quotaUsed": "{name} was not attached. You have uploaded 300 MB in an hour, which is the most. Try again later.",
+      "noFile": "{name} was not attached. The file could not be read. Pick it again.",
+      "tooLargeForServer": "{name} was not attached. The mail server takes at most {limit, number} MB.",
       "failed": "{name} was not attached. {reason}",
       "stopped": "The upload stopped because you left the mail. Attach the file again.",
       "download": "Download {name}",
