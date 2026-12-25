@@ -184,7 +184,7 @@ describe("menuApps", () => {
       ["kaya", "https://y.test"],
       ["kalkan", "https://l.test"],
       ["otak", "https://o.test"],
-      ["chat", "https://k.test/chats"],
+      ["chat", "https://t.test"],
       ["drive", "https://r.test"],
       ["vault", "https://v.test"],
     ]);

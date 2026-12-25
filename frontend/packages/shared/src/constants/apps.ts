@@ -88,8 +88,8 @@ export function accountOnboardingUrl(callbackUrl: string, appBaseUrl: string): s
 
 /**
  * The Oba web apps an organization works in, in catalogue order. Account is
- * not one of them, because it holds the user's own pages. Mail and Chat are
- * not, although the API knows their grants: no deployment serves them yet.
+ * not one of them, because it holds the user's own pages. Mail is not, although
+ * the API knows its grant: no deployment serves it yet.
  */
 export const OBA_APP_IDS = [
   "kazan",
@@ -97,6 +97,7 @@ export const OBA_APP_IDS = [
   "kalkan",
   "otak",
   "drive",
+  "chat",
   "ulak",
 ] as const satisfies readonly ObaAppId[];
 
@@ -134,18 +135,8 @@ export const APP_MARKS: Record<ObaAppId | MenuAppId, AppMark> = {
   account: AccountMark,
 };
 
-/** The page of Kazan that holds the chat. */
-export const CHAT_PATH = "/chats";
-
 function menuAppUrl(id: MenuAppId, { appUrls, vaultUrl }: RuntimeConfig): string {
-  switch (id) {
-    case "chat":
-      return appUrls.kazan + CHAT_PATH;
-    case "vault":
-      return vaultUrl;
-    default:
-      return appUrls[id];
-  }
+  return id === "vault" ? vaultUrl : appUrls[id];
 }
 
 /** The apps of the app menu with their addresses in this deployment, in menu order. */

@@ -81,12 +81,10 @@ describe("canOpenApp", () => {
     expect(canOpenApp(null, "mail")).toBe(false);
   });
 
-  test("chat needs Kazan and Chat from the same ACTIVE organization", () => {
-    expect(canOpenApp(me([organization("Korur", ["KAZAN", "CHAT"])]), "chat")).toBe(true);
+  test("chat needs its own grant from an ACTIVE organization, and not Kazan's", () => {
+    expect(canOpenApp(me([organization("Korur", ["CHAT"])]), "chat")).toBe(true);
     expect(canOpenApp(me([organization("Korur", ["KAZAN"])]), "chat")).toBe(false);
-    expect(
-      canOpenApp(me([organization("One", ["KAZAN"]), organization("Two", ["CHAT"])]), "chat")
-    ).toBe(false);
+    expect(canOpenApp(me([organization("Closed", ["CHAT"], "DISABLED")]), "chat")).toBe(false);
     expect(canOpenApp(null, "chat")).toBe(false);
   });
 

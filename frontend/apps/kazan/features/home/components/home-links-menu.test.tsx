@@ -108,7 +108,7 @@ describe("HomeLinksMenu", () => {
       ["https://kaya.example.test", "Agents"],
       ["https://kalkan.example.test", "Pages"],
       ["https://otak.example.test", "Relations"],
-      ["/chats", "Chat"],
+      ["https://chat.example.test", "Chat"],
       ["https://drive.example.test", "Drive"],
       ["https://vault.example.test", "Vault"],
       ["https://betiks.korur.com", "apps.betiks.name"],
