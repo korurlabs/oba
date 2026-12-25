@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -16,8 +17,11 @@ import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailFolders;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
@@ -206,6 +210,39 @@ class MailChangeHelperUnitTest {
     }
 
     @Nested
+    @DisplayName("Throwing away")
+    class Discard {
+
+        private final MailLocation location = new MailLocation(MailboxKey.OWN, MailTestBench.AYLA_ACCOUNT, "m1");
+
+        private void discard() {
+            helper.discard(bench.accessHelper.open(), location, new MailFolders(
+                    bench.mailClient.listMailboxes(MailTestBench.AYLA, MailTestBench.AYLA_ACCOUNT)));
+        }
+
+        @Test
+        @DisplayName("The mail is in the trash and nowhere else")
+        void mail_goesToTheTrash() {
+            // Act: throw it away.
+            discard();
+
+            // Assert: every other folder is gone.
+            assertThat(bench.stalwart.callsOf("Email/set").getFirst().path("update").path("m1").toString())
+                    .isEqualTo("{\"mailboxIds\":{\"f-trash\":true}}");
+        }
+
+        @Test
+        @DisplayName("A mail that is gone is not found")
+        void goneMail_throwsNotFound() {
+            // Arrange: destroyed in between.
+            bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"notFound\"}}}");
+
+            // Act and Assert: nothing to throw away.
+            assertThatThrownBy(this::discard).isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
     @DisplayName("Putting back")
     class Restore {
 
@@ -267,6 +304,39 @@ class MailChangeHelperUnitTest {
             assertThatThrownBy(() -> helper.restore(bench.accessHelper.open(), restore))
                     .isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking whether a mail can be put back")
+    class EnsureRestorable {
+
+        private final MailRestore restore = new MailRestore("own.m1", List.of("f-inbox"), "f-junk", Map.of());
+
+        @ParameterizedTest
+        @ValueSource(strings = {"f-junk", "f-inbox"})
+        @DisplayName("One that is where the change put it, or back already, can be")
+        void mailInPlace_passes(String folderId) {
+            // Arrange: nobody else moved it.
+            bench.stalwart.answerMethod("Email/get", mailIn(folderId));
+
+            // Act: check it.
+            helper.ensureRestorable(bench.accessHelper.open(), restore);
+
+            // Assert: a check changes nothing.
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("One that was moved on cannot")
+        void movedOnMail_throwsNotFound() {
+            // Arrange: somebody put it in the bin.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-trash"));
+
+            // Act and Assert: too late.
+            assertThatThrownBy(() -> helper.ensureRestorable(bench.accessHelper.open(), restore))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
         }
     }
 }
