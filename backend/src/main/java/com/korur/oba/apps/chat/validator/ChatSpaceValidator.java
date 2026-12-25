@@ -15,6 +15,7 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.entity.ChatSpace;
+import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -36,8 +37,10 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * the organization's space limit here, refuses an update based on an
  * outdated version, keeps a space that still holds a live channel from
  * being deleted, lets only owners and admins take someone else off a
- * space, and checks the organization groups assigned to a space. It
- * depends on nothing but logging, so the space query
+ * space, and checks the organization groups assigned to a space; the space
+ * group writes call it to hold a space's group limit and to refuse a
+ * rename based on an outdated version. It depends on
+ * nothing but logging, so the space query
  * service, which the channel and pull request share services reach, can use
  * it without a constructor cycle through the wider chat validator.
  *
@@ -269,6 +272,61 @@ public class ChatSpaceValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_VERSION_OUTDATED,
                     space.getId(), version, space.getVersion());
             throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures a space has room for one more group (section).
+     *
+     * Bigger picture:
+     * A space's channel column stays short enough to scan, so a space holds
+     * at most {@link ChatConstant#MAX_GROUPS_PER_SPACE} live groups. The
+     * caller counts the groups under the space-row lock. The refusal is a
+     * client mistake, so it is logged at info.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param spaceId    the space
+     * @param liveGroups the number of live groups the space has now
+     * @throws ValidationException VAL_CHAT_SPACE_GROUP_LIMIT_REACHED when the space is at the limit already
+     */
+    public void ensureSpaceGroupLimitNotReached(UUID spaceId, long liveGroups) {
+        // A space at the limit takes no further group.
+        if (liveGroups >= ChatConstant.MAX_GROUPS_PER_SPACE) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_GROUP_LIMIT_REACHED,
+                    spaceId, liveGroups);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_GROUP_LIMIT_REACHED);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures a rename of a space group is based on its stored version.
+     *
+     * Bigger picture:
+     * Two admins who rename the same group from the same copy would otherwise overwrite each other
+     * silently; the second one is refused and reloads. A concurrent rename that passes this check at the
+     * same moment fails at the flush on Hibernate's optimistic lock, which also answers 409. The refusal
+     * is a client conflict, not refused access, so it is logged at info.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     * @param group   the stored group
+     * @param version the version the client read
+     * @throws ConflictException STA_CHAT_SPACE_GROUP_VERSION_OUTDATED when another rename was stored since
+     */
+    public void ensureSpaceGroupVersionCurrent(ChatSpaceGroup group, long version) {
+        // A version other than the stored one means another admin renamed the group since the client read it.
+        if (version != group.getVersion()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_SPACE_GROUP_VERSION_OUTDATED, group.getId(), version,
+                    group.getVersion());
+            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_GROUP_VERSION_OUTDATED);
         }
     }
 }
