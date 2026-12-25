@@ -118,8 +118,9 @@ export const mailSchema = mailSummarySchema.extend({
     .object({ texts: z.record(ReplyVersionSchema, z.string()) })
     .nullable()
     .default(null),
+  /** `isFree` is null when the user's own calendar could not be read. */
   invitation: eventTimeSchema
-    .and(z.object({ isFree: z.boolean() }))
+    .and(z.object({ isFree: z.boolean().nullable() }))
     .nullable()
     .default(null),
   /** Why a dangerous mail was kept out of the inbox. */
