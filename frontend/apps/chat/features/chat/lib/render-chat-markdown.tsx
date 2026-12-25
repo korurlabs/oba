@@ -1,7 +1,7 @@
 /**
  * Renders a chat message's markdown as React elements.
  *
- * Kazan has no read-only markdown renderer, and a Tiptap instance per
+ * Chat has no other read-only markdown renderer, and a Tiptap instance per
  * message would be heavy, so this is a small parser for the subset the
  * composer writes: bold, italic, strike, inline code, fenced code blocks,
  * links, lists and quotes, plus the chat tokens. It builds elements directly
