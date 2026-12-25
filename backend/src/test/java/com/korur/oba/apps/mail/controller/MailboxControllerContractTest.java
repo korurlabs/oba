@@ -139,6 +139,20 @@ class MailboxControllerContractTest {
         }
 
         @Test
+        @DisplayName("showRemoteImages asks for the pictures on other servers")
+        void showRemoteImages_showsThePictures() throws Exception {
+            // Arrange: a mail with one.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-inbox\":true},"
+                    + "\"htmlBody\":[{\"partId\":\"1\",\"size\":40,\"type\":\"text/html\"}],"
+                    + "\"bodyValues\":{\"1\":{\"value\":\"<img src='https://t.test/a'>\"}}}]}");
+
+            // Act and Assert: nothing is left out.
+            mockMvc.perform(read("/mail/messages/own.m1").param("showRemoteImages", "true"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.hasBlockedImages").value(false));
+        }
+
+        @Test
         @DisplayName("A mail the user does not have answers 404")
         void unknownMail_answers404() throws Exception {
             // Arrange: the server knows no such mail.

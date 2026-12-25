@@ -53,6 +53,12 @@ public record MailFolders(List<StalwartMailbox> folders) {
     public boolean isIn(String role, StalwartEmail email) {
         // The mailbox may not have such a folder yet
         Optional<StalwartMailbox> folder = selectByRole(role);
+        // Without the folder no mail is in it
+        return contains(folder, email);
+    }
+
+    private boolean contains(Optional<StalwartMailbox> folder, StalwartEmail email) {
+        // A mail names every folder it is in
         return folder.isPresent() && email.mailboxIds().containsKey(folder.get().id());
     }
 
