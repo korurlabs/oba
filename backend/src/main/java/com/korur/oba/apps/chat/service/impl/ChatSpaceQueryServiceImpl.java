@@ -113,7 +113,7 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_OF_GROUP_LISTING,
                 organizationId, groupId);
 
-        // The live spaces the live group is assigned to.
+        // The live spaces the group is assigned to, also once it is deleted.
         List<UUID> spacesOfTheGroup = chatSpaceOrganizationGroupRepository.findSpaceIdsByOrganizationIdAndGroupId(
                 organizationId, groupId);
 
