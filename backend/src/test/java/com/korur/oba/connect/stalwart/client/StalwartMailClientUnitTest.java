@@ -136,7 +136,7 @@ class StalwartMailClientUnitTest {
         }
 
         @Test
-        @DisplayName("The next page is counted from the last mail seen, and a mail that is gone is told apart")
+        @DisplayName("The next page is counted from the last mail seen")
         void nextPage_goesOnAfterTheLastMail() {
             // Arrange: nothing older.
             stalwart.answerMethod("Email/query", "{\"ids\":[]}");
@@ -149,9 +149,15 @@ class StalwartMailClientUnitTest {
             JsonNode query = stalwart.callsOf("Email/query").getFirst();
             assertThat(query.path("anchor").asString()).isEqualTo("m1");
             assertThat(query.path("anchorOffset").asInt()).isEqualTo(1);
+        }
 
-            // Act and Assert: the mail was moved elsewhere meanwhile.
+        @Test
+        @DisplayName("A list that no longer has the mail to go on after is told apart from a missing mailbox")
+        void lastMailGone_throwsNotFound() {
+            // Arrange: the mail was moved elsewhere meanwhile.
             stalwart.refuseMethod("Email/query", "anchorNotFound");
+
+            // Act and Assert: the caller can start again with the newest mails.
             assertThatThrownBy(() -> client.listEmails(TOKEN, ACCOUNT, "f1", null, "m1", 50))
                     .isInstanceOf(NotFoundException.class)
                     .hasMessage(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND.getMessage());

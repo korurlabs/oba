@@ -43,7 +43,8 @@ public class MailboxMessageQueryRequest {
     @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN, message = "This is no id of a mail")
     private String before;
 
-    @Schema(description = "The most mails of the page", example = "50")
+    @Schema(description = "The most mails of the page", example = "50", defaultValue = "50",
+            requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     @Min(value = 1, message = "A page has at least 1 mail")
     @Max(value = MailboxConstant.PAGE_MAX_SIZE, message = "A page has at most 100 mails")
     private int limit = MailboxConstant.PAGE_DEFAULT_SIZE;

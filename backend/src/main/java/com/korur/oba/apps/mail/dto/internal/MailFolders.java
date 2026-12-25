@@ -15,8 +15,8 @@ import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
  *
  * @docType STANDARD
  * @author Merthan Tukus
- * @since 2026-12-24
- * @updated 2026-12-24
+ * @since 2026-12-25
+ * @updated 2026-12-25
  * @param folders every folder of the mailbox
  */
 public record MailFolders(List<StalwartMailbox> folders) {
