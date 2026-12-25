@@ -13,7 +13,6 @@ import org.jsoup.parser.Parser;
 // 3. Java SDK
 import java.io.IOException;
 import java.util.Iterator;
-import java.util.Locale;
 import java.util.Optional;
 
 // 4. Internal
@@ -30,8 +29,6 @@ import com.korur.oba.apps.mail.constant.MailHtmlConstant;
  */
 public final class MailHtmlOutputUtil {
 
-    private static final String OUTPUT_FULL = "The HTML is too long to write";
-
     private MailHtmlOutputUtil() {
         throw new UnsupportedOperationException("Utility class should not be instantiated");
     }
@@ -45,14 +42,7 @@ public final class MailHtmlOutputUtil {
      */
     public static boolean isSafe(Element body, boolean showRemoteImages) {
         // Everything in it, whatever the filter did with it
-        for (Iterator<Node> nodes = new NodeIterator<>(body, Node.class); nodes.hasNext(); ) {
-            Node node = nodes.next();
-            // The body itself is not written
-            if (node != body && !isSafeNode(node, showRemoteImages)) {
-                return false;
-            }
-        }
-        return true;
+        return isEveryNodeSafe(body, showRemoteImages);
     }
 
     /**
@@ -63,18 +53,9 @@ public final class MailHtmlOutputUtil {
      * @return whether its words, tags and attributes together are too long
      */
     public static boolean isTooLong(Element root) {
-        long length = 0;
         // Until the end of the document, or until it is too much
-        for (Iterator<Node> nodes = new NodeIterator<>(root, Node.class); nodes.hasNext()
-                && length <= MailHtmlConstant.DOCUMENT_MAX_LENGTH; ) {
-            Node node = nodes.next();
-            // Words are written once, a tag with everything it carries
-            if (node instanceof TextNode words) {
-                length += words.getWholeText().length();
-            } else if (node instanceof Element element) {
-                length += measure(element);
-            }
-        }
+        long length = measureUpToLimit(root);
+        // The limit itself still passes
         return length > MailHtmlConstant.DOCUMENT_MAX_LENGTH;
     }
 
@@ -85,12 +66,10 @@ public final class MailHtmlOutputUtil {
      * @return the characters of its name and of the names and values of its attributes
      */
     public static long measure(Element element) {
-        long length = element.normalName().length();
         // The names count too: a tag can have hundreds of attributes without a value
-        for (Attribute attribute : element.attributes()) {
-            length += attribute.getKey().length() + attribute.getValue().length();
-        }
-        return length;
+        long attributesLength = measureAttributes(element);
+        // With the name of the tag itself
+        return element.normalName().length() + attributesLength;
     }
 
     /**
@@ -111,80 +90,55 @@ public final class MailHtmlOutputUtil {
         }
     }
 
-    /**
-     * Tells whether a tag may carry an attribute.
-     *
-     * @param tag              the name of the tag
-     * @param attribute        the attribute with its value
-     * @param showRemoteImages whether the reader asked for the pictures on other servers
-     * @return whether it does nothing but what {@link MailHtmlConstant} names
-     */
-    public static boolean isSafeAttribute(String tag, Attribute attribute, boolean showRemoteImages) {
-        // These only say how something looks
-        if (MailHtmlConstant.ALLOWED_ATTRIBUTES.contains(attribute.getKey())) {
-            return true;
-        }
-        // Only a picture loads something
-        if (MailHtmlConstant.TAG_IMAGE.equals(tag)) {
-            return MailHtmlConstant.IMAGE_ADDRESS.equals(attribute.getKey())
-                    && isShownImage(attribute.getValue(), showRemoteImages);
-        }
-        // Only a link leads somewhere
-        if (MailHtmlConstant.TAG_LINK.equals(tag)) {
-            return attribute.getValue().equals(MailHtmlConstant.LINK_ATTRIBUTES.get(attribute.getKey()))
-                    || (MailHtmlConstant.LINK_ADDRESS.equals(attribute.getKey())
-                    && isLinkAddress(attribute.getValue()));
-        }
-        return false;
-    }
-
-    /**
-     * Tells whether a picture may be shown.
-     *
-     * @param address          its address
-     * @param showRemoteImages whether the reader asked for the pictures on other servers
-     * @return whether it came with the mail, or is on another server and wanted
-     */
-    public static boolean isShownImage(String address, boolean showRemoteImages) {
-        String source = address.trim().toLowerCase(Locale.ROOT);
-        // A picture that came with the mail tells nobody anything
-        for (String embedded : MailHtmlConstant.EMBEDDED_IMAGES) {
-            if (source.startsWith(embedded)) {
-                return true;
-            }
-        }
-        // Everything else tells its owner who opened the mail, and when
-        return showRemoteImages && source.startsWith(MailHtmlConstant.IMAGE_PROTOCOL_SHOWN);
-    }
-
-    private static boolean isLinkAddress(String address) {
-        String target = address.trim().toLowerCase(Locale.ROOT);
-        // An address of any other kind can hold a script
-        for (String protocol : MailHtmlConstant.LINK_PROTOCOLS) {
-            if (target.startsWith(protocol + ":")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean isSafeNode(Node node, boolean showRemoteImages) {
-        // Words are escaped when they are written; every other content, a CDATA section too, goes out as it is
-        if (!(node instanceof Element element)) {
-            return node instanceof TextNode && !(node instanceof CDataNode);
-        }
-        // Inside a drawing or a formula the same tag means something else
-        if (!MailHtmlConstant.ALLOWED_TAGS.contains(element.tagName())
-                || !Parser.NamespaceHtml.equals(element.tag().namespace())) {
-            return false;
-        }
+    private static boolean isEveryNodeSafe(Element body, boolean showRemoteImages) {
         // One that is not named is enough
-        for (Attribute attribute : element.attributes()) {
-            if (!isSafeAttribute(element.tagName(), attribute, showRemoteImages)) {
+        for (Iterator<Node> nodes = new NodeIterator<>(body, Node.class); nodes.hasNext(); ) {
+            Node node = nodes.next();
+            // Words are escaped when they are written; every other content, a CDATA section too, goes out as it is
+            if (!(node instanceof Element) && (!(node instanceof TextNode) || node instanceof CDataNode)) {
                 return false;
+            }
+            // The body itself is not written
+            if (node instanceof Element element && element != body) {
+                // Inside a drawing or a formula the same tag means something else
+                if (!MailHtmlConstant.ALLOWED_TAGS.contains(element.tagName())
+                        || !Parser.NamespaceHtml.equals(element.tag().namespace())) {
+                    return false;
+                }
+                // Each attribute by itself
+                for (Attribute attribute : element.attributes()) {
+                    if (!MailHtmlAttributeUtil.isAllowed(element.tagName(), attribute, showRemoteImages)) {
+                        return false;
+                    }
+                }
             }
         }
         return true;
+    }
+
+    private static long measureUpToLimit(Element root) {
+        long length = 0;
+        // Going on after the limit would only take time
+        for (Iterator<Node> nodes = new NodeIterator<>(root, Node.class); nodes.hasNext()
+                && length <= MailHtmlConstant.DOCUMENT_MAX_LENGTH; ) {
+            Node node = nodes.next();
+            // Words are written once, a tag with everything it carries
+            if (node instanceof TextNode words) {
+                length += words.getWholeText().length();
+            } else if (node instanceof Element element) {
+                length += measure(element);
+            }
+        }
+        return length;
+    }
+
+    private static long measureAttributes(Element element) {
+        long length = 0;
+        // In the order they were written
+        for (Attribute attribute : element.attributes()) {
+            length += attribute.getKey().length() + attribute.getValue().length();
+        }
+        return length;
     }
 
     // Collects what is written and refuses to grow beyond the limit.
@@ -201,7 +155,7 @@ public final class MailHtmlOutputUtil {
         public Appendable append(CharSequence characters, int start, int end) throws IOException {
             // Before it is added, because adding it is what takes the memory
             if (written.length() + (end - start) > MailHtmlConstant.OUTPUT_MAX_LENGTH) {
-                throw new IOException(OUTPUT_FULL);
+                throw new IOException(MailHtmlConstant.OUTPUT_FULL);
             }
             written.append(characters, start, end);
             return this;

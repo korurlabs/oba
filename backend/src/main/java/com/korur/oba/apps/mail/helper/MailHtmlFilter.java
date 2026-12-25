@@ -25,6 +25,7 @@ import java.util.Optional;
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailHtmlConstant;
 import com.korur.oba.apps.mail.dto.internal.FilteredHtml;
+import com.korur.oba.apps.mail.util.MailHtmlAttributeUtil;
 import com.korur.oba.apps.mail.util.MailHtmlOutputUtil;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -190,7 +191,7 @@ public class MailHtmlFilter {
         // Every picture that would be fetched when the mail is shown
         for (Element image : document.select("img[src]")) {
             // Any other would tell its owner who opened the mail, and when
-            if (!MailHtmlOutputUtil.isShownImage(image.attr(MailHtmlConstant.IMAGE_ADDRESS), showRemoteImages)) {
+            if (!MailHtmlAttributeUtil.isShownImage(image.attr(MailHtmlConstant.IMAGE_ADDRESS), showRemoteImages)) {
                 // The picture's description stays, so the reader knows what is missing
                 image.removeAttr(MailHtmlConstant.IMAGE_ADDRESS);
                 hasBlockedImages = true;
