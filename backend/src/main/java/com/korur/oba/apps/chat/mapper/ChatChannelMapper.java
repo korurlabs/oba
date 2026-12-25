@@ -68,9 +68,8 @@ public interface ChatChannelMapper {
     ChatChannel toEntity(ChatChannelCreateRequest request);
 
     /**
-     * Applies the name and the purpose of an update; the type and the visibility never change, and the
-     * slug, the place and the topic are set by the channel service, which keeps the topic on an update
-     * without a version.
+     * Applies the name and the purpose of an update; the type and the visibility never change, and the slug,
+     * the place and the topic are set by the channel service, which keeps them on an update without a version.
      *
      * @docType STANDARD
      * @author Merthan Tukus
