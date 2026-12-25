@@ -17,9 +17,6 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@dnd-kit/core": "catalog:",
-    "@dnd-kit/sortable": "catalog:",
-    "@dnd-kit/utilities": "catalog:",
     "@hookform/resolvers": "catalog:",
     "@oba/shared": "workspace:*",
     "@oba/ui": "workspace:*",
