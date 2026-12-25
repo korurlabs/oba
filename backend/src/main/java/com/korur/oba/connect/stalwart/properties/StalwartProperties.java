@@ -31,7 +31,7 @@ public class StalwartProperties {
      * @return true when the address and the key are set
      */
     public boolean canManageAccounts() {
-        return isConfigured() && managementApiKey != null && !managementApiKey.isBlank();
+        return hasKey(isConfigured());
     }
 
     /**
@@ -52,5 +52,10 @@ public class StalwartProperties {
     public String buildAddress(String path) {
         // Setting the address with or without a slash at the end makes no difference
         return internalUrl.trim().replaceFirst("/$", "") + path;
+    }
+
+    private boolean hasKey(boolean isConfigured) {
+        // A key alone is of no use without a server
+        return isConfigured && managementApiKey != null && !managementApiKey.isBlank();
     }
 }
