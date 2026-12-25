@@ -20,7 +20,6 @@ public final class MailboxExceptionLogConstant {
     public static final String MAIL_NOT_FOUND = "The user has no mail {}";
     public static final String ATTACHMENT_NOT_FOUND = "Mail {} has no such file";
     public static final String FOLDER_MISSING = "The mail server has no folder for the role {} and creates none";
-    public static final String FOLDER_NOT_ALLOWED = "Mail cannot be moved to {}";
     public static final String ATTACHMENT_TOO_LARGE = "A file of {} bytes is over the limit of {}";
     public static final String MEMBER_UNKNOWN = "Mail was asked for by a request without a checked member";
     public static final String MAILBOX_NOT_OWN =

@@ -18,11 +18,10 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
 
     // Also the answer for a mail in a mailbox the user may not open, so an id reveals nothing.
     NOT_MAIL_FOUND("MAIL_NOT_001", "Mail not found.", ExceptionCategory.NOT),
-    NOT_CHANGE_FOUND("MAIL_NOT_002", "This can no longer be undone.", ExceptionCategory.NOT),
+    // 002 is kept for a change that can no longer be undone, which the web app already knows by this code.
     NOT_ATTACHMENT_FOUND("MAIL_NOT_003", "The mail has no such file.", ExceptionCategory.NOT),
 
     VAL_ATTACHMENT_TOO_LARGE("MAIL_VAL_001", "A file can be at most 25 MB.", ExceptionCategory.VAL),
-    VAL_FOLDER_NOT_ALLOWED("MAIL_VAL_002", "Mail cannot be moved to this folder.", ExceptionCategory.VAL),
 
     // An API token carries no sign-in the mail server knows, so it can open no mailbox.
     SEC_SIGN_IN_REQUIRED("MAIL_SEC_001",

@@ -37,7 +37,7 @@ class MailChangeHelperUnitTest {
     void setUp() throws IOException {
         bench = new MailTestBench();
         helper = new MailChangeHelper(bench.validator, bench.mailClient,
-                new StalwartConfig(bench.loggingService).stalwartMailWriteClient(bench.jmapClient), bench.mailLocator,
+                new StalwartConfig(bench.loggingService).stalwartMailWriteClient(bench.jmapClient),
                 bench.loggingService);
         bench.stalwart.answerMethod("Email/get", mailIn("f-inbox"));
         bench.stalwart.answerMethod("Email/set", "{\"updated\":{\"m1\":null}}");

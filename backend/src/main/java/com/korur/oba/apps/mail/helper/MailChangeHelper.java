@@ -35,7 +35,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import static com.korur.oba.connect.stalwart.constant.StalwartJmapConstant.*;
 
 /**
- * Moves and marks mails, and puts them back. Each change answers with what puts it back.
+ * Moves and marks mails. Each change answers with what puts it back.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -52,7 +52,6 @@ public class MailChangeHelper {
     private final MailboxValidator mailboxValidator;
     private final StalwartMailClient stalwartMailClient;
     private final StalwartMailWriteClient stalwartMailWriteClient;
-    private final MailLocator mailLocator;
     private final LoggingService loggingService;
 
     /**
