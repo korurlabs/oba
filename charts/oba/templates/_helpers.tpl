@@ -2,7 +2,7 @@
 The components, in the order they render.
 */}}
 {{- define "oba.components" -}}
-api kazan kaya kalkan otak drive ulak account mail
+api kazan kaya kalkan otak drive chat ulak account mail
 {{- end }}
 
 {{- define "oba.name" -}}

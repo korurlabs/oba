@@ -172,8 +172,12 @@ public class MailboxMessageMapper {
         List<MailboxAttachmentResponse> attachments = new ArrayList<>();
         // Each file under a name that is safe to save it with
         for (StalwartEmailPart file : MailFileListUtil.list(email)) {
-            attachments.add(new MailboxAttachmentResponse(file.blobId(), MailFileNameUtil.clean(file.name()),
-                    MailFileNameUtil.cleanType(file.type()), file.size()));
+            attachments.add(MailboxAttachmentResponse.builder()
+                    .id(file.blobId())
+                    .name(MailFileNameUtil.clean(file.name()))
+                    .contentType(MailFileNameUtil.cleanType(file.type()))
+                    .size(file.size())
+                    .build());
         }
         return attachments;
     }
