@@ -64,7 +64,7 @@ export async function createChatChannel(data: ChatChannelCreateRequest) {
   return res.data;
 }
 
-/** OWNER and ADMIN; 422 `KAZ_VAL_125` for a purpose channel moved into a space, `KAZ_VAL_126` for a group of another space. */
+/** OWNER and ADMIN; 422 `KAZ_VAL_125` for a space that is gone or a purpose channel in one, `KAZ_VAL_126` for a group of another space. */
 export async function updateChatChannel(channelId: string, data: ChatChannelUpdateRequest) {
   const res = await api.put<ApiResponse<ChatChannelResponse>>(API_ROUTES.chat.channel(channelId), data);
   return res.data;
