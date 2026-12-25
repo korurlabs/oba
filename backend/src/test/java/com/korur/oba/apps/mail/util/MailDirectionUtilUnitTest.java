@@ -117,4 +117,35 @@ class MailDirectionUtilUnitTest {
             assertThat(MailDirectionUtil.isOutgoing(MAILBOXES, MailboxKey.OWN, MailboxFolder.ARCHIVE, email)).isFalse();
         }
     }
+
+    @Nested
+    @DisplayName("findSender: which mailbox the next mail leaves from")
+    class FindSender {
+
+        @ParameterizedTest(name = "{0}: {1}")
+        @CsvSource({"Info@example.test,INFO", "ayla@example.test,OWN"})
+        @DisplayName("A mail the user wrote goes on from the address it is from, although its copy is in their own")
+        void outgoingMail_goesOnFromItsAddress(String sender, MailboxKey expected) {
+            // Act and Assert: a mail from info never goes on from Ayla's personal address.
+            assertThat(MailDirectionUtil.findSender(MAILBOXES, MailboxKey.OWN, true,
+                    mail(sender, "berk@example.test"))).contains(expected);
+        }
+
+        @Test
+        @DisplayName("Without the mailbox it was written from there is no sender")
+        void leftMailbox_hasNoSender() {
+            // Act and Assert: Ayla is not in sales any more.
+            assertThat(MailDirectionUtil.findSender(MAILBOXES, MailboxKey.OWN, true,
+                    mail("sales@example.test", "berk@example.test"))).isEmpty();
+        }
+
+        @ParameterizedTest(name = "in {0}")
+        @EnumSource(value = MailboxKey.class, names = {"OWN", "INFO"})
+        @DisplayName("A received mail is answered from the mailbox it arrived in, whoever it is from")
+        void receivedMail_isAnsweredFromWhereItArrived(MailboxKey key) {
+            // Act and Assert: the address of the sender does not count.
+            assertThat(MailDirectionUtil.findSender(MAILBOXES, key, false,
+                    mail("info@example.test", "ayla@example.test"))).contains(key);
+        }
+    }
 }
