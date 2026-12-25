@@ -124,8 +124,7 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
 
     @Override
     public List<ChatSpaceResponse> listSpaces(User user, UUID organizationId) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_LISTING,
-                organizationId, user.getId());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_LISTING);
 
         // Owners and admins see every space, by the rule every chat read shares.
         boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
@@ -140,7 +139,7 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
                 visibleSpaces);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_LISTED,
-                organizationId, user.getId(), responses.size());
+                responses.size());
         return responses;
     }
 
@@ -164,18 +163,18 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
     @Override
     public ChatSpaceGroup getGroupEntityById(UUID organizationId, UUID spaceGroupId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_FINDING,
-                organizationId, spaceGroupId);
+                spaceGroupId);
 
         // A deleted or unknown group, or one of another organization, is reported as missing.
         ChatSpaceGroup group = chatSpaceGroupRepository.findByIdAndOrganizationId(spaceGroupId, organizationId)
                 .orElseThrow(() -> {
                     loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
-                            ChatExceptionLogConstant.CHAT_SPACE_GROUP_NOT_FOUND, spaceGroupId, organizationId);
+                            ChatExceptionLogConstant.CHAT_SPACE_GROUP_NOT_FOUND, spaceGroupId);
                     return new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_GROUP_FOUND);
                 });
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_FOUND,
-                organizationId, spaceGroupId, group.getSpaceId());
+                spaceGroupId, group.getSpaceId());
         return group;
     }
 

@@ -130,16 +130,16 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Transactional
     public ChatSpaceResponse createSpace(User user, UUID organizationId, ChatSpaceCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATING,
-                organizationId, request.memberIds().size());
+                request.memberIds().size());
 
         // The organization is locked first, so two creates count its spaces one after the other.
         organizationQueryService.lockOrganization(organizationId);
         // The organization's live spaces, in its order.
         List<ChatSpace> spaces = chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId);
         // An organization has at most 50 spaces.
-        chatValidator.ensureSpaceLimitNotReached(organizationId, spaces.size());
+        chatValidator.ensureSpaceLimitNotReached(spaces.size());
         // Every requested user is an active member of the organization.
-        chatValidator.ensureSpaceMembersActive(organizationId, request.memberIds(),
+        chatValidator.ensureSpaceMembersActive(request.memberIds(),
                 organizationMemberQueryService.findStatusesByUserIds(organizationId, request.memberIds()));
         // Every requested user may open Chat.
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, request.memberIds());
@@ -157,7 +157,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
                 organizationId, space.getId(), peopleToName));
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATED,
-                space.getId(), organizationId, space.getPosition());
+                space.getId(), space.getPosition());
         // An owner or admin reads every space, which the response tells the client.
         boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
         return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
@@ -215,7 +215,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
         // Every user is an active member of the organization, agents included.
-        chatValidator.ensureSpaceMembersActive(organizationId, request.userIds(),
+        chatValidator.ensureSpaceMembersActive(request.userIds(),
                 organizationMemberQueryService.findStatusesByUserIds(organizationId, request.userIds()));
         // Every user may open Chat.
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, request.userIds());
@@ -264,7 +264,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
         // Every group must be a live group of the same organization.
-        chatValidator.ensureSpaceOrganizationGroupsLive(organizationId, request.groupIds(),
+        chatValidator.ensureSpaceOrganizationGroupsLive(request.groupIds(),
                 chatSpaceOrganizationGroupRepository.findLiveGroupIdsByOrganizationIdAndIds(organizationId,
                         request.groupIds()));
         // Who reads the space before the groups reach anyone.
@@ -315,12 +315,12 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Transactional
     public List<ChatSpaceResponse> orderSpaces(User user, UUID organizationId, ChatSpaceOrderRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_ORDERING,
-                organizationId, request.spaceIds().size());
+                request.spaceIds().size());
 
         // Orders of one organization wait for each other here, so each one checks the order the one before left.
         List<ChatSpace> spaces = chatSpaceRepository.findByOrganizationIdForUpdate(organizationId);
         // The order names every live space of the organization exactly once.
-        chatValidator.ensureLayoutCurrent(organizationId, selectArrangedItems(spaces), request.spaceIds());
+        chatValidator.ensureLayoutCurrent(selectArrangedItems(spaces), request.spaceIds());
         // Each space takes the place the order gives it.
         chatSpaceRepository.saveAllAndFlush(buildSpacesInOrder(spaces, request.spaceIds()));
         // The readers of every space reload the space list.
@@ -329,7 +329,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         List<ChatSpaceResponse> spaceList = chatSpaceQueryService.listSpaces(user, organizationId);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_ORDERED,
-                organizationId, spaces.size());
+                spaces.size());
         return spaceList;
     }
 
@@ -350,9 +350,9 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // The groups the layout names, in its order.
         List<UUID> groupOrder = selectGroupsInTheLayout(request);
         // The layout names every live group of the space exactly once.
-        chatValidator.ensureLayoutCurrent(spaceId, selectArrangedItems(groups), groupOrder);
+        chatValidator.ensureLayoutCurrent(selectArrangedItems(groups), groupOrder);
         // It names every live channel of the space exactly once, on top or in a group.
-        chatValidator.ensureLayoutCurrent(spaceId, selectArrangedItems(channels), selectChannelsInTheLayout(request));
+        chatValidator.ensureLayoutCurrent(selectArrangedItems(channels), selectChannelsInTheLayout(request));
         // Groups and channels take the places the layout gives them.
         chatSpaceGroupRepository.saveAll(buildGroupsInOrder(groups, groupOrder));
         chatChannelRepository.saveAll(buildChannelsInTheLayout(channels, request));
@@ -516,14 +516,14 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
      */
     private void publishOrderChanged(UUID organizationId, List<ChatSpace> spaces) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_ORDER_PUBLISHING,
-                organizationId, spaces.size());
+                spaces.size());
         // Every space gets its own change, so its readers hear of it.
         for (ChatSpace space : spaces) {
             applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.ORDER_CHANGED,
                     organizationId, space.getId(), List.of()));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_ORDER_PUBLISHED,
-                organizationId, spaces.size());
+                spaces.size());
     }
 
     /**

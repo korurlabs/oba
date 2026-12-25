@@ -318,7 +318,7 @@ public class ChatRealtimeListener {
             recipients = findSpaceChangeRecipients(event);
         } catch (RuntimeException failure) {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_SPACE_SIGNAL_PUBLISH_FAILED,
-                    failure, event.type(), event.organizationId(), event.spaceId());
+                    failure, event.type(), event.spaceId());
             return;
         }
         // A space is never read by the whole organization, so without a channel the signal goes to each recipient's own queue.
@@ -353,7 +353,7 @@ public class ChatRealtimeListener {
                     .organizationTopic(event.organizationId(), ChatConstant.CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX));
         } catch (RuntimeException failure) {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_SPACE_REVALIDATION_FAILED,
-                    failure, event.organizationId(), event.spaceId(), usersWhoMayHaveLostTheSpace);
+                    failure, event.spaceId(), usersWhoMayHaveLostTheSpace);
         }
     }
 

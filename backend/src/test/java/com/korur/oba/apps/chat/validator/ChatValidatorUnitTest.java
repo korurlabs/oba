@@ -22,6 +22,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+// 2. Third-party
+
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.List;
@@ -960,7 +962,7 @@ class ChatValidatorUnitTest {
         @DisplayName("Users who are all ACTIVE members pass")
         void activeMembers_pass() {
             // Act and Assert: a user who is an ACTIVE member passes.
-            assertThatCode(() -> validator.ensureSpaceMembersActive(organizationId, List.of(other.getId()),
+            assertThatCode(() -> validator.ensureSpaceMembersActive(List.of(other.getId()),
                     Map.of(other.getId(), OrganizationMemberStatus.ACTIVE))).doesNotThrowAnyException();
         }
 
@@ -968,7 +970,7 @@ class ChatValidatorUnitTest {
         @DisplayName("A user without a membership is refused")
         void userWithoutMembership_isRefused() {
             // Act and Assert: a user with no membership is refused with the space member code.
-            assertThatThrownBy(() -> validator.ensureSpaceMembersActive(organizationId, List.of(other.getId()),
+            assertThatThrownBy(() -> validator.ensureSpaceMembersActive(List.of(other.getId()),
                     Map.of()))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
@@ -979,7 +981,7 @@ class ChatValidatorUnitTest {
         @DisplayName("A member who is not ACTIVE is refused")
         void disabledMember_isRefused() {
             // Act and Assert: a DISABLED member is refused with the space member code.
-            assertThatThrownBy(() -> validator.ensureSpaceMembersActive(organizationId, List.of(other.getId()),
+            assertThatThrownBy(() -> validator.ensureSpaceMembersActive(List.of(other.getId()),
                     Map.of(other.getId(), OrganizationMemberStatus.DISABLED)))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
@@ -995,16 +997,14 @@ class ChatValidatorUnitTest {
         @DisplayName("An organization below the limit may add a space")
         void belowLimit_passes() {
             // Act and Assert: one space below the limit passes.
-            assertThatCode(() -> validator.ensureSpaceLimitNotReached(organizationId,
-                    ChatConstant.MAX_SPACES_PER_ORGANIZATION - 1)).doesNotThrowAnyException();
+            assertThatCode(() -> validator.ensureSpaceLimitNotReached(ChatConstant.MAX_SPACES_PER_ORGANIZATION - 1)).doesNotThrowAnyException();
         }
 
         @Test
         @DisplayName("An organization at the limit is refused another space")
         void atLimit_isRefused() {
             // Act and Assert: an organization at the limit is refused with the limit code.
-            assertThatThrownBy(() -> validator.ensureSpaceLimitNotReached(organizationId,
-                    ChatConstant.MAX_SPACES_PER_ORGANIZATION))
+            assertThatThrownBy(() -> validator.ensureSpaceLimitNotReached(ChatConstant.MAX_SPACES_PER_ORGANIZATION))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_LIMIT_REACHED.getCode());
@@ -1082,7 +1082,7 @@ class ChatValidatorUnitTest {
             UUID secondGroupId = UUID.randomUUID();
 
             // Act and Assert: the check passes.
-            assertThatCode(() -> validator.ensureSpaceOrganizationGroupsLive(UUID.randomUUID(),
+            assertThatCode(() -> validator.ensureSpaceOrganizationGroupsLive(
                     List.of(firstGroupId, secondGroupId), List.of(secondGroupId, firstGroupId)))
                     .doesNotThrowAnyException();
         }
@@ -1095,7 +1095,7 @@ class ChatValidatorUnitTest {
             UUID otherGroupId = UUID.randomUUID();
 
             // Act and Assert: the check answers as a missing group.
-            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupsLive(UUID.randomUUID(),
+            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupsLive(
                     List.of(liveGroupId, otherGroupId), List.of(liveGroupId)))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode")
@@ -1171,7 +1171,7 @@ class ChatValidatorUnitTest {
             UUID second = UUID.randomUUID();
 
             // Act and Assert: an order naming both once, the other way round, is accepted.
-            assertThatCode(() -> validator.ensureLayoutCurrent(UUID.randomUUID(), List.of(first, second),
+            assertThatCode(() -> validator.ensureLayoutCurrent(List.of(first, second),
                     List.of(second, first))).doesNotThrowAnyException();
         }
 
@@ -1182,8 +1182,7 @@ class ChatValidatorUnitTest {
             UUID first = UUID.randomUUID();
 
             // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(UUID.randomUUID(),
-                    List.of(first, UUID.randomUUID()), List.of(first)))
+            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first, UUID.randomUUID()), List.of(first)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
@@ -1196,7 +1195,7 @@ class ChatValidatorUnitTest {
             UUID first = UUID.randomUUID();
 
             // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(UUID.randomUUID(), List.of(first),
+            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first),
                     List.of(first, UUID.randomUUID())))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
@@ -1211,7 +1210,7 @@ class ChatValidatorUnitTest {
             UUID second = UUID.randomUUID();
 
             // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(UUID.randomUUID(), List.of(first, second),
+            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first, second),
                     List.of(first, second, first)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")

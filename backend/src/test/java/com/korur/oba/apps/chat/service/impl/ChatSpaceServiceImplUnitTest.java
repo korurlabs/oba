@@ -26,6 +26,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+// 2. Third-party
+
 // 3. Java SDK
 import java.util.List;
 import java.util.Map;
@@ -273,8 +275,8 @@ class ChatSpaceServiceImplUnitTest {
             ArgumentCaptor<ChatSpace> saved = ArgumentCaptor.forClass(ChatSpace.class);
             verify(chatSpaceRepository).save(saved.capture());
             assertThat(saved.getValue().getPosition()).isEqualTo(5);
-            verify(chatValidator).ensureSpaceLimitNotReached(organizationId, 2);
-            verify(chatValidator).ensureSpaceMembersActive(organizationId, request.memberIds(), statuses);
+            verify(chatValidator).ensureSpaceLimitNotReached(2);
+            verify(chatValidator).ensureSpaceMembersActive(request.memberIds(), statuses);
             verify(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.CHAT, request.memberIds());
             List<ChatSpaceMember> members = savedMembers();
             assertThat(members).extracting(ChatSpaceMember::getUserId).containsExactly(admin.getId(), memberId);
@@ -313,7 +315,7 @@ class ChatSpaceServiceImplUnitTest {
             InOrder order = inOrder(organizationQueryService, chatSpaceRepository, chatValidator);
             order.verify(organizationQueryService).lockOrganization(organizationId);
             order.verify(chatSpaceRepository).findByOrganizationIdOrderByPositionAscIdAsc(organizationId);
-            order.verify(chatValidator).ensureSpaceLimitNotReached(organizationId, 0);
+            order.verify(chatValidator).ensureSpaceLimitNotReached(0);
         }
 
         @Test
@@ -323,7 +325,7 @@ class ChatSpaceServiceImplUnitTest {
             when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId))
                     .thenReturn(List.of(space(0)));
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_LIMIT_REACHED))
-                    .when(chatValidator).ensureSpaceLimitNotReached(organizationId, 1);
+                    .when(chatValidator).ensureSpaceLimitNotReached(1);
 
             // Act and Assert: the create is refused, nothing is stored and nobody is told.
             assertThatThrownBy(() -> service.createSpace(admin, organizationId, request))
@@ -340,7 +342,7 @@ class ChatSpaceServiceImplUnitTest {
             when(organizationMemberQueryService.findStatusesByUserIds(organizationId, request.memberIds()))
                     .thenReturn(Map.of());
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID))
-                    .when(chatValidator).ensureSpaceMembersActive(organizationId, request.memberIds(), Map.of());
+                    .when(chatValidator).ensureSpaceMembersActive(request.memberIds(), Map.of());
 
             // Act and Assert: the create is refused and nobody is named.
             assertThatThrownBy(() -> service.createSpace(admin, organizationId, request))
@@ -500,7 +502,7 @@ class ChatSpaceServiceImplUnitTest {
 
             // Assert: both are checked and named, the space comes back and the change names both users.
             assertThat(response).isSameAs(answer);
-            verify(chatValidator).ensureSpaceMembersActive(organizationId, request.userIds(), statuses);
+            verify(chatValidator).ensureSpaceMembersActive(request.userIds(), statuses);
             verify(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.CHAT, request.userIds());
             verify(chatSpaceMemberRepository).insertMembersIfAbsent(space.getId(), request.userIds());
             ChatSpaceChangedEvent event = publishedEvent();
@@ -519,7 +521,7 @@ class ChatSpaceServiceImplUnitTest {
             when(organizationMemberQueryService.findStatusesByUserIds(organizationId, request.userIds()))
                     .thenReturn(Map.of());
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID))
-                    .when(chatValidator).ensureSpaceMembersActive(organizationId, request.userIds(), Map.of());
+                    .when(chatValidator).ensureSpaceMembersActive(request.userIds(), Map.of());
 
             // Act and Assert: the request is refused before anyone is named or told.
             assertThatThrownBy(() -> service.addMembers(admin, organizationId, space.getId(), request))
@@ -648,7 +650,7 @@ class ChatSpaceServiceImplUnitTest {
 
             // Assert: the group is checked, assigned and counted, the space comes back and only the newcomer is named.
             assertThat(response).isSameAs(answer);
-            verify(chatValidator).ensureSpaceOrganizationGroupsLive(organizationId, request.groupIds(),
+            verify(chatValidator).ensureSpaceOrganizationGroupsLive(request.groupIds(),
                     List.of(groupId));
             verify(chatSpaceOrganizationGroupRepository).insertGroupsIfAbsent(space.getId(), request.groupIds(),
                     admin.getId());
@@ -670,7 +672,7 @@ class ChatSpaceServiceImplUnitTest {
             when(chatSpaceOrganizationGroupRepository.findLiveGroupIdsByOrganizationIdAndIds(organizationId,
                     request.groupIds())).thenReturn(List.of());
             doThrow(new NotFoundException(ExceptionDomainAccessError.NOT_GROUP_FOUND))
-                    .when(chatValidator).ensureSpaceOrganizationGroupsLive(organizationId, request.groupIds(),
+                    .when(chatValidator).ensureSpaceOrganizationGroupsLive(request.groupIds(),
                             List.of());
 
             // Act and Assert: the assignment is refused before anything is written or told.
@@ -823,7 +825,7 @@ class ChatSpaceServiceImplUnitTest {
 
             // Assert: the order was checked against the live spaces, the second space is on top, and the caller
             // gets the space list in the new order.
-            verify(chatValidator).ensureLayoutCurrent(organizationId, List.of(first.getId(), second.getId()),
+            verify(chatValidator).ensureLayoutCurrent(List.of(first.getId(), second.getId()),
                     request.spaceIds());
             assertThat(second.getPosition()).isZero();
             assertThat(first.getPosition()).isEqualTo(1);
@@ -856,7 +858,7 @@ class ChatSpaceServiceImplUnitTest {
             when(chatSpaceRepository.findByOrganizationIdForUpdate(organizationId)).thenReturn(List.of(first));
             ChatSpaceOrderRequest staleRequest = new ChatSpaceOrderRequest(List.of(UUID.randomUUID()));
             doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE)).when(chatValidator)
-                    .ensureLayoutCurrent(organizationId, List.of(first.getId()), staleRequest.spaceIds());
+                    .ensureLayoutCurrent(List.of(first.getId()), staleRequest.spaceIds());
 
             // Act and Assert: the order is refused, no space moves and nobody is told.
             assertThatThrownBy(() -> service.orderSpaces(admin, organizationId, staleRequest))
@@ -918,10 +920,9 @@ class ChatSpaceServiceImplUnitTest {
 
             // Assert: both lists were checked, every group and channel sits where the layout puts it, and the
             // caller gets the space.
-            verify(chatValidator).ensureLayoutCurrent(spaceId, List.of(design.getId(), sales.getId()),
+            verify(chatValidator).ensureLayoutCurrent(List.of(design.getId(), sales.getId()),
                     List.of(sales.getId(), design.getId()));
-            verify(chatValidator).ensureLayoutCurrent(spaceId,
-                    List.of(general.getId(), mockups.getId(), leads.getId()),
+            verify(chatValidator).ensureLayoutCurrent(List.of(general.getId(), mockups.getId(), leads.getId()),
                     List.of(mockups.getId(), leads.getId(), general.getId()));
             assertThat(sales.getPosition()).isZero();
             assertThat(design.getPosition()).isEqualTo(1);
@@ -976,7 +977,7 @@ class ChatSpaceServiceImplUnitTest {
             // The group check runs first with other arguments and passes, so the refusal is stubbed leniently.
             lenient().doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE))
                     .when(chatValidator)
-                    .ensureLayoutCurrent(spaceId, List.of(general.getId(), mockups.getId(), leads.getId()),
+                    .ensureLayoutCurrent(List.of(general.getId(), mockups.getId(), leads.getId()),
                             List.of(mockups.getId(), leads.getId(), general.getId()));
 
             // Act and Assert: the layout is refused, nothing moves and nobody is told.
