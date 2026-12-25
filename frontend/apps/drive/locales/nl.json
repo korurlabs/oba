@@ -12,6 +12,7 @@
     "foldersSection": "Mappen",
     "foldersLoading": "Mappen laden...",
     "foldersError": "De mappen konden niet worden geladen",
+    "foldersEmpty": "Nog geen mappen",
     "showSubfolders": "De mappen in {name} tonen",
     "language": "Taal"
   },

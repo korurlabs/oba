@@ -12,6 +12,7 @@
     "foldersSection": "Klasörler",
     "foldersLoading": "Klasörler yükleniyor...",
     "foldersError": "Klasörler yüklenemedi",
+    "foldersEmpty": "Henüz klasör yok",
     "showSubfolders": "{name} içindeki klasörleri göster",
     "language": "Dil"
   },
