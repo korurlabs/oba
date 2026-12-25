@@ -46,18 +46,6 @@ public interface ChatSpaceGroupRepository extends SoftDeleteRepository<ChatSpace
     List<ChatSpaceGroup> findBySpaceIdInOrderByPositionAscIdAsc(Collection<UUID> spaceIds);
 
     /**
-     * Lists the live groups of one space in their order, for its layout.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-23
-     * @updated 2026-12-24
-     * @param spaceId ID of the space
-     * @return the groups
-     */
-    List<ChatSpaceGroup> findBySpaceIdOrderByPositionAscIdAsc(UUID spaceId);
-
-    /**
      * Counts the live groups of one space, the number its group limit is held against.
      *
      * @docType STANDARD

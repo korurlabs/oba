@@ -36,7 +36,8 @@ public record ChatSpaceLayoutRequest(
         List<@NotNull UUID> channelIds,
 
         @Schema(description = "Every group of the space with its channels, first on top",
-                requiredMode = Schema.RequiredMode.REQUIRED)
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "[{\"spaceGroupId\": "
+                + "\"5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b\", \"channelIds\": []}]")
         @NotNull(message = "Groups are required")
         @Size(max = ChatConstant.MAX_GROUPS_PER_SPACE, message = "At most 50 groups")
         List<@Valid @NotNull Group> groups

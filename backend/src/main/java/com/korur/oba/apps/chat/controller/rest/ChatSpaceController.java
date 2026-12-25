@@ -415,6 +415,7 @@ public class ChatSpaceController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "409", description = "Order stale: not each live space exactly once (KAZ_STA_048)"),
             @ApiResponse(responseCode = "422", description = "Missing spaceIds, a null ID or more than 50 (GEN_VAL_001)"),
@@ -455,6 +456,7 @@ public class ChatSpaceController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
             @ApiResponse(responseCode = "409", description = "Layout stale: not each live channel and group exactly once (KAZ_STA_048)"),

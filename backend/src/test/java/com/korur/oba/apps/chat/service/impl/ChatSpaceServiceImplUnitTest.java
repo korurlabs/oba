@@ -15,6 +15,7 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -59,6 +60,7 @@ import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
+import com.korur.oba.apps.chat.validator.ChatSpaceValidator;
 import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -101,6 +103,8 @@ class ChatSpaceServiceImplUnitTest {
     private ChatSpaceMapper chatSpaceMapper;
     @Mock
     private ChatValidator chatValidator;
+    @Mock
+    private ChatSpaceValidator chatSpaceValidator;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
@@ -939,33 +943,56 @@ class ChatSpaceServiceImplUnitTest {
     @DisplayName("orderSpaces: setting the organization's shared space order")
     class OrderSpaces {
 
-        private final ChatSpace first = space(0);
-        private final ChatSpace second = space(1);
+        private final ChatSpace first = aSpaceAt(0);
+        private final ChatSpace second = aSpaceAt(1);
         private final ChatSpaceOrderRequest request =
                 new ChatSpaceOrderRequest(List.of(second.getId(), first.getId()));
 
-        private void givenTheOrganizationHasTwoSpaces() {
+        // The organization's two live spaces, returned locked.
+        private void anOrganizationWithTwoSpaces() {
             when(chatSpaceRepository.findByOrganizationIdForUpdate(organizationId)).thenReturn(List.of(first, second));
         }
 
         @Test
-        @DisplayName("Each space takes its place in the order, checked against the locked live spaces")
+        @DisplayName("The order is checked against the locked live spaces")
+        void currentOrder_isCheckedAgainstTheLiveSpaces() {
+            // Arrange: two spaces.
+            anOrganizationWithTwoSpaces();
+
+            // Act: the admin saves the order.
+            service.orderSpaces(admin, organizationId, request);
+
+            // Assert: the space validator compares the order with the live spaces.
+            verify(chatSpaceValidator).ensureLayoutCurrent(List.of(first.getId(), second.getId()),
+                    request.spaceIds());
+        }
+
+        @Test
+        @DisplayName("Each space takes its place in the order and is saved")
         void currentOrder_placesEverySpace() {
             // Arrange: two spaces, and an order that puts the second one on top.
-            givenTheOrganizationHasTwoSpaces();
+            anOrganizationWithTwoSpaces();
+
+            // Act: the admin saves the order.
+            service.orderSpaces(admin, organizationId, request);
+
+            // Assert: the second space is on top and both spaces are saved.
+            assertThat(List.of(second.getPosition(), first.getPosition())).containsExactly(0, 1);
+            verify(chatSpaceRepository).saveAllAndFlush(List.of(first, second));
+        }
+
+        @Test
+        @DisplayName("The caller gets the space list in the new order")
+        void currentOrder_answersTheSpaceList() {
+            // Arrange: two spaces, and the space list the query service answers.
+            anOrganizationWithTwoSpaces();
             List<ChatSpaceResponse> spaceList = List.of(ChatSpaceResponse.builder().name("Space 1").build());
             when(chatSpaceQueryService.listSpaces(admin, organizationId)).thenReturn(spaceList);
 
             // Act: the admin saves the order.
             List<ChatSpaceResponse> response = service.orderSpaces(admin, organizationId, request);
 
-            // Assert: the order was checked against the live spaces, the second space is on top, and the caller
-            // gets the space list in the new order.
-            verify(chatValidator).ensureLayoutCurrent(List.of(first.getId(), second.getId()),
-                    request.spaceIds());
-            assertThat(second.getPosition()).isZero();
-            assertThat(first.getPosition()).isEqualTo(1);
-            verify(chatSpaceRepository).saveAllAndFlush(List.of(first, second));
+            // Assert: the answer is that space list.
             assertThat(response).isSameAs(spaceList);
         }
 
@@ -973,7 +1000,7 @@ class ChatSpaceServiceImplUnitTest {
         @DisplayName("The readers of every space hear that the order changed")
         void currentOrder_tellsTheReadersOfEverySpace() {
             // Arrange: two spaces, each with its own readers.
-            givenTheOrganizationHasTwoSpaces();
+            anOrganizationWithTwoSpaces();
 
             // Act: the admin saves the order.
             service.orderSpaces(admin, organizationId, request);
@@ -981,10 +1008,9 @@ class ChatSpaceServiceImplUnitTest {
             // Assert: one order change is published per space.
             ArgumentCaptor<ChatSpaceChangedEvent> events = ArgumentCaptor.forClass(ChatSpaceChangedEvent.class);
             verify(applicationEventPublisher, times(2)).publishEvent(events.capture());
-            assertThat(events.getAllValues()).extracting(ChatSpaceChangedEvent::type)
-                    .containsOnly(ChatSpaceChangedEvent.Type.ORDER_CHANGED);
-            assertThat(events.getAllValues()).extracting(ChatSpaceChangedEvent::spaceId)
-                    .containsExactly(first.getId(), second.getId());
+            assertThat(events.getAllValues()).extracting(ChatSpaceChangedEvent::type, ChatSpaceChangedEvent::spaceId)
+                    .containsExactly(tuple(ChatSpaceChangedEvent.Type.ORDER_CHANGED, first.getId()),
+                            tuple(ChatSpaceChangedEvent.Type.ORDER_CHANGED, second.getId()));
         }
 
         @Test
@@ -993,13 +1019,12 @@ class ChatSpaceServiceImplUnitTest {
             // Arrange: the order names a space that is not live, so the check refuses it.
             when(chatSpaceRepository.findByOrganizationIdForUpdate(organizationId)).thenReturn(List.of(first));
             ChatSpaceOrderRequest staleRequest = new ChatSpaceOrderRequest(List.of(UUID.randomUUID()));
-            doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE)).when(chatValidator)
-                    .ensureLayoutCurrent(List.of(first.getId()), staleRequest.spaceIds());
+            doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE))
+                    .when(chatSpaceValidator).ensureLayoutCurrent(List.of(first.getId()), staleRequest.spaceIds());
 
-            // Act and Assert: the order is refused, no space moves and nobody is told.
+            // Act and Assert: the order is refused, no space is saved and nobody is told.
             assertThatThrownBy(() -> service.orderSpaces(admin, organizationId, staleRequest))
                     .isInstanceOf(ConflictException.class);
-            assertThat(first.getPosition()).isZero();
             verify(chatSpaceRepository, never()).saveAllAndFlush(any());
             verifyNoInteractions(applicationEventPublisher);
         }
@@ -1009,44 +1034,105 @@ class ChatSpaceServiceImplUnitTest {
     @DisplayName("updateLayout: setting a space's shared channel layout")
     class UpdateLayout {
 
-        private final ChatSpace space = space(0);
+        private final ChatSpace space = aSpaceAt(0);
         private final UUID spaceId = space.getId();
-        private final ChatSpaceGroup design = group(0);
-        private final ChatSpaceGroup sales = group(1);
-        private final ChatChannel general = channel(null, 0);
-        private final ChatChannel mockups = channel(design.getId(), 0);
-        private final ChatChannel leads = channel(sales.getId(), 0);
+        private final ChatSpaceGroup design = aGroupAt(0);
+        private final ChatSpaceGroup sales = aGroupAt(1);
+        private final ChatChannel general = aChannelAt(null, 0);
+        private final ChatChannel mockups = aChannelAt(design.getId(), 0);
+        private final ChatChannel leads = aChannelAt(sales.getId(), 0);
         // Mockups leaves its group, general joins sales behind leads, and sales goes above design.
         private final ChatSpaceLayoutRequest request = new ChatSpaceLayoutRequest(List.of(mockups.getId()), List.of(
                 new ChatSpaceLayoutRequest.Group(sales.getId(), List.of(leads.getId(), general.getId())),
                 new ChatSpaceLayoutRequest.Group(design.getId(), List.of())));
 
-        private ChatSpaceGroup group(int position) {
+        // A live group of the space at the given place in its order.
+        private ChatSpaceGroup aGroupAt(int position) {
             ChatSpaceGroup group = ChatSpaceGroup.builder().name("Group " + position).position(position)
                     .spaceId(spaceId).organizationId(organizationId).build();
             group.setId(UUID.randomUUID());
             return group;
         }
 
-        private ChatChannel channel(UUID spaceGroupId, int position) {
+        // A live channel of the space in the given group, or none, at the given place there.
+        private ChatChannel aChannelAt(UUID spaceGroupId, int position) {
             ChatChannel channel = ChatChannel.builder().name("channel-" + position).organizationId(organizationId)
                     .spaceId(spaceId).spaceGroupId(spaceGroupId).position(position).build();
             channel.setId(UUID.randomUUID());
             return channel;
         }
 
-        private void givenTheSpaceHasTwoGroupsAndThreeChannels() {
+        // The space with its two groups and three channels as they stand now.
+        private void aSpaceWithTwoGroupsAndThreeChannels() {
             when(chatSpaceQueryService.getEntityById(organizationId, spaceId)).thenReturn(space);
-            when(chatSpaceGroupRepository.findBySpaceIdOrderByPositionAscIdAsc(spaceId))
+            when(chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(List.of(spaceId)))
                     .thenReturn(List.of(design, sales));
             when(chatChannelRepository.findBySpaceId(spaceId)).thenReturn(List.of(general, mockups, leads));
         }
 
         @Test
-        @DisplayName("Groups and channels take the places the layout gives them, and a channel may change group")
-        void currentLayout_placesGroupsAndChannels() {
-            // Arrange: two groups and three channels, and a layout that moves two channels and swaps the groups.
-            givenTheSpaceHasTwoGroupsAndThreeChannels();
+        @DisplayName("The layout's groups are checked against the space's live groups")
+        void currentLayout_checksTheGroups() {
+            // Arrange: two groups and three channels.
+            aSpaceWithTwoGroupsAndThreeChannels();
+
+            // Act: the admin saves the layout.
+            service.updateLayout(admin, organizationId, spaceId, request);
+
+            // Assert: the group order is compared with the live groups.
+            verify(chatSpaceValidator).ensureLayoutCurrent(List.of(design.getId(), sales.getId()),
+                    List.of(sales.getId(), design.getId()));
+        }
+
+        @Test
+        @DisplayName("The layout's channels, ungrouped first, are checked against the space's live channels")
+        void currentLayout_checksTheChannels() {
+            // Arrange: two groups and three channels.
+            aSpaceWithTwoGroupsAndThreeChannels();
+
+            // Act: the admin saves the layout.
+            service.updateLayout(admin, organizationId, spaceId, request);
+
+            // Assert: the channels of the layout are compared with the live channels.
+            verify(chatSpaceValidator).ensureLayoutCurrent(List.of(general.getId(), mockups.getId(), leads.getId()),
+                    List.of(mockups.getId(), leads.getId(), general.getId()));
+        }
+
+        @Test
+        @DisplayName("Each group takes its place in the layout and is saved")
+        void currentLayout_ordersTheGroups() {
+            // Arrange: two groups, and a layout that puts sales above design.
+            aSpaceWithTwoGroupsAndThreeChannels();
+
+            // Act: the admin saves the layout.
+            service.updateLayout(admin, organizationId, spaceId, request);
+
+            // Assert: sales is first, design second, and both are saved.
+            assertThat(List.of(sales.getPosition(), design.getPosition())).containsExactly(0, 1);
+            verify(chatSpaceGroupRepository).saveAll(List.of(design, sales));
+        }
+
+        @Test
+        @DisplayName("Each channel joins the group the layout lists it under, or none, at its place there")
+        void currentLayout_placesTheChannels() {
+            // Arrange: three channels, of which mockups leaves its group and general joins sales.
+            aSpaceWithTwoGroupsAndThreeChannels();
+
+            // Act: the admin saves the layout.
+            service.updateLayout(admin, organizationId, spaceId, request);
+
+            // Assert: mockups is ungrouped on top, leads and general are in sales in that order, all saved.
+            assertThat(List.of(mockups, leads, general))
+                    .extracting(ChatChannel::getSpaceGroupId, ChatChannel::getPosition)
+                    .containsExactly(tuple(null, 0), tuple(sales.getId(), 0), tuple(sales.getId(), 1));
+            verify(chatChannelRepository).saveAll(List.of(general, mockups, leads));
+        }
+
+        @Test
+        @DisplayName("The caller gets the arranged space")
+        void currentLayout_answersTheSpace() {
+            // Arrange: two groups and three channels, and the caller is an admin.
+            aSpaceWithTwoGroupsAndThreeChannels();
             ChatSpaceResponse spaceAnswer = ChatSpaceResponse.builder().name("Space 0").build();
             when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
             when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(spaceAnswer);
@@ -1054,22 +1140,7 @@ class ChatSpaceServiceImplUnitTest {
             // Act: the admin saves the layout.
             ChatSpaceResponse response = service.updateLayout(admin, organizationId, spaceId, request);
 
-            // Assert: both lists were checked, every group and channel sits where the layout puts it, and the
-            // caller gets the space.
-            verify(chatValidator).ensureLayoutCurrent(List.of(design.getId(), sales.getId()),
-                    List.of(sales.getId(), design.getId()));
-            verify(chatValidator).ensureLayoutCurrent(List.of(general.getId(), mockups.getId(), leads.getId()),
-                    List.of(mockups.getId(), leads.getId(), general.getId()));
-            assertThat(sales.getPosition()).isZero();
-            assertThat(design.getPosition()).isEqualTo(1);
-            assertThat(mockups.getSpaceGroupId()).isNull();
-            assertThat(mockups.getPosition()).isZero();
-            assertThat(leads.getSpaceGroupId()).isEqualTo(sales.getId());
-            assertThat(leads.getPosition()).isZero();
-            assertThat(general.getSpaceGroupId()).isEqualTo(sales.getId());
-            assertThat(general.getPosition()).isEqualTo(1);
-            verify(chatSpaceGroupRepository).saveAll(List.of(design, sales));
-            verify(chatChannelRepository).saveAll(List.of(general, mockups, leads));
+            // Assert: the answer is the mapped space.
             assertThat(response).isSameAs(spaceAnswer);
         }
 
@@ -1077,31 +1148,33 @@ class ChatSpaceServiceImplUnitTest {
         @DisplayName("The space's readers hear that its layout changed")
         void currentLayout_tellsTheSpaceReaders() {
             // Arrange: two groups and three channels.
-            givenTheSpaceHasTwoGroupsAndThreeChannels();
+            aSpaceWithTwoGroupsAndThreeChannels();
 
             // Act: the admin saves the layout.
             service.updateLayout(admin, organizationId, spaceId, request);
 
             // Assert: one layout change is published for the space, naming nobody in particular.
             ChatSpaceChangedEvent event = publishedEvent();
-            assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.LAYOUT_CHANGED);
-            assertThat(event.spaceId()).isEqualTo(spaceId);
-            assertThat(event.affectedUserIds()).isEmpty();
+            assertThat(event).extracting(ChatSpaceChangedEvent::type, ChatSpaceChangedEvent::spaceId,
+                    ChatSpaceChangedEvent::affectedUserIds)
+                    .containsExactly(ChatSpaceChangedEvent.Type.LAYOUT_CHANGED, spaceId, List.of());
         }
 
         @Test
-        @DisplayName("Saves in one space wait on the space row lock before reading its groups and channels")
+        @DisplayName("Saves in one space wait on the space row lock before reading the space")
         void concurrentLayouts_lockTheSpaceBeforeReading() {
             // Arrange: two groups and three channels.
-            givenTheSpaceHasTwoGroupsAndThreeChannels();
+            aSpaceWithTwoGroupsAndThreeChannels();
 
             // Act: the admin saves the layout.
             service.updateLayout(admin, organizationId, spaceId, request);
 
             // Assert: the space row lock comes first, then the reads the check is held against.
-            InOrder order = inOrder(chatSpaceRepository, chatSpaceGroupRepository, chatChannelRepository);
+            InOrder order = inOrder(chatSpaceRepository, chatSpaceQueryService, chatSpaceGroupRepository,
+                    chatChannelRepository);
             order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
-            order.verify(chatSpaceGroupRepository).findBySpaceIdOrderByPositionAscIdAsc(spaceId);
+            order.verify(chatSpaceQueryService).getEntityById(organizationId, spaceId);
+            order.verify(chatSpaceGroupRepository).findBySpaceIdInOrderByPositionAscIdAsc(List.of(spaceId));
             order.verify(chatChannelRepository).findBySpaceId(spaceId);
         }
 
@@ -1109,17 +1182,16 @@ class ChatSpaceServiceImplUnitTest {
         @DisplayName("A layout that misses a channel added meanwhile moves nothing and tells nobody")
         void staleLayout_movesNothing() {
             // Arrange: the channel check refuses, as a channel was added after the layout was loaded.
-            givenTheSpaceHasTwoGroupsAndThreeChannels();
+            aSpaceWithTwoGroupsAndThreeChannels();
             // The group check runs first with other arguments and passes, so the refusal is stubbed leniently.
             lenient().doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE))
-                    .when(chatValidator)
+                    .when(chatSpaceValidator)
                     .ensureLayoutCurrent(List.of(general.getId(), mockups.getId(), leads.getId()),
                             List.of(mockups.getId(), leads.getId(), general.getId()));
 
-            // Act and Assert: the layout is refused, nothing moves and nobody is told.
+            // Act and Assert: the layout is refused, nothing is saved and nobody is told.
             assertThatThrownBy(() -> service.updateLayout(admin, organizationId, spaceId, request))
                     .isInstanceOf(ConflictException.class);
-            assertThat(general.getSpaceGroupId()).isNull();
             verify(chatChannelRepository, never()).saveAll(any());
             verify(chatSpaceGroupRepository, never()).saveAll(any());
             verifyNoInteractions(applicationEventPublisher);

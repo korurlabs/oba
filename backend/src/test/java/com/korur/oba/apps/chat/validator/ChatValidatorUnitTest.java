@@ -1090,65 +1090,6 @@ class ChatValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("ensureLayoutCurrent: an order names exactly the live items, each once")
-    class EnsureLayoutCurrent {
-
-        @Test
-        @DisplayName("An order naming every live item once, in any order, passes")
-        void everyLiveItemOnce_passes() {
-            // Arrange: two live items.
-            UUID first = UUID.randomUUID();
-            UUID second = UUID.randomUUID();
-
-            // Act and Assert: an order naming both once, the other way round, is accepted.
-            assertThatCode(() -> validator.ensureLayoutCurrent(List.of(first, second),
-                    List.of(second, first))).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("An order missing an item added meanwhile is stale")
-        void missingItem_isStale() {
-            // Arrange: a second live item the order does not know of.
-            UUID first = UUID.randomUUID();
-
-            // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first, UUID.randomUUID()), List.of(first)))
-                    .isInstanceOf(ConflictException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
-        }
-
-        @Test
-        @DisplayName("An order naming an item removed meanwhile is stale")
-        void removedItem_isStale() {
-            // Arrange: one live item, and an order that also names one that is gone.
-            UUID first = UUID.randomUUID();
-
-            // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first),
-                    List.of(first, UUID.randomUUID())))
-                    .isInstanceOf(ConflictException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
-        }
-
-        @Test
-        @DisplayName("An order naming an item twice is stale even when it names every live item")
-        void repeatedItem_isStale() {
-            // Arrange: two live items, and an order that names the first one twice.
-            UUID first = UUID.randomUUID();
-            UUID second = UUID.randomUUID();
-
-            // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first, second),
-                    List.of(first, second, first)))
-                    .isInstanceOf(ConflictException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
-        }
-    }
-
-    @Nested
     @DisplayName("ensureSpaceOrganizationGroupAssigned: only an assigned group is taken off a space")
     class EnsureSpaceOrganizationGroupAssigned {
 

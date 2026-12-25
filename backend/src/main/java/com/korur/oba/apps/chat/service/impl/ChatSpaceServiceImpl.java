@@ -44,6 +44,7 @@ import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
+import com.korur.oba.apps.chat.validator.ChatSpaceValidator;
 import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -104,6 +105,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final ChatSpaceMapper chatSpaceMapper;
     private final ChatValidator chatValidator;
+    private final ChatSpaceValidator chatSpaceValidator;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final AppAccessValidator appAccessValidator;
     private final ApplicationEventPublisher applicationEventPublisher;
@@ -365,13 +367,14 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Override
     @Transactional
     public List<ChatSpaceResponse> orderSpaces(User user, UUID organizationId, ChatSpaceOrderRequest request) {
+        // Record how many spaces the order names; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_ORDERING,
                 request.spaceIds().size());
 
         // Orders of one organization wait for each other here, so each one checks the order the one before left.
         List<ChatSpace> spaces = chatSpaceRepository.findByOrganizationIdForUpdate(organizationId);
         // The order names every live space of the organization exactly once.
-        chatValidator.ensureLayoutCurrent(selectArrangedItems(spaces), request.spaceIds());
+        chatSpaceValidator.ensureLayoutCurrent(selectArrangedItems(spaces), request.spaceIds());
         // Each space takes the place the order gives it.
         chatSpaceRepository.saveAllAndFlush(buildSpacesInOrder(spaces, request.spaceIds()));
         // The readers of every space reload the space list.
@@ -379,7 +382,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // The answer is the organization's space list as the caller sees it, in the new order.
         List<ChatSpaceResponse> spaceList = chatSpaceQueryService.listSpaces(user, organizationId);
 
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_ORDERED,
+        // Record the new order, the business event of this write.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_ORDERED,
                 spaces.size());
         return spaceList;
     }
@@ -388,22 +392,23 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Transactional
     public ChatSpaceResponse updateLayout(User user, UUID organizationId, UUID spaceId,
                                           ChatSpaceLayoutRequest request) {
+        // Record which space is arranged; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_LAYOUT_UPDATING,
                 spaceId, request.channelIds().size(), request.groups().size());
 
+        // The space row is locked first, so layout saves and group creates in it see what the last one left.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
-        // Layout saves and group creates in one space wait for each other here, so each sees what the last left.
-        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // The space's live groups and channels as they stand now.
-        List<ChatSpaceGroup> groups = chatSpaceGroupRepository.findBySpaceIdOrderByPositionAscIdAsc(spaceId);
+        List<ChatSpaceGroup> groups = chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(List.of(spaceId));
         List<ChatChannel> channels = chatChannelRepository.findBySpaceId(spaceId);
         // The groups the layout names, in its order.
         List<UUID> groupOrder = selectGroupsInTheLayout(request);
         // The layout names every live group of the space exactly once.
-        chatValidator.ensureLayoutCurrent(selectArrangedItems(groups), groupOrder);
+        chatSpaceValidator.ensureLayoutCurrent(selectArrangedItems(groups), groupOrder);
         // It names every live channel of the space exactly once, on top or in a group.
-        chatValidator.ensureLayoutCurrent(selectArrangedItems(channels), selectChannelsInTheLayout(request));
+        chatSpaceValidator.ensureLayoutCurrent(selectArrangedItems(channels), selectChannelsInTheLayout(request));
         // Groups and channels take the places the layout gives them.
         chatSpaceGroupRepository.saveAll(buildGroupsInOrder(groups, groupOrder));
         chatChannelRepository.saveAll(buildChannelsInTheLayout(channels, request));
@@ -411,11 +416,14 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.LAYOUT_CHANGED,
                 organizationId, spaceId, List.of()));
         // An owner or admin reads every space, which the response tells the client.
-        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
+        boolean callerIsOwnerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
+        // The caller gets the space as the space list shows it.
+        ChatSpaceResponse arrangedSpace = chatSpaceMapper.toResponse(user.getId(), callerIsOwnerOrAdmin, space);
 
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_LAYOUT_UPDATED,
+        // Record the saved layout, the business event of this write.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_LAYOUT_UPDATED,
                 spaceId, channels.size());
-        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
+        return arrangedSpace;
     }
 
     /**
