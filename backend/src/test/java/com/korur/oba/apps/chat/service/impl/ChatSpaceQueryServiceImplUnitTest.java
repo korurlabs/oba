@@ -32,7 +32,7 @@ import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
-import com.korur.oba.apps.chat.validator.ChatValidator;
+import com.korur.oba.apps.chat.validator.ChatSpaceValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -52,7 +52,7 @@ class ChatSpaceQueryServiceImplUnitTest {
     @Mock
     private ChatSpaceMapper chatSpaceMapper;
     @Mock
-    private ChatValidator chatValidator;
+    private ChatSpaceValidator chatSpaceValidator;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
@@ -68,7 +68,7 @@ class ChatSpaceQueryServiceImplUnitTest {
     void setUp() {
         // The real access rule over the mocks, so each test proves the rule the service decides with.
         service = new ChatSpaceQueryServiceImpl(chatSpaceRepository, chatSpaceMemberRepository,
-                chatSpaceOrganizationGroupRepository, chatSpaceMapper, chatValidator,
+                chatSpaceOrganizationGroupRepository, chatSpaceMapper, chatSpaceValidator,
                 new ChatSpaceAccessHelper(organizationMemberQueryService, chatSpaceMemberRepository, loggingService),
                 loggingService);
     }
@@ -261,7 +261,7 @@ class ChatSpaceQueryServiceImplUnitTest {
 
             // Assert: the space comes back and the check is told the member sees it.
             assertThat(found).isSameAs(space);
-            verify(chatValidator).ensureSpaceSeen(space.getId(), userId, true);
+            verify(chatSpaceValidator).ensureSpaceSeen(space.getId(), userId, true);
         }
 
         @Test
@@ -278,7 +278,7 @@ class ChatSpaceQueryServiceImplUnitTest {
 
             // Assert: the space comes back, the check is told the admin sees it, and reading is not asked.
             assertThat(found).isSameAs(space);
-            verify(chatValidator).ensureSpaceSeen(space.getId(), userId, true);
+            verify(chatSpaceValidator).ensureSpaceSeen(space.getId(), userId, true);
             verify(chatSpaceMemberRepository, never()).existsReader(space.getId(), userId);
         }
 
@@ -292,55 +292,11 @@ class ChatSpaceQueryServiceImplUnitTest {
             givenOwnersAndAdmins(Set.of());
             when(chatSpaceMemberRepository.existsReader(space.getId(), userId)).thenReturn(false);
             doThrow(new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND))
-                    .when(chatValidator).ensureSpaceSeen(space.getId(), userId, false);
+                    .when(chatSpaceValidator).ensureSpaceSeen(space.getId(), userId, false);
 
             // Act and Assert: the access check fails as not found.
             assertThatThrownBy(() -> service.verifySpaceAccess(organizationId, userId, space.getId()))
                     .isInstanceOf(NotFoundException.class);
-        }
-    }
-
-    @Nested
-    @DisplayName("readsEverySpace: checking whether a user owns or administers the organization")
-    class ReadsEverySpace {
-
-        @Test
-        @DisplayName("An owner reads every space")
-        void owner_isTrue() {
-            // Arrange: the user owns the organization.
-            givenOwnersAndAdmins(Set.of(userId));
-
-            // Act: chat asks whether the user reads every space.
-            boolean everySpace = service.readsEverySpace(organizationId, userId);
-
-            // Assert: the owner reads every space.
-            assertThat(everySpace).isTrue();
-        }
-
-        @Test
-        @DisplayName("A guest does not")
-        void guest_isFalse() {
-            // Arrange: the user is a guest of the organization.
-            givenOwnersAndAdmins(Set.of());
-
-            // Act: chat asks whether the user reads every space.
-            boolean everySpace = service.readsEverySpace(organizationId, userId);
-
-            // Assert: the guest does not read every space.
-            assertThat(everySpace).isFalse();
-        }
-
-        @Test
-        @DisplayName("A user without a membership does not")
-        void noMembership_isFalse() {
-            // Arrange: the user is no member of the organization.
-            givenOwnersAndAdmins(Set.of(UUID.randomUUID()));
-
-            // Act: chat asks whether the user reads every space.
-            boolean everySpace = service.readsEverySpace(organizationId, userId);
-
-            // Assert: the user does not read every space.
-            assertThat(everySpace).isFalse();
         }
     }
 

@@ -151,8 +151,6 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_FOUND = "Chat space found: organization {}, space {}";
     public static final String CHAT_SPACE_ACCESS_VERIFYING = "Chat space access check: organization {}, user {}, space {}";
     public static final String CHAT_SPACE_ACCESS_VERIFIED = "Chat space access granted: organization {}, user {}, space {}";
-    public static final String CHAT_SPACE_WIDE_READER_CHECKING = "Chat space-wide reader check: organization {}, user {}";
-    public static final String CHAT_SPACE_WIDE_READER_CHECKED = "Chat space-wide reader checked: organization {}, user {}, ownerOrAdmin {}";
     public static final String CHAT_CHANNEL_SPACE_SELECTING = "Chat channel space requested: organization {}, purpose {}, space {}";
     public static final String CHAT_CHANNEL_POSITION_SELECTING = "Chat channel position requested: organization {}, space {}";
     public static final String CHAT_CHANNEL_POSITION_SELECTED = "Chat channel position selected: organization {}, space {}, position {}";

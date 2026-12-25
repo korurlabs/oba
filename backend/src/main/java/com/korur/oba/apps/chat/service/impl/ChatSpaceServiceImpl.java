@@ -26,6 +26,7 @@ import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceMember;
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
 import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
@@ -77,6 +78,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     private final ChatSpaceMemberRepository chatSpaceMemberRepository;
     private final ChatChannelRepository chatChannelRepository;
     private final ChatSpaceQueryService chatSpaceQueryService;
+    private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final ChatSpaceMapper chatSpaceMapper;
     private final ChatValidator chatValidator;
     private final OrganizationMemberQueryService organizationMemberQueryService;
@@ -134,8 +136,9 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATED,
                 space.getId(), organizationId, space.getPosition());
-        return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
-                user.getId()), space);
+        // An owner or admin reads every space, which the response tells the client.
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
+        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
     }
 
     @Override
@@ -154,8 +157,9 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
                 organizationId, spaceId, List.of()));
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_UPDATED, spaceId);
-        return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
-                user.getId()), space);
+        // An owner or admin reads every space, which the response tells the client.
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
+        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
     }
 
     @Override

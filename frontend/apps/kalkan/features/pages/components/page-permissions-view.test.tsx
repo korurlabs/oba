@@ -1,18 +1,18 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { OrganizationMember } from "@oba/shared/features/organizations/schemas";
 import { ApiError } from "@oba/shared/api/axios";
+import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 import type { PageDetail, PagePermission } from "../schemas";
 
 // The page, the grants and the members are fixed values; the view, its gates,
 // its states and the messages are real. The pickers are a stand-in: the shared
-// select reads messages the app merges in at runtime. The page renders on the
-// server only, so the list is checked as it first renders; the list edits
-// themselves are covered by the permission-form tests.
+// select reads messages the app merges in at runtime. The list edits themselves
+// are covered by the permission-form tests.
 type QueryState<T> = { data?: T; error?: unknown };
 
 let pageState: QueryState<PageDetail>;
@@ -116,8 +116,8 @@ const member = (userId: string, role: OrganizationMember["role"]): OrganizationM
   status: "ACTIVE",
 });
 
-function render(): string {
-  return renderToStaticMarkup(
+function view(): ReactElement {
+  return (
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
         <PagePermissionsView pageId={ROOT_ID} />
@@ -125,6 +125,10 @@ function render(): string {
     </QueryClientProvider>
   );
 }
+
+const render = (): string => renderToStaticMarkup(view());
+
+afterEach(cleanup);
 
 beforeEach(() => {
   pageState = { data: root() };
@@ -179,8 +183,21 @@ describe("page permissions view list", () => {
     }
     expect(html).toContain(en.permissions.list.group);
     expect(html).toContain(en.permissions.list.guest);
-    expect(html).not.toContain(en.permissions.unsavedChanges);
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Save access<\/button>/);
+    expect(html).not.toContain(en.pageForm.unsavedChanges);
+    expect(html).not.toContain(en.permissions.save);
+  });
+
+  test("offers to save only while there is a change, and drops it on discard", async () => {
+    const screen = await renderLive(view());
+    const removeBob = en.permissions.list.remove.replace("{name}", "Bob Test");
+    await screen.byAttribute("aria-label", removeBob)[0]?.click();
+    expect(screen.text()).toContain(en.pageForm.unsavedChanges);
+    expect(screen.text()).toContain(en.permissions.save);
+
+    const discard = screen.byTag("button").find((button) => button.text === en.pageForm.discard);
+    await discard?.click();
+    expect(screen.text()).toContain("Bob Test");
+    expect(screen.text()).not.toContain(en.permissions.save);
   });
 
   test("says so when nobody has a grant", () => {
