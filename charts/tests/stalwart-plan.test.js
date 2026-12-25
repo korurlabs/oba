@@ -136,3 +136,41 @@ test("the Mail app knows where the API is, and its own address when it has an In
   assert.doesNotMatch(deployment("oba-mail", []), /name: AUTH_URL/);
   assert.match(deployment("oba-mail", ["mail.ingress.enabled=true", "mail.ingress.hosts[0].host=mail.a.test"]), /name: AUTH_URL\n\s+value: https:\/\/mail\.a\.test\n/);
 });
+
+const role = (values) => plan(values).Role.value.enabledPermissions;
+
+test("everyone who signs in gets the role of a person, without passwords, keys or management", () => {
+  const steps = plan([]);
+  assert.deepEqual(steps.Authentication.value, { defaultUserRoleIds: { "#person": true }, directoryId: "#sign-in" });
+  assert.equal(steps.Role.reference, "person");
+  const { acceptedAudiences, claimUsername, issuerUrl, unscopedTokens } = steps.Directory.value;
+  assert.deepEqual([acceptedAudiences, claimUsername, issuerUrl, unscopedTokens], [{ stalwart: true }, "email", "https://issuer.test", "reject"]);
+  const permissions = Object.keys(steps.Role.value.enabledPermissions);
+  for (const needed of ["emailReceive", "jmapEmailGet", "jmapEmailSubmissionCreate", "jmapBlobUpload", "jmapCalendarEventCreate"]) {
+    assert.ok(permissions.includes(needed), needed);
+  }
+  const allowed = /^(authenticate|emailSend|emailReceive|calendar(AlarmsSend|SchedulingSend|SchedulingReceive)|jmap(CoreEcho|Mailbox|Email|Thread|SearchSnippet|Identity|VacationResponse|Blob|Quota|PushSubscription|AddressBook|ContactCard|Principal|Calendar|ParticipantIdentity)\w*)$/;
+  assert.deepEqual(permissions.filter((permission) => !allowed.test(permission)), []);
+});
+
+test("without mailboxes from Oba, the role opens a mailbox at the first sign-in", () => {
+  const { authenticate, emailSend } = role([]);
+  assert.deepEqual([authenticate, emailSend], [true, true]);
+});
+
+test("with mailboxes from Oba, an account Oba did not open stays shut and still receives", () => {
+  const person = role(accounts);
+  assert.ok(!("authenticate" in person) && !("emailSend" in person));
+  assert.equal(person.emailReceive, true);
+  // The key can only grant what its own account holds.
+  const { authenticate, emailSend } = plan(accounts).Account.value.permissions.enabledPermissions;
+  assert.deepEqual([authenticate, emailSend], [true, true]);
+});
+
+test("a message has the same limit on every way in, and one person uploads one file at a time", () => {
+  const { MtaStageData, Email, Jmap, SpamSettings } = plan(["stalwart.spamScore=7"]);
+  assert.equal(Email.value.maxMessageSize, Number(MtaStageData.value.maxMessageSize.else));
+  assert.equal(Jmap.value.maxUploadSize, Email.value.maxMessageSize);
+  assert.equal(Jmap.value.maxConcurrentUploads, 1);
+  assert.equal(SpamSettings.value.scoreSpam, 7);
+});
