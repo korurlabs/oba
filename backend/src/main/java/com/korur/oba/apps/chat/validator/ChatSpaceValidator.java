@@ -23,6 +23,7 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
@@ -34,8 +35,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * to refuse the others; the space service checks a new space's members and
  * the organization's space limit here, refuses an update based on an
  * outdated version, keeps a space that still holds a live channel from
- * being deleted, and lets only owners and admins take someone else off a
- * space. It depends on nothing but logging, so the space query
+ * being deleted, lets only owners and admins take someone else off a
+ * space, and checks the organization groups assigned to a space. It
+ * depends on nothing but logging, so the space query
  * service, which the channel and pull request share services reach, can use
  * it without a constructor cycle through the wider chat validator.
  *
@@ -173,6 +175,73 @@ public class ChatSpaceValidator {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                     ChatExceptionLogConstant.CHAT_SPACE_MEMBER_REMOVE_REFUSED, spaceId, userId);
             throw new ForbiddenException(ExceptionDomainKazanError.SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED);
+        }
+    }
+
+    /**
+     * Ensures every group to assign to a space is a live group of the space's
+     * organization, so a space never reaches people through a group that is
+     * missing, deleted or of another organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-25
+     * @param requestedGroups the groups to assign
+     * @param liveGroups      the live groups of the organization among them
+     * @throws NotFoundException NOT_GROUP_FOUND for the first group that is not one of them
+     */
+    public void ensureSpaceOrganizationGroupsLive(Collection<UUID> requestedGroups, Collection<UUID> liveGroups) {
+        // Every group to assign is checked, in the order asked.
+        for (UUID groupId : requestedGroups) {
+            // A group that is not a live group of the organization is refused.
+            if (!liveGroups.contains(groupId)) {
+                loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                        ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_NOT_FOUND, groupId);
+                throw new NotFoundException(ExceptionDomainAccessError.NOT_GROUP_FOUND);
+            }
+        }
+    }
+
+    /**
+     * Ensures a space stays within its organization group limit once groups
+     * are assigned to it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @param spaceId    the space
+     * @param liveGroups the number of live groups assigned to it, the new ones included
+     * @throws ValidationException VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED above the most allowed
+     */
+    public void ensureSpaceOrganizationGroupLimitNotExceeded(UUID spaceId, int liveGroups) {
+        // A space above the limit after the assignment is refused, which rolls the assignment back.
+        if (liveGroups > ChatConstant.MAX_ORGANIZATION_GROUPS_PER_SPACE) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED, spaceId, liveGroups);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED);
+        }
+    }
+
+    /**
+     * Ensures a group taken off a space was assigned to it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @param spaceId the space
+     * @param groupId the organization group
+     * @param removed how many assignments of the group were taken off the space
+     * @throws NotFoundException NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND when none was
+     */
+    public void ensureSpaceOrganizationGroupAssigned(UUID spaceId, UUID groupId, int removed) {
+        // Taking off nothing means the group was never assigned to the space.
+        if (removed == 0) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_NOT_ASSIGNED, spaceId, groupId);
+            throw new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND);
         }
     }
 

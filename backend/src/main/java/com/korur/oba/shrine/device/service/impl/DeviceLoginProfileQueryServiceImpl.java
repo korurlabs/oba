@@ -18,6 +18,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceLoginProfileConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceLoginProfileServiceLogConstant;
+import com.korur.oba.shrine.device.dto.projection.DeviceAppListTargetProjection;
 import com.korur.oba.shrine.device.dto.projection.DeviceLoginProfileTargetProjection;
 import com.korur.oba.shrine.device.repository.DeviceLoginProfileRepository;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileQueryService;
@@ -60,6 +61,26 @@ public class DeviceLoginProfileQueryServiceImpl implements DeviceLoginProfileQue
                 now.minus(DeviceLoginProfileConstant.RETRY_INTERVAL), limit);
         // Record how many Macs need a profile.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.MISSING_LISTED,
+                macs.size());
+        return macs;
+    }
+
+    @Override
+    public List<DeviceAppListTargetProjection> listMacsToAskForTheirApps(int limit) {
+        // Record how many Macs are asked for.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.APP_LISTS_LISTING,
+                limit);
+        // One time for the whole list: the app gets time to download, a Mac is asked at most once an interval,
+        // and a Mac that still has no app after a day is left to its daily list.
+        Instant now = Instant.now(clock);
+        // The Macs that accepted the login app within that window and have not listed it since.
+        List<DeviceAppListTargetProjection> macs = deviceLoginProfileRepository.findMacsToAskForTheirApps(
+                DeviceLoginProfileConstant.LOGIN_APP_IDENTIFIER,
+                now.minus(DeviceLoginProfileConstant.APP_LIST_PERIOD),
+                now.minus(DeviceLoginProfileConstant.APP_DOWNLOAD_TIME),
+                now.minus(DeviceLoginProfileConstant.APP_LIST_INTERVAL), limit);
+        // Record how many Macs were found.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.APP_LISTS_LISTED,
                 macs.size());
         return macs;
     }
