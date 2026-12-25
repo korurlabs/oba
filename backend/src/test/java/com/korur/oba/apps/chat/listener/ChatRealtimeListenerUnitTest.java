@@ -28,6 +28,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.invocation.InvocationOnMock;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -83,8 +84,10 @@ import com.korur.oba.connect.realtime.event.RealtimePresenceChangedEvent;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
 import com.korur.oba.connect.realtime.service.RealtimeSignalBus;
 import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
+import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 @ExtendWith(MockitoExtension.class)
@@ -1302,6 +1305,32 @@ class ChatRealtimeListenerUnitTest {
             // Assert: the removed user reloads their spaces.
             verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE,
                     new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId));
+        }
+
+        @Test
+        @DisplayName("The lookup runs under a new request id and the organization, and the context is cleared after")
+        void change_runsUnderItsOwnLoggingContext() {
+            // Arrange: the reader lookup notes the logging context it runs under.
+            Map<String, String> contextWhileLookingUp = new LinkedHashMap<>();
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenAnswer((InvocationOnMock invocation) -> {
+                contextWhileLookingUp.put(LoggingConstant.KEY_REQUEST_ID,
+                        LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID));
+                contextWhileLookingUp.put(LoggingConstant.KEY_ORGANIZATION_ID,
+                        LoggingMdc.get(LoggingConstant.KEY_ORGANIZATION_ID));
+                return List.of(readerId);
+            });
+
+            // Act: the space is created.
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.CREATED, organizationId,
+                    spaceId, List.of()));
+
+            // Assert: the lookup had a well-formed request id and the space's organization; nothing stays after.
+            String requestId = contextWhileLookingUp.get(LoggingConstant.KEY_REQUEST_ID);
+            assertThat(UUID.fromString(requestId)).hasToString(requestId);
+            assertThat(contextWhileLookingUp.get(LoggingConstant.KEY_ORGANIZATION_ID))
+                    .isEqualTo(organizationId.toString());
+            assertThat(LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID)).isNull();
+            assertThat(LoggingMdc.get(LoggingConstant.KEY_ORGANIZATION_ID)).isNull();
         }
 
         @Test
