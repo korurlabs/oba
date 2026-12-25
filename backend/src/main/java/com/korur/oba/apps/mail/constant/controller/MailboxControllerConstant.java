@@ -50,7 +50,6 @@ public final class MailboxControllerConstant {
     public static final String EVENTS_COMPLETED = "Mail request completed: events";
     public static final String EVENTS_LISTED = "Events listed successfully";
     public static final String EVENTS_REQUEST = "Mail request received: events";
-    public static final String MAIL_SENT = "Mail sent successfully";
     public static final String SENDING_ENDED = "Sending ended, the outcome says whether the mail was sent";
     public static final String COUNTS_RETRIEVED = "Mail counts retrieved successfully";
 
