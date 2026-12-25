@@ -626,6 +626,7 @@
         "deleteBlocked": "Move or delete its channels to delete this space.",
         "created": "Space created.",
         "saved": "Space saved.",
+        "changedElsewhere": "Someone else changed this space. Its name is now \"{name}\". Look at it, then save again to use your name.",
         "deleted": "{name} was deleted."
       },
       "groupDialog": {

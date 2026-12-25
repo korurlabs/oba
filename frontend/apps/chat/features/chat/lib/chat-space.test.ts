@@ -15,6 +15,7 @@ import {
 function space(id: string, overrides: Partial<ChatSpaceResponse> = {}): ChatSpaceResponse {
   return {
     id,
+    version: 0,
     name: id,
     position: 0,
     member: true,

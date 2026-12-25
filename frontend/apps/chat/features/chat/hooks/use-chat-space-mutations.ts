@@ -1,7 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { isApiError } from "@oba/shared/api/axios";
 import {
   addChatSpaceMembers,
   addChatSpaceOrganizationGroups,
@@ -10,6 +12,7 @@ import {
   deleteChatSpace,
   deleteChatSpaceGroup,
   listChatOrganizationGroups,
+  listChatSpaces,
   removeChatSpaceOrganizationGroup,
   renameChatSpace,
   renameChatSpaceGroup,
@@ -63,12 +66,40 @@ export function useCreateChatSpace() {
   });
 }
 
+/** Someone else changed the space first, so the new name was not saved. */
+export class ChatSpaceChangedError extends Error {
+  constructor(readonly spaceName: string) {
+    super("The chat space was changed by someone else.");
+  }
+}
+
+export type ChatSpaceNameState = Pick<ChatSpaceResponse, "name" | "version">;
+
 export interface ChatSpaceSaveVariables {
-  /** The space as it is now, against which the changes are taken. */
+  /** The space as it is now, against which the group changes are taken. */
   space: ChatSpaceResponse;
   values: ChatSpaceForm;
+  /** The name the reader last saw and its version, against which a rename is taken. */
+  seen: ChatSpaceNameState;
+  /** Called with the name and version to save against next, after a rename and after a refused one. */
+  onSeen: (space: ChatSpaceNameState) => void;
   /** The organization groups the dialog opened with; only these can be unassigned. */
   openedGroupIds: readonly string[];
+}
+
+/** Renames the space when the reader changed its name; a rename on an outdated version loads the space again. */
+async function saveSpaceName({ space, values, seen, onSeen }: ChatSpaceSaveVariables): Promise<void> {
+  const name = values.name.trim();
+  if (name === seen.name) return;
+  try {
+    onSeen(requireChatData(await renameChatSpace(space.id, { name, version: seen.version })));
+  } catch (error) {
+    if (!isApiError(error) || error.status !== 409) throw error;
+    const current = requireChatData(await listChatSpaces()).find((candidate) => candidate.id === space.id);
+    if (!current) throw error;
+    onSeen(current);
+    throw new ChatSpaceChangedError(current.name);
+  }
 }
 
 /**
@@ -76,9 +107,9 @@ export interface ChatSpaceSaveVariables {
  * that someone else assigned or unassigned while the dialog was open stays
  * as it is.
  */
-export async function saveChatSpace({ space, values, openedGroupIds }: ChatSpaceSaveVariables): Promise<void> {
-  const name = values.name.trim();
-  if (name !== space.name) await renameChatSpace(space.id, { name });
+export async function saveChatSpace(variables: ChatSpaceSaveVariables): Promise<void> {
+  const { space, values, openedGroupIds } = variables;
+  await saveSpaceName(variables);
   if (values.memberIds.length > 0) await addChatSpaceMembers(space.id, { userIds: values.memberIds });
   const groups = chatSpaceGroupChanges(
     space.organizationGroups.map((group) => group.id),
@@ -96,11 +127,15 @@ export async function saveChatSpace({ space, values, openedGroupIds }: ChatSpace
  * so the dialog never shows a half-saved space as unsaved.
  */
 export function useSaveChatSpace() {
+  const t = useTranslations("chat.spaces.dialog");
   const invalidate = useInvalidateSpaces();
   return useMutation({
     mutationFn: saveChatSpace,
     onSettled: invalidate,
-    onError: toastError,
+    onError: (error) =>
+      error instanceof ChatSpaceChangedError
+        ? toast.error(t("changedElsewhere", { name: error.spaceName }))
+        : toastError(error),
   });
 }
 

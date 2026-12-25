@@ -626,6 +626,7 @@
         "deleteBlocked": "Verplaats of verwijder de kanalen om deze ruimte te verwijderen.",
         "created": "Ruimte aangemaakt.",
         "saved": "Ruimte opgeslagen.",
+        "changedElsewhere": "Iemand anders heeft deze ruimte gewijzigd. De naam is nu \"{name}\". Bekijk die en sla opnieuw op om jouw naam te gebruiken.",
         "deleted": "{name} is verwijderd."
       },
       "groupDialog": {
