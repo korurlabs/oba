@@ -31,6 +31,8 @@ public final class MailboxConstant {
     public static final String TYPE_TEXT = "text/plain";
     public static final String FILE_WITHOUT_NAME = "attachment";
     public static final int FILE_NAME_MAX_LENGTH = 200;
+    // With its dot; what is longer is a sentence with a dot in it and no kind of file.
+    public static final int FILE_EXTENSION_MAX_LENGTH = 16;
 
     // The JMAP marks every mail program knows.
     public static final String KEYWORD_SEEN = "$seen";

@@ -51,10 +51,21 @@ class MailFileNameUtilUnitTest {
         }
 
         @Test
-        @DisplayName("A very long name is cut")
-        void longName_isCut() {
-            // Act and Assert: no longer than a file system takes.
-            assertThat(MailFileNameUtil.clean("a".repeat(500))).hasSize(200);
+        @DisplayName("A very long name is cut before its extension, so the file still opens")
+        void longName_keepsItsExtension() {
+            // Act and Assert: no longer than a file system takes, and still a PDF.
+            assertThat(MailFileNameUtil.clean("a".repeat(500) + ".pdf")).isEqualTo("a".repeat(196) + ".pdf");
+        }
+
+        @ParameterizedTest(name = "a dot and {0} characters")
+        @ValueSource(ints = {0, 300})
+        @DisplayName("A very long name without an extension is cut at its end")
+        void longNameWithoutExtension_isCut(int charactersAfterDot) {
+            // Act: nothing after the dot, or too much for an extension.
+            String cleaned = MailFileNameUtil.clean("a".repeat(500) + "." + "b".repeat(charactersAfterDot));
+
+            // Assert: no longer than a file system takes.
+            assertThat(cleaned).hasSize(200).startsWith("a".repeat(199));
         }
     }
 }
