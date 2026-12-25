@@ -48,6 +48,7 @@ public final class StalwartServerStub implements AutoCloseable {
     private String uploadAnswer = "{\"accountId\":\"a\",\"blobId\":\"blob-new\",\"type\":\"x/y\",\"size\":3}";
     private int failuresLeft = Integer.MAX_VALUE;
     private String failureBody;
+    private boolean isBroken;
 
     public StalwartServerStub() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -136,6 +137,11 @@ public final class StalwartServerStub implements AutoCloseable {
         failureBody = body;
     }
 
+    /** Drops every connection from now on, after the request came in. */
+    public void breakConnections() {
+        isBroken = true;
+    }
+
     /** Everything the server got, in order. */
     public List<ReceivedRequest> requests() {
         return requests;
@@ -166,6 +172,10 @@ public final class StalwartServerStub implements AutoCloseable {
         String token = "";
         if (authorization != null && authorization.startsWith("Bearer ")) {
             token = authorization.substring("Bearer ".length());
+        }
+        if (isBroken) {
+            exchange.close();
+            return;
         }
         if (failureStatus != 0 && failuresLeft > 0) {
             failuresLeft--;

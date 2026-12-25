@@ -6,7 +6,9 @@ import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 
 /**
- * Changes the signed-in user's mail. Every change answers with a token that undoes it.
+ * Changes the signed-in user's mail. Every change answers with a token that undoes it. It is named for the change and
+ * not for the whole mailbox because it only touches mails that are there, and writes to the mail server;
+ * {@link MailboxQueryService} only reads, and writing a new mail is not a change that this token could undo.
  *
  * @docType STANDARD
  * @author Merthan Tukus

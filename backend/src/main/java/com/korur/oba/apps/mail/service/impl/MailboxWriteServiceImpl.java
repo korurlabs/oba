@@ -111,7 +111,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         restores.addAll(discard(mailboxes, earlierDraft));
         // The token that does both
         String undoToken = mailUndoTokenHelper.write(new MailUndo(null, null, restores));
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.DRAFT_SAVED, draftId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.DRAFT_SAVED, draftId);
         // What the web app goes on with
         return mailboxMapper.toDraftResponse(draftId, undoToken);
     }
@@ -142,7 +142,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
                 Map.of(MailboxConstant.KEYWORD_DRAFT, true));
         // The token that calls it back first
         String undoToken = writeUndo(sent, List.of(backToDrafts));
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.MAIL_SENT, sent.emailId());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.MAIL_SENT, sent.emailId());
         // How to undo it, and who did not get it
         return mailboxMapper.toSentResponse(sent, undoToken);
     }
@@ -174,7 +174,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         restores.addAll(markAnswered(mailboxes, mail));
         // The token that does both
         String undoToken = writeUndo(sent, restores);
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.REPLY_SENT, sent.emailId(),
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.REPLY_SENT, sent.emailId(),
                 mailId);
         // How to undo it, and who did not get it
         return mailboxMapper.toSentResponse(sent, undoToken);
@@ -192,7 +192,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         String contentType = MailFileNameUtil.cleanType(file.getContentType());
         // The mail server keeps it until a mail names it, or removes it after a while
         String fileId = passOn(mailboxes, contentType, file);
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADED, fileId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADED, fileId);
         // What the web app adds to the mail
         return mailboxMapper.toAttachmentResponse(fileId, file.getOriginalFilename(), contentType, file.getSize());
     }

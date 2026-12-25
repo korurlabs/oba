@@ -138,6 +138,7 @@ public final class StalwartJmapConstant {
     public static final String VALUE_OR = "OR";
     public static final String VALUE_REQUEST = "request";
     public static final String VALUE_OVER_QUOTA = "overQuota";
+    public static final String VALUE_PENDING = "pending";
     public static final String VALUE_PATH_IDS = "/ids";
 
     // The ids Oba gives its calls and the objects it creates, by which it finds the answers.

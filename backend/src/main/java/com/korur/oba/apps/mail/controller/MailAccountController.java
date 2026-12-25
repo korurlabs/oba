@@ -44,7 +44,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/mail")
-@Tag(name = "Mail | Accounts", description = "APIs for the mail accounts of an organization")
+@Tag(name = "Mail | Account Management", description = "APIs for the mail accounts of an organization")
 public class MailAccountController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailAccountController.class);
