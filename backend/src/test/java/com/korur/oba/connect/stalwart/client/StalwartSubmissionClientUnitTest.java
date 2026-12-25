@@ -189,7 +189,7 @@ class StalwartSubmissionClientUnitTest {
         void missingAnswer_leavesTheOutcomeOpen() {
             // Arrange: the mail was created, and nothing is said about its sending.
             stalwart.answerMethod("Email/set", "{\"created\":{\"mail\":{\"id\":\"m9\"}}}");
-            stalwart.refuseMethod("EmailSubmission/set", "serverPartialFail");
+            stalwart.answerMethod("EmailSubmission/set");
 
             // Act and Assert: nobody knows.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
@@ -319,6 +319,18 @@ class StalwartSubmissionClientUnitTest {
 
             // Act and Assert: the user is not told that a mail is back that went out.
             assertThat(client.cancelSending("token", "acc", "s9")).isEqualTo(isCanceled);
+        }
+
+        @Test
+        @DisplayName("A refused cancel of a mail that has not left is a failure, not a mail that is gone")
+        void refusedCancelOfAHeldMail_fails() {
+            // Arrange: the server refuses it, and still holds the mail.
+            stalwart.answerMethod("EmailSubmission/set", "{\"notUpdated\":{\"s9\":{\"type\":\"forbidden\"}}}");
+            stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s9\",\"undoStatus\":\"pending\"}]}");
+
+            // Act and Assert: the user can try again while it is held.
+            assertThatThrownBy(() -> client.cancelSending("token", "acc", "s9"))
+                    .isInstanceOf(BadGatewayException.class);
         }
     }
 

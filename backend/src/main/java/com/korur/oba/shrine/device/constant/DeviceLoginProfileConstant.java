@@ -31,6 +31,11 @@ public final class DeviceLoginProfileConstant {
     public static final String LOGIN_EXTENSION_IDENTIFIER = "com.korur.login.sso";
     public static final String LOGIN_CLIENT_ID = "korur-login-mac";
 
+    // ── Repair ──────────────────────────────────────────────────────────────
+    public static final String LOGIN_PROFILE_RENEW_PATH = "/{deviceId}/login-profile/renew";
+    // Audited, because the new token lets the Mac register its keys again and ends the sessions on it.
+    public static final String AUDIT_ACTION_PROFILE_RENEWED = "DEVICE_LOGIN_PROFILE_RENEWED";
+
     // ── Delivery ────────────────────────────────────────────────────────────
     // A run every ten minutes bounds how long a new Mac waits; the batch bounds the calls to the login server.
     public static final String DELIVERY_CRON = "${scheduling.ulak-login-profiles.cron:0 5/10 * * * *}";
@@ -39,6 +44,12 @@ public final class DeviceLoginProfileConstant {
     public static final Duration REQUEST_INTERVAL = Duration.ofMinutes(30);
     // A profile the Mac refused is sent again after a day, never in a loop.
     public static final Duration RETRY_INTERVAL = Duration.ofHours(24);
+
+    // A Mac lists its apps once a day. One that just accepted the login app is asked again after the time the
+    // download takes, then at most once an hour, and after a day the daily list is enough.
+    public static final Duration APP_DOWNLOAD_TIME = Duration.ofMinutes(5);
+    public static final Duration APP_LIST_INTERVAL = Duration.ofHours(1);
+    public static final Duration APP_LIST_PERIOD = Duration.ofHours(24);
 
     // ── Profile ─────────────────────────────────────────────────────────────
     // Fixed PayloadIdentifier: a new profile with a fresh token replaces the one the Mac has.

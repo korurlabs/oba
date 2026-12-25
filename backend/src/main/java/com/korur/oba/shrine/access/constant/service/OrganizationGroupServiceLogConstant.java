@@ -45,6 +45,18 @@ public final class OrganizationGroupServiceLogConstant {
     public static final String EVERYONE_GROUP_FOUND =
             "Everyone group looked up: organizationId={}, groupId={}";
 
+    // Log message when another app asks which of the given groups are live groups of the organization.
+    public static final String LIVE_GROUPS_FINDING = "Live groups requested: requested={}";
+
+    // Log message when the live groups lookup ends.
+    public static final String LIVE_GROUPS_FOUND = "Live groups looked up: live={}";
+
+    // Log message when the identifiers of the live groups found start to be built.
+    public static final String LIVE_GROUP_IDENTIFIERS_BUILDING = "Live group identifiers building: groups={}";
+
+    // Log message when the identifiers of the live groups found are built.
+    public static final String LIVE_GROUP_IDENTIFIERS_BUILT = "Live group identifiers built: identifiers={}";
+
     // Audit constants
     public static final String AUDIT_ENTITY_TYPE = "OrganizationGroup";
     public static final String AUDIT_ACTION_GROUP_CREATED = "GROUP_CREATED";
