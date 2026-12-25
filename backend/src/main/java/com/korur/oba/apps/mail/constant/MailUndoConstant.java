@@ -12,6 +12,7 @@ package com.korur.oba.apps.mail.constant;
 public final class MailUndoConstant {
 
     private MailUndoConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
     public static final String STATE_MISSING = "A mail can only be put back when the mail and its state are known";
