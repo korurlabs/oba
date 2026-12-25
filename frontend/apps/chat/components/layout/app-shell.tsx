@@ -1,7 +1,6 @@
 "use client";
 
-import { forwardRef, useMemo, type ReactNode } from "react";
-import { MessagesSquare } from "lucide-react";
+import { forwardRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
@@ -10,13 +9,18 @@ import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropd
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
 import { GrantedApp } from "@oba/shared/features/users/schema";
-import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
+import { usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
-import { SkyAppShell, type SkyLinkProps, type SkyNavSection } from "@oba/ui/sky/app-shell";
+import { SkyAppShell, type SkyLinkProps } from "@oba/ui/sky/app-shell";
 import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
+import { ChatDirectBubble } from "@/features/chat/components/direct/chat-direct-bubble";
+import { ChatDirectToolbarButton } from "@/features/chat/components/direct/chat-direct-toolbar-button";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
 import { AppAccessGate } from "./app-access-gate";
+import { ChatChannelListRealtimeSync, ChatMenu } from "./chat-menu";
+import { ChatUnreadTitle } from "./chat-unread-title";
+import { HoverPrefetchLink } from "./hover-prefetch-link";
 
 /**
  * The shell's menu and top bar link through the locale-aware link, so a page
@@ -26,12 +30,13 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
   { href, ...props },
   ref
 ) {
-  return <Link ref={ref} href={href} {...props} />;
+  return <HoverPrefetchLink ref={ref} href={href} {...props} />;
 });
 
 /**
- * Page frame of every signed-in Chat page: the shared sky shell with Chat's
- * sections in the floating menu, and the organization selector (offering
+ * Page frame of every signed-in Chat page: the shared sky shell with the
+ * Chats row and its channels in the floating menu, and the organization
+ * selector (offering
  * the organizations that grant Chat), the app switcher and the account menu
  * in the top bar. The account session side effects run on every page, and a
  * user without an organization, or in one that does not grant Chat, sees the
@@ -60,16 +65,6 @@ export function ChatAppShell({
   const profileHref = ACCOUNT_LINKS.profile;
   const darkMode = useDarkMode();
 
-  const sections = useMemo(
-    (): SkyNavSection[] => [
-      {
-        label: t("navigation"),
-        items: [{ label: t("chats"), href: "/chats", icon: MessagesSquare }],
-      },
-    ],
-    [t]
-  );
-
   return (
     <OrganizationIdProvider organizationId={organizationId}>
       <SkyAppShell
@@ -79,6 +74,8 @@ export function ChatAppShell({
         actions={
           <>
             <OrganizationSelector app={GrantedApp.CHAT} />
+            {/* Shown only while the direct messages are pinned to the top bar. */}
+            <ChatDirectToolbarButton />
             <AppSwitcher currentAppId="chat" />
             <ProfileDropdown
               profileHref={profileHref}
@@ -92,16 +89,24 @@ export function ChatAppShell({
             />
           </>
         }
-        sections={sections}
+        menu={<ChatMenu />}
         pathname={pathname}
         linkComponent={LocaleLink}
         fill
       >
-        {/* Renders nothing in place and sits outside the gate, so the session
-            side effects reach every page, also behind the no-access panel. */}
+        {/* These render nothing in place and sit outside the gate, so the
+            session side effects, the live channel list and the unread count
+            in the tab title reach every page, also behind the no-access
+            panel and while the menu is a closed sheet. */}
         <AccountSessionSync />
+        <ChatChannelListRealtimeSync />
+        <ChatUnreadTitle />
         <div className="min-h-0 flex-1 overflow-auto">
-          <AppAccessGate>{children}</AppAccessGate>
+          <AppAccessGate>
+            {children}
+            {/* Floats over every page through a portal; inside the gate, so only a reader of Chat has it. */}
+            <ChatDirectBubble />
+          </AppAccessGate>
         </div>
       </SkyAppShell>
     </OrganizationIdProvider>
