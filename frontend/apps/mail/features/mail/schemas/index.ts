@@ -130,8 +130,9 @@ export const mailSchema = mailSummarySchema.extend({
     .object({ texts: z.record(ReplyVersionSchema, z.string()) })
     .nullable()
     .default(null),
+  /** `isFree` is null when the user's own calendar could not be read. */
   invitation: eventTimeSchema
-    .and(z.object({ isFree: z.boolean() }))
+    .and(z.object({ isFree: z.boolean().nullable() }))
     .nullable()
     .default(null),
   /** Whether a mail in the bin had been blocked before. */

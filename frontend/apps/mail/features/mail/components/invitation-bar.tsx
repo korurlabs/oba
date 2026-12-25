@@ -12,7 +12,7 @@ export type InvitationBarProps = {
   onAnswered: () => void;
 };
 
-/** When the meeting is, whether the user is free then, and the two answers. */
+/** When the meeting is, whether the user is free then when that is known, and the two answers. */
 export function InvitationBar({ mailId, invitation, onAnswered }: InvitationBarProps) {
   const t = useTranslations("mail.invitation");
   const { days, hours } = useEventWhen()(invitation);
@@ -27,10 +27,15 @@ export function InvitationBar({ mailId, invitation, onAnswered }: InvitationBarP
     >
       <p className="min-w-52 flex-1 text-[14.5px] leading-normal">
         <span className="font-medium">{hours ? `${days}, ${hours}` : days}</span>
-        <br />
-        <span className="text-muted-foreground text-[13.5px]">
-          {invitation.isFree ? t("free") : t("busy")}
-        </span>
+        {/* Without the user's calendar the page cannot tell, and says nothing rather than guess. */}
+        {invitation.isFree !== null && (
+          <>
+            <br />
+            <span className="text-muted-foreground text-[13.5px]">
+              {invitation.isFree ? t("free") : t("busy")}
+            </span>
+          </>
+        )}
       </p>
       <Button
         variant="outline"
