@@ -180,26 +180,27 @@ class DeviceLoginProfileHelperUnitTest {
         }
 
         @Test
-        @DisplayName("The UUIDs are the same for the same Mac and differ between payloads and between Macs")
-        void payloadUuids_areStablePerMacAndUnique() throws Exception {
-            // Arrange: a second Mac.
-            UUID otherMac = UUID.randomUUID();
-
-            // Act: the profile of the first Mac twice, with another token the second time, and one of the other.
+        @DisplayName("Every build takes new UUIDs while the identifiers stay fixed, so a renewal replaces the profile")
+        void payloadUuids_areNewForEveryBuild() throws Exception {
+            // Act: the profile of the same Mac twice, with another token the second time.
             NSDictionary profile = aParsedProfile(helper.buildLoginProfile(deviceId, ISSUER, TEAM_ID, TOKEN));
             NSDictionary again = aParsedProfile(helper.buildLoginProfile(deviceId, ISSUER, TEAM_ID, "other-token"));
-            NSDictionary otherProfile = aParsedProfile(helper.buildLoginProfile(otherMac, ISSUER, TEAM_ID, TOKEN));
 
-            // Assert: stable for the Mac, distinct for each payload and for each Mac.
-            assertThat(valueIn(again, "PayloadUUID")).isEqualTo(valueIn(profile, "PayloadUUID"));
+            // Assert: the identifiers are the same in both builds.
+            assertThat(valueIn(again, "PayloadIdentifier")).isEqualTo(valueIn(profile, "PayloadIdentifier"));
+            assertThat(valueIn(payloadAt(again, 0), "PayloadIdentifier"))
+                    .isEqualTo(valueIn(payloadAt(profile, 0), "PayloadIdentifier"));
+            assertThat(valueIn(payloadAt(again, 1), "PayloadIdentifier"))
+                    .isEqualTo(valueIn(payloadAt(profile, 1), "PayloadIdentifier"));
+            // Assert: every UUID differs between the builds and between the profile and its payloads.
+            assertThat(valueIn(again, "PayloadUUID")).isNotEqualTo(valueIn(profile, "PayloadUUID"));
             assertThat(valueIn(payloadAt(again, 0), "PayloadUUID"))
-                    .isEqualTo(valueIn(payloadAt(profile, 0), "PayloadUUID"));
+                    .isNotEqualTo(valueIn(payloadAt(profile, 0), "PayloadUUID"));
+            assertThat(valueIn(payloadAt(again, 1), "PayloadUUID"))
+                    .isNotEqualTo(valueIn(payloadAt(profile, 1), "PayloadUUID"));
             assertThat(valueIn(payloadAt(profile, 0), "PayloadUUID"))
                     .isNotEqualTo(valueIn(payloadAt(profile, 1), "PayloadUUID"))
                     .isNotEqualTo(valueIn(profile, "PayloadUUID"));
-            assertThat(valueIn(otherProfile, "PayloadUUID")).isNotEqualTo(valueIn(profile, "PayloadUUID"));
-            assertThat(valueIn(payloadAt(otherProfile, 0), "PayloadUUID"))
-                    .isNotEqualTo(valueIn(payloadAt(profile, 0), "PayloadUUID"));
         }
 
         @ParameterizedTest(name = "{0}")

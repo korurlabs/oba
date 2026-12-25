@@ -11,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 // 4. Internal
@@ -30,7 +29,9 @@ import com.korur.oba.shrine.device.constant.helper.DeviceLoginProfileHelperLogCo
  * Bigger picture:
  * The profile carries the registration token of exactly one Mac, so it is built per Mac, stored only as an
  * encrypted command and never logged. Every value goes into the property list through its writer, which
- * escapes it, so a token or setting can never add a key or end an element.
+ * escapes it, so a token or setting can never add a key or end an element. macOS replaces an installed
+ * profile by its fixed PayloadIdentifier, so every build takes fresh random PayloadUUIDs and a renewed
+ * profile is never mistaken for the one the Mac already has.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -73,7 +74,7 @@ public class DeviceLoginProfileHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 DeviceLoginProfileHelperLogConstant.BUILDING_LOGIN_PROFILE, deviceId, issuer);
         // The frame of the payload macOS asks at every sign-in.
-        NSDictionary ssoPayload = buildPayload(deviceId, DeviceLoginProfileConstant.SSO_PAYLOAD_TYPE,
+        NSDictionary ssoPayload = buildPayload(DeviceLoginProfileConstant.SSO_PAYLOAD_TYPE,
                 DeviceLoginProfileConstant.SSO_PAYLOAD_IDENTIFIER, DeviceLoginProfileConstant.PROFILE_DISPLAY_NAME);
         // Which extension answers for the realm's addresses, and what the extension itself reads.
         addExtensionSettings(ssoPayload, issuer, teamId);
@@ -82,31 +83,29 @@ public class DeviceLoginProfileHelper {
         // Apple reads the token beside the PlatformSSO dictionary, not inside it.
         ssoPayload.put(DeviceLoginProfileConstant.KEY_REGISTRATION_TOKEN, new NSString(registrationToken));
         // The frame of the payload that links the app to the issuer's host.
-        NSDictionary domainsPayload = buildPayload(deviceId, DeviceLoginProfileConstant.DOMAINS_PAYLOAD_TYPE,
+        NSDictionary domainsPayload = buildPayload(DeviceLoginProfileConstant.DOMAINS_PAYLOAD_TYPE,
                 DeviceLoginProfileConstant.DOMAINS_PAYLOAD_IDENTIFIER,
                 DeviceLoginProfileConstant.DOMAINS_PAYLOAD_DISPLAY_NAME);
         // The app and its extension serve the issuer's host as an authentication service.
         domainsPayload.put(DeviceLoginProfileConstant.KEY_CONFIGURATION, buildDomainLinks(issuer, teamId));
         // The profile around both, for the whole Mac; the person may not remove it.
         NSArray payloads = new NSArray(ssoPayload, domainsPayload);
-        NSDictionary profile = buildProfileFrame(deviceId, payloads);
+        NSDictionary profile = buildProfileFrame(payloads);
         // Record the end by the number of payloads.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceLoginProfileHelperLogConstant.LOGIN_PROFILE_BUILT,
                 deviceId, payloads.count());
         return profile.toXMLPropertyList();
     }
 
-    // The keys every payload has; the UUID is derived from the Mac and the payload identifier.
-    private NSDictionary buildPayload(UUID deviceId, String type, String identifier, String displayName) {
+    // The keys every payload has; the identifier is fixed and the UUID is new for every build.
+    private NSDictionary buildPayload(String type, String identifier, String displayName) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceLoginProfileHelperLogConstant.STEP_STARTING,
                 "buildPayload");
-        String uuidName = String.format(DeviceLoginProfileConstant.PAYLOAD_UUID_NAME_FORMAT, deviceId, identifier);
         NSDictionary payload = new NSDictionary();
         payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_TYPE, type);
         payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_VERSION, EnrollmentProfileConstant.PAYLOAD_VERSION);
         payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_IDENTIFIER, identifier);
-        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_UUID,
-                UUID.nameUUIDFromBytes(uuidName.getBytes(StandardCharsets.UTF_8)).toString());
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_UUID, UUID.randomUUID().toString());
         payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_DISPLAY_NAME, displayName);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceLoginProfileHelperLogConstant.STEP_FINISHED,
                 "buildPayload");
@@ -179,18 +178,16 @@ public class DeviceLoginProfileHelper {
         return new NSArray(appLink, extensionLink);
     }
 
-    // The profile frame: a system profile under the fixed identifier, so a newer one replaces it on the Mac.
-    private NSDictionary buildProfileFrame(UUID deviceId, NSArray payloads) {
+    // The profile frame: a system profile under the fixed identifier, so a newer one replaces it on the Mac
+    // whatever its UUID, which is new for every build.
+    private NSDictionary buildProfileFrame(NSArray payloads) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceLoginProfileHelperLogConstant.STEP_STARTING,
                 "buildProfileFrame");
-        String uuidName = String.format(DeviceLoginProfileConstant.PAYLOAD_UUID_NAME_FORMAT, deviceId,
-                DeviceLoginProfileConstant.PROFILE_IDENTIFIER);
         NSDictionary profile = new NSDictionary();
         profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_TYPE, EnrollmentProfileConstant.PROFILE_TYPE);
         profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_VERSION, EnrollmentProfileConstant.PAYLOAD_VERSION);
         profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_IDENTIFIER, DeviceLoginProfileConstant.PROFILE_IDENTIFIER);
-        profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_UUID,
-                UUID.nameUUIDFromBytes(uuidName.getBytes(StandardCharsets.UTF_8)).toString());
+        profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_UUID, UUID.randomUUID().toString());
         profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_DISPLAY_NAME,
                 DeviceLoginProfileConstant.PROFILE_DISPLAY_NAME);
         profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_DESCRIPTION,

@@ -33,8 +33,6 @@ public final class DeviceLoginProfileConstant {
     public static final String PROFILE_IDENTIFIER = "com.korur.ulak.login";
     public static final String PROFILE_DISPLAY_NAME = "Korur Login";
     public static final String PROFILE_DESCRIPTION = "Lets you sign in to this Mac with your Korur account.";
-    // A payload UUID is derived from the Mac and the payload identifier, so it is unique per Mac and payload.
-    public static final String PAYLOAD_UUID_NAME_FORMAT = "%s:%s";
 
     // ── Single sign-on extension payload (com.apple.extensiblesso) ──────────
     public static final String SSO_PAYLOAD_TYPE = "com.apple.extensiblesso";
