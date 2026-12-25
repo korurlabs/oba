@@ -48,7 +48,8 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
             "Mail is not available.", ExceptionCategory.UPS),
     // Not a failure to send: the mail server may have taken the mail before the connection broke.
     UPS_SENDING_UNCLEAR("MAIL_UPS_002",
-            "It is not clear whether this mail was sent. Try again: it is not sent twice.", ExceptionCategory.UPS);
+            "It is not clear whether this mail was sent. Try again in two minutes: it is not sent twice.",
+            ExceptionCategory.UPS);
 
     private final String code;
     private final String message;
