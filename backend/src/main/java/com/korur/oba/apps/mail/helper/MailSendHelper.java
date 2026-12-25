@@ -130,7 +130,7 @@ public class MailSendHelper {
                 } catch (StalwartStateChangedException exception) {
                     // Nothing was sent, so the next look decides
                     isHandedOver = false;
-                    loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.SENDING_REPEATED,
+                    loggingService.warn(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.SENDING_REPEATED,
                             messageId, attempt);
                     mailSentHelper.discardUnsent(mailboxes, folders, exception.getUnsentEmailIds());
                 }

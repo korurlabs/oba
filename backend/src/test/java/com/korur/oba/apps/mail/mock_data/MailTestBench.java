@@ -91,7 +91,7 @@ public final class MailTestBench implements AutoCloseable {
 
     public final MockHttpServletRequest request = new MockHttpServletRequest();
     public final MailAccountProperties accountProperties = new MailAccountProperties();
-    /** Oba's clock, which stands still until a test moves it. */
+    /** Oba's clock, which stands still. */
     public final Clock clock = Clock.fixed(Instant.parse("2026-12-24T10:00:00Z"), ZoneOffset.UTC);
     public final StalwartServerStub stalwart;
     public final LoggingService loggingService = new LoggingService();
