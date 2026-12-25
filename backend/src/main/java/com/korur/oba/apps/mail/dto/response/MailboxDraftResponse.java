@@ -19,7 +19,8 @@ public record MailboxDraftResponse(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String draftId,
 
-        @Schema(description = "The token that undoes the save", example = "eyJyZXN0b3JlcyI6W119",
+        @Schema(description = "The token that undoes the save",
+                example = "eyJyZXN0b3JlcyI6W3sibWFpbElkIjoib3duLmVhYWFhYWIiLCJmb2xkZXJJZHMiOlsiYS",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String undoToken
 ) {
