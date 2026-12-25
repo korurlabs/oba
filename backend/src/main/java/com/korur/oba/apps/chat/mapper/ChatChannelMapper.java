@@ -68,9 +68,8 @@ public interface ChatChannelMapper {
     ChatChannel toEntity(ChatChannelCreateRequest request);
 
     /**
-     * Applies a full update of name, purpose and topic; the type and the visibility
-     * never change, and the slug is managed by the channel service. A request
-     * without a topic clears it.
+     * Applies a full update of name, purpose and topic, a missing topic clearing it; the type and the
+     * visibility never change, and the slug is managed by the channel service.
      *
      * @docType STANDARD
      * @author Merthan Tukus
