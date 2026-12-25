@@ -8,6 +8,7 @@ import {
   chatSpaceUnread,
   collapsedChatSpaceGroups,
   firstChatSpaceChannel,
+  settleChatSpaceChoice,
   toggleChatSpaceGroup,
 } from "./chat-space";
 
@@ -69,9 +70,36 @@ describe("activeChatSpaceId", () => {
     expect(activeChatSpaceId("/chats/general", channels, spaces, { spaceId: "s1", atPath: "/chats" })).toBe("s2");
   });
 
+  it("ignores a pick whose space was deleted, but not the private space", () => {
+    const at = "/chats/general";
+    expect(activeChatSpaceId(at, channels, spaces, { spaceId: "gone", atPath: at })).toBe("s2");
+    expect(activeChatSpaceId(at, channels, spaces, { spaceId: CHAT_PRIVATE_SPACE, atPath: at })).toBe(
+      CHAT_PRIVATE_SPACE,
+    );
+  });
+
   it("falls back to the first space the reader reads, then to the private space", () => {
     expect(activeChatSpaceId("/chats", channels, spaces, null)).toBe("s2");
     expect(activeChatSpaceId("/chats", channels, [], null)).toBe(CHAT_PRIVATE_SPACE);
+  });
+});
+
+describe("settleChatSpaceChoice", () => {
+  it("forgets a pick once the reader left its path, so it does not come back there", () => {
+    const pick = { spaceId: CHAT_PRIVATE_SPACE, atPath: "/chats/general" };
+    const onPath = settleChatSpaceChoice(pick, "/chats/general");
+    expect(onPath).toEqual({ ...pick, arrived: true });
+    expect(settleChatSpaceChoice(onPath, "/chats/general")).toBe(onPath);
+
+    const left = settleChatSpaceChoice(onPath, "/direct/d1");
+    expect(left).toBeNull();
+    expect(settleChatSpaceChoice(left, "/chats/general")).toBeNull();
+  });
+
+  it("keeps a pick until its navigation arrives", () => {
+    const pick = { spaceId: "s1", atPath: "/chats/random" };
+    expect(settleChatSpaceChoice(pick, "/chats/general")).toBe(pick);
+    expect(settleChatSpaceChoice(pick, "/chats/random")).toEqual({ ...pick, arrived: true });
   });
 });
 

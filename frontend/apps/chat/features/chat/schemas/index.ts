@@ -408,9 +408,6 @@ export const chatSpaceOrganizationGroupsRequestSchema = z.object({
   groupIds: z.array(z.string()).min(1).max(CHAT_SPACE_MAX_GROUP_IDS),
 });
 
-/** Every live space once, first on top (409 `KAZ_STA_048` otherwise). */
-export const chatSpaceOrderRequestSchema = z.object({ spaceIds: z.array(z.string()) });
-
 /** Every live ungrouped channel, group and grouped channel of a space once, in order. */
 export const chatSpaceLayoutRequestSchema = z.object({
   channelIds: z.array(z.string()),
@@ -944,7 +941,6 @@ export type ChatSpaceGroup = ChatSpaceResponse["groups"][number];
 export type ChatSpaceCreateRequest = z.infer<typeof chatSpaceCreateRequestSchema>;
 export type ChatSpaceNameRequest = z.infer<typeof chatSpaceNameRequestSchema>;
 export type ChatSpaceOrganizationGroupsRequest = z.infer<typeof chatSpaceOrganizationGroupsRequestSchema>;
-export type ChatSpaceOrderRequest = z.infer<typeof chatSpaceOrderRequestSchema>;
 export type ChatSpaceLayoutRequest = z.infer<typeof chatSpaceLayoutRequestSchema>;
 export type ChatUnreadResponse = z.infer<typeof chatUnreadResponseSchema>;
 export type ChatMemberResponse = z.infer<typeof chatMemberResponseSchema>;
