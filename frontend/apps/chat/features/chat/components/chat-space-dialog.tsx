@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { useFormContext } from "react-hook-form";
 import { toast } from "sonner";
@@ -26,6 +26,7 @@ import {
   useDeleteChatSpace,
   useRemoveChatSpaceMember,
   useSaveChatSpace,
+  type ChatSpaceNameState,
 } from "../hooks/use-chat-space-mutations";
 import { useChatSpaceMembers } from "../hooks/use-chat-spaces";
 import { chatSpaceHasChannels } from "../lib/chat-space-form";
@@ -69,13 +70,23 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
     [space?.id, open],
   );
 
+  // The name and version the admin works from: a refetch must not renew them, or a save would undo another admin's rename.
+  const seen = useRef<ChatSpaceNameState | undefined>(space);
+  useEffect(() => {
+    seen.current = space;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reason: the same snapshot as the default values
+  }, [space?.id, open]);
+
   const close = () => {
     if (!isPending) onOpenChange(false);
   };
 
   const submit = (values: ChatSpaceForm) => {
     if (space) {
-      saveSpace.mutate({ space, values, openedGroupIds: defaultValues.groupIds }, {
+      const onSeen = (next: ChatSpaceNameState) => {
+        seen.current = next;
+      };
+      saveSpace.mutate({ space, values, seen: seen.current ?? space, onSeen, openedGroupIds: defaultValues.groupIds }, {
         onSuccess: () => {
           toast.success(t("saved"));
           onOpenChange(false);

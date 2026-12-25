@@ -628,6 +628,7 @@
         "deleteBlocked": "Bu alanı silmek için kanallarını taşıyın veya silin.",
         "created": "Alan oluşturuldu.",
         "saved": "Alan kaydedildi.",
+        "changedElsewhere": "Bu alanı başka biri değiştirdi. Adı artık \"{name}\". Yeni ada bakın, kendi adınızı kullanmak için yeniden kaydedin.",
         "deleted": "{name} silindi."
       },
       "groupDialog": {
