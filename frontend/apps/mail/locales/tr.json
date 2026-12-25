@@ -216,6 +216,8 @@
   "problems": {
     "retry": "Tekrar dene",
     "signIn": "Tekrar giriş yap",
+    "signInAnyway": "Yine de oturum aç",
+    "unsentNotKept": "Bu sekme, gönderilmemiş metninizi yeni bir oturum açma boyunca saklayamıyor. Önce metni kopyalayın.",
     "notRefreshed": "Bu bilgiler güncel olmayabilir: son güncelleme yapılamadı.",
     "sessionEnded": {
       "title": "Oturumunuz sona erdi",

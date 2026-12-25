@@ -29,7 +29,7 @@ import { saveFile } from "../lib/save-file";
 import type { Mail, MailChange, MailFile, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 import { useMailOwner } from "./use-mail-owner";
-import { useOnItsWay, useSendIds, useTextOwner, useUnsentReply } from "./use-unsent";
+import { mailTextKey, useOnItsWay, useSendIds, useTextOwner, useUnsentReply } from "./use-unsent";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
 function useReloadMail() {
@@ -273,7 +273,7 @@ export function useSendMail(textKey: string, onSent: () => void) {
   const sendIds = useSendIds();
   return useUndoableChange(
     ({ draftId, ...mail }: WrittenMail) =>
-      // Saving a draft on the way does not make it another mail.
+      // A draft saved on the way takes the id along (see useSaveDraft), so it stays the same mail.
       sendMail({ ...mail, draftId, sendId: sendIds.startTry(textKey, mail) }),
     () => t("mailSent"),
     {
@@ -309,7 +309,15 @@ export function useSaveDraft(
 ) {
   const t = useTranslations("mail.changes");
   const drop = useDropMail();
-  return useUndoableChange(saveDraftAnyway, () => t("draftSaved"), {
+  const sendIds = useSendIds();
+  const owner = useTextOwner();
+  const save = async (written: WrittenMail) => {
+    const saved = await saveDraftAnyway(written);
+    // A send from Drafts after an unclear one is another try of the same mail, and keeps its id.
+    if (saved.data) sendIds.move(textKey, mailTextKey(owner, saved.data.draftId));
+    return saved;
+  };
+  return useUndoableChange(save, () => t("draftSaved"), {
     refresh: ({ draftId }) => {
       onSaved();
       drop(draftId);

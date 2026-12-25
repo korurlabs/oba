@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
 import { markSigningOut } from "@oba/shared/libs/auth/session-recovery";
-import { press, renderMail, restore, tabHolds } from "../__tests__/harness";
+import { press, renderMail, restore, tabHolds, toasts } from "../__tests__/harness";
 import { keepUnsent } from "../lib/kept-unsent";
 
 const logout = { ...(await import("@oba/shared/libs/auth/logout-client")) };
@@ -40,6 +40,26 @@ describe("MailLoadError", () => {
     expect(submitLogout).toHaveBeenCalledTimes(1);
     keepUnsent("u-1", { mails: { new: { text: "Half a mail" } } });
     expect(tabHolds("Half a mail")).toBe(true);
+  });
+
+  test("warns before a sign-in that a tab without storage loses the unsent text", async () => {
+    submitLogout.mockClear();
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    const setItem = spyOn(sessionStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    const error = new ApiError("refused", { status: 401, code: "GEN_AUT_001" });
+    const screen = await renderMail(<MailLoadError error={error} onRetry={() => undefined} />);
+    await press(screen, "Sign in again");
+    expect(submitLogout).not.toHaveBeenCalled();
+    expect(toasts.at(-1)).toMatchObject({
+      text: "This browser tab cannot keep what you have not sent over a new sign-in. Copy it first.",
+      action: { label: "Sign in anyway" },
+    });
+    toasts.at(-1)?.action?.onClick();
+    expect(submitLogout).toHaveBeenCalledTimes(1);
+    setItem.mockRestore();
+    log.mockRestore();
   });
 
   test("tells no mailbox of one's own from a shared one the user is not in", async () => {
