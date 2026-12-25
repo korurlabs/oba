@@ -29,6 +29,7 @@ import com.korur.oba.apps.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.chat.constant.controller.ChatControllerResponseConstant;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceMembersRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
@@ -307,5 +308,91 @@ public class ChatSpaceController {
                 ChatControllerLogConstant.CHAT_SPACE_MEMBER_REMOVE_COMPLETED, userId, spaceId);
 
         return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_MEMBER_REMOVED);
+    }
+
+    /**
+     * Assigns organization groups to a space; every member a group reaches
+     * reads it. Groups assigned already stay as they are.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the caller, an OWNER or ADMIN
+     * @param organizationId the request's organization
+     * @param spaceId        ID of the space
+     * @param request        the groups to assign
+     * @return the space
+     */
+    @PutMapping(CHAT_SPACES_PATH + "/{spaceId}/organization-groups")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Assign chat space organization groups",
+            description = "OWNER or ADMIN only; groups assigned already stay; at most 200 groups per request "
+                    + "and 50 groups per space")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
+            @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034), or a group that is missing, "
+                    + "deleted or of another organization (APP_NOT_001)"),
+            @ApiResponse(responseCode = "422", description = "Missing groupIds, a null group ID or more than 200 "
+                    + "(GEN_VAL_001), or more than 50 groups on the space (KAZ_VAL_123)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ChatSpaceResponse>> addOrganizationGroups(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID spaceId,
+            @Valid @RequestBody ChatSpaceOrganizationGroupsRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADD_REQUEST, spaceId);
+
+        ChatSpaceResponse response = chatSpaceService.addOrganizationGroups(user, organizationId, spaceId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADD_COMPLETED, spaceId);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_ORGANIZATION_GROUPS_ADDED, response);
+    }
+
+    /**
+     * Takes an organization group off a space. Its members who read the
+     * space by no other path lose it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param organizationId the request's organization
+     * @param spaceId        ID of the space
+     * @param groupId        ID of the organization group to take off
+     * @return an empty success response
+     */
+    @DeleteMapping(CHAT_SPACES_PATH + "/{spaceId}/organization-groups/{groupId}")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Unassign chat space organization group",
+            description = "OWNER or ADMIN only; the group's members who read the space by no other path lose it")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed ID"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
+            @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034) or group not assigned (KAZ_NOT_035)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<Void>> removeOrganizationGroup(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID spaceId,
+            @PathVariable UUID groupId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVE_REQUEST, groupId, spaceId);
+
+        chatSpaceService.removeOrganizationGroup(organizationId, spaceId, groupId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVE_COMPLETED, groupId, spaceId);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_ORGANIZATION_GROUP_REMOVED);
     }
 }

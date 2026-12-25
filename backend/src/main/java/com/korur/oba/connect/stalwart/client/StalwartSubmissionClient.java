@@ -216,7 +216,8 @@ public class StalwartSubmissionClient {
      * @param accessToken  the signed-in user's own access token
      * @param accountId    the user's own mailbox
      * @param submissionId the sending
-     * @return whether it is canceled; a mail that has left cannot be called back
+     * @return whether it is canceled; a mail that has left, or a sending the server does not know any more, cannot be
+     * @throws BadGatewayException when the server refuses it although the mail has not left
      */
     public boolean cancelSending(String accessToken, String accountId, String submissionId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_CANCELING, submissionId, accountId);
@@ -236,13 +237,21 @@ public class StalwartSubmissionClient {
         if (answer.path(FIELD_UPDATED).has(submissionId)) {
             return true;
         }
+        String reason = answer.path(FIELD_NOT_UPDATED).path(submissionId).path(FIELD_TYPE).asString("");
         // It refuses a second cancel, which follows when the user's first try got stuck after it
         StalwartMethodCall read = new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_GET, Map.of(
                 FIELD_ACCOUNT_ID, accountId, FIELD_IDS, List.of(submissionId),
                 FIELD_PROPERTIES, List.of(FIELD_ID, FIELD_UNDO_STATUS)), CALL_SENDING);
         JsonNode sending = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION, List.of(read))
                 .find(CALL_SENDING).path(FIELD_LIST).path(0);
-        return VALUE_CANCELED.equals(sending.path(FIELD_UNDO_STATUS).asString(""));
+        String status = sending.path(FIELD_UNDO_STATUS).asString("");
+        // It is still held and will go out, so saying that it was too late would be wrong
+        if (VALUE_PENDING.equals(status)) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, reason);
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, reason);
+        return VALUE_CANCELED.equals(status);
     }
 
     private List<StalwartIdentity> selectIdentities(JsonNode answer) {
