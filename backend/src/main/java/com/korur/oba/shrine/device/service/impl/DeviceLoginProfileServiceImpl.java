@@ -19,10 +19,13 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.connect.keycloak.dto.MacRegistrationToken;
+import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
+import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceBaselineConstant;
+import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.DeviceLoginProfileConstant;
 import com.korur.oba.shrine.device.constant.DeviceProfileConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceLoginProfileServiceLogConstant;
@@ -38,7 +41,9 @@ import com.korur.oba.shrine.device.repository.DeviceLoginProfileRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileService;
 import com.korur.oba.shrine.device.validator.DeviceLoginProfileValidator;
+import com.korur.oba.shrine.device.validator.DeviceLoginSettingsValidator;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -68,6 +73,9 @@ public class DeviceLoginProfileServiceImpl implements DeviceLoginProfileService 
     private final DeviceLoginProfileHelper deviceLoginProfileHelper;
     private final AppleConnectionQueryService appleConnectionQueryService;
     private final DeviceCommandService deviceCommandService;
+    private final DeviceLoginSettingsValidator deviceLoginSettingsValidator;
+    private final AuditService auditService;
+    private final AuditLogMapper auditLogMapper;
     private final Clock clock;
     private final LoggingService loggingService;
 
@@ -202,5 +210,51 @@ public class DeviceLoginProfileServiceImpl implements DeviceLoginProfileService 
         deviceLoginProfileRepository.save(loginProfile);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.STEP_FINISHED,
                 "recordSentProfile", target.getDeviceId());
+    }
+
+    @Override
+    @Transactional
+    public void renewLoginProfile(User actor, UUID organizationId, UUID deviceId) {
+        // Record which Mac the administrator asks a new profile for.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.PROFILE_RENEWING,
+                deviceId);
+        // Lock the device first, so a run that is claiming the Mac is waited for.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        // Without an enrollment no profile would ever follow, so the administrator is told now.
+        deviceValidator.ensureActiveEnrollment(organizationId, deviceId);
+        // Without login settings no profile would ever follow either.
+        deviceLoginSettingsValidator.ensureSettingsExist(organizationId);
+        // Forgetting what was sent makes the Mac due again at the next run.
+        forgetSentProfile(organizationId, deviceId);
+        // One audit row, committed with the change, because the new token lets the Mac register its keys again.
+        auditService.logInCurrentTransaction(auditLogMapper.toRequest(organizationId, actor.getId(),
+                DeviceLoginProfileConstant.AUDIT_ACTION_PROFILE_RENEWED, DeviceConstant.AUDIT_ENTITY_TYPE,
+                deviceId, null, null));
+        // Record the renewal; a change on the Mac is logged once at info.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.PROFILE_RENEWED,
+                deviceId);
+    }
+
+    /**
+     * Clears the claim and what was sent on the Mac's row, so the rollout lists it again; a Mac that was never
+     * sent a profile has no row and is due already.
+     */
+    private void forgetSentProfile(UUID organizationId, UUID deviceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.STEP_STARTING,
+                "forgetSentProfile", deviceId);
+        Optional<DeviceLoginProfile> sentProfile =
+                deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(deviceId, organizationId);
+        // Only a Mac that was claimed or sent a profile before has a row to clear; any other Mac is due already.
+        if (sentProfile.isPresent()) {
+            DeviceLoginProfile loginProfile = sentProfile.get();
+            loginProfile.setRequestedAt(null);
+            loginProfile.setIssuer(null);
+            loginProfile.setTeamId(null);
+            loginProfile.setTokenExpiresAt(null);
+            loginProfile.setLastCommandId(null);
+            deviceLoginProfileRepository.save(loginProfile);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.STEP_FINISHED,
+                "forgetSentProfile", deviceId);
     }
 }

@@ -3,7 +3,6 @@
 import type { LucideIcon } from "lucide-react";
 import { AlertCircle, BookOpen, ExternalLink, Link2, Siren, Ticket } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { CHAT_PATH } from "@oba/shared/constants/apps";
 import { useMenuApps } from "@oba/shared/hooks/use-menu-apps";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
@@ -58,8 +57,7 @@ interface KazanLink {
  * Every link the home page offers, behind one icon in the header, so the page
  * body is left for the sprint and the work. The Kazan group carries the open
  * incident and open sprint ticket counts. Below it are the other apps of the
- * app menu; they open in a new tab so the user keeps their place here, except
- * the chat, which is a page of Kazan.
+ * app menu; they open in a new tab so the user keeps their place here.
  */
 export function HomeLinksMenu() {
   const t = useTranslations("home");
@@ -112,19 +110,12 @@ export function HomeLinksMenu() {
           <DropdownMenuLabel>{t("links.apps")}</DropdownMenuLabel>
           {otherApps.map(({ id, url, mark: Mark }) => (
             <DropdownMenuItem key={id} asChild className={ITEM_CLASS}>
-              {id === "chat" ? (
-                <Link href={CHAT_PATH}>
-                  <Mark className="size-4" />
-                  <span>{tApps(`${id}.name`)}</span>
-                </Link>
-              ) : (
-                <a href={url} target="_blank" rel="noopener noreferrer">
-                  <Mark className="size-4" />
-                  <span>{tApps(`${id}.name`)}</span>
-                  <ExternalLink aria-hidden className="text-muted-foreground ml-auto size-3.5" />
-                  <span className="sr-only">{t("opensInNewTab")}</span>
-                </a>
-              )}
+              <a href={url} target="_blank" rel="noopener noreferrer">
+                <Mark className="size-4" />
+                <span>{tApps(`${id}.name`)}</span>
+                <ExternalLink aria-hidden className="text-muted-foreground ml-auto size-3.5" />
+                <span className="sr-only">{t("opensInNewTab")}</span>
+              </a>
             </DropdownMenuItem>
           ))}
           <DropdownMenuItem asChild className={ITEM_CLASS}>
