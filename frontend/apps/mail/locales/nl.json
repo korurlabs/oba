@@ -170,7 +170,7 @@
       "send": "Versturen",
       "forwarded": "Doorgestuurde mail van {name}:",
       "forwardedTo": "Doorgestuurde mail aan {name}:",
-      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde mailbox staan: {files}"
+      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde postbus staan: {files}"
     },
     "showOlder": "Oudere mail tonen",
     "olderError": "Oudere mail kon niet worden geladen.",
