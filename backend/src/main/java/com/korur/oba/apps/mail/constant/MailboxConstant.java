@@ -74,6 +74,7 @@ public final class MailboxConstant {
 
     // A line break in a subject or an address could start another header.
     public static final String ONE_LINE_PATTERN = "\\P{Cntrl}*";
+    public static final Pattern ONE_LINE = Pattern.compile(ONE_LINE_PATTERN);
 
     // One bare address: no name, no list and no comment, which mail headers allow and a recipient here is not.
     public static final Pattern ADDRESS = Pattern.compile(

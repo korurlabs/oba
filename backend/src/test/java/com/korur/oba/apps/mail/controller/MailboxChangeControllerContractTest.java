@@ -191,6 +191,16 @@ class MailboxChangeControllerContractTest {
                     .andExpect(status().is(422))
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"m1", "own.", "own.a b"})
+        @DisplayName("An id without the form of a mail's id answers 422")
+        void malformedId_answers422(String mailId) throws Exception {
+            // Act and Assert: refused before anything reads or logs it.
+            mockMvc.perform(send(post("/mail/messages/" + mailId + "/invitation-answer"), "{\"answer\":\"accepted\"}"))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+        }
     }
 
     @Nested
