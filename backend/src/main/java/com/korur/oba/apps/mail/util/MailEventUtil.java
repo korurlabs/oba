@@ -111,8 +111,8 @@ public final class MailEventUtil {
         // When it starts and ends for this user
         Instant start = event.startsAt(zone);
         Instant end = event.endsAt(zone);
-        // One that ends when the period starts is over; one without a duration counts where it starts
-        return start.isBefore(to) && (end.isAfter(from) || !start.isBefore(from));
+        // Some of it lies between the start and the end of the period
+        return hasPartIn(start, end, from, to);
     }
 
     private static Optional<StalwartEmailPart> selectCalendarFile(List<StalwartEmailPart> files) {
@@ -161,6 +161,14 @@ public final class MailEventUtil {
     private static boolean takesTime(StalwartCalendarEvent event, boolean isAttended) {
         // The calendar can mark an event as free
         return isAttended && !MailboxConstant.EVENT_FREE.equals(event.freeBusyStatus());
+    }
+
+    private static boolean hasPartIn(Instant start, Instant end, Instant from, Instant to) {
+        // A period without a length is the instant it starts at, and what starts then has a part in it
+        boolean isBegun = start.isBefore(to) || start.equals(from);
+        // One that ends when the period starts is over; one without a duration counts where it starts
+        boolean isOver = start.isBefore(from) && !end.isAfter(from);
+        return isBegun && !isOver;
     }
 
     private static boolean isHeld(StalwartCalendarEvent event) {

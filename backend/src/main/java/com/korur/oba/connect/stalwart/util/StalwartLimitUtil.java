@@ -35,11 +35,17 @@ public final class StalwartLimitUtil {
     public static boolean isLimitReached(String answer, String limit) {
         try {
             JsonNode problem = JSON.readTree(answer);
-            return StalwartConstant.LIMIT_ERROR.equals(problem.path("type").asString(""))
-                    && limit.equals(problem.path("limit").asString(""));
+            // The server names the kind of the refusal and the limit
+            return isNamed(problem, limit);
         } catch (JacksonException exception) {
             // rule-10-no-op -- reason: a refusal that is no JSON names no limit, and the caller logs and reports it
             return false;
         }
+    }
+
+    private static boolean isNamed(JsonNode problem, String limit) {
+        // Other refusals can name a limit too
+        return StalwartConstant.LIMIT_ERROR.equals(problem.path("type").asString(""))
+                && limit.equals(problem.path("limit").asString(""));
     }
 }
