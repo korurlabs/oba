@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 // 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
@@ -498,6 +500,173 @@ class ChatSpaceMemberRepositoryIT extends ObaIntegrationTest {
 
             // Assert: no space is listed.
             assertThat(spaces).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("countReadersBySpaces: the reader count of each space")
+    class CountReadersBySpaces {
+
+        @Test
+        @DisplayName("A reader who is both named and in a group counts once")
+        void namedAndGroupMember_countsOnce() {
+            // Arrange
+            // Ada is named on the space and in its custom group; Grace is only in the group.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            UUID grace = insertMember(insertUser("grace"), "ACTIVE");
+            UUID groupId = aCustomGroupWith(ada, false);
+            insertGroupMember(groupId, grace, false);
+            insertSpaceGroupLink(spaceId, groupId);
+            insertSpaceMember(spaceId, ada);
+            // Alan is an active member with no link to the space.
+            insertMember(insertUser("alan"), "ACTIVE");
+
+            // Act: count the readers of the space.
+            List<ChatSpaceReaderCountProjection> counts = chatSpaceMemberRepository.countReadersBySpaces(
+                    List.of(spaceId));
+
+            // Assert: Ada and Grace, each once, and not Alan.
+            assertThat(counts)
+                    .extracting(ChatSpaceReaderCountProjection::getSpaceId,
+                            ChatSpaceReaderCountProjection::getReaderCount)
+                    .containsExactly(tuple(spaceId, 2L));
+        }
+
+        @Test
+        @DisplayName("The Everyone group leaves agents out")
+        void everyoneGroup_leavesOutAgents() {
+            // Arrange: Ada and an agent are active members, and the space has the Everyone group.
+            insertMember(insertUser("ada"), "ACTIVE");
+            insertMember(insertAgent(), "ACTIVE");
+            insertSpaceGroupLink(spaceId, insertGroup(organizationId, "EVERYONE", false));
+
+            // Act: count the readers of the space.
+            List<ChatSpaceReaderCountProjection> counts = chatSpaceMemberRepository.countReadersBySpaces(
+                    List.of(spaceId));
+
+            // Assert: only Ada counts.
+            assertThat(counts)
+                    .extracting(ChatSpaceReaderCountProjection::getSpaceId,
+                            ChatSpaceReaderCountProjection::getReaderCount)
+                    .containsExactly(tuple(spaceId, 1L));
+        }
+
+        @Test
+        @DisplayName("A person removed from the custom group does not count")
+        void deletedGroupMember_doesNotCount() {
+            // Arrange: Ada is named on the space; Alan was removed from a custom group that the space has.
+            insertSpaceMember(spaceId, insertMember(insertUser("ada"), "ACTIVE"));
+            UUID alan = insertMember(insertUser("alan"), "ACTIVE");
+            insertSpaceGroupLink(spaceId, aCustomGroupWith(alan, true));
+
+            // Act: count the readers of the space.
+            List<ChatSpaceReaderCountProjection> counts = chatSpaceMemberRepository.countReadersBySpaces(
+                    List.of(spaceId));
+
+            // Assert: only Ada counts.
+            assertThat(counts)
+                    .extracting(ChatSpaceReaderCountProjection::getSpaceId,
+                            ChatSpaceReaderCountProjection::getReaderCount)
+                    .containsExactly(tuple(spaceId, 1L));
+        }
+
+        @Test
+        @DisplayName("The members of a deleted group do not count")
+        void deletedGroup_countsNobody() {
+            // Arrange: Ada is named on the space; Grace is a live member of a deleted group that the space still has.
+            insertSpaceMember(spaceId, insertMember(insertUser("ada"), "ACTIVE"));
+            UUID grace = insertMember(insertUser("grace"), "ACTIVE");
+            UUID deletedGroup = insertGroup(organizationId, "CUSTOM", true);
+            insertGroupMember(deletedGroup, grace, false);
+            insertSpaceGroupLink(spaceId, deletedGroup);
+
+            // Act: count the readers of the space.
+            List<ChatSpaceReaderCountProjection> counts = chatSpaceMemberRepository.countReadersBySpaces(
+                    List.of(spaceId));
+
+            // Assert: only Ada counts.
+            assertThat(counts)
+                    .extracting(ChatSpaceReaderCountProjection::getSpaceId,
+                            ChatSpaceReaderCountProjection::getReaderCount)
+                    .containsExactly(tuple(spaceId, 1L));
+        }
+
+        @Test
+        @DisplayName("A group of another organization counts nobody")
+        void foreignGroup_countsNobody() {
+            // Arrange: Ada is named on the space; Grace is an active member, and the space has the Everyone group
+            // of another organization.
+            insertSpaceMember(spaceId, insertMember(insertUser("ada"), "ACTIVE"));
+            insertMember(insertUser("grace"), "ACTIVE");
+            insertSpaceGroupLink(spaceId, insertGroup(insertOrganization(), "EVERYONE", false));
+
+            // Act: count the readers of the space.
+            List<ChatSpaceReaderCountProjection> counts = chatSpaceMemberRepository.countReadersBySpaces(
+                    List.of(spaceId));
+
+            // Assert: only Ada counts.
+            assertThat(counts)
+                    .extracting(ChatSpaceReaderCountProjection::getSpaceId,
+                            ChatSpaceReaderCountProjection::getReaderCount)
+                    .containsExactly(tuple(spaceId, 1L));
+        }
+
+        @Test
+        @DisplayName("A user with a disabled membership does not count")
+        void disabledMembership_doesNotCount() {
+            // Arrange: Ada and Alan are named on the space, but Alan's membership of the organization is disabled.
+            insertSpaceMember(spaceId, insertMember(insertUser("ada"), "ACTIVE"));
+            insertSpaceMember(spaceId, insertMember(insertUser("alan"), "DISABLED"));
+
+            // Act: count the readers of the space.
+            List<ChatSpaceReaderCountProjection> counts = chatSpaceMemberRepository.countReadersBySpaces(
+                    List.of(spaceId));
+
+            // Assert: only Ada counts.
+            assertThat(counts)
+                    .extracting(ChatSpaceReaderCountProjection::getSpaceId,
+                            ChatSpaceReaderCountProjection::getReaderCount)
+                    .containsExactly(tuple(spaceId, 1L));
+        }
+
+        @Test
+        @DisplayName("Two spaces in one call get their own counts")
+        void twoSpaces_getTheirOwnCounts() {
+            // Arrange
+            // Ada is named on the space.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            insertSpaceMember(spaceId, ada);
+            // A second space has the Everyone group, which reaches Ada and Grace.
+            insertMember(insertUser("grace"), "ACTIVE");
+            UUID second = insertSpace(organizationId, 1, false);
+            insertSpaceGroupLink(second, insertGroup(organizationId, "EVERYONE", false));
+
+            // Act: count the readers of both spaces in one call.
+            List<ChatSpaceReaderCountProjection> counts = chatSpaceMemberRepository.countReadersBySpaces(
+                    List.of(spaceId, second));
+
+            // Assert: one reader for the first space, two for the second.
+            assertThat(counts)
+                    .extracting(ChatSpaceReaderCountProjection::getSpaceId,
+                            ChatSpaceReaderCountProjection::getReaderCount)
+                    .containsExactlyInAnyOrder(tuple(spaceId, 1L), tuple(second, 2L));
+        }
+
+        @Test
+        @DisplayName("A deleted space and a space without readers have no row")
+        void deletedAndUnreadSpaces_haveNoRow() {
+            // Arrange: Ada is named on a deleted space that also has the Everyone group; the space has no readers.
+            UUID ada = insertMember(insertUser("ada"), "ACTIVE");
+            UUID deletedSpace = insertSpace(organizationId, 1, true);
+            insertSpaceMember(deletedSpace, ada);
+            insertSpaceGroupLink(deletedSpace, insertGroup(organizationId, "EVERYONE", false));
+
+            // Act: count the readers of both spaces.
+            List<ChatSpaceReaderCountProjection> counts = chatSpaceMemberRepository.countReadersBySpaces(
+                    List.of(spaceId, deletedSpace));
+
+            // Assert: no row comes back.
+            assertThat(counts).isEmpty();
         }
     }
 
