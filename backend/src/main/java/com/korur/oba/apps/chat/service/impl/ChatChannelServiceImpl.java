@@ -13,7 +13,6 @@ import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -30,6 +29,7 @@ import com.korur.oba.apps.chat.dto.request.ChatChannelCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatChannelUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelType;
@@ -347,8 +347,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      * names, until the channel is stored. A move changes who reads the
      * channel and the layout of both spaces, so layout saves, group deletes
      * and member changes in either space run before or after it, and the
-     * channel never moves into a space deleted in the meantime. Two moves in
-     * opposite directions lock in the same order, so neither waits forever.
+     * channel never moves into a space deleted in the meantime.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -371,13 +370,12 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         if (requestedSpaceId != null && !requestedSpaceId.equals(currentSpaceId)) {
             spaceIds.add(requestedSpaceId);
         }
-        // Every update locks in ID order.
-        Collections.sort(spaceIds);
         Set<UUID> lockedSpaceIds = new HashSet<>();
-        // Every space is locked; a live one is noted.
-        for (UUID spaceId : spaceIds) {
-            if (chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId).isPresent()) {
-                lockedSpaceIds.add(spaceId);
+        // Both spaces are locked in one statement; a purpose channel that stays without one locks none.
+        if (!spaceIds.isEmpty()) {
+            for (ChatSpace space : chatSpaceRepository.findByIdInAndOrganizationIdForUpdate(spaceIds,
+                    organizationId)) {
+                lockedSpaceIds.add(space.getId());
             }
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACES_LOCKED,
