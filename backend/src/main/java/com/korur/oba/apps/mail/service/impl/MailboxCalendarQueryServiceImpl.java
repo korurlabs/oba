@@ -61,13 +61,13 @@ public class MailboxCalendarQueryServiceImpl implements MailboxCalendarQueryServ
         List<StalwartCalendarEvent> found = stalwartCalendarClient.listEvents(mailboxes.accessToken(),
                 mailboxes.ownAccountId(), from, until, MailboxConstant.EVENT_LIMIT);
         // Those that take place, as far as the user is concerned
-        List<MailboxEventResponse> events = toResponses(found, mailboxes.ownAddress());
+        List<MailboxEventResponse> events = buildEvents(found, mailboxes.ownAddress());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxCalendarServiceLogConstant.EVENTS_LISTED,
                 events.size(), week);
         return events;
     }
 
-    private List<MailboxEventResponse> toResponses(List<StalwartCalendarEvent> found, String ownAddress) {
+    private List<MailboxEventResponse> buildEvents(List<StalwartCalendarEvent> found, String ownAddress) {
         List<MailboxEventResponse> events = new ArrayList<>();
         // In the order the server gave them, which is that of their start
         for (StalwartCalendarEvent event : found) {
