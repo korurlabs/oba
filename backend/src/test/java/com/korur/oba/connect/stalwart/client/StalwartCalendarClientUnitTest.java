@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
@@ -117,10 +118,14 @@ class StalwartCalendarClientUnitTest {
     @DisplayName("Reading an invitation")
     class ReadInvitation {
 
-        private StalwartCalendarEvent read(String times) {
+        private Optional<StalwartCalendarEvent> find(String times) {
             stalwart.answerMethod("CalendarEvent/parse", "{\"parsed\":{\"b1\":[{\"uid\":\"u1\",\"method\":\"request\","
                     + times + "}]}}");
-            return client.readInvitation("token", "acc", "b1").orElseThrow();
+            return client.readInvitation("token", "acc", "b1");
+        }
+
+        private StalwartCalendarEvent read(String times) {
+            return find(times).orElseThrow();
         }
 
         @Test
@@ -157,10 +162,10 @@ class StalwartCalendarClientUnitTest {
         @ValueSource(strings = {"\"start\":\"2027-01-11T10:00:00\",\"timeZone\":\"/Office/Home\"",
                 "\"start\":\"soon\"", "\"start\":\"2027-01-11T10:00:00\",\"duration\":\"long\"",
                 "\"start\":\"2027-01-11T10:00:00\",\"duration\":\"P2147483647Y\"", "\"title\":\"No start\""})
-        @DisplayName("Times nobody can read are a failure, never a wrong time")
-        void unreadableTimes_fail(String times) {
-            // Act and Assert: refused.
-            assertThatThrownBy(() -> read(times)).isInstanceOf(BadGatewayException.class);
+        @DisplayName("One with times nobody can read is no invitation, never one at a wrong time")
+        void unreadableTimes_areNoInvitation(String times) {
+            // Act and Assert: nothing to show.
+            assertThat(find(times)).isEmpty();
         }
 
         @Test
@@ -171,6 +176,43 @@ class StalwartCalendarClientUnitTest {
 
             // Act and Assert: nothing to show.
             assertThat(client.readInvitation("token", "acc", "b1")).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding out which files invite somebody")
+    class ReadInvitedEvents {
+
+        @Test
+        @DisplayName("Only a request counts, and its first event is the meeting")
+        void request_isAnInvitation() {
+            // Arrange: a meeting with a changed occurrence, the answer of a guest, and one without an id.
+            stalwart.answerMethod("CalendarEvent/parse", "{\"parsed\":{"
+                    + "\"b1\":[{\"uid\":\"u1\",\"method\":\"REQUEST\"},{\"uid\":\"u9\",\"method\":\"request\"}],"
+                    + "\"b2\":{\"uid\":\"u2\",\"method\":\"reply\"},\"b3\":{\"method\":\"request\"}},"
+                    + "\"notParsable\":[\"b4\"]}");
+
+            // Act and Assert: one invitation.
+            assertThat(client.readInvitedEvents("token", "acc", List.of("b1", "b2", "b3", "b4")))
+                    .containsExactly(Map.entry("b1", "u1"));
+        }
+
+        @Test
+        @DisplayName("More files than the server reads in one call are split up, and none is lost")
+        void manyFiles_areSplit() {
+            // Arrange: eleven files, of which one is in each of the two calls.
+            List<String> blobIds = List.of("b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8", "b9", "b10", "b11");
+            stalwart.answerMethod("CalendarEvent/parse",
+                    "{\"parsed\":{\"b1\":{\"uid\":\"u1\",\"method\":\"request\"}}}",
+                    "{\"parsed\":{\"b11\":{\"uid\":\"u11\",\"method\":\"request\"}}}");
+
+            // Act: read them.
+            Map<String, String> uids = client.readInvitedEvents("token", "acc", blobIds);
+
+            // Assert: both are there, and no call had more than ten.
+            assertThat(uids).containsOnly(Map.entry("b1", "u1"), Map.entry("b11", "u11"));
+            assertThat(stalwart.callsOf("CalendarEvent/parse")).extracting(call -> call.path("blobIds").size())
+                    .containsExactly(10, 1);
         }
     }
 
