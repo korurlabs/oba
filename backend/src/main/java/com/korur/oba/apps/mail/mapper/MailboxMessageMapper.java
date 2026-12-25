@@ -16,15 +16,15 @@ import com.korur.oba.apps.mail.dto.internal.MailContent;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
-import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.util.MailFileListUtil;
 import com.korur.oba.apps.mail.util.MailFileNameUtil;
-import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
@@ -132,8 +132,11 @@ public class MailboxMessageMapper {
         List<MailboxAttachmentResponse> attachments = new ArrayList<>();
         // Each file under a name that is safe to save it with
         for (StalwartEmailPart file : MailFileListUtil.list(email)) {
-            attachments.add(new MailboxAttachmentResponse(file.blobId(),
-                    MailFileNameUtil.clean(file.name()), file.size()));
+            attachments.add(MailboxAttachmentResponse.builder()
+                    .id(file.blobId())
+                    .name(MailFileNameUtil.clean(file.name()))
+                    .size(file.size())
+                    .build());
         }
         return attachments;
     }
