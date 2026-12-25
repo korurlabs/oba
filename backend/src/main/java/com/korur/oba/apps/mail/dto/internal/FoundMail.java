@@ -14,7 +14,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmail;
  * @param location where it is
  * @param folder   the folder it is shown in
  * @param folders  every folder of its mailbox
- * @param email    the mail with its text, unfiltered
+ * @param email    the mail without its text
  */
 public record FoundMail(MailLocation location, MailboxFolder folder, MailFolders folders, StalwartEmail email) {
 

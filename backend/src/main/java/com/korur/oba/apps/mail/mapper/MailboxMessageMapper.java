@@ -96,6 +96,7 @@ public class MailboxMessageMapper {
      * @return the whole mail
      */
     public MailboxMessageResponse toMessageResponse(FoundMail mail, StalwartAccount account, MailContent content) {
+        // Its row in a list, and what is inside it
         return MailboxMessageResponse.builder()
                 .row(toSummaryResponse(mail.location().mailbox(), account, mail.folder(), mail.email()))
                 .text(content.text())

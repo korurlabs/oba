@@ -39,6 +39,7 @@ public record MailFolders(List<StalwartMailbox> folders) {
      * @return the folder; the archive for a mail in a folder the user made elsewhere, and empty for a deleted mail
      */
     public Optional<MailboxFolder> findFolderOf(StalwartEmail email) {
+        // The first of the menu that has it
         return selectShownFolder(email);
     }
 
