@@ -166,7 +166,11 @@ func withNames(content string, m client.ChatMessage) string {
 		}
 		target := content[at[2]:at[3]]
 		if target != "everyone" && target != "here" {
-			target = personName(m.Users[strings.ToLower(target)])
+			user := m.Users[strings.ToLower(target)]
+			target = "unknown member"
+			if user.Member {
+				target = personName(user)
+			}
 		}
 		b.WriteString("@" + target)
 	}

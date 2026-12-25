@@ -53,7 +53,7 @@ const (
 		`{"id":"` + msgRoot + `","channelId":"` + chanGeneral + `","author":{"userId":"` + userAda + `","firstName":"Ada","lastName":"Lovelace","email":"ada@example.com"},` +
 		`"content":"Release is out, thanks <@` + userBob1 + `>!","createdAt":"2026-12-24T08:15:00Z",` +
 		`"thread":{"threadId":"` + threadID + `","messageCount":3},` +
-		`"users":{"` + userBob1 + `":{"userId":"` + userBob1 + `","firstName":"Bob","lastName":"Stone","email":"bob@example.com"}}},` +
+		`"users":{"` + userBob1 + `":{"userId":"` + userBob1 + `","firstName":"Bob","lastName":"Stone","email":"bob@example.com","member":true}}},` +
 		`{"id":"` + msgReply + `","channelId":"` + chanGeneral + `","author":{"userId":"` + userBob1 + `","firstName":"Bob","lastName":"Stone"},` +
 		`"content":"Great","createdAt":"2026-12-24T08:16:00Z","attachments":[{}]}` +
 		`],"hasOlder":false,"hasNewer":false}}`

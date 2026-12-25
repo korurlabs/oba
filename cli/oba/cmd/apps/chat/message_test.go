@@ -380,6 +380,8 @@ func TestReadShowsMentionsAsAReaderSeesThem(t *testing.T) {
 		"member, id in upper case":  {"ask <@" + strings.ToUpper(userBob1) + ">", "ask @Bob Stone"},
 		"member with e-mail only":   {"ask <@" + userAda + ">", "ask @ada@example.com"},
 		"member whose account went": {"ask <@" + userGone + ">", "ask @unknown member"},
+		"member who left":           {"ask <@" + userBob2 + ">", "ask @unknown member"},
+		"person not in users":       {"ask <@" + msgReply + ">", "ask @unknown member"},
 		"everyone and here":         {"<@everyone> <@here>!", "@everyone @here!"},
 		"ticket":                    {"see <#ticket:" + ticket + ">.", "see ACME-218 Mobile menu."},
 		"ticket, older form":        {"see <#" + strings.ToUpper(ticket) + ">.", "see ACME-218 Mobile menu."},
@@ -396,8 +398,9 @@ func TestReadShowsMentionsAsAReaderSeesThem(t *testing.T) {
 			api := newChatAPI(t)
 			api.Respond("GET /chat/messages", http.StatusOK, `{"data":{"items":[{"id":"`+msgRoot+`","author":{"userId":"`+userGone+
 				`","firstName":null,"lastName":null,"email":null},"createdAt":"2026-12-24T08:15:00Z","content":`+string(content)+`,"users":{`+
-				`"`+userBob1+`":{"firstName":"Bob","lastName":"Stone"},"`+userAda+`":{"firstName":null,"lastName":null,"email":"ada@example.com"},`+
-				`"`+userGone+`":{"firstName":null,"lastName":null,"email":null}},`+
+				`"`+userBob1+`":{"firstName":"Bob","lastName":"Stone","member":true},"`+userAda+`":{"firstName":null,"lastName":null,"email":"ada@example.com","member":true},`+
+				`"`+userBob2+`":{"firstName":"Bea","lastName":"Moss","email":"bea@example.com","member":false},`+
+				`"`+userGone+`":{"firstName":null,"lastName":null,"email":null,"member":false}},`+
 				`"ticketRefs":[{"ticketId":null,"ticketKey":"ACME-1","ticketTitle":"Removed"},`+
 				`{"ticketId":"`+ticket+`","ticketKey":"ACME-218","ticketTitle":"Mobile menu"}]}],"hasOlder":false}}`)
 			out, _, err := runCLI(t, "", "chat", "read", chanGeneral)

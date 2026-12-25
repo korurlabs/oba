@@ -45,6 +45,9 @@ type ChatUser struct {
 	FirstName string `json:"firstName"`
 	LastName  string `json:"lastName"`
 	Email     string `json:"email"`
+	// Member is false in a message's users for a person who left the organization; an author and a
+	// listed member carry no such field.
+	Member bool `json:"member"`
 }
 
 // ChatCard is what the CLI prints of the daily update or pull request a message stands for: its
