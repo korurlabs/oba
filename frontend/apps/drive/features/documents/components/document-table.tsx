@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { useDocumentColumns } from "../hooks/use-document-columns";
 import { usePeriodLabel } from "../hooks/use-period-label";
 import { useLibraryDrag } from "./document-library-dnd";
+import { DocumentSelection } from "./document-name-cell";
 
 export interface DocumentListProps {
   documents: readonly DocumentListItem[];
@@ -30,27 +31,29 @@ export function DocumentTable({
   onOpen,
 }: DocumentListProps) {
   const t = useTranslations("documents");
-  const columns = useDocumentColumns({ selectedId, onSelect });
+  const columns = useDocumentColumns();
   const periodLabel = usePeriodLabel();
 
   return (
-    <DataTable
-      label={t("tableLabel")}
-      columns={columns}
-      data={documents}
-      isFetching={isFetching}
-      getRowId={(document) => document.id}
-      groupLabel={(document) => periodLabel(document.updatedAt)}
-      onRowClick={onSelect}
-      renderRow={(document, props) => (
-        <DocumentRow
-          {...props}
-          document={document}
-          selected={document.id === selectedId}
-          onDoubleClick={() => onOpen(document)}
-        />
-      )}
-    />
+    <DocumentSelection value={{ selectedId, onSelect }}>
+      <DataTable
+        label={t("tableLabel")}
+        columns={columns}
+        data={documents}
+        isFetching={isFetching}
+        getRowId={(document) => document.id}
+        groupLabel={(document) => periodLabel(document.updatedAt)}
+        onRowClick={onSelect}
+        renderRow={(document, props) => (
+          <DocumentRow
+            {...props}
+            document={document}
+            selected={document.id === selectedId}
+            onDoubleClick={() => onOpen(document)}
+          />
+        )}
+      />
+    </DocumentSelection>
   );
 }
 

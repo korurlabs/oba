@@ -6,10 +6,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 import type { DataTableColumnMeta } from "@/components/data-table";
-import { cn } from "@/lib/utils";
 import { DocumentRowActions } from "@/features/document-folders/components/document-row-actions";
-import type { DocumentListProps } from "../components/document-table";
-import { FileTypeTile } from "../components/file-type-tile";
+import { DocumentNameCell } from "../components/document-name-cell";
 import { PersonName } from "../components/person-name";
 import { formatFileSize } from "../lib/document-file";
 import { useModifiedText } from "./use-modified-text";
@@ -22,10 +20,7 @@ const WIDE: DataTableColumnMeta = { showFrom: "wide" };
  * The columns of the library's files. The name takes the free width and
  * always shows in full; the others make way first when the list is narrow.
  */
-export function useDocumentColumns({
-  selectedId,
-  onSelect,
-}: Pick<DocumentListProps, "selectedId" | "onSelect">) {
+export function useDocumentColumns() {
   const t = useTranslations("documents");
   const locale = useLocale();
   const { formatDateTime } = useDateFormat();
@@ -36,31 +31,7 @@ export function useDocumentColumns({
       {
         id: "title",
         header: t("columns.title"),
-        // For the keyboard; the row's click is for the mouse.
-        cell: ({ row: { original: document } }) => {
-          const selected = document.id === selectedId;
-          return (
-            <div className="flex items-center gap-2.5">
-              {/* In a cell, as marks on the row itself would add an empty column to the table. */}
-              {selected && <span className="corner-marks pointer-events-none absolute inset-0" />}
-              <FileTypeTile document={document} />
-              <button
-                type="button"
-                aria-pressed={selected}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onSelect(document);
-                }}
-                className={cn(
-                  "min-w-0 cursor-pointer text-left leading-snug wrap-anywhere",
-                  selected ? "font-semibold" : "font-medium"
-                )}
-              >
-                {document.title}
-              </button>
-            </div>
-          );
-        },
+        cell: ({ row }) => <DocumentNameCell document={row.original} />,
         meta: { flex: true },
       },
       {
@@ -112,6 +83,6 @@ export function useDocumentColumns({
         cell: ({ row }) => <DocumentRowActions document={row.original} />,
       },
     ],
-    [t, locale, formatDateTime, modifiedText, selectedId, onSelect]
+    [t, locale, formatDateTime, modifiedText]
   );
 }

@@ -298,6 +298,8 @@ export type Handle = {
   keyDown: (key: string) => Promise<void>;
   /** Runs the handler React attached to a form's submit. */
   submit: () => Promise<void>;
+  /** Puts the focus on this element, as the Tab key would. */
+  focus: () => Promise<void>;
   /** Whether this element holds the focus. */
   focused: () => boolean;
 };
@@ -356,6 +358,7 @@ function handleOf(node: FakeNode, press: (work: () => void) => Promise<void>): H
           stopPropagation: () => undefined,
         });
       }),
+    focus: () => press(() => node.focus()),
     focused: () => node.ownerDocument.activeElement === node,
     click: ({ button = 0, preventDefault = () => undefined, ...modifiers }: ClickInit = {}) =>
       press(() => {

@@ -20,7 +20,7 @@ export function DocumentGrid({ documents, isFetching, ...list }: DocumentListPro
   return (
     <div aria-busy={isFetching} className={cn("flex flex-col gap-4", isFetching && "opacity-60")}>
       {groups.map((group) => (
-        <section key={group.items[0]?.id}>
+        <section key={group.label}>
           <h2 className="pb-2 text-[13px]">{group.label}</h2>
           <ul className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @3xl:grid-cols-4 @6xl:grid-cols-5">
             {group.items.map((document) => (

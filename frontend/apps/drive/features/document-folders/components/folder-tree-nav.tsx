@@ -32,6 +32,7 @@ export function FolderTreeNav({
   const folders = useDocumentFolders();
   // What the user folded or unfolded by hand; a folder not in here follows the open folder.
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [shownFolderId, setShownFolderId] = useState(currentFolderId);
   const list = folders.data?.data;
 
   if (list === undefined || list.length === 0) {
@@ -47,6 +48,11 @@ export function FolderTreeNav({
       ? []
       : [currentFolderId, ...ancestorsOf(list, currentFolderId).map((folder) => folder.id)]
   );
+  // Opening a folder shows it, also inside one that was folded by hand; it can be folded again after.
+  if (currentFolderId !== shownFolderId) {
+    setShownFolderId(currentFolderId);
+    setToggled(new Map([...toggled].filter(([id, open]) => open || !openPath.has(id))));
+  }
   const isOpen = (id: string) => toggled.get(id) ?? openPath.has(id);
 
   return (
