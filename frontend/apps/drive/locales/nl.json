@@ -3,9 +3,17 @@
     "description": "Documenten, mappen en sjablonen van je organisatie"
   },
   "sidebar": {
-    "navigation": "Navigatie",
-    "documents": "Document",
-    "templates": "Sjabloon",
+    "navigation": "Navigatie van Drive",
+    "navigationHint": "Je bestanden, mappen en sjablonen",
+    "myFiles": "Mijn bestanden",
+    "recent": "Recent",
+    "templatesSection": "Sjablonen",
+    "gallery": "Galerij",
+    "foldersSection": "Mappen",
+    "foldersLoading": "Mappen laden...",
+    "foldersError": "De mappen konden niet worden geladen",
+    "foldersEmpty": "Nog geen mappen",
+    "showSubfolders": "De mappen in {name} tonen",
     "language": "Taal"
   },
   "errors": {
@@ -49,7 +57,7 @@
     }
   },
   "documents": {
-    "title": "Documenten",
+    "title": "Mijn bestanden",
     "subtitle": "Alle bedrijfsbestanden in één bibliotheek, in mappen. Upload hier bestanden of sleep ze op de lijst.",
     "new": "Nieuw document",
     "newTitle": "Nieuw document",
@@ -79,22 +87,19 @@
       "by": "{time} door {name}"
     },
     "modified": {
-      "today": "Vandaag {time}",
-      "yesterday": "Gisteren {time}",
       "unknownEditor": "Onbekend"
     },
     "columns": {
-      "title": "Titel",
-      "relation": "Relatie",
-      "legalEntity": "Rechtspersoon",
-      "type": "Type",
-      "updatedAt": "Gewijzigd",
+      "title": "Naam",
       "updatedBy": "Gewijzigd door",
+      "updatedAt": "Gewijzigd",
+      "size": "Grootte",
+      "relation": "Relatie",
       "actions": "Acties"
     },
     "filters": {
       "searchLabel": "Documenten zoeken",
-      "searchPlaceholder": "Zoeken op titel",
+      "searchPlaceholder": "Zoeken in {name}",
       "relationLabel": "Relatie",
       "legalEntityLabel": "Rechtspersoon",
       "legalEntityUnknown": "Gekozen rechtspersoon",
@@ -172,7 +177,8 @@
         "tooLarge": "{name} is groter dan 250 MB en is niet geüpload.",
         "failed": "{name} is niet geüpload: {reason}",
         "failedReason": "het uploaden is mislukt."
-      }
+      },
+      "pick": "Bestanden uploaden"
     },
     "errors": {
       "notFound": "Dit document bestaat niet meer.",
@@ -194,7 +200,7 @@
     },
     "detail": {
       "title": "Document",
-      "back": "Terug naar documenten",
+      "back": "Terug naar Mijn bestanden",
       "loading": "Document laden...",
       "loadError": "Het document kon niet worden geladen",
       "notFoundTitle": "Document niet gevonden",
@@ -234,21 +240,24 @@
       "fileSize": "Grootte",
       "sourceModifiedAt": "Laatst gewijzigd in de bronbibliotheek",
       "sourceModifiedBy": "Gewijzigd door",
-      "downloadFile": "Downloaden"
+      "downloadFile": "Downloaden",
+      "open": "Openen",
+      "location": "Locatie",
+      "allDetails": "Alle details"
     },
     "folders": {
       "breadcrumb": "Mappad",
       "contents": {
         "folders": "{count, plural, one {# map} other {# mappen}}",
-        "documents": "{count, plural, one {# document} other {# documenten}}",
-        "both": "{folders, plural, one {# map} other {# mappen}}, {documents, plural, one {# document} other {# documenten}}",
+        "documents": "{count, plural, one {# bestand} other {# bestanden}}",
+        "both": "{folders, plural, one {# map} other {# mappen}}, {documents, plural, one {# bestand} other {# bestanden}}",
         "empty": "Leeg"
       },
       "empty": "Deze map is leeg",
       "emptyHint": "In deze map staat nog niets.",
       "notFoundTitle": "Map niet gevonden",
       "notFoundDescription": "Deze map bestaat niet of is verwijderd.",
-      "backToRoot": "Terug naar documenten",
+      "backToRoot": "Terug naar Mijn bestanden",
       "newMenu": "Nieuw",
       "newFolder": "Nieuwe map",
       "actions": {
@@ -298,7 +307,8 @@
         "description": "De map is leeg en wordt voor iedereen verwijderd. Dit kan niet ongedaan worden gemaakt.",
         "notEmpty": "Deze map bevat nog {folders, plural, =0 {geen mappen} one {# map} other {# mappen}} en {documents, plural, =0 {geen documenten} one {# document} other {# documenten}}. Verplaats of verwijder ze eerst.",
         "confirm": "Map verwijderen"
-      }
+      },
+      "newFolderItem": "Map"
     },
     "editor": {
       "title": "Document bewerken",
@@ -310,6 +320,23 @@
       "reload": "Pagina opnieuw laden",
       "notEditable": "Alleen Word- (.docx) en Excel-bestanden (.xlsx) van maximaal 100 MB openen in de editor.",
       "notConfigured": "De editor is nog niet beschikbaar. Vraag een beheerder om hem in te stellen."
+    },
+    "recentTitle": "Recent",
+    "periods": {
+      "thisWeek": "Deze week",
+      "thisMonth": "Eerder in {month}"
+    },
+    "notLinked": "Niet gekoppeld",
+    "commands": "Opdrachten",
+    "newFromTemplate": "Nieuw van sjabloon",
+    "showAsGrid": "Als raster tonen",
+    "showAsList": "Als lijst tonen",
+    "kinds": {
+      "document": "Document",
+      "word": "Word-document",
+      "excel": "Excel-werkmap",
+      "powerpoint": "PowerPoint-presentatie",
+      "file": "Bestand"
     }
   },
   "documentTemplates": {

@@ -3,9 +3,17 @@
     "description": "Organizasyonunuzun belgeleri, klasörleri ve şablonları"
   },
   "sidebar": {
-    "navigation": "Gezinme",
-    "documents": "Belge",
-    "templates": "Şablon",
+    "navigation": "Drive gezintisi",
+    "navigationHint": "Dosyalarınız, klasörleriniz ve şablonlarınız",
+    "myFiles": "Dosyalarım",
+    "recent": "Son değişenler",
+    "templatesSection": "Şablonlar",
+    "gallery": "Galeri",
+    "foldersSection": "Klasörler",
+    "foldersLoading": "Klasörler yükleniyor...",
+    "foldersError": "Klasörler yüklenemedi",
+    "foldersEmpty": "Henüz klasör yok",
+    "showSubfolders": "{name} içindeki klasörleri göster",
     "language": "Dil"
   },
   "errors": {
@@ -49,7 +57,7 @@
     }
   },
   "documents": {
-    "title": "Belgeler",
+    "title": "Dosyalarım",
     "subtitle": "Tüm şirket dosyaları klasörlerle tek bir kütüphanede. Dosyaları buradan yükleyin veya listeye bırakın.",
     "new": "Yeni belge",
     "newTitle": "Yeni belge",
@@ -79,22 +87,19 @@
       "by": "{time}, {name} tarafından"
     },
     "modified": {
-      "today": "Bugün {time}",
-      "yesterday": "Dün {time}",
       "unknownEditor": "Bilinmiyor"
     },
     "columns": {
-      "title": "Başlık",
-      "relation": "İlişki",
-      "legalEntity": "Tüzel kişi",
-      "type": "Tür",
-      "updatedAt": "Değiştirildi",
+      "title": "Ad",
       "updatedBy": "Değiştiren",
+      "updatedAt": "Değiştirildi",
+      "size": "Boyut",
+      "relation": "İlişki",
       "actions": "İşlemler"
     },
     "filters": {
       "searchLabel": "Belgelerde ara",
-      "searchPlaceholder": "Başlığa göre ara",
+      "searchPlaceholder": "{name} içinde ara",
       "relationLabel": "İlişki",
       "legalEntityLabel": "Tüzel kişi",
       "legalEntityUnknown": "Seçili tüzel kişi",
@@ -172,7 +177,8 @@
         "tooLarge": "{name} 250 MB'tan büyük olduğu için yüklenmedi.",
         "failed": "{name} yüklenmedi: {reason}",
         "failedReason": "yükleme başarısız oldu."
-      }
+      },
+      "pick": "Dosya yükle"
     },
     "errors": {
       "notFound": "Bu belge artık mevcut değil.",
@@ -194,7 +200,7 @@
     },
     "detail": {
       "title": "Belge",
-      "back": "Belgelere dön",
+      "back": "Dosyalarım'a dön",
       "loading": "Belge yükleniyor...",
       "loadError": "Belge yüklenemedi",
       "notFoundTitle": "Belge bulunamadı",
@@ -234,21 +240,24 @@
       "fileSize": "Boyut",
       "sourceModifiedAt": "Kaynak kitaplıkta son değişiklik",
       "sourceModifiedBy": "Değiştiren",
-      "downloadFile": "İndir"
+      "downloadFile": "İndir",
+      "open": "Aç",
+      "location": "Konum",
+      "allDetails": "Tüm ayrıntılar"
     },
     "folders": {
       "breadcrumb": "Klasör yolu",
       "contents": {
         "folders": "{count, plural, other {# klasör}}",
-        "documents": "{count, plural, other {# belge}}",
-        "both": "{folders, plural, other {# klasör}}, {documents, plural, other {# belge}}",
+        "documents": "{count, plural, other {# dosya}}",
+        "both": "{folders, plural, other {# klasör}}, {documents, plural, other {# dosya}}",
         "empty": "Boş"
       },
       "empty": "Bu klasör boş",
       "emptyHint": "Bu klasörde henüz bir şey yok.",
       "notFoundTitle": "Klasör bulunamadı",
       "notFoundDescription": "Bu klasör mevcut değil veya silindi.",
-      "backToRoot": "Belgelere dön",
+      "backToRoot": "Dosyalarım'a dön",
       "newMenu": "Yeni",
       "newFolder": "Yeni klasör",
       "actions": {
@@ -298,7 +307,8 @@
         "description": "Klasör boş ve herkes için silinir. Bu işlem geri alınamaz.",
         "notEmpty": "Bu klasörde hâlâ {folders, plural, =0 {{documents, plural, other {# belge}}} other {# klasör{documents, plural, =0 {} other { ve # belge}}}} var. Önce bunları taşıyın veya silin.",
         "confirm": "Klasörü sil"
-      }
+      },
+      "newFolderItem": "Klasör"
     },
     "editor": {
       "title": "Belgeyi düzenle",
@@ -310,6 +320,23 @@
       "reload": "Sayfayı yenile",
       "notEditable": "Düzenleyicide yalnızca en fazla 100 MB boyutundaki Word (.docx) ve Excel (.xlsx) dosyaları açılır.",
       "notConfigured": "Düzenleyici henüz kullanılamıyor. Kurulması için bir yöneticiye başvurun."
+    },
+    "recentTitle": "Son değişenler",
+    "periods": {
+      "thisWeek": "Bu hafta",
+      "thisMonth": "{month}, daha önce"
+    },
+    "notLinked": "Bağlı değil",
+    "commands": "Komutlar",
+    "newFromTemplate": "Şablondan yeni",
+    "showAsGrid": "Izgara olarak göster",
+    "showAsList": "Liste olarak göster",
+    "kinds": {
+      "document": "Belge",
+      "word": "Word belgesi",
+      "excel": "Excel çalışma kitabı",
+      "powerpoint": "PowerPoint sunusu",
+      "file": "Dosya"
     }
   },
   "documentTemplates": {
