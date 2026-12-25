@@ -4,12 +4,16 @@ package com.korur.oba.apps.chat.integration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MvcResult;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.support.RequestStatements;
 
@@ -26,8 +31,13 @@ import com.korur.oba.support.RequestStatements;
  * Purpose:
  * Proves the space list over HTTP: a member sees the spaces they read and not the others, an admin sees
  * every space with member false where they do not read it and with the assigned organization group names,
- * a member never sees those names, the member list of a space the caller does not read answers 404, and
- * a list of five spaces runs as many statements as a list of two.
+ * a member never sees those names, and the member list of a space answers 404 to a member who does not
+ * read it and to anyone for an unknown space, while an admin outside a space sees its readers. A list of
+ * five spaces runs as many statements as a list of two.
+ * Proves the writes: an admin creates a space that a named member then lists, renames it, and deletes it
+ * only once it holds no channel, after which the member no longer lists it; a member may not create one.
+ * A create past 50 spaces, naming a non-member or a member without Chat, with a blank name or with a null
+ * member ID is refused, and an unknown space answers 404 to a rename and a delete.
  *
  * Bigger picture:
  * The space rail of the Chat client is built from this list, so a space must never reach a user who
@@ -36,10 +46,15 @@ import com.korur.oba.support.RequestStatements;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
-@DisplayName("Chat space list")
+@DisplayName("Chat space list and writes")
 class ChatSpaceIT extends AbstractTenantIT {
+
+    // Filler spaces start after the board and team spaces, so the order stays unambiguous.
+    private static final int FIRST_FILLER_POSITION = 10;
+    // A slug suffix this long keeps test channel slugs unique and short.
+    private static final int SLUG_SUFFIX_LENGTH = 8;
 
     private Tenant tenant;
     private UUID organizationId;
@@ -148,6 +163,195 @@ class ChatSpaceIT extends AbstractTenantIT {
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
+    }
+
+    // The admin creates a space naming one member, and gets its id back.
+    private String createSpaceAsAdmin(String name, UUID memberId) throws Exception {
+        MvcResult result = mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"" + name + "\",\"memberIds\":[\"" + memberId + "\"]}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return read(result, "$.data.id");
+    }
+
+    @Test
+    @DisplayName("A space an admin creates with a member is listed to that member, after the existing spaces")
+    void createdSpace_isListedToItsNamedMember() throws Exception {
+        // Act: the admin creates a space with a padded name and names the member.
+        String spaceId = createSpaceAsAdmin("  Engineering ", tenant.member().getUser().getId());
+
+        // Assert: the member lists it trimmed, after the team space, with the admin and the member as readers.
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == '" + spaceId + "')].name").value(contains("Engineering")))
+                .andExpect(jsonPath("$.data[?(@.id == '" + spaceId + "')].position").value(contains(7)))
+                .andExpect(jsonPath("$.data[?(@.id == '" + spaceId + "')].memberCount").value(contains(2)));
+    }
+
+    @Test
+    @DisplayName("A member may not create a space")
+    void member_mayNotCreateASpace() throws Exception {
+        // Act and Assert: the member's create is refused by role.
+        mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.member().getUser()),
+                        "{\"name\":\"Mine\",\"memberIds\":[]}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
+    }
+
+    @Test
+    @DisplayName("An admin renames a space")
+    void admin_renamesASpace() throws Exception {
+        // Act and Assert: the rename based on the stored version answers the space with its new name and version.
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Directors\",\"version\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("Directors"))
+                .andExpect(jsonPath("$.data.version").value(1));
+    }
+
+    @Test
+    @DisplayName("A rename based on an outdated version answers 409 and keeps the newer name")
+    void outdatedVersion_isConflictForRename() throws Exception {
+        // Arrange: another admin renamed the space since this client read version 0.
+        jdbcTemplate.update("UPDATE kazan.chat_spaces SET name = ?, version = 1 WHERE id = ?", "Owners",
+                boardSpaceId);
+
+        // Act and Assert: the rename from the old copy is refused with the outdated-version code.
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Directors\",\"version\":0}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_049"));
+        // Assert: the newer name is kept.
+        String storedName = jdbcTemplate.queryForObject("SELECT name FROM kazan.chat_spaces WHERE id = ?",
+                String.class, boardSpaceId);
+        assertEquals("Owners", storedName);
+    }
+
+    @Test
+    @DisplayName("An organization with 50 spaces gets no further space")
+    void spaceLimitReached_isRefused() throws Exception {
+        // Arrange: besides its own spaces the organization gets as many more as the limit allows, so it is over it.
+        for (int position = FIRST_FILLER_POSITION; position < FIRST_FILLER_POSITION
+                + ChatConstant.MAX_SPACES_PER_ORGANIZATION; position++) {
+            insertSpace("Filler " + position, position);
+        }
+
+        // Act and Assert: the create is refused with the limit code.
+        mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"One more\",\"memberIds\":[]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_121"));
+    }
+
+    @Test
+    @DisplayName("A space that names a user who is no member of the organization is refused")
+    void namingAStranger_isRefused() throws Exception {
+        // Arrange: a user ID that names no member of the organization.
+        UUID strangerId = UUID.randomUUID();
+
+        // Act and Assert: the create is refused with the space member code.
+        mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Mine\",\"memberIds\":[\"" + strangerId + "\"]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_122"));
+    }
+
+    @Test
+    @DisplayName("A space that names a member who may not open Chat is refused")
+    void namingAMemberWithoutChat_isRefused() throws Exception {
+        // Arrange: without an Everyone group the owner holds every app by role and the member none.
+        Tenant bare = newTenantWithoutGrants();
+
+        // Act and Assert: the create is refused with the app access code.
+        mockMvc.perform(in(bare, post("/chat/spaces"), jwtOf(bare.owner().getUser()),
+                        "{\"name\":\"Mine\",\"memberIds\":[\"" + bare.member().getUser().getId() + "\"]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("APP_VAL_002"));
+    }
+
+    @Test
+    @DisplayName("A blank space name is refused")
+    void blankName_isRefused() throws Exception {
+        // Act and Assert: the create is refused by the request validation.
+        mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"  \",\"memberIds\":[]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+    }
+
+    @Test
+    @DisplayName("A null entry among the member IDs is refused by the request validation")
+    void nullMemberId_isRefused() throws Exception {
+        // Act and Assert: the create is refused before any membership lookup.
+        mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Mine\",\"memberIds\":[null]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+    }
+
+    @Test
+    @DisplayName("Renaming an unknown space answers 404 with the space code")
+    void unknownSpace_isNotFoundForRename() throws Exception {
+        // Arrange: a space ID that names no space of the organization.
+        UUID unknownSpaceId = UUID.randomUUID();
+
+        // Act and Assert: the rename answers as a missing space.
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + unknownSpaceId), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Directors\",\"version\":0}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
+    }
+
+    @Test
+    @DisplayName("Deleting an unknown space answers 404 with the space code")
+    void unknownSpace_isNotFoundForDelete() throws Exception {
+        // Arrange: a space ID that names no space of the organization.
+        UUID unknownSpaceId = UUID.randomUUID();
+
+        // Act and Assert: the delete answers as a missing space.
+        mockMvc.perform(in(tenant, delete("/chat/spaces/" + unknownSpaceId), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
+    }
+
+    // Puts one live General channel into the space and returns its id.
+    private UUID insertChannelInto(String spaceId) {
+        UUID channelId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, "
+                + "organization_id, space_id) VALUES (?, 'Temp', ?, 'TEXT', 'GENERAL', 'PUBLIC', ?, ?::uuid)",
+                channelId, "temp-" + uniqueSuffix().substring(0, SLUG_SUFFIX_LENGTH), organizationId, spaceId);
+        return channelId;
+    }
+
+    @Test
+    @DisplayName("A space that holds a live channel is not deleted")
+    void spaceWithALiveChannel_isNotDeleted() throws Exception {
+        // Arrange: a new space that holds one live channel.
+        String spaceId = createSpaceAsAdmin("Temporary", tenant.member().getUser().getId());
+        insertChannelInto(spaceId);
+
+        // Act and Assert: the delete is refused with the not-empty code.
+        mockMvc.perform(in(tenant, delete("/chat/spaces/" + spaceId), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_045"));
+    }
+
+    @Test
+    @DisplayName("A space whose channels are all deleted is deleted, and its member no longer lists it")
+    void spaceWithoutLiveChannels_isDeletedAndLeavesTheMemberList() throws Exception {
+        // Arrange: a new space whose only channel was deleted.
+        String spaceId = createSpaceAsAdmin("Temporary", tenant.member().getUser().getId());
+        UUID channelId = insertChannelInto(spaceId);
+        jdbcTemplate.update("UPDATE kazan.chat_channels SET deleted = true WHERE id = ?", channelId);
+
+        // Act: the admin deletes the space.
+        mockMvc.perform(in(tenant, delete("/chat/spaces/" + spaceId), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk());
+
+        // Assert: the member's space list no longer holds it.
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(not(hasItem(spaceId))));
     }
 
     @Test

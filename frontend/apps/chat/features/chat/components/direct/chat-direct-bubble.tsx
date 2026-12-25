@@ -40,7 +40,7 @@ function storedAnchor(): ChatBubbleAnchor {
   let raw: string | null = null;
   try {
     raw = window.localStorage.getItem(ANCHOR_KEY);
-    // eslint-disable-next-line no-empty -- reason: storage refused (a private window): the bubble starts in its corner
+    // eslint-disable-next-line no-empty -- reason: storage refused (a private window): the bubble starts where it does on a first visit
   } catch {}
   return parseChatBubbleAnchor(raw) ?? chatBubbleAnchor(defaultChatBubble(BUBBLE, viewport()), BUBBLE, viewport());
 }
