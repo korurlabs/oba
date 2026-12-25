@@ -1,0 +1,99 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
+import { X } from "lucide-react";
+import { cn } from "@oba/ui/lib/utils";
+import { Sheet, SheetContent, SheetTitle } from "@oba/ui/components/sheet";
+import { useIsMobile } from "@oba/ui/hooks/use-mobile";
+import { chatToolButtonClass } from "./chat-pane-header";
+
+/** The surface of everything that stands at the right of the messages. */
+export const CHAT_SIDE_SURFACE = "bg-chat-side text-chat-foreground [--chat-surface:var(--chat-side)]";
+
+/** A heading inside a panel: a small square, the text, and a line to the edge. */
+export function ChatPanelHeading({
+  as: Heading = "h3",
+  children,
+  marked = false,
+}: {
+  as?: "h2" | "h3";
+  children: ReactNode;
+  /** Draws the square in green, for people who are online. */
+  marked?: boolean;
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-2 px-1.5">
+      <span aria-hidden className={cn("size-[7px] shrink-0 border", marked ? "border-chat-online" : "border-chat-label")} />
+      <Heading className="text-chat-label truncate font-mono text-[9.5px] font-normal tracking-[0.16em] uppercase">
+        {children}
+      </Heading>
+      <span aria-hidden className="bg-chat-border h-px min-w-2 flex-1" />
+    </div>
+  );
+}
+
+interface ChatSidePanelProps {
+  title: string;
+  onClose: () => void;
+  /** The members: narrow, and without a title bar, because their groups are the headings. */
+  narrow?: boolean;
+  children: ReactNode;
+}
+
+/**
+ * The place at the right of the messages: a column on a wide screen, a sheet
+ * over the messages on a phone.
+ */
+export function ChatSidePanel({ title, onClose, narrow = false, children }: ChatSidePanelProps) {
+  const t = useTranslations("chat.thread");
+  const isMobile = useIsMobile();
+  const bar = (
+    <div className="flex shrink-0 items-center gap-1 px-2 pt-2.5 pb-1.5">
+      <ChatPanelHeading as="h2">{title}</ChatPanelHeading>
+      <button type="button" onClick={onClose} aria-label={t("close")} className={chatToolButtonClass()}>
+        <X aria-hidden className="size-4" strokeWidth={1.7} />
+      </button>
+    </div>
+  );
+  const body = <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2.5">{children}</div>;
+
+  if (isMobile) {
+    return (
+      <Sheet open onOpenChange={(open) => !open && onClose()}>
+        <SheetContent
+          side="right"
+          showCloseButton={false}
+          aria-describedby={undefined}
+          // The search opens ready to type.
+          onOpenAutoFocus={(event) => {
+            const field = event.currentTarget instanceof HTMLElement && event.currentTarget.querySelector<HTMLInputElement>("input[type=search]");
+            if (!field) return;
+            event.preventDefault();
+            field.focus();
+          }}
+          className={cn(CHAT_SIDE_SURFACE, "border-chat-border w-[min(100%,24rem)] gap-0 p-0 sm:max-w-none")}
+        >
+          <SheetTitle className="sr-only">{title}</SheetTitle>
+          {bar}
+          {body}
+        </SheetContent>
+      </Sheet>
+    );
+  }
+
+  return (
+    // Hidden below md until the phone check has run, so a phone never flashes the column.
+    <aside
+      aria-label={title}
+      className={cn(
+        CHAT_SIDE_SURFACE,
+        "border-chat-border hidden min-h-0 shrink-0 flex-col border-l md:flex",
+        narrow ? "w-[220px] pt-2.5" : "w-[360px]",
+      )}
+    >
+      {!narrow && bar}
+      {body}
+    </aside>
+  );
+}

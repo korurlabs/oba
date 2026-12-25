@@ -301,8 +301,8 @@
       "loadError": "Members could not be loaded.",
       "retry": "Try again",
       "empty": "No members",
-      "online": "Online ({count})",
-      "offline": "Offline ({count})",
+      "online": "Online · {count}",
+      "offline": "Offline · {count}",
       "statusOnline": "online",
       "statusOffline": "offline"
     },

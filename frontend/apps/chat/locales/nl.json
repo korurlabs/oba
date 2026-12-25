@@ -301,8 +301,8 @@
       "loadError": "Leden konden niet worden geladen.",
       "retry": "Opnieuw proberen",
       "empty": "Geen leden",
-      "online": "Online ({count})",
-      "offline": "Offline ({count})",
+      "online": "Online · {count}",
+      "offline": "Offline · {count}",
       "statusOnline": "online",
       "statusOffline": "offline"
     },

@@ -301,8 +301,8 @@
       "loadError": "Üyeler yüklenemedi.",
       "retry": "Tekrar dene",
       "empty": "Üye yok",
-      "online": "Çevrimiçi ({count})",
-      "offline": "Çevrimdışı ({count})",
+      "online": "Çevrimiçi · {count}",
+      "offline": "Çevrimdışı · {count}",
       "statusOnline": "çevrimiçi",
       "statusOffline": "çevrimdışı"
     },

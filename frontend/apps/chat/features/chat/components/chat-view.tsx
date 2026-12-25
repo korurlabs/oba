@@ -11,9 +11,11 @@ import {
   Loader2,
   Lock,
   Pencil,
+  Pin,
   Plus,
   Settings2,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { usePathname, useRouter } from "@oba/shared/libs/i18n/navigation";
@@ -26,11 +28,13 @@ import {
   DropdownMenuTrigger,
 } from "@oba/ui/sky/dropdown-menu";
 import { EmptyState } from "@oba/ui/sky/page-states";
+import { useIsMobile } from "@oba/ui/hooks/use-mobile";
 import { ChatReadableChannelProvider, useChatChannels } from "../hooks/use-chat-channels";
 import { useChatOrganizationId } from "../hooks/use-chat-messages";
 import { CHAT_KEYS } from "../hooks/query-keys";
 import { useChatParams } from "../hooks/use-chat-params";
 import { useChatRealtime } from "../hooks/use-chat-realtime";
+import { useChatSidePanel, type ChatSidePanelKind } from "../hooks/use-chat-side-panel";
 import { useChatShortcuts } from "../hooks/use-chat-shortcuts";
 import { useChatUnreadMarker } from "../hooks/use-mark-read";
 import { useTypingUsers } from "../hooks/use-typing-users";
@@ -47,20 +51,29 @@ import { ChatChannelType, type ChatChannelResponse, type ChatMessageResponse } f
 import { ChatChannelDeleteDialog, ChatChannelDialog, useCanManageChatChannels } from "./chat-channel-dialog";
 import { ChatComposer, useChatCanWrite, type ChatComposerHandle } from "./chat-composer";
 import { ChatConnectionBanner } from "./chat-connection-banner";
-import { ChatMembersPopover } from "./chat-members-popover";
+import { ChatMembersPanel } from "./chat-members-panel";
 import { ChatMessageActionsProvider } from "./chat-message-actions";
 import { ChatReadReceiptsProvider } from "./chat-read-receipts";
 import { ChatMessageList, type ChatMessageListHandle } from "./chat-message-list";
-import { ChatPinsPopover } from "./chat-pins-popover";
+import { ChatPaneHeader, ChatPanelButton, chatToolButtonClass } from "./chat-pane-header";
+import { ChatPinsPanel } from "./chat-pins-panel";
 import { ChatReactions } from "./chat-reactions";
 import { ChatSearchPanel } from "./chat-search-panel";
 import { ChatShortcutsDialog } from "./chat-shortcuts-dialog";
+import { ChatSidePanel } from "./chat-side-panel";
 import { ChatThreadList } from "./chat-thread-list";
 import { ChatThreadColumn, ChatThreadPanel } from "./chat-thread-panel";
 import { ChatThreadSummary } from "./chat-thread-summary";
 
 const NO_TYPING: readonly string[] = [];
 const NO_CHANNELS: ChatChannelResponse[] = [];
+
+const PANEL_TITLES = {
+  threads: "thread.list.title",
+  pins: "pins.title",
+  members: "members.title",
+  search: "search.title",
+} as const satisfies Record<ChatSidePanelKind, string>;
 
 /**
  * The chat of the reader's organization: the open channel's messages, read like a chat.
@@ -75,7 +88,7 @@ export function ChatView() {
   if (!orgId) {
     return (
       <div className="flex h-full flex-col">
-        <ChatHeader />
+        <ChatPaneHeader title={t("channel.title")} />
         {sessionStatus !== "loading" && (
           <div className="p-4">
             <EmptyState
@@ -91,39 +104,6 @@ export function ChatView() {
   // Keyed by organization: a switch starts over with that organization's
   // read position and scroll state.
   return <ChatChannel key={orgId} orgId={orgId} />;
-}
-
-function ChatHeader({
-  channel,
-  controls,
-  search,
-}: {
-  /** The open channel; the header reads "Chat" until it is known. */
-  channel?: ChatChannelResponse;
-  controls?: ReactNode;
-  /** A search field that takes the visible place of the channel name. */
-  search?: ReactNode;
-}) {
-  const t = useTranslations("chat.channel");
-
-  return (
-    <header className="border-border bg-card flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 lg:px-6">
-      <div className="flex min-w-0 grow basis-full items-center gap-2 md:basis-0">
-        {/* The name stays the page heading for screen readers when a search field takes its place. */}
-        <h1 className={search ? "sr-only" : "flex min-w-0 text-sm font-semibold"}>
-          <span className="truncate">{channel?.name ?? t("title")}</span>
-        </h1>
-        {/* The topic says what the channel is for; hidden while the search takes the name's place. */}
-        {channel?.topic && !search && (
-          <p className="text-muted-foreground border-border min-w-0 truncate border-l pl-2 text-xs" title={channel.topic}>
-            {channel.topic}
-          </p>
-        )}
-        {search}
-      </div>
-      {controls}
-    </header>
-  );
 }
 
 /**
@@ -211,6 +191,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
   const tChannels = useTranslations("chat.channels");
   const tComposer = useTranslations("chat.composer");
   const tList = useTranslations("chat.list");
+  const tPanels = useTranslations("chat");
   const [{ thread, jump, q, threadMessage }, setParams] = useChatParams();
   const { channelsQuery, channel, noChannel, lostName, onChannelLost, onRemoving, onRemoveFailed, dismissLost } =
     useOpenChannel(orgId);
@@ -335,7 +316,22 @@ function ChatChannel({ orgId }: { orgId: string }) {
     void setParams({ threadMessage: null }, { history: "replace" });
   }, [threadMessage, setParams]);
 
+  // ── The panel at the right ──
+
+  const isMobile = useIsMobile();
+  const sidePanel = useChatSidePanel({
+    threadOpen: !!thread || !!threadDraft,
+    onCloseThread: closeThread,
+    initial: null,
+  });
+  const { close: closePanel, toggle: togglePanel } = sidePanel;
   const openSearch = useCallback(() => setSearchOpen(true), []);
+  // On a phone the panel lies over the messages, so it goes to show the one that was picked.
+  const jumpFromPanel = (message: ChatMessageResponse) => {
+    if (isMobile) closePanel();
+    jumpToMessage(message);
+  };
+
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   useChatShortcuts({
     rootRef,
@@ -379,29 +375,37 @@ function ChatChannel({ orgId }: { orgId: string }) {
       <div
         ref={rootRef}
         tabIndex={-1}
-        className="flex h-full flex-col outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
+        className="bg-chat-main flex h-full flex-col outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
       >
-        <ChatHeader
-          channel={channel}
-          controls={
-            <>
-              {channel && (
-                <>
-                  <ChatThreadList activeThreadId={thread} onOpen={openThread} />
-                  <ChatPinsPopover onJump={jumpToMessage} />
-                  <ChatMembersPopover channel={channel} />
-                  <ChatSearchPanel open={searchOpen} onOpenChange={setSearchOpen} onJump={jumpToMessage} />
-                </>
-              )}
-              <ChannelMenu
-                channel={channel}
-                onRemoving={onRemoving}
-                onRemoveFailed={onRemoveFailed}
-                onShortcuts={openShortcuts}
-              />
-            </>
-          }
-        />
+        <ChatPaneHeader glyph={channel && "#"} title={channel?.name ?? t("title")} topic={channel?.topic}>
+          <div className="flex shrink-0 items-center gap-2.5 max-md:gap-0.5">
+            {/* First in the row, so the panel buttons keep their place beside the search. */}
+            <ChannelMenu
+              channel={channel}
+              onRemoving={onRemoving}
+              onRemoveFailed={onRemoveFailed}
+              onShortcuts={openShortcuts}
+            />
+            {channel && (
+              <>
+                <ChatThreadList activeThreadId={thread} onOpen={openThread} />
+                <ChatPanelButton
+                  label={tPanels("pins.button")}
+                  Icon={Pin}
+                  active={sidePanel.panel === "pins"}
+                  onClick={() => togglePanel("pins")}
+                />
+                <ChatPanelButton
+                  label={tPanels("members.button")}
+                  Icon={Users}
+                  active={sidePanel.panel === "members"}
+                  onClick={() => togglePanel("members")}
+                />
+                <ChatSearchPanel open={searchOpen} onOpenChange={setSearchOpen} onJump={jumpToMessage} />
+              </>
+            )}
+          </div>
+        </ChatPaneHeader>
         <ChatConnectionBanner />
         {lostName && (
           <div
@@ -504,6 +508,16 @@ function ChatChannel({ orgId }: { orgId: string }) {
                 composerRef={threadComposerRef}
               />
             </ChatThreadColumn>
+            {channel && sidePanel.panel && (
+              <ChatSidePanel
+                title={tPanels(PANEL_TITLES[sidePanel.panel])}
+                narrow={sidePanel.panel === "members"}
+                onClose={closePanel}
+              >
+                {sidePanel.panel === "pins" && <ChatPinsPanel onJump={jumpFromPanel} />}
+                {sidePanel.panel === "members" && <ChatMembersPanel channelId={channel.id} />}
+              </ChatSidePanel>
+            )}
           </div>
         )}
         <ChatShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
@@ -559,9 +573,9 @@ function ChannelMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon-sm" className="border-border" aria-label={t("menu")} title={t("menu")}>
-            <Settings2 className="h-3.5 w-3.5" />
-          </Button>
+          <button type="button" className={chatToolButtonClass()} aria-label={t("menu")} title={t("menu")}>
+            <Settings2 aria-hidden className="size-[17px]" strokeWidth={1.7} />
+          </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
           {canManage && (
