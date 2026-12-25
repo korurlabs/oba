@@ -211,9 +211,9 @@ const TICKET_LINK = "focus-visible:ring-ring hover:bg-chat-active focus-visible:
 /** The mark that tells a ticket from other references. */
 const TICKET_MARK = <span aria-hidden className="size-[5px] shrink-0 rotate-45 bg-chat-blue" />;
 
-/** The reader's own name is filled, any other name only edged, so the reader's own catches the eye. */
-const MENTION_OTHER_CLASS = REFERENCE_CHIP;
-const MENTION_ME_CLASS = "border-transparent bg-chat-mention-chip text-chat-link";
+/** The reader's own name is filled and heavier, any other name only edged, so the reader's own catches the eye. */
+const MENTION_OTHER_CLASS = "border-chat-chip-border text-chat-link";
+const MENTION_ME_CLASS = "border-transparent bg-chat-mention-chip text-chat-link font-semibold";
 
 function isWordChar(char: string | undefined): boolean {
   return !!char && /[\p{L}\p{N}]/u.test(char);

@@ -252,6 +252,7 @@
         "emptyActive": "Geen actieve draden",
         "emptyClosed": "Geen gesloten draden",
         "emptyArchived": "Geen gearchiveerde draden",
+        "shown": "{count, plural, one {# draad getoond} other {# draden getoond}}",
         "unread": "{count, plural, one {# ongelezen bericht} other {# ongelezen berichten}}",
         "notifications": "{count, plural, one {# melding} other {# meldingen}}",
         "notificationsCapped": "meer dan {count} meldingen",
@@ -279,6 +280,7 @@
       "retry": "Opnieuw proberen",
       "empty": "Geen berichten gevonden.",
       "results": "Zoekresultaten",
+      "resultCount": "{count, plural, one {# bericht getoond} other {# berichten getoond}}",
       "loadMore": "Meer laden",
       "loadMoreError": "Meer resultaten konden niet worden geladen."
     },
@@ -290,6 +292,7 @@
       "retry": "Opnieuw proberen",
       "emptyTitle": "Geen vastgezette berichten",
       "emptyDescription": "Zet een belangrijk bericht vast om het hier later terug te vinden.",
+      "shown": "{count, plural, one {# vastgezet bericht getoond} other {# vastgezette berichten getoond}}",
       "loadMore": "Meer laden",
       "loadMoreError": "Meer vastgezette berichten konden niet worden geladen."
     },

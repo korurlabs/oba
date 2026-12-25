@@ -104,11 +104,25 @@ const field = () => document.querySelector("input");
 const panel = () => document.querySelector("aside");
 const jump = () => panel()?.querySelector("li button") ?? null;
 const hasFocus = (element: Element | null) => !!element && document.activeElement === element;
+const status = () => panel()?.querySelector('[role="status"]')?.textContent;
 const key = (name: string) =>
   act(async () => {
     field()?.focus();
     field()?.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
   });
+
+describe("the state of a search", () => {
+  test("is told by one status that stays, from the hint to the results", async () => {
+    initialText = "r";
+    await render();
+    const region = panel()?.querySelector('[role="status"]');
+    expect(region?.textContent).toBe("Type at least 2 characters to search the channel and its threads.");
+    initialText = "release";
+    await render();
+    expect(region?.textContent).toBe("1 message shown");
+    expect(region?.isConnected).toBe(true);
+  });
+});
 
 describe("ChatSearchField", () => {
   test("Enter and ArrowDown go to the first result", async () => {
@@ -146,5 +160,19 @@ describe("ChatSearchField", () => {
     await act(async () => field()?.click());
     expect(typed).toEqual([true]);
     expect(!!panel()).toBe(true);
+  });
+});
+
+describe("ChatSearchPanel", () => {
+  test("tells a screen reader the state of the search", async () => {
+    answer = { isPending: true };
+    await render();
+    expect(status()).toBe(en.chat.search.loading);
+    answer = { data: { pages: [{ items: [] }] }, isPending: false };
+    await render();
+    expect(status()).toBe(en.chat.search.empty);
+    answer = { data: { pages: [{ items: [found] }] }, isPending: false };
+    await render();
+    expect(status()).toBe("1 message shown");
   });
 });
