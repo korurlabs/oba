@@ -112,6 +112,7 @@ public final class MailTestBench implements AutoCloseable {
     public final MailboxWriteServiceImpl writeService;
     public final MailSentHelper sentHelper;
     public final MailSendHelper sendHelper;
+    public final MailTransferLimiter transferLimiter;
     public final MailboxQueryServiceImpl queryService;
 
     public MailTestBench() throws IOException {
@@ -147,7 +148,7 @@ public final class MailTestBench implements AutoCloseable {
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, invitationHelper,
                 undoTokenHelper, submissionClient, validator, new MailboxMapper(), loggingService);
         sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService, clock);
-        MailTransferLimiter transferLimiter = new MailTransferLimiter(validator, loggingService);
+        transferLimiter = new MailTransferLimiter(validator, loggingService);
         sendHelper = new MailSendHelper(new MailSendRegister(loggingService, clock), sentHelper, transferLimiter,
                 validator, submissionClient, loggingService);
         writeService = new MailboxWriteServiceImpl(accessHelper, mailLocator, changeHelper,
