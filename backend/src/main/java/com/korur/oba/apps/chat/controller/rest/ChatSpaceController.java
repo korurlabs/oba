@@ -2,7 +2,12 @@ package com.korur.oba.apps.chat.controller.rest;
 
 // 1. Framework-level
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -12,6 +17,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
@@ -21,8 +27,11 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.chat.constant.controller.ChatControllerResponseConstant;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
+import com.korur.oba.apps.chat.service.ChatSpaceService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -52,6 +61,7 @@ public class ChatSpaceController {
     private static final String CHAT_SPACES_PATH = "/chat/spaces";
 
     private final ChatSpaceQueryService chatSpaceQueryService;
+    private final ChatSpaceService chatSpaceService;
     private final LoggingService loggingService;
 
     /**
@@ -88,5 +98,125 @@ public class ChatSpaceController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACES_LIST_COMPLETED);
 
         return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACES_RETRIEVED, response);
+    }
+
+    /**
+     * Creates a space at the end of the organization's order, with the
+     * creator and the requested users named on it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the caller, an OWNER or ADMIN
+     * @param organizationId the request's organization
+     * @param request        the name and the users to name besides the creator
+     * @return the new space
+     */
+    @PostMapping(CHAT_SPACES_PATH)
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Create chat space",
+            description = "OWNER or ADMIN only; the creator and memberIds are named on it; at most 50 spaces")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Space created"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
+            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing memberIds, a null entry or more than 200 "
+                    + "(GEN_VAL_001), space limit reached (KAZ_VAL_121), a named user who is no ACTIVE member "
+                    + "(KAZ_VAL_122) or may not open Chat (APP_VAL_002)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ChatSpaceResponse>> createSpace(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Valid @RequestBody ChatSpaceCreateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_CREATE_REQUEST);
+
+        ChatSpaceResponse response = chatSpaceService.createSpace(user, organizationId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_CREATE_COMPLETED);
+
+        return ResponseUtil.created(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_CREATED, response);
+    }
+
+    /**
+     * Renames a space, based on the version the client read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the caller, an OWNER or ADMIN
+     * @param organizationId the request's organization
+     * @param spaceId        ID of the space
+     * @param request        the new name and the version read
+     * @return the renamed space with its new version
+     */
+    @PutMapping(CHAT_SPACES_PATH + "/{spaceId}")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Rename chat space", description = "OWNER or ADMIN only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
+            @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
+            @ApiResponse(responseCode = "409", description = "The space was changed since the version read "
+                    + "(KAZ_STA_049)"),
+            @ApiResponse(responseCode = "422", description = "Blank or too long name, or no version (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ChatSpaceResponse>> updateSpace(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID spaceId,
+            @Valid @RequestBody ChatSpaceUpdateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_UPDATE_REQUEST,
+                spaceId);
+
+        ChatSpaceResponse response = chatSpaceService.updateSpace(user, organizationId, spaceId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_UPDATE_COMPLETED,
+                spaceId);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_UPDATED, response);
+    }
+
+    /**
+     * Deletes a space that holds no live channel.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param organizationId the request's organization
+     * @param spaceId        ID of the space
+     * @return an empty success response
+     */
+    @DeleteMapping(CHAT_SPACES_PATH + "/{spaceId}")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Delete chat space", description = "OWNER or ADMIN only; refused while the space holds a channel")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
+            @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
+            @ApiResponse(responseCode = "409", description = "Space not empty (KAZ_STA_045)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<Void>> deleteSpace(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID spaceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_DELETE_REQUEST,
+                spaceId);
+
+        chatSpaceService.deleteSpace(organizationId, spaceId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_DELETE_COMPLETED,
+                spaceId);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_DELETED);
     }
 }

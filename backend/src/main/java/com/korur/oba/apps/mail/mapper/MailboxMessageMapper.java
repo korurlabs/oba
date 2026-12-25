@@ -1,0 +1,147 @@
+package com.korur.oba.apps.mail.mapper;
+
+// 1. Framework-level
+import org.springframework.stereotype.Component;
+
+// 3. Java SDK
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+// 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
+import com.korur.oba.apps.mail.enums.MailboxAnswer;
+import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.enums.MailboxView;
+import com.korur.oba.connect.stalwart.dto.StalwartAccount;
+import com.korur.oba.connect.stalwart.dto.StalwartEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
+
+/**
+ * Maps a mail of the mail server to the responses of the Mail app.
+ *
+ * A missing subject, preview, name or address is answered as an empty text and not as null: the web app shows each of
+ * them as it is, and its schema refuses the whole list for one null.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+@Component
+public class MailboxMessageMapper {
+
+    /**
+     * Maps the mails of a view to a page of its list.
+     *
+     * @param view    what is shown
+     * @param account the mail server's account of the view's mailbox
+     * @param emails  the mails, newest first, with one more than the page holds when there are older ones
+     * @param limit   the most mails of the page
+     * @return the page
+     */
+    public MailboxMessagePageResponse toPageResponse(MailboxView view, StalwartAccount account,
+                                                     List<StalwartEmail> emails, int limit) {
+        // The rows, without the mail that only shows that there are older ones
+        List<StalwartEmail> shown = emails.subList(0, Math.min(limit, emails.size()));
+        return new MailboxMessagePageResponse(toSummaryResponses(view, account, shown), emails.size() > limit);
+    }
+
+    /**
+     * Maps a mail to a row of a list.
+     *
+     * @param key     the mailbox it is in
+     * @param account the mail server's account of that mailbox
+     * @param folder  the folder it is in
+     * @param email   the mail
+     * @return the row
+     */
+    public MailboxMessageSummaryResponse toSummaryResponse(MailboxKey key, StalwartAccount account,
+                                                           MailboxFolder folder, StalwartEmail email) {
+        // Whose mail it is decides who is shown beside it
+        boolean isOutgoing = isOutgoing(account, folder, email);
+        return MailboxMessageSummaryResponse.builder()
+                .id(new MailLocation(key, account.id(), email.id()).toMailId())
+                .folder(folder)
+                .mailbox(selectSharedMailbox(key))
+                .contact(selectContact(email, isOutgoing))
+                .isOutgoing(isOutgoing)
+                .date(email.receivedAt())
+                .subject(Objects.requireNonNullElse(email.subject(), ""))
+                .preview(Objects.requireNonNullElse(email.preview(), ""))
+                .isUnread(!isOutgoing && !email.keywords().containsKey(MailboxConstant.KEYWORD_SEEN))
+                .answer(selectAnswer(email))
+                .build();
+    }
+
+    private List<MailboxMessageSummaryResponse> toSummaryResponses(MailboxView view, StalwartAccount account,
+                                                                   List<StalwartEmail> emails) {
+        List<MailboxMessageSummaryResponse> rows = new ArrayList<>();
+        // In the order of the mail server, which is newest first
+        for (StalwartEmail email : emails) {
+            rows.add(toSummaryResponse(view.getMailbox(), account, view.getFolder(), email));
+        }
+        return rows;
+    }
+
+    private boolean isOutgoing(StalwartAccount account, MailboxFolder folder, StalwartEmail email) {
+        // Drafts and Sent hold only what the user's side wrote
+        if (folder == MailboxFolder.DRAFTS || folder == MailboxFolder.SENT) {
+            return true;
+        }
+        // Anybody can write the user's address as the sender, so what arrived here was received
+        if (folder != MailboxFolder.ARCHIVE) {
+            return false;
+        }
+        // A sent mail that was archived is still the user's own
+        return !email.from().isEmpty() && account.name().equalsIgnoreCase(email.from().getFirst().email());
+    }
+
+    private MailboxKey selectSharedMailbox(MailboxKey key) {
+        // The user's own mailbox needs no name beside its mails
+        if (key == MailboxKey.OWN) {
+            return null;
+        }
+        return key;
+    }
+
+    private MailboxContactResponse selectContact(StalwartEmail email, boolean isOutgoing) {
+        List<StalwartEmailAddress> otherSide = email.from();
+        // A mail that was sent is shown with whom it went to
+        if (isOutgoing) {
+            otherSide = email.to();
+        }
+        // A draft may have no recipient yet, and a mail need not name its sender
+        if (otherSide.isEmpty()) {
+            return new MailboxContactResponse("", "");
+        }
+        StalwartEmailAddress contact = otherSide.getFirst();
+        String address = Objects.requireNonNullElse(contact.email(), "");
+        // Without a name the address is all there is to show
+        if (contact.name() == null || contact.name().isBlank()) {
+            return new MailboxContactResponse(address, address);
+        }
+        return new MailboxContactResponse(contact.name(), address);
+    }
+
+    private MailboxAnswer selectAnswer(StalwartEmail email) {
+        // An invitation is answered with a mark on its mail
+        if (email.keywords().containsKey(MailboxConstant.KEYWORD_ACCEPTED)) {
+            return MailboxAnswer.ACCEPTED;
+        }
+        // A refused invitation has a mark of its own
+        if (email.keywords().containsKey(MailboxConstant.KEYWORD_DECLINED)) {
+            return MailboxAnswer.DECLINED;
+        }
+        // The mail server marks a mail that was replied to by itself
+        if (email.keywords().containsKey(MailboxConstant.KEYWORD_ANSWERED)) {
+            return MailboxAnswer.REPLIED;
+        }
+        return null;
+    }
+}
