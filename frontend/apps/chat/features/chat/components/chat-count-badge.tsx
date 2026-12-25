@@ -11,7 +11,7 @@ export function ChatCountBadge({ count, className }: { count: number; className?
     <span
       aria-hidden
       className={cn(
-        "bg-chat-alert grid h-4 min-w-4 shrink-0 place-items-center rounded-full px-1 text-[10px] leading-none font-semibold text-white",
+        "bg-chat-alert text-chat-alert-foreground grid h-4 min-w-4 shrink-0 place-items-center rounded-full px-1 text-[10px] leading-none font-semibold",
         className,
       )}
     >
