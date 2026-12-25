@@ -21,7 +21,9 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableEx
 import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.dto.projection.DeviceAppListTargetProjection;
 import com.korur.oba.shrine.device.dto.projection.DeviceLoginProfileTargetProjection;
+import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileDeliveryService;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileQueryService;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileService;
@@ -41,7 +43,8 @@ import static org.mockito.Mockito.when;
  * Bigger picture:
  * One batch per run, each Mac under its own organization, and one broken Mac never stops the rest, also when
  * the login server refuses its token. A refused organization costs one token request per run, and a login server
- * that serves nobody stops the run.
+ * that serves nobody stops the run. A Mac that just accepted the login app is asked for its apps first, and a
+ * failure there never holds back a profile.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -54,6 +57,7 @@ class UlakLoginProfileSchedulerUnitTest {
 
     // The batch of one run.
     private static final int BATCH_SIZE = 50;
+    private static final String FAILURE_MESSAGE = "database unavailable";
 
     @Mock
     private DeviceLoginProfileQueryService deviceLoginProfileQueryService;
@@ -65,6 +69,9 @@ class UlakLoginProfileSchedulerUnitTest {
     private DeviceLoginProfileService deviceLoginProfileService;
 
     @Mock
+    private DeviceInventoryService deviceInventoryService;
+
+    @Mock
     private LoggingService loggingService;
 
     private UlakLoginProfileScheduler scheduler;
@@ -72,7 +79,7 @@ class UlakLoginProfileSchedulerUnitTest {
     @BeforeEach
     void setUp() {
         scheduler = new UlakLoginProfileScheduler(deviceLoginProfileQueryService, deviceLoginProfileDeliveryService,
-                deviceLoginProfileService, loggingService);
+                deviceLoginProfileService, deviceInventoryService, loggingService);
     }
 
     /** A Mac of its own organization that needs a login profile. */
@@ -87,6 +94,14 @@ class UlakLoginProfileSchedulerUnitTest {
     private static DeviceLoginProfileTargetProjection aMacOf(UUID organizationId) {
         DeviceLoginProfileTargetProjection mac = mock(DeviceLoginProfileTargetProjection.class);
         when(mac.getOrganizationId()).thenReturn(organizationId);
+        when(mac.getDeviceId()).thenReturn(UUID.randomUUID());
+        return mac;
+    }
+
+    /** A Mac of its own organization that accepted the login app and has not listed it. */
+    private static DeviceAppListTargetProjection aMacToAsk() {
+        DeviceAppListTargetProjection mac = mock(DeviceAppListTargetProjection.class);
+        when(mac.getOrganizationId()).thenReturn(UUID.randomUUID());
         when(mac.getDeviceId()).thenReturn(UUID.randomUUID());
         return mac;
     }
@@ -265,7 +280,7 @@ class UlakLoginProfileSchedulerUnitTest {
             when(deviceLoginProfileQueryService.listMacsMissingLoginProfile(BATCH_SIZE))
                     .thenReturn(List.of(first, second));
             when(deviceLoginProfileDeliveryService.deliverLoginProfile(first.getOrganizationId(),
-                    first.getDeviceId())).thenThrow(new IllegalStateException("database unavailable"));
+                    first.getDeviceId())).thenThrow(new IllegalStateException(FAILURE_MESSAGE));
 
             // Act: the rollout runs.
             scheduler.deliverLoginProfiles();
@@ -280,7 +295,7 @@ class UlakLoginProfileSchedulerUnitTest {
         void failedRead_deliversNothing() {
             // Arrange: the read of the Macs fails.
             when(deviceLoginProfileQueryService.listMacsMissingLoginProfile(BATCH_SIZE))
-                    .thenThrow(new IllegalStateException("database unavailable"));
+                    .thenThrow(new IllegalStateException(FAILURE_MESSAGE));
 
             // Act: the rollout runs.
             scheduler.deliverLoginProfiles();
@@ -310,6 +325,78 @@ class UlakLoginProfileSchedulerUnitTest {
             assertThat(requestIdsSeen).hasSize(2);
             assertThat(requestIdsSeen.get(0)).isNotBlank().isEqualTo(requestIdsSeen.get(1));
             assertThat(LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID)).isNull();
+        }
+
+        @Test
+        @DisplayName("Every Mac that just accepted the login app is asked for its apps under its own organization")
+        void macsThatAcceptedTheApp_eachAskedUnderItsOrganization() {
+            // Arrange: two Macs of different organizations accepted the login app and have not listed it.
+            DeviceAppListTargetProjection first = aMacToAsk();
+            DeviceAppListTargetProjection second = aMacToAsk();
+            when(deviceLoginProfileQueryService.listMacsToAskForTheirApps(BATCH_SIZE))
+                    .thenReturn(List.of(first, second));
+
+            // Act: the rollout runs.
+            scheduler.deliverLoginProfiles();
+
+            // Assert: each Mac is asked with its own organization.
+            verify(deviceInventoryService).queueInventory(first.getOrganizationId(), first.getDeviceId());
+            verify(deviceInventoryService).queueInventory(second.getOrganizationId(), second.getDeviceId());
+        }
+
+        @Test
+        @DisplayName("A Mac that cannot be asked for its apps does not stop the next one")
+        void macThatCannotBeAsked_othersStillAsked() {
+            // Arrange: asking the first Mac fails unexpectedly.
+            DeviceAppListTargetProjection first = aMacToAsk();
+            DeviceAppListTargetProjection second = aMacToAsk();
+            when(deviceLoginProfileQueryService.listMacsToAskForTheirApps(BATCH_SIZE))
+                    .thenReturn(List.of(first, second));
+            when(deviceInventoryService.queueInventory(first.getOrganizationId(), first.getDeviceId()))
+                    .thenThrow(new IllegalStateException(FAILURE_MESSAGE));
+
+            // Act: the rollout runs.
+            scheduler.deliverLoginProfiles();
+
+            // Assert: the second Mac is still asked.
+            verify(deviceInventoryService).queueInventory(second.getOrganizationId(), second.getDeviceId());
+        }
+
+        @Test
+        @DisplayName("A Mac that cannot be asked for its apps does not stop the profiles of the run")
+        void macThatCannotBeAsked_profilesStillDelivered() {
+            // Arrange: asking a Mac for its apps fails, and another Mac needs a profile.
+            DeviceAppListTargetProjection macToAsk = aMacToAsk();
+            DeviceLoginProfileTargetProjection macInNeed = aMac();
+            when(deviceLoginProfileQueryService.listMacsToAskForTheirApps(BATCH_SIZE)).thenReturn(List.of(macToAsk));
+            when(deviceInventoryService.queueInventory(macToAsk.getOrganizationId(), macToAsk.getDeviceId()))
+                    .thenThrow(new IllegalStateException(FAILURE_MESSAGE));
+            when(deviceLoginProfileQueryService.listMacsMissingLoginProfile(BATCH_SIZE)).thenReturn(List.of(macInNeed));
+
+            // Act: the rollout runs.
+            scheduler.deliverLoginProfiles();
+
+            // Assert: the Mac in need is still delivered to.
+            verify(deviceLoginProfileDeliveryService).deliverLoginProfile(macInNeed.getOrganizationId(),
+                    macInNeed.getDeviceId());
+        }
+
+        @Test
+        @DisplayName("A failed read of the Macs to ask asks no Mac and still delivers the profiles of the run")
+        void failedReadOfMacsToAsk_profilesStillDelivered() {
+            // Arrange: the read of the Macs to ask fails, and a Mac needs a profile.
+            DeviceLoginProfileTargetProjection macInNeed = aMac();
+            when(deviceLoginProfileQueryService.listMacsToAskForTheirApps(BATCH_SIZE))
+                    .thenThrow(new IllegalStateException(FAILURE_MESSAGE));
+            when(deviceLoginProfileQueryService.listMacsMissingLoginProfile(BATCH_SIZE)).thenReturn(List.of(macInNeed));
+
+            // Act: the rollout runs.
+            scheduler.deliverLoginProfiles();
+
+            // Assert: no Mac is asked for its apps, and the Mac in need is delivered to.
+            verifyNoInteractions(deviceInventoryService);
+            verify(deviceLoginProfileDeliveryService).deliverLoginProfile(macInNeed.getOrganizationId(),
+                    macInNeed.getDeviceId());
         }
     }
 }
