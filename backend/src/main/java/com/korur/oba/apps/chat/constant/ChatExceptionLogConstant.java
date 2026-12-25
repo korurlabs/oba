@@ -293,7 +293,7 @@ public final class ChatExceptionLogConstant {
     /**
      * Log message for when a channel signal could not be sent after commit.
      */
-    public static final String CHAT_CHANNEL_SIGNAL_PUBLISH_FAILED = "Chat channel signal publish failed: type={}, organizationId={}, channelId={}";
+    public static final String CHAT_CHANNEL_SIGNAL_PUBLISH_FAILED = "Chat channel signal publish failed: type={}, channelId={}";
 
     /**
      * Log message for when the subscriptions of users who may have lost a channel could not be checked again.

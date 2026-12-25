@@ -269,7 +269,7 @@ public class ChatRealtimeListener {
                 // and a re-throw on the realtime executor would reach nobody.
                 loggingService.error(LOG_PREFIX, LogLayer.HANDLER,
                         ChatExceptionLogConstant.CHAT_CHANNEL_SIGNAL_PUBLISH_FAILED,
-                        failure, event.type(), event.organizationId(), event.channelId());
+                        failure, event.type(), event.channelId());
                 return;
             }
             // The organization topic for a channel every member reads, the recipients' own queues otherwise.
