@@ -14,7 +14,7 @@ export function ChatDirectRoute({ channelId }: { channelId: string }) {
   const router = useRouter();
   const jumpTo = useSearchParams().get("jump");
   return (
-    <div className="bg-card flex h-full flex-col">
+    <div className="flex h-full flex-col">
       <ChatDirectConversation
         key={channelId}
         channelId={channelId}
