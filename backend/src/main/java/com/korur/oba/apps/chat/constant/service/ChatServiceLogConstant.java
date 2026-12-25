@@ -117,8 +117,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_DEFAULT_SPACE_FOUND = "Chat default space found: organization {}, space {}";
     public static final String CHAT_DEFAULT_SPACE_SELECTING = "Chat default space selecting: organization {}, live space found: {}";
     public static final String CHAT_DEFAULT_SPACE_CREATED = "Chat default space created: organization {}, space {}, everyone group assigned: {}";
-    public static final String CHAT_SPACES_LISTING = "Chat spaces requested: organization {}, user {}";
-    public static final String CHAT_SPACES_LISTED = "Chat spaces listed: organization {}, user {}, spaces: {}";
+    public static final String CHAT_SPACES_LISTING = "Chat spaces requested";
+    public static final String CHAT_SPACES_LISTED = "Chat spaces listed: {}";
     public static final String CHAT_SPACES_MAPPING = "Mapping chat spaces: {}";
     public static final String CHAT_SPACES_MAPPED = "Mapped chat spaces: {}";
     public static final String CHAT_SPACE_CREATING = "Chat space create requested: organization {}, named members: {}";
