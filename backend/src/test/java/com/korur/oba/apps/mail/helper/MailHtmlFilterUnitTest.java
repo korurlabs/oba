@@ -9,11 +9,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+// 2. Third-party
+import org.jsoup.Jsoup;
+
 // 3. Java SDK
 import java.util.Locale;
 
 // 4. Internal
-import com.korur.oba.apps.mail.constant.MailHtmlConstant;
 import com.korur.oba.apps.mail.dto.internal.FilteredHtml;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
@@ -27,6 +29,18 @@ class MailHtmlFilterUnitTest {
     @Nested
     @DisplayName("Filtering it")
     class Filter {
+
+        @ParameterizedTest(name = "wanted={0}")
+        @CsvSource({"false,true,''", "true,false,https://t.test/a.png"})
+        @DisplayName("A picture whose address has no protocol is one on another server too")
+        void pictureWithoutProtocol_isRemote(boolean isWanted, boolean hasBlockedImages, String address) {
+            // Act: a browser would take the protocol of the page.
+            FilteredHtml filtered = filter.filter("<img src=\" //t.test/a.png\">", isWanted);
+
+            // Assert: the reader is told, and gets it when they ask.
+            assertThat(filtered.hasBlockedImages()).isEqualTo(hasBlockedImages);
+            assertThat(Jsoup.parse(filtered.html()).select("img").attr("src")).isEqualTo(address);
+        }
 
         @ParameterizedTest(name = "{0}")
         @DisplayName("Words that a browser does not show stay unseen, also after other text")
@@ -156,76 +170,6 @@ class MailHtmlFilterUnitTest {
             // Act and Assert: the words stand apart.
             assertThat(filter.filter("<%1$s action=x>Hello</%1$s><%1$s>Bye</%1$s>".formatted(tag), false).html())
                     .isEqualTo("<div>Hello</div><div>Bye</div>");
-        }
-    }
-
-    @Nested
-    @DisplayName("Counting its tags")
-    class IsTooComplex {
-
-        @ParameterizedTest(name = "{0} tags: {1}")
-        @CsvSource({"0,false", "20000,false", "20001,true"})
-        @DisplayName("HTML with more tags than a person writes is too much")
-        void tags_areCounted(int tags, boolean isTooComplex) {
-            // Act and Assert: the limit itself still passes.
-            assertThat(filter.isTooComplex("<b>".repeat(tags))).isEqualTo(isTooComplex);
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"<b title=\"%s\">", "<a href=\"https://ok.test/%s\">", "<i style=\"%s\">",
-                "<b title=\"%1$s\" lang=\"%1$s\">"})
-        @DisplayName("A long attribute that every later paragraph repeats is too much, on whichever tag")
-        void longRepeatedAttribute_isTooMuch(String tag) {
-            // Arrange: a tag that is never closed, and a thousand paragraphs after it.
-            String html = "<p>" + tag.formatted("A".repeat(20_000)) + "<p>x".repeat(1_000);
-
-            // Act and Assert: it would become tens of megabytes.
-            assertThat(filter.isTooComplex(html)).isTrue();
-        }
-
-        @Test
-        @DisplayName("Many short attributes that every later paragraph repeats are too much")
-        void manyRepeatedAttributes_areTooMuch() {
-            // Arrange: a tag of five hundred attributes without a value.
-            StringBuilder html = new StringBuilder("<p><b");
-            for (int number = 0; number < 500; number++) {
-                html.append(" a").append(number);
-            }
-            html.append('>').append("<p>x".repeat(10_000));
-
-            // Act and Assert: each of them takes memory in each paragraph.
-            assertThat(filter.isTooComplex(html.toString())).isTrue();
-        }
-
-        @Test
-        @DisplayName("A long attribute that nothing repeats is fine")
-        void longSingleAttribute_isFine() {
-            // Arrange: a picture that came with the mail, as long as a mail may be, among closed paragraphs.
-            String html = "<p>x</p>".repeat(1_000) + "<img src=\"data:image/png;base64,"
-                    + "A".repeat(MailHtmlConstant.DOCUMENT_MAX_LENGTH / 2) + "\">" + "<p>x</p>".repeat(1_000);
-
-            // Act and Assert: it takes no more memory than the mail itself.
-            assertThat(filter.isTooComplex(html)).isFalse();
-        }
-    }
-
-    @Nested
-    @DisplayName("Writing plain text as HTML")
-    class ToHtml {
-
-        @Test
-        @DisplayName("Its lines stay, and what looks like a tag is shown as it was written")
-        void plainText_keepsItsLinesAndCharacters() {
-            // Act and Assert: a line break, and no tag of the sender's.
-            assertThat(filter.toHtml("Hi <b>\n1 & 2")).isEqualTo("<div>Hi &lt;b&gt;<br>1 &amp; 2</div>");
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"", " \n "})
-        @DisplayName("A text without words gives no HTML, not an empty box")
-        void emptyText_givesNothing(String text) {
-            // Act and Assert: nothing to show.
-            assertThat(filter.toHtml(text)).isEmpty();
         }
     }
 }

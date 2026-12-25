@@ -79,6 +79,11 @@ class MailHtmlFilterUnitHostileTest {
         }
     }
 
+    // Open tags inside each other, on which the parser itself fails
+    private static String unreadable(String unit) {
+        return unit.repeat(520);
+    }
+
     private static String withCopies(String tag, int length, int blocks, int ends, String end) {
         // Open blocks inside the tag, and then its end again and again
         return tag.replace("%s", "A".repeat(length)) + "<div>".repeat(blocks) + end.repeat(ends) + "x";
@@ -160,6 +165,14 @@ class MailHtmlFilterUnitHostileTest {
             }
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"<div><p><font><b>", "<div><p><code><s>"})
+        @DisplayName("HTML on which the parser fails is not shown, and is no error")
+        void unreadableHtml_isNotShown(String unit) {
+            // Act and Assert: the text of the mail is shown instead.
+            assertThat(filter.filter(unreadable(unit), false).html()).isNull();
+        }
+
         @ParameterizedTest(name = "{0} with {1} characters, {2} blocks and {3} ends")
         @CsvSource(delimiter = '|', textBlock = """
                 <b title="%s">                    | 400000 | 5000 | 5000 | </b>
@@ -167,7 +180,7 @@ class MailHtmlFilterUnitHostileTest {
                 <a href="https://ok.test/%s">     | 400000 | 5000 | 5000 | </a>
                 <font color="%s"><i title="%s">   | 200000 | 600  | 600  | </i></font>
                 """)
-        @DisplayName("A tag that its end repeats in every open block is never written, also when nobody asked first")
+        @DisplayName("A tag that its end repeats in every open block is never written")
         void copiesOfAnEndTag_areNotWritten(String tag, int length, int blocks, int ends, String end) {
             // Act and Assert: the text is shown instead.
             assertThat(filter.filter(withCopies(tag, length, blocks, ends, end), false).html()).isNull();
@@ -181,38 +194,6 @@ class MailHtmlFilterUnitHostileTest {
 
             // Act and Assert: the text is shown instead.
             assertThat(filter.filter(html, false).html()).isNull();
-        }
-    }
-
-    @Nested
-    @DisplayName("Whether it is too complex to read")
-    class IsTooComplex {
-
-        @ParameterizedTest(name = "{0} with {1} characters, {2} blocks and {3} ends")
-        @CsvSource(delimiter = '|', textBlock = """
-                <b title="%s">                    | 400000 | 5000 | 5000 | </b>
-                <b title="%s">                    | 20000  | 800  | 100  | </b>
-                <a href="https://ok.test/%s">     | 400000 | 5000 | 5000 | </a>
-                <font color="%s"><i title="%s">   | 200000 | 600  | 600  | </i></font>
-                """)
-        @DisplayName("A tag that its end repeats in every open block is too much")
-        void copiesOfAnEndTag_areTooMuch(String tag, int length, int blocks, int ends, String end) {
-            // Act and Assert: the parser would write each copy with everything the tag carries.
-            assertThat(filter.isTooComplex(withCopies(tag, length, blocks, ends, end))).isTrue();
-        }
-
-        @ParameterizedTest(name = "{0}: {1}")
-        @CsvSource({"64,false", "65,true"})
-        @DisplayName("One tag with more attributes than a person writes is too much")
-        void attributesOfOneTag_areCounted(int attributes, boolean isTooComplex) {
-            // Arrange: short ones without a value.
-            StringBuilder html = new StringBuilder("<b");
-            for (int number = 0; number < attributes; number++) {
-                html.append(" a").append(number);
-            }
-
-            // Act and Assert: the limit itself still passes.
-            assertThat(filter.isTooComplex(html.append(">x</b>").toString())).isEqualTo(isTooComplex);
         }
     }
 }

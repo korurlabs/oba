@@ -57,23 +57,17 @@ public final class MailHtmlConstant {
     public static final List<String> EMBEDDED_IMAGES = List.of("data:image/png;base64,", "data:image/jpeg;base64,",
             "data:image/gif;base64,");
 
-    // More tags than any letter has. A browser, and so jsoup, repeats tags that were left open in every paragraph after
-    // them, so the memory a mail takes grows much faster than its size.
-    public static final int TAGS_MAX = 20_000;
-
     // What the text and the tags with their attributes may hold together, the repeated ones counted each time. It is
     // twice the length of the longest mail that is read, so a mail that repeats little always stays below it.
     public static final int DOCUMENT_MAX_LENGTH = 1024 * 1024;
-
-    // More than any person or program gives one tag. Each copy of a tag takes memory for all of them, however short.
-    public static final int TAG_ATTRIBUTES_MAX = 64;
 
     // The most characters that ever go out, whatever the checks before it let through. A mail of nothing but escaped
     // characters is five times as long as it was, and still fits.
     public static final int OUTPUT_MAX_LENGTH = 4 * 1024 * 1024;
 
-    public static final String HTML_OF_TEXT = "<div>%s</div>";
-    public static final String HTML_LINE_BREAK = "<br>";
+    // Pictures such as "//host/a.png", and the protocol they are fetched with.
+    public static final String IMAGES_WITHOUT_PROTOCOL = "img[src~=^\\s*//]";
+    public static final String PROTOCOL_OF_PAGE = "https:";
 
     public static final String OUTPUT_FULL = "The HTML is too long to write";
 }
