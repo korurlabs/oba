@@ -109,12 +109,12 @@ class StalwartSubmissionClientUnitTest {
         void refusedMail_fails() {
             // Arrange: neither the mail nor its sending.
             stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"forbidden\"}}}");
-            stalwart.answerMethod("EmailSubmission/set",
-                    "{\"notCreated\":{\"sending\":{\"type\":\"invalidProperties\"}}}");
+            stalwart.refuseMethod("EmailSubmission/set", "invalidResultReference");
 
             // Act and Assert: the mail server's failure.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
-                    .isInstanceOf(BadGatewayException.class);
+                    .isInstanceOf(BadGatewayException.class)
+                    .isNotInstanceOf(StalwartOutcomeUnknownException.class);
         }
 
         @Test
@@ -122,8 +122,7 @@ class StalwartSubmissionClientUnitTest {
         void fullMailbox_isTold() {
             // Arrange: no room for the copy.
             stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"overQuota\"}}}");
-            stalwart.answerMethod("EmailSubmission/set",
-                    "{\"notCreated\":{\"sending\":{\"type\":\"invalidProperties\"}}}");
+            stalwart.refuseMethod("EmailSubmission/set", "invalidResultReference");
 
             // Act and Assert: not a server that is away.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
@@ -159,7 +158,7 @@ class StalwartSubmissionClientUnitTest {
         void missingAnswer_leavesTheOutcomeOpen() {
             // Arrange: the mail was created, and nothing is said about its sending.
             stalwart.answerMethod("Email/set", "{\"created\":{\"mail\":{\"id\":\"m9\"}}}");
-            stalwart.refuseMethod("EmailSubmission/set", "serverPartialFail");
+            stalwart.answerMethod("EmailSubmission/set");
 
             // Act and Assert: nobody knows.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
