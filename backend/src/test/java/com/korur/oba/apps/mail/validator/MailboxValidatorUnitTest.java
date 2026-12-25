@@ -34,6 +34,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
@@ -140,6 +141,43 @@ class MailboxValidatorUnitTest {
 
             // Act and Assert: it is not touched.
             assertThatThrownBy(() -> bench.validator.ensureOwnDraft(mail)).isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("What the mail server says of a mail to send")
+    class EnsureTaken {
+
+        @Test
+        @DisplayName("Without a refusal the mail was taken")
+        void noRefusal_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureTaken(new StalwartSentEmail("m9", "s1", null), List.of()))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A refusal for an address is no error, because the answer names the address")
+        void outsideAddress_passes() {
+            // Arrange: a refusal of the server.
+            StalwartSentEmail sent = new StalwartSentEmail("m9", null, "not one of its own domains");
+
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureTaken(sent, List.of("selin@out.test")))
+                    .doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", "Too many mails today."})
+        @DisplayName("Any other reason says that the mail was not sent, without the words of the server")
+        void otherReason_isNotSent(String reason) {
+            // Arrange: a refusal of another kind.
+            StalwartSentEmail sent = new StalwartSentEmail("m9", null, reason);
+
+            // Act and Assert: not sent.
+            assertThatThrownBy(() -> bench.validator.ensureTaken(sent, List.of()))
+                    .isInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainMailError.VAL_MAIL_NOT_SENT.getMessage());
         }
     }
 
@@ -319,6 +357,28 @@ class MailboxValidatorUnitTest {
             // Act and Assert: too late.
             assertThatThrownBy(() -> bench.validator.ensureStillThere(Optional.empty(), restore))
                     .isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Two requests with the same id")
+    class EnsureOnlyRequest {
+
+        @Test
+        @DisplayName("The only one goes on")
+        void allowedRequest_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureOnlyRequest(true, "send-1@example.test"))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("The second one at the same moment is told to ask again")
+        void otherRequest_isUnclear() {
+            // Act and Assert: the mail could be sent twice.
+            assertThatThrownBy(() -> bench.validator.ensureOnlyRequest(false, "send-1@example.test"))
+                    .isInstanceOf(BadGatewayException.class)
+                    .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
         }
     }
 

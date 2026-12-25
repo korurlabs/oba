@@ -119,4 +119,39 @@ class MailLocatorUnitTest {
                     .isInstanceOf(NotFoundException.class);
         }
     }
+
+    @Nested
+    @DisplayName("Finding the draft a mail continues")
+    class FindDraft {
+
+        @Test
+        @DisplayName("A mail that was never saved has none, and the server is not asked")
+        void noId_findsNothing() {
+            // Act and Assert: written in one go.
+            assertThat(bench.mailLocator.findDraft(bench.accessHelper.open(), null)).isEmpty();
+            assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A draft of the user's own is found")
+        void ownDraft_isFound() {
+            // Arrange: a draft that was saved before.
+            mailIn("f-drafts");
+
+            // Act and Assert: that draft.
+            assertThat(bench.mailLocator.findDraft(bench.accessHelper.open(), "own.m1").orElseThrow().email().id())
+                    .isEqualTo("m1");
+        }
+
+        @Test
+        @DisplayName("A received mail is not found, because the new text would take its place")
+        void receivedMail_isNotFound() {
+            // Arrange: a mail in the inbox.
+            mailIn("f-inbox");
+
+            // Act and Assert: the answer for a mail that is not there.
+            assertThatThrownBy(() -> bench.mailLocator.findDraft(bench.accessHelper.open(), "own.m1"))
+                    .isInstanceOf(NotFoundException.class);
+        }
+    }
 }

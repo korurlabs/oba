@@ -77,8 +77,14 @@ public final class MailboxConstant {
     // One bare address: no name, no list and no comment, which mail headers allow and a recipient here is not.
     public static final Pattern ADDRESS = Pattern.compile(
             "[^\\s\\p{Cntrl}@<>\"(),:;\\[\\]\\\\]{1,64}@[\\p{L}\\p{N}-]+(\\.[\\p{L}\\p{N}-]+)+");
+    // How long the mail server keeps a sent mail back, so that it can still be undone. The recipient waits as long.
+    public static final int SEND_HOLD_SECONDS = 20;
+    // How often a mail is handed over when the mailbox keeps changing meanwhile, as it does when mail arrives.
+    public static final int SEND_TRIES_MAX = 4;
     // How long a request without an answer may still be at work on the mail server, with room to spare.
     public static final Duration SENDING_SETTLE_PERIOD = Duration.ofMinutes(2);
+    // What the mail server says when it only delivers within the organization, with the domain it was asked for.
+    public static final Pattern OUTSIDE_REFUSAL = Pattern.compile("own domains, and (\\S{1,255}) is not one of them");
 
     // The JMAP marks every mail program knows.
     public static final String KEYWORD_SEEN = "$seen";

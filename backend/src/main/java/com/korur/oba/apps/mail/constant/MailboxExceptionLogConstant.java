@@ -25,7 +25,11 @@ public final class MailboxExceptionLogConstant {
     public static final String FOLDER_NOT_ALLOWED = "Mail cannot be moved to {}";
     public static final String SENDER_NOT_ALLOWED = "The user may not send from {}";
     public static final String RECIPIENT_INVALID = "A mail to send has no valid recipient";
+    public static final String MAIL_NOT_SENT = "The mail server did not take mail {} to send";
+    public static final String RECIPIENT_OUTSIDE = "The mail server does not send to {} recipients of mail {}: outside";
+    public static final String RECIPIENT_REFUSED = "The mail server refused {} recipients of mail {}";
     public static final String SENDING_UNCLEAR = "It is not known whether the mail server took mail {}";
+    public static final String SENDING_IN_HAND = "Mail {} is being sent by another request";
     public static final String SENDING_UNSETTLED = "An earlier request may still be sending mail {}";
     public static final String COPY_NOT_DISCARDED =
             "The copy of the unsent mail {} stays where it is: cause={}";

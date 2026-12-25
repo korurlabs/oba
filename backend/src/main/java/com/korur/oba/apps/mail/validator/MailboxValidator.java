@@ -31,6 +31,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -189,6 +190,22 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures no other request is handing over the same mail right now.
+     *
+     * @param isOnly    whether this request is the only one
+     * @param messageId the id the mail carries
+     * @throws BadGatewayException UPS_SENDING_UNCLEAR when another one is, because that one may still fail
+     */
+    public void ensureOnlyRequest(boolean isOnly, String messageId) {
+        // Saying that it was sent would be a guess, so the web app asks again
+        if (!isOnly) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_IN_HAND,
+                    messageId);
+            throw new BadGatewayException(ExceptionDomainMailError.UPS_SENDING_UNCLEAR);
+        }
+    }
+
+    /**
      * Ensures no earlier request may still be sending a mail.
      *
      * @param isSettled whether it is known what became of the earlier request, or there was none
@@ -201,6 +218,22 @@ public class MailboxValidator {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_UNSETTLED,
                     messageId);
             throw new BadGatewayException(ExceptionDomainMailError.UPS_SENDING_UNCLEAR);
+        }
+    }
+
+    /**
+     * Ensures the mail server took a mail to send, or refused it for its addresses, which the answer names.
+     *
+     * @param sent    what the server answered
+     * @param outside the addresses it does not send to
+     * @throws ValidationException VAL_MAIL_NOT_SENT when it refused the mail for any other reason
+     */
+    public void ensureTaken(StalwartSentEmail sent, List<String> outside) {
+        // The user can correct an address, but not what the server says otherwise
+        if (sent.isRefused() && outside.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_SENT,
+                    sent.emailId());
+            throw new ValidationException(ExceptionDomainMailError.VAL_MAIL_NOT_SENT);
         }
     }
 

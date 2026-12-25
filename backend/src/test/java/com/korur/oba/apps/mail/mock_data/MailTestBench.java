@@ -26,6 +26,8 @@ import com.korur.oba.apps.mail.helper.MailChangeHelper;
 import com.korur.oba.apps.mail.helper.MailContentReader;
 import com.korur.oba.apps.mail.helper.MailHtmlFilter;
 import com.korur.oba.apps.mail.helper.MailLocator;
+import com.korur.oba.apps.mail.helper.MailSendHelper;
+import com.korur.oba.apps.mail.helper.MailSendRegister;
 import com.korur.oba.apps.mail.helper.MailSentHelper;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
@@ -78,7 +80,7 @@ public final class MailTestBench implements AutoCloseable {
 
     public final MockHttpServletRequest request = new MockHttpServletRequest();
     public final MailAccountProperties accountProperties = new MailAccountProperties();
-    /** Oba's clock, which stands still until a test moves it. */
+    /** Oba's clock, which stands still. */
     public final Clock clock = Clock.fixed(Instant.parse("2026-12-24T10:00:00Z"), ZoneOffset.UTC);
     public final StalwartServerStub stalwart;
     public final LoggingService loggingService = new LoggingService();
@@ -94,6 +96,7 @@ public final class MailTestBench implements AutoCloseable {
     public final MailboxChangeServiceImpl changeService;
     public final StalwartSubmissionClient submissionClient;
     public final MailSentHelper sentHelper;
+    public final MailSendHelper sendHelper;
     public final MailboxQueryServiceImpl queryService;
 
     public MailTestBench() throws IOException {
@@ -125,6 +128,8 @@ public final class MailTestBench implements AutoCloseable {
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
                 submissionClient, validator, new MailboxMapper(), loggingService);
         sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService, clock);
+        sendHelper = new MailSendHelper(new MailSendRegister(loggingService, clock), sentHelper, validator,
+                submissionClient, loggingService);
         accountProperties.setDomains(List.of(ORGANIZATION + ":example.test"));
         signIn(AYLA);
     }
