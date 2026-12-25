@@ -71,9 +71,10 @@ export function PageHeading({
   );
   if (!back) return heading;
   // The page's own column spaces its rows with gap-6, so the back link keeps that gap to the title.
+  // The button's own padding hangs into the margin, so its arrow lines up with the title.
   return (
     <div className="flex flex-col gap-6">
-      <Button asChild variant="ghost" size="sm" className="w-fit">
+      <Button asChild variant="ghost" size="sm" className="-ml-2.5 w-fit">
         <Link href={back.href}>
           <ArrowLeft aria-hidden />
           {back.label}

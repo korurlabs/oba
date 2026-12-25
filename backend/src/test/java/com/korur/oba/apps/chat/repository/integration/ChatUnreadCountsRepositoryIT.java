@@ -21,6 +21,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.projection.ChatUnreadCountProjection;
+import com.korur.oba.apps.chat.mock_data.ChatSpaceSeeds;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
@@ -200,10 +201,11 @@ class ChatUnreadCountsRepositoryIT extends ObaIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, organization_id,
-                    direct_kind)
+                    direct_kind, space_id)
                 VALUES (?, ?, ?, 'TEXT', 'GENERAL', CAST(? AS kazan_chat_channel_visibility_enum), ?,
-                    CAST(? AS kazan_chat_direct_kind_enum))
-                """, id, "c " + id, "c-" + id, visibility, organizationId, directKind);
+                    CAST(? AS kazan_chat_direct_kind_enum), ?)
+                """, id, "c " + id, "c-" + id, visibility, organizationId, directKind,
+                ChatSpaceSeeds.spaceFor(jdbc, organizationId, visibility, "GENERAL"));
         return id;
     }
 
