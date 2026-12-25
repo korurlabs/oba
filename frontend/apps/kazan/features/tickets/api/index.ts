@@ -71,6 +71,15 @@ export async function getTicketExpirationReminders(boardId: string, ticketId: st
   return res.data;
 }
 
+/** Queues a plan run of an agent that is already assigned to the ticket. */
+export async function startTicketAgent(boardId: string, ticketId: string, agentUserId: string) {
+  const res = await api.post<ApiResponse<unknown>>(
+    API_ROUTES.tickets.startAgent(boardId, ticketId),
+    { agentUserId },
+  );
+  return res.data;
+}
+
 export async function updateTicket(
   boardId: string,
   ticketId: string,
