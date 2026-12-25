@@ -62,12 +62,16 @@ class MailSendHelperUnitTest {
     }
 
     private SentMail send(String... recipients) {
+        return sendWith(null, recipients);
+    }
+
+    private SentMail sendWith(List<Map<String, String>> files, String... recipients) {
         List<StalwartEmailAddress> to = new ArrayList<>();
         for (String recipient : recipients) {
             to.add(new StalwartEmailAddress(null, recipient));
         }
         StalwartNewEmail email = StalwartNewEmail.builder().messageId(List.of(MESSAGE_ID))
-                .mailboxIds(Map.of("f-drafts", true)).to(to).build();
+                .mailboxIds(Map.of("f-drafts", true)).to(to).attachments(files).build();
         return bench.sendHelper.send(mailboxes, folders, email, AYLA, "f-sent");
     }
 
@@ -309,6 +313,19 @@ class MailSendHelperUnitTest {
 
             // Act and Assert: sent.
             assertThat(send("berk@example.test").emailId()).isEqualTo("m9");
+        }
+
+        @Test
+        @DisplayName("A mail with files that failed leaves room for the next one")
+        void failedMailWithFiles_givesItsTurnBack() {
+            // Arrange: one goes at a time, and this one fails on its way.
+            List<Map<String, String>> files = List.of(Map.of("blobId", "b1"));
+            bench.stalwart.refuseMethod("Email/query", "serverFail");
+            assertThatThrownBy(() -> sendWith(files, "berk@example.test")).isInstanceOf(BadGatewayException.class);
+            bench.stalwart.answerMethod("Email/query", "{\"ids\":[]}");
+
+            // Act and Assert: the next one goes at once.
+            assertThat(sendWith(files, "berk@example.test").emailId()).isEqualTo("m9");
         }
 
         @Test

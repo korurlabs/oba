@@ -241,14 +241,26 @@ class MailboxMessageMapperUnitTest {
         }
 
         @ParameterizedTest(name = "{0}: {1}")
-        @CsvSource({"Info@example.test,INFO", "ayla@example.test,OWN", "selin@out.test,OWN"})
+        @CsvSource({"Info@example.test,INFO", "ayla@example.test,OWN", "old-name@example.test,OWN"})
         @DisplayName("A draft goes on with the mailbox it is from, and with the user's own when that is none of theirs")
-        void sender_isTheMailboxItIsFrom(String address, MailboxKey expected) {
-            // Arrange: a mail from that address.
-            StalwartEmail email = email("m1", List.of(new StalwartEmailAddress(null, address)), List.of(), Map.of());
+        void draft_goesOnWithItsSender(String address, MailboxKey expected) {
+            // Arrange: a draft from that address.
+            FoundMail draft = found(MailboxKey.OWN, MailboxFolder.DRAFTS, address);
 
             // Act and Assert: its mailbox.
-            assertThat(map(email, new MailContent("", null, false, false)).from()).isEqualTo(expected);
+            assertThat(mapper.toMessageResponse(draft, MAILBOXES, new MailContent("", null, false, false), null).from())
+                    .isEqualTo(expected);
+        }
+
+        @Test
+        @DisplayName("A mail that arrived in info is forwarded from info")
+        void receivedMail_isForwardedFromWhereItArrived() {
+            // Arrange: a customer wrote to info.
+            FoundMail mail = found(MailboxKey.INFO, MailboxFolder.INBOX, "selin@out.test");
+
+            // Act and Assert: not from the user's personal address.
+            assertThat(mapper.toMessageResponse(mail, MAILBOXES, new MailContent("", null, false, false), null).from())
+                    .isEqualTo(MailboxKey.INFO);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -262,6 +274,12 @@ class MailboxMessageMapperUnitTest {
             // Act and Assert: nothing of it is passed on.
             assertThat(map(email, new MailContent("", null, false, false)).attachments().getFirst().contentType())
                     .isEqualTo("application/octet-stream");
+        }
+
+        private FoundMail found(MailboxKey key, MailboxFolder folder, String address) {
+            return new FoundMail(new MailLocation(key, MAILBOXES.accounts().get(key).id(), "m1"), folder,
+                    new MailFolders(List.of()), email("m1", List.of(new StalwartEmailAddress(null, address)),
+                            List.of(), Map.of()));
         }
 
         private MailboxMessageResponse map(StalwartEmail email, MailContent content) {
