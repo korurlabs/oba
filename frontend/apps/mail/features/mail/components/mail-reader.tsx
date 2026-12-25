@@ -42,9 +42,8 @@ export type MailReaderProps = {
 };
 
 /**
- * The files that go along with a mail that is continued or forwarded. The
- * server takes them from the user's own mailbox only, so the form names the
- * ones of a shared mailbox as left out.
+ * The files that go along with a mail that is continued or forwarded. The form
+ * names those of a shared mailbox as left out, because the server refuses them.
  */
 function filesOf(source: Mail | null): { attachments: MailFile[]; leftOut: string[] } {
   const files = source?.attachments ?? [];
