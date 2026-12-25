@@ -40,11 +40,10 @@ async function forward(request: NextRequest): Promise<Response> {
   const isRefused = pageUser
     ? pageUser !== (await readRequestUser(request))
     : !READING_METHODS.includes(request.method);
-  if (isRefused) {
-    return refuse(409, USER_CHANGED, "Another user is signed in");
-  }
-
-  const response = await callApi(request, target, token.accessToken);
+  const response = isRefused
+    ? refuse(409, USER_CHANGED, "Another user is signed in")
+    : await callApi(request, target, token.accessToken);
+  // A renewed session is stored on a refusal too, or the next renewal uses a spent token.
   for (const cookie of token.setCookies) response.headers.append("Set-Cookie", cookie);
   return response;
 }
