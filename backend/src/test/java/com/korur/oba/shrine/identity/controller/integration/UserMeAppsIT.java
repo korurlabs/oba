@@ -86,12 +86,12 @@ class UserMeAppsIT extends ObaIntegrationTest {
     }
 
     private void assertApps(Map<String, List<String>> apps) {
-        assertEquals(List.of("KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT"), apps.get(everyoneMember.getId().toString()));
+        assertEquals(List.of("KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"), apps.get(everyoneMember.getId().toString()));
         assertEquals(List.of("KAZAN", "KALKAN", "CHAT"), apps.get(everyoneGuest.getId().toString()),
-                "a GUEST never gets KAYA, OTAK or DRIVE");
+                "a GUEST never gets KAYA, OTAK, DRIVE or MAIL");
         assertEquals(List.of(), apps.get(noGrantMember.getId().toString()));
         assertEquals(List.of("KAYA"), apps.get(directKayaMember.getId().toString()));
-        assertEquals(List.of("KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT"), apps.get(noGrantOwner.getId().toString()));
+        assertEquals(List.of("KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"), apps.get(noGrantOwner.getId().toString()));
         assertEquals(List.of("KAZAN"), apps.get(guestWithKayaGrant.getId().toString()),
                 "a KAYA grant does not raise a GUEST");
         assertTrue(apps.get(disabledMember.getId().toString()).isEmpty(), "a disabled organization lists no app");

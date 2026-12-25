@@ -1,6 +1,6 @@
 import type { Session } from "next-auth";
 import { getSession } from "next-auth/react";
-import { forgetSessionReadInFlight } from "./client-session";
+import { forgetSessionReadInFlight, holdsAccessToken } from "./client-session";
 import { AuthError } from "./types";
 
 /**
@@ -136,7 +136,7 @@ async function runRecovery(readSession: SessionReader): Promise<SessionRecoveryO
   if (session === null || session === undefined) {
     return "unavailable";
   }
-  if (!session.accessToken || session.error === AuthError.REFRESH_TOKEN_ERROR) {
+  if (!holdsAccessToken(session) || session.error === AuthError.REFRESH_TOKEN_ERROR) {
     lastExpiredAt = Date.now();
     lastRefreshedAt = 0;
     return "expired";

@@ -42,7 +42,6 @@
   "chat": {
     "channel": {
       "title": "Chat",
-      "postDailyUpdate": "Post daily update",
       "logLabelNamed": "Messages in {name}"
     },
     "list": {
@@ -69,11 +68,11 @@
       "jumpNotFound": "That message no longer exists.",
       "empty": {
         "title": "No messages yet",
-        "description": "Say hello to your team, or post your daily update."
+        "description": "Say hello to your team."
       },
       "noOrganization": {
         "title": "No organization",
-        "description": "Join or create an organization to use the Updates channel."
+        "description": "Join or create an organization to use Chat."
       }
     },
     "message": {
@@ -227,7 +226,6 @@
       "create": "Create thread",
       "cancel": "Cancel",
       "defaultTitle": "Thread",
-      "dailyUpdateTitle": "Daily update - {name} - {day}",
       "settings": {
         "title": "Edit thread",
         "name": "Thread name",
@@ -273,16 +271,10 @@
       "jump": "Jump",
       "jumpTo": "Jump to the message by {name}"
     },
-    "filters": {
-      "person": "Person",
-      "peopleUnavailable": "The people of this channel could not be loaded."
-    },
     "search": {
       "button": "Search",
       "title": "Search messages",
       "placeholder": "Search messages…",
-      "updatesPlaceholder": "Search updates…",
-      "pullRequestsPlaceholder": "Search pull requests…",
       "author": "Author",
       "anyAuthor": "Any author",
       "selectedAuthor": "Selected author",
@@ -314,8 +306,8 @@
       "loadError": "Members could not be loaded.",
       "retry": "Try again",
       "empty": "No members",
-      "online": "Online — {count}",
-      "offline": "Offline — {count}",
+      "online": "Online ({count})",
+      "offline": "Offline ({count})",
       "statusOnline": "online",
       "statusOffline": "offline"
     },
@@ -358,7 +350,7 @@
     "shortcuts": {
       "button": "Keyboard shortcuts",
       "title": "Keyboard shortcuts",
-      "description": "Shortcuts of the Updates channel. They pause while a dialog, popover or menu is open.",
+      "description": "Shortcuts of Chat. They pause while a dialog, popover or menu is open.",
       "or": "or",
       "groups": {
         "composer": "Writing a message",
@@ -415,8 +407,7 @@
       "new": "New channel",
       "unread": "{count} unread",
       "unreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
-      "dailyUpdatesBadge": "Daily updates",
-      "notMember": "You are not a member of this private channel. Open its members to add yourself.",
+      "notMember": "You are not a member of this channel's space, so it does not open.",
       "joinVoice": "Join the call in {name}",
       "rowActions": "Actions for {name}",
       "moveUp": "Move up",
@@ -431,13 +422,10 @@
       "private": "Private channel",
       "menu": "Channel settings",
       "change": "Change channel",
-      "manageMembers": "Manage members",
-      "leaveChannel": "Leave channel",
       "deleteChannel": "Delete channel",
       "created": "Channel created.",
       "updated": "Channel saved.",
       "deleted": "{name} was deleted.",
-      "left": "You left {name}.",
       "lost": {
         "title": "You no longer have access to this channel",
         "description": "It was deleted or made private, or you were removed from it.",
@@ -452,7 +440,7 @@
         "createTitle": "New channel",
         "createDescription": "Everyone in the organization reads a public channel. Only its members read a private channel.",
         "changeTitle": "Change channel",
-        "changeDescription": "Change the name, who can read the channel, and its purpose.",
+        "changeDescription": "Change the name and who can read the channel.",
         "name": "Name",
         "namePlaceholder": "For example: design",
         "type": "Type",
@@ -467,13 +455,6 @@
         "membersAuthorsHint": "Everyone who wrote in this channel is selected. You are added as a member yourself.",
         "membersPlaceholder": "Choose members",
         "membersSearch": "Search members",
-        "purpose": "Purpose",
-        "purposeGeneral": "General",
-        "purposeDailyUpdates": "Daily updates",
-        "purposePullRequests": "Pull requests",
-        "autoPostPrivate": "This purpose needs a public channel. Make the channel public or choose General.",
-        "dailyUpdatesTaken": "{name} receives the daily updates. Set that channel to General first to choose Daily updates here.",
-        "pullRequestsTaken": "{name} is the pull requests channel. Set that channel to General first to choose Pull requests here.",
         "saving": "Saving…",
         "save": "Save",
         "create": "Create"
@@ -481,36 +462,8 @@
       "delete": {
         "title": "Delete {name}?",
         "description": "The channel is removed for everyone, with its messages, threads and files.",
-        "descriptionDailyUpdates": "The channel is removed for everyone, with its messages, threads and files. New daily updates will not appear in the chat until another channel gets the daily updates purpose.",
-        "descriptionPullRequests": "The channel is removed for everyone, with its messages, threads and files. New pull requests will not appear in the chat until another channel gets the pull requests purpose.",
         "cancel": "Cancel",
         "confirm": "Delete"
-      },
-      "leave": {
-        "title": "Leave {name}?",
-        "description": "You will no longer see this private channel. Only an owner or admin can add you again.",
-        "cancel": "Cancel",
-        "confirm": "Leave"
-      },
-      "members": {
-        "title": "Members of {name}",
-        "description": "Only the members of a private channel read its messages.",
-        "listLabel": "Channel members",
-        "loading": "Loading members…",
-        "loadError": "Members could not be loaded.",
-        "retry": "Try again",
-        "empty": "No members",
-        "you": "You",
-        "me": "{name} (you)",
-        "remove": "Remove {name}",
-        "add": "Add members",
-        "addPlaceholder": "Choose people",
-        "addSearch": "Search people",
-        "addButton": "Add",
-        "added": "{count, plural, one {# member added.} other {# members added.}}",
-        "removed": "{name} was removed from the channel.",
-        "notOnList": "You are not a member of this private channel, so its members are hidden from you.",
-        "addMe": "Add me"
       },
       "errors": {
         "membersNotExpected": "Members can only be chosen when a channel becomes private.",

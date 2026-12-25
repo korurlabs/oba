@@ -22,7 +22,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-19
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 public enum ExceptionDomainDeviceError implements ExceptionDomainError {
 
@@ -85,7 +85,11 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     // Ulak wrote the manifest when the package was saved, so only a damaged row ends here; the Mac is
     // never sent a manifest other than the stored one.
     INT_DEVICE_PACKAGE_MANIFEST_UNREADABLE("DEV_INT_001",
-            "The stored manifest of the device package could not be read.", ExceptionCategory.INT);
+            "The stored manifest of the device package could not be read.", ExceptionCategory.INT),
+    // A login profile is queued only for a Mac claimed within the request interval, so only a fault in the
+    // delivery ends here; the Mac then gets no profile, and the token issued for it expires unused.
+    INT_DEVICE_LOGIN_PROFILE_NOT_CLAIMED("DEV_INT_002",
+            "The device was not claimed before its login profile was queued.", ExceptionCategory.INT);
 
     private final String code;
     private final String message;

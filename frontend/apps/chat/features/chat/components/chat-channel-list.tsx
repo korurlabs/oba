@@ -65,7 +65,6 @@ import {
   type ChatChannelResponse,
 } from "../schemas";
 import { ChatChannelDialog, useCanManageChatChannels } from "./chat-channel-dialog";
-import { ChatChannelMembersDialog } from "./chat-channel-members-dialog";
 
 /** Mouse movement that turns a press on a row into a drag; anything shorter is a click. */
 const DRAG_ACTIVATION_DISTANCE_PX = 8;
@@ -82,13 +81,11 @@ function stopDragStart(event: ReactMouseEvent | ReactTouchEvent) {
 /**
  * The chat's GENERAL channels in the sidebar, in the reader's own order: drag
  * a row (by mouse or touch anywhere on it) or use its menu (Move up, Move
- * down, also by keyboard) to move it among them. The channels of the other
- * purposes (daily updates, pull requests) have their own sidebar rows and are
- * not listed here. Each row shows its unread count; a voice channel's row
+ * down, also by keyboard) to move it among them. The daily updates and
+ * pull requests channels are Kazan's and are not listed here. Each row shows its unread count; a voice channel's row
  * shows who is in it instead and joins its call on a click. OWNER and ADMIN
- * also see private channels they are not on; such a row opens the member
- * list, where they can add themselves, because its content stays hidden
- * until then.
+ * also see the channels of spaces they do not read; such a row opens nothing,
+ * because its content stays hidden from them.
  *
  * Renders a sub-list, so it goes inside the chat menu item, which opens and
  * closes it.
@@ -121,10 +118,8 @@ function ChannelList() {
   const activeId = useChatOpenChannelId();
   const { join: joinVoice, channel: voiceChannel } = useVoiceSession();
   const [createOpen, setCreateOpen] = useState(false);
-  // The dialogs look their channel up in every channel, so a change that gives
+  // The dialog looks its channel up in every channel, so a change that gives
   // it another purpose does not empty the dialog while it closes.
-  const [membersChannelId, setMembersChannelId] = useState<string | null>(null);
-  const membersChannel = channels.find((channel) => channel.id === membersChannelId) ?? null;
   const [changeChannelId, setChangeChannelId] = useState<string | null>(null);
   const changeChannel = channels.find((channel) => channel.id === changeChannelId);
 
@@ -212,7 +207,6 @@ function ChannelList() {
               isLast={index === listedChannels.length - 1}
               onMove={(offset) => moveChannelBy(channel.id, offset)}
               onNavigate={() => setOpenMobile(false)}
-              onOpenMembers={() => setMembersChannelId(channel.id)}
               onJoin={() => joinVoice(channel)}
               onChange={canManage ? () => setChangeChannelId(channel.id) : undefined}
             />
@@ -252,10 +246,6 @@ function ChannelList() {
             onOpenChange={(open) => !open && setChangeChannelId(null)}
             channel={changeChannel}
           />
-          <ChatChannelMembersDialog
-            channel={membersChannel}
-            onClose={() => setMembersChannelId(null)}
-          />
         </>
       )}
     </>
@@ -271,7 +261,6 @@ interface ChannelRowProps {
   isLast: boolean;
   onMove: (offset: -1 | 1) => void;
   onNavigate: () => void;
-  onOpenMembers: () => void;
   /** Joins the call of a voice channel. */
   onJoin: () => void;
   /** Opens the change dialog; undefined for a reader who may not change channels. */
@@ -287,7 +276,6 @@ function SortableChannelRow({
   isLast,
   onMove,
   onNavigate,
-  onOpenMembers,
   onJoin,
   onChange,
 }: ChannelRowProps) {
@@ -377,15 +365,10 @@ function SortableChannelRow({
             {content}
           </HoverPrefetchLink>
         ) : (
-          // An admin's private channel they are not on: its content is hidden, so the row opens its member list.
-          <button
-            type="button"
-            className="opacity-70"
-            title={t("notMember")}
-            onClick={onOpenMembers}
-          >
+          // A channel of a space the admin does not read: its content is hidden, so the row is no link.
+          <span className="opacity-70" title={t("notMember")}>
             {content}
-          </button>
+          </span>
         )}
       </SidebarMenuSubButton>
       <DropdownMenu>

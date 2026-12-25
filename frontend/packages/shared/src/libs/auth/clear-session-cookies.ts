@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { sessionCookieDomain, sessionCookieName } from "./session-cookie";
+import { ownSessionCookieDomain, sessionCookieName } from "./session-cookie";
 
 /**
  * THE single source of truth for purging the NextAuth session cookie.
@@ -24,13 +24,16 @@ import { sessionCookieDomain, sessionCookieName } from "./session-cookie";
  * chunk indices under BOTH the apex Domain (".sensey.io") AND host-only (no
  * Domain), guaranteeing every variant the browser might still hold is expired.
  *
+ * An app with a session of its own only expires its own names, host-only: the
+ * session the other apps share is never touched.
+ *
  * Idempotent and safe to call when no cookie is present (expiring an absent
  * cookie is a no-op for the browser).
  */
 export async function clearSessionCookies(): Promise<void> {
   const cookieStore = await cookies();
   const baseName = sessionCookieName(process.env.AUTH_URL);
-  const domain = sessionCookieDomain(process.env.AUTH_URL);
+  const domain = ownSessionCookieDomain(process.env.AUTH_URL);
   const secure = process.env.AUTH_URL?.startsWith("https://") ?? false;
 
   // The unchunked cookie plus a safe range of chunk suffixes. Session JWTs with

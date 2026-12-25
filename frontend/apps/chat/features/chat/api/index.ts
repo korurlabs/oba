@@ -4,7 +4,6 @@ import { filterEmptyValues } from "@/lib/filter-utils";
 import type { ApiResponse } from "@oba/shared/schema";
 import type {
   ChatChannelCreateRequest,
-  ChatChannelMembersRequest,
   ChatChannelMessageQueryParams,
   ChatChannelResponse,
   ChatChannelUpdateRequest,
@@ -65,17 +64,6 @@ export async function updateChatChannel(channelId: string, data: ChatChannelUpda
 /** OWNER and ADMIN; the channel and its content are hidden, not erased. */
 export async function deleteChatChannel(channelId: string): Promise<void> {
   await api.delete(API_ROUTES.chat.channel(channelId));
-}
-
-/** OWNER and ADMIN; adds users to a private channel (422 `KAZ_VAL_052` for a public one). */
-export async function addChatChannelMembers(channelId: string, data: ChatChannelMembersRequest) {
-  const res = await api.put<ApiResponse<ChatChannelResponse>>(API_ROUTES.chat.channelMembers(channelId), data);
-  return res.data;
-}
-
-/** OWNER and ADMIN, or the user leaving; 422 `KAZ_VAL_052` for a public channel. */
-export async function removeChatChannelMember(channelId: string, userId: string): Promise<void> {
-  await api.delete(API_ROUTES.chat.channelMember(channelId, userId));
 }
 
 // ── Messages ────────────────────────────────────────────────────────

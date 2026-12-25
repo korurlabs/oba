@@ -21,7 +21,7 @@ async function logFailure<T>(what: string, request: () => Promise<T>): Promise<T
     return await request();
   } catch (error) {
     const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-    console.error(`[chat-page] ${what} prefetch failed — client will refetch:`, message);
+    console.error(`[chat-page] ${what} prefetch failed, the client will refetch:`, message);
     throw error;
   }
 }

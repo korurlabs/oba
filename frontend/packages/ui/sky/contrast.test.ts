@@ -42,6 +42,14 @@ describe.each([
     }
   });
 
+  test("the app menu's texts are readable on the panel, a hovered app and the current app", () => {
+    for (const surface of [tokens.popover, tokens["app-menu-hover"], tokens["app-menu-current"]]) {
+      for (const text of ["foreground", "muted", "link"]) {
+        expect(contrast(tokens[`app-menu-${text}`], surface)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   test("the edge of a field stands out from the page and a card", () => {
     expect(contrast(tokens.input, tokens.background)).toBeGreaterThanOrEqual(3);
     expect(contrast(tokens.input, tokens.card)).toBeGreaterThanOrEqual(3);

@@ -42,7 +42,6 @@
   "chat": {
     "channel": {
       "title": "Sohbet",
-      "postDailyUpdate": "Günlük güncelleme paylaş",
       "logLabelNamed": "{name} kanalındaki mesajlar"
     },
     "list": {
@@ -69,11 +68,11 @@
       "jumpNotFound": "Bu mesaj artık mevcut değil.",
       "empty": {
         "title": "Henüz mesaj yok",
-        "description": "Ekibinize merhaba deyin veya günlük güncellemenizi paylaşın."
+        "description": "Ekibinize merhaba deyin."
       },
       "noOrganization": {
         "title": "Organizasyon yok",
-        "description": "Güncellemeler kanalını kullanmak için bir organizasyona katılın veya yeni bir organizasyon oluşturun."
+        "description": "Chat'i kullanmak için bir organizasyona katılın veya yeni bir organizasyon oluşturun."
       }
     },
     "message": {
@@ -227,7 +226,6 @@
       "create": "Konu oluştur",
       "cancel": "İptal",
       "defaultTitle": "Konu",
-      "dailyUpdateTitle": "Günlük güncelleme - {name} - {day}",
       "settings": {
         "title": "Konuyu düzenle",
         "name": "Konu adı",
@@ -273,16 +271,10 @@
       "jump": "Git",
       "jumpTo": "{name} kişisinin mesajına git"
     },
-    "filters": {
-      "person": "Kişi",
-      "peopleUnavailable": "Bu kanalın kişileri yüklenemedi."
-    },
     "search": {
       "button": "Ara",
       "title": "Mesajlarda ara",
       "placeholder": "Mesajlarda ara…",
-      "updatesPlaceholder": "Güncellemelerde ara…",
-      "pullRequestsPlaceholder": "Pull request ara…",
       "author": "Yazar",
       "anyAuthor": "Tüm yazarlar",
       "selectedAuthor": "Seçili yazar",
@@ -314,8 +306,8 @@
       "loadError": "Üyeler yüklenemedi.",
       "retry": "Tekrar dene",
       "empty": "Üye yok",
-      "online": "Çevrimiçi — {count}",
-      "offline": "Çevrimdışı — {count}",
+      "online": "Çevrimiçi ({count})",
+      "offline": "Çevrimdışı ({count})",
       "statusOnline": "çevrimiçi",
       "statusOffline": "çevrimdışı"
     },
@@ -358,7 +350,7 @@
     "shortcuts": {
       "button": "Klavye kısayolları",
       "title": "Klavye kısayolları",
-      "description": "Güncellemeler kanalının kısayolları. Bir iletişim kutusu, açılır pencere veya menü açıkken çalışmazlar.",
+      "description": "Chat'in kısayolları. Bir iletişim kutusu, açılır pencere veya menü açıkken çalışmazlar.",
       "or": "veya",
       "groups": {
         "composer": "Mesaj yazarken",
@@ -415,8 +407,7 @@
       "new": "Yeni kanal",
       "unread": "{count} okunmamış",
       "unreadMentions": "{count} okunmamış, {mentions, plural, one {# bildirim} other {# bildirim}}",
-      "dailyUpdatesBadge": "Günlük güncellemeler",
-      "notMember": "Bu özel kanalın üyesi değilsiniz. Kendinizi eklemek için üyelerini açın.",
+      "notMember": "Bu kanalın alanının üyesi değilsiniz, bu yüzden kanal açılmıyor.",
       "joinVoice": "{name} kanalındaki görüşmeye katıl",
       "rowActions": "{name} için işlemler",
       "moveUp": "Yukarı taşı",
@@ -431,13 +422,10 @@
       "private": "Özel kanal",
       "menu": "Kanal ayarları",
       "change": "Kanalı değiştir",
-      "manageMembers": "Üyeleri yönet",
-      "leaveChannel": "Kanaldan ayrıl",
       "deleteChannel": "Kanalı sil",
       "created": "Kanal oluşturuldu.",
       "updated": "Kanal kaydedildi.",
       "deleted": "{name} silindi.",
-      "left": "{name} kanalından ayrıldınız.",
       "lost": {
         "title": "Bu kanala artık erişiminiz yok",
         "description": "Kanal silindi veya özel yapıldı ya da kanaldan çıkarıldınız.",
@@ -452,7 +440,7 @@
         "createTitle": "Yeni kanal",
         "createDescription": "Herkese açık bir kanalı kuruluştaki herkes okur. Özel bir kanalı yalnızca üyeleri okur.",
         "changeTitle": "Kanalı değiştir",
-        "changeDescription": "Adı, kanalı kimin okuyabileceğini ve amacını değiştirin.",
+        "changeDescription": "Adı ve kanalı kimin okuyabileceğini değiştirin.",
         "name": "Ad",
         "namePlaceholder": "Örneğin: tasarım",
         "type": "Tür",
@@ -467,13 +455,6 @@
         "membersAuthorsHint": "Bu kanala yazan herkes seçili. Siz kendiniz üye olarak eklenirsiniz.",
         "membersPlaceholder": "Üye seçin",
         "membersSearch": "Üye ara",
-        "purpose": "Amaç",
-        "purposeGeneral": "Genel",
-        "purposeDailyUpdates": "Günlük güncellemeler",
-        "purposePullRequests": "Pull request'ler",
-        "autoPostPrivate": "Bu amaç yalnızca herkese açık bir kanala verilebilir. Kanalı herkese açık yapın veya Genel'i seçin.",
-        "dailyUpdatesTaken": "Günlük güncellemeleri {name} kanalı alıyor. Burada Günlük güncellemeler seçmek için önce o kanalı Genel olarak ayarlayın.",
-        "pullRequestsTaken": "Pull request kanalı {name}. Burada Pull request'ler seçmek için önce o kanalı Genel olarak ayarlayın.",
         "saving": "Kaydediliyor…",
         "save": "Kaydet",
         "create": "Oluştur"
@@ -481,36 +462,8 @@
       "delete": {
         "title": "{name} silinsin mi?",
         "description": "Kanal; mesajları, konuları ve dosyalarıyla birlikte herkes için kaldırılır.",
-        "descriptionDailyUpdates": "Kanal; mesajları, konuları ve dosyalarıyla birlikte herkes için kaldırılır. Başka bir kanal günlük güncellemeler amacını alana kadar yeni günlük güncellemeler sohbette görünmez.",
-        "descriptionPullRequests": "Kanal; mesajları, konuları ve dosyalarıyla birlikte herkes için kaldırılır. Başka bir kanal pull request'ler amacını alana kadar yeni pull request'ler sohbette görünmez.",
         "cancel": "İptal",
         "confirm": "Sil"
-      },
-      "leave": {
-        "title": "{name} kanalından ayrılınsın mı?",
-        "description": "Bu özel kanalı artık görmezsiniz. Sizi yalnızca bir sahip veya yönetici yeniden ekleyebilir.",
-        "cancel": "İptal",
-        "confirm": "Ayrıl"
-      },
-      "members": {
-        "title": "{name} üyeleri",
-        "description": "Özel bir kanalın mesajlarını yalnızca üyeleri okur.",
-        "listLabel": "Kanal üyeleri",
-        "loading": "Üyeler yükleniyor…",
-        "loadError": "Üyeler yüklenemedi.",
-        "retry": "Tekrar dene",
-        "empty": "Üye yok",
-        "you": "Siz",
-        "me": "{name} (siz)",
-        "remove": "{name} kişisini çıkar",
-        "add": "Üye ekle",
-        "addPlaceholder": "Kişi seçin",
-        "addSearch": "Kişi ara",
-        "addButton": "Ekle",
-        "added": "{count, plural, one {# üye eklendi.} other {# üye eklendi.}}",
-        "removed": "{name} kanaldan çıkarıldı.",
-        "notOnList": "Bu özel kanalın üyesi olmadığınız için üyeleri size gizli.",
-        "addMe": "Beni ekle"
       },
       "errors": {
         "membersNotExpected": "Üyeler yalnızca bir kanal özel yapılırken seçilebilir.",

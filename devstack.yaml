@@ -13,8 +13,10 @@ notes: |
   ENCRYPTION_SECRET, which application.properties:35 binds with no default, and
   how kazan, ulak, account, otak, kalkan, kaya, drive, chat and mail receive AUTH_SECRET,
   AUTH_KEYCLOAK_ID and AUTH_KEYCLOAK_SECRET. The AUTH_SECRET of ulak, account,
-  otak, kalkan, drive, chat and mail must equal Kazan's, because all eight apps read the one shared
-  session cookie. Kaya has a session cookie of its own, so its AUTH_SECRET may differ.
+  otak, kalkan, drive and chat must equal Kazan's, because all seven apps read the one shared
+  session cookie. Kaya has a session cookie of its own, so its AUTH_SECRET may differ. Mail
+  has one too, and a Keycloak client of its own, oba-mail, because its token opens a mailbox;
+  its AUTH_SECRET should differ. A Keycloak database from before that client needs it added once.
   Still inert: the backend's unset: keys, because
   application.properties:33,37 are literals.
 
@@ -39,7 +41,8 @@ infra:
       realms: [sensey]
       heap: small
       clients:
-        sensey/oba: [kazan, ulak, account, otak, kalkan, kaya, drive, chat, mail]
+        sensey/oba: [kazan, ulak, account, otak, kalkan, kaya, drive, chat]
+        sensey/oba-mail: [mail]
     azurite:
       type: azurite
       service: azurite
