@@ -71,6 +71,7 @@ class ChatChannelPlacementIT extends AbstractTenantIT {
         channelId = insertChannel("board", oldSpaceId, null, 0);
     }
 
+    // A live space of the tenant's organization with the given name and place in the space order.
     private UUID insertSpace(String name, int position) {
         UUID spaceId = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO kazan.chat_spaces (id, name, position, organization_id) VALUES (?, ?, ?, ?)",
@@ -78,6 +79,7 @@ class ChatChannelPlacementIT extends AbstractTenantIT {
         return spaceId;
     }
 
+    // A group with the given name at the top of the given space.
     private UUID insertGroup(UUID spaceId, String name) {
         UUID groupId = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO kazan.chat_space_groups (id, name, position, space_id, organization_id) "
@@ -85,6 +87,7 @@ class ChatChannelPlacementIT extends AbstractTenantIT {
         return groupId;
     }
 
+    // A public General text channel in the given space and group at the given position, with a unique slug.
     private UUID insertChannel(String name, UUID spaceId, UUID spaceGroupId, int position) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, "
@@ -95,37 +98,65 @@ class ChatChannelPlacementIT extends AbstractTenantIT {
         return id;
     }
 
+    // Names the user on the space, so the user reads its channels.
     private void nameOnSpace(UUID spaceId, User user) {
         jdbcTemplate.update("INSERT INTO kazan.chat_space_members (space_id, user_id) VALUES (?, ?)", spaceId,
                 user.getId());
     }
 
+    // An update body that keeps the name and purpose, names the stored version and moves the channel to the space.
     private String moveBody(UUID spaceId) {
-        return "{\"name\":\"board\",\"purpose\":\"GENERAL\",\"spaceId\":\"" + spaceId + "\"}";
+        return "{\"name\":\"board\",\"purpose\":\"GENERAL\",\"version\":0,\"spaceId\":\"" + spaceId + "\"}";
     }
 
     @Test
-    @DisplayName("A reader of the old space loses a moved channel at once and still hears of the move")
-    void moveToAnotherSpace_oldReaderLosesTheChannel() throws Exception {
-        // Arrange: the member reads only the old space; the new space has a channel at position 3.
-        User member = tenant.member().getUser();
-        nameOnSpace(oldSpaceId, member);
+    @DisplayName("A moved channel goes after the last ungrouped channel of the new space")
+    void moveToAnotherSpace_goesLastAtTheTopOfTheNewSpace() throws Exception {
+        // Arrange: the new space has an ungrouped channel at position 3.
         insertChannel("team", newSpaceId, null, 3);
-        assertTrue(chatChannelQueryService.canRead(organizationId, member.getId(), channelId));
-        ChatChannelSignal signal = new ChatChannelSignal(ChatConstant.SIGNAL_CHANNEL_CHANGED, channelId);
 
-        // Act
+        // Act and Assert: the admin moves the channel, which now sits in the new space at position 4.
         mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()),
                         moveBody(newSpaceId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.spaceId").value(newSpaceId.toString()))
                 .andExpect(jsonPath("$.data.position").value(4));
+    }
 
-        // Assert: the member can no longer read the channel, and the member's queue got the change.
+    @Test
+    @DisplayName("A reader of the old space loses a moved channel at once")
+    void moveToAnotherSpace_oldReaderLosesTheChannel() throws Exception {
+        // Arrange: the member reads only the old space, and so reads the channel.
+        User member = tenant.member().getUser();
+        nameOnSpace(oldSpaceId, member);
+        assertTrue(chatChannelQueryService.canRead(organizationId, member.getId(), channelId));
+
+        // Act: the admin moves the channel to the new space.
+        mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()),
+                        moveBody(newSpaceId)))
+                .andExpect(status().isOk());
+
+        // Assert: the member can no longer read the channel's messages.
         assertFalse(chatChannelQueryService.canRead(organizationId, member.getId(), channelId));
         mockMvc.perform(in(tenant, get("/chat/messages").param("channelId", channelId.toString()), jwtOf(member),
                         null))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("A reader of the old space still hears of the move on the user queue")
+    void moveToAnotherSpace_oldReaderHearsOfTheMove() throws Exception {
+        // Arrange: the member reads only the old space.
+        User member = tenant.member().getUser();
+        nameOnSpace(oldSpaceId, member);
+        ChatChannelSignal signal = new ChatChannelSignal(ChatConstant.SIGNAL_CHANNEL_CHANGED, channelId);
+
+        // Act: the admin moves the channel to the new space.
+        mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()),
+                        moveBody(newSpaceId)))
+                .andExpect(status().isOk());
+
+        // Assert: the member's queue gets the change after the commit.
         verify(realtimeSignalBus, timeout(SIGNAL_DEADLINE)).publishToUser(member.getId(), organizationId,
                 ChatConstant.CHAT_USER_QUEUE, signal);
     }
@@ -138,12 +169,12 @@ class ChatChannelPlacementIT extends AbstractTenantIT {
         nameOnSpace(newSpaceId, member);
         assertFalse(chatChannelQueryService.canRead(organizationId, member.getId(), channelId));
 
-        // Act
+        // Act: the admin moves the channel to the new space.
         mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()),
                         moveBody(newSpaceId)))
                 .andExpect(status().isOk());
 
-        // Assert
+        // Assert: the member can read the channel's messages.
         assertTrue(chatChannelQueryService.canRead(organizationId, member.getId(), channelId));
         mockMvc.perform(in(tenant, get("/chat/messages").param("channelId", channelId.toString()), jwtOf(member),
                         null))
@@ -153,16 +184,17 @@ class ChatChannelPlacementIT extends AbstractTenantIT {
     @Test
     @DisplayName("A group of another space is refused with 422 and the channel stays where it is")
     void groupOfAnotherSpace_isRefused() throws Exception {
-        // Arrange
+        // Arrange: a group of the new space, while the channel sits in the old one.
         UUID otherGroupId = insertGroup(newSpaceId, "Projects");
-        String body = "{\"name\":\"board\",\"purpose\":\"GENERAL\",\"spaceGroupId\":\"" + otherGroupId + "\"}";
+        String body = "{\"name\":\"board\",\"purpose\":\"GENERAL\",\"version\":0,\"spaceGroupId\":\""
+                + otherGroupId + "\"}";
 
-        // Act
+        // Act: the admin tries to put the channel into that group, which is refused with 422 KAZ_VAL_125.
         mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()), body))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_125"));
 
-        // Assert
+        // Assert: the stored channel is still in no group.
         UUID storedGroup = jdbcTemplate.queryForObject("SELECT space_group_id FROM kazan.chat_channels WHERE id = ?",
                 UUID.class, channelId);
         assertThat(storedGroup).isNull();
@@ -177,7 +209,7 @@ class ChatChannelPlacementIT extends AbstractTenantIT {
         String body = "{\"name\":\"release\",\"purpose\":\"GENERAL\",\"spaceId\":\"" + oldSpaceId
                 + "\",\"spaceGroupId\":\"" + groupId + "\"}";
 
-        // Act and Assert
+        // Act and Assert: the admin creates a channel in the group, which is stored at position 3.
         mockMvc.perform(in(tenant, post("/chat/channels"), jwtOf(tenant.admin().getUser()), body))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.spaceGroupId").value(groupId.toString()))

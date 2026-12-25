@@ -8,6 +8,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.inOrder;
@@ -56,6 +57,7 @@ import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
 import com.korur.oba.apps.chat.service.ChatVoiceService;
+import com.korur.oba.apps.chat.validator.ChatSpaceValidator;
 import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -66,6 +68,20 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.event.OrganizationCreatedEvent;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
+/**
+ * Purpose:
+ * Proves the channel writes: creating, changing, moving and deleting a channel, where a new or moved channel
+ * sits in its space and group, which purpose a channel may hold, and which change is announced after commit.
+ *
+ * Bigger picture:
+ * A channel's space decides who reads it, so every write must keep a channel in a group of its own space
+ * and tell exactly the readers who gained or lost it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
+ */
 @ExtendWith(MockitoExtension.class)
 class ChatChannelServiceImplUnitTest {
 
@@ -97,7 +113,7 @@ class ChatChannelServiceImplUnitTest {
         ChatValidator validator = new ChatValidator(null, null, null, null, loggingService);
         service = new ChatChannelServiceImpl(chatChannelRepository, chatSpaceRepository, chatSpaceService,
                 chatSpaceQueryService, chatVoiceService, new ChatChannelMapperImpl(), validator,
-                organizationMemberQueryService, applicationEventPublisher, loggingService);
+                new ChatSpaceValidator(loggingService), organizationMemberQueryService, applicationEventPublisher, loggingService);
 
         // A save gives a new channel its ID, as the database does.
         lenient().when(chatChannelRepository.saveAndFlush(any(ChatChannel.class))).thenAnswer(invocation -> {
@@ -172,7 +188,7 @@ class ChatChannelServiceImplUnitTest {
 
     // An update of a General channel named "release" that names the given space and group.
     private static ChatChannelUpdateRequest moveRequest(UUID spaceId, UUID spaceGroupId) {
-        return new ChatChannelUpdateRequest("release", null, ChatChannelPurpose.GENERAL, spaceId, spaceGroupId, null);
+        return new ChatChannelUpdateRequest("release", null, ChatChannelPurpose.GENERAL, spaceId, spaceGroupId, null, 0L);
     }
 
     // A create request for a text channel named "  release  " with the given visibility and purpose.
@@ -197,7 +213,7 @@ class ChatChannelServiceImplUnitTest {
     // An update request that renames the channel to "renamed" with the given visibility and purpose.
     private static ChatChannelUpdateRequest anUpdateRequest(ChatChannelVisibility visibility,
                                                             ChatChannelPurpose purpose) {
-        return new ChatChannelUpdateRequest("renamed", visibility, purpose, null, null, null);
+        return new ChatChannelUpdateRequest("renamed", visibility, purpose, null, null, null, 0L);
     }
 
     @Nested
@@ -207,30 +223,29 @@ class ChatChannelServiceImplUnitTest {
         @Test
         @DisplayName("A new channel in a group of its space goes after the group's last channel")
         void newChannelInGroupOfItsSpace_goesLastInTheGroup() {
-            // Arrange
+            // Arrange: a group of the default space whose last channel sits at 2.
             ChatSpaceGroup group = spaceGroup(defaultSpaceId);
             when(chatChannelRepository.findLastGroupPosition(group.getId())).thenReturn(2);
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("release", null,
                     ChatChannelPurpose.GENERAL, null, null, group.getId(), null);
 
-            // Act
+            // Act: the admin creates the channel in the group.
             service.createChannel(admin, organizationId, request);
 
-            // Assert
+            // Assert: the channel is stored in the group at position 3.
             ChatChannel saved = savedChannel();
-            assertThat(saved.getSpaceGroupId()).isEqualTo(group.getId());
-            assertThat(saved.getPosition()).isEqualTo(3);
+            assertThat(List.of(saved.getSpaceGroupId(), saved.getPosition())).containsExactly(group.getId(), 3);
         }
 
         @Test
         @DisplayName("A group of another space is refused and nothing is saved")
         void groupOfAnotherSpace_isRefusedWithSpaceMismatch() {
-            // Arrange
+            // Arrange: a group of a space other than the default one the channel goes into.
             ChatSpaceGroup group = spaceGroup(UUID.randomUUID());
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("release", null,
                     ChatChannelPurpose.GENERAL, null, null, group.getId(), null);
 
-            // Act and Assert
+            // Act and Assert: the create is refused with KAZ_VAL_125 and nothing is stored.
             assertThatThrownBy(() -> service.createChannel(admin, organizationId, request))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
@@ -699,13 +714,9 @@ class ChatChannelServiceImplUnitTest {
     @DisplayName("Changing a channel")
     class UpdateChannel {
 
-        @Test
-        @DisplayName("A channel moved to another space goes last at its top and is announced to both spaces' readers")
-        void moveToAnotherSpace_goesLastAndPublishesMovedWithTheEarlierReaders() {
-            // Arrange: the channel sits in a group of its old space; the new space's last ungrouped channel is at 1.
-            UUID oldSpaceId = UUID.randomUUID();
-            UUID newSpaceId = UUID.randomUUID();
-            UUID earlierReaderId = UUID.randomUUID();
+        // A General channel in a group of the old space; the new space's last ungrouped channel sits at 1,
+        // and the old space has one reader.
+        private ChatChannel aChannelMovingToAnotherSpace(UUID oldSpaceId, UUID newSpaceId, UUID earlierReaderId) {
             ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
             channel.setSpaceId(oldSpaceId);
             channel.setSpaceGroupId(UUID.randomUUID());
@@ -713,19 +724,50 @@ class ChatChannelServiceImplUnitTest {
                     .thenReturn(Optional.of(ChatSpace.builder().build()));
             when(chatChannelRepository.findLastUngroupedPosition(newSpaceId)).thenReturn(1);
             when(chatSpaceQueryService.findMemberIds(oldSpaceId)).thenReturn(List.of(earlierReaderId));
+            return channel;
+        }
 
-            // Act
+        // A General channel in a group of its space at position 7.
+        private ChatChannel aChannelInAGroupAtSeven(UUID spaceId, UUID groupId) {
+            ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
+            channel.setSpaceId(spaceId);
+            channel.setSpaceGroupId(groupId);
+            channel.setPosition(7);
+            return channel;
+        }
+
+        @Test
+        @DisplayName("A channel moved to another space goes last among its ungrouped channels")
+        void moveToAnotherSpace_goesLastAtItsTop() {
+            // Arrange: a channel in a group of its old space, and a new space whose last ungrouped channel is at 1.
+            UUID newSpaceId = UUID.randomUUID();
+            aChannelMovingToAnotherSpace(UUID.randomUUID(), newSpaceId, UUID.randomUUID());
+
+            // Act: the admin moves the channel to the new space.
             service.updateChannel(admin, organizationId, channelId, moveRequest(newSpaceId, null));
 
-            // Assert
+            // Assert: the channel is stored in the new space, in no group, at position 2.
             ChatChannel saved = savedChannel();
-            assertThat(saved.getSpaceId()).isEqualTo(newSpaceId);
+            assertThat(List.of(saved.getSpaceId(), saved.getPosition())).containsExactly(newSpaceId, 2);
             assertThat(saved.getSpaceGroupId()).isNull();
-            assertThat(saved.getPosition()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("A channel moved to another space is announced as moved to the old space's readers too")
+        void moveToAnotherSpace_publishesMovedWithTheEarlierReaders() {
+            // Arrange: a channel in its old space, which one user reads.
+            UUID oldSpaceId = UUID.randomUUID();
+            UUID newSpaceId = UUID.randomUUID();
+            UUID earlierReaderId = UUID.randomUUID();
+            aChannelMovingToAnotherSpace(oldSpaceId, newSpaceId, earlierReaderId);
+
+            // Act: the admin moves the channel to the new space.
+            service.updateChannel(admin, organizationId, channelId, moveRequest(newSpaceId, null));
+
+            // Assert: one MOVED change is published, naming the old space's reader.
             List<ChatChannelChangedEvent> events = publishedEvents();
-            assertThat(events).hasSize(1);
-            assertThat(events.getFirst().type()).isEqualTo(ChatChannelChangedEvent.Type.MOVED);
-            assertThat(events.getFirst().affectedUserIds()).containsExactly(earlierReaderId);
+            assertThat(events).extracting(ChatChannelChangedEvent::type, ChatChannelChangedEvent::affectedUserIds)
+                    .containsExactly(tuple(ChatChannelChangedEvent.Type.MOVED, List.of(earlierReaderId)));
         }
 
         @Test
@@ -737,7 +779,7 @@ class ChatChannelServiceImplUnitTest {
             when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(newSpaceId, organizationId))
                     .thenReturn(Optional.empty());
 
-            // Act and Assert
+            // Act and Assert: the move is refused with KAZ_VAL_125 and nothing is stored.
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
                     moveRequest(newSpaceId, null)))
                     .isInstanceOf(ValidationException.class)
@@ -747,57 +789,65 @@ class ChatChannelServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("An update without a space or group keeps the channel's place and position")
-        void noSpaceOrGroup_keepsPlaceAndPublishesUpdated() {
-            // Arrange
+        @DisplayName("An update without a space or group keeps the channel's space, group and position")
+        void noSpaceOrGroup_keepsThePlace() {
+            // Arrange: a channel in a group of its space at position 7.
             UUID spaceId = UUID.randomUUID();
             UUID groupId = UUID.randomUUID();
-            ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
-            channel.setSpaceId(spaceId);
-            channel.setSpaceGroupId(groupId);
-            channel.setPosition(7);
+            aChannelInAGroupAtSeven(spaceId, groupId);
 
-            // Act
+            // Act: the admin renames the channel without naming a space or group.
             service.updateChannel(admin, organizationId, channelId, moveRequest(null, null));
 
-            // Assert
+            // Assert: the channel keeps its space, group and position, and no end of a list is looked up.
             ChatChannel saved = savedChannel();
-            assertThat(saved.getSpaceId()).isEqualTo(spaceId);
-            assertThat(saved.getSpaceGroupId()).isEqualTo(groupId);
-            assertThat(saved.getPosition()).isEqualTo(7);
-            assertThat(publishedEvents().getFirst().type()).isEqualTo(ChatChannelChangedEvent.Type.UPDATED);
+            assertThat(List.of(saved.getSpaceId(), saved.getSpaceGroupId(), saved.getPosition()))
+                    .containsExactly(spaceId, groupId, 7);
             verify(chatChannelRepository, never()).findLastGroupPosition(any());
         }
 
         @Test
-        @DisplayName("A channel moved into a group of its own space goes last in that group and stays in its space")
+        @DisplayName("An update that keeps the channel in its space is announced as a plain change")
+        void noSpaceOrGroup_publishesUpdated() {
+            // Arrange: a channel in a group of its space.
+            aChannelInAGroupAtSeven(UUID.randomUUID(), UUID.randomUUID());
+
+            // Act: the admin renames the channel without naming a space or group.
+            service.updateChannel(admin, organizationId, channelId, moveRequest(null, null));
+
+            // Assert: one UPDATED change is published.
+            assertThat(publishedEvents()).extracting(ChatChannelChangedEvent::type)
+                    .containsExactly(ChatChannelChangedEvent.Type.UPDATED);
+        }
+
+        @Test
+        @DisplayName("A channel moved into a group of its own space goes last in that group")
         void moveIntoGroupOfItsSpace_goesLastInTheGroup() {
-            // Arrange
+            // Arrange: an ungrouped channel of a space, and a group of that space without channels.
             UUID spaceId = UUID.randomUUID();
             ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
             channel.setSpaceId(spaceId);
             ChatSpaceGroup group = spaceGroup(spaceId);
             when(chatChannelRepository.findLastGroupPosition(group.getId())).thenReturn(0);
 
-            // Act
+            // Act: the admin moves the channel into the group.
             service.updateChannel(admin, organizationId, channelId, moveRequest(null, group.getId()));
 
-            // Assert
+            // Assert: the channel is stored in the group at position 1, in its own space.
             ChatChannel saved = savedChannel();
-            assertThat(saved.getSpaceGroupId()).isEqualTo(group.getId());
-            assertThat(saved.getPosition()).isEqualTo(1);
-            assertThat(publishedEvents().getFirst().type()).isEqualTo(ChatChannelChangedEvent.Type.UPDATED);
+            assertThat(List.of(saved.getSpaceId(), saved.getSpaceGroupId(), saved.getPosition()))
+                    .containsExactly(spaceId, group.getId(), 1);
         }
 
         @Test
         @DisplayName("A group of a space other than the channel's is refused and nothing is saved")
         void groupOfAnotherSpace_isRefusedWithSpaceMismatch() {
-            // Arrange
+            // Arrange: a channel of one space, and a group of another space.
             ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
             channel.setSpaceId(UUID.randomUUID());
             ChatSpaceGroup group = spaceGroup(UUID.randomUUID());
 
-            // Act and Assert
+            // Act and Assert: the update is refused with KAZ_VAL_125 and nothing is stored.
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
                     moveRequest(null, group.getId())))
                     .isInstanceOf(ValidationException.class)
@@ -809,15 +859,15 @@ class ChatChannelServiceImplUnitTest {
         @Test
         @DisplayName("A purpose channel cannot be moved into a space: every member reads it")
         void purposeChannelMovedToSpace_isRefusedWithSpaceMismatch() {
-            // Arrange
+            // Arrange: a daily updates channel, and an update that names a live space.
             aStoredPublicChannel(ChatChannelPurpose.DAILY_UPDATES);
             UUID spaceId = UUID.randomUUID();
             when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId))
                     .thenReturn(Optional.of(ChatSpace.builder().build()));
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("updates", null,
-                    ChatChannelPurpose.DAILY_UPDATES, spaceId, null, null);
+                    ChatChannelPurpose.DAILY_UPDATES, spaceId, null, null, 0L);
 
-            // Act and Assert
+            // Act and Assert: the move is refused with KAZ_VAL_125 and nothing is stored.
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId, request))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
@@ -875,6 +925,38 @@ class ChatChannelServiceImplUnitTest {
             assertThat(saved.getSpaceId()).isEqualTo(spaceId);
             assertThat(saved.getSpaceGroupId()).isEqualTo(spaceGroupId);
             verifyNoInteractions(chatSpaceService);
+        }
+
+        @Test
+        @DisplayName("An update based on an outdated version is a conflict, nothing is stored and nobody is told")
+        void outdatedVersion_isConflictAndStoresNothing() {
+            // Arrange: another admin changed the channel since this client read version 0.
+            ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
+            channel.setVersion(1L);
+
+            // Act and Assert: the update is refused with the outdated-version code, before any change.
+            assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
+                    anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL)))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED.getCode());
+            assertThat(channel.getName()).isEqualTo("release");
+            verify(chatChannelRepository, never()).saveAndFlush(any());
+            verify(applicationEventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        @DisplayName("An update based on the stored version is stored with a flush before the response is built")
+        void currentVersion_isStoredAndFlushed() {
+            // Arrange: a general channel at the version the client read.
+            aStoredPublicChannel(ChatChannelPurpose.GENERAL);
+
+            // Act: the admin renames it.
+            service.updateChannel(admin, organizationId, channelId,
+                    anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL));
+
+            // Assert: the renamed channel is flushed, which raises its version for the response.
+            assertThat(savedChannel().getName()).isEqualTo("renamed");
         }
 
         @Test
@@ -1067,7 +1149,7 @@ class ChatChannelServiceImplUnitTest {
             // Act: the admin renames the channel to "RENAMED!", whose base slug is "renamed".
             service.updateChannel(admin, organizationId, channelId,
                     new ChatChannelUpdateRequest("RENAMED!", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL,
-                            null, null, null));
+                            null, null, null, 0L));
 
             // Assert: the slug stays "renamed-3" and no slug is looked up.
             assertThat(channel.getSlug()).isEqualTo("renamed-3");

@@ -94,6 +94,7 @@ public interface ChatChannelMapper {
     @Mapping(target = "name", source = "name", qualifiedByName = "trimName")
     @Mapping(target = "topic", source = "topic", qualifiedByName = "trimName")
     @Mapping(target = "purpose", source = "purpose")
+    @Mapping(target = "version", ignore = true)
     void updateEntity(@MappingTarget ChatChannel channel, ChatChannelUpdateRequest request);
 
     /**
@@ -121,6 +122,7 @@ public interface ChatChannelMapper {
     @Mapping(target = "member", source = "member")
     @Mapping(target = "memberCount", source = "memberCount")
     @Mapping(target = "createdAt", source = "channel.createdAt")
+    @Mapping(target = "version", source = "channel.version")
     ChatChannelResponse toResponse(ChatChannel channel, boolean member, int memberCount);
 
     /**

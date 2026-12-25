@@ -29,8 +29,11 @@ import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjecti
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.repository.ChatSpaceGroupRepository;
@@ -87,7 +90,7 @@ class ChatSpaceMapperUnitTest {
             // Arrange: a space the reader reads, with two readers, one space group and one organization group.
             ChatSpace space = space("Engineering", 2);
             ChatSpaceGroup group = ChatSpaceGroup.builder().name("Releases").position(1).spaceId(space.getId())
-                    .organizationId(organizationId).build();
+                    .organizationId(organizationId).version(2L).build();
             group.setId(UUID.randomUUID());
             UUID organizationGroupId = UUID.randomUUID();
             when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId))
@@ -110,10 +113,11 @@ class ChatSpaceMapperUnitTest {
                     .member(true)
                     .memberCount(2)
                     .groups(List.of(ChatSpaceResponse.Group.builder()
-                            .id(group.getId()).name("Releases").position(1).build()))
+                            .id(group.getId()).name("Releases").position(1).version(2L).build()))
                     .organizationGroups(List.of(ChatSpaceResponse.OrganizationGroup.builder()
                             .id(organizationGroupId).name("Developers").type(OrganizationGroupType.CUSTOM).build()))
                     .createdAt(createdAt)
+                    .version(4L)
                     .build());
         }
 
@@ -172,10 +176,35 @@ class ChatSpaceMapperUnitTest {
     }
 
     private ChatSpace space(String name, int position) {
-        ChatSpace space = ChatSpace.builder().name(name).position(position).organizationId(organizationId).build();
+        ChatSpace space = ChatSpace.builder().name(name).position(position).organizationId(organizationId)
+                .version(4L).build();
         space.setId(UUID.randomUUID());
         space.setCreatedAt(createdAt);
         return space;
+    }
+
+    @Nested
+    @DisplayName("toLayoutResponse: answering a layout save with the channel versions")
+    class ToLayoutResponse {
+
+        @Test
+        @DisplayName("The space is kept and each channel is answered with its ID and version")
+        void channels_areAnsweredWithTheirVersions() {
+            // Arrange: a mapped space and two flushed channels, one moved twice before.
+            ChatSpaceResponse space = ChatSpaceResponse.builder().name("Team").build();
+            ChatChannel general = ChatChannel.builder().name("general").build();
+            general.setId(UUID.randomUUID());
+            ChatChannel release = ChatChannel.builder().name("release").version(2L).build();
+            release.setId(UUID.randomUUID());
+
+            // Act: the layout response is built.
+            ChatSpaceLayoutResponse response = mapper.toLayoutResponse(space, List.of(general, release));
+
+            // Assert: the space is the one given and both channels carry their versions, in order.
+            assertThat(response.space()).isSameAs(space);
+            assertThat(response.channels()).containsExactly(new ChatSpaceLayoutResponse.Channel(general.getId(), 0L),
+                    new ChatSpaceLayoutResponse.Channel(release.getId(), 2L));
+        }
     }
 
     @Nested
@@ -183,20 +212,17 @@ class ChatSpaceMapperUnitTest {
     class ToEntity {
 
         @Test
-        @DisplayName("The name is stored trimmed in the given organization, at the given position and by the creator")
+        @DisplayName("The name is stored trimmed in the given organization")
         void request_buildsTrimmedSpaceOfTheOrganization() {
             // Arrange: a create request whose name has surrounding spaces.
             ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("  Engineering ", List.of(), null);
-            UUID creatorId = UUID.randomUUID();
 
-            // Act: the request is mapped at position 7.
-            ChatSpace space = mapper.toEntity(organizationId, creatorId, 7, request);
+            // Act: the request is mapped.
+            ChatSpace space = mapper.toEntity(organizationId, request);
 
-            // Assert: the name is trimmed and the organization, position and creator are set.
+            // Assert: the name is trimmed and the organization is set.
             assertThat(space.getName()).isEqualTo("Engineering");
             assertThat(space.getOrganizationId()).isEqualTo(organizationId);
-            assertThat(space.getPosition()).isEqualTo(7);
-            assertThat(space.getCreatedBy()).isEqualTo(creatorId);
         }
     }
 
@@ -211,7 +237,7 @@ class ChatSpaceMapperUnitTest {
             ChatSpace space = ChatSpace.builder().name("Old").organizationId(organizationId).build();
 
             // Act: a rename with surrounding spaces is applied.
-            mapper.updateEntity(space, new ChatSpaceUpdateRequest(" Design  "));
+            mapper.updateEntity(space, new ChatSpaceUpdateRequest(" Design  ", 0L));
 
             // Assert: the name is stored trimmed.
             assertThat(space.getName()).isEqualTo("Design");
@@ -223,22 +249,19 @@ class ChatSpaceMapperUnitTest {
     class ToGroupEntity {
 
         @Test
-        @DisplayName("The name is stored trimmed, in the given space and place, with the creator")
-        void request_buildsTrimmedGroupOfTheSpace() {
-            // Arrange: a space, a creator and a request named " Projects ".
-            UUID spaceId = UUID.randomUUID();
-            UUID creatorId = UUID.randomUUID();
+        @DisplayName("The name is stored trimmed, in the organization of the space")
+        void request_buildsTrimmedGroupOfTheOrganization() {
+            // Arrange: a request named " Projects ".
+            ChatSpaceGroupRequest request = new ChatSpaceGroupRequest(" Projects ");
 
-            // Act: the request is mapped for position 4.
-            ChatSpaceGroup group = mapper.toGroupEntity(organizationId, spaceId, creatorId, 4,
-                    new ChatSpaceGroupRequest(" Projects "));
+            // Act: the request is mapped for the organization.
+            ChatSpaceGroup group = mapper.toGroupEntity(organizationId, request);
 
-            // Assert: the group is named "Projects", sits at position 4 of the space and names its creator.
+            // Assert: the group is named "Projects" and belongs to the organization; the service sets the rest.
             assertThat(group.getName()).isEqualTo("Projects");
-            assertThat(group.getSpaceId()).isEqualTo(spaceId);
             assertThat(group.getOrganizationId()).isEqualTo(organizationId);
-            assertThat(group.getPosition()).isEqualTo(4);
-            assertThat(group.getCreatedBy()).isEqualTo(creatorId);
+            assertThat(group.getSpaceId()).isNull();
+            assertThat(group.getCreatedBy()).isNull();
         }
     }
 
@@ -253,7 +276,7 @@ class ChatSpaceMapperUnitTest {
             ChatSpaceGroup group = ChatSpaceGroup.builder().name("Old").organizationId(organizationId).build();
 
             // Act: the rename to " Roadmap  " is applied.
-            mapper.updateGroupEntity(group, new ChatSpaceGroupRequest(" Roadmap  "));
+            mapper.updateGroupEntity(group, new ChatSpaceGroupUpdateRequest(" Roadmap  ", 0L));
 
             // Assert: the group is named "Roadmap".
             assertThat(group.getName()).isEqualTo("Roadmap");
@@ -268,7 +291,8 @@ class ChatSpaceMapperUnitTest {
         @DisplayName("Every field of the single space is filled as in a list")
         void space_isMappedWithEveryField() {
             // Arrange: a space the reader and one other user read, without groups.
-            ChatSpace space = ChatSpace.builder().name("Board").position(3).organizationId(organizationId).build();
+            ChatSpace space = ChatSpace.builder().name("Board").position(3).organizationId(organizationId)
+                    .version(5L).build();
             space.setId(UUID.randomUUID());
             space.setCreatedAt(createdAt);
             when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId))
@@ -292,6 +316,7 @@ class ChatSpaceMapperUnitTest {
             assertThat(response.groups()).isEmpty();
             assertThat(response.organizationGroups()).isEmpty();
             assertThat(response.createdAt()).isEqualTo(createdAt);
+            assertThat(response.version()).isEqualTo(5L);
             verify(chatSpaceMemberRepository, never()).findReaderIds(any());
         }
     }
