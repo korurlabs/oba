@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
@@ -16,6 +17,7 @@ import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -31,8 +33,10 @@ import com.korur.oba.apps.mail.enums.MailSendOutcome;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -402,6 +406,34 @@ class MailboxWriteServiceImplUnitTest {
             assertThat(createdMail().path("to").path(0).path("email").asString()).isEqualTo("can@shop.test");
         }
 
+        @ParameterizedTest(name = "in {0}")
+        @ValueSource(strings = {"f-sent", "f-archive"})
+        @DisplayName("A mail the user sent from info is followed up from info, never from their personal address")
+        void mailSentFromInfo_isFollowedUpFromInfo(String folderId) {
+            // Arrange: its copy is in Ayla's own mailbox.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", folderId, ",\"from\":[{\"email\":"
+                    + "\"info@example.test\"}],\"to\":[{\"email\":\"can@shop.test\"}]"));
+
+            // Act: write after it.
+            service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of()));
+
+            // Assert: the customer sees one sender.
+            assertThat(createdMail().path("from").path(0).path("email").asString()).isEqualTo("info@example.test");
+        }
+
+        @Test
+        @DisplayName("A mail the user sent from a mailbox they left is not followed up from their personal address")
+        void mailSentFromLeftMailbox_isRefused() {
+            // Arrange: Ayla is not in sales any more.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-sent", ",\"from\":[{\"email\":"
+                    + "\"sales@example.test\"}],\"to\":[{\"email\":\"can@shop.test\"}]"));
+
+            // Act and Assert: refused, and nothing is sent.
+            assertThatThrownBy(() -> service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(),
+                    "One more thing", List.of()))).isExactlyInstanceOf(ValidationException.class);
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+        }
+
         @Test
         @DisplayName("The undo cancels the reply, throws it away and leaves the mail unanswered")
         void reply_canBeUndone() {
@@ -518,6 +550,51 @@ class MailboxWriteServiceImplUnitTest {
             // Act and Assert: nothing goes out.
             assertThatThrownBy(() -> service.uploadFile(file)).isExactlyInstanceOf(ApplicationException.class);
             assertThat(bench.stalwart.requests()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A file above the limit of all people together is refused before it reaches the mail server")
+        void fileWithoutATurn_isRefused() {
+            // Arrange: as many files of others on their way as may, and no patience to wait for them.
+            ReflectionTestUtils.setField(bench.transferLimiter, "maxWait", Duration.ofMillis(20));
+            for (int person = 0; person < MailboxConstant.UPLOADS_MAX; person++) {
+                bench.transferLimiter.enterUpload("person-" + person);
+            }
+            MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[]{1});
+
+            // Act and Assert: told to try again, and the mail server never sees the file.
+            assertThatThrownBy(() -> service.uploadFile(file)).isExactlyInstanceOf(TooManyRequestsException.class);
+            assertThat(bench.stalwart.requests()).noneMatch(request -> request.path().contains("/jmap/upload"));
+        }
+
+        @Test
+        @DisplayName("Uploads that arrived give their turn back")
+        void finishedUploads_leaveRoom() {
+            // Arrange: as many as there are turns, one after the other.
+            MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[]{1});
+            for (int upload = 0; upload < MailboxConstant.UPLOADS_MAX; upload++) {
+                service.uploadFile(file);
+            }
+
+            // Act and Assert: there is a turn at once.
+            assertThat(service.uploadFile(file).id()).isEqualTo("blob-new");
+        }
+
+        @Test
+        @DisplayName("Uploads that fail give their turn back")
+        void failedUploads_leaveRoom() {
+            // Arrange: more failures than there are turns.
+            MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[]{1});
+            bench.stalwart.failWith(500);
+            for (int failure = 0; failure < MailboxConstant.UPLOADS_MAX + 1; failure++) {
+                assertThatThrownBy(() -> service.uploadFile(file)).isInstanceOf(BadGatewayException.class);
+            }
+
+            // Act: the mail server is back.
+            bench.stalwart.failWith(0);
+
+            // Assert: there is a turn at once.
+            assertThat(service.uploadFile(file).id()).isEqualTo("blob-new");
         }
     }
 }
