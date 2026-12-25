@@ -2,6 +2,9 @@ import { MailFolder, MailViewSchema, type MailView } from "@/features/mail/schem
 
 export const CALENDAR_PATH = "/calendar";
 
+/** Where the browser reaches the Oba API: a route of Mail that adds the access token on the server. */
+export const OBA_API_PATH = "/api/oba";
+
 /** The page of a folder or a shared mailbox. */
 export function mailViewPath(view: MailView): string {
   return `/${view}`;
