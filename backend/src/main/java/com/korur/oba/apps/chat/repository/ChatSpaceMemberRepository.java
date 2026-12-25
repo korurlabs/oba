@@ -232,6 +232,23 @@ public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember
     List<UUID> findSpaceIdsByReader(@Param("organizationId") UUID organizationId, @Param("userId") UUID userId);
 
     /**
+     * Finds the users named on each of the given spaces, without the users
+     * that only an organization group reaches. The space settings show owners
+     * and admins the named list, the only readers that
+     * {@link #deleteBySpaceIdAndUserId} can take off; a reader through a
+     * group is managed on the group. Rows are read as stored, so a name whose
+     * membership is disabled still shows and can be removed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param spaceIds IDs of the spaces
+     * @return the member rows, by space and then user ID
+     */
+    List<ChatSpaceMember> findBySpaceIdInOrderBySpaceIdAscUserIdAsc(Collection<UUID> spaceIds);
+
+    /**
      * Names users on a space in one statement; a user named already stays as
      * they are, also when two requests name the same user at once.
      *
