@@ -5,6 +5,7 @@ import { View } from "react-native";
 
 import { chatCanModerate } from "@/components/chat/chatMessageActions";
 import {
+  chatChannelReadable,
   chatChannelUnread,
   chatDefaultSpace,
   chatSpaceSections,
@@ -48,7 +49,8 @@ function ChannelSwitcherContent() {
   const channels: ChatChannelResponse[] = React.useMemo(() => query.data ?? [], [query.data]);
   const spaces: ChatSpace[] = useChatSpaces().data ?? [];
   const unread = useChatUnread().data;
-  const canManage: boolean = chatCanModerate(useOrganizationRole());
+  const role: string | null = useOrganizationRole();
+  const canManage: boolean = chatCanModerate(role);
   const [search, setSearch] = React.useState<string>("");
   const currentSpaceId: string | null | undefined = channels.find(
     (channel) => channel.id === currentId
@@ -101,8 +103,7 @@ function ChannelSwitcherContent() {
       >
         {section.channels.map((channel) => {
           const channelUnread = chatChannelUnread(unread, channel.id);
-          // Owners and admins read every space; anyone else reads only their own.
-          const readable: boolean = channel.member || canManage;
+          const readable: boolean = chatChannelReadable(channel, role);
           return (
             <ListRow
               key={channel.id}

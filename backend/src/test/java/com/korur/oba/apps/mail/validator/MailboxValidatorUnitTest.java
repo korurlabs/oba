@@ -11,6 +11,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 import tools.jackson.databind.json.JsonMapper;
@@ -23,7 +26,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
@@ -35,8 +40,12 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
+import com.korur.oba.dojo.exception.enums.ExceptionApiError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,6 +65,69 @@ class MailboxValidatorUnitTest {
     @AfterEach
     void tearDown() {
         bench.close();
+    }
+
+    private static MultipartFile fileOfSize(long size) {
+        return new MockMultipartFile("file", "offer.pdf", "application/pdf", new byte[]{1}) {
+            @Override
+            public long getSize() {
+                return size;
+            }
+        };
+    }
+
+    @Nested
+    @DisplayName("The size of a download")
+    class EnsureFileSize {
+
+        @Test
+        @DisplayName("A file of exactly the limit is fine")
+        void fileAtTheLimit_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureFileSize(MailboxConstant.FILE_MAX_BYTES))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("One byte more is refused")
+        void fileOverTheLimit_isRefused() {
+            // Act and Assert: the code the web app shows a text for.
+            assertThatThrownBy(() -> bench.validator.ensureFileSize(MailboxConstant.FILE_MAX_BYTES + 1))
+                    .isExactlyInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainMailError.VAL_ATTACHMENT_TOO_LARGE.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("An uploaded file")
+    class EnsureUploadableFile {
+
+        @Test
+        @DisplayName("A file of exactly the limit is fine")
+        void fileAtTheLimit_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureUploadableFile(fileOfSize(MailboxConstant.FILE_MAX_BYTES)))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("One byte more is refused with 413 and the limit")
+        void fileOverTheLimit_isRefused() {
+            // Act and Assert: what the filter in front of it answers too.
+            assertThatThrownBy(() -> bench.validator.ensureUploadableFile(
+                    fileOfSize(MailboxConstant.FILE_MAX_BYTES + 1)))
+                    .isExactlyInstanceOf(ApplicationException.class)
+                    .hasFieldOrPropertyWithValue("statusCode", HttpStatus.PAYLOAD_TOO_LARGE)
+                    .hasFieldOrPropertyWithValue("errorCode", ExceptionApiError.FILE_TOO_LARGE.getCode());
+        }
+
+        @Test
+        @DisplayName("A request without a file is refused")
+        void missingFile_isRefused() {
+            // Act and Assert: the caller's mistake.
+            assertThatThrownBy(() -> bench.validator.ensureUploadableFile(null))
+                    .isExactlyInstanceOf(ValidationException.class);
+        }
     }
 
     @Nested
@@ -205,6 +277,55 @@ class MailboxValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("A turn to pass a file on")
+    class EnsureTurn {
+
+        @Test
+        @DisplayName("Whoever has one goes on")
+        void turn_passes() {
+            // Act and Assert: nothing to say.
+            assertThatCode(() -> bench.validator.ensureTurn(true, "acc-ayla")).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("Whoever has none is told when to try again")
+        void noTurn_isRefused() {
+            // Act and Assert: the web app tells it from other refusals by the code, and waits as long as it is told.
+            assertThatThrownBy(() -> bench.validator.ensureTurn(false, "acc-ayla")).isInstanceOfSatisfying(
+                    TooManyRequestsException.class, refusal -> {
+                        assertThat(refusal.getErrorCode())
+                                .isEqualTo(ExceptionDomainMailError.API_TRANSFERS_BUSY.getCode());
+                        assertThat(refusal.getRetryAfter()).isEqualTo(MailboxConstant.TRANSFER_RETRY_AFTER);
+                    });
+        }
+    }
+
+    @Nested
+    @DisplayName("The mailbox a reply leaves from")
+    class EnsureSenderMailbox {
+
+        private final FoundMail answered = new FoundMail(new MailLocation(MailboxKey.OWN, "acc-ayla", "m1"),
+                MailboxFolder.SENT, new MailFolders(List.of()), null);
+
+        @Test
+        @DisplayName("One the user is in is fine")
+        void openMailbox_passes() {
+            // Act and Assert: the mailbox is handed on.
+            assertThat(bench.validator.ensureSenderMailbox(Optional.of(MailboxKey.INFO), answered))
+                    .isEqualTo(MailboxKey.INFO);
+        }
+
+        @Test
+        @DisplayName("One the user has left is refused")
+        void leftMailbox_isRefused() {
+            // Act and Assert: the web app tells it from a wrong recipient by the code.
+            assertThatThrownBy(() -> bench.validator.ensureSenderMailbox(Optional.empty(), answered))
+                    .isInstanceOfSatisfying(ValidationException.class, refusal -> assertThat(refusal.getErrorCode())
+                            .isEqualTo(ExceptionDomainMailError.VAL_SENDER_NOT_ALLOWED.getCode()));
+        }
+    }
+
+    @Nested
     @DisplayName("Calling a mail back")
     class EnsureCanceled {
 
@@ -222,6 +343,36 @@ class MailboxValidatorUnitTest {
             assertThatThrownBy(() -> bench.validator.ensureCanceled(false, "s1"))
                     .isInstanceOf(NotFoundException.class)
                     .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("Putting back the mails of a change")
+    class EnsureAllRestored {
+
+        @Test
+        @DisplayName("All of them back is an undone change")
+        void allMails_pass() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureAllRestored(true, "s1")).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("One left behind is too late when nothing was sent")
+        void mailLeftBehind_isTooLate() {
+            // Act and Assert: the answer for a change that can no longer be undone.
+            assertThatThrownBy(() -> bench.validator.ensureAllRestored(false, null))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
+        }
+
+        @Test
+        @DisplayName("One left behind after its sending was canceled was not sent")
+        void mailLeftBehindAfterCancel_wasNotSent() {
+            // Act and Assert: not the answer for a mail that went out.
+            assertThatThrownBy(() -> bench.validator.ensureAllRestored(false, "s1"))
+                    .isInstanceOf(ConflictException.class)
+                    .hasMessage(ExceptionDomainMailError.STA_MAIL_NOT_RESTORED.getMessage());
         }
     }
 

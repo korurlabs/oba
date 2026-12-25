@@ -256,7 +256,7 @@ export function useForwardChatMessage() {
  * Messages someone from their profile card, as Teams does: opens the direct
  * message with them (the one they already share with the reader, or a new
  * one), sends the quick message when there is one, and shows the
- * conversation in the panel at its newest message. The quick message is
+ * conversation on its page at its newest message. The quick message is
  * marked read, so the conversation opens at it rather than at an older
  * unread divider.
  */

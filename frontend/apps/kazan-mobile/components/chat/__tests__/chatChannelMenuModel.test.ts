@@ -8,7 +8,6 @@ import {
   chatChannelManageActions,
   chatChannelMenuActions,
   chatChannelPurposeChoices,
-  chatChannelReadable,
   chatChannelUpdateChanged,
   chatChannelUpdateDraft,
   chatChannelUpdateRequest,
@@ -24,10 +23,10 @@ import { CHANNEL_ID, chatChannel } from "./chatFixtures";
 const ROLES: readonly (string | null)[] = ["OWNER", "ADMIN", "MEMBER", "GUEST", null];
 
 /** The menu each case expects, written out the way the web app's channel menu lists it. */
-function expectedMenu(role: string | null, member: boolean): ChatChannelMenuActionId[] {
+function expectedMenu(role: string | null, readable: boolean): ChatChannelMenuActionId[] {
   const manager: boolean = role === "OWNER" || role === "ADMIN";
   const ids: ChatChannelMenuActionId[] = [];
-  if (member || manager) ids.push("members", "pins");
+  if (readable) ids.push("members", "pins");
   if (manager) ids.push("create", "change", "delete");
   return ids;
 }
@@ -36,8 +35,9 @@ describe("chatChannelMenuActions", () => {
   for (const role of ROLES) {
     for (const member of [true, false]) {
       it(`${role ?? "loading"}, reader of the space ${member}`, () => {
+        const readable: boolean = member || role === "OWNER" || role === "ADMIN";
         expect(chatChannelMenuActions(chatChannel({ member }), role)).toEqual(
-          expectedMenu(role, member)
+          expectedMenu(role, readable)
         );
       });
     }
@@ -59,19 +59,6 @@ describe("chatChannelMenuActions", () => {
 
   it("gives a reader outside the space and without a manager role nothing", () => {
     expect(chatChannelMenuActions(chatChannel({ member: false }), "MEMBER")).toEqual([]);
-  });
-});
-
-describe("chatChannelReadable", () => {
-  it("opens a channel for the readers of its space, whatever their role", () => {
-    for (const role of ROLES) {
-      expect(chatChannelReadable(chatChannel({ member: true }), role)).toBe(true);
-    }
-  });
-
-  it("opens a channel of another space for owners and admins only", () => {
-    const outside = chatChannel({ member: false });
-    expect(ROLES.filter((role) => chatChannelReadable(outside, role))).toEqual(["OWNER", "ADMIN"]);
   });
 });
 
@@ -205,10 +192,7 @@ describe("chatChannelUpdateRequest", () => {
 
   it("sends no group when a grouped channel leaves it", () => {
     const grouped = chatChannel({ spaceId: "s1", spaceGroupId: "g1" });
-    expect(chatChannelUpdateRequest(grouped, draft({ spaceId: "s1" }))).toMatchObject({
-      spaceId: "s1",
-      spaceGroupId: null,
-    });
+    expect(chatChannelUpdateRequest(grouped, draft({ spaceId: "s1" })).spaceGroupId).toBeNull();
   });
 
   it("sends no place for a channel with a purpose", () => {

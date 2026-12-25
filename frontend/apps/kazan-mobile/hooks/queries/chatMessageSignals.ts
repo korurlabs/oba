@@ -17,7 +17,9 @@ import type {
 } from "@/lib/schemas/chat";
 
 export type ChatPayloadDecision =
-  { kind: "drop" } | { kind: "apply"; message: ChatMessageResponse } | { kind: "fetch" };
+  | { kind: "drop" }
+  | { kind: "apply"; message: ChatMessageResponse }
+  | { kind: "fetch" };
 
 /**
  * What to do with a MESSAGE_CREATED or MESSAGE_UPDATED signal: drop it (the

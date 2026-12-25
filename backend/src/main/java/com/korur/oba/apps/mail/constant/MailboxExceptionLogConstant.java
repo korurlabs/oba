@@ -24,11 +24,14 @@ public final class MailboxExceptionLogConstant {
     public static final String CHANGE_NOT_FOUND = "A change of mail {} can no longer be undone";
     public static final String FOLDER_NOT_ALLOWED = "Mail cannot be moved to {}";
     public static final String SENDER_NOT_ALLOWED = "The user may not send from {}";
+    public static final String REPLY_SENDER_GONE = "Mail {} is from an address the user no longer has";
     public static final String RECIPIENT_INVALID = "A mail to send has no valid recipient";
     public static final String MAIL_NOT_SENT = "The mail server did not take mail {} to send";
     public static final String RECIPIENT_OUTSIDE = "The mail server does not send to {} recipients of mail {}: outside";
     public static final String RECIPIENT_REFUSED = "The mail server refused {} recipients of mail {}";
     public static final String SENDING_UNCLEAR = "It is not known whether the mail server took mail {}";
+    public static final String TRANSFER_REFUSED = "Mailbox {} got no turn to pass a file on";
+    public static final String TRANSFER_INTERRUPTED = "Mailbox {} stopped waiting for its turn: Oba is shutting down";
     public static final String SENDING_IN_HAND = "Mail {} is being sent by another request";
     public static final String SENDING_UNSETTLED = "An earlier request may still be sending mail {}";
     public static final String COPY_NOT_DISCARDED =
@@ -37,8 +40,12 @@ public final class MailboxExceptionLogConstant {
     public static final String SEND_ID_MISSING = "A mail to send came without an id of its own";
     public static final String DRAFT_NOT_FOUND = "The user has no draft {}";
     public static final String CANCEL_FAILED = "Submission {} was not called back and may go out: cause={}";
+    public static final String FOLLOW_UP_NOT_NEEDED = "A mail was sent, and mail {} is gone already";
+    public static final String FOLLOW_UP_FAILED = "A mail was sent, but mail {} was not updated for it: cause={}";
     public static final String SENDING_NOT_CANCELED = "Submission {} had already left";
-    public static final String MAIL_NOT_RESTORED = "Submission {} was called back, but mail {} could not be put back";
+    public static final String MAIL_NOT_RESTORED = "Mail {} could not be put back: submission={}";
+    public static final String CHANGE_NOT_UNDONE = "A change was not undone completely: submission={}";
+    public static final String FILE_MISSING = "Refused an upload without a file";
     public static final String ATTACHMENT_TOO_LARGE = "A file of {} bytes is over the limit of {}";
     public static final String MEMBER_UNKNOWN = "Mail was asked for by a request without a checked member";
     public static final String MAILBOX_NOT_OWN =

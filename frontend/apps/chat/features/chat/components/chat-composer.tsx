@@ -26,7 +26,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
 import { Markdown } from "tiptap-markdown";
-import { Paperclip, Pencil, SendHorizontal, Smile, Upload, X } from "lucide-react";
+import { ArrowRight, CirclePlus, Pencil, Smile, Upload, X } from "lucide-react";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import type { OrganizationRole } from "@oba/shared/features/users/schema";
 import { cn } from "@oba/ui/lib/utils";
@@ -42,7 +42,8 @@ import { ChatCodeInput, convertViewLiteralCode, insertLiteralCodeText, isInsideO
 import { CHAT_TYPING_DESTINATION } from "../lib/chat-realtime";
 import { chatComposerKeymap } from "../lib/chat-shortcuts";
 import { chatMessagePlainText } from "../lib/chat-message-text";
-import { chatUserDisplayName } from "../lib/render-chat-markdown";
+import { chatPersonTone } from "../lib/chat-person-tone";
+import { CHIP, REFERENCE_CHIP, chatUserDisplayName } from "../lib/render-chat-markdown";
 import { prepareChatFiles } from "../lib/chat-image-prep";
 import {
   CHAT_ERROR_CODES,
@@ -166,10 +167,8 @@ const ChatText = Node.create({
   },
 });
 
-// Square outline chips, the same as the posted message renders them, so the
-// draft shows the mention and the ticket reference as they will appear.
-const USER_CHIP_CLASS = "border-primary/25 text-primary rounded-none border px-1 py-px font-medium";
-const TICKET_CHIP_CLASS = "border-primary/30 bg-primary/5 text-primary rounded-none border px-1 py-px text-[13px]";
+// The chips of the posted message, so the draft shows a mention and a ticket reference as they will appear.
+const DRAFT_CHIP_CLASS = cn(CHIP, REFERENCE_CHIP);
 
 /**
  * Member and ticket chips. `@` chips are sent as `<@userId>`, `<@everyone>`
@@ -446,7 +445,7 @@ export function createChatComposerExtensions(options: ChatComposerExtensionOptio
         const isTicket = node.attrs.mentionSuggestionChar === "#";
         return [
           "span",
-          mergeAttributes(mentionOptions.HTMLAttributes, { class: isTicket ? TICKET_CHIP_CLASS : USER_CHIP_CLASS }),
+          mergeAttributes(mentionOptions.HTMLAttributes, { class: DRAFT_CHIP_CLASS }),
           isTicket ? String(node.attrs.label ?? "") : `@${String(node.attrs.label ?? node.attrs.id ?? "")}`,
         ];
       },
@@ -571,6 +570,8 @@ interface ChatComposerProps {
   onEditDone: () => void;
   /** The members typing in this conversation, from `useTypingUsers`. */
   typingUserIds: readonly string[];
+  /** True in a direct message or group chat, so a guest's notice does not call it a channel. */
+  direct?: boolean;
   /** Puts the caret in the editor once it is ready, e.g. in a thread that was just created. */
   autoFocus?: boolean;
   /** ArrowUp in an empty composer: starts editing the reader's last message; false when there is none. */
@@ -587,25 +588,25 @@ interface ChatComposerProps {
  * The message composer of the channel or a thread, with the typing line
  * above it. A `GUEST` sees a read-only notice instead of the editor.
  */
-export function ChatComposer({ typingUserIds, ...props }: ChatComposerProps) {
+export function ChatComposer({ typingUserIds, direct = false, ...props }: ChatComposerProps) {
   const t = useTranslations("chat.composer");
   const canWrite = useChatCanWrite();
 
   return (
-    <div className="bg-card shrink-0 px-4 pb-3 lg:px-6">
+    <div className="shrink-0 px-[18px] pb-4 max-md:px-3 max-md:pb-3">
       <ChatTypingLine userIds={typingUserIds} />
       {canWrite ? (
         <ChatComposerEditor {...props} />
       ) : (
-        <p className="border-border bg-muted/40 text-muted-foreground rounded-none border px-3 py-2.5 text-sm">
-          {t("guest")}
+        <p className="border-chat-border bg-chat-field text-chat-muted rounded-[3px] border px-3 py-3 text-[13px]">
+          {t(direct ? "guestDirect" : "guest")}
         </p>
       )}
     </div>
   );
 }
 
-type ChatComposerEditorProps = Omit<ChatComposerProps, "typingUserIds">;
+type ChatComposerEditorProps = Omit<ChatComposerProps, "typingUserIds" | "direct">;
 
 function ChatComposerEditor({
   threadId,
@@ -710,11 +711,11 @@ function ChatComposerEditor({
     editorProps: {
       attributes: {
         class: cn(
-          "max-h-[40vh] min-h-6 overflow-y-auto py-2.5 text-sm leading-relaxed outline-none break-words",
-          "[&_p.is-editor-empty:first-child]:before:text-muted-foreground [&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:float-left [&_p.is-editor-empty:first-child]:before:h-0 [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]",
-          "[&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:border-border [&_blockquote]:border-l-4 [&_blockquote]:pl-3",
-          "[&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[13px] [&_a]:text-primary [&_a]:underline",
-          "[&_pre]:bg-muted/70 [&_pre]:border-border [&_pre]:my-1 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:px-3 [&_pre]:py-2 [&_pre]:font-mono [&_pre]:text-xs [&_pre]:leading-5 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-xs",
+          "text-chat-foreground max-h-[40vh] overflow-y-auto py-[11px] text-sm leading-[22px] outline-none break-words max-md:text-base",
+          "[&_p.is-editor-empty:first-child]:before:text-chat-muted [&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:float-left [&_p.is-editor-empty:first-child]:before:h-0 [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]",
+          "[&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:border-chat-border [&_blockquote]:text-chat-muted [&_blockquote]:rounded-[2px] [&_blockquote]:border [&_blockquote]:border-dashed [&_blockquote]:px-2.5",
+          "[&_code]:bg-chat-chip [&_code]:text-chat-link [&_code]:rounded-[2px] [&_code]:px-1 [&_code]:font-mono [&_code]:text-xs [&_a]:text-chat-link [&_a]:underline",
+          "[&_pre]:bg-chat-card [&_pre]:border-chat-border [&_pre_code]:text-chat-text [&_pre]:my-1 [&_pre]:overflow-x-auto [&_pre]:rounded-[2px] [&_pre]:border [&_pre]:px-3 [&_pre]:py-2 [&_pre]:font-mono [&_pre]:text-xs [&_pre]:leading-5 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-xs",
           // Token colours of the code block, the palette of the rendered blocks.
           "[&_.hljs-comment]:text-muted-foreground [&_.hljs-comment]:italic [&_.hljs-keyword]:text-[oklch(0.55_0.2_300)] [&_.hljs-type]:text-[oklch(0.55_0.2_300)] [&_.hljs-string]:text-[oklch(0.52_0.15_155)] [&_.hljs-number]:text-[oklch(0.58_0.16_50)] [&_.hljs-literal]:text-[oklch(0.58_0.16_50)] [&_.hljs-built_in]:text-[oklch(0.55_0.15_250)] [&_.hljs-title]:text-[oklch(0.55_0.15_250)] [&_.hljs-attr]:text-[oklch(0.55_0.12_200)] [&_.hljs-variable]:text-[oklch(0.55_0.18_10)] [&_.hljs-meta]:text-[oklch(0.58_0.14_85)]",
         ),
@@ -930,6 +931,14 @@ function ChatComposerEditor({
     editor?.chain().focus().insertContent({ type: "text", text: emoji }).run();
   };
 
+  /** Types an @ where the caret is, which opens the list of members. */
+  const startMention = () => {
+    if (!editor) return;
+    editor.commands.focus();
+    const { $from } = editor.state.selection;
+    insertPlainText(editor, chatMentionTrigger($from.parent.textBetween(0, $from.parentOffset, undefined, " ")));
+  };
+
   const replyName = replyTo?.author
     ? getDisplayName({
         firstName: replyTo.author.firstName ?? undefined,
@@ -943,7 +952,7 @@ function ChatComposerEditor({
   return (
     <div className="relative">
       {suggestion && (
-        <div className="border-border bg-popover text-popover-foreground absolute right-0 bottom-full left-0 z-20 mb-2 max-h-72 overflow-y-auto rounded-md border shadow-md">
+        <div className="border-chat-border bg-chat-menu text-chat-foreground shadow-chat-menu absolute right-0 bottom-full left-0 z-20 mb-2 max-h-72 overflow-y-auto rounded-[3px] border">
           <ChatMentionList ref={suggestionListRef} query={suggestion.query} onSelect={suggestion.command} />
         </div>
       )}
@@ -956,15 +965,17 @@ function ChatComposerEditor({
 
       <div
         className={cn(
-          "border-border bg-muted/30 relative flex flex-col rounded-none border transition-colors",
-          dragDepth > 0 && "border-primary",
-          visibleErrors.length > 0 && "border-destructive",
+          "border-chat-border bg-chat-field focus-within:border-chat-blue/60 relative flex flex-col rounded-[3px] border transition-[border-color,box-shadow] focus-within:shadow-chat-field",
+          dragDepth > 0 && "border-chat-blue",
+          visibleErrors.length > 0 && "border-chat-alert focus-within:border-chat-alert",
         )}
         onDragEnter={onDragEnter}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
+        <span aria-hidden className={cn(CORNER_MARK, "-top-px -left-px border-t-[1.5px] border-l-[1.5px]")} />
+        <span aria-hidden className={cn(CORNER_MARK, "-right-px -bottom-px border-r-[1.5px] border-b-[1.5px]")} />
         {editing ? (
           <ComposerBar
             icon={<Pencil className="size-3.5" aria-hidden />}
@@ -992,11 +1003,14 @@ function ChatComposerEditor({
                 aria-hidden
               />
               <ComposerIconButton label={t("attach")} onClick={() => fileInputRef.current?.click()}>
-                <Paperclip className="size-4" aria-hidden />
+                <CirclePlus className="size-[18px]" strokeWidth={1.7} aria-hidden />
               </ComposerIconButton>
             </>
           )}
-          <EditorContent editor={editor} className="min-w-0 flex-1 px-1.5" />
+          <EditorContent editor={editor} className="min-w-0 flex-1 px-1" />
+          <ComposerIconButton label={t("mention")} onClick={startMention} className="font-mono text-[13px]">
+            @
+          </ComposerIconButton>
           <ChatEmojiPicker
             onSelect={insertEmoji}
             onCloseAutoFocus={(event) => {
@@ -1006,21 +1020,22 @@ function ChatComposerEditor({
             }}
           >
             <ComposerIconButton label={t("emoji")}>
-              <Smile className="size-4" aria-hidden />
+              <Smile className="size-[18px]" strokeWidth={1.7} aria-hidden />
             </ComposerIconButton>
           </ChatEmojiPicker>
+          <span aria-hidden className="bg-chat-border mx-1 mb-3 h-5 w-px shrink-0" />
           <ComposerIconButton
             label={editing ? t("save") : t("send")}
             onClick={submit}
             disabled={!canSubmit}
-            className="text-primary"
+            className="bg-chat-blue text-chat-ink hover:bg-chat-blue/90 hover:text-chat-ink shadow-chat-send disabled:shadow-none"
           >
-            <SendHorizontal className="size-4" aria-hidden />
+            <ArrowRight className="size-[15px]" strokeWidth={2} aria-hidden />
           </ComposerIconButton>
         </div>
 
         {dragDepth > 0 && (
-          <div className="bg-background/90 text-primary pointer-events-none absolute inset-0 flex items-center justify-center gap-2 rounded-none text-sm font-medium">
+          <div className="bg-chat-field text-chat-link pointer-events-none absolute inset-0 flex items-center justify-center gap-2 rounded-[2px] text-sm font-medium">
             <Upload className="size-4" aria-hidden />
             {t("dropFiles")}
           </div>
@@ -1038,7 +1053,7 @@ function ChatComposerEditor({
             <span
               className={cn(
                 "shrink-0 tabular-nums",
-                content.length > CHAT_MESSAGE_MAX_LENGTH ? "text-destructive font-medium" : "text-muted-foreground",
+                content.length > CHAT_MESSAGE_MAX_LENGTH ? "text-destructive font-medium" : "text-chat-muted",
               )}
               aria-live="polite"
             >
@@ -1047,6 +1062,40 @@ function ChatComposerEditor({
           )}
         </div>
       )}
+      <ComposerHints />
+    </div>
+  );
+}
+
+/** What to type after `before` to open the list of members, which only opens at the start of a word. */
+export function chatMentionTrigger(before: string): string {
+  return before === "" || /\s$/.test(before) ? "@" : " @";
+}
+
+/** The blue marks at two corners of the field. */
+const CORNER_MARK = "border-chat-blue pointer-events-none absolute z-10 size-[9px]";
+
+/**
+ * The keys to send and to start a new line, for a reader with a keyboard.
+ * Hidden from screen readers: the shortcuts dialog names every key.
+ */
+function ComposerHints() {
+  const t = useTranslations("chat.composer.hints");
+  const hints = [
+    { keys: "⇧↵", label: t("newLine") },
+    { keys: "↵", label: t("send") },
+  ];
+  return (
+    <div
+      aria-hidden
+      className="text-chat-label flex justify-end gap-3.5 pt-1.5 font-mono text-[9.5px] leading-[1.3] tracking-[0.08em] uppercase max-md:hidden"
+    >
+      {hints.map(({ keys, label }) => (
+        <span key={keys}>
+          <kbd className="border-chat-border mr-1.5 rounded-[2px] border px-1 font-mono">{keys}</kbd>
+          {label}
+        </span>
+      ))}
     </div>
   );
 }
@@ -1062,7 +1111,7 @@ interface ComposerBarProps {
 /** The bar above the text for a reply or an edit, with its cancel button (Escape does the same). */
 function ComposerBar({ icon, text, hint, cancelLabel, onCancel }: ComposerBarProps) {
   return (
-    <div className="border-border text-muted-foreground flex items-center gap-2 border-b px-3 py-1.5 text-xs">
+    <div className="border-chat-border text-chat-muted flex items-center gap-2 border-b px-3 py-1.5 text-xs">
       {icon}
       <span className="min-w-0 flex-1 truncate">
         {text}
@@ -1073,7 +1122,7 @@ function ComposerBar({ icon, text, hint, cancelLabel, onCancel }: ComposerBarPro
         onClick={onCancel}
         aria-label={cancelLabel}
         title={cancelLabel}
-        className="hover:bg-muted hover:text-foreground focus-visible:ring-ring p-0.5 focus-visible:ring-2 focus-visible:outline-none"
+        className="hover:bg-chat-hover hover:text-chat-foreground focus-visible:ring-chat-blue cursor-pointer rounded-[2px] p-0.5 focus-visible:ring-2 focus-visible:outline-none"
       >
         <X className="size-3.5" aria-hidden />
       </button>
@@ -1109,9 +1158,9 @@ function ComposerReplyBar({ replyTo, authorName, onCancel }: ComposerReplyBarPro
     <div
       role="group"
       aria-label={t("composer.replyingToLabel", { name: authorName })}
-      className="border-border flex flex-col gap-2 border-b px-3 py-1.5"
+      className="border-chat-border flex flex-col gap-1.5 border-b px-3 py-2"
     >
-      <div className="text-muted-foreground flex items-center gap-2 text-xs">
+      <div className="text-chat-muted flex items-center gap-2 text-xs">
         {/* A flex row, not a truncated line: an ellipsis on the line would hide
             the whole avatar and name unit once it overflows at the end of the
             sentence. Here the translated words keep their width and the unit
@@ -1130,7 +1179,7 @@ function ComposerReplyBar({ replyTo, authorName, onCancel }: ComposerReplyBarPro
                 }}
                 size="xs"
                 name={authorName}
-                nameClassName="font-semibold"
+                nameClassName={cn("font-semibold", replyTo.author && chatPersonTone(replyTo.author.userId).name)}
               />
             ),
           })}
@@ -1140,7 +1189,7 @@ function ComposerReplyBar({ replyTo, authorName, onCancel }: ComposerReplyBarPro
           onClick={onCancel}
           aria-label={cancelLabel}
           title={cancelLabel}
-          className="hover:bg-muted hover:text-foreground focus-visible:ring-ring p-0.5 focus-visible:ring-2 focus-visible:outline-none"
+          className="hover:bg-chat-hover hover:text-chat-foreground focus-visible:ring-chat-blue cursor-pointer rounded-[2px] p-0.5 focus-visible:ring-2 focus-visible:outline-none"
         >
           <X className="size-3.5" aria-hidden />
         </button>
@@ -1161,7 +1210,7 @@ function ComposerIconButton({ label, className, children, ...props }: ComposerIc
       aria-label={label}
       title={label}
       className={cn(
-        "text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring mb-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40",
+        "text-chat-muted hover:text-chat-foreground hover:bg-chat-hover focus-visible:ring-chat-blue mb-1.5 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[2px] transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40",
         className,
       )}
       {...props}
@@ -1195,21 +1244,22 @@ export function ChatTypingLine({ userIds }: { userIds: readonly string[] }) {
     });
   }, [members, userIds, t]);
 
-  let text = "";
-  if (names.length === 1) text = t("one", { name: names[0] ?? "" });
-  else if (names.length === 2) text = t("two", { first: names[0] ?? "", second: names[1] ?? "" });
+  const strong = { b: (name: ReactNode) => <span className="text-chat-foreground font-semibold">{name}</span> };
+  let text: ReactNode = null;
+  if (names.length === 1) text = t.rich("one", { name: names[0] ?? "", ...strong });
+  else if (names.length === 2) text = t.rich("two", { first: names[0] ?? "", second: names[1] ?? "", ...strong });
   else if (names.length > 2) text = t("several");
 
   return (
-    <p className="text-muted-foreground h-6 truncate pt-1.5 text-xs" aria-live="polite">
+    <p className="text-chat-muted flex h-[22px] items-center gap-2 text-[11.5px]" aria-live="polite">
       {text && (
         <>
-          <span className="mr-1.5 inline-flex gap-0.5 align-middle" aria-hidden>
-            <span className="bg-muted-foreground size-1 animate-bounce rounded-full [animation-delay:-0.3s]" />
-            <span className="bg-muted-foreground size-1 animate-bounce rounded-full [animation-delay:-0.15s]" />
-            <span className="bg-muted-foreground size-1 animate-bounce rounded-full" />
+          <span className="flex shrink-0 gap-[3px]" aria-hidden>
+            <span className="bg-chat-blue size-1 animate-pulse rounded-full" />
+            <span className="bg-chat-blue/60 size-1 animate-pulse rounded-full [animation-delay:200ms]" />
+            <span className="bg-chat-blue/30 size-1 animate-pulse rounded-full [animation-delay:400ms]" />
           </span>
-          <span className="font-medium">{text}</span>
+          <span className="min-w-0 truncate">{text}</span>
         </>
       )}
     </p>

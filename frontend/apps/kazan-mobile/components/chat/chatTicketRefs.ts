@@ -56,7 +56,8 @@ export function chatTicketChipTitle(
 
 /** A run of plain text, or a ticket key the reader can open. */
 export type ChatTicketTextPart =
-  { kind: "text"; text: string } | { kind: "key"; ticketKey: string };
+  | { kind: "text"; text: string }
+  | { kind: "key"; ticketKey: string };
 
 /** The keys of a message the reader can open, for `splitChatTicketKeys`. */
 export function chatLinkedTicketKeys(

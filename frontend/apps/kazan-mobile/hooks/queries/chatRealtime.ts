@@ -71,7 +71,7 @@ export function chatChannelReadReceiptsDestination(
   return realtimeOrganizationTopic(organizationId, `/chat/channels/${channelId}/read-receipts`);
 }
 
-/** The reader's own signals: unread state, thread membership, private channel changes. */
+/** The reader's own signals: unread state, thread membership, spaces and their channels. */
 export const CHAT_USER_DESTINATION = "/user/queue/chat";
 
 /** Where the composer sends the typing signal; the server relays it to the channel topic. */
@@ -120,8 +120,8 @@ async function resyncChannelList(queryClient: QueryClient, orgId: string): Promi
 
 /**
  * Keeps the channel list, its previews and the unread state current while
- * the Chat tab is mounted. CHANNEL_CHANGED (organization topic for public
- * channels, own queue for private ones) refetches the list, the members and
+ * the Chat tab is mounted. CHANNEL_CHANGED (organization topic for Updates and
+ * Pull Requests, own queue for a space's channel) refetches the list, the members and
  * the counts; UNREAD_CHANGED replaces the counts and refreshes the previews
  * of the channels it moved. It also owns the resend of messages that got no
  * response, when the session connects and when the network comes back.
@@ -174,13 +174,11 @@ export function useChatChannelListRealtime(): void {
         ])
       );
     } else if (signal.type === "SPACE_CHANGED") {
-      // A space change can show, hide or regroup channels and their unread counts.
+      // A space change can show, hide or regroup channels, with their previews and unread counts,
+      // and it changes who reads them.
       runSignalTask(
         Promise.all([
-          queryClient.invalidateQueries({ queryKey: chatKeys.spaces(orgId) }),
-          queryClient.invalidateQueries({ queryKey: chatKeys.channels(orgId) }),
-          queryClient.invalidateQueries({ queryKey: chatKeys.unread(orgId) }),
-          queryClient.invalidateQueries({ queryKey: chatKeys.previewsAll(orgId) }),
+          resyncChannelList(queryClient, orgId),
           queryClient.invalidateQueries({ queryKey: chatKeys.membersAll(orgId) }),
         ])
       );

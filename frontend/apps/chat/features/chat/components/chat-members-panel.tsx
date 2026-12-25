@@ -1,19 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { AlertCircle, Loader2, Users } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
-import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
-import { getDisplayName, UserAvatar } from "@/components/ui/user-avatar";
+import { getDisplayName } from "@/components/ui/user-avatar";
+import { ChatPanelHeading } from "./chat-side-panel";
+import { ChatUserAvatar } from "./chat-user-avatar";
 import { ChatUserCard } from "./chat-user-card";
 import { useChatMembers } from "../hooks/use-chat-messages";
-import {
-  type ChatChannelResponse,
-  type ChatMemberResponse,
-} from "../schemas";
+import { chatPersonTone } from "../lib/chat-person-tone";
+import type { ChatMemberResponse } from "../schemas";
 
 function memberUser(member: ChatMemberResponse) {
   return {
@@ -24,41 +22,12 @@ function memberUser(member: ChatMemberResponse) {
 }
 
 /**
- * The "Members" control of the channel header: who reads the open channel,
- * online first, each with a green dot while one of their sockets is
- * connected. A channel is read by the readers of its space. The server sorts the same way, but PRESENCE
- * signals patch `online` in place, so the groups are rebuilt here on every
- * change.
+ * Who reads the open channel, online first, each with a green dot while one
+ * of their sockets is connected. A channel is read by the readers of its
+ * space. The server sorts the same way, but PRESENCE signals patch `online`
+ * in place, so the groups are rebuilt here on every change.
  */
-export function ChatMembersPopover({ channel }: { channel: ChatChannelResponse }) {
-  const t = useTranslations("chat.members");
-  const [open, setOpen] = useState(false);
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className="border-border h-8 gap-1.5 text-xs"
-          aria-label={t("button")}
-        >
-          <Users className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">{t("button")}</span>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="flex w-[min(20rem,calc(100vw-2rem))] flex-col gap-2 p-3"
-      >
-        <h2 className="text-foreground text-sm font-semibold">{t("title")}</h2>
-        <MemberList enabled={open} channelId={channel.id} />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function MemberList({ enabled, channelId }: { enabled: boolean; channelId: string }) {
+export function ChatMembersPanel({ channelId }: { channelId: string }) {
   const t = useTranslations("chat.members");
   const {
     data: listed,
@@ -67,9 +36,9 @@ function MemberList({ enabled, channelId }: { enabled: boolean; channelId: strin
     isError,
     isFetching,
     refetch,
-  } = useChatMembers({ enabled, channelId });
+  } = useChatMembers({ channelId });
   // PRESENCE signals patch the organization's list; the channel's list takes `online` from it.
-  const { data: organizationMembers } = useChatMembers({ enabled });
+  const { data: organizationMembers } = useChatMembers();
   const members = useMemo(() => {
     if (!listed || !organizationMembers) return listed;
     const online = new Map(organizationMembers.map((member) => [member.userId, member.online]));
@@ -124,9 +93,9 @@ function MemberList({ enabled, channelId }: { enabled: boolean; channelId: strin
   }
 
   return (
-    <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
+    <div className="flex flex-col">
       {groups.online.length > 0 && (
-        <MemberGroup title={t("online", { count: groups.online.length })} members={groups.online} />
+        <MemberGroup marked title={t("online", { count: groups.online.length })} members={groups.online} />
       )}
       {groups.offline.length > 0 && (
         <MemberGroup
@@ -138,19 +107,29 @@ function MemberList({ enabled, channelId }: { enabled: boolean; channelId: strin
   );
 }
 
-function MemberGroup({ title, members }: { title: string; members: ChatMemberResponse[] }) {
+function MemberGroup({
+  title,
+  members,
+  marked = false,
+}: {
+  title: string;
+  members: ChatMemberResponse[];
+  marked?: boolean;
+}) {
   const t = useTranslations("chat.members");
   const tRoles = useTranslations("organizationRoles");
 
   return (
-    <section className="flex flex-col gap-0.5">
-      <h3 className="text-muted-foreground px-2 text-xs font-semibold tracking-wide uppercase">
-        {title}
-      </h3>
+    <section>
+      <div className="flex pt-3 pb-1.5">
+        <ChatPanelHeading marked={marked}>{title}</ChatPanelHeading>
+      </div>
       <ul className="flex flex-col">
         {members.map((member) => {
           const user = memberUser(member);
           const name = getDisplayName(user);
+          const email = member.email !== name ? member.email : null;
+          const detail = member.role === "MEMBER" ? email : tRoles(member.role);
           return (
             <li key={member.userId}>
               {/* The person's card: who they are, Message and a quick message. */}
@@ -158,27 +137,30 @@ function MemberGroup({ title, members }: { title: string; members: ChatMemberRes
                 userId={member.userId}
                 fallbackName={name}
                 side="left"
-                className="hover:bg-muted/60 flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 hover:no-underline"
+                className={cn(
+                  "hover:bg-chat-hover focus-visible:ring-chat-blue flex h-10 w-full items-center gap-2.5 rounded-[2px] px-1.5 hover:no-underline",
+                  !member.online && "opacity-50 focus-visible:opacity-100 hover:opacity-100",
+                )}
               >
-                <UserAvatar user={user} size="sm" showName={false} online={member.online} />
-                <span
-                  className={cn("flex min-w-0 flex-1 flex-col", !member.online && "opacity-70")}
-                >
-                  <span className="text-foreground truncate text-sm font-medium">
+                <ChatUserAvatar
+                  userId={member.userId}
+                  user={user}
+                  size="md"
+                  avatarClassName="size-7"
+                  fallbackClassName="text-[10px]"
+                  showName={false}
+                  online={member.online}
+                />
+                <span className="flex min-w-0 flex-col leading-[1.3]">
+                  <span className={cn("truncate text-[13px] font-medium", chatPersonTone(member.userId).name)}>
                     {name}
                     <span className="sr-only">
                       , {member.online ? t("statusOnline") : t("statusOffline")}
                     </span>
                   </span>
-                  {member.email && member.email !== name && (
-                    <span className="text-muted-foreground truncate text-xs">{member.email}</span>
-                  )}
+                  {/* Their role when it is a special one, else the address that tells namesakes apart. */}
+                  {detail && <span className="text-chat-label truncate text-[11px]">{detail}</span>}
                 </span>
-                {member.role !== "MEMBER" && (
-                  <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px] font-medium">
-                    {tRoles(member.role)}
-                  </Badge>
-                )}
               </ChatUserCard>
             </li>
           );

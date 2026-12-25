@@ -93,8 +93,8 @@ export function chatChannelUnreadById(
 }
 
 /**
- * `GET /chat/channels`: every channel the reader sees, private ones
- * included. `enabled` false only reads what is cached.
+ * `GET /chat/channels`: the channels of the reader's spaces (of every space for owners and
+ * admins), with Updates and Pull Requests. `enabled` false only reads what is cached.
  */
 export function useChatChannels(enabled: boolean = true) {
   const orgId: string | null = useActiveOrganizationId();
@@ -156,22 +156,8 @@ export function useChatPresence(): (userId: string | null | undefined) => boolea
 }
 
 /**
- * `GET /chat/members?channelId&authorsOnly=true`: everyone who wrote
- * in the channel, preselected when a public channel is made private. Read
- * only while `enabled`, so the change sheet asks once it switches to private.
- */
-export function useChatChannelAuthors(channelId: string | null, enabled: boolean) {
-  const orgId: string | null = useActiveOrganizationId();
-  return useQuery<ChatMemberResponse[]>({
-    queryKey: chatKeys.channelAuthors(orgId ?? "", channelId ?? ""),
-    queryFn: () => listChatMembers(channelId as string, true),
-    enabled: enabled && !!orgId && !!channelId,
-  });
-}
-
-/**
- * The members who can be mentioned in a channel: the organization's active
- * members in a public channel, only the channel's members in a private one,
+ * The members who can be mentioned in a channel: the readers of its space plus
+ * owners and admins, or every active member for Updates and Pull Requests,
  * because the server refuses a mention of anyone else. Every channel sends its
  * id, because the server marks each member's access by the channel's own app
  * (Kazan for a purpose channel such as Updates, Chat for a general one). Waits
@@ -187,7 +173,7 @@ export function useChatChannelMembers(
   const channelId: string = channel?.id ?? "";
   return useQuery<ChatMemberResponse[]>({
     queryKey: chatKeys.channelMembers(orgId ?? "", channelId, includeAgents),
-    queryFn: () => listChatMembers(channelId, false, includeAgents),
+    queryFn: () => listChatMembers(channelId, includeAgents),
     enabled: !!orgId && !!channel,
   });
 }

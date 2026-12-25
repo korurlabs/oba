@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
+import { AxiosError, getAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
 
 import { CHANNEL_ID, chatMessage } from "@/components/chat/__tests__/chatFixtures";
 
@@ -115,6 +115,9 @@ const UPDATED_BODY = {
   error: null,
 };
 
+/** The fields of an update that a channel keeps from before. */
+const PLACE = { spaceId: SPACE_ID, spaceGroupId: null, topic: "Release planning", version: 3 };
+
 const DELETED_BODY = {
   success: true,
   message: "Chat channel deleted successfully",
@@ -135,7 +138,7 @@ const TOPIC_TOO_LONG_BODY = {
   },
 };
 
-const AUTHORS_BODY = {
+const MEMBERS_BODY = {
   success: true,
   message: "Chat members retrieved successfully",
   data: [
@@ -183,10 +186,7 @@ describe("channel management requests", () => {
     const channel = await updateChatChannel(THROWAWAY_ID, {
       name: "zz-u1-throwaway-1794412572-renamed",
       purpose: "GENERAL",
-      spaceId: SPACE_ID,
-      spaceGroupId: null,
-      topic: "Release planning",
-      version: 3,
+      ...PLACE,
     });
 
     expect(channel.spaceId).toBe(SPACE_ID);
@@ -197,10 +197,7 @@ describe("channel management requests", () => {
     expect(JSON.parse(calls[0]?.data as string)).toEqual({
       name: "zz-u1-throwaway-1794412572-renamed",
       purpose: "GENERAL",
-      spaceId: SPACE_ID,
-      spaceGroupId: null,
-      topic: "Release planning",
-      version: 3,
+      ...PLACE,
     });
   });
 
@@ -210,58 +207,35 @@ describe("channel management requests", () => {
     const error: unknown = await updateChatChannel(THROWAWAY_ID, {
       name: "x",
       purpose: "GENERAL",
-      spaceId: SPACE_ID,
-      spaceGroupId: null,
+      ...PLACE,
       topic: "x".repeat(251),
-      version: 3,
     }).catch((caught: unknown) => caught);
 
     expect(isApiError(error, "GEN_VAL_001")).toBe(true);
   });
 
   describe("a save based on an outdated version", () => {
-    const update = {
-      name: "release",
-      purpose: "GENERAL" as const,
-      spaceId: "s1",
-      spaceGroupId: null,
-      topic: null,
-      version: 3,
-    };
-    const outdated = {
-      success: false,
-      message: "The channel was changed meanwhile",
-      data: null,
-      pagination: null,
-      error: { code: "KAZ_STA_050", message: "The channel was changed meanwhile", errorValues: {} },
-    };
+    const refusal = { code: "KAZ_STA_050", message: "changed meanwhile", errorValues: {} };
 
-    /** Refuses the save as outdated and lists `channels` as they are now. */
-    function changedMeanwhile(channels: unknown[]): void {
-      answer(409, outdated);
-      const refuse = api.defaults.adapter as (
-        config: InternalAxiosRequestConfig
-      ) => Promise<AxiosResponse>;
+    /** Saves the channel, is refused as outdated, and then finds `channels` in the list. */
+    function saveOutdated(channels: unknown[]): Promise<unknown> {
+      answer(409, { ...DELETED_BODY, success: false, error: refusal });
+      const refuse = getAdapter(api.defaults.adapter);
       answer(200, { ...UPDATED_BODY, data: channels });
-      const list = api.defaults.adapter as typeof refuse;
+      const list = getAdapter(api.defaults.adapter);
       api.defaults.adapter = (config) => (config.method === "put" ? refuse(config) : list(config));
+      const update = { name: "x", purpose: "GENERAL", ...PLACE } as const;
+      return saveChatChannel(THROWAWAY_ID, update).catch((caught: unknown) => caught);
     }
 
     it("tells how the channel is now", async () => {
-      changedMeanwhile([UPDATED_BODY.data]);
-      const error: unknown = await saveChatChannel(THROWAWAY_ID, update).catch(
-        (caught: unknown) => caught
-      );
+      const error: unknown = await saveOutdated([UPDATED_BODY.data]);
       expect(error).toBeInstanceOf(ChatChannelChangedError);
       expect((error as ChatChannelChangedError).current.version).toBe(4);
     });
 
     it("stays the server's refusal when the channel is gone", async () => {
-      changedMeanwhile([]);
-      const error: unknown = await saveChatChannel(THROWAWAY_ID, update).catch(
-        (caught: unknown) => caught
-      );
-      expect(isApiError(error, "KAZ_STA_050")).toBe(true);
+      expect(isApiError(await saveOutdated([]), "KAZ_STA_050")).toBe(true);
     });
   });
 
@@ -275,26 +249,13 @@ describe("channel management requests", () => {
     expect(calls[0]?._silentErrors).toBe(true);
   });
 
-  it("asks for a channel's authors with authorsOnly, and for its members without it", async () => {
-    answer(200, AUTHORS_BODY);
-
-    const authors = await listChatMembers(THROWAWAY_ID, true);
-    await listChatMembers(THROWAWAY_ID);
-
-    expect(authors.map((author) => author.userId)).toEqual([
-      "da554751-f027-495c-8019-aa3898742ec3",
-    ]);
-    expect(calls[0]?.params).toEqual({ channelId: THROWAWAY_ID, authorsOnly: true });
-    expect(calls[1]?.params).toEqual({ channelId: THROWAWAY_ID, authorsOnly: undefined });
-  });
-
   /** Only the `@` list asks for the agents; every other member list sends no flag. */
   it("asks for the agents with includeAgents, and leaves them out without it", async () => {
-    answer(200, AUTHORS_BODY);
+    answer(200, MEMBERS_BODY);
 
-    await listChatMembers(undefined, false, true);
+    await listChatMembers(undefined, true);
     await listChatMembers();
-    await listChatMembers(THROWAWAY_ID, false, true);
+    await listChatMembers(THROWAWAY_ID, true);
 
     expect(calls[0]?.params).toEqual({ includeAgents: true });
     expect(calls[1]?.params).toEqual({});

@@ -27,6 +27,8 @@ public final class MailboxServiceLogConstant {
     public static final String MAIL_LOCATED = "Located mail {}: mailbox={}";
     public static final String DRAFT_FINDING = "Finding draft {}";
     public static final String DRAFT_FOUND = "Looked for draft {}: found={}";
+    public static final String FOLDER_FINDING = "Finding the folder {} of mailbox {}";
+    public static final String FOLDER_FOUND = "Found the folder {} of mailbox {}";
     public static final String MAIL_CHANGING = "Changing mail {}";
     public static final String MAIL_CHANGED = "Changed mail {}";
     public static final String MAIL_CHECKING = "Checking whether mail {} can be put back";
@@ -37,7 +39,8 @@ public final class MailboxServiceLogConstant {
     public static final String MAIL_COMPOSED = "Put a mail together: files={}, recipients={}";
     public static final String COPIES_DISCARDING = "Moving {} unsent copies of a mail to the trash";
     public static final String MAIL_SENDING = "Sending a mail once: messageId={}";
-    public static final String MAIL_SENT = "Sending a mail ended: messageId={}, mail={}, outcome={}";
+    public static final String MAIL_SENT = "Sending a mail ended: messageId={}, mail={}, outcome={}, "
+            + "byEarlierRequest={}";
     public static final String SENDING_CHECKED = "Checked whether mail {} may still be on its way: settled={}";
     public static final String SENDING_MARKED = "Mail {} may still be on its way to the mail server";
     public static final String SENDING_RELEASED = "Let go of mail {}";
@@ -53,6 +56,10 @@ public final class MailboxServiceLogConstant {
     public static final String REFUSED_FOUND = "Read which addresses of mail {} were refused: count={}";
     public static final String SENDER_FINDING = "Finding the address of mailbox {}";
     public static final String SENDER_FOUND = "Found the address of mailbox {}";
+    public static final String REPLY_SENDER_FINDING = "Finding the address a reply to mail {} leaves from";
+    public static final String REPLY_SENDER_FOUND = "Found the address a reply to mail {} leaves from";
+    public static final String TRANSFER_WAITING = "Mailbox {} asks for a turn to pass a file on";
+    public static final String TRANSFER_STARTED = "Mailbox {} has its turn to pass a file on";
     public static final String UNDO_WRITING = "Writing an undo token: mails={}";
     public static final String UNDO_WRITTEN = "Wrote an undo token: mails={}";
     public static final String UNDO_READING = "Reading an undo token";

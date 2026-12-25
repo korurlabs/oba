@@ -56,13 +56,11 @@ export const CHAT_ERROR_CODES = {
    */
   mentionNotMember: "KAZ_VAL_044",
   /**
-   * A private channel member, or a person a direct message or group chat is
-   * opened with or extended by, who cannot open Chat in the organization
-   * (422). Purpose channels carry no member list, so Kazan is never the app
-   * refused here.
+   * A person a direct message or group chat is opened with or extended by,
+   * who cannot open Chat in the organization (422).
    */
   memberWithoutChatAccess: "APP_VAL_002",
-  /** Channel absent, deleted, or private without the reader on its list (404). */
+  /** Channel absent, deleted, or closed to the reader (404). */
   channelNotFound: "KAZ_NOT_015",
   /** Message absent or deleted, or not in the conversation a cursor names (404). */
   messageNotFound: "KAZ_NOT_013",
@@ -451,8 +449,8 @@ export const chatUnreadSchema = z.object({
 });
 
 /**
- * A channel the reader sees in the list. OWNER and ADMIN see every private
- * channel, with `member` false until they add themselves.
+ * A channel the reader sees in the list. OWNER and ADMIN see every channel,
+ * with `member` false on one they do not belong to.
  */
 export const chatChannelResponseSchema = z.object({
   id: z.string(),

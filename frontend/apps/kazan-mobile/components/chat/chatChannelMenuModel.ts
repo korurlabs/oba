@@ -1,4 +1,5 @@
 import { chatCanModerate } from "@/components/chat/chatMessageActions";
+import { chatChannelReadable, type ChatChannelAccess } from "@/components/chat/chatScreenModel";
 import type { TranslationKey } from "@/i18n";
 import {
   CHAT_CHANNEL_NAME_MAX,
@@ -25,11 +26,6 @@ const MENU_ORDER: readonly ChatChannelMenuActionId[] = [
   "delete",
 ];
 
-/** True for a reader of the channel's space, and for an owner or admin, who reads every space. */
-export function chatChannelReadable(channel: { member: boolean }, role: string | null): boolean {
-  return channel.member || chatCanModerate(role);
-}
-
 /**
  * The channel menu for a reader with the organization `role` (null while the
  * profile loads, which offers nothing role-gated). Members and pins read the
@@ -37,7 +33,7 @@ export function chatChannelReadable(channel: { member: boolean }, role: string |
  * Delete channel are for owners and admins.
  */
 export function chatChannelMenuActions(
-  channel: Pick<ChatChannelResponse, "member">,
+  channel: ChatChannelAccess,
   role: string | null
 ): ChatChannelMenuActionId[] {
   const canManage: boolean = chatCanModerate(role);
@@ -58,7 +54,7 @@ export function chatChannelMenuActions(
  * screens list among their own rows.
  */
 export function chatChannelManageActions(
-  channel: Pick<ChatChannelResponse, "member">,
+  channel: ChatChannelAccess,
   role: string | null
 ): ChatChannelMenuActionId[] {
   return chatChannelMenuActions(channel, role).filter((id) => id !== "members" && id !== "pins");

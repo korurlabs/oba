@@ -29,10 +29,10 @@ import {
 
 /**
  * Changes a channel (owners and admins): its name, its purpose, and for a
- * general channel its space and group. The values are taken when the sheet
- * opens, so a refetch of the channel does not wipe the edits. When someone else
- * changed the channel meanwhile nothing is saved, and the sheet starts again
- * from the channel as it is now.
+ * general channel its space and group. The values are taken when
+ * the sheet opens, so a refetch of the channel does not wipe the edits. When
+ * someone else changed the channel meanwhile nothing is saved, and the sheet
+ * starts again from the channel as it is now.
  */
 export default function EditChannelSheet() {
   const { t } = useTranslation();

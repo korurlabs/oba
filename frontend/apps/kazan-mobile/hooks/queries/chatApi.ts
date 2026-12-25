@@ -264,20 +264,17 @@ export async function searchChatMessages(
 }
 
 /**
- * The organization's active members, online first; with `channelId` the
- * members of that private channel, or with `authorsOnly` the distinct
- * authors of the channel's live messages, public or private. `includeAgents`
- * adds the agents, for the `@` list only, so a person can address an agent.
+ * The organization's active members, online first; with `channelId` only those who read that
+ * channel: the readers of its space plus owners and admins, or everyone for Updates and Pull
+ * Requests. `includeAgents` adds the agents, for the `@` list only, so a person can address one.
  */
 export async function listChatMembers(
   channelId?: string,
-  authorsOnly: boolean = false,
   includeAgents: boolean = false
 ): Promise<ChatMemberResponse[]> {
   const response = await api.get(surface().members, {
     params: {
       channelId,
-      authorsOnly: authorsOnly || undefined,
       includeAgents: includeAgents || undefined,
     },
   });

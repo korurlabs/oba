@@ -9,7 +9,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import {
   chatChannelContentHidden,
   chatChannelMenuActions,
-  chatChannelReadable,
 } from "@/components/chat/chatChannelMenuModel";
 import { chatAuthorName, chatMemberName } from "@/components/chat/chatDisplay";
 import { chatOnlineCount } from "@/components/chat/chatMembersModel";
@@ -25,7 +24,11 @@ import {
 } from "@/components/chat/ChatMessageList";
 import { chatShareTicketDraft, type ChatSharedTicket } from "@/components/chat/chatShare";
 import { ChatThreadsButton } from "@/components/chat/ChatThreadsButton";
-import { chatChannelScreenFollow, type ChatShownChannel } from "@/components/chat/chatScreenModel";
+import {
+  chatChannelReadable,
+  chatChannelScreenFollow,
+  type ChatShownChannel,
+} from "@/components/chat/chatScreenModel";
 import {
   clearChatScreenRequest,
   useChatScreenRequest,
