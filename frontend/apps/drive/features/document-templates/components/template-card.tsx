@@ -34,30 +34,30 @@ export function TemplateCard({
       className={cn(
         "group hover:border-primary relative min-h-[206px] rounded-lg border transition-colors motion-reduce:transition-none",
         !template.ready && "border-line-strong border-dashed",
-        selected ? "border-primary bg-selected corner-marks" : "bg-card"
+        selected ? "border-primary bg-tint corner-marks" : "bg-card"
       )}
     >
       <button
         type="button"
         aria-pressed={selected}
         onClick={onSelect}
-        className="block size-full cursor-pointer overflow-hidden rounded-[inherit] text-left"
+        className="flex size-full cursor-pointer flex-col items-stretch overflow-hidden rounded-[inherit] text-left"
       >
         <PaperSurface className="h-[136px] border-b">
           <PaperSheet className="top-[42px] h-[150px] w-[116px] gap-[7px] px-[13px] py-3.5" />
           <span
             className={cn(
               "absolute top-2.5 left-2.5 rounded-sm px-[7px] py-px text-xs leading-[18px] font-medium",
-              template.ready ? "bg-tint text-link" : "bg-warning-light text-warning-text"
+              template.ready
+                ? "bg-card dark:bg-tint text-link"
+                : "bg-warning-light text-warning-text"
             )}
           >
             {template.ready ? type : t("needsFilesTag", { type })}
           </span>
         </PaperSurface>
         <span className="flex flex-col gap-[3px] px-3.5 pt-[11px] pb-3">
-          <span className="text-strong text-[13.5px] font-semibold wrap-anywhere">
-            {template.name}
-          </span>
+          <span className="text-[13.5px] font-semibold wrap-anywhere">{template.name}</span>
           <span className="text-muted-foreground text-[12.5px]">
             {[
               t(`languages.${template.language}`),
