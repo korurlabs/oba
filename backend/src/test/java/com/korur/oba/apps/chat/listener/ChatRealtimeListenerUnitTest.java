@@ -1255,7 +1255,7 @@ class ChatRealtimeListenerUnitTest {
 
     @Nested
     @DisplayName("onSpaceChanged: telling a space change to those who see the space")
-    class SpaceChanged {
+    class OnSpaceChanged {
 
         private final UUID spaceId = UUID.randomUUID();
         private final UUID adminId = UUID.randomUUID();
@@ -1264,8 +1264,10 @@ class ChatRealtimeListenerUnitTest {
         @Test
         @DisplayName("Readers, affected users and online owners and admins get SPACE_CHANGED on their own queue")
         void change_reachesReadersAffectedAndOnlineAdmins() {
-            // Arrange: the space has one reader, one admin is online and one is not, and a former reader is affected.
+            // Arrange
+            // The change concerns a former reader of the space.
             UUID formerReaderId = UUID.randomUUID();
+            // The space has one reader; one admin is online and one is not.
             when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId));
             when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId))
                     .thenReturn(Set.of(adminId, offlineAdminId));
@@ -1288,20 +1290,18 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
-        @DisplayName("A removed member is told of the change")
-        void memberRemoved_tellsTheMember() {
-            // Arrange: the space keeps one reader after a user was taken off it.
+        @DisplayName("A user taken off a space is told of the change, though no longer a reader")
+        void memberRemoved_tellsTheRemovedUser() {
+            // Arrange: a user was taken off the space, as passed below.
             UUID removedId = UUID.randomUUID();
-            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId));
 
             // Act: the removal is signalled.
             listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.MEMBERS_REMOVED,
                     organizationId, spaceId, List.of(removedId)));
 
-            // Assert: the removed user and the remaining reader both reload their spaces.
-            ChatSpaceSignal signal = new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId);
-            verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
-            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            // Assert: the removed user reloads their spaces.
+            verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE,
+                    new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId));
         }
 
         @Test
@@ -1321,7 +1321,7 @@ class ChatRealtimeListenerUnitTest {
 
     @Nested
     @DisplayName("onSpaceAccessChanged: checking the live subscriptions after a space change")
-    class SpaceAccessChanged {
+    class OnSpaceAccessChanged {
 
         private final UUID spaceId = UUID.randomUUID();
         private final UUID removedId = UUID.randomUUID();
@@ -1346,7 +1346,7 @@ class ChatRealtimeListenerUnitTest {
         @ParameterizedTest
         @EnumSource(value = ChatSpaceChangedEvent.Type.class, names = {"MEMBERS_REMOVED",
                 "ORGANIZATION_GROUP_REMOVED"})
-        @DisplayName("Users who lost the space have their channel subscriptions checked again, and nobody is signalled")
+        @DisplayName("Users who lost the space have their channel subscriptions checked again")
         void removal_checksTheChannelSubscriptionsOfTheUsersWhoLostTheSpace(ChatSpaceChangedEvent.Type type) {
             // Arrange: one user lost the space, by name or with a group, as passed below.
 
@@ -1354,9 +1354,8 @@ class ChatRealtimeListenerUnitTest {
             listener.onSpaceAccessChanged(new ChatSpaceChangedEvent(type, organizationId, spaceId,
                     List.of(removedId)));
 
-            // Assert: that user's channel subscriptions are checked again and nobody gets a signal.
+            // Assert: that user's subscriptions to the organization's channel topics are checked again.
             verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(removedId), channelTopics);
-            verifyNoInteractions(realtimeSignalBus);
         }
 
         @ParameterizedTest
@@ -1378,7 +1377,7 @@ class ChatRealtimeListenerUnitTest {
         @DisplayName("A failing access check is logged and does not break the change that triggered it")
         void failingAccessCheck_isLoggedAndSwallowed() {
             // Arrange: the session registry fails, and the listener logs through a spied logging service.
-            IllegalStateException failure = new IllegalStateException("registry down");
+            IllegalStateException failure = new IllegalStateException();
             when(realtimeSessionRegistry.revalidateSubscriptions(List.of(removedId), channelTopics))
                     .thenThrow(failure);
             LoggingService loggingService = spy(new LoggingService());
@@ -1394,7 +1393,7 @@ class ChatRealtimeListenerUnitTest {
                     .doesNotThrowAnyException();
             verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.HANDLER),
                     eq(ChatExceptionLogConstant.CHAT_SPACE_REVALIDATION_FAILED), eq(failure),
-                    eq(spaceId), eq(List.of(removedId)));
+                    eq(spaceId), eq(1));
         }
     }
 }

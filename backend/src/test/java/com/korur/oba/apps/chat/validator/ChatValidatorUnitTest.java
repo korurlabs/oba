@@ -1065,22 +1065,24 @@ class ChatValidatorUnitTest {
     class EnsureSpaceOrganizationGroupLimitNotExceeded {
 
         @Test
-        @DisplayName("A space with 50 groups is within its limit")
-        void fiftyGroups_pass() {
+        @DisplayName("A space with as many groups as the limit allows is within its limit")
+        void groupsAtTheLimit_pass() {
             // Arrange: a space that carries exactly the most groups allowed, as passed below.
 
             // Act and Assert: the check passes.
-            assertThatCode(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(UUID.randomUUID(), 50))
+            assertThatCode(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(UUID.randomUUID(),
+                    ChatConstant.MAX_ORGANIZATION_GROUPS_PER_SPACE))
                     .doesNotThrowAnyException();
         }
 
         @Test
-        @DisplayName("A space with 51 groups is refused")
-        void fiftyOneGroups_areRefused() {
+        @DisplayName("A space with one group more than the limit allows is refused")
+        void groupsAboveTheLimit_areRefused() {
             // Arrange: a space that carries one group more than allowed, as passed below.
 
             // Act and Assert: the check refuses it with the group limit code.
-            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(UUID.randomUUID(), 51))
+            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(UUID.randomUUID(),
+                    ChatConstant.MAX_ORGANIZATION_GROUPS_PER_SPACE + 1))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED.getCode());

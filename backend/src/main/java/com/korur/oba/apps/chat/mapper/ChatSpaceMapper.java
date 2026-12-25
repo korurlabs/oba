@@ -92,6 +92,7 @@ public class ChatSpaceMapper {
      * @param request the update request
      */
     public void updateEntity(ChatSpace space, ChatSpaceUpdateRequest request) {
+        // Names are stored trimmed, so names that differ only in surrounding spaces read the same.
         space.setName(request.name().trim());
     }
 

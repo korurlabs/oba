@@ -156,8 +156,8 @@ class ChatSpaceOrganizationGroupRepositoryIT extends ObaIntegrationTest {
     }
 
     @Nested
-    @DisplayName("findLiveGroupIdsByOrganizationIdAndIds: which groups may be assigned")
-    class FindLiveGroupIdsByOrganizationIdAndIds {
+    @DisplayName("findLiveOrganizationGroups: which groups may be assigned")
+    class FindLiveOrganizationGroups {
 
         @Test
         @DisplayName("Only the live groups of the organization come back")
@@ -170,7 +170,7 @@ class ChatSpaceOrganizationGroupRepositoryIT extends ObaIntegrationTest {
             UUID unknownGroup = UUID.randomUUID();
 
             // Act: ask which of them are live groups of the organization.
-            List<UUID> liveGroups = chatSpaceOrganizationGroupRepository.findLiveGroupIdsByOrganizationIdAndIds(
+            List<UUID> liveGroups = chatSpaceOrganizationGroupRepository.findLiveOrganizationGroups(
                     organizationId, List.of(liveGroup, deletedGroup, foreignGroup, unknownGroup));
 
             // Assert: only the live group of the organization.
@@ -318,6 +318,7 @@ class ChatSpaceOrganizationGroupRepositoryIT extends ObaIntegrationTest {
         return new TransactionTemplate(transactionManager).execute(status -> action.get());
     }
 
+    // How many links assign the group to the space; the unique key allows at most one.
     private int countLinks(UUID space, UUID groupId) {
         return jdbc.queryForObject(
                 "SELECT count(*) FROM kazan.chat_space_organization_groups WHERE space_id = ? AND group_id = ?",
