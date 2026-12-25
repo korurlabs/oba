@@ -80,12 +80,13 @@ public class MailContentReader {
                 MailboxConstant.TYPE_HTML)));
         // The parts the sender wrote as HTML, with the plain notes between them
         JoinedText html = dropTooComplex(joinTexts(selectShownHtml(texts, email.htmlBody())));
-        // The reader is told when anything is missing, whichever part it was in
-        boolean isCut = plainText.isCut() || htmlOfText.isCut() || html.isCut();
-        // The text to show: both kinds, when a mail mixes them
-        String text = selectText(email, plainText.value(), mailHtmlFilter.toText(htmlOfText.value()), isCut);
         // The HTML to show, without what could harm the reader
         FilteredHtml filtered = filterHtml(html.value(), showRemoteImages);
+        // The reader is told when anything is missing, whichever part it was in
+        boolean isCut = plainText.isCut() || htmlOfText.isCut() || html.isCut()
+                || isRefused(html.value(), filtered);
+        // The text to show: both kinds, when a mail mixes them
+        String text = selectText(email, plainText.value(), mailHtmlFilter.toText(htmlOfText.value()), isCut);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, CONTENT_READ, email.id(), text.length(),
                 filtered.html() != null, isCut);
         return new MailContent(text, filtered.html(), filtered.hasBlockedImages(), isCut);
@@ -118,6 +119,11 @@ public class MailContentReader {
             return Objects.requireNonNullElse(email.preview(), "");
         }
         return text;
+    }
+
+    private boolean isRefused(String html, FilteredHtml filtered) {
+        // There was something to show, and the filter does not let it out
+        return !html.isBlank() && filtered.html() == null;
     }
 
     private FilteredHtml filterHtml(String html, boolean showRemoteImages) {
