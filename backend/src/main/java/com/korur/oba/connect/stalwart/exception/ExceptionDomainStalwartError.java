@@ -24,6 +24,7 @@ public enum ExceptionDomainStalwartError implements ExceptionDomainError {
     NOT_FILE_FOUND("STW_NOT_003",
             "This file is no longer there.", ExceptionCategory.NOT),
 
+    // STW_VAL_001 and STW_VAL_002 are kept for attachments that are too large and for a file that is gone.
     VAL_MAILBOX_FULL("STW_VAL_003",
             "Your mailbox is full. Delete some mail first.", ExceptionCategory.VAL),
 

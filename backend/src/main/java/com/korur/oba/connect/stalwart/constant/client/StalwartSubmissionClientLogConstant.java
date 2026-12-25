@@ -21,5 +21,6 @@ public final class StalwartSubmissionClientLogConstant {
     public static final String MAIL_SENDING = "Sending a mail from mailbox {}";
     public static final String MAIL_SENT = "Handed mail {} over to be sent: submission={}";
     public static final String CHANGE_REFUSED = "Stalwart refused a change in mailbox {}: type={}";
+    public static final String CREATION_UNCLEAR = "Stalwart did not say whether it created a mail in mailbox {}";
     public static final String SENDING_UNCLEAR = "Stalwart did not say whether it took a mail of mailbox {}";
 }
