@@ -26,7 +26,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import static com.korur.oba.connect.stalwart.constant.client.StalwartFileClientLogConstant.*;
 
 /**
- * Fetches files from the Stalwart mail server and brings them there, with the signed-in user's own token.
+ * Fetches files from the Stalwart mail server with the signed-in user's own token.
  *
  * Opening a file is not retried: the user waits for the download, a server that hangs would hold their request for
  * another whole timeout, and the browser offers to try again.
