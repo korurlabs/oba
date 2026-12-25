@@ -89,7 +89,6 @@ mock.module("../hooks/use-chat-channels", () => ({
 mock.module("../hooks/use-chat-messages", () => ({
   ...actualMessages,
   useChatOrganizationId: () => "org-1",
-  useChatMeId: () => "u-admin",
 }));
 mock.module("../hooks/use-chat-spaces", () => ({
   ...actualSpaces,
@@ -136,8 +135,7 @@ beforeEach(() => {
 describe("ChatChannelDialog create", () => {
   test("creates a public text channel in the first space without a group, with no visibility or members to choose", async () => {
     const screen = await openDialog();
-    expect(screen.text()).not.toContain("Purpose");
-    expect(screen.text()).not.toContain("Visibility");
+    for (const field of ["Purpose", "Visibility", "Private", "Members"]) expect(screen.text()).not.toContain(field);
     await screen.byAttribute("name", "name")[0]?.change("  lounge ");
     await submit(screen);
 
@@ -222,11 +220,11 @@ describe("ChatChannelDialog change", () => {
 });
 
 describe("chatChannelErrorKey", () => {
-  test("explains a member without Chat access in Chat's words", () => {
-    const refused = new ApiError("refused", { status: 422, code: "APP_VAL_002" });
+  test("explains a channel that is gone", () => {
+    const refused = new ApiError("refused", { status: 404, code: "KAZ_NOT_015" });
 
-    expect(chatChannelErrorKey(refused)).toBe("noChatAccess");
-    expect(en.chat.channels.errors.noChatAccess).toContain("Chat access");
+    expect(chatChannelErrorKey(refused)).toBe("notFound");
+    expect(en.chat.channels.errors.notFound).toContain("no longer exists");
   });
 
   test("is null for an unmapped refusal", () => {
