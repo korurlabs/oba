@@ -105,12 +105,12 @@ class StalwartManagementClientUnitTest {
         @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
                 {"@type":"Merge","enabledPermissions":{"authenticate":true,"emailSend":true,"emailReceive":true}} \
                 | true | false
-                {"@type":"Merge","enabledPermissions":{"authenticate":true,"emailSend":true}} | true | true
+                {"@type":"Merge","enabledPermissions":{"emailReceive":true,"emailSend":true}} | true | true
                 {"@type":"Merge","enabledPermissions":{"authenticate":true,"emailSend":true,"emailReceive":true},\
                 "disabledPermissions":{"authenticate":true}} | true | true
                 {"@type":"Inherit"} | false | true
                 """)
-        @DisplayName("Only an account with all three rights, and none of them denied, is open")
+        @DisplayName("An account somebody can sign in to is open, and any other is blocked")
         void account_tellsItsAccess(String permissions, boolean hasOwnPermissions, boolean isBlocked) {
             // Act and Assert: the last one was made by the server at a sign-in.
             assertThat(read(permissions)).isEqualTo(new StalwartUserAccount("a1", "ayla", hasOwnPermissions,
@@ -186,7 +186,8 @@ class StalwartManagementClientUnitTest {
             stalwart.answerMethod("x:Account/set", "{\"created\":{\"account\":{\"id\":\"a1\"}}}");
 
             // Act: create it.
-            assertThat(client.createAccount("d1", "ayla", "Ayla Demir")).isEqualTo("a1");
+            assertThat(client.createAccount("d1", "ayla", "Ayla Demir"))
+                    .isEqualTo(new StalwartUserAccount("a1", "ayla", true, false));
 
             // Assert: what was sent, with Oba's own key.
             JsonNode account = stalwart.callsOf("x:Account/set").getFirst().path("create").path("account");
@@ -196,6 +197,38 @@ class StalwartManagementClientUnitTest {
             assertThat(account.path("permissions").path("enabledPermissions").propertyNames())
                     .containsExactlyInAnyOrder("authenticate", "emailReceive", "emailSend");
             assertThat(stalwart.requests().getLast().authorization()).isEqualTo("Bearer API_key");
+        }
+
+        private void takeAddress(String variant, String accountId, String name) {
+            // A sign-in was faster.
+            stalwart.answerMethod("x:Account/set", "{\"notCreated\":{\"account\":{\"type\":\"primaryKeyViolation\","
+                    + "\"objectId\":{\"object\":\"Account\",\"id\":\"a7\"}}}}");
+            stalwart.answerMethod("x:Account/query", "{\"ids\":[\"a7\"]}");
+            stalwart.answerMethod("x:Account/get", "{\"list\":[{\"id\":\"%s\",\"@type\":\"%s\",\"name\":\"%s\"}]}"
+                    .formatted(accountId, variant, name));
+        }
+
+        @Test
+        @DisplayName("One that is there already with this very address is the answer, and it is shut")
+        void takenAddress_answersItsAccount() {
+            // Arrange: made by the server.
+            takeAddress("User", "a7", "ayla");
+
+            // Act and Assert: the caller still has to open it.
+            assertThat(client.createAccount("d1", "ayla", "Ayla"))
+                    .isEqualTo(new StalwartUserAccount("a7", "ayla", false, true));
+        }
+
+        @ParameterizedTest(name = "{0} {1} {2}")
+        @CsvSource({"User,a7,berk", "User,a8,ayla", "Group,a7,ayla"})
+        @DisplayName("An alias, another account and a group are never the answer")
+        void addressOfSomethingElse_fails(String variant, String accountId, String name) {
+            // Arrange: the address belongs to something else.
+            takeAddress(variant, accountId, name);
+
+            // Act and Assert: an administrator has to look.
+            assertThatThrownBy(() -> client.createAccount("d1", "ayla", "Ayla"))
+                    .isInstanceOf(BadGatewayException.class);
         }
 
         @Test
@@ -224,15 +257,16 @@ class StalwartManagementClientUnitTest {
         }
 
         @Test
-        @DisplayName("Blocking an account takes sign-in, receiving and sending away")
-        void block_deniesAllThree() {
+        @DisplayName("Blocking an account takes signing in and sending away, but not getting mail")
+        void block_deniesSignInAndSending() {
             // Act: block an account with the rights of its role.
             client.changeAccess(new StalwartUserAccount("a1", "ayla", false, false), true);
 
-            // Assert: denied, and none is given.
+            // Assert: two are denied, and mail that comes in is still kept.
             assertThat(patch().path("permissions").path("disabledPermissions").propertyNames())
-                    .containsExactlyInAnyOrder("authenticate", "emailReceive", "emailSend");
-            assertThat(patch().path("permissions").path("enabledPermissions").toString()).isEqualTo("{}");
+                    .containsExactlyInAnyOrder("authenticate", "emailSend");
+            assertThat(patch().path("permissions").path("enabledPermissions").propertyNames())
+                    .containsExactly("emailReceive");
         }
 
         @ParameterizedTest(name = "blocked={0}")
@@ -246,6 +280,7 @@ class StalwartManagementClientUnitTest {
             assertThat(patch().propertyNames()).hasSize(6);
             assertThat(patch().path("permissions/" + given + "/authenticate").asBoolean()).isTrue();
             assertThat(patch().path("permissions/" + taken + "/authenticate").isNull()).isTrue();
+            assertThat(patch().path("permissions/enabledPermissions/emailReceive").asBoolean()).isTrue();
         }
 
         @Test

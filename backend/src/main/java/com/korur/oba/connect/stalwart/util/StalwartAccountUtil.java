@@ -72,11 +72,14 @@ public final class StalwartAccountUtil {
      * Tells whether an account is shut.
      *
      * @param permissions the permissions of the account
-     * @return whether one of those that open an account is missing or denied
+     * @return whether nobody can sign in to it
      */
     public static boolean isBlocked(JsonNode permissions) {
-        // It takes all of them to use the mail
-        return isAnyMissing(permissions);
+        // Given by the account itself
+        boolean isGiven = permissions.path(FIELD_ENABLED_PERMISSIONS).path(PERMISSION_SIGN_IN).asBoolean(false);
+        // A denial wins over what is given
+        boolean isDenied = permissions.path(FIELD_DISABLED_PERMISSIONS).path(PERMISSION_SIGN_IN).asBoolean(false);
+        return !isGiven || isDenied;
     }
 
     private static Map<String, Object> selectPatch(StalwartUserAccount account, Map<String, Object> whole,
@@ -89,45 +92,34 @@ public final class StalwartAccountUtil {
     }
 
     private static Map<String, Object> buildEachPermission(boolean isBlocked) {
-        String given = FIELD_ENABLED_PERMISSIONS;
-        String taken = FIELD_DISABLED_PERMISSIONS;
-        // The two lists change places
-        if (isBlocked) {
-            given = FIELD_DISABLED_PERMISSIONS;
-            taken = FIELD_ENABLED_PERMISSIONS;
-        }
         Map<String, Object> patch = new HashMap<>();
         // Each permission by its own path, and null takes one out
         for (String permission : OPENING_PERMISSIONS) {
+            String given = FIELD_ENABLED_PERMISSIONS;
+            String taken = FIELD_DISABLED_PERMISSIONS;
+            // The two lists change places for what a blocked account loses
+            if (isBlocked && BLOCKING_PERMISSIONS.contains(permission)) {
+                given = FIELD_DISABLED_PERMISSIONS;
+                taken = FIELD_ENABLED_PERMISSIONS;
+            }
             patch.put(FIELD_PERMISSIONS + "/" + given + "/" + permission, true);
             patch.put(FIELD_PERMISSIONS + "/" + taken + "/" + permission, null);
         }
         return patch;
     }
 
-    private static boolean isAnyMissing(JsonNode permissions) {
-        // Without only one of them the person cannot use their mail
+    private static Map<String, Object> buildPermissions(boolean isBlocked) {
+        Map<String, Boolean> enabled = new HashMap<>();
+        Map<String, Boolean> disabled = new HashMap<>();
+        // The role of a person has none of these, and a blocked account is also denied them outright
         for (String permission : OPENING_PERMISSIONS) {
-            if (!permissions.path(FIELD_ENABLED_PERMISSIONS).path(permission).asBoolean(false)
-                    || permissions.path(FIELD_DISABLED_PERMISSIONS).path(permission).asBoolean(false)) {
-                return true;
+            if (isBlocked && BLOCKING_PERMISSIONS.contains(permission)) {
+                disabled.put(permission, true);
+            } else {
+                enabled.put(permission, true);
             }
         }
-        return false;
-    }
-
-    private static Map<String, Object> buildPermissions(boolean isBlocked) {
-        Map<String, Boolean> opening = new HashMap<>();
-        // The role of a person has none of these
-        for (String permission : OPENING_PERMISSIONS) {
-            opening.put(permission, true);
-        }
-        // A blocked account is also denied them outright, whatever its role gives
-        if (isBlocked) {
-            return Map.of(FIELD_VARIANT, VARIANT_MERGE, FIELD_ENABLED_PERMISSIONS, Map.of(),
-                    FIELD_DISABLED_PERMISSIONS, opening);
-        }
-        return Map.of(FIELD_VARIANT, VARIANT_MERGE, FIELD_ENABLED_PERMISSIONS, opening,
-                FIELD_DISABLED_PERMISSIONS, Map.of());
+        return Map.of(FIELD_VARIANT, VARIANT_MERGE, FIELD_ENABLED_PERMISSIONS, enabled,
+                FIELD_DISABLED_PERMISSIONS, disabled);
     }
 }

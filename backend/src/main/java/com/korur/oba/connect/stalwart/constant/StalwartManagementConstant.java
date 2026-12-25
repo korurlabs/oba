@@ -20,9 +20,17 @@ public final class StalwartManagementConstant {
     public static final List<String> USING_MANAGEMENT = List.of(StalwartConstant.CAPABILITY_CORE,
             "urn:stalwart:jmap");
 
-    // What opens an account: signing in with any program, getting mail and sending it. A person's role lacks these, so
-    // an account the server makes by itself at a sign-in stays shut, and a blocked one loses them. Its mail stays.
-    public static final List<String> OPENING_PERMISSIONS = List.of("authenticate", "emailReceive", "emailSend");
+    // Signing in with any program. An account nobody can sign in to is shut, whatever else it may do.
+    public static final String PERMISSION_SIGN_IN = "authenticate";
+    public static final String PERMISSION_RECEIVE = "emailReceive";
+    public static final String PERMISSION_SEND = "emailSend";
+    // What an open account has. A person's role lacks these, so an account the server makes by itself at a sign-in
+    // stays shut.
+    public static final List<String> OPENING_PERMISSIONS = List.of(PERMISSION_SIGN_IN, PERMISSION_RECEIVE,
+            PERMISSION_SEND);
+    // What a blocked account loses. It keeps getting mail: the server accepts mail for every account that exists, and
+    // would lose what the account may not take without telling the sender.
+    public static final List<String> BLOCKING_PERMISSIONS = List.of(PERMISSION_SIGN_IN, PERMISSION_SEND);
 
     public static final String METHOD_ACCOUNT_GET = "x:Account/get";
     public static final String METHOD_ACCOUNT_QUERY = "x:Account/query";
@@ -40,6 +48,10 @@ public final class StalwartManagementConstant {
     public static final String FIELD_PERMISSIONS = "permissions";
     public static final String FIELD_QUOTAS = "quotas";
     public static final String FIELD_ROLES = "roles";
+
+    // The address belongs to an account already, and that account.
+    public static final String ERROR_ADDRESS_TAKEN = "primaryKeyViolation";
+    public static final String FIELD_OCCUPANT = "objectId";
 
     // Which of several shapes an object has.
     public static final String FIELD_VARIANT = "@type";
