@@ -1,0 +1,106 @@
+package com.korur.oba.apps.mail.validator;
+
+// 1. Framework-level
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.stereotype.Component;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.Optional;
+
+// 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+
+/**
+ * The checks of the Mail app.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+@Component
+@RequiredArgsConstructor
+public class MailboxValidator {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxValidator.class);
+
+    private final LoggingService loggingService;
+
+    /**
+     * Ensures there is a mail server, so the user learns that mail is off instead of getting an error.
+     *
+     * @param properties the mail server's settings
+     * @throws ServiceUnavailableException UPS_MAIL_UNAVAILABLE while no server is set
+     */
+    public void ensureConfigured(StalwartProperties properties) {
+        // Mail is off in every installation that sets no server
+        if (!properties.isConfigured()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_CONFIGURED);
+            throw new ServiceUnavailableException(ExceptionDomainMailError.UPS_MAIL_UNAVAILABLE);
+        }
+    }
+
+    /**
+     * Ensures the request carries the user's own sign-in, which is what opens their mailbox. An API token acts for
+     * a user without it, and Oba has no other way into a mailbox.
+     *
+     * @param authentication how the request was authenticated, or null
+     * @return the user's own access token
+     * @throws ForbiddenException SEC_SIGN_IN_REQUIRED for anything but the user's own sign-in
+     */
+    public Jwt ensureSignedInUser(Authentication authentication) {
+        // Only a sign-in brings a token the mail server knows
+        if (authentication instanceof JwtAuthenticationToken signIn) {
+            return signIn.getToken();
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SIGN_IN_REQUIRED);
+        throw new ForbiddenException(ExceptionDomainMailError.SEC_SIGN_IN_REQUIRED);
+    }
+
+    /**
+     * Ensures the access check of the request let a member through. Every mail endpoint asks for one, so a request
+     * without is a mistake in Oba, and it never opens a mailbox.
+     *
+     * @param member what the access check left with the request, or null
+     * @return the user in the active organization
+     * @throws ForbiddenException SEC_NO_MAILBOX without a member
+     */
+    public OrganizationMember ensureMember(Object member) {
+        // Without the member nobody knows whose mailbox it should be
+        if (member instanceof OrganizationMember organizationMember) {
+            return organizationMember;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MEMBER_UNKNOWN);
+        throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
+    }
+
+    /**
+     * Ensures a sign-in names the mailbox of the member it belongs to, letter by letter. The mail server believes
+     * whatever address it finds in the token and even creates a mailbox for it, so this comes before the first call.
+     *
+     * @param mailbox    the mailbox in the token, or null
+     * @param ownMailbox the mailbox that belongs to the member, or empty when they have none
+     * @throws ForbiddenException SEC_NO_MAILBOX for a missing mailbox, or that of somebody else
+     */
+    public void ensureOwnMailbox(String mailbox, Optional<String> ownMailbox) {
+        // A member without a mailbox opens none, whatever their token says
+        if (ownMailbox.isEmpty() || !ownMailbox.get().equals(mailbox)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAILBOX_NOT_OWN,
+                    ownMailbox.isPresent(), mailbox != null);
+            throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
+        }
+    }
+}
