@@ -7,7 +7,11 @@ import { Refusal, type Route } from "./refusal";
 export { Refusal };
 
 const ROUTES: Route[] = [
-  ["get", /^\/mail\/calendar\/events$/, ({ params }) => answerEvents(params.week ?? "")],
+  [
+    "get",
+    /^\/mail\/calendar\/events$/,
+    ({ params }) => answerEvents(params) ?? new Refusal(422, "GEN_VAL_001"),
+  ],
   ...MAIL_ROUTES,
 ];
 
