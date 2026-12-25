@@ -174,7 +174,7 @@ public final class ChatExceptionLogConstant {
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-21
-     * @updated 2026-12-24
+     * @updated 2026-12-21
      */
     public static final String CHAT_INBOX_NOTIFY_FAILED = "Chat inbox notification failed: channelId={}, threadId={}, messageId={}";
 

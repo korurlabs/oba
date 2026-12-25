@@ -432,11 +432,11 @@ class ChatSpaceValidatorUnitTest {
             // Arrange: a group of a space other than the channel's.
             ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(UUID.randomUUID()).build();
 
-            // Act and Assert: the check refuses the group with the space mismatch code.
+            // Act and Assert: the check refuses the group with the code for a group outside the channel's space.
             assertThatThrownBy(() -> validator.ensureChannelSpaceGroup(spaceId, group))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_GROUP_SPACE_MISMATCH.getCode());
         }
 
         @Test
@@ -445,11 +445,11 @@ class ChatSpaceValidatorUnitTest {
             // Arrange: a group of some space, for a channel that has none.
             ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(spaceId).build();
 
-            // Act and Assert: the check refuses the group with the space mismatch code.
+            // Act and Assert: the check refuses the group with the code for a group outside the channel's space.
             assertThatThrownBy(() -> validator.ensureChannelSpaceGroup(null, group))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_GROUP_SPACE_MISMATCH.getCode());
         }
     }
 
@@ -476,11 +476,11 @@ class ChatSpaceValidatorUnitTest {
         @Test
         @DisplayName("A General channel without a space is refused")
         void generalWithoutSpace_isRefused() {
-            // Act and Assert: a General channel that names no space is refused with the space mismatch code.
+            // Act and Assert: a General channel that names no space is refused with the code for a missing space.
             assertThatThrownBy(() -> validator.ensureGeneralChannelSpaceNamed(ChatChannelPurpose.GENERAL, null))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_REQUIRED.getCode());
         }
     }
 

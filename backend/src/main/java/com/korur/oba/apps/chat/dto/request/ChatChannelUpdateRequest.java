@@ -19,16 +19,15 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
  * Purpose:
- * Full update of a channel: name, purpose, topic, space and group, with the
- * version the client read.
+  * Full update of a channel: name, purpose, topic, space and group, with the version the client read.
  *
  * Bigger picture:
  * The type and the visibility never change. Visibility is still accepted, as
  * null or PUBLIC, for clients that send it. A stale version answers 409, so an admin who edits from an
- * old copy does not overwrite a newer change. Installed mobile apps send no version and know neither the
- * topic nor the place, so an update without a version keeps the stored topic, space and group, and is
- * not checked. With a version every field applies: a null topic clears the topic, a null group puts the
- * channel at the top of its space, and a GENERAL channel must name its space.
+ * old copy does not overwrite a newer change. Installed mobile apps send no version and know neither the topic nor
+ * the place, so an update without one keeps the stored topic, space and group and is not checked. With a version
+ * every field applies: a null topic clears it, a null group lists the channel at the top of its space, and a
+ * GENERAL channel must name its space.
  *
  * @docType STANDARD
  * @author Merthan Tukus

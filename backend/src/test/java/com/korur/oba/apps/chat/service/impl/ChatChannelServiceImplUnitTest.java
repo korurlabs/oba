@@ -261,17 +261,17 @@ class ChatChannelServiceImplUnitTest {
 
         @Test
         @DisplayName("A group of another space is refused and nothing is saved")
-        void groupOfAnotherSpace_isRefusedWithSpaceMismatch() {
+        void groupOfAnotherSpace_isRefusedWithGroupSpaceMismatch() {
             // Arrange: a group of a space other than the default one the channel goes into.
             ChatSpaceGroup group = spaceGroup(UUID.randomUUID());
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("release", null,
                     ChatChannelPurpose.GENERAL, null, null, group.getId(), null);
 
-            // Act and Assert: the create is refused with KAZ_VAL_125 and nothing is stored.
+            // Act and Assert: the create is refused with KAZ_VAL_126 and nothing is stored.
             assertThatThrownBy(() -> service.createChannel(admin, organizationId, request))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_GROUP_SPACE_MISMATCH.getCode());
             verify(chatChannelRepository, never()).saveAndFlush(any());
         }
 
@@ -894,16 +894,16 @@ class ChatChannelServiceImplUnitTest {
 
         @Test
         @DisplayName("A full update of a General channel without a space is refused and nothing is saved")
-        void fullUpdateOfGeneralWithoutSpace_isRefusedWithSpaceMismatch() {
+        void fullUpdateOfGeneralWithoutSpace_isRefusedWithSpaceRequired() {
             // Arrange: a General channel in a group of its space.
             aChannelInAGroupAtSeven(UUID.randomUUID(), UUID.randomUUID());
 
-            // Act and Assert: an update with a version and no space is refused with KAZ_VAL_125, nothing stored.
+            // Act and Assert: an update with a version and no space is refused with KAZ_VAL_127, nothing stored.
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
                     moveRequest(null, null)))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_REQUIRED.getCode());
             verify(chatChannelRepository, never()).saveAndFlush(any());
         }
 
@@ -942,18 +942,18 @@ class ChatChannelServiceImplUnitTest {
 
         @Test
         @DisplayName("A group of a space other than the channel's is refused and nothing is saved")
-        void groupOfAnotherSpace_isRefusedWithSpaceMismatch() {
+        void groupOfAnotherSpace_isRefusedWithGroupSpaceMismatch() {
             // Arrange: a channel of one space, and a group of another space.
             UUID spaceId = UUID.randomUUID();
             aChannelInItsLockedSpace(spaceId);
             ChatSpaceGroup group = spaceGroup(UUID.randomUUID());
 
-            // Act and Assert: the update is refused with KAZ_VAL_125 and nothing is stored.
+            // Act and Assert: the update is refused with KAZ_VAL_126 and nothing is stored.
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
                     moveRequest(spaceId, group.getId())))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_GROUP_SPACE_MISMATCH.getCode());
             verify(chatChannelRepository, never()).saveAndFlush(any());
         }
 
