@@ -10,6 +10,7 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.SentMail;
+import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
@@ -93,6 +94,19 @@ class MailboxMapperUnitTest {
             // Act and Assert: every field.
             assertThat(mapper.toSentResponse(sent, "token"))
                     .isEqualTo(new MailboxSentResponse("token", List.of("nobody@example.test")));
+        }
+    }
+
+    @Nested
+    @DisplayName("An uploaded file")
+    class ToAttachmentResponse {
+
+        @Test
+        @DisplayName("It is an attachment under a name without folders")
+        void file_isMapped() {
+            // Act and Assert: every field.
+            assertThat(mapper.toAttachmentResponse("b1", "../offer.pdf", "application/pdf", 12))
+                    .isEqualTo(new MailboxAttachmentResponse("b1", "offer.pdf", "application/pdf", 12));
         }
     }
 }

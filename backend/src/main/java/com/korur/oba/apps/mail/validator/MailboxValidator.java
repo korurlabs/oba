@@ -118,7 +118,7 @@ public class MailboxValidator {
      * @throws ValidationException VAL_ATTACHMENT_TOO_LARGE above the limit
      */
     public void ensureFileSize(long size) {
-        // The mail server says how large a file is before it is fetched
+        // The size is known before the file itself is passed on, in either direction
         if (size > MailboxConstant.FILE_MAX_BYTES) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_TOO_LARGE, size,
                     MailboxConstant.FILE_MAX_BYTES);

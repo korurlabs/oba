@@ -1,7 +1,9 @@
 package com.korur.oba.apps.mail.service.impl;
 
 // 1. Framework-level
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
@@ -25,6 +27,7 @@ import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.internal.SentMail;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
+import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
@@ -37,7 +40,9 @@ import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.service.MailboxWriteService;
+import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
+import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
@@ -73,6 +78,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
     private final MailboxMapper mailboxMapper;
     private final StalwartMailClient stalwartMailClient;
     private final StalwartSubmissionClient stalwartSubmissionClient;
+    private final StalwartFileClient stalwartFileClient;
     private final LoggingService loggingService;
 
     @Override
@@ -170,6 +176,24 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
                 mailId);
         // How to undo it, and who did not get it
         return mailboxMapper.toSentResponse(sent, undoToken);
+    }
+
+    @Override
+    public MailboxAttachmentResponse uploadFile(MultipartFile file) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADING,
+                file.getSize());
+        // A file over the limit is refused before the mail server is asked
+        mailboxValidator.ensureFileSize(file.getSize());
+        // The mailboxes this user's sign-in opens
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // The type is only passed on to the recipient; Oba never acts on it
+        String contentType = MailFileNameUtil.cleanType(file.getContentType());
+        // The mail server keeps it until a mail names it, or removes it after a while
+        String fileId = stalwartFileClient.uploadFile(mailboxes.accessToken(), mailboxes.ownAccountId(),
+                MediaType.parseMediaType(contentType), file.getResource());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADED, fileId);
+        // What the web app adds to the mail
+        return mailboxMapper.toAttachmentResponse(fileId, file.getOriginalFilename(), contentType, file.getSize());
     }
 
     private MailFolders readOwnFolders(OpenMailboxes mailboxes) {

@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 import tools.jackson.databind.JsonNode;
@@ -22,6 +24,7 @@ import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.dto.request.MailboxFileRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
+import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailboxKey;
@@ -31,6 +34,8 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @DisplayName("Writing and sending mail")
 class MailboxWriteServiceImplUnitTest {
@@ -300,6 +305,37 @@ class MailboxWriteServiceImplUnitTest {
             // Act and Assert: the answer is that of a sent reply.
             assertThat(service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of()))
                     .undoToken()).isNotEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Uploading a file")
+    class UploadFile {
+
+        @Test
+        @DisplayName("The answer is what a mail names the file by")
+        void file_isUploaded() {
+            // Act: upload a file whose type is no type.
+            MailboxAttachmentResponse file = service.uploadFile(new MockMultipartFile("file", "a/offer.pdf",
+                    "not a type", new byte[]{1, 2, 3}));
+
+            // Assert: a safe type and name.
+            assertThat(file.id()).isEqualTo("blob-new");
+            assertThat(file.contentType()).isEqualTo("application/octet-stream");
+            assertThat(file.name()).doesNotContain("/");
+            assertThat(bench.stalwart.requests().getLast().body()).containsExactly(1, 2, 3);
+        }
+
+        @Test
+        @DisplayName("A file over the limit is refused before the mail server is asked")
+        void oversizedFile_isRefused() {
+            // Arrange: one byte too many.
+            MultipartFile file = mock(MultipartFile.class);
+            when(file.getSize()).thenReturn(MailboxConstant.FILE_MAX_BYTES + 1);
+
+            // Act and Assert: nothing goes out.
+            assertThatThrownBy(() -> service.uploadFile(file)).isInstanceOf(ValidationException.class);
+            assertThat(bench.stalwart.requests()).isEmpty();
         }
     }
 }

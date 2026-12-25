@@ -2,13 +2,16 @@ package com.korur.oba.apps.mail.controller;
 
 // 1. Framework-level
 import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,6 +27,7 @@ import java.util.UUID;
 import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
+import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.service.MailboxWriteService;
@@ -139,5 +143,31 @@ public class MailboxWriteController {
         MailboxSentResponse response = mailboxWriteService.replyToMail(mailId, request);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REPLY_COMPLETED);
         return ResponseUtil.ok(MailboxControllerConstant.MAIL_SENT, response);
+    }
+
+    /**
+     * Uploads a file, to attach it to a mail.
+     */
+    @PostMapping(value = "/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Upload a file",
+            description = "At most 25 MB. The answer is sent along with the mail it is attached to")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
+            @ApiResponse(responseCode = "413", description = "Over the limit of every upload (GEN_API_008)"),
+            @ApiResponse(responseCode = "422", description = "The file is over 25 MB (MAIL_VAL_001)"),
+            @ApiResponse(responseCode = "429", description = "The caller uploaded too much for now (STW_API_001)"),
+            @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
+            @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
+    })
+    public ResponseEntity<CustomResponse<MailboxAttachmentResponse>> uploadFile(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @RequestParam("file") MultipartFile file) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.UPLOAD_REQUEST);
+        MailboxAttachmentResponse response = mailboxWriteService.uploadFile(file);
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.UPLOAD_COMPLETED);
+        return ResponseUtil.ok(MailboxControllerConstant.FILE_UPLOADED, response);
     }
 }

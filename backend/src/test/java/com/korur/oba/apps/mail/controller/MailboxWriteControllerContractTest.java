@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -20,6 +21,7 @@ import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -152,6 +154,24 @@ class MailboxWriteControllerContractTest {
             mockMvc.perform(send("/mail/messages/own.m1/reply", REPLY.formatted("Hi")))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("MAIL_NOT_001"));
+        }
+    }
+
+    @Nested
+    @DisplayName("POST /mail/attachments")
+    class UploadFile {
+
+        @Test
+        @DisplayName("The answer is the file as a mail takes it")
+        void upload_answersTheFile() throws Exception {
+            // Act and Assert: its id, name, type and size.
+            mockMvc.perform(multipart("/mail/attachments")
+                            .file(new MockMultipartFile("file", "offer.pdf", "application/pdf", new byte[]{1, 2}))
+                            .header(CommonConstant.HEADER_ORGANIZATION_ID, UUID.randomUUID()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id").value("blob-new"))
+                    .andExpect(jsonPath("$.data.contentType").value("application/pdf"))
+                    .andExpect(jsonPath("$.data.size").value(2));
         }
     }
 }

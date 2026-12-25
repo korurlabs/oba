@@ -1,8 +1,12 @@
 package com.korur.oba.apps.mail.service;
 
+// 1. Framework-level
+import org.springframework.web.multipart.MultipartFile;
+
 // 4. Internal
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
+import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 
@@ -41,4 +45,12 @@ public interface MailboxWriteService {
      * @return the token that undoes it
      */
     MailboxSentResponse replyToMail(String mailId, MailboxReplyRequest request);
+
+    /**
+     * Uploads a file, to attach it to a mail.
+     *
+     * @param file the file
+     * @return the file as an attachment
+     */
+    MailboxAttachmentResponse uploadFile(MultipartFile file);
 }

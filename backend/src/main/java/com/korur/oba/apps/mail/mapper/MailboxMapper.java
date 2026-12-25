@@ -10,11 +10,13 @@ import java.util.Optional;
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.SentMail;
+import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 
 /**
@@ -77,6 +79,19 @@ public class MailboxMapper {
      */
     public MailboxSentResponse toSentResponse(SentMail sent, String undoToken) {
         return new MailboxSentResponse(undoToken, sent.refusedRecipients());
+    }
+
+    /**
+     * Maps an uploaded file to the attachment the web app adds to a mail.
+     *
+     * @param fileId      the mail server's id of the file
+     * @param name        its name, as the user's computer gave it
+     * @param contentType its type, already checked
+     * @param size        its size in bytes
+     * @return the attachment
+     */
+    public MailboxAttachmentResponse toAttachmentResponse(String fileId, String name, String contentType, long size) {
+        return new MailboxAttachmentResponse(fileId, MailFileNameUtil.clean(name), contentType, size);
     }
 
     private StalwartMailbox findFolder(MailFolders folders, MailboxFolder wanted) {
