@@ -60,6 +60,7 @@ export function ChatSidePanel({ title, onClose, narrow = false, returnFocusRef, 
   const t = useTranslations("chat.thread");
   const isMobile = useIsMobile();
   const panelRef = useRef<HTMLElement>(null);
+  const openerRef = useRef<HTMLElement>(null);
 
   // By title: another panel takes the place of this one without a new mount.
   useEffect(() => {
@@ -98,12 +99,20 @@ export function ChatSidePanel({ title, onClose, narrow = false, returnFocusRef, 
           side="right"
           showCloseButton={false}
           aria-describedby={undefined}
-          // The search opens ready to type.
           onOpenAutoFocus={(event) => {
-            const field = event.currentTarget instanceof HTMLElement && event.currentTarget.querySelector<HTMLInputElement>("input[type=search]");
+            openerRef.current = document.querySelector<HTMLElement>(OPEN_PANEL_BUTTON);
+            const content = event.currentTarget;
+            const field = content instanceof HTMLElement && content.querySelector<HTMLElement>("input[type=search]");
             if (!field) return;
+            // The search opens ready to type.
             event.preventDefault();
             field.focus();
+          }}
+          // The sheet itself gives the focus back to its trigger only, which it does not have.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            // A thread that was picked in the panel may hold the focus by now.
+            if (document.activeElement === document.body) openerRef.current?.focus();
           }}
           className={cn(CHAT_SIDE_SURFACE, "border-chat-border w-[min(100%,24rem)] gap-0 p-0 sm:max-w-none")}
         >

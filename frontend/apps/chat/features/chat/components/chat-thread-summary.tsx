@@ -135,7 +135,13 @@ export const ChatThreadSummary = memo(function ChatThreadSummary({
   const { dayKey, formatDate, formatTime } = useDateFormat();
   const now = useNow({ updateInterval: RELATIVE_TIME_REFRESH_MS });
   const people = thread.memberPreviewIds.flatMap((userId) => users[userId] ?? []);
-  const today = dayKey(thread.lastMessageAt) === dayKey(now);
+  const lastDay = dayKey(thread.lastMessageAt);
+  const today = dayKey(now);
+  // A day of an earlier year names its year, so it does not read as one of this year.
+  const lastReply =
+    lastDay === today
+      ? formatTime(thread.lastMessageAt)
+      : formatDate(thread.lastMessageAt, lastDay.slice(0, 4) === today.slice(0, 4) ? "monthDay" : "date");
 
   return (
     <div className="mt-0.5 -ml-7 flex max-w-[calc(100%+1.75rem)] items-start">
@@ -165,9 +171,7 @@ export const ChatThreadSummary = memo(function ChatThreadSummary({
             className="shrink-0 text-[11.5px] text-chat-label"
             suppressHydrationWarning
           >
-            {t("summary.last", {
-              time: today ? formatTime(thread.lastMessageAt) : formatDate(thread.lastMessageAt, "monthDay"),
-            })}
+            {t("summary.last", { time: lastReply })}
           </time>
         )}
         <ChatThreadStatusChip status={thread.status} />

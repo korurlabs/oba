@@ -98,6 +98,7 @@
   --shadow-chat-menu: var(--chat-menu-shadow);
   --shadow-chat-tile: var(--chat-tile-shadow);
   --shadow-chat-pill: var(--chat-pill-shadow);
+  --shadow-chat-tab: var(--chat-tab-shadow);
   --shadow-chat-online: var(--chat-online-shadow);
   --shadow-chat-speaking: var(--chat-speaking-shadow);
 }
@@ -162,6 +163,7 @@
   --chat-tile-shadow:
     0 0 0 3px var(--chat-rail), 0 0 0 4px rgb(74 163 255 / 0.45), 0 0 18px rgb(74 163 255 / 0.35);
   --chat-pill-shadow: 0 0 10px rgb(74 163 255 / 0.8);
+  --chat-tab-shadow: 0 0 8px rgb(74 163 255 / 0.7);
   --chat-online-shadow: 0 0 6px rgb(34 197 94 / 0.8);
   --chat-speaking-shadow: 0 0 0 2px var(--chat-side), 0 0 0 3.5px var(--chat-online);
 

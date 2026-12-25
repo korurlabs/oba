@@ -129,6 +129,16 @@ describe("ChatSearchField", () => {
     expect(hasFocus(jump())).toBe(true);
   });
 
+  test("Escape clears the text and says so at once", async () => {
+    await render();
+    await key("Escape");
+    await render();
+    expect(field()?.value).toBe("");
+    expect(initialText).toBeNull();
+    expect(typed).toEqual([false]);
+    expect(!!panel()).toBe(false);
+  });
+
   test("a click brings back results that were closed while the text stayed", async () => {
     await render();
     await act(async () => panel()?.querySelector("button")?.click());
