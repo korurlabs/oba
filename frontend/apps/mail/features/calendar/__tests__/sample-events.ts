@@ -1,4 +1,3 @@
-import { addDaysToDateOnly } from "@oba/shared/lib/date-only";
 import { findMail } from "@/features/mail/__tests__/mail-store";
 import { EventPlace } from "../schemas";
 
@@ -99,10 +98,18 @@ export function timedEvent(id: string, title: string, startsAt: string, endsAt: 
   return { id, title, ...time, place: "office", people: [], notes: "", invitation: null };
 }
 
-/** What the API answers for a week: a day to spare on both sides, and no declined event. */
-export function answerEvents(week: string) {
-  const from = Date.parse(addDaysToDateOnly(week, -1));
-  const to = Date.parse(addDaysToDateOnly(week, 8));
+/** An instant with `Z` or an offset, as the API reads `from` and `to`; null for anything else. */
+function instantOf(value: string | undefined): number | null {
+  return value && /(Z|[+-]\d\d:\d\d)$/.test(value) ? Date.parse(value) : null;
+}
+
+/**
+ * What the API answers for a period: the events that overlap it, and no declined
+ * one. Null, which the API refuses, when `from`, `to` or `timeZone` is missing.
+ */
+export function answerEvents(params: Record<string, string>) {
+  const [from, to] = [instantOf(params.from), instantOf(params.to)];
+  if (from === null || to === null || !params.timeZone) return null;
   const events = SAMPLE_EVENTS.filter(
     ({ startsAt, endsAt }) => Date.parse(endsAt) > from && Date.parse(startsAt) < to
   ).map(({ invitationMailId, ...event }) => ({
