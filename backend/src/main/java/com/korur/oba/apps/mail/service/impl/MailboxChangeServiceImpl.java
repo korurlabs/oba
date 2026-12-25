@@ -67,7 +67,7 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Move it, and remember where it was
         MailRestore restore = mailChangeHelper.move(mailboxes, mail, folder.getRole());
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
                 folder);
         // What puts it back goes along with the answer
         return toResponse(restore);
@@ -83,7 +83,7 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Only the trash can be undone; the server never brings back a mail it destroyed
         MailRestore restore = mailChangeHelper.move(mailboxes, mail, MailboxConstant.ROLE_TRASH);
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
                 MailboxConstant.ROLE_TRASH);
         // What puts it back goes along with the answer
         return toResponse(restore);
@@ -98,7 +98,7 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Mark it, and remember whether it was read before
         MailRestore restore = mailChangeHelper.mark(mailboxes, mail, Map.of(MailboxConstant.KEYWORD_SEEN, true));
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MARKED_READ, mailId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MARKED_READ, mailId);
         // What puts it back goes along with the answer
         return toResponse(restore);
     }
@@ -112,7 +112,7 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // Each mail goes back to where it was
         restoreMails(mailboxes, undo);
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.CHANGE_UNDONE,
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.CHANGE_UNDONE,
                 undo.restores().size());
     }
 

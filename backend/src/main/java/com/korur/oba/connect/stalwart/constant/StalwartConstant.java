@@ -40,6 +40,9 @@ public final class StalwartConstant {
 
     public static final String ANSWER_ERROR = "error";
 
+    // A method was to use what an earlier one in the same request creates, and that one created nothing.
+    public static final String REFERENCE_MISSING_ERROR = "invalidResultReference";
+
     // A list was to go on after something that is no longer in it.
     public static final String PAGE_START_MISSING_ERROR = "anchorNotFound";
 
