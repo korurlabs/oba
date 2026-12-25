@@ -285,6 +285,66 @@ class MailboxChangeServiceImplUnitTest {
                     .hasMessage(ExceptionDomainMailError.STA_MAIL_NOT_RESTORED.getMessage());
         }
 
+        private String undoOfTwoMails(String submissionId) {
+            return bench.undoTokenHelper.write(new MailUndo(submissionId, List.of(
+                    new MailRestore("own.m1", List.of("f-inbox"), "f-trash", Map.of()),
+                    new MailRestore("own.m2", List.of("f-inbox"), "f-trash", Map.of()))));
+        }
+
+        private String otherMailIn(String folderId) {
+            return "{\"list\":[{\"id\":\"m2\",\"mailboxIds\":{\"" + folderId + "\":true}}]}";
+        }
+
+        @Test
+        @DisplayName("A mail that was moved on does not keep the next one from going back")
+        void nextMail_stillGoesBack() {
+            // Arrange: two mails were deleted, and the first is in another folder by now.
+            String undoToken = undoOfTwoMails(null);
+            bench.stalwart.answerMethod("Email/get", mailIn("f-other", ""), otherMailIn("f-trash"));
+            bench.stalwart.answerMethod("Email/set", "{\"updated\":{\"m2\":null}}");
+
+            // Act: undo it, which is too late for the first.
+            assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
+
+            // Assert: the second is back, and the first was not touched.
+            assertThat(bench.stalwart.callsOf("Email/set")).singleElement().satisfies(change ->
+                    assertThat(change.path("update").toString())
+                            .isEqualTo("{\"m2\":{\"mailboxIds\":{\"f-inbox\":true}}}"));
+        }
+
+        @Test
+        @DisplayName("After the cancel the next one goes back too, and the user learns that nothing was sent")
+        void nextMailAfterCancel_stillGoesBack() {
+            // Arrange: both are there at the check, and the first is moved right after the cancel.
+            String undoToken = undoOfTwoMails("s1");
+            bench.stalwart.answerMethod("Email/get", mailIn("f-trash", ""), otherMailIn("f-trash"),
+                    mailIn("f-other", ""), otherMailIn("f-trash"));
+            bench.stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s1\":null}}");
+            bench.stalwart.answerMethod("Email/set", "{\"updated\":{\"m2\":null}}");
+
+            // Act: undo it.
+            assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(ConflictException.class)
+                    .hasMessage(ExceptionDomainMailError.STA_MAIL_NOT_RESTORED.getMessage());
+
+            // Assert: the second is back.
+            assertThat(bench.stalwart.callsOf("Email/set")).singleElement().satisfies(change ->
+                    assertThat(change.path("update").has("m2")).isTrue());
+        }
+
+        @Test
+        @DisplayName("A failure of the server ends the undo at once")
+        void serverFailure_endsTheUndo() {
+            // Arrange: the server fails when the first mail is to go back.
+            String undoToken = undoOfTwoMails(null);
+            bench.stalwart.answerMethod("Email/get", mailIn("f-trash", ""), otherMailIn("f-trash"));
+            bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"serverFail\"}}}");
+
+            // Act and Assert: the failure itself is the answer, and the second mail waits for the next try.
+            assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(BadGatewayException.class);
+            assertThat(bench.stalwart.callsOf("Email/set")).hasSize(1);
+        }
+
         @Test
         @DisplayName("An undo that put back one of its changes is finished by a second one")
         void undoneHalf_isFinished() {
