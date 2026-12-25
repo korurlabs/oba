@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { appOrigin } from "./app-origin";
 import { clearSessionCookies } from "./clear-session-cookies";
 import { sessionCookieName } from "./session-cookie";
 
@@ -76,18 +77,4 @@ export async function POST(request: NextRequest): Promise<Response> {
 export async function GET(request: NextRequest): Promise<Response> {
   await clearSessionCookies();
   return NextResponse.redirect(new URL(SIGNED_OUT_LANDING, appOrigin(request)), 303);
-}
-
-/**
- * The public origin of this app. AUTH_URL comes first because Keycloak only
- * accepts the post-logout redirect URIs registered for the client, and those
- * are the public URLs; the request origin is the fallback for a missing or
- * invalid AUTH_URL.
- */
-function appOrigin(request: NextRequest): string {
-  const authUrl: string | undefined = process.env.AUTH_URL;
-  if (authUrl && URL.canParse(authUrl)) {
-    return new URL(authUrl).origin;
-  }
-  return request.nextUrl.origin;
 }
