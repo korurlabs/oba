@@ -133,15 +133,16 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         // Hand it over to be sent
         SentMail sent = mailSendHelper.send(mailboxes, folders,
                 mailComposeHelper.buildMail(request, request.sendId(), sender, draftsId), sender, sentId);
-        // The draft it came from is no longer needed
-        discardDraft(mailboxes, request.draftId());
+        // Once it is sent the draft it came from is no longer needed
+        discardDraft(mailboxes, sent, request.draftId());
         // The undo makes it a draft again
         MailRestore backToDrafts = new MailRestore(toOwnMailId(mailboxes, sent.emailId()), List.of(draftsId), sentId,
                 Map.of(MailboxConstant.KEYWORD_DRAFT, true));
         // The token that calls it back first
         String undoToken = writeUndo(sent, List.of(backToDrafts));
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.MAIL_SENT, sent.emailId());
-        // How to undo it, and who did not get it
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.MAIL_SENT, sent.emailId(),
+                sent.outcome());
+        // Whether it was sent, how to undo it, and who did not get it
         return mailboxMapper.toSentResponse(sent, undoToken);
     }
 
@@ -168,13 +169,13 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         // The undo throws the reply away
         List<MailRestore> restores = new ArrayList<>(List.of(new MailRestore(toOwnMailId(mailboxes, sent.emailId()),
                 List.of(trashId), sentId, Map.of())));
-        // The mail counts as answered, until the undo takes that back
-        restores.addAll(markAnswered(mailboxes, mail));
+        // Once it is sent the mail counts as answered, until the undo takes that back
+        restores.addAll(markAnswered(mailboxes, sent, mail));
         // The token that does both
         String undoToken = writeUndo(sent, restores);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.REPLY_SENT, sent.emailId(),
-                mailId);
-        // How to undo it, and who did not get it
+                mailId, sent.outcome());
+        // Whether it was sent, how to undo it, and who did not get it
         return mailboxMapper.toSentResponse(sent, undoToken);
     }
 
@@ -212,7 +213,11 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         return List.of(mailChangeHelper.move(mailboxes, draft.get(), MailboxConstant.ROLE_TRASH));
     }
 
-    private void discardDraft(OpenMailboxes mailboxes, String draftId) {
+    private void discardDraft(OpenMailboxes mailboxes, SentMail sent, String draftId) {
+        // The user corrects the address and goes on with it
+        if (!sent.isSent()) {
+            return;
+        }
         try {
             Optional<FoundMail> draft = mailLocator.findDraft(mailboxes, draftId);
             // A request that is sent again finds it gone
@@ -227,7 +232,11 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         }
     }
 
-    private List<MailRestore> markAnswered(OpenMailboxes mailboxes, FoundMail mail) {
+    private List<MailRestore> markAnswered(OpenMailboxes mailboxes, SentMail sent, FoundMail mail) {
+        // Nobody got a reply
+        if (!sent.isSent()) {
+            return List.of();
+        }
         try {
             return List.of(mailChangeHelper.mark(mailboxes, mail, Map.of(MailboxConstant.KEYWORD_ANSWERED, true)));
         } catch (ApplicationException exception) {
@@ -244,7 +253,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
     }
 
     private String writeUndo(SentMail sent, List<MailRestore> restores) {
-        // An earlier request sent it, too long ago to call it back
+        // It was not sent, or by an earlier request too long ago to call it back
         if (sent.submissionId() == null) {
             return null;
         }

@@ -23,7 +23,9 @@ import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
+import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
@@ -223,6 +225,19 @@ class MailboxChangeServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("When the mail is gone the undo is refused, and the organizer hears nothing")
+        void undoOfGoneMail_keepsTheAnswer() {
+            // Arrange: an accepted invitation, whose mail is then removed for good.
+            String undoToken = service.answerInvitation("own.m1", MailboxInvitationAnswer.ACCEPTED).undoToken();
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[],\"notFound\":[\"m1\"]}");
+
+            // Act and Assert: too late, and only the acceptance reached the calendar.
+            assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
+            assertThat(bench.stalwart.callsOf("CalendarEvent/set")).hasSize(1);
+        }
+
+        @Test
         @DisplayName("A mail without an invitation has nothing to answer")
         void otherMail_isRefused() {
             // Arrange: a mail with text only.
@@ -270,8 +285,7 @@ class MailboxChangeServiceImplUnitTest {
         @DisplayName("A sent mail that was called back but not put back is brought back by a second undo")
         void undoThatGotStuck_isFinished() {
             // Arrange: the cancel works once, and the server fails when the mail is to go back to Drafts.
-            String undoToken = bench.undoTokenHelper.write(new MailUndo("s1", null, List.of(new MailRestore("own.m1",
-                    List.of("f-drafts"), "f-sent", Map.of("$draft", true)))));
+            String undoToken = undoOfSending();
             bench.stalwart.answerMethod("Email/get", mailIn("f-sent", ""));
             bench.stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s1\":null}}",
                     "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
@@ -286,6 +300,57 @@ class MailboxChangeServiceImplUnitTest {
 
             // Assert: the mail is a draft again.
             assertThat(changeOfMail(1).toString()).contains("{\"f-drafts\":true}").contains("$draft\":true");
+        }
+
+        private String undoOfSending() {
+            return bench.undoTokenHelper.write(new MailUndo("s1", null, List.of(new MailRestore("own.m1",
+                    List.of("f-drafts"), "f-sent", Map.of("$draft", true)))));
+        }
+
+        @Test
+        @DisplayName("A sent mail that has left stays in Sent")
+        void leftMail_isNotPutBack() {
+            // Arrange: the server does not cancel it, because it is on its way.
+            String undoToken = undoOfSending();
+            bench.stalwart.answerMethod("Email/get", mailIn("f-sent", ""));
+            bench.stalwart.answerMethod("EmailSubmission/set",
+                    "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
+            bench.stalwart.answerMethod("EmailSubmission/get",
+                    "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"final\"}]}");
+
+            // Act and Assert: too late, and the mail does not look like a draft again.
+            assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value = {
+                "moved on | {\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-other\":true}}]}",
+                "destroyed | {\"list\":[],\"notFound\":[\"m1\"]}"})
+        @DisplayName("A sent mail that cannot be put back is not called back either")
+        void sentMailElsewhere_isNotCalledBack(String what, String answer) {
+            // Arrange: it is not in Sent any more, and the server still holds it.
+            String undoToken = undoOfSending();
+            bench.stalwart.answerMethod("Email/get", answer);
+
+            // Act and Assert: refused, and the mail goes out as the user was told.
+            assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("When a mail is moved just after it was called back, the user learns that it was not sent")
+        void mailMovedAfterCancel_isNotSent() {
+            // Arrange: in Sent at the check, and elsewhere once its sending is canceled.
+            String undoToken = undoOfSending();
+            bench.stalwart.answerMethod("Email/get", mailIn("f-sent", ""), mailIn("f-other", ""));
+            bench.stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s1\":null}}");
+
+            // Act and Assert: not the answer for a mail that went out.
+            assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(ConflictException.class)
+                    .hasMessage(ExceptionDomainMailError.STA_MAIL_NOT_RESTORED.getMessage());
         }
 
         @Test
