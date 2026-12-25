@@ -20,14 +20,7 @@
     }
   },
   "sidebar": {
-    "navigation": "Gezinme",
-    "chats": "Sohbetler",
-    "language": "Dil",
-    "unread": "{count} okunmamış",
-    "unreadMentions": "{count} okunmamış, {mentions, plural, one {# bildirim} other {# bildirim}}",
-    "unreadMentionsCapped": "{count} okunmamış, {mentions} bildirimden fazla",
-    "hideChannels": "Kanalları gizle",
-    "showChannels": "Kanalları göster"
+    "language": "Dil"
   },
   "organizationGate": {
     "title": "Henüz bir organizasyon yok",
@@ -42,7 +35,6 @@
   "chat": {
     "channel": {
       "title": "Sohbet",
-      "postDailyUpdate": "Günlük güncelleme paylaş",
       "logLabelNamed": "{name} kanalındaki mesajlar"
     },
     "list": {
@@ -69,11 +61,11 @@
       "jumpNotFound": "Bu mesaj artık mevcut değil.",
       "empty": {
         "title": "Henüz mesaj yok",
-        "description": "Ekibinize merhaba deyin veya günlük güncellemenizi paylaşın."
+        "description": "Ekibinize merhaba deyin."
       },
       "noOrganization": {
         "title": "Organizasyon yok",
-        "description": "Güncellemeler kanalını kullanmak için bir organizasyona katılın veya yeni bir organizasyon oluşturun."
+        "description": "Chat'i kullanmak için bir organizasyona katılın veya yeni bir organizasyon oluşturun."
       }
     },
     "message": {
@@ -227,7 +219,6 @@
       "create": "Konu oluştur",
       "cancel": "İptal",
       "defaultTitle": "Konu",
-      "dailyUpdateTitle": "Günlük güncelleme - {name} - {day}",
       "settings": {
         "title": "Konuyu düzenle",
         "name": "Konu adı",
@@ -273,16 +264,10 @@
       "jump": "Git",
       "jumpTo": "{name} kişisinin mesajına git"
     },
-    "filters": {
-      "person": "Kişi",
-      "peopleUnavailable": "Bu kanalın kişileri yüklenemedi."
-    },
     "search": {
       "button": "Ara",
       "title": "Mesajlarda ara",
       "placeholder": "Mesajlarda ara…",
-      "updatesPlaceholder": "Güncellemelerde ara…",
-      "pullRequestsPlaceholder": "Pull request ara…",
       "author": "Yazar",
       "anyAuthor": "Tüm yazarlar",
       "selectedAuthor": "Seçili yazar",
@@ -314,8 +299,8 @@
       "loadError": "Üyeler yüklenemedi.",
       "retry": "Tekrar dene",
       "empty": "Üye yok",
-      "online": "Çevrimiçi — {count}",
-      "offline": "Çevrimdışı — {count}",
+      "online": "Çevrimiçi ({count})",
+      "offline": "Çevrimdışı ({count})",
       "statusOnline": "çevrimiçi",
       "statusOffline": "çevrimdışı"
     },
@@ -358,7 +343,7 @@
     "shortcuts": {
       "button": "Klavye kısayolları",
       "title": "Klavye kısayolları",
-      "description": "Güncellemeler kanalının kısayolları. Bir iletişim kutusu, açılır pencere veya menü açıkken çalışmazlar.",
+      "description": "Chat'in kısayolları. Bir iletişim kutusu, açılır pencere veya menü açıkken çalışmazlar.",
       "or": "veya",
       "groups": {
         "composer": "Mesaj yazarken",
@@ -408,14 +393,11 @@
       }
     },
     "channels": {
-      "listLabel": "Kanallar",
       "loadError": "Kanallar yüklenemedi.",
       "retry": "Tekrar dene",
-      "empty": "Kanal yok",
       "new": "Yeni kanal",
       "unread": "{count} okunmamış",
       "unreadMentions": "{count} okunmamış, {mentions, plural, one {# bildirim} other {# bildirim}}",
-      "dailyUpdatesBadge": "Günlük güncellemeler",
       "notMember": "Bu kanalın alanının üyesi değilsiniz, bu yüzden kanal açılmıyor.",
       "joinVoice": "{name} kanalındaki görüşmeye katıl",
       "rowActions": "{name} için işlemler",
@@ -455,13 +437,6 @@
         "type": "Tür",
         "typeText": "Metin: mesajlar ve konular",
         "typeVoice": "Ses: konuşma, kamera ve ekran paylaşımı",
-        "purpose": "Amaç",
-        "purposeGeneral": "Genel",
-        "purposeDailyUpdates": "Günlük güncellemeler",
-        "purposePullRequests": "Pull request'ler",
-        "autoPostPrivate": "Bu amaç yalnızca herkese açık bir kanala verilebilir. Kanalı herkese açık yapın veya Genel'i seçin.",
-        "dailyUpdatesTaken": "Günlük güncellemeleri {name} kanalı alıyor. Burada Günlük güncellemeler seçmek için önce o kanalı Genel olarak ayarlayın.",
-        "pullRequestsTaken": "Pull request kanalı {name}. Burada Pull request'ler seçmek için önce o kanalı Genel olarak ayarlayın.",
         "saving": "Kaydediliyor…",
         "save": "Kaydet",
         "create": "Oluştur",
@@ -478,8 +453,6 @@
       "delete": {
         "title": "{name} silinsin mi?",
         "description": "Kanal; mesajları, konuları ve dosyalarıyla birlikte herkes için kaldırılır.",
-        "descriptionDailyUpdates": "Kanal; mesajları, konuları ve dosyalarıyla birlikte herkes için kaldırılır. Başka bir kanal günlük güncellemeler amacını alana kadar yeni günlük güncellemeler sohbette görünmez.",
-        "descriptionPullRequests": "Kanal; mesajları, konuları ve dosyalarıyla birlikte herkes için kaldırılır. Başka bir kanal pull request'ler amacını alana kadar yeni pull request'ler sohbette görünmez.",
         "cancel": "İptal",
         "confirm": "Sil"
       },
@@ -492,8 +465,7 @@
         "notFound": "Bu kanal artık yok veya artık erişiminiz yok.",
         "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
         "noChatAccess": "Eklediğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Admin uygulamasından verebilir."
-      },
-      "notMemberOfSpace": "Bu alanın üyesi değilsiniz, bu yüzden kanalları henüz açılmıyor."
+      }
     },
     "forward": {
       "title": "Mesajı ilet",
