@@ -92,7 +92,8 @@ export const mailSchema = mailSummarySchema.extend({
   attachment: z.object({ name: z.string(), isSavedToDrive: z.boolean() }).nullable(),
   /** The reply AI prepared. */
   preparedReply: z.object({ texts: z.record(ReplyVersionSchema, z.string()) }).nullable(),
-  invitation: eventTimeSchema.and(z.object({ isFree: z.boolean() })).nullable(),
+  /** `isFree` is null when the user's own calendar could not be read. */
+  invitation: eventTimeSchema.and(z.object({ isFree: z.boolean().nullable() })).nullable(),
   /** Why a dangerous mail was kept out of the inbox. */
   block: z
     .object({

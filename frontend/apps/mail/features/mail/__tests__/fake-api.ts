@@ -14,7 +14,11 @@ type Call = { params: Record<string, string>; body: unknown; ids: string[] };
 type Route = [method: string, path: RegExp, answer: (call: Call) => unknown];
 
 const ROUTES: Route[] = [
-  ["get", /^\/mail\/calendar\/events$/, ({ params }) => answerEvents(params.week ?? "")],
+  [
+    "get",
+    /^\/mail\/calendar\/events$/,
+    ({ params }) => answerEvents(params) ?? new Refusal(422, "GEN_VAL_001"),
+  ],
 ];
 
 /** Every request of the test so far, as "method path". */
