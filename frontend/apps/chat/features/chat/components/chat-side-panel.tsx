@@ -47,12 +47,14 @@ interface ChatSidePanelProps {
 /**
  * The place at the right of the messages: a column on a wide screen, a sheet
  * over the messages on a phone. It stands after every message in the Tab order,
- * so it takes the focus when its header button opens it, never by itself.
+ * so it takes the focus when its header button opens it, never by itself, and
+ * gives the focus back to that button when it closes.
  */
 export function ChatSidePanel({ title, onClose, narrow = false, children }: ChatSidePanelProps) {
   const t = useTranslations("chat.thread");
   const isMobile = useIsMobile();
   const panelRef = useRef<HTMLElement>(null);
+  const openerRef = useRef<HTMLElement>(null);
 
   // By title: another panel takes the place of this one without a new mount.
   useEffect(() => {
@@ -83,12 +85,12 @@ export function ChatSidePanel({ title, onClose, narrow = false, children }: Chat
           side="right"
           showCloseButton={false}
           aria-describedby={undefined}
-          // The search opens ready to type.
-          onOpenAutoFocus={(event) => {
-            const field = event.currentTarget instanceof HTMLElement && event.currentTarget.querySelector<HTMLInputElement>("input[type=search]");
-            if (!field) return;
+          onOpenAutoFocus={() => (openerRef.current = document.querySelector<HTMLElement>(OPEN_PANEL_BUTTON))}
+          // The sheet itself gives the focus back to its trigger only, which it does not have.
+          onCloseAutoFocus={(event) => {
             event.preventDefault();
-            field.focus();
+            // A thread that was picked in the panel may hold the focus by now.
+            if (document.activeElement === document.body) openerRef.current?.focus();
           }}
           className={cn(CHAT_SIDE_SURFACE, "border-chat-border w-[min(100%,24rem)] gap-0 p-0 sm:max-w-none")}
         >

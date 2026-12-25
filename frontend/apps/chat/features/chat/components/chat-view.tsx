@@ -69,10 +69,8 @@ const NO_TYPING: readonly string[] = [];
 const NO_CHANNELS: ChatChannelResponse[] = [];
 
 const PANEL_TITLES = {
-  threads: "thread.list.title",
   pins: "pins.title",
   members: "members.title",
-  search: "search.title",
 } as const satisfies Record<ChatSidePanelKind, string>;
 
 /**
@@ -322,7 +320,6 @@ function ChatChannel({ orgId }: { orgId: string }) {
   const sidePanel = useChatSidePanel({
     threadOpen: !!thread || !!threadDraft,
     onCloseThread: closeThread,
-    initial: null,
   });
   const { close: closePanel, toggle: togglePanel } = sidePanel;
   const openSearch = useCallback(() => setSearchOpen(true), []);

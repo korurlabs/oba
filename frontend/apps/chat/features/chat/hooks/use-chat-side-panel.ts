@@ -2,7 +2,7 @@
 
 import { useCallback, useState, useSyncExternalStore } from "react";
 
-export type ChatSidePanelKind = "threads" | "pins" | "members" | "search";
+export type ChatSidePanelKind = "pins" | "members";
 
 const MEMBERS_HIDDEN_KEY = "chat.members-hidden";
 /** From this width the members fit beside the messages without squeezing them. */
@@ -51,12 +51,11 @@ const serverFalse = () => false;
  * takes their place and gives it back when it closes. On a narrower window
  * nothing opens by itself.
  */
-export function useChatSidePanel({ threadOpen, onCloseThread, initial }: {
+export function useChatSidePanel({ threadOpen, onCloseThread }: {
   threadOpen: boolean;
   onCloseThread: () => void;
-  initial: ChatSidePanelKind | null;
 }) {
-  const [chosen, setChosen] = useState(initial);
+  const [chosen, setChosen] = useState<ChatSidePanelKind | null>(null);
   const wide = useSyncExternalStore(subscribeWide, readWide, serverFalse);
   const hidden = useSyncExternalStore(subscribeMembers, readMembersHidden, serverFalse);
   const panel: ChatSidePanelKind | null = threadOpen ? null : (chosen ?? (wide && !hidden ? "members" : null));

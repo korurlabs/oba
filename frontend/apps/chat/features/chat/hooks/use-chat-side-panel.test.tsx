@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
-import { useChatSidePanel, type ChatSidePanelKind } from "./use-chat-side-panel";
+import { useChatSidePanel } from "./use-chat-side-panel";
 
 let threadsClosed = 0;
 
-function Panel({ threadOpen = false, initial = null }: { threadOpen?: boolean; initial?: ChatSidePanelKind | null }) {
-  const { panel, toggle } = useChatSidePanel({ threadOpen, onCloseThread: () => (threadsClosed += 1), initial });
+function Panel({ threadOpen = false }: { threadOpen?: boolean }) {
+  const { panel, toggle } = useChatSidePanel({ threadOpen, onCloseThread: () => (threadsClosed += 1) });
   return (
     <>
       <output>{panel ?? "none"}</output>
@@ -46,10 +46,6 @@ describe("useChatSidePanel", () => {
     expect(shown(screen)).toBe("pins");
     await press(screen, "Toggle pins");
     expect(shown(screen)).toBe("members");
-  });
-
-  test("opens at the search of a link", async () => {
-    expect(shown(await open(<Panel initial="search" />, true))).toBe("search");
   });
 
   test("an open thread takes the place, and a panel closes the thread", async () => {
