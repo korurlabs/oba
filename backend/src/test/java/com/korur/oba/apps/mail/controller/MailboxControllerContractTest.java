@@ -40,7 +40,8 @@ class MailboxControllerContractTest {
     void setUp() throws IOException {
         bench = new MailTestBench();
         mockMvc = MockMvcBuilders.standaloneSetup(new MailboxController(new MailboxQueryServiceImpl(
-                        bench.accessHelper, new MailboxMapper(), bench.mailClient, bench.loggingService), bench.loggingService))
+                        bench.accessHelper, new MailboxMapper(), bench.mailClient, bench.loggingService),
+                        bench.loggingService))
                 .setControllerAdvice(new GlobalExceptionHandler(bench.loggingService))
                 .build();
     }
