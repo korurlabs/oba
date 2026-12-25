@@ -13,12 +13,19 @@ import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailContent;
+import com.korur.oba.apps.mail.dto.internal.MailFolders;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
@@ -170,6 +177,66 @@ class MailboxMessageMapperUnitTest {
             assertThat(page.items()).hasSize(shown);
             assertThat(page.items().getFirst().id()).isEqualTo("own.m2");
             assertThat(page.hasOlder()).isEqualTo(hasOlder);
+        }
+    }
+
+    @Nested
+    @DisplayName("A whole mail")
+    class ToMessageResponse {
+
+        @Test
+        @DisplayName("Every field comes from the mail and its filtered content")
+        void fullMail_fillsEveryField() {
+            // Arrange: a mail with a file whose name holds a path.
+            StalwartEmail email = mail(Map.of("attachments", List.of(Map.of("blobId", "b1", "name", "../offer.pdf",
+                    "size", 12, "type", "application/pdf"))));
+
+            // Act: map it with its content.
+            MailboxMessageResponse mail = map(email, new MailContent("Hi", "<p>Hi</p>", true, true));
+
+            // Assert: every field.
+            assertThat(mail.row()).isEqualTo(mapper.toSummaryResponse(MailboxKey.OWN, AYLA, MailboxFolder.LATER,
+                    email));
+            assertThat(mail.text()).isEqualTo("Hi");
+            assertThat(mail.html()).isEqualTo("<p>Hi</p>");
+            assertThat(mail.hasBlockedImages()).isTrue();
+            assertThat(mail.isCut()).isTrue();
+            assertThat(mail.isAutomatic()).isFalse();
+            assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "offer.pdf", 12));
+        }
+
+        @ParameterizedTest(name = "{0}={1}: {2}")
+        @CsvSource({"header:List-Id:asText,<news.out.test>,true", "header:Auto-Submitted:asText,auto-replied,true",
+                "header:Auto-Submitted:asText,No,false"})
+        @DisplayName("A list and a system are automatic, a mail that says a person sent it is not")
+        void header_decidesWhetherItIsAutomatic(String header, String value, boolean isAutomatic) {
+            // Act and Assert: read from the header.
+            assertThat(map(mail(Map.of(header, value)), new MailContent("", null, false, false)).isAutomatic())
+                    .isEqualTo(isAutomatic);
+        }
+
+        @Test
+        @DisplayName("A mail from an address nobody reads is automatic")
+        void noreplySender_isAutomatic() {
+            // Arrange: no header says so.
+            StalwartEmail email = email("m1", List.of(new StalwartEmailAddress(null, "NoReply@out.test")), List.of(),
+                    Map.of());
+
+            // Act and Assert: the address does.
+            assertThat(map(email, new MailContent("", null, false, false)).isAutomatic()).isTrue();
+        }
+
+        private MailboxMessageResponse map(StalwartEmail email, MailContent content) {
+            FoundMail found = new FoundMail(new MailLocation(MailboxKey.OWN, "acc-ayla", "m1"), MailboxFolder.LATER,
+                    new MailFolders(List.of()), email);
+            return mapper.toMessageResponse(found, AYLA, content);
+        }
+
+        private StalwartEmail mail(Map<String, Object> fields) {
+            Map<String, Object> all = new HashMap<>(fields);
+            all.put("id", "m1");
+            all.put("from", List.of(SELIN));
+            return JSON.convertValue(all, StalwartEmail.class);
         }
     }
 

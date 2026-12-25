@@ -24,6 +24,14 @@ public enum ExceptionDomainStalwartError implements ExceptionDomainError {
     NOT_FILE_FOUND("STW_NOT_003",
             "This file is no longer there.", ExceptionCategory.NOT),
 
+    // STW_VAL_001 and STW_VAL_002 are kept for attachments that are too large and for a file that is gone.
+    VAL_MAILBOX_FULL("STW_VAL_003",
+            "Your mailbox is full. Delete some mail first.", ExceptionCategory.VAL),
+
+    // The server counts what a user uploads and frees it again by itself.
+    API_UPLOAD_LIMIT("STW_API_001",
+            "You have uploaded a lot of files. Try again later.", ExceptionCategory.API),
+
     UPS_STALWART_UNAVAILABLE("STW_UPS_001",
             "The mail server could not be reached. Try again later.", ExceptionCategory.UPS);
 
