@@ -26,4 +26,6 @@ public final class MailContentLogConstant {
     public static final String HTML_TOO_LONG = "The filtered HTML is too long and is not shown";
     public static final String HTML_WRITING = "Writing plain text as HTML: characters={}";
     public static final String HTML_WRITTEN = "Wrote plain text as HTML: characters={}";
+    public static final String TEXT_TAKING = "Taking the text out of HTML: characters={}";
+    public static final String TEXT_TAKEN = "Took the text out of HTML: characters={}";
 }
