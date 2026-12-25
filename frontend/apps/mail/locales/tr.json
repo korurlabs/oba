@@ -112,7 +112,8 @@
         "recipientRefused": "Bu posta kimseye gönderilmedi. Şu adresler posta alamıyor: {addresses}",
         "partlyRefused": "Posta gönderildi, ancak şu adreslere ulaşmadı: {addresses}",
         "filesTooLarge": "Bu postanın dosyaları toplam 25 MB'ı aşıyor. Bir dosyayı kaldırıp tekrar deneyin.",
-        "fileGone": "Bu postanın bir dosyası artık saklanmıyor. Dosyayı kaldırıp yeniden ekleyin."
+        "fileGone": "Bu postanın bir dosyası artık saklanmıyor. Dosyayı kaldırıp yeniden ekleyin.",
+        "mailboxFull": "Posta kutunuz dolu. Önce biraz posta silin."
       }
     },
     "response": {

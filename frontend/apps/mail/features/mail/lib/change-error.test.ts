@@ -7,12 +7,14 @@ const refusal = (status?: number, code?: string) => new ApiError("refused", { st
 describe("a refused change", () => {
   test.each([
     ["MAIL_NOT_002", "undoTooLate"],
+    ["MAIL_STA_001", "notPutBack"],
     ["MAIL_VAL_003", "senderRefused"],
     ["MAIL_VAL_004", "recipientInvalid"],
     ["MAIL_VAL_005", "notSent"],
     ["MAIL_UPS_002", "sendUnclear"],
     ["STW_VAL_001", "filesTooLarge"],
     ["STW_VAL_002", "fileGone"],
+    ["STW_VAL_003", "mailboxFull"],
     ["GEN_VAL_001", null],
   ] as const)("%s is told as %s", (code, key) => {
     expect(changeErrorKey(refusal(422, code))).toBe(key);

@@ -6,6 +6,7 @@ import { mailProblemOf } from "./mail-problem";
 /** The texts under `mail.changes.errors`. */
 export type ChangeErrorKey =
   | "undoTooLate"
+  | "notPutBack"
   | "senderRefused"
   | "recipientInvalid"
   | "recipientOutside"
@@ -13,13 +14,18 @@ export type ChangeErrorKey =
   | "notSent"
   | "sendUnclear"
   | "filesTooLarge"
-  | "fileGone";
+  | "fileGone"
+  | "mailboxFull";
 
 /** The API's own word for a send of which nobody knows whether it happened. */
 const SEND_UNCLEAR = "MAIL_UPS_002";
 
+/** The undo stopped the mail, but somebody had moved or deleted it by then. */
+const NOT_PUT_BACK = "MAIL_STA_001";
+
 const KEY_OF_CODE: Partial<Record<string, ChangeErrorKey>> = {
   MAIL_NOT_002: "undoTooLate",
+  [NOT_PUT_BACK]: "notPutBack",
   MAIL_VAL_003: "senderRefused",
   MAIL_VAL_004: "recipientInvalid",
   MAIL_VAL_005: "notSent",
@@ -27,6 +33,7 @@ const KEY_OF_CODE: Partial<Record<string, ChangeErrorKey>> = {
   // Trying again cannot help with these, so the user is told what does.
   STW_VAL_001: "filesTooLarge",
   STW_VAL_002: "fileGone",
+  STW_VAL_003: "mailboxFull",
 };
 
 /** Refusals of a failing mail server that are given before anything is sent. */
@@ -66,6 +73,11 @@ export function isSendUnclear(error: unknown): boolean {
   if (error instanceof MailNotSentError) return error.key === "sendUnclear";
   if (!isApiError(error) || SURELY_NOT_SENT.includes(error.code ?? "")) return false;
   return error.status === undefined || error.status >= 500;
+}
+
+/** Whether an undo kept a mail from being sent, but could not put it back where it was. */
+export function isNotPutBack(error: unknown): boolean {
+  return isApiError(error, NOT_PUT_BACK);
 }
 
 /** Whether the mail a change is about is gone. */

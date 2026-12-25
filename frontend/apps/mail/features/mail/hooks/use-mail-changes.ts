@@ -23,7 +23,7 @@ import {
   sendMail,
   undoMailChange,
 } from "../api";
-import { changeErrorKey, isMailGone, MailNotSentError } from "../lib/change-error";
+import { changeErrorKey, isMailGone, isNotPutBack, MailNotSentError } from "../lib/change-error";
 import { mailProblemOf } from "../lib/mail-problem";
 import { saveFile } from "../lib/save-file";
 import type { Mail, MailChange, MailFile, MailFolder, MailPage, WrittenMail } from "../schemas";
@@ -154,7 +154,14 @@ export function useUndoableChange<Request>(
       afterUndo?.(request);
       return reload();
     },
-    onError: (error) => showError(error),
+    onError: (error, { request }) => {
+      if (!isNotPutBack(error)) return showError(error);
+      console.error("[mail] undo stopped the mail, but could not put it back:", error);
+      toast.error(t("errors.notPutBack"), UNTIL_CLOSED);
+      // Nobody got the reply, so its text must not be lost with it.
+      afterUndo?.(request);
+      return reload();
+    },
   });
   const mutation = useMutation({
     mutationFn: change,
@@ -284,6 +291,16 @@ export function useSendMail(textKey: string, onSent: () => void) {
 
 const DRAFT_SAVED = "draft-saved";
 
+/** Saves the text as a new draft when the one it continues was sent or deleted elsewhere. */
+async function saveDraftAnyway(written: WrittenMail) {
+  try {
+    return await saveDraft(written);
+  } catch (error) {
+    if (!written.draftId || !isMailGone(error)) throw error;
+    return saveDraft({ ...written, draftId: null });
+  }
+}
+
 /** Undo takes the draft away again, so `putBack` then gives the written text back to the form. */
 export function useSaveDraft(
   textKey: string,
@@ -292,7 +309,7 @@ export function useSaveDraft(
 ) {
   const t = useTranslations("mail.changes");
   const drop = useDropMail();
-  return useUndoableChange(saveDraft, () => t("draftSaved"), {
+  return useUndoableChange(saveDraftAnyway, () => t("draftSaved"), {
     refresh: ({ draftId }) => {
       onSaved();
       drop(draftId);
