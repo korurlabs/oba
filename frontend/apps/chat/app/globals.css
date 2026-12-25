@@ -1,0 +1,75 @@
+@import "tailwindcss";
+/* Chat's look (tokens, typography, the menu panel) is the shared sky design with Kazan's additions below. */
+@import "@oba/ui/sky/styles.css";
+/* The composer and the message bodies use the shared markdown editor. */
+@import "@oba/shared/styles/markdown-editor.css";
+
+/*
+ * Tailwind scans only this app and the sky module. The account menu, the app
+ * switcher, the toaster and the form fields come from the shared packages, so
+ * their folders are named here or their classes would be missing.
+ */
+@source "../../../packages/shared/src/components/**/*.{ts,tsx}";
+@source "../../../packages/shared/src/features/**/*.{ts,tsx}";
+@source "../../../packages/ui/src/components/**/*.{ts,tsx}";
+
+/*
+ * Dark mode follows the `.dark` class the theme provider sets on <html> from
+ * the user's theme preference, not the system setting alone, so the `dark:`
+ * classes of Chat and the shared components are tied to that class.
+ */
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  /*
+   * Kazan's breakpoints, which the sky stylesheet does not set: the chat
+   * layouts came from Kazan and are sized for them.
+   */
+  --breakpoint-sm: 320px;
+  --breakpoint-md: 744px;
+  --breakpoint-lg: 1440px;
+  --breakpoint-xl: 1920px;
+
+  /* Korur blue shades the sky design does not define */
+  --color-korur-blue-strong: #1c6fb8; /* text on light tints, the primary button */
+  --color-korur-blue-medium: #beddff;
+
+  --color-purple: #8b5cf6;
+  --color-purple-light: #ede9fe;
+}
+
+@layer base {
+  :root {
+    --primary-light: #eaf5ff; /* korur-blue-light */
+    --primary-medium: #beddff; /* korur-blue-medium */
+
+    /* Text on the semantic state colours */
+    --success-foreground: hsl(0 0% 100%);
+    --error-foreground: hsl(0 0% 100%);
+    --warning-foreground: hsl(0 0% 100%);
+    --info-foreground: hsl(0 0% 100%);
+  }
+
+  /* Icons outside a control are muted; inside a button or link they take its colour. */
+  .lucide {
+    color: var(--muted-foreground);
+  }
+
+  button .lucide,
+  a .lucide {
+    color: currentColor;
+  }
+
+  /* Chat's panes scroll on their own (the message list, the threads), never the document. */
+  html {
+    overflow: hidden;
+  }
+
+  /* An editable text field (a contenteditable editor) matches :focus-visible on
+     every focus, a click included, so the sky focus ring is taken off it; the
+     editor's frame shows its focus state. Controls inside an editor that are
+     not editable themselves (contenteditable="false") keep the ring. */
+  *:focus-visible:where([contenteditable]:not([contenteditable="false"])) {
+    @apply ring-0 ring-offset-0;
+  }
+}
