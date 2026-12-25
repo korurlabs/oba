@@ -73,7 +73,8 @@ public class StalwartManagementClient {
         // Without the key nothing is asked
         ensureConfigured();
         // The filter may match more than the exact name
-        JsonNode domains = query(METHOD_DOMAIN_QUERY, METHOD_DOMAIN_GET, Map.of(FIELD_NAME, domain));
+        JsonNode domains = send(buildSearch(METHOD_DOMAIN_QUERY, METHOD_DOMAIN_GET,
+                Map.of(FIELD_NAME, domain))).path(FIELD_LIST);
         // The one with this name
         String domainId = selectIdByName(domains, domain);
         // Without it no account can be made or found
@@ -96,11 +97,11 @@ public class StalwartManagementClient {
         // Without the key nothing is asked
         ensureConfigured();
         // The account as Oba makes it
-        JsonNode exact = query(METHOD_ACCOUNT_QUERY, METHOD_ACCOUNT_GET, Map.of(FIELD_NAME, localPart,
-                FIELD_DOMAIN_ID, domainId));
+        JsonNode exact = send(buildSearch(METHOD_ACCOUNT_QUERY, METHOD_ACCOUNT_GET,
+                Map.of(FIELD_NAME, localPart, FIELD_DOMAIN_ID, domainId))).path(FIELD_LIST);
         // Only the text filter takes no notice of capital letters; it finds other names too, and misses the shortest
-        JsonNode similar = query(METHOD_ACCOUNT_QUERY, METHOD_ACCOUNT_GET, Map.of(FIELD_TEXT, localPart,
-                FIELD_DOMAIN_ID, domainId));
+        JsonNode similar = send(buildSearch(METHOD_ACCOUNT_QUERY, METHOD_ACCOUNT_GET,
+                Map.of(FIELD_TEXT, localPart, FIELD_DOMAIN_ID, domainId))).path(FIELD_LIST);
         // Each once, the exact one first
         List<JsonNode> spellings = selectSpellings(exact, similar, localPart);
         // One that is not a person's stops everything
@@ -121,7 +122,7 @@ public class StalwartManagementClient {
         // Without the key nothing is asked
         ensureConfigured();
         // One that is gone is not in the list
-        JsonNode answer = call(METHOD_ACCOUNT_GET, Map.of(FIELD_IDS, List.of(accountId)));
+        JsonNode answer = send(buildCall(METHOD_ACCOUNT_GET, Map.of(FIELD_IDS, List.of(accountId))));
         // It was asked for by its id, so there is one or none
         Optional<StalwartUserAccount> account = selectFirst(readUsers(answer.path(FIELD_LIST)));
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_READ, accountId, account.isPresent());
@@ -143,8 +144,8 @@ public class StalwartManagementClient {
         // Without the key nothing is asked
         ensureConfigured();
         // Create it, open and without a password
-        JsonNode answer = call(METHOD_ACCOUNT_SET, Map.of(FIELD_CREATE, Map.of(CALL_ACCOUNT,
-                StalwartAccountUtil.buildAccount(domainId, localPart, displayName))));
+        JsonNode answer = send(buildCall(METHOD_ACCOUNT_SET, Map.of(FIELD_CREATE, Map.of(CALL_ACCOUNT,
+                StalwartAccountUtil.buildAccount(domainId, localPart, displayName)))));
         // The server names the account that has the address already
         Optional<StalwartUserAccount> occupant = readOccupant(answer, domainId, localPart);
         // The new one, or else that one
@@ -165,25 +166,25 @@ public class StalwartManagementClient {
         // Without the key nothing is asked
         ensureConfigured();
         // Only the permissions that open it change
-        JsonNode answer = call(METHOD_ACCOUNT_SET, Map.of(FIELD_UPDATE, Map.of(account.id(),
-                StalwartAccountUtil.buildAccessPatch(account, isBlocked))));
+        JsonNode answer = send(buildCall(METHOD_ACCOUNT_SET, Map.of(FIELD_UPDATE, Map.of(account.id(),
+                StalwartAccountUtil.buildAccessPatch(account, isBlocked)))));
         // The server names every account it changed
         ensureAccepted(answer.path(FIELD_UPDATED).has(account.id()),
                 answer.path(FIELD_NOT_UPDATED).path(account.id()));
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCESS_CHANGED, account.id(), isBlocked);
     }
 
-    private JsonNode query(String queryMethod, String getMethod, Map<String, Object> filter) {
+    private List<StalwartMethodCall> buildSearch(String queryMethod, String getMethod, Map<String, Object> filter) {
         StalwartMethodCall find = new StalwartMethodCall(queryMethod, Map.of(FIELD_FILTER, filter), CALL_FOUND);
         // Read what was found in the same request
         StalwartMethodCall read = new StalwartMethodCall(getMethod, Map.of(FIELD_IDS_FOUND_BY,
                 Map.of(FIELD_RESULT_OF, CALL_FOUND, FIELD_NAME, queryMethod, FIELD_PATH, VALUE_PATH_IDS)),
                 CALL_ANSWER);
-        return send(List.of(find, read)).path(FIELD_LIST);
+        return List.of(find, read);
     }
 
-    private JsonNode call(String method, Map<String, Object> arguments) {
-        return send(List.of(new StalwartMethodCall(method, arguments, CALL_ANSWER)));
+    private List<StalwartMethodCall> buildCall(String method, Map<String, Object> arguments) {
+        return List.of(new StalwartMethodCall(method, arguments, CALL_ANSWER));
     }
 
     private JsonNode send(List<StalwartMethodCall> calls) {
