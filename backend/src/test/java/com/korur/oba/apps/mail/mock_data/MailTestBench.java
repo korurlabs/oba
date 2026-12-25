@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
+import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
@@ -98,6 +100,22 @@ public final class MailTestBench implements AutoCloseable {
         request.setAttribute(SecurityConstant.REQUEST_ATTRIBUTE_ORGANIZATION_MEMBER, OrganizationMember.builder()
                 .user(User.builder().email(email).build())
                 .organization(Organization.builder().id(organizationId).build()).build());
+    }
+
+    /** Asks for the newest mails of a view. */
+    public MailboxMessageQueryRequest query(MailboxView view, String search, int limit) {
+        MailboxMessageQueryRequest request = new MailboxMessageQueryRequest();
+        request.setView(view);
+        request.setSearch(search);
+        request.setLimit(limit);
+        return request;
+    }
+
+    /** Asks for the mails of a view that come after a given one. */
+    public MailboxMessageQueryRequest query(MailboxView view, String search, String before, int limit) {
+        MailboxMessageQueryRequest request = query(view, search, limit);
+        request.setBefore(before);
+        return request;
     }
 
     @Override
