@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, type MouseEvent } from "react";
 import { useTranslations } from "next-intl";
 import { useFormContext } from "react-hook-form";
 import { toast } from "sonner";
@@ -37,7 +37,7 @@ import {
 } from "../hooks/use-chat-channels";
 import { useChatOrganizationId } from "../hooks/use-chat-messages";
 import { useChatSpaces } from "../hooks/use-chat-spaces";
-import { CHAT_NO_SPACE_GROUP, chatChannelCanUngroup, chatChannelRequest } from "../lib/chat-space-form";
+import { CHAT_NO_SPACE_GROUP, chatChannelRequest } from "../lib/chat-space-form";
 import {
   CHAT_CHANNEL_NAME_MAX,
   CHAT_CHANNEL_TOPIC_MAX,
@@ -134,12 +134,17 @@ export function ChatChannelDialog({
   const { reset: resetCreate } = createChannel;
   const { reset: resetUpdate } = updateChannel;
 
-  // A dialog opened again starts without the refusal of its last attempt.
+  // The channel the admin works from: a refetch must not renew it, or a save would undo another admin's change.
+  const seen = useRef<ChatChannelResponse | undefined>(channel);
+
+  // A dialog opened again starts from the channel as it is now, without the refusal of its last attempt.
   useEffect(() => {
     if (!open) return;
+    seen.current = channel;
     resetCreate();
     resetUpdate();
-  }, [open, resetCreate, resetUpdate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reason: the same snapshot as the default values
+  }, [channel?.id, open, resetCreate, resetUpdate]);
 
   const defaultValues = useMemo<ChatChannelForm>(
     () => ({
@@ -162,7 +167,7 @@ export function ChatChannelDialog({
     const request = chatChannelRequest(values, channel);
     if (channel) {
       updateChannel.mutate(
-        { channelId: channel.id, data: request },
+        { channelId: channel.id, data: { ...request, version: seen.current?.version ?? channel.version } },
         {
           onSuccess: () => {
             toast.success(t("updated"));
@@ -198,7 +203,7 @@ export function ChatChannelDialog({
           </DialogHeader>
 
           <ChannelFormFields
-            channel={channel}
+            isChange={!!channel}
             spaces={spaces}
             isPending={isPending}
             error={mutation.error}
@@ -226,12 +231,12 @@ function ChannelSubmitButton({ isPending, isChange }: { isPending: boolean; isCh
 }
 
 function ChannelFormFields({
-  channel,
+  isChange,
   spaces,
   isPending,
   error,
 }: {
-  channel: ChatChannelResponse | undefined;
+  isChange: boolean;
   spaces: readonly ChatSpaceResponse[];
   isPending: boolean;
   error: Error | null;
@@ -240,10 +245,10 @@ function ChannelFormFields({
   const { control, watch, setValue } = useFormContext<ChatChannelForm>();
   const spaceId = watch("spaceId");
   const groups = spaces.find((space) => space.id === spaceId)?.groups ?? [];
-  const groupOptions = groups.map((group) => ({ value: group.id, label: group.name }));
-  if (chatChannelCanUngroup(channel, spaceId)) {
-    groupOptions.unshift({ value: CHAT_NO_SPACE_GROUP, label: t("noGroup") });
-  }
+  const groupOptions = [
+    { value: CHAT_NO_SPACE_GROUP, label: t("noGroup") },
+    ...groups.map((group) => ({ value: group.id, label: group.name })),
+  ];
 
   return (
     <FormGrid className="py-6 md:grid-cols-1">
@@ -256,7 +261,7 @@ function ChannelFormFields({
         required
         disabled={isPending}
       />
-      {!channel && (
+      {!isChange && (
         <SelectField
           name="type"
           label={t("type")}
@@ -283,7 +288,7 @@ function ChannelFormFields({
         name="spaceGroupId"
         label={t("group")}
         control={control}
-        disabled={isPending || groupOptions.length === 0}
+        disabled={isPending || groups.length === 0}
         options={groupOptions}
       />
       <TextField

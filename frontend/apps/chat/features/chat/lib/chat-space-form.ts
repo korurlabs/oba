@@ -33,20 +33,11 @@ export function chatSpaceHasChannels(spaceId: string, channels: readonly ChatCha
   return channels.some((channel) => channel.spaceId === spaceId);
 }
 
-/**
- * True when the channel dialog may offer "no group". An update with a null
- * group keeps the channel's group in its own space, so a grouped channel
- * leaves its group only by a move to another space (or by the layout).
- */
-export function chatChannelCanUngroup(channel: ChatChannelResponse | undefined, spaceId: string): boolean {
-  return !channel || !channel.spaceGroupId || channel.spaceId !== spaceId;
-}
-
-/** The request of the channel dialog; no group and an empty topic are sent as null. */
+/** The fields the channel dialog sends; no group and an empty topic are sent as null. */
 export function chatChannelRequest(
   values: ChatChannelForm,
   channel: ChatChannelResponse | undefined,
-): ChatChannelUpdateRequest {
+): Omit<ChatChannelUpdateRequest, "version"> {
   const topic = values.topic.trim();
   return {
     name: values.name.trim(),

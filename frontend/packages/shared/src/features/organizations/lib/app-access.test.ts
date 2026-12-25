@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { GRANTED_APP_OF } from "../../../constants/apps";
 import type { UserMe, UserOrganization } from "../../users/schema";
 import { canOpenApp, hasApp, organizationsWithApp } from "./app-access";
 
@@ -74,21 +73,18 @@ describe("canOpenApp", () => {
     expect(canOpenApp(me([]), "vault")).toBe(true);
   });
 
-  test("mail needs an ACTIVE organization, which must grant it once the API knows that grant", () => {
-    const grantIsKnown = GRANTED_APP_OF.mail !== undefined;
+  test("mail needs an ACTIVE organization that grants it", () => {
     expect(canOpenApp(me([organization("Korur", ["MAIL"])]), "mail")).toBe(true);
-    expect(canOpenApp(me([organization("Korur", ["KAZAN"])]), "mail")).toBe(!grantIsKnown);
+    expect(canOpenApp(me([organization("Korur", ["KAZAN"])]), "mail")).toBe(false);
     expect(canOpenApp(me([organization("Closed", ["MAIL"], "DISABLED")]), "mail")).toBe(false);
     expect(canOpenApp(me([]), "mail")).toBe(false);
     expect(canOpenApp(null, "mail")).toBe(false);
   });
 
-  test("chat needs Kazan and Chat from the same ACTIVE organization", () => {
-    expect(canOpenApp(me([organization("Korur", ["KAZAN", "CHAT"])]), "chat")).toBe(true);
+  test("chat needs its own grant from an ACTIVE organization, and not Kazan's", () => {
+    expect(canOpenApp(me([organization("Korur", ["CHAT"])]), "chat")).toBe(true);
     expect(canOpenApp(me([organization("Korur", ["KAZAN"])]), "chat")).toBe(false);
-    expect(
-      canOpenApp(me([organization("One", ["KAZAN"]), organization("Two", ["CHAT"])]), "chat")
-    ).toBe(false);
+    expect(canOpenApp(me([organization("Closed", ["CHAT"], "DISABLED")]), "chat")).toBe(false);
     expect(canOpenApp(null, "chat")).toBe(false);
   });
 

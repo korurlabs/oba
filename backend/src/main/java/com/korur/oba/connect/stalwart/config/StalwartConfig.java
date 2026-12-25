@@ -11,11 +11,15 @@ import org.springframework.web.client.RestClient;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 
 // 4. Internal
+import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
+import com.korur.oba.connect.stalwart.client.StalwartMailWriteClient;
+import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -66,16 +70,7 @@ public class StalwartConfig {
     public StalwartJmapClient stalwartJmapClient(RestClient.Builder restClientBuilder, StalwartProperties properties) {
         // Say at startup whether mail works, so a missing address shows before the first refusal
         logWhetherConfigured(properties);
-        // A server that hangs may not hold a request for long, and a redirect may not carry the token elsewhere
-        HttpClientSettings settings = HttpClientSettings.defaults()
-                .withConnectTimeout(StalwartConstant.CONNECT_TIMEOUT)
-                .withReadTimeout(StalwartConstant.READ_TIMEOUT)
-                .withRedirects(HttpRedirects.DONT_FOLLOW);
-        // Its own REST client, so these settings touch no other integration
-        RestClient restClient = restClientBuilder
-                .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))
-                .build();
-        return new StalwartJmapClient(restClient, properties, loggingService);
+        return new StalwartJmapClient(buildRestClient(restClientBuilder), properties, loggingService);
     }
 
     private void logWhetherConfigured(StalwartProperties properties) {
@@ -96,6 +91,57 @@ public class StalwartConfig {
      */
     @Bean
     public StalwartMailClient stalwartMailClient(StalwartJmapClient stalwartJmapClient, ObjectMapper objectMapper) {
-        return new StalwartMailClient(stalwartJmapClient, objectMapper, loggingService);
+        // JMAP lets a server leave out a field that has its default, such as whether a text was cut
+        ObjectMapper lenientMapper = objectMapper.rebuild()
+                .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                .build();
+        return new StalwartMailClient(stalwartJmapClient, lenientMapper, loggingService);
+    }
+
+    /**
+     * Creates the client that changes mail.
+     *
+     * @param stalwartJmapClient sends the methods
+     * @return the client
+     */
+    @Bean
+    public StalwartMailWriteClient stalwartMailWriteClient(StalwartJmapClient stalwartJmapClient) {
+        return new StalwartMailWriteClient(stalwartJmapClient, loggingService);
+    }
+
+    /**
+     * Creates the client that writes and sends mail.
+     *
+     * @param stalwartJmapClient sends the methods
+     * @param objectMapper       reads their answers
+     * @return the client
+     */
+    @Bean
+    public StalwartSubmissionClient stalwartSubmissionClient(StalwartJmapClient stalwartJmapClient,
+                                                             ObjectMapper objectMapper) {
+        return new StalwartSubmissionClient(stalwartJmapClient, objectMapper, loggingService);
+    }
+
+    /**
+     * Creates the file client.
+     *
+     * @param restClientBuilder Spring Boot's REST client builder, a new instance per injection
+     * @param properties        the mail server's settings
+     * @return the client
+     */
+    @Bean
+    public StalwartFileClient stalwartFileClient(RestClient.Builder restClientBuilder, StalwartProperties properties) {
+        return new StalwartFileClient(buildRestClient(restClientBuilder), properties, loggingService);
+    }
+
+    private RestClient buildRestClient(RestClient.Builder restClientBuilder) {
+        // A server that hangs may not hold a request for long, and a redirect may not carry the token elsewhere
+        HttpClientSettings settings = HttpClientSettings.defaults()
+                .withConnectTimeout(StalwartConstant.CONNECT_TIMEOUT)
+                .withReadTimeout(StalwartConstant.READ_TIMEOUT)
+                .withRedirects(HttpRedirects.DONT_FOLLOW);
+        return restClientBuilder
+                .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))
+                .build();
     }
 }

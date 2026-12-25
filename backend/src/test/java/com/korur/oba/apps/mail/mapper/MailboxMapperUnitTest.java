@@ -51,4 +51,16 @@ class MailboxMapperUnitTest {
             assertThat(counts).isEqualTo(new MailboxCountsResponse(0, 0, 0, 0));
         }
     }
+
+    @Nested
+    @DisplayName("The answer to a change")
+    class ToChangeResponse {
+
+        @Test
+        @DisplayName("It holds the token that undoes the change")
+        void token_isPassedOn() {
+            // Act and Assert: the only field.
+            assertThat(mapper.toChangeResponse("token").undoToken()).isEqualTo("token");
+        }
+    }
 }

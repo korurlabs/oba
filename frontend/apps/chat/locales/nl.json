@@ -637,7 +637,8 @@
         "delete": "Groep verwijderen",
         "deleteHint": "De kanalen gaan naar boven in de ruimte.",
         "created": "Groep aangemaakt.",
-        "saved": "Groep opgeslagen."
+        "saved": "Groep opgeslagen.",
+        "changedElsewhere": "Iemand anders heeft deze groep gewijzigd. De naam is nu \"{name}\". Bekijk die en sla opnieuw op om jouw naam te gebruiken."
       }
     }
   },
