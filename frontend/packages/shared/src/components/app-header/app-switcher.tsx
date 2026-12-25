@@ -6,10 +6,8 @@ import { useId } from "react";
 import { Button } from "@oba/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/components/popover";
 import { cn } from "@oba/ui/lib/utils";
-import { menuApps, type ObaAppId } from "../../constants/apps";
-import { canOpenApp } from "../../features/organizations/lib/app-access";
-import { useGetMe } from "../../features/users/hooks/use-get-me";
-import { useRuntimeConfig } from "../../providers/RuntimeConfigProvider";
+import type { ObaAppId } from "../../constants/apps";
+import { useMenuApps } from "../../hooks/use-menu-apps";
 
 /**
  * The panel of the app menu. It is a place to choose an app, not a list of
@@ -44,27 +42,12 @@ export interface AppSwitcherProps {
 /**
  * The app menu: the user's apps in a grid behind an icon button. Every other
  * app opens in the same tab: the Oba apps share one sign-in, so the user lands
- * signed in.
- *
- * An app is listed only when it has something to show the user (see
- * `canOpenApp`); the current app is always listed.
- *
- * While the user is unknown (loading, or the load failed) Ulak stays hidden,
- * so that a member never sees a link that leads nowhere. The other apps stay
- * listed in that state, because most users can open them and the API refuses
- * them anyway when no grant exists; hiding them would make them flicker.
+ * signed in. `useMenuApps` decides which apps are listed.
  */
 export function AppSwitcher({ currentAppId, className }: AppSwitcherProps) {
   const t = useTranslations("apps");
-  const { data: meResponse } = useGetMe();
-  const me = meResponse?.data;
-  const config = useRuntimeConfig();
   const headingId = useId();
-  const apps = menuApps(config).filter((app) => {
-    if (app.id === currentAppId) return true;
-    if (!me && app.id !== "ulak") return true;
-    return canOpenApp(me, app.id);
-  });
+  const apps = useMenuApps(currentAppId);
 
   return (
     <Popover>
