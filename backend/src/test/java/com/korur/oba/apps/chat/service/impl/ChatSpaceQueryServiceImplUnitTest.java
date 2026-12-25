@@ -24,8 +24,11 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
+import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
+import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
@@ -33,6 +36,7 @@ import com.korur.oba.apps.chat.validator.ChatSpaceValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
@@ -45,6 +49,8 @@ class ChatSpaceQueryServiceImplUnitTest {
     private ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
     @Mock
     private ChatSpaceRepository chatSpaceRepository;
+    @Mock
+    private ChatSpaceMapper chatSpaceMapper;
     @Mock
     private ChatSpaceValidator chatSpaceValidator;
     @Mock
@@ -62,7 +68,7 @@ class ChatSpaceQueryServiceImplUnitTest {
     void setUp() {
         // The real access rule over the mocks, so each test proves the rule the service decides with.
         service = new ChatSpaceQueryServiceImpl(chatSpaceRepository, chatSpaceMemberRepository,
-                chatSpaceOrganizationGroupRepository, chatSpaceValidator,
+                chatSpaceOrganizationGroupRepository, chatSpaceMapper, chatSpaceValidator,
                 new ChatSpaceAccessHelper(organizationMemberQueryService, chatSpaceMemberRepository, loggingService),
                 loggingService);
     }
@@ -154,6 +160,53 @@ class ChatSpaceQueryServiceImplUnitTest {
 
             // Assert: that one space comes back.
             assertThat(spacesOfTheGroup).containsExactly(spaceId);
+        }
+    }
+
+    @Nested
+    @DisplayName("listSpaces: listing the spaces a user sees in the rail")
+    class ListSpaces {
+
+        private final User user = ChatMocks.user("Ada", "Lovelace");
+        private final ChatSpace readSpace = space();
+        private final ChatSpace otherSpace = space();
+        private final ChatSpaceResponse response = ChatSpaceResponse.builder().name("Board").build();
+
+        @Test
+        @DisplayName("A member sees only the spaces they read, in the organization's order")
+        void member_seesTheSpacesTheyRead() {
+            // Arrange: a plain member who reads one of the two spaces of the organization.
+            givenOwnersAndAdmins(Set.of());
+            when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, user.getId()))
+                    .thenReturn(List.of(readSpace.getId()));
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId))
+                    .thenReturn(List.of(otherSpace, readSpace));
+            when(chatSpaceMapper.toListResponses(user.getId(), false, List.of(readSpace)))
+                    .thenReturn(List.of(response));
+
+            // Act: the member lists the spaces.
+            List<ChatSpaceResponse> spaces = service.listSpaces(user, organizationId);
+
+            // Assert: only the space the member reads is listed.
+            assertThat(spaces).containsExactly(response);
+        }
+
+        @Test
+        @DisplayName("An owner or admin sees every space of the organization")
+        void admin_seesEverySpace() {
+            // Arrange: an admin who reads neither of the two spaces of the organization.
+            givenOwnersAndAdmins(Set.of(user.getId()));
+            when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, user.getId())).thenReturn(List.of());
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId))
+                    .thenReturn(List.of(otherSpace, readSpace));
+            when(chatSpaceMapper.toListResponses(user.getId(), true, List.of(otherSpace, readSpace)))
+                    .thenReturn(List.of(response, response));
+
+            // Act: the admin lists the spaces.
+            List<ChatSpaceResponse> spaces = service.listSpaces(user, organizationId);
+
+            // Assert: both spaces are listed, in the organization's order.
+            assertThat(spaces).hasSize(2);
         }
     }
 
