@@ -1,6 +1,6 @@
 # Oba CLI
 
-`oba` works with the Oba apps from a terminal. The command path picks the app (`oba otak ...`). This version signs a user in, chooses the organization, lists Otak relations (leads, customers and suppliers) with their ids (`oba otak relation list`), creates, updates and deletes them and their contact persons (`oba otak contact`) from one JSON object on stdin, manages ICPs (also worked out with Claude Code in `oba otak icp brainstorm`) and events (`oba otak event`), finds new leads for an ICP, each with up to two business contacts, with Claude Code, prepares outreaches, sends a MAIL outreach from one of the organization's mail senders (`oba otak mail-sender`) and manages the attachments of an outreach's mail or a relation (`oba otak outreach`, `attachment`). `oba legal-entity` keeps the companies in whose name the organization issues documents, and `oba drive` works with Korur Drive: it creates a relation's documents and the organization's document templates from HTML files, renders their PDF locally, attaches a document's PDF to a mail, and uploads, imports and files documents in folders. `oba kalkan` reads and writes the Kalkan pages of the organization and their attachments, uploads a directory of Markdown pages, and manages who holds which level on a root page (see Kalkan pages). `oba kaya` delivers the organization's agent config to Claude Code as signed releases and records its sessions (see Kaya).
+`oba` works with the Oba apps from a terminal. The command path picks the app (`oba otak ...`). This version signs a user in, chooses the organization, lists Otak relations (leads, customers and suppliers) with their ids (`oba otak relation list`), creates, updates and deletes them and their contact persons (`oba otak contact`) from one JSON object on stdin, manages ICPs (also worked out with Claude Code in `oba otak icp brainstorm`) and events (`oba otak event`), finds new leads for an ICP, each with up to two business contacts, with Claude Code, prepares outreaches, sends a MAIL outreach from one of the organization's mail senders (`oba otak mail-sender`) and manages the attachments of an outreach's mail or a relation (`oba otak outreach`, `attachment`). `oba legal-entity` keeps the companies in whose name the organization issues documents, and `oba drive` works with Korur Drive: it creates a relation's documents and the organization's document templates from HTML files, renders their PDF locally, attaches a document's PDF to a mail, and uploads, imports and files documents in folders. `oba kalkan` reads and writes the Kalkan pages of the organization and their attachments, uploads a directory of Markdown pages, and manages who holds which level on a root page (see Kalkan pages). `oba kaya` delivers the organization's agent config to Claude Code as signed releases and records its sessions (see Kaya). `oba chat` lists the spaces and channels of Korur Chat, reads their messages and sends messages to a channel, a thread or a member (see Chat).
 
 ## Install
 
@@ -1186,6 +1186,28 @@ Of the `kazan` commands, a cloud session runs `comment list` and `comment add`. 
 
 `comment list` (with `--json` too) and `comment add` keep their flags, output and exit status (0, 2 for a 404, 3 for a 403, 1 otherwise); they are how a run reads what people wrote on its ticket and reports there, and the API records the comment as the agent's. The agent must be a MEMBER of the ticket's board, as a person must: without that the ticket reads as not found, with exit 2. Every other `kazan` command, `comment update` and `comment delete` included, signs in only with the stored session or `OBA_TOKEN`, which a cloud session does not hold, so it fails there with `You are not logged in`.
 
+## Chat
+
+```sh
+oba chat space list
+oba chat channel list --space Engineering
+oba chat read general --limit 10                # newest 10, oldest first
+oba chat read general --thread <messageId>      # the thread of that message
+oba chat send general "Release is out"
+oba chat send general --thread <messageId> "On it"
+oba chat dm ada@example.com "Can you review?"
+oba chat send general <<'EOF'
+Line one
+Line two
+EOF
+```
+
+- `oba chat` works in the current organization against the Chat API (`/chat/...`); the member needs the Chat app.
+- A channel is named by id, by its slug as `channel list` prints it (`general` or `#general`, case ignored), or by exact name, then by name with case ignored; a space by id or name the same way; a member by user id, e-mail (case ignored) or exact `first last` name. A partial name never matches. No match exits 2 (the channel and space errors list the candidates), and several matches are refused with their ids before anything is sent. A channel id is used as it is, so a direct message channel can be read and written too.
+- `read` prints each message with its local time, author and id, then its text with mentions as `@name` and tickets by key and title; `--limit` is 1 to 50 (default 20). `--thread <messageId>` reads the thread started on that message or the thread it is in, and also takes a thread id, which the hint under a deleted message gives; the thread must be in the channel. A daily update and a pull request share print their plain text, a system message of a group chat what changed.
+- `send` and `dm` take the text from the second argument, else from stdin; a terminal on stdin without an argument is refused. `send --thread` replies in the message's thread and starts it when there is none. `dm` opens the direct message the first time (`POST /chat/direct`), then sends.
+- `--json` prints the API data of the command's result only: the spaces, the channels (filtered by `--space`), the message page (`items`, `hasOlder`, `hasNewer`), or the sent message. Lookups stay out of it.
+
 ## Token storage
 
 The session (access and refresh tokens, expiry, API URL, issuer, client id, user id and default organization id) is stored in the OS secret service through go-keyring: GNOME Keyring or KWallet through Secret Service on Linux, the Keychain on macOS, under service `oba-cli` and user `default`. Tokens are refreshed when they expire and are never printed.
@@ -1203,11 +1225,13 @@ The packages are grouped as in the Oba backend: `dojo` is the technical foundati
 | `cmd/shrine/` | the platform commands `login`, `logout`, `org` and `legal-entity` |
 | `cmd/apps/drive/` | `oba drive`: the document commands of Korur Drive, one file per command; `NewCmd()` adds them and the `folder/` and `template/` groups, each with its own `NewCmd()` |
 | `cmd/apps/<app>/` | `NewCmd()` builds `oba <app>` and adds the commands of each domain (`cmd/apps/otak/`, `cmd/apps/kalkan/`, `cmd/apps/kaya/`, `cmd/apps/drive/`) |
+| `cmd/apps/chat/` | `oba chat`: the commands of Korur Chat, one file per group (`list.go`, `message.go`) |
 | `cmd/apps/<app>/<domain>/` | the commands of one domain, one file per command; `NewCmd()` builds `oba <app> <domain>` (`cmd/apps/otak/relation/`, `contact/`, `icp/`, `event/`, `find/`, `mailtemplate/`, `mailsender/`, `outreach/`, `attachment/`; `cmd/apps/kalkan/page/`, `upload/`, `attachment/`, `permission/`; `cmd/apps/ulak/org/`, `member/`, `invite/`, `settings/`, `domains/`; `cmd/apps/drive/folder/`, `template/`; `cmd/apps/kaya/delivery/` (sync, refresh, status, launch, watch, doctor), `hook/`, `githook/`, `statusline/`, `install/`, `seed/`, `pack/`, `propose/`, `lessons/`, `sender/`, `signingkey/`, `agentrun/`) |
 | `internal/apps/<app>/<domain>/` | the logic of one domain of an app (`internal/apps/otak/relation/`, `contact/`, `icp/`, `event/`, `find/`, `mailtemplate/`, `mailsender/`, `outreach/`, `attachment/`; `internal/apps/ulak/org/`, `member/`, `invite/`, `settings/` (the key prefixes), `domains/` (the allowed e-mail domains and guest policy), and `role/`, the role check that `invite` and `member` share) |
 | `internal/apps/kalkan/<domain>/` | the logic of Kalkan's domains: `page/` (the tree, a page and its translations, the upsert from a file or stdin, delete), `upload/` (`kalkan.yaml`, reading a directory into pages with their front matter, links and linked files, the run with its outcomes, report and exit status) `attachment/` (the page an attachment belongs to and the files to add) and `permission/` (the root a grant sits on, the level, and the grant and revoke over the complete grant list) |
 | `internal/apps/kaya/<domain>/` | the logic of Kaya's domains: `delivery/` (trusted keys, manifests, the blob cache, versions and the switch, sessions, the launcher and the watcher, the outcome texts, the repository list and recognition, the exclude block, the release floors), `hook/`, `githook/` (the global git hooks), `statusline/`, `install/`, `seed/`, `propose/`, `lessons/`, `capture/` (one hook event into the local queue), `sender/` (the queue to Kaya) and `agentrun/` (an agent's runs, on the Oba client signed with the machine token) |
 | `internal/apps/drive/<domain>/` | the logic of Drive's domains: `document/` (the filters and table, the create from a template or a file, download, upload, the import of a directory tree and the PDF copy onto a mail), `folder/` (the folder tree, the `--folder` and `--parent` targets, create, rename, move and delete) and `template/` (the filters and table, the create from a file, download and upload) |
+| `internal/apps/chat/` | the logic of Chat: the exact lookup of a space, channel or member, the thread of a message, and the tables and messages as printed |
 | `internal/apps/kaya/client/` | the Kaya API client: every call takes a context, user calls are signed through `internal/shrine/session`, the others with the machine token |
 | `internal/apps/kaya/machine/` | the machine token (`KAYA_RECORDER_TOKEN`, else Kagi), the API URL of the machine calls (`OBA_API_URL`, else production, never the stored session), the https-or-loopback check and a client with the token |
 | `internal/apps/kaya/redact/` | what looks like a secret: `Text` redacts it, `Find` names the lines that hold one |

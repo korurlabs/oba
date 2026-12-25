@@ -134,16 +134,17 @@ describe("chatSystemText", () => {
 });
 
 describe("chatForwardTargets", () => {
-  it("lists the reader's conversations, then the text channels the reader is in", () => {
+  it("lists the reader's conversations, then every text channel, also of a space an admin is not on", () => {
     const channels = [
       { id: "general", name: "general", type: "TEXT", member: true },
-      { id: "secret", name: "secret", type: "TEXT", member: false },
+      { id: "oversight", name: "oversight", type: "TEXT", member: false },
       { id: "lounge", name: "lounge", type: "VOICE", member: true },
     ] as ChatChannelResponse[];
     const targets = chatForwardTargets(channels, [conversation({ kind: "GROUP", id: "g" })], () => "Crew");
     expect(targets).toEqual([
       { id: "g", title: "Crew", kind: "group" },
       { id: "general", title: "general", kind: "channel" },
+      { id: "oversight", title: "oversight", kind: "channel" },
     ]);
   });
 });
@@ -152,8 +153,20 @@ describe("bubble position", () => {
   const bubble = { width: 56, height: 56 };
   const viewport = { width: 1200, height: 800 };
 
-  it("starts in the bottom-right corner, inside the margin", () => {
-    expect(defaultChatBubble(bubble, viewport)).toEqual({ x: 1128, y: 728 });
+  it("starts at the right, above the composer and its reply bar", () => {
+    const start = defaultChatBubble(bubble, viewport);
+    expect(start).toEqual({ x: 1128, y: 590 });
+    // The reply bar's top edge, measured in the page: 137 pixels above the bottom.
+    expect(start.y + bubble.height).toBeLessThanOrEqual(viewport.height - 137);
+  });
+
+  it("starts above the composer again after the window changes size", () => {
+    const anchor = chatBubbleAnchor(defaultChatBubble(bubble, viewport), bubble, viewport);
+    expect(chatBubblePoint(anchor, bubble, { width: 900, height: 700 })).toEqual({ x: 828, y: 490 });
+  });
+
+  it("starts inside a window that is too low for the composer and the bubble", () => {
+    expect(defaultChatBubble(bubble, { width: 400, height: 120 })).toEqual({ x: 328, y: 16 });
   });
 
   it("keeps a drag past an edge inside the window", () => {

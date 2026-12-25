@@ -11,12 +11,17 @@ import {
 
 const channel = {
   id: "channel-1",
+  version: 1,
   name: "Standup",
   slug: "standup",
   purpose: "GENERAL",
   visibility: "PUBLIC",
   member: true,
   memberCount: 4,
+  spaceId: "space-1",
+  spaceGroupId: null,
+  position: 0,
+  topic: "Daily sync",
   createdAt: "2026-12-19T10:00:00Z",
 };
 
@@ -35,16 +40,24 @@ describe("chatChannelResponseSchema", () => {
 });
 
 describe("channel requests", () => {
-  const request = { name: "Lounge", visibility: "PUBLIC", purpose: "GENERAL" };
+  const request = { name: "Lounge", purpose: "GENERAL" };
 
   it("sends the type on create", () => {
     expect(chatChannelCreateRequestSchema.parse({ ...request, type: "VOICE" }).type).toBe("VOICE");
   });
 
   it("leaves the type out of an update, since it never changes", () => {
-    expect(chatChannelUpdateRequestSchema.parse({ ...request, type: "VOICE" })).not.toHaveProperty(
-      "type"
-    );
+    const update = { ...request, spaceId: "space-1", spaceGroupId: null, topic: null, version: 1, type: "VOICE" };
+    expect(chatChannelUpdateRequestSchema.parse(update)).not.toHaveProperty("type");
+  });
+
+  it("asks for every field of an update, since the server keeps what is left out without a version", () => {
+    expect(chatChannelUpdateRequestSchema.safeParse(request).error?.issues.map((issue) => issue.path[0])).toEqual([
+      "spaceId",
+      "spaceGroupId",
+      "topic",
+      "version",
+    ]);
   });
 });
 
@@ -67,6 +80,15 @@ describe("VOICE_STATE signal", () => {
     };
 
     expect(chatSignalSchema.safeParse(naive).success).toBe(false);
+  });
+});
+
+describe("SPACE_CHANGED signal", () => {
+  it("is read on the reader's queue only", () => {
+    const signal = { type: "SPACE_CHANGED", spaceId: "space-1" } as const;
+
+    expect(chatUserSignalSchema.parse(signal)).toEqual(signal);
+    expect(chatSignalSchema.safeParse(signal).success).toBe(false);
   });
 });
 

@@ -1,15 +1,23 @@
 /**
- * Endpoints only Chat calls: channels, messages, direct conversations,
- * threads and voice, and the handshake ticket of the realtime session. The
- * current user (`/users/me`) lives in `@oba/shared`.
+ * Endpoints only Chat calls: spaces, channels, messages, direct conversations,
+ * threads and voice, the organization's groups (for space access), and the
+ * handshake ticket of the realtime session. The current user (`/users/me`) lives
+ * in `@oba/shared`.
  */
 export const API_ROUTES = {
   chat: {
     channels: "/chat/channels",
     channel: (channelId: string) => `/chat/channels/${channelId}`,
-    channelMembers: (channelId: string) => `/chat/channels/${channelId}/members`,
-    channelMember: (channelId: string, userId: string) =>
-      `/chat/channels/${channelId}/members/${userId}`,
+    spaces: "/chat/spaces",
+    space: (spaceId: string) => `/chat/spaces/${spaceId}`,
+    spaceLayout: (spaceId: string) => `/chat/spaces/${spaceId}/layout`,
+    spaceMembers: (spaceId: string) => `/chat/spaces/${spaceId}/members`,
+    spaceMember: (spaceId: string, userId: string) => `/chat/spaces/${spaceId}/members/${userId}`,
+    spaceOrganizationGroups: (spaceId: string) => `/chat/spaces/${spaceId}/organization-groups`,
+    spaceOrganizationGroup: (spaceId: string, groupId: string) =>
+      `/chat/spaces/${spaceId}/organization-groups/${groupId}`,
+    spaceGroups: (spaceId: string) => `/chat/spaces/${spaceId}/groups`,
+    spaceGroup: (spaceGroupId: string) => `/chat/groups/${spaceGroupId}`,
     messages: "/chat/messages",
     message: (messageId: string) => `/chat/messages/${messageId}`,
     reactions: (messageId: string) => `/chat/messages/${messageId}/reactions`,
@@ -36,6 +44,7 @@ export const API_ROUTES = {
     voiceToken: (channelId: string) => `/chat/voice/channels/${channelId}/token`,
     voiceParticipants: "/chat/voice/participants",
   },
+  organizationGroups: (organizationId: string) => `/organizations/${organizationId}/groups`,
   realtime: {
     tickets: "/realtime/tickets",
   },
