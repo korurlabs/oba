@@ -20,8 +20,10 @@ import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
+import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -206,6 +208,69 @@ public class TicketDrillValidator {
             return;
         }
         ensurePlaybookUsable(organizationId, drill);
+    }
+
+    /**
+     * Refuses to set a drill to DONE while its outcome is not recorded, so a finished drill always says how it
+     * ended.
+     *
+     * A drill that was DONE already stays editable without an outcome, so drills closed before outcomes existed
+     * are not locked. A ticket that is no drill passes.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param ticket         the ticket with the write applied
+     * @param previousStatus the stored status before the write, or null on create
+     * @throws ValidationException 422 KAZ_VAL_120 for a drill without its outcome
+     */
+    public void ensureDrillCanBeClosed(Ticket ticket, TicketStatus previousStatus) {
+        // Only the move to DONE closes a ticket.
+        if (ticket.getStatus() != TicketStatus.DONE || previousStatus == TicketStatus.DONE) {
+            return;
+        }
+        // Another ticket has no outcome to record.
+        if (ticket.getType() != TicketType.DRILL || hasOutcome(ticket.getDrill())) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                TicketExceptionLogConstant.TICKET_NOT_DONE_DRILL_OUTCOME_MISSING, ticket.getId());
+        throw new ValidationException(ExceptionDomainKazanError.VAL_DRILL_CLOSE_REQUIRES_OUTCOME);
+    }
+
+    /**
+     * Whether a drill says how it ended. {@link #ensureDrillCanBeClosed} refuses a person's close without it; the
+     * move a merged agent pull request asks for must not throw, so it asks this instead and leaves the drill open
+     * for a person to judge.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param ticket the drill ticket
+     * @return true when the outcome is recorded; false otherwise, which is logged
+     */
+    public boolean isDrillOutcomeRecorded(Ticket ticket) {
+        // A judged drill may close.
+        if (hasOutcome(ticket.getDrill())) {
+            return true;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                TicketExceptionLogConstant.TICKET_NOT_DONE_DRILL_OUTCOME_MISSING, ticket.getId());
+        return false;
+    }
+
+    /**
+     * Whether the drill details say how the drill ended.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private static boolean hasOutcome(TicketDrill drill) {
+        return drill != null && drill.getOutcome() != null;
     }
 
     /**
