@@ -67,4 +67,11 @@ public final class MailboxConstant {
     // Oba's own marks: how the user answered an invitation. They live on the mail, so Oba stores nothing.
     public static final String KEYWORD_ACCEPTED = "oba-accepted";
     public static final String KEYWORD_DECLINED = "oba-declined";
+
+    // Longer than any token Oba writes, which names four mails at most.
+    public static final int UNDO_TOKEN_MAX_LENGTH = 8000;
+
+    public static final String UNDO_TOKEN_REQUIRED_MESSAGE = "Name the token of the change to undo.";
+    public static final String UNDO_TOKEN_TOO_LONG_MESSAGE = "This is no token of a change.";
+    public static final String FOLDER_REQUIRED_MESSAGE = "Name the folder to move the mail to.";
 }

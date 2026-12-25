@@ -19,13 +19,16 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.enums.MailboxView;
+import com.korur.oba.apps.mail.helper.MailChangeHelper;
 import com.korur.oba.apps.mail.helper.MailContentReader;
 import com.korur.oba.apps.mail.helper.MailHtmlFilter;
 import com.korur.oba.apps.mail.helper.MailLocator;
+import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
+import com.korur.oba.apps.mail.service.impl.MailboxChangeServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxQueryServiceImpl;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
@@ -73,6 +76,9 @@ public final class MailTestBench implements AutoCloseable {
     public final MailboxValidator validator = new MailboxValidator(loggingService);
     public final MailboxAccessHelper accessHelper;
     public final MailLocator mailLocator;
+    public final MailUndoTokenHelper undoTokenHelper;
+    public final MailChangeHelper changeHelper;
+    public final MailboxChangeServiceImpl changeService;
     public final MailboxQueryServiceImpl queryService;
 
     public MailTestBench() throws IOException {
@@ -92,6 +98,11 @@ public final class MailTestBench implements AutoCloseable {
         queryService = new MailboxQueryServiceImpl(accessHelper, mailLocator,
                 new MailContentReader(new MailHtmlFilter(loggingService), loggingService), validator,
                 new MailboxMapper(), new MailboxMessageMapper(), mailClient, fileClient, loggingService);
+        undoTokenHelper = new MailUndoTokenHelper(JsonMapper.builder().build(), loggingService);
+        changeHelper = new MailChangeHelper(validator, mailClient, config.stalwartMailWriteClient(jmapClient),
+                mailLocator, loggingService);
+        changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
+                validator, new MailboxMapper(), loggingService);
         accountProperties.setDomains(List.of(ORGANIZATION + ":example.test"));
         signIn(AYLA);
     }
