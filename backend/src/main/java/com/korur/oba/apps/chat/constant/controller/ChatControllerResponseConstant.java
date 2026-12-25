@@ -58,4 +58,5 @@ public final class ChatControllerResponseConstant {
 
     // ── Spaces ───────────────────────────────────────────────────────────────
     public static final String RESPONSE_CHAT_SPACES_RETRIEVED = "Chat spaces retrieved successfully";
+    public static final String RESPONSE_CHAT_SPACE_CREATED = "Chat space created successfully";
 }
