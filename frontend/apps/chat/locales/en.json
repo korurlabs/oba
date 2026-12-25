@@ -410,15 +410,6 @@
       "notMember": "You are not a member of this channel's space, so it does not open.",
       "joinVoice": "Join the call in {name}",
       "rowActions": "Actions for {name}",
-      "moveUp": "Move up",
-      "moveDown": "Move down",
-      "orderSaveError": "Your channel order could not be saved.",
-      "drag": {
-        "picked": "Picked up {name}.",
-        "over": "{name} is at position {position} of {total}.",
-        "dropped": "{name} was dropped at position {position} of {total}.",
-        "cancelled": "{name} was not moved."
-      },
       "private": "Private channel",
       "menu": "Channel settings",
       "change": "Change channel",

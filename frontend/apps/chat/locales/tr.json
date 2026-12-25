@@ -410,15 +410,6 @@
       "notMember": "Bu kanalın alanının üyesi değilsiniz, bu yüzden kanal açılmıyor.",
       "joinVoice": "{name} kanalındaki görüşmeye katıl",
       "rowActions": "{name} için işlemler",
-      "moveUp": "Yukarı taşı",
-      "moveDown": "Aşağı taşı",
-      "orderSaveError": "Kanal sıranız kaydedilemedi.",
-      "drag": {
-        "picked": "{name} alındı.",
-        "over": "{name}, {total} kanal içinde {position}. sırada.",
-        "dropped": "{name}, {total} kanal içinde {position}. sıraya bırakıldı.",
-        "cancelled": "{name} taşınmadı."
-      },
       "private": "Özel kanal",
       "menu": "Kanal ayarları",
       "change": "Kanalı değiştir",

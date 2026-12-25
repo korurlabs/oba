@@ -82,13 +82,13 @@ export function ChatNavItem() {
   const pathname = usePathname();
   const { closeMobile } = useSidebarContext();
   const [open, setOpen] = useSidebarSectionOpen(CHAT_CHANNELS_OPEN_STORAGE_KEY);
-  const { listedChannels } = useChatChannelOrder();
+  const { channels } = useChatChannelOrder();
   // No organization, or Chat closed in it: the channel list is never loaded, so it is not shown at all.
   const chatClosed = isChatShut(useChatAccess());
 
   const listedIds = useMemo<ReadonlySet<string>>(
-    () => new Set(listedChannels.map((channel) => channel.id)),
-    [listedChannels]
+    () => new Set(channels.map((channel) => channel.id)),
+    [channels]
   );
   const { shownCount, countLabel } = useChannelsUnreadBadge(listedIds);
 
