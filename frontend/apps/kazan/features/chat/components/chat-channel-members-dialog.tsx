@@ -24,8 +24,7 @@ import {
   type ChatChannelResponse,
   type ChatMemberResponse,
 } from "../schemas";
-import { memberDisplayName } from "../lib/chat-names";
-import { ChatChannelWriteError } from "./chat-channel-dialog";
+import { ChatChannelWriteError, memberDisplayName } from "./chat-channel-dialog";
 
 interface ChatChannelMembersDialogProps {
   /** A private channel; null keeps the dialog closed. */

@@ -6,6 +6,7 @@ import { useFormContext } from "react-hook-form";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
+import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { FormGrid, ObaForm } from "@oba/shared/features/form";
 import { SelectField as MultiSelectField } from "@oba/shared/features/form/components";
 import {
@@ -39,6 +40,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { getDisplayName } from "@/components/ui/user-avatar";
 import {
   useChatChannels,
   useCreateChatChannel,
@@ -46,8 +48,7 @@ import {
   useRemoveChatChannelMember,
   useUpdateChatChannel,
 } from "../hooks/use-chat-channels";
-import { useChatMeId, useChatMembers } from "../hooks/use-chat-messages";
-import { memberDisplayName } from "../lib/chat-names";
+import { useChatMeId, useChatMembers, useChatOrganizationId } from "../hooks/use-chat-messages";
 import {
   CHAT_CHANNEL_NAME_MAX,
   CHAT_ERROR_CODES,
@@ -60,6 +61,7 @@ import {
   type ChatChannelDialogErrorCode,
   type ChatChannelResponse,
   type ChatChannelUpdateRequest,
+  type ChatMemberResponse,
 } from "../schemas";
 
 /**
@@ -79,6 +81,16 @@ const CHANNEL_ERROR_KEYS: Record<ChatChannelDialogErrorCode, string> = {
   // The organization-level refusal of a reader who is no longer OWNER or ADMIN.
   ORG_SEC_003: "notAllowed",
 };
+
+/** True for an OWNER or ADMIN of the chat's organization, who create, change and delete channels and manage private member lists. */
+export function useCanManageChatChannels(): boolean {
+  const orgId = useChatOrganizationId();
+  const { data: meResponse } = useGetMe();
+  const role = meResponse?.data?.organizations?.find(
+    (organization) => organization.id === orgId
+  )?.role;
+  return role === "OWNER" || role === "ADMIN";
+}
 
 /** The `chat.channels.errors` key of a refused channel write; null for any other failure, which the mutation toasts with the server's text. */
 export function chatChannelErrorKey(error: Error | null): string | null {
@@ -105,6 +117,14 @@ export function ChatChannelWriteError({ error }: { error: Error | null }) {
   const key = chatChannelErrorKey(error);
   if (!key) return null;
   return <InlineAlert variant="danger" icon={<AlertTriangle />} description={t(key)} />;
+}
+
+export function memberDisplayName(member: ChatMemberResponse): string {
+  return getDisplayName({
+    firstName: member.firstName ?? undefined,
+    lastName: member.lastName ?? undefined,
+    email: member.email ?? undefined,
+  });
 }
 
 // ── Create and change ───────────────────────────────────────────────

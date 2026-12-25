@@ -1213,6 +1213,7 @@
     "complianceControlsHint": "Wat we eraan doen",
     "complianceEvidence": "Bewijs",
     "complianceEvidenceHint": "Bewijs dat het werkt",
+    "chats": "Chats",
     "dailyUpdates": "Updates",
     "pullRequests": "Pull Requests",
     "expandBoard": "{name} uitklappen",
@@ -1233,6 +1234,8 @@
     "updatesUnread": "{count} ongelezen",
     "updatesUnreadMentions": "{count} ongelezen, {mentions, plural, one {# melding} other {# meldingen}}",
     "updatesUnreadMentionsCapped": "{count} ongelezen, meer dan {mentions} meldingen",
+    "showChannels": "Kanalen tonen",
+    "hideChannels": "Kanalen verbergen",
     "showBoards": "Borden tonen",
     "hideBoards": "Borden verbergen",
     "tableColumns": "Tabelkolommen"
@@ -3466,6 +3469,7 @@
       "unreadMentions": "{count} ongelezen, {mentions, plural, one {# melding} other {# meldingen}}",
       "dailyUpdatesBadge": "Dagelijkse updates",
       "notMember": "Je bent geen lid van dit privékanaal. Open de leden om jezelf toe te voegen.",
+      "joinVoice": "Deelnemen aan het gesprek in {name}",
       "rowActions": "Acties voor {name}",
       "moveUp": "Omhoog",
       "moveDown": "Omlaag",
@@ -3489,7 +3493,7 @@
       "lost": {
         "title": "Je hebt geen toegang meer tot dit kanaal",
         "description": "Het is verwijderd of privé gemaakt, of je bent eruit verwijderd.",
-        "notice": "Je hebt geen toegang meer tot {name}. Er is nu een ander kanaal geopend.",
+        "notice": "Je hebt geen toegang meer tot {name}.",
         "dismiss": "Sluiten"
       },
       "none": {
@@ -3690,6 +3694,9 @@
       "online": "Online",
       "offline": "Offline",
       "formerMember": "Geen lid meer",
+      "message": "Bericht aan {name}",
+      "quickMessage": "Stuur een snel bericht",
+      "send": "Versturen",
       "role": {
         "OWNER": "Eigenaar",
         "ADMIN": "Beheerder",
@@ -3941,5 +3948,41 @@
     "save": "Standaard opslaan",
     "reset": "Herstellen naar ingebouwde indeling",
     "discard": "Wijzigingen negeren"
+  },
+  "voice": {
+    "participants": "Mensen in {name}",
+    "unknownParticipant": "Onbekend lid",
+    "bar": "Gesprek in {name}",
+    "connecting": "Verbinden…",
+    "connected": "Spraak verbonden",
+    "reconnecting": "Opnieuw verbinden…",
+    "mute": "Microfoon dempen",
+    "deafen": "Geluid uit",
+    "leave": "Gesprek verlaten",
+    "startAudio": "Geluid aanzetten",
+    "join": "Deelnemen",
+    "openStage": "Gesprek openen",
+    "camera": "Camera",
+    "shareScreen": "Scherm delen",
+    "screenOf": "Scherm van {name}",
+    "stageEmpty": "Er is nog niemand",
+    "stageEmptyHint": "Neem deel aan het gesprek om te beginnen.",
+    "stageLoadFailed": "Dit kanaal kon niet worden geladen.",
+    "stageLoadFailedHint": "Laad de kanalen in het menu opnieuw en probeer het nog eens.",
+    "notices": {
+      "unavailable": "Spraakgesprekken zijn nu niet beschikbaar.",
+      "notFound": "Dit spraakkanaal bestaat niet meer of je kunt het niet openen.",
+      "notVoice": "Dit kanaal is geen spraakkanaal.",
+      "joinFailed": "Deelnemen aan het gesprek is mislukt. Controleer je verbinding en probeer het opnieuw.",
+      "micDenied": "Je bent gedempt binnengekomen: de browser blokkeert de microfoon. Sta hem toe in de site-instellingen van de adresbalk en hef het dempen op.",
+      "micFailed": "Je bent gedempt binnengekomen: er kon geen microfoon worden gestart.",
+      "cameraDenied": "De browser blokkeert de camera. Sta hem toe in de site-instellingen van de adresbalk en probeer het opnieuw.",
+      "cameraFailed": "Er kon geen camera worden gestart.",
+      "screenDenied": "Scherm delen is niet gestart: het is geannuleerd of de browser staat het niet toe.",
+      "screenFailed": "Scherm delen kon niet worden gestart.",
+      "connectedElsewhere": "Elders verbonden: je bent dit gesprek in een ander tabblad of apparaat binnengegaan.",
+      "disconnected": "Het gesprek is verbroken.",
+      "actionFailed": "Dat is niet gelukt. Probeer het opnieuw."
+    }
   }
 }
