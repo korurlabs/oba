@@ -82,9 +82,7 @@ export function accountOnboardingUrl(callbackUrl: string, appBaseUrl: string): s
 /**
  * The Oba web apps the app switcher lists, in catalogue order. Account is not
  * one of them: it holds the user's own pages, which the profile menu opens.
- * Mail is not listed either, because no organization can grant it yet. Chat is
- * not listed, although organizations grant it: no deployment serves the Chat
- * app yet, so its tile would lead nowhere.
+ * Mail is not listed either, because no organization can grant it yet.
  */
 export const OBA_APP_IDS = [
   "kazan",
@@ -92,6 +90,7 @@ export const OBA_APP_IDS = [
   "kalkan",
   "otak",
   "drive",
+  "chat",
   "ulak",
 ] as const satisfies readonly ObaAppId[];
 

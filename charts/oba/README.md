@@ -143,6 +143,8 @@ The rename also changes the chart. Take these steps before the upgrade:
 - Update a custom `image.repository` (the image is now `ghcr.io/korurlabs/oba-drive`), `command` (now `["node", ".next/standalone/apps/drive/server.js"]`) or Next.js cache mount path (now `/app/.next/standalone/apps/drive/.next/cache`) that still names `aru`.
 - Update anything outside the chart that points at the old object names. The Deployment, ServiceAccount and Ingress `<fullname>-aru` become `<fullname>-drive`, the Service `<fullname>-aru-service` becomes `<fullname>-drive-service`, and the PodDisruptionBudget `<fullname>-aru-pdb` becomes `<fullname>-drive-pdb`. Helm deletes the old objects on `helm upgrade`; Argo CD deletes them only when pruning is on.
 
+The release also adds the `chat` component, which is on by default, and a Chat tile in the app switcher. CHAT notifications open the Chat app instead of Kazan. Before the upgrade, give `chat` its environment and an Ingress, and set `CHAT_URL` in the environment of every web app: without it, the tile and the notifications lead to `https://chat.korur.com`.
+
 ## License
 
 AGPL-3.0-only. Source: https://github.com/korurlabs/oba

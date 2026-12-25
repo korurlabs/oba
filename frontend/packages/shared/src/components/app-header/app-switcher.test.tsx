@@ -34,7 +34,7 @@ const MANAGER: Membership[] = [
     name: "Korur",
     role: "OWNER",
     organizationStatus: "ACTIVE",
-    apps: ["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE"],
+    apps: ["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT"],
   },
 ];
 let meResult: { data?: { success: boolean; data?: { organizations: Membership[] } } };
@@ -106,7 +106,7 @@ describe("AppSwitcher", () => {
 
   test("lists Ulak first, then the product apps in catalogue order", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kazan" />);
-    const order = ["ulak", "kazan", "kaya", "kalkan", "otak", "drive"];
+    const order = ["ulak", "kazan", "kaya", "kalkan", "otak", "drive", "chat"];
     const positions = order.map((id) => html.indexOf(`${id}.name`));
 
     expect(positions.every((position) => position >= 0)).toBe(true);
@@ -145,17 +145,18 @@ describe("AppSwitcher", () => {
       ),
     ].map((m) => (m[1] ?? "").split(" "));
 
-    expect(tiles).toHaveLength(6);
-    // Three full rows: the left column draws the vertical rule, and the bottom
-    // row draws no bottom rule.
+    expect(tiles).toHaveLength(7);
+    // Three full rows and a last tile alone: the left column of the full rows
+    // draws the vertical rule, and the last tile spans both columns and draws
+    // no bottom rule.
     tiles.forEach((classes, index) => {
-      expect(classes.includes("border-e")).toBe(index % 2 === 0);
-      expect(classes.includes("border-b-0")).toBe(index >= 4);
-      expect(classes.includes("col-span-2")).toBe(false);
+      expect(classes.includes("border-e")).toBe(index % 2 === 0 && index < 6);
+      expect(classes.includes("border-b-0")).toBe(index === 6);
+      expect(classes.includes("col-span-2")).toBe(index === 6);
     });
   });
 
-  test("closes an odd grid with a last tile alone, spanning both columns", () => {
+  test("closes an even grid with a bottom row of two, neither spanning", () => {
     meResult = {};
     const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
     const tiles = [
@@ -164,13 +165,13 @@ describe("AppSwitcher", () => {
       ),
     ].map((m) => (m[1] ?? "").split(" "));
 
-    // Ulak stays hidden while the user is unknown, so five tiles remain: two
-    // full rows and a last tile that spans both columns and draws no rules.
-    expect(tiles).toHaveLength(5);
+    // Ulak stays hidden while the user is unknown, so six tiles remain in
+    // three full rows, and the bottom row draws no bottom rule.
+    expect(tiles).toHaveLength(6);
     tiles.forEach((classes, index) => {
-      expect(classes.includes("border-e")).toBe(index % 2 === 0 && index < 4);
-      expect(classes.includes("border-b-0")).toBe(index === 4);
-      expect(classes.includes("col-span-2")).toBe(index === 4);
+      expect(classes.includes("border-e")).toBe(index % 2 === 0);
+      expect(classes.includes("border-b-0")).toBe(index >= 4);
+      expect(classes.includes("col-span-2")).toBe(false);
     });
   });
 
@@ -190,7 +191,7 @@ describe("AppSwitcher", () => {
     ];
 
     // One mark per tile, each drawn in the same square.
-    expect(marks.map((m) => m[1])).toEqual(Array(6).fill("0 0 24 24"));
+    expect(marks.map((m) => m[1])).toEqual(Array(7).fill("0 0 24 24"));
     for (const mark of marks) {
       expect(mark[2]).toContain("h-5 w-auto");
     }
