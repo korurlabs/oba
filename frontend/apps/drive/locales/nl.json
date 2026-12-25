@@ -86,22 +86,19 @@
       "by": "{time} door {name}"
     },
     "modified": {
-      "today": "Vandaag {time}",
-      "yesterday": "Gisteren {time}",
       "unknownEditor": "Onbekend"
     },
     "columns": {
-      "title": "Titel",
-      "relation": "Relatie",
-      "legalEntity": "Rechtspersoon",
-      "type": "Type",
-      "updatedAt": "Gewijzigd",
+      "title": "Naam",
       "updatedBy": "Gewijzigd door",
+      "updatedAt": "Gewijzigd",
+      "size": "Grootte",
+      "relation": "Relatie",
       "actions": "Acties"
     },
     "filters": {
       "searchLabel": "Documenten zoeken",
-      "searchPlaceholder": "Zoeken op titel",
+      "searchPlaceholder": "Zoeken in {name}",
       "relationLabel": "Relatie",
       "legalEntityLabel": "Rechtspersoon",
       "legalEntityUnknown": "Gekozen rechtspersoon",
@@ -248,8 +245,8 @@
       "breadcrumb": "Mappad",
       "contents": {
         "folders": "{count, plural, one {# map} other {# mappen}}",
-        "documents": "{count, plural, one {# document} other {# documenten}}",
-        "both": "{folders, plural, one {# map} other {# mappen}}, {documents, plural, one {# document} other {# documenten}}",
+        "documents": "{count, plural, one {# bestand} other {# bestanden}}",
+        "both": "{folders, plural, one {# map} other {# mappen}}, {documents, plural, one {# bestand} other {# bestanden}}",
         "empty": "Leeg"
       },
       "empty": "Deze map is leeg",
@@ -320,7 +317,12 @@
       "notEditable": "Alleen Word- (.docx) en Excel-bestanden (.xlsx) van maximaal 100 MB openen in de editor.",
       "notConfigured": "De editor is nog niet beschikbaar. Vraag een beheerder om hem in te stellen."
     },
-    "recentTitle": "Recent"
+    "recentTitle": "Recent",
+    "periods": {
+      "thisWeek": "Deze week",
+      "thisMonth": "Eerder in {month}"
+    },
+    "notLinked": "Niet gekoppeld"
   },
   "documentTemplates": {
     "title": "Sjablonen",

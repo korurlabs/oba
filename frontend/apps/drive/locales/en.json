@@ -86,22 +86,19 @@
       "by": "{time} by {name}"
     },
     "modified": {
-      "today": "Today {time}",
-      "yesterday": "Yesterday {time}",
       "unknownEditor": "Unknown"
     },
     "columns": {
-      "title": "Title",
-      "relation": "Relation",
-      "legalEntity": "Legal entity",
-      "type": "Type",
-      "updatedAt": "Modified",
+      "title": "Name",
       "updatedBy": "Modified by",
+      "updatedAt": "Modified",
+      "size": "Size",
+      "relation": "Relation",
       "actions": "Actions"
     },
     "filters": {
       "searchLabel": "Search documents",
-      "searchPlaceholder": "Search by title",
+      "searchPlaceholder": "Search in {name}",
       "relationLabel": "Relation",
       "legalEntityLabel": "Legal entity",
       "legalEntityUnknown": "Selected legal entity",
@@ -248,8 +245,8 @@
       "breadcrumb": "Folder path",
       "contents": {
         "folders": "{count, plural, one {# folder} other {# folders}}",
-        "documents": "{count, plural, one {# document} other {# documents}}",
-        "both": "{folders, plural, one {# folder} other {# folders}}, {documents, plural, one {# document} other {# documents}}",
+        "documents": "{count, plural, one {# file} other {# files}}",
+        "both": "{folders, plural, one {# folder} other {# folders}}, {documents, plural, one {# file} other {# files}}",
         "empty": "Empty"
       },
       "empty": "This folder is empty",
@@ -320,7 +317,12 @@
       "notEditable": "Only Word (.docx) and Excel (.xlsx) files of at most 100 MB open in the editor.",
       "notConfigured": "The editor is not available yet. Ask an administrator to set it up."
     },
-    "recentTitle": "Recent"
+    "recentTitle": "Recent",
+    "periods": {
+      "thisWeek": "This week",
+      "thisMonth": "Earlier in {month}"
+    },
+    "notLinked": "Not linked"
   },
   "documentTemplates": {
     "title": "Templates",

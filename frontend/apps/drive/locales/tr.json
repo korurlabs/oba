@@ -86,22 +86,19 @@
       "by": "{time}, {name} tarafından"
     },
     "modified": {
-      "today": "Bugün {time}",
-      "yesterday": "Dün {time}",
       "unknownEditor": "Bilinmiyor"
     },
     "columns": {
-      "title": "Başlık",
-      "relation": "İlişki",
-      "legalEntity": "Tüzel kişi",
-      "type": "Tür",
-      "updatedAt": "Değiştirildi",
+      "title": "Ad",
       "updatedBy": "Değiştiren",
+      "updatedAt": "Değiştirildi",
+      "size": "Boyut",
+      "relation": "İlişki",
       "actions": "İşlemler"
     },
     "filters": {
       "searchLabel": "Belgelerde ara",
-      "searchPlaceholder": "Başlığa göre ara",
+      "searchPlaceholder": "{name} içinde ara",
       "relationLabel": "İlişki",
       "legalEntityLabel": "Tüzel kişi",
       "legalEntityUnknown": "Seçili tüzel kişi",
@@ -248,8 +245,8 @@
       "breadcrumb": "Klasör yolu",
       "contents": {
         "folders": "{count, plural, other {# klasör}}",
-        "documents": "{count, plural, other {# belge}}",
-        "both": "{folders, plural, other {# klasör}}, {documents, plural, other {# belge}}",
+        "documents": "{count, plural, other {# dosya}}",
+        "both": "{folders, plural, other {# klasör}}, {documents, plural, other {# dosya}}",
         "empty": "Boş"
       },
       "empty": "Bu klasör boş",
@@ -320,7 +317,12 @@
       "notEditable": "Düzenleyicide yalnızca en fazla 100 MB boyutundaki Word (.docx) ve Excel (.xlsx) dosyaları açılır.",
       "notConfigured": "Düzenleyici henüz kullanılamıyor. Kurulması için bir yöneticiye başvurun."
     },
-    "recentTitle": "Son değişenler"
+    "recentTitle": "Son değişenler",
+    "periods": {
+      "thisWeek": "Bu hafta",
+      "thisMonth": "{month}, daha önce"
+    },
+    "notLinked": "Bağlı değil"
   },
   "documentTemplates": {
     "title": "Şablonlar",
