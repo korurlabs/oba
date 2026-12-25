@@ -50,10 +50,7 @@ public class StalwartProperties {
      * @return the whole address, with one slash between the two
      */
     public String buildAddress(String path) {
-        String address = internalUrl.trim();
-        if (address.endsWith("/")) {
-            address = address.substring(0, address.length() - 1);
-        }
-        return address + path;
+        // Setting the address with or without a slash at the end makes no difference
+        return internalUrl.trim().replaceFirst("/$", "") + path;
     }
 }

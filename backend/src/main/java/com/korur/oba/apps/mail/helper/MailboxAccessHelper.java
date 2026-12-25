@@ -1,10 +1,8 @@
 package com.korur.oba.apps.mail.helper;
 
 // 1. Framework-level
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
@@ -14,10 +12,12 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
@@ -37,8 +37,9 @@ import com.korur.oba.shrine.organization.entity.OrganizationMember;
 /**
  * Opens the mailboxes of the signed-in user, the first step of every mail request.
  *
- * The user's own access token is passed on to the mail server, which answers with the accounts it opens. Only
- * those accounts are ever used, so a request cannot name a mailbox of somebody else.
+ * The address in the user's token has to be the mailbox of the member the request acts for. Then the token is passed
+ * on to the mail server, which answers with the accounts it opens. Only those accounts are ever used, so a request
+ * cannot name a mailbox of somebody else.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -73,19 +74,29 @@ public class MailboxAccessHelper {
         // Without a mail server there is nothing to open
         mailboxValidator.ensureConfigured(stalwartProperties);
         // Only the user's own sign-in opens a mailbox
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        mailboxValidator.ensureSignedInUser(authentication);
-        Jwt token = ((JwtAuthenticationToken) authentication).getToken();
-        // And only their own mailbox in this organization
-        ensureOwnMailbox(token);
-        String accessToken = token.getTokenValue();
+        Jwt token = mailboxValidator.ensureSignedInUser(SecurityContextHolder.getContext().getAuthentication());
+        // The mailbox belongs to a member of the active organization
+        OrganizationMember member = mailboxValidator.ensureMember(
+                request.getAttribute(SecurityConstant.REQUEST_ATTRIBUTE_ORGANIZATION_MEMBER));
+        // The mail server believes the address in the token, so Oba first checks that it is the member's own
+        mailboxValidator.ensureOwnMailbox(token.getClaimAsString(CLAIM_MAILBOX), findOwnMailbox(member));
         // The mail server says what this sign-in opens
-        StalwartSession session = findSession(accessToken);
-        // The user's own mailbox, and the shared ones by their name
+        StalwartSession session = findSession(token.getTokenValue());
+        // Their own mailbox, and the shared ones by their name
         Map<MailboxKey, StalwartAccount> accounts = selectMailboxes(session);
-        OpenMailboxes mailboxes = new OpenMailboxes(accessToken, accounts);
+        // What the user may open in this request, held together with their token
+        OpenMailboxes mailboxes = new OpenMailboxes(token.getTokenValue(), accounts);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAILBOXES_OPENED, mailboxes);
         return mailboxes;
+    }
+
+    private Optional<String> findOwnMailbox(OrganizationMember member) {
+        Optional<MailAccountDomain> domain = mailAccountProperties.findDomain(member.getOrganization().getId());
+        // In an organization without a mail domain nobody has a mailbox
+        if (domain.isEmpty()) {
+            return Optional.empty();
+        }
+        return domain.get().findMailbox(member.getUser().getEmail());
     }
 
     private StalwartSession findSession(String accessToken) {
@@ -98,25 +109,17 @@ public class MailboxAccessHelper {
         }
     }
 
-    private void ensureOwnMailbox(Jwt token) {
-        if (!(request.getAttribute(SecurityConstant.REQUEST_ATTRIBUTE_ORGANIZATION_MEMBER)
-                instanceof OrganizationMember member)) {
-            // Every mail endpoint asks for a member, so this is a mistake in Oba and never opens anything
-            loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.MEMBER_UNKNOWN);
-            throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
-        }
-        mailboxValidator.ensureOwnMailbox(token.getClaimAsString(CLAIM_MAILBOX), member,
-                mailAccountProperties.findDomain(member.getOrganization().getId()));
-    }
-
     private Map<MailboxKey, StalwartAccount> selectMailboxes(StalwartSession session) {
         StalwartAccount ownAccount = session.ownAccount();
         // Only a group of the user's own domain counts: another domain may have an info address too
         String ownDomain = ownAccount.name().substring(ownAccount.name().indexOf('@') + 1);
         Map<MailboxKey, StalwartAccount> mailboxes = new EnumMap<>(MailboxKey.class);
+        // Look through everything the token opens
         for (StalwartAccount account : session.accounts()) {
+            // Compare it with the mailboxes the Mail app knows
             for (MailboxKey key : MailboxKey.values()) {
                 boolean isShared = key != MailboxKey.OWN && !account.isPersonal();
+                // A shared mailbox is a group, so a person whose name is info does not count
                 if (isShared && account.name().equalsIgnoreCase(key.getValue() + "@" + ownDomain)) {
                     mailboxes.put(key, account);
                 }

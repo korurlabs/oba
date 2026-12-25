@@ -10,11 +10,9 @@ import lombok.RequiredArgsConstructor;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
-import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxChangeServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.EventAnswer;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
@@ -25,22 +23,24 @@ import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
-import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.helper.MailChangeHelper;
 import com.korur.oba.apps.mail.helper.MailInvitationHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
+import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.service.MailboxChangeService;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
-import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Changes mail on the mail server. There is no transaction: Oba's database holds nothing of it.
+ * Changes mail on the mail server.
+ *
+ * It runs outside any transaction on purpose: Oba's database holds nothing of it, and a transaction would hold a
+ * database connection for as long as the mail server takes.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -56,10 +56,11 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     private final MailboxAccessHelper mailboxAccessHelper;
     private final MailLocator mailLocator;
     private final MailChangeHelper mailChangeHelper;
+    private final MailInvitationHelper mailInvitationHelper;
     private final MailUndoTokenHelper mailUndoTokenHelper;
     private final StalwartSubmissionClient stalwartSubmissionClient;
-    private final MailInvitationHelper mailInvitationHelper;
     private final MailboxValidator mailboxValidator;
+    private final MailboxMapper mailboxMapper;
     private final LoggingService loggingService;
 
     @Override
@@ -68,12 +69,15 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
                 folder);
         // Drafts and Sent take no mail
         mailboxValidator.ensureMoveTarget(folder);
+        // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // The mail, in one of them
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Move it, and remember where it was
         MailRestore restore = mailChangeHelper.move(mailboxes, mail, folder.getRole());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
                 folder);
+        // What puts it back goes along with the answer
         return toResponse(restore);
     }
 
@@ -81,40 +85,52 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     public MailboxChangeResponse deleteMail(String mailId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVING, mailId,
                 MailboxConstant.ROLE_TRASH);
+        // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // The mail, in one of them
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Only the trash can be undone; the server never brings back a mail it destroyed
         MailRestore restore = mailChangeHelper.move(mailboxes, mail, MailboxConstant.ROLE_TRASH);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
                 MailboxConstant.ROLE_TRASH);
+        // What puts it back goes along with the answer
         return toResponse(restore);
     }
 
     @Override
     public MailboxChangeResponse markRead(String mailId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MARKING_READ, mailId);
+        // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // The mail, in one of them
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Mark it, and remember whether it was read before
         MailRestore restore = mailChangeHelper.mark(mailboxes, mail, Map.of(MailboxConstant.KEYWORD_SEEN, true));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MARKED_READ, mailId);
+        // What puts it back goes along with the answer
         return toResponse(restore);
     }
 
     @Override
     public MailboxChangeResponse answerInvitation(String mailId, MailboxInvitationAnswer answer) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.INVITATION_ANSWERING,
-                mailId);
+                mailId, answer);
+        // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // The mail, in one of them
         FoundMail mail = mailLocator.find(mailboxes, mailId);
-        MailInvitation invitation = findInvitation(mailboxes, mail);
-        // Answer it in the calendar, and mark the mail so that it no longer asks
+        // The invitation in it, which must be one to this user
+        MailInvitation invitation = mailboxValidator.ensureInvitation(mailInvitationHelper.find(mailboxes, mail),
+                mail);
+        // Answer it in the calendar, which tells the organizer
         EventAnswer earlierAnswer = mailInvitationHelper.answer(mailboxes, invitation, answer.getValue());
+        // The mail shows the answer and no longer asks
         MailRestore restore = mailChangeHelper.mark(mailboxes, mail, selectMarks(answer));
+        // The undo gives the earlier answer again and takes the mark away
+        String undoToken = mailUndoTokenHelper.write(new MailUndo(null, earlierAnswer, List.of(restore)));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.INVITATION_ANSWERED,
                 mailId, answer);
-        return new MailboxChangeResponse(mailUndoTokenHelper.write(
-                new MailUndo(null, earlierAnswer, List.of(restore))));
+        return mailboxMapper.toChangeResponse(undoToken);
     }
 
     @Override
@@ -126,40 +142,31 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // A mail that was sent is called back first; once it has left there is nothing to undo
         cancelSending(mailboxes, undo);
+        // The organizer hears the answer the user gave before
         restoreAnswer(mailboxes, undo);
+        // Each mail goes back to where it was
         restoreMails(mailboxes, undo);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.CHANGE_UNDONE,
                 undo.restores().size());
     }
 
     private MailboxChangeResponse toResponse(MailRestore restore) {
-        return new MailboxChangeResponse(mailUndoTokenHelper.write(new MailUndo(null, null, List.of(restore))));
+        return mailboxMapper.toChangeResponse(mailUndoTokenHelper.write(new MailUndo(null, null, List.of(restore))));
     }
 
     private void cancelSending(OpenMailboxes mailboxes, MailUndo undo) {
+        // Most changes sent nothing
         if (undo.submissionId() == null) {
             return;
         }
         boolean isInTime = stalwartSubmissionClient.cancelSending(mailboxes.accessToken(), mailboxes.ownAccountId(),
                 undo.submissionId());
-        if (!isInTime) {
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.SENDING_NOT_CANCELED,
-                    undo.submissionId());
-            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
-        }
-    }
-
-    private MailInvitation findInvitation(OpenMailboxes mailboxes, FoundMail mail) {
-        Optional<MailInvitation> invitation = mailInvitationHelper.find(mailboxes, mail);
-        if (invitation.isEmpty()) {
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_NOT_FOUND);
-            throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
-        }
-        return invitation.get();
+        mailboxValidator.ensureCanceled(isInTime, undo.submissionId());
     }
 
     private Map<String, Boolean> selectMarks(MailboxInvitationAnswer answer) {
         Map<String, Boolean> marks = new HashMap<>();
+        // The mark of the other answer goes, so the mail shows one
         for (MailboxInvitationAnswer possible : MailboxInvitationAnswer.values()) {
             marks.put(possible.getKeyword(), possible == answer);
         }
@@ -167,12 +174,14 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     }
 
     private void restoreAnswer(OpenMailboxes mailboxes, MailUndo undo) {
+        // Most changes answered nothing
         if (undo.earlierAnswer() != null) {
             mailInvitationHelper.restore(mailboxes, undo.earlierAnswer());
         }
     }
 
     private void restoreMails(OpenMailboxes mailboxes, MailUndo undo) {
+        // A change may have touched more than one mail
         for (MailRestore restore : undo.restores()) {
             mailChangeHelper.restore(mailboxes, restore);
         }

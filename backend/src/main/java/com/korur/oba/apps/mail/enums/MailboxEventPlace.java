@@ -13,11 +13,11 @@ import com.fasterxml.jackson.annotation.JsonValue;
  */
 public enum MailboxEventPlace {
 
-    // Online.
+    /** Online. */
     CHAT("chat"),
-    // At an address or in a room.
+    /** At an address or in a room. */
     OFFICE("office"),
-    // Neither: time the user keeps free.
+    /** Neither: time the user keeps free. */
     PRIVATE("private");
 
     private final String value;
@@ -26,7 +26,9 @@ public enum MailboxEventPlace {
         this.value = value;
     }
 
-    // Returns the name the web app knows the place by, in lower case.
+    /**
+     * Returns the name the web app knows the place by, in lower case.
+     */
     @JsonValue
     public String getValue() {
         return value;

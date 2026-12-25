@@ -27,13 +27,17 @@ public enum MailboxInvitationAnswer {
         this.keyword = keyword;
     }
 
-    // Returns the name the web app and the calendar both know the answer by.
+    /**
+     * Returns the name the web app and the calendar both know the answer by.
+     */
     @JsonValue
     public String getValue() {
         return value;
     }
 
-    // Returns the mark the answered mail gets.
+    /**
+     * Returns the mark the answered mail gets.
+     */
     public String getKeyword() {
         return keyword;
     }
