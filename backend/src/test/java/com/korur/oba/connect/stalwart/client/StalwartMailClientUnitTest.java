@@ -27,7 +27,9 @@ import com.korur.oba.connect.stalwart.config.StalwartConfig;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
@@ -82,10 +84,11 @@ class StalwartMailClientUnitTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"\"totalEmails\":null,\"unreadEmails\":0", "\"unreadEmails\":0"})
+        @ValueSource(strings = {"\"totalEmails\":null,\"unreadEmails\":0", "\"unreadEmails\":0",
+                "\"totalEmails\":\"many\",\"unreadEmails\":0"})
         @DisplayName("A folder without the number of its mails is a failure of the mail server")
         void folderWithoutNumbers_throwsBadGateway(String numbers) {
-            // Arrange: the server says null, or leaves the number out.
+            // Arrange: the server says null, leaves the number out, or writes a word.
             stalwart.answerMethod("Mailbox/get", "{\"list\":[{\"id\":\"f1\",\"role\":\"inbox\"," + numbers + "}]}");
 
             // Act and Assert: the caller may try again later.
@@ -106,7 +109,7 @@ class StalwartMailClientUnitTest {
                     + "\"receivedAt\":\"2026-12-24T09:00:00Z\",\"from\":[{\"name\":null,\"email\":\"a@b.test\"}]}]}");
 
             // Act: list the inbox.
-            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, "f1", " ", 50);
+            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, "f1", " ", null, 50);
 
             // Assert: newest first, with what the server said and nothing missing.
             assertThat(emails).extracting(StalwartEmail::id).containsExactly("m2", "m1");
@@ -123,7 +126,7 @@ class StalwartMailClientUnitTest {
             stalwart.answerMethod("Email/get", "{\"list\":[]}");
 
             // Act: search the folder.
-            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, "f1", " offer ", 50);
+            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, "f1", " offer ", null, 50);
 
             // Assert: both conditions were asked, and no mail text was.
             JsonNode query = stalwart.callsOf("Email/query").getFirst();
@@ -133,6 +136,34 @@ class StalwartMailClientUnitTest {
             assertThat(query.path("limit").asInt()).isEqualTo(50);
             assertThat(stalwart.callsOf("Email/get").getFirst().path("properties").toString())
                     .doesNotContain("bodyValues");
+        }
+
+        @Test
+        @DisplayName("The next page is counted from the last mail seen")
+        void nextPage_goesOnAfterTheLastMail() {
+            // Arrange: nothing older.
+            stalwart.answerMethod("Email/query", "{\"ids\":[]}");
+            stalwart.answerMethod("Email/get", "{\"list\":[]}");
+
+            // Act: go on after m1.
+            client.listEmails(TOKEN, ACCOUNT, "f1", null, "m1", 50);
+
+            // Assert: asked from that mail on, not by a number.
+            JsonNode query = stalwart.callsOf("Email/query").getFirst();
+            assertThat(query.path("anchor").asString()).isEqualTo("m1");
+            assertThat(query.path("anchorOffset").asInt()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A list that no longer has the mail to go on after is told apart from a missing mailbox")
+        void lastMailGone_throwsNotFound() {
+            // Arrange: the mail was moved elsewhere meanwhile.
+            stalwart.refuseMethod("Email/query", "anchorNotFound");
+
+            // Act and Assert: the caller can start again with the newest mails.
+            assertThatThrownBy(() -> client.listEmails(TOKEN, ACCOUNT, "f1", null, "m1", 50))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND.getMessage());
         }
     }
 

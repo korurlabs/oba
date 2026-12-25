@@ -14,9 +14,15 @@ import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -85,6 +91,37 @@ public class MailboxValidator {
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MEMBER_UNKNOWN);
         throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
+    }
+
+    /**
+     * Ensures the user is in a mailbox.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param mailbox   the mailbox asked for
+     * @throws NotFoundException NOT_MAILBOX_FOUND when it is not among them
+     */
+    public void ensureOpen(OpenMailboxes mailboxes, MailboxKey mailbox) {
+        // A mailbox the user is not in is not there for them
+        if (!mailboxes.accounts().containsKey(mailbox)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAILBOX_NOT_OPEN, mailbox);
+            throw new NotFoundException(ExceptionDomainStalwartError.NOT_MAILBOX_FOUND);
+        }
+    }
+
+    /**
+     * Ensures a page goes on after a mail of the mailbox it shows. That of another one says nothing about where.
+     *
+     * @param view   what is shown
+     * @param before the mail the page goes on after, or null for the newest mails
+     * @throws NotFoundException NOT_PAGE_START_FOUND for a mail of another mailbox
+     */
+    public void ensurePageStart(MailboxView view, String before) {
+        // A mail's id begins with the mailbox it is in
+        if (before != null && !before.startsWith(view.getMailbox().getValue() + MailLocation.SEPARATOR)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.PAGE_START_ELSEWHERE,
+                    before, view);
+            throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
+        }
     }
 
     /**
