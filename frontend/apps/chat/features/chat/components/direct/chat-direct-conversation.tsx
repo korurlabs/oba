@@ -103,7 +103,7 @@ export function ChatDirectConversation({
     setLinkedJump(jumpTo);
     if (jumpTo) {
       setJump(jumpTo);
-      // The message is in the conversation, which an open thread would cover on a phone.
+      // The link leads to the conversation, so its thread closes at every width; on a phone it would cover the message.
       setThreadId(null);
     }
   }
