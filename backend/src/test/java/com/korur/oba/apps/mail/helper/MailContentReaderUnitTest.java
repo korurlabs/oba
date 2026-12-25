@@ -183,6 +183,19 @@ class MailContentReaderUnitTest {
         }
 
         @Test
+        @DisplayName("HTML on which the parser fails does not keep the reader from the text")
+        void unreadableHtml_showsTheText() {
+            // Arrange: hundreds of open tags inside each other.
+            Map<String, StalwartEmailText> texts = texts("Hello", "<div><p><font><b>".repeat(520), false);
+
+            // Act and Assert: with a text of its own, and with the beginning when there is none.
+            assertThat(reader.read(mail(List.of(PLAIN), List.of(HTML)), texts, false))
+                    .isEqualTo(new MailContent("Hello", null, false, true));
+            assertThat(reader.read(mail(List.of(HTML), List.of(HTML)), texts, false))
+                    .isEqualTo(new MailContent("The beginning", null, false, true));
+        }
+
+        @Test
         @DisplayName("The most tags that are parsed keep the result small")
         void htmlAtTheTagLimit_staysSmall() {
             // Arrange: the same mail, just within the limit.

@@ -67,6 +67,7 @@ public final class StalwartJmapConstant {
     public static final String FIELD_IDENTITY_ID = "identityId";
     public static final String FIELD_IDS = "ids";
     public static final String FIELD_IDS_FOUND_BY = "#ids";
+    public static final String FIELD_IF_IN_STATE = "ifInState";
     public static final String FIELD_IN_MAILBOX = "inMailbox";
     public static final String FIELD_IS_ASCENDING = "isAscending";
     public static final String FIELD_IS_DEFAULT = "isDefault";
@@ -105,6 +106,7 @@ public final class StalwartJmapConstant {
     public static final String FIELD_SHOW_WITHOUT_TIME = "showWithoutTime";
     public static final String FIELD_SORT = "sort";
     public static final String FIELD_START = "start";
+    public static final String FIELD_STATE = "state";
     public static final String FIELD_STATUS = "status";
     public static final String FIELD_SUFFIX_PARTICIPATION_STATUS = "/participationStatus";
     public static final String FIELD_TEXT = "text";
@@ -147,7 +149,9 @@ public final class StalwartJmapConstant {
     public static final String CALL_LATEST = "latest";
     public static final String CALL_MAIL = "mail";
     public static final String CALL_MAILS = "mails";
+    public static final String CALL_MAIL_STATE = "mailState";
     public static final String CALL_NEWEST = "newest";
     public static final String CALL_SENDING = "sending";
+    public static final String CALL_SENDING_STATE = "sendingState";
     public static final String CALL_TEXTS = "texts";
 }
