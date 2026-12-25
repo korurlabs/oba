@@ -263,16 +263,6 @@ export function useSendMail(textKey: string, onSent: () => void) {
 
 const DRAFT_SAVED = "draft-saved";
 
-/** Saves the text as a new draft when the one it continues was sent or deleted elsewhere. */
-async function saveDraftAnyway(written: WrittenMail) {
-  try {
-    return await saveDraft(written);
-  } catch (error) {
-    if (!written.draftId || !isMailGone(error)) throw error;
-    return saveDraft({ ...written, draftId: null });
-  }
-}
-
 /** Undo takes the draft away again, so `putBack` then gives the written text back to the form. */
 export function useSaveDraft(
   textKey: string,
@@ -281,7 +271,7 @@ export function useSaveDraft(
 ) {
   const t = useTranslations("mail.changes");
   const drop = useDropMail();
-  return useUndoableChange(saveDraftAnyway, () => t("draftSaved"), {
+  return useUndoableChange(saveDraft, () => t("draftSaved"), {
     refresh: ({ draftId }) => {
       onSaved();
       drop(draftId);

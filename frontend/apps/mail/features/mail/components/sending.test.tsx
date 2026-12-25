@@ -256,23 +256,6 @@ describe("files", () => {
 });
 
 describe("a draft", () => {
-  test("that was deleted elsewhere is saved as a new one", async () => {
-    const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
-    await field(screen, "text").change("First");
-    await press(screen, "Save as draft");
-    await field(screen, "text").change("Second");
-    failRequests("post /mail/drafts", new Refusal(404, "MAIL_NOT_001"));
-    // The first try fails; the draft is then saved without the one it continued.
-    await press(screen, "Save as draft");
-    const drafts = requests.filter(({ line }) => line === "post /mail/drafts");
-    expect(drafts.map(({ body }) => (body as { draftId: string | null }).draftId)).toEqual([
-      null,
-      expect.any(String),
-      null,
-    ]);
-    expect(field(screen, "text").value).toBe("Second");
-  });
-
   test("of a forwarded mail takes the files along", async () => {
     const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla&compose=forward");
     await field(screen, "to").change("mert@korur.example");
