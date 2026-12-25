@@ -9,6 +9,21 @@ import {
 } from "./mail-queries";
 
 /**
+ * Gives the first HTML its data and never more than that. The mail functions
+ * still answer from the sample: the server holds it untouched, while the
+ * user's changes live only in the browser. Marked as old, the server's data
+ * never replaces what the browser holds, and the browser asks again at once.
+ */
+const FIRST_RENDER_ONLY = { updatedAt: 0 };
+
+function markFirstRenderOnly(queryClient: QueryClient): void {
+  for (const query of queryClient.getQueryCache().getAll()) {
+    if (query.state.data === undefined) continue;
+    queryClient.setQueryData(query.queryKey, query.state.data, FIRST_RENDER_ONLY);
+  }
+}
+
+/**
  * Notes a failed prefetch: the page still renders, and its hook asks again in
  * the browser. Only the reason is logged, because the whole error holds the
  * request with the user's access token.
@@ -30,6 +45,7 @@ export async function prefetchMailMenu(queryClient: QueryClient, owner: string):
       attempt(mailbox, queryClient.fetchQuery(membershipQuery(owner, mailbox)))
     ),
   ]);
+  markFirstRenderOnly(queryClient);
 }
 
 /**
@@ -47,10 +63,11 @@ export async function prefetchMails(
   const list = queryClient.fetchInfiniteQuery(mailListQuery(owner, filter));
   if (pickedId) {
     await Promise.all([attempt("list", list), open(pickedId)]);
-    return;
+  } else {
+    await attempt("list", list);
+    const cached = queryClient.getQueryData(mailListQuery(owner, filter).queryKey);
+    const first = cached?.pages[0]?.data?.items[0];
+    if (first) await open(first.id);
   }
-  await attempt("list", list);
-  const cached = queryClient.getQueryData(mailListQuery(owner, filter).queryKey);
-  const first = cached?.pages[0]?.data?.items[0];
-  if (first) await open(first.id);
+  markFirstRenderOnly(queryClient);
 }
