@@ -7,10 +7,10 @@ package com.korur.oba.connect.stalwart.dto;
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-24
- * @param id                 the server's id
+ * @param id                the server's id
  * @param name              the part of its address before the @
- * @param hasOwnPermissions  whether its permissions differ from those of its role
- * @param isBlocked          whether signing in is taken away
+ * @param hasOwnPermissions whether its permissions differ from those of its role
+ * @param isBlocked         whether nobody can sign in to it
  */
 public record StalwartUserAccount(String id, String name, boolean hasOwnPermissions, boolean isBlocked) {
 }

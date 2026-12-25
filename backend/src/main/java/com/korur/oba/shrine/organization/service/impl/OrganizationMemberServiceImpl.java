@@ -173,6 +173,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         if (clearedLogin != null) {
             auditGithubLoginChange(actor, organizationId, deletedMember.getId(), clearedLogin, null);
         }
+        // The restored member can use the apps again
         publishAccessGranted(deletedMember.getUser().getId(), organizationId);
     }
 
@@ -212,6 +213,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
             member.setStatus(OrganizationMemberStatus.ACTIVE);
             organizationMemberRepository.save(member);
 
+            // The member can use the apps again
             publishAccessGranted(userId, organizationId);
 
             auditService.log(auditLogMapper.toRequest(organizationId, actor.getId(),
@@ -289,6 +291,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         member = organizationMemberRepository.save(member);
 
         appAccessRevocationService.publishLostAppAccess(organizationId, holdersBefore);
+        // Something may be open to the new role only, or no longer
         applicationEventPublisher.publishEvent(new MemberRoleChangedEvent(userId, organizationId));
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
@@ -302,9 +305,8 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
     @Transactional
     public OrganizationMember saveMember(OrganizationMember member) {
         OrganizationMember saved = organizationMemberRepository.save(member);
-        if (saved.getStatus() == OrganizationMemberStatus.ACTIVE) {
-            publishAccessGranted(saved.getUser().getId(), saved.getOrganization().getId());
-        }
+        // A new or restored member can use the apps from now on
+        publishAccessGrantedIfActive(saved);
         return saved;
     }
 
@@ -419,6 +421,14 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
 
     private void publishAccessGranted(UUID userId, UUID organizationId) {
         applicationEventPublisher.publishEvent(AccessGrantedEvent.member(userId, organizationId));
+    }
+
+    private void publishAccessGrantedIfActive(OrganizationMember member) {
+        // A disabled membership gives no access
+        if (member.getStatus() == OrganizationMemberStatus.ACTIVE) {
+            applicationEventPublisher.publishEvent(AccessGrantedEvent.member(member.getUser().getId(),
+                    member.getOrganization().getId()));
+        }
     }
 
     private void publishAccessRevoked(UUID userId, UUID organizationId) {

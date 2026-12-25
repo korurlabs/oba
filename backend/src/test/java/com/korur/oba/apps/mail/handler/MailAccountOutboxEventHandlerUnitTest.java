@@ -4,6 +4,8 @@ package com.korur.oba.apps.mail.handler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -23,11 +25,30 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+/**
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-25
+ * @updated 2026-12-25
+ */
 @DisplayName("Handling the outbox events for the mail server")
 class MailAccountOutboxEventHandlerUnitTest {
 
     private final MailAccountService mailAccountService = mock(MailAccountService.class);
     private final MailAccountOutboxEventHandler handler = new MailAccountOutboxEventHandler(mailAccountService);
+
+    @Nested
+    @DisplayName("Choosing the events")
+    class Supports {
+
+        @ParameterizedTest
+        @EnumSource(ConnectOutboxSystem.class)
+        @DisplayName("Only those for the mail server are taken")
+        void system_isTheMailServer(ConnectOutboxSystem system) {
+            // Act and Assert: any other one has a handler of its own.
+            assertThat(handler.supports(system)).isEqualTo(system == ConnectOutboxSystem.STALWART);
+        }
+    }
 
     @Nested
     @DisplayName("Handling an event")
@@ -46,7 +67,6 @@ class MailAccountOutboxEventHandlerUnitTest {
             handler.handle(event);
 
             // Assert: the same ids arrive.
-            assertThat(handler.supports(ConnectOutboxSystem.STALWART)).isTrue();
             verify(mailAccountService).syncAccount(organizationId, userId);
         }
 

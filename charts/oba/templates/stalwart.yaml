@@ -1,0 +1,253 @@
+{{- if include "oba.stalwart.enabled" . }}
+{{- $ctx := dict "root" $ "name" "stalwart" }}
+{{- $name := include "oba.componentName" $ctx }}
+{{- $setup := .Files.Get "files/stalwart-setup.sh" }}
+{{- $config := include "oba.stalwart.config" . }}
+{{- $plan := include "oba.stalwart.plan" . | trim }}
+{{- $env := include "oba.stalwart.env" . }}
+{{- with .Values.stalwart }}
+{{- $image := printf "%s:%s" .image.repository .image.tag }}
+{{- $key := include "oba.stalwart.accountsSecret" $ }}
+{{- $local := not .postgresql.host }}
+{{- $claim := default (printf "%s-data" $name) .persistence.existingClaim }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-config
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+data:
+  config.json: {{ $config | quote }}
+  plan: |
+    {{- $plan | nindent 4 }}
+  setup.sh: |
+    {{- $setup | nindent 4 }}
+{{- if and $local (not .persistence.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $claim }}
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+  # Everyone's mail: turning the server or the release off never deletes it.
+  annotations:
+    helm.sh/resource-policy: keep
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- with .persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .persistence.size }}
+{{- end }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+  {{- with .serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+# The mail server never calls the Kubernetes API. Only its setup does, for the key.
+automountServiceAccountToken: false
+{{- if $key }}
+---
+# One Secret, which the Job of the generated Secrets makes. This account may not
+# create any: who can create and read one gets the token of every ServiceAccount.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ $key }}]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+spec:
+  # One replica, and the old pod stops first: only one process may open the
+  # RocksDB store, and several servers on one database need a coordinator.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "oba.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      # Nothing here follows the version of Oba, so a release of Oba does not
+      # restart the mail server.
+      labels:
+        {{- include "oba.selectorLabels" $ctx | nindent 8 }}
+        app.kubernetes.io/name: {{ include "oba.name" $ }}
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+        app.kubernetes.io/component: stalwart
+        {{- with .podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ printf "%s%s%s" $config $plan $setup | sha256sum }}
+        {{- with .podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .podSecurityContext | nindent 8 }}
+      volumes:
+        - name: data
+          {{- if $local }}
+          persistentVolumeClaim:
+            claimName: {{ $claim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: config
+          configMap:
+            name: {{ $name }}-config
+        - name: tmp
+          emptyDir: {}
+        {{- if $key }}
+        - name: kubernetes
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
+        {{- end }}
+        {{- with .tls.existingSecret }}
+        - name: tls
+          secret:
+            secretName: {{ . }}
+        {{- end }}
+      initContainers:
+        # Same image and store as the server. It runs at every start, so the
+        # chart's values always win over a change made in the store by hand.
+        - name: setup
+          image: {{ $image }}
+          imagePullPolicy: {{ .image.pullPolicy }}
+          command: ["sh", "/etc/stalwart/setup.sh"]
+          {{- include "oba.stalwart.container" (dict "values" . "env" $env "kubernetes" $key) | nindent 10 }}
+      containers:
+        - name: stalwart
+          image: {{ $image }}
+          imagePullPolicy: {{ .image.pullPolicy }}
+          ports:
+            - name: smtp
+              containerPort: 25
+            - name: http
+              containerPort: 8080
+          {{- include "oba.stalwart.container" (dict "values" . "env" $env) | nindent 10 }}
+          startupProbe:
+            httpGet:
+              path: /healthz/live
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz/live
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+      {{- pick . "nodeSelector" "tolerations" "affinity" | toYaml | nindent 6 }}
+---
+# Mailboxes for the API. Never give this Service an Ingress.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-service
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "oba.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8080
+      targetPort: http
+---
+# Mail from other servers. Port 25 is the only port the outside reaches.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-smtp
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+  {{- with .smtp.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .smtp.service.type }}
+  {{- if ne .smtp.service.type "ClusterIP" }}
+  # Local keeps the sender's address, which SPF and the spam filter judge.
+  externalTrafficPolicy: {{ .smtp.service.externalTrafficPolicy }}
+  {{- end }}
+  selector:
+    {{- include "oba.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: smtp
+      protocol: TCP
+      port: 25
+      targetPort: smtp
+{{- end }}
+{{- end }}

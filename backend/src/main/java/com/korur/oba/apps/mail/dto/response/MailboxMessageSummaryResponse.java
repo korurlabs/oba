@@ -27,33 +27,40 @@ public record MailboxMessageSummaryResponse(
         @Schema(description = "The mail's id", example = "own.eaaaaab", requiredMode = Schema.RequiredMode.REQUIRED)
         String id,
 
-        @Schema(description = "The folder it is in", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The folder it is in", example = "inbox", requiredMode = Schema.RequiredMode.REQUIRED)
         MailboxFolder folder,
 
-        @Schema(description = "The shared mailbox it arrived in; null for the user's own", nullable = true)
+        @Schema(description = "The shared mailbox it arrived in; null for the user's own", example = "info",
+                nullable = true)
         MailboxKey mailbox,
 
         @Schema(description = "The sender, or the recipient of a mail the user's side sent",
+                example = "{\"name\":\"Selin Kaya\",\"address\":\"selin@example.com\"}",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         MailboxContactResponse contact,
 
-        @Schema(description = "Whether the user's side sent it", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Whether the user's side sent it", example = "false",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         boolean isOutgoing,
 
         @Schema(description = "When it arrived or was sent (UTC)", example = "2026-12-24T09:00:00Z",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         Instant date,
 
-        @Schema(description = "The subject; empty when there is none", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The subject; empty when there is none", example = "Offer",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         String subject,
 
-        @Schema(description = "The beginning of the text", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The beginning of the text; empty when there is none",
+                example = "Hello Ayla, here is the offer", requiredMode = Schema.RequiredMode.REQUIRED)
         String preview,
 
-        @Schema(description = "Whether the user has not opened it", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Whether the user has not opened it", example = "true",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         boolean isUnread,
 
-        @Schema(description = "How the user answered it; null when they did not", nullable = true)
+        @Schema(description = "How the user answered it; null when they did not", example = "replied",
+                nullable = true)
         MailboxAnswer answer
 ) {
 }

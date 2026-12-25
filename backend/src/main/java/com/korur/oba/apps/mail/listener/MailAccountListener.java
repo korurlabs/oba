@@ -7,35 +7,17 @@ import org.springframework.stereotype.Component;
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
-// 3. Java SDK
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-
 // 4. Internal
-import com.korur.oba.apps.mail.constant.service.MailAccountLogConstant;
-import com.korur.oba.apps.mail.dto.internal.MailAccountSyncPayload;
-import com.korur.oba.apps.mail.properties.MailAccountProperties;
-import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
-import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
-import com.korur.oba.connect.outbox.enums.OutboxEventType;
-import com.korur.oba.connect.outbox.service.OutboxEventService;
-import com.korur.oba.dojo.logging.enums.LogLayer;
-import com.korur.oba.dojo.logging.enums.LogPrefix;
-import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.apps.mail.helper.MailAccountQueueHelper;
 import com.korur.oba.shrine.identity.event.UserEmailChangedEvent;
-import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.event.AccessGrantedEvent;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
 import com.korur.oba.shrine.organization.event.MemberRoleChangedEvent;
-import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
- * Queues a mail account to be brought in line whenever a member gains or loses access, or gets
- * another role or address. It writes the outbox event in
- * the transaction of that change, so neither happens without the other, and the change never waits for the mail
- * server. Organizations without a mail domain are passed over.
+ * Queues a mail account to be brought in line whenever a member gains or loses access, or gets another role or
+ * address. It writes the outbox event in the transaction of that change, so neither happens without the other, and the
+ * change never waits for the mail server.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -46,12 +28,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 @RequiredArgsConstructor
 public class MailAccountListener {
 
-    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailAccountListener.class);
-
-    private final MailAccountProperties mailAccountProperties;
-    private final OrganizationMemberQueryService organizationMemberQueryService;
-    private final OutboxEventService outboxEventService;
-    private final LoggingService loggingService;
+    private final MailAccountQueueHelper mailAccountQueueHelper;
 
     /**
      * Queues the accounts of the members who gained access.
@@ -60,7 +37,8 @@ public class MailAccountListener {
      */
     @EventListener
     public void onAccessGranted(AccessGrantedEvent event) {
-        queue(event.userId(), event.organizationId());
+        // A new member needs an account, and one who comes back needs theirs opened
+        mailAccountQueueHelper.queue(event.userId(), event.organizationId());
     }
 
     /**
@@ -70,7 +48,8 @@ public class MailAccountListener {
      */
     @EventListener
     public void onAccessRevoked(AccessRevokedEvent event) {
-        queue(event.userId(), event.organizationId());
+        // Without an organization or a user the event means all of them
+        mailAccountQueueHelper.queue(event.userId(), event.organizationId());
     }
 
     /**
@@ -80,7 +59,8 @@ public class MailAccountListener {
      */
     @EventListener
     public void onMemberRoleChanged(MemberRoleChangedEvent event) {
-        queue(event.userId(), event.organizationId());
+        // The role decides when the event is handled
+        mailAccountQueueHelper.queue(event.userId(), event.organizationId());
     }
 
     /**
@@ -90,34 +70,7 @@ public class MailAccountListener {
      */
     @EventListener
     public void onUserEmailChanged(UserEmailChangedEvent event) {
-        queue(event.userId(), null);
-    }
-
-    private void queue(UUID userId, UUID organizationId) {
-        for (UUID managedId : mailAccountProperties.getDomains().keySet()) {
-            // No organization in the event means every one the user is in
-            if (organizationId == null || organizationId.equals(managedId)) {
-                // Each event is written here and now, so a change that fails leaves none behind
-                List<UUID> memberIds = selectMembers(userId, managedId);
-                for (UUID memberId : memberIds) {
-                    outboxEventService.create(new OutboxCreateDTO(new MailAccountSyncPayload(managedId, memberId),
-                            OutboxEventType.MAIL_ACCOUNT_SYNC, ConnectOutboxSystem.STALWART));
-                }
-                loggingService.info(LOG_PREFIX, LogLayer.HANDLER, MailAccountLogConstant.SYNC_QUEUED, managedId,
-                        memberIds.size());
-            }
-        }
-    }
-
-    private List<UUID> selectMembers(UUID userId, UUID organizationId) {
-        if (userId != null) {
-            return List.of(userId);
-        }
-        List<UUID> memberIds = new ArrayList<>();
-        for (OrganizationMemberSummaryProjection member : organizationMemberQueryService.listActiveMemberSummaries(
-                organizationId, Instant.now())) {
-            memberIds.add(member.getUserId());
-        }
-        return memberIds;
+        // The same address counts in every organization of the user
+        mailAccountQueueHelper.queue(event.userId(), null);
     }
 }

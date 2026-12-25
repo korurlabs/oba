@@ -184,6 +184,7 @@ public class OrganizationServiceImpl implements OrganizationService {
 
             organization.setStatus(OrganizationStatus.ACTIVE);
             organizationRepository.save(organization);
+            // Every active member can use the apps again
             applicationEventPublisher.publishEvent(AccessGrantedEvent.organization(organizationId));
 
             auditService.log(auditLogMapper.toRequest(organizationId, user.getId(),

@@ -59,9 +59,9 @@ public final class MailDriveUpload implements MultipartFile {
         return name;
     }
 
-    // What the sender calls it is not to be trusted; Drive decides by the name.
     @Override
     public String getContentType() {
+        // What the sender calls it is not to be trusted; Drive decides by the name
         return MediaType.APPLICATION_OCTET_STREAM_VALUE;
     }
 
@@ -77,6 +77,7 @@ public final class MailDriveUpload implements MultipartFile {
 
     @Override
     public byte[] getBytes() throws IOException {
+        // The connection to the mail server ends with the reading
         try (InputStream content = getInputStream()) {
             return content.readAllBytes();
         }
@@ -84,13 +85,15 @@ public final class MailDriveUpload implements MultipartFile {
 
     @Override
     public InputStream getInputStream() {
+        // Fetched anew each time
         return mailboxQueryService.openAttachment(mailId, attachmentId).content();
     }
 
     @Override
     public void transferTo(File destination) throws IOException {
-        try (InputStream content = getInputStream(); OutputStream output = Files.newOutputStream(
-                destination.toPath())) {
+        // Both ends are closed, also when the mail server fails halfway
+        try (InputStream content = getInputStream();
+             OutputStream output = Files.newOutputStream(destination.toPath())) {
             content.transferTo(output);
         }
     }

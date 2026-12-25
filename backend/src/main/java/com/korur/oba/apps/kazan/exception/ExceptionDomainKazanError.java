@@ -219,6 +219,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_TICKET_NOT_EXPIRATION("KAZ_VAL_119", "Only an Expiration ticket has expiry reminders.", ExceptionCategory.VAL),
     // A general channel is read through its space, so it goes only into a live space of its own organization; a purpose channel is read by every member and goes into none.
     VAL_CHAT_CHANNEL_SPACE_MISMATCH("KAZ_VAL_125", "Only a General channel goes into a space, the space must be a chat space of this organization, and a channel does not change between General and another purpose.", ExceptionCategory.VAL),
+    // A space list an admin cannot scan at a glance stops helping anyone find a channel.
+    VAL_CHAT_SPACE_LIMIT_REACHED("KAZ_VAL_121", "Space limit reached: an organization has at most 50 chat spaces.", ExceptionCategory.VAL),
+    // Only someone who belongs to the organization and may open Chat can be named on one of its spaces.
+    VAL_CHAT_SPACE_MEMBER_INVALID("KAZ_VAL_122", "A space member must be an active member of this organization.", ExceptionCategory.VAL),
 
     VAL_DRILL_CLOSE_REQUIRES_OUTCOME("KAZ_VAL_120", "A drill can only be set to Done once its outcome is recorded.", ExceptionCategory.VAL),
 
@@ -273,6 +277,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // A playbook ID that matches no live playbook of the organization.
     NOT_PLAYBOOK_FOUND("KAZ_NOT_033", "Playbook not found.", ExceptionCategory.NOT),
+
+    // A space ID that matches no live space of the organization, or a space the caller does not read.
+    NOT_CHAT_SPACE_FOUND("KAZ_NOT_034", "Space not found.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),

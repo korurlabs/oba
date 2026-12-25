@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
+import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.helper.MailChangeHelper;
 import com.korur.oba.apps.mail.helper.MailComposeHelper;
 import com.korur.oba.apps.mail.helper.MailContentReader;
@@ -24,9 +26,12 @@ import com.korur.oba.apps.mail.helper.MailHtmlFilter;
 import com.korur.oba.apps.mail.helper.MailInvitationHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailSendHelper;
+import com.korur.oba.apps.mail.helper.MailSendRegister;
+import com.korur.oba.apps.mail.helper.MailSentHelper;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxEventMapper;
+import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.service.impl.MailboxCalendarQueryServiceImpl;
@@ -68,16 +73,16 @@ public final class MailTestBench implements AutoCloseable {
               {"id":"f-junk","role":"junk","totalEmails":3,"unreadEmails":3},
               {"id":"f-trash","role":"trash","totalEmails":5,"unreadEmails":0}]}""";
 
+    /** A mail in the inbox that brings an invitation. */
+    public static final String INVITING_MAIL = """
+            {"list":[{"id":"m1","mailboxIds":{"f-inbox":true},"subject":"Planning","attachments":[
+              {"partId":"2","blobId":"b-ics","type":"text/calendar","size":900}]}]}""";
+
     /** The addresses Ayla may send from: her own and that of the group she is in. */
     public static final String IDENTITIES = """
             {"list":[
               {"id":"i-own","name":"Ayla Demir","email":"ayla@example.test"},
               {"id":"i-info","name":"Ayla Demir","email":"info@example.test"}]}""";
-
-    /** A mail in the inbox that brings an invitation. */
-    public static final String INVITING_MAIL = """
-            {"list":[{"id":"m1","mailboxIds":{"f-inbox":true},"subject":"Planning","attachments":[
-              {"partId":"2","blobId":"b-ics","type":"text/calendar","size":900}]}]}""";
 
     public static final UUID ORGANIZATION = UUID.fromString("7b0a6f0e-3f0e-4a0e-9a55-1c1f1a6b2d01");
 
@@ -92,14 +97,14 @@ public final class MailTestBench implements AutoCloseable {
     public final MailboxValidator validator = new MailboxValidator(loggingService);
     public final MailboxAccessHelper accessHelper;
     public final MailLocator mailLocator;
-    public final MailUndoTokenHelper undoTokenHelper;
-    public final MailChangeHelper changeHelper;
-    public final StalwartCalendarClient calendarClient;
     public final MailInvitationHelper invitationHelper;
     public final MailboxCalendarQueryServiceImpl calendarService;
+    public final MailUndoTokenHelper undoTokenHelper;
+    public final MailChangeHelper changeHelper;
     public final MailboxChangeServiceImpl changeService;
     public final StalwartSubmissionClient submissionClient;
     public final MailboxWriteServiceImpl writeService;
+    public final MailSentHelper sentHelper;
     public final MailSendHelper sendHelper;
     public final MailboxQueryServiceImpl queryService;
 
@@ -121,42 +126,28 @@ public final class MailTestBench implements AutoCloseable {
         accessHelper = new MailboxAccessHelper(properties, request, accountProperties, jmapClient, validator,
                 loggingService);
         fileClient = config.stalwartFileClient(RestClient.builder(), properties);
-        mailLocator = new MailLocator(mailClient, loggingService);
-        calendarClient = config.stalwartCalendarClient(jmapClient, JsonMapper.builder().build());
-        invitationHelper = new MailInvitationHelper(calendarClient, loggingService);
-        calendarService = new MailboxCalendarQueryServiceImpl(accessHelper, invitationHelper,
-                new MailboxEventMapper(), calendarClient, loggingService);
-        queryService = new MailboxQueryServiceImpl(accessHelper, mailLocator,
-                new MailContentReader(new MailHtmlFilter()), invitationHelper, validator, new MailboxMessageMapper(),
-                mailClient, fileClient, loggingService);
-        undoTokenHelper = new MailUndoTokenHelper(JsonMapper.builder().build(), loggingService);
-        changeHelper = new MailChangeHelper(mailClient, config.stalwartMailWriteClient(jmapClient), mailLocator,
+        mailLocator = new MailLocator(validator, mailClient, loggingService);
+        StalwartCalendarClient calendarClient = config.stalwartCalendarClient(jmapClient, JsonMapper.builder().build());
+        invitationHelper = new MailInvitationHelper(validator, calendarClient, loggingService);
+        calendarService = new MailboxCalendarQueryServiceImpl(accessHelper, new MailboxEventMapper(), calendarClient,
                 loggingService);
+        queryService = new MailboxQueryServiceImpl(accessHelper, mailLocator,
+                new MailContentReader(new MailHtmlFilter(loggingService), loggingService), invitationHelper, validator,
+                new MailboxMapper(), new MailboxMessageMapper(), mailClient, fileClient, loggingService);
+        undoTokenHelper = new MailUndoTokenHelper(JsonMapper.builder().build(), loggingService);
+        changeHelper = new MailChangeHelper(validator, mailClient, config.stalwartMailWriteClient(jmapClient),
+                mailLocator, loggingService);
         submissionClient = config.stalwartSubmissionClient(jmapClient, JsonMapper.builder().build());
-        changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
-                submissionClient, invitationHelper, validator, loggingService);
-        sendHelper = new MailSendHelper(changeHelper, validator, submissionClient, loggingService);
+        changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, invitationHelper,
+                undoTokenHelper, submissionClient, validator, new MailboxMapper(), loggingService);
+        sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService);
+        sendHelper = new MailSendHelper(new MailSendRegister(loggingService), sentHelper, validator, submissionClient,
+                loggingService);
         writeService = new MailboxWriteServiceImpl(accessHelper, mailLocator, changeHelper,
-                new MailComposeHelper(submissionClient, loggingService), sendHelper, undoTokenHelper, validator,
-                mailClient, submissionClient, fileClient, loggingService);
+                new MailComposeHelper(submissionClient, validator, loggingService), sendHelper, undoTokenHelper,
+                validator, new MailboxMapper(), mailClient, submissionClient, fileClient, loggingService);
         accountProperties.setDomains(List.of(ORGANIZATION + ":example.test"));
         signIn(AYLA);
-    }
-
-    /** An event of Ayla and Berk on the morning of a day, as the mail server writes it. */
-    public static String event(String id, String day, String answer, String more) {
-        return """
-                {"id":"%s","uid":"uid-%s","title":"Planning","utcStart":"%sT08:00:00Z","utcEnd":"%sT09:00:00Z",
-                 "start":"%sT09:00:00","duration":"PT1H","timeZone":"Europe/Amsterdam","method":"request",
-                 "participants":{"p/1":{"name":"Berk","calendarAddress":"mailto:berk@example.test",
-                 "roles":{"owner":true}},
-                 "p/2":{"calendarAddress":"MAILTO:Ayla@example.test","participationStatus":"%s",
-                 "roles":{"attendee":true}}}%s}""".formatted(id, id, day, day, day, answer, more);
-    }
-
-    /** What the mail server answers for a list of events. */
-    public static String listed(String... events) {
-        return "{\"list\":[" + String.join(",", events) + "]}";
     }
 
     /** Signs a user in with the access token Keycloak gave them. */
@@ -178,6 +169,43 @@ public final class MailTestBench implements AutoCloseable {
         request.setAttribute(SecurityConstant.REQUEST_ATTRIBUTE_ORGANIZATION_MEMBER, OrganizationMember.builder()
                 .user(User.builder().email(email).build())
                 .organization(Organization.builder().id(organizationId).build()).build());
+    }
+
+    /** Asks for the newest mails of a view. */
+    public MailboxMessageQueryRequest query(MailboxView view, String search, int limit) {
+        MailboxMessageQueryRequest request = new MailboxMessageQueryRequest();
+        request.setView(view);
+        request.setSearch(search);
+        request.setLimit(limit);
+        return request;
+    }
+
+    /** Asks for the mails of a view that come after a given one. */
+    public MailboxMessageQueryRequest query(MailboxView view, String search, String before, int limit) {
+        MailboxMessageQueryRequest request = query(view, search, limit);
+        request.setBefore(before);
+        return request;
+    }
+
+    /** An event of Ayla and Berk on the morning of a day, as the mail server writes it. */
+    public static String event(String id, String day, String answer, String more) {
+        return """
+                {"id":"%s","uid":"uid-%s","title":"Planning","utcStart":"%sT08:00:00Z","utcEnd":"%sT09:00:00Z",
+                 "start":"%sT09:00:00","duration":"PT1H","timeZone":"Europe/Amsterdam","method":"request",
+                 "participants":{"p/1":{"name":"Berk","calendarAddress":"mailto:berk@example.test",
+                 "roles":{"owner":true}},
+                 "p/2":{"calendarAddress":"MAILTO:Ayla@example.test","participationStatus":"%s",
+                 "roles":{"attendee":true}}}%s}""".formatted(id, id, day, day, day, answer, more);
+    }
+
+    /** What the mail server answers for a calendar file that holds an event. */
+    public static String parsed(String event) {
+        return "{\"parsed\":{\"b-ics\":" + event + "}}";
+    }
+
+    /** What the mail server answers for a list of events. */
+    public static String listed(String... events) {
+        return "{\"list\":[" + String.join(",", events) + "]}";
     }
 
     @Override
