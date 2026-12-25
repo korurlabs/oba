@@ -24,6 +24,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
@@ -201,6 +202,31 @@ class MailboxValidatorUnitTest {
             // Act and Assert: she may not send from it.
             assertThatThrownBy(() -> bench.validator.ensureSender(Optional.empty(), MailboxKey.INFO))
                     .isInstanceOf(ValidationException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("The mailbox a reply leaves from")
+    class EnsureSenderMailbox {
+
+        private final FoundMail answered = new FoundMail(new MailLocation(MailboxKey.OWN, "acc-ayla", "m1"),
+                MailboxFolder.SENT, new MailFolders(List.of()), null);
+
+        @Test
+        @DisplayName("One the user is in is fine")
+        void openMailbox_passes() {
+            // Act and Assert: the mailbox is handed on.
+            assertThat(bench.validator.ensureSenderMailbox(Optional.of(MailboxKey.INFO), answered))
+                    .isEqualTo(MailboxKey.INFO);
+        }
+
+        @Test
+        @DisplayName("One the user has left is refused")
+        void leftMailbox_isRefused() {
+            // Act and Assert: the web app tells it from a wrong recipient by the code.
+            assertThatThrownBy(() -> bench.validator.ensureSenderMailbox(Optional.empty(), answered))
+                    .isInstanceOfSatisfying(ValidationException.class, refusal -> assertThat(refusal.getErrorCode())
+                            .isEqualTo(ExceptionDomainMailError.VAL_SENDER_NOT_ALLOWED.getCode()));
         }
     }
 
