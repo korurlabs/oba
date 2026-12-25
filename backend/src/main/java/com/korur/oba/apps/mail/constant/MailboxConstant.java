@@ -1,5 +1,10 @@
 package com.korur.oba.apps.mail.constant;
 
+// 3. Java SDK
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
 /**
  * Settings of the Mail app: how much of a mailbox is shown at once, and the marks Oba reads and sets on a mail.
  *
@@ -18,7 +23,42 @@ public final class MailboxConstant {
     public static final int PAGE_DEFAULT_SIZE = 50;
     // The id of a mail as the web app knows it: its mailbox and the mail server's id.
     public static final String MAIL_ID_PATTERN = "[a-z]{1,10}\\.[A-Za-z0-9_-]{1,255}";
+    public static final Pattern MAIL_ID = Pattern.compile(MAIL_ID_PATTERN);
+    public static final String MAIL_ID_REFUSED = "This is no id of a mail";
     public static final int SEARCH_MAX_LENGTH = 200;
+
+    // The server cuts each part of a mail's text here, and Oba the whole: enough for any letter, too little to
+    // keep the filter busy with a mail made to be slow.
+    public static final int TEXT_MAX_BYTES = 512 * 1024;
+    // The most text that is fetched of one mail, all parts together. A mail with more shows its beginning only.
+    public static final long TEXT_TOTAL_MAX_BYTES = 2L * 1024 * 1024;
+
+    // What the mail server's ids are made of; anything else is not sent to it.
+    public static final String SERVER_ID_PATTERN = "[A-Za-z0-9_-]{1,255}";
+    public static final String FILE_ID_REFUSED = "This is no id of a file";
+    public static final Pattern SERVER_ID = Pattern.compile(SERVER_ID_PATTERN);
+    // The marks of a mail, as they come back in an undo.
+    public static final Pattern KEYWORD = Pattern.compile("[$A-Za-z0-9_-]{1,50}");
+
+    public static final String ROLE_TRASH = "trash";
+    // A new mailbox has no folder with these roles; each gets this name when Oba first needs it.
+    public static final Map<String, String> NEW_FOLDER_NAMES = Map.of("archive", "Archive", "snoozed", "Later");
+
+    public static final String TYPE_HTML = "text/html";
+    public static final String TYPES_OF_TEXT = "text/";
+    public static final String TYPE_TEXT = "text/plain";
+    public static final String FILE_WITHOUT_NAME = "attachment";
+    public static final int FILE_NAME_MAX_LENGTH = 200;
+    // With its dot; what is longer is a sentence with a dot in it and no kind of file.
+    public static final int FILE_EXTENSION_MAX_LENGTH = 16;
+    // The largest file that is passed on (25 MiB), which is also about the most other mail servers accept.
+    public static final long FILE_MAX_BYTES = 25L * 1024 * 1024;
+
+    // The value of the Auto-Submitted header that means a person wrote the mail.
+    public static final String WRITTEN_BY_A_PERSON = "no";
+    // Senders nobody reads an answer at.
+    public static final List<String> AUTOMATIC_SENDERS = List.of("noreply", "no-reply", "donotreply",
+            "do-not-reply", "mailer-daemon");
 
     // The JMAP marks every mail program knows.
     public static final String KEYWORD_SEEN = "$seen";
@@ -27,4 +67,11 @@ public final class MailboxConstant {
     // Oba's own marks: how the user answered an invitation. They live on the mail, so Oba stores nothing.
     public static final String KEYWORD_ACCEPTED = "oba-accepted";
     public static final String KEYWORD_DECLINED = "oba-declined";
+
+    // Longer than any token Oba writes, which names four mails at most.
+    public static final int UNDO_TOKEN_MAX_LENGTH = 8000;
+
+    public static final String UNDO_TOKEN_REQUIRED_MESSAGE = "Name the token of the change to undo.";
+    public static final String UNDO_TOKEN_TOO_LONG_MESSAGE = "This is no token of a change.";
+    public static final String FOLDER_REQUIRED_MESSAGE = "Name the folder to move the mail to.";
 }
