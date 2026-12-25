@@ -19,6 +19,8 @@ public final class DeviceLoginProfileServiceLogConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
+    public static final String MISSING_LISTING = "Listing the Macs that need a login profile: limit={}";
+    public static final String MISSING_LISTED = "Listed the Macs that need a login profile: count={}";
     public static final String MAC_CLAIMING = "Claiming a Mac for its login profile: deviceId={}";
     public static final String MAC_CLAIMED = "Claimed a Mac for its login profile: deviceId={}, claimed={}";
     public static final String DELIVERING = "Delivering a login profile: deviceId={}";

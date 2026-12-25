@@ -59,6 +59,9 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
     private static final Instant NOW = Instant.parse("2026-12-22T10:00:00Z");
     private static final Instant REQUESTED_AFTER = Instant.parse("2026-12-22T09:30:00Z");
     private static final Instant RETRY_BEFORE = Instant.parse("2026-12-21T10:00:00Z");
+    // The claim and retry bounds of the run ten minutes after NOW.
+    private static final Instant NEXT_RUN_REQUESTED_AFTER = Instant.parse("2026-12-22T09:40:00Z");
+    private static final Instant NEXT_RUN_RETRY_BEFORE = Instant.parse("2026-12-21T10:10:00Z");
     private static final Instant FIRST_ENROLLED_AT = Instant.parse("2026-12-20T08:00:00Z");
     private static final String ISSUER = "https://auth.example.com/realms/staff";
     private static final String TEAM_ID = "TEAMID0000";
@@ -487,10 +490,9 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
             }
 
             // Act: the next run, ten minutes later, lists three Macs again.
-            Instant nextRun = NOW.plusSeconds(600);
             List<DeviceLoginProfileTargetProjection> secondRun = deviceLoginProfileRepository
-                    .findMacsMissingLoginProfile("com.korur.login", nextRun.minusSeconds(1800),
-                            nextRun.minusSeconds(86_400), 3);
+                    .findMacsMissingLoginProfile("com.korur.login", NEXT_RUN_REQUESTED_AFTER, NEXT_RUN_RETRY_BEFORE,
+                            3);
 
             // Assert: the newer Mac is reached, and none of the claimed Macs is listed again.
             List<UUID> secondRunMacs = new ArrayList<>();
