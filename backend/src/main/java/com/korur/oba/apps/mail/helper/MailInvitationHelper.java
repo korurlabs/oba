@@ -89,7 +89,7 @@ public class MailInvitationHelper {
                 mailboxes.ownAccountId(), from.minus(1, ChronoUnit.DAYS), until.plus(1, ChronoUnit.DAYS),
                 MailboxConstant.EVENT_LIMIT);
         // One of them is enough to take the user's time
-        boolean isFree = !hasOther(events, event, mailboxes.ownAddress(), zone);
+        boolean isFree = hasNoOther(events, event, mailboxes.ownAddress(), zone);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.TIME_CHECKED, isFree);
         return isFree;
     }
@@ -193,8 +193,8 @@ public class MailInvitationHelper {
         return Optional.of(new MailInvitation(file.get().blobId(), event.get()));
     }
 
-    private boolean hasOther(List<StalwartCalendarEvent> events, StalwartCalendarEvent event, String address,
-                             ZoneId zone) {
+    private boolean hasNoOther(List<StalwartCalendarEvent> events, StalwartCalendarEvent event, String address,
+                               ZoneId zone) {
         // The days around it are among them
         for (StalwartCalendarEvent other : events) {
             // The event itself can be in the calendar already
@@ -202,9 +202,9 @@ public class MailInvitationHelper {
             // One that ends when the other starts leaves the user free
             if (isOther && MailEventUtil.isBusy(other, address)
                     && MailEventUtil.isWithin(other, event.startsAt(zone), event.endsAt(zone), zone)) {
-                return true;
+                return false;
             }
         }
-        return false;
+        return true;
     }
 }
