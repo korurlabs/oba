@@ -40,7 +40,7 @@ public class MailboxMessageQueryRequest {
 
     @Schema(description = "The mail the page goes on after; without it the newest mails", nullable = true,
             example = "own.eaaaaab")
-    @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN, message = "This is no id of a mail")
+    @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN, message = MailboxConstant.MAIL_ID_REFUSED)
     private String before;
 
     @Schema(description = "The most mails of the page", example = "50", defaultValue = "50",

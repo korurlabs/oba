@@ -169,6 +169,17 @@ class MailboxControllerContractTest {
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("MAIL_NOT_001"));
         }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"m1", "own.", "own.a b", "own.\u0000"})
+        @DisplayName("An id without the form of a mail's id answers 422")
+        void malformedId_answers422(String mailId) throws Exception {
+            // Act and Assert: refused before anything reads or logs it.
+            mockMvc.perform(read("/mail/messages/" + mailId))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+            assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
+        }
     }
 
     @Nested
@@ -192,6 +203,16 @@ class MailboxControllerContractTest {
                     .andExpect(header().string("Content-Disposition",
                             org.hamcrest.Matchers.startsWith("attachment;")))
                     .andExpect(content().bytes(new byte[]{65, 66}));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"m1/attachments/G1", "own.m1/attachments/a b", "own.m1/attachments/a.b"})
+        @DisplayName("An id without the form of a mail's or a file's id answers 422")
+        void malformedId_answers422(String path) throws Exception {
+            // Act and Assert: refused before anything reads or logs it.
+            mockMvc.perform(read("/mail/messages/" + path))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         }
     }
 

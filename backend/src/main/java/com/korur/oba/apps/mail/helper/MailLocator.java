@@ -80,8 +80,12 @@ public class MailLocator {
      * @throws NotFoundException NOT_MAIL_FOUND when the id names none of these mailboxes
      */
     public MailLocation locate(OpenMailboxes mailboxes, String mailId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_LOCATING, mailId);
         // Any other id gets the answer for a mail that is not there
-        return mailboxValidator.ensureMail(findLocation(mailboxes, mailId), mailId);
+        MailLocation location = mailboxValidator.ensureMail(findLocation(mailboxes, mailId), mailId);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_LOCATED, mailId,
+                location.mailbox());
+        return location;
     }
 
     private Optional<MailLocation> findLocation(OpenMailboxes mailboxes, String mailId) {

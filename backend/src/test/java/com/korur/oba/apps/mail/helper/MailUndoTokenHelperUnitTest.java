@@ -17,7 +17,6 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
@@ -75,8 +74,8 @@ class MailUndoTokenHelperUnitTest {
         }
     }
 
-    static Stream<Arguments> wrongTokens() {
-        return Stream.of(Arguments.of("no Base64", "%%%"), Arguments.of("no JSON", tokenOf("hello")),
+    static List<Arguments> wrongTokens() {
+        return List.of(Arguments.of("no Base64", "%%%"), Arguments.of("no JSON", tokenOf("hello")),
                 Arguments.of("no list", tokenOf("{}")),
                 Arguments.of("no mails", tokenOf("{\"restores\":[]}")), Arguments.of("the word null", tokenOf("null")),
                 Arguments.of("an empty place among the mails", tokenOf("{\"restores\":[null]}")),
