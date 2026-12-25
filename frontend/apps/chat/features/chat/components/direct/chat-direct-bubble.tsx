@@ -40,7 +40,7 @@ function storedAnchor(): ChatBubbleAnchor {
   let raw: string | null = null;
   try {
     raw = window.localStorage.getItem(ANCHOR_KEY);
-    // eslint-disable-next-line no-empty -- reason: storage refused (a private window): the bubble starts in its corner
+    // eslint-disable-next-line no-empty -- reason: storage refused (a private window): the bubble starts where it does on a first visit
   } catch {}
   return parseChatBubbleAnchor(raw) ?? chatBubbleAnchor(defaultChatBubble(BUBBLE, viewport()), BUBBLE, viewport());
 }
@@ -61,7 +61,7 @@ function toolbarBox(): (ChatPoint & ChatSize) | null {
 }
 
 /**
- * The direct messages on every Kazan page, floating as a round button with
+ * The direct messages on every Chat page, floating as a round button with
  * the message icon and the unread count, or, once pinned, as "Messages" in
  * the top bar (see `ChatDirectToolbarButton`). Either opens the panel with
  * the inbox, a conversation, a new message and a group's info.

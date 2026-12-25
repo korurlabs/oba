@@ -12,8 +12,7 @@
  * "use client" module the functions would become client-reference proxies
  * and could not be called on the server.
  */
-import type { UserPreferences } from "@oba/shared/features/users/schema";
-import { ChatChannelPurpose, type ChatChannelResponse } from "../schemas";
+import { ChatChannelPurpose, ChatChannelType, type ChatChannelResponse } from "../schemas";
 
 /** The chat: redirects to a named channel. */
 export const CHATS_PATH = "/chats";
@@ -38,9 +37,6 @@ export function isChatServedChannel(channel: Pick<ChatChannelResponse, "purpose"
   return channel.purpose === ChatChannelPurpose.GENERAL;
 }
 
-/** Key in `userPreferences`: the reader's channel order per organization, `{ [orgId]: channelId[] }`. */
-const CHAT_CHANNEL_ORDER_KEY = "chatChannelOrder";
-
 /** The URL of a channel: its slug under `/chats`. */
 export function chatChannelPath(channel: Pick<ChatChannelResponse, "slug">): string {
   return `${CHATS_PATH}/${encodeURIComponent(channel.slug)}`;
@@ -49,8 +45,7 @@ export function chatChannelPath(channel: Pick<ChatChannelResponse, "slug">): str
 /**
  * The channel a chat path names, among `channels`: the GENERAL channel of
  * the slug on `/chats/<slug>`. Undefined on `/chats`, on any other path, and
- * for a slug no listed GENERAL channel holds. The channel found may be one
- * the reader cannot read (`member` false).
+ * for a slug no listed GENERAL channel holds.
  */
 export function chatRouteChannel(
   pathname: string,
@@ -87,33 +82,19 @@ export function chatRouteHref(
   return queryString ? `${path}?${queryString}` : path;
 }
 
-/** The reader's saved channel order of one organization; empty when none is saved or the value is not a list of ids. */
-function savedChannelOrder(preferences: UserPreferences | null | undefined, orgId: string): string[] {
-  const byOrganization = preferences?.[CHAT_CHANNEL_ORDER_KEY];
-  if (!byOrganization || typeof byOrganization !== "object") return [];
-  const order = (byOrganization as Record<string, unknown>)[orgId];
-  return Array.isArray(order) ? order.filter((id): id is string => typeof id === "string") : [];
-}
-
 /**
- * The channel `/chats` opens: the first GENERAL channel the reader can read
- * in their own order (the saved ids first, then server order). The chat view's channel order hook orders the channels the same
- * way. OWNER and ADMIN see private channels they are not on (`member` false)
- * and read none of their content, so such a channel is never chosen.
+ * The text channel a chat opens by default, in the shared order the server
+ * lists channels in (space, then group, then position), less `excludeIds`.
+ * A channel of a space the reader is on comes first: OWNER and ADMIN read
+ * every space, but open their own before one they only oversee.
  */
-export function defaultChatChannel(
-  channels: ChatChannelResponse[],
-  preferences: UserPreferences | null | undefined,
-  orgId: string,
+export function firstReadableChatChannel(
+  channels: readonly ChatChannelResponse[],
+  excludeIds: ReadonlySet<string> = new Set(),
 ): ChatChannelResponse | undefined {
-  const savedOrder = savedChannelOrder(preferences, orgId);
-  const rank = (channel: ChatChannelResponse) => {
-    const index = savedOrder.indexOf(channel.id);
-    return index === -1 ? savedOrder.length : index;
-  };
-  // A stable sort keeps server order among the channels that have no saved place.
-  const ordered = channels
-    .filter((channel) => channel.member && isChatServedChannel(channel))
-    .sort((a, b) => rank(a) - rank(b));
-  return ordered[0];
+  const candidates = channels.filter(
+    (channel) =>
+      channel.type === ChatChannelType.TEXT && isChatServedChannel(channel) && !excludeIds.has(channel.id),
+  );
+  return candidates.find((channel) => channel.member) ?? candidates[0];
 }

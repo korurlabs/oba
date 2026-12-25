@@ -12,6 +12,7 @@ const APP_ID_OF_GRANT: Record<GrantedApp, ObaAppId> = {
   OTAK: "otak",
   DRIVE: "drive",
   CHAT: "chat",
+  MAIL: "mail",
 };
 
 /**

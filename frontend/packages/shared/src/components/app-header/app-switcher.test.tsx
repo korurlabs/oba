@@ -34,7 +34,7 @@ const MANAGER: Membership[] = [
     name: "Korur",
     role: "OWNER",
     organizationStatus: "ACTIVE",
-    apps: ["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT"],
+    apps: ["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"],
   },
 ];
 let meResult: { data?: { success: boolean; data?: { organizations: Membership[] } } };
@@ -51,7 +51,7 @@ afterAll(() => {
 });
 
 const { AppSwitcher } = await import("./app-switcher");
-const { obaApps } = await import("../../constants/apps");
+const { menuApps } = await import("../../constants/apps");
 const { RuntimeConfigProvider } = await import("../../providers/RuntimeConfigProvider");
 
 // Origins of a deployment other than Korur's, so a link proves it came from the
@@ -70,8 +70,9 @@ const CONFIG = {
     ulak: "https://ulak.example.test",
     account: "https://account.example.test",
   },
+  vaultUrl: "https://vault.example.test",
 };
-const OBA_APPS = obaApps(CONFIG.appUrls);
+const OBA_APPS = menuApps(CONFIG);
 
 function renderSwitcher(switcher: React.ReactElement): string {
   return renderToStaticMarkup(
@@ -104,75 +105,49 @@ describe("AppSwitcher", () => {
     }
   });
 
-  test("lists Ulak first, then the product apps in catalogue order", () => {
+  test("lists the eight apps in menu order", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kazan" />);
-    const order = ["ulak", "kazan", "kaya", "kalkan", "otak", "drive", "chat"];
-    const positions = order.map((id) => html.indexOf(`${id}.name`));
+    const names = [...html.matchAll(/([a-z]+)\.name/g)].map((match) => match[1]);
 
-    expect(positions.every((position) => position >= 0)).toBe(true);
-    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(names).toEqual(["ulak", "kazan", "kaya", "kalkan", "otak", "chat", "drive", "vault"]);
   });
 
-  test("marks the current tile like the current organization and links the others in the grid look", () => {
-    const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
-    const current = html.match(
-      /<div aria-current="page" data-state="checked" class="([^"]*)"/
-    )?.[1];
+  test("opens the Chat app and the configured Vault", () => {
+    const html = renderSwitcher(<AppSwitcher currentAppId="ulak" />);
 
-    expect(current).toContain("data-[state=checked]:bg-[rgb(26_100_184/0.10)]");
-    expect(current).toContain("data-[state=checked]:before:w-0.5");
+    expect(html).toContain('href="https://chat.example.test"');
+    expect(html).toContain('href="https://vault.example.test"');
+  });
+
+  test("tints the current tile and says Current on it, without a line at its side", () => {
+    const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
+    const current = html.match(/<div aria-current="page" class="([^"]*)"/)?.[1] ?? "";
+
+    expect(current).toContain("bg-app-menu-current");
+    expect(current).toContain("rounded-lg");
+    expect(current).not.toMatch(/border|before:/);
+    expect(html.match(/>current</g)).toHaveLength(1);
+    expect(html).toMatch(/kaya\.name<span [^>]*>current</);
+  });
+
+  test("shows a visible outline on a focused link", () => {
+    const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
     const links = [...html.matchAll(/<a href="[^"]*" class="([^"]*)"/g)].map((m) => m[1] ?? "");
-    expect(links.length).toBeGreaterThan(0);
+
+    expect(links).toHaveLength(7);
     for (const link of links) {
-      expect(link).toContain("rounded-none");
-      expect(link).toContain("focus:bg-[rgb(47_143_233/0.08)]");
+      expect(link).toContain("focus-visible:outline-2");
+      // The sky theme sets the outline style of every focused element to none.
+      expect(link).toContain("focus-visible:outline-solid");
     }
   });
 
-  test("heads the grid with the ops group heading that labels it", () => {
+  test("heads the grid with the title that labels it", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
-    const id = html.match(/<p id="([^"]+)" class="[^"]*font-mono[^"]*">switchApp<\/p>/)?.[1];
+    const id = html.match(/<h2 id="([^"]+)" [^>]*>yourApps<\/h2>/)?.[1];
 
     expect(id).toBeDefined();
     expect(html).toContain(`role="group" aria-labelledby="${id}"`);
-  });
-
-  test("parts the tiles by hairlines inside the grid, never on its outer edge", () => {
-    const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
-    const tiles = [
-      ...html.matchAll(
-        /<(?:a href="[^"]*"|div aria-current="page" data-state="checked") class="([^"]*)"/g
-      ),
-    ].map((m) => (m[1] ?? "").split(" "));
-
-    expect(tiles).toHaveLength(7);
-    // Three full rows and a last tile alone: the left column of the full rows
-    // draws the vertical rule, and the last tile spans both columns and draws
-    // no bottom rule.
-    tiles.forEach((classes, index) => {
-      expect(classes.includes("border-e")).toBe(index % 2 === 0 && index < 6);
-      expect(classes.includes("border-b-0")).toBe(index === 6);
-      expect(classes.includes("col-span-2")).toBe(index === 6);
-    });
-  });
-
-  test("closes an even grid with a bottom row of two, neither spanning", () => {
-    meResult = {};
-    const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
-    const tiles = [
-      ...html.matchAll(
-        /<(?:a href="[^"]*"|div aria-current="page" data-state="checked") class="([^"]*)"/g
-      ),
-    ].map((m) => (m[1] ?? "").split(" "));
-
-    // Ulak stays hidden while the user is unknown, so six tiles remain in
-    // three full rows, and the bottom row draws no bottom rule.
-    expect(tiles).toHaveLength(6);
-    tiles.forEach((classes, index) => {
-      expect(classes.includes("border-e")).toBe(index % 2 === 0);
-      expect(classes.includes("border-b-0")).toBe(index >= 4);
-      expect(classes.includes("col-span-2")).toBe(false);
-    });
   });
 
   test("never lists Account, and marks no tile current inside Account", () => {
@@ -184,17 +159,13 @@ describe("AppSwitcher", () => {
     expect(html).toContain("kazan.name");
   });
 
-  test("shows each app's own mark beside its name, as tall as the name's line", () => {
+  test("shows one mark per tile, at the size of its drawing", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
-    const marks = [
-      ...html.matchAll(/<svg [^>]*viewBox="([^"]+)"[^>]*aria-hidden="true"[^>]*class="([^"]*)"/g),
-    ];
+    const marks = html.match(
+      /<svg [^>]*viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"/g
+    );
 
-    // One mark per tile, each drawn in the same square.
-    expect(marks.map((m) => m[1])).toEqual(Array(7).fill("0 0 24 24"));
-    for (const mark of marks) {
-      expect(mark[2]).toContain("h-5 w-auto");
-    }
+    expect(marks).toHaveLength(OBA_APPS.length);
   });
 
   test("offers the switch label on the trigger", () => {
@@ -370,6 +341,31 @@ describe("AppSwitcher app access", () => {
 
     expect(html).toContain("kazan.name");
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+  });
+
+  test("lists chat only when an active organization grants it", () => {
+    const chat = (organizations: Membership[]): boolean => {
+      meResult = withOrganizations(organizations);
+      return renderSwitcher(<AppSwitcher currentAppId="account" />).includes("chat.name");
+    };
+
+    expect(chat([member(["CHAT"])])).toBe(true);
+    expect(chat([member(["KAZAN"])])).toBe(false);
+    expect(chat([member(["CHAT"], "DISABLED")])).toBe(false);
+  });
+
+  test("lists vault for everyone and mail for nobody, not even with its grant", () => {
+    meResult = withOrganizations([member(["MAIL"])]);
+    expect(renderSwitcher(<AppSwitcher currentAppId="account" />)).not.toContain("mail.name");
+
+    // While the user is unknown the menu leaves most apps listed.
+    meResult = {};
+    expect(renderSwitcher(<AppSwitcher currentAppId="account" />)).not.toContain("mail.name");
+
+    meResult = withOrganizations([]);
+    const html = renderSwitcher(<AppSwitcher currentAppId="account" />);
+    expect(html).not.toContain("mail.name");
+    expect(html).toContain("vault.name");
   });
 
   test("never lists ulak for a user who only holds app grants", () => {

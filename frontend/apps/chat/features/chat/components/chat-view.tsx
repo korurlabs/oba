@@ -10,12 +10,10 @@ import {
   Keyboard,
   Loader2,
   Lock,
-  LogOut,
   Pencil,
   Plus,
   Settings2,
   Trash2,
-  Users,
   X,
 } from "lucide-react";
 import { usePathname, useRouter } from "@oba/shared/libs/i18n/navigation";
@@ -28,8 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "@oba/ui/sky/dropdown-menu";
 import { EmptyState } from "@oba/ui/sky/page-states";
-import { firstReadableChatChannel, useChatChannelOrder } from "../hooks/use-chat-channel-order";
-import { ChatReadableChannelProvider } from "../hooks/use-chat-channels";
+import { ChatReadableChannelProvider, useChatChannels } from "../hooks/use-chat-channels";
 import { useChatOrganizationId } from "../hooks/use-chat-messages";
 import { CHAT_KEYS } from "../hooks/query-keys";
 import { useChatParams } from "../hooks/use-chat-params";
@@ -43,21 +40,11 @@ import {
   chatRouteChannel,
   chatRouteHref,
   CHATS_PATH,
+  firstReadableChatChannel,
   LEGACY_CHANNEL_ID_PARAM,
 } from "../lib/chat-route";
-import {
-  ChatChannelType,
-  ChatChannelVisibility,
-  type ChatChannelResponse,
-  type ChatMessageResponse,
-} from "../schemas";
-import {
-  ChatChannelDeleteDialog,
-  ChatChannelDialog,
-  ChatChannelLeaveDialog,
-  useCanManageChatChannels,
-} from "./chat-channel-dialog";
-import { ChatChannelMembersDialog } from "./chat-channel-members-dialog";
+import { ChatChannelType, type ChatChannelResponse, type ChatMessageResponse } from "../schemas";
+import { ChatChannelDeleteDialog, ChatChannelDialog, useCanManageChatChannels } from "./chat-channel-dialog";
 import { ChatComposer, useChatCanWrite, type ChatComposerHandle } from "./chat-composer";
 import { ChatConnectionBanner } from "./chat-connection-banner";
 import { ChatMembersPopover } from "./chat-members-popover";
@@ -73,6 +60,7 @@ import { ChatThreadColumn, ChatThreadPanel } from "./chat-thread-panel";
 import { ChatThreadSummary } from "./chat-thread-summary";
 
 const NO_TYPING: readonly string[] = [];
+const NO_CHANNELS: ChatChannelResponse[] = [];
 
 /**
  * The chat of the reader's organization: the open channel's messages, read like a chat.
@@ -117,23 +105,20 @@ function ChatHeader({
   search?: ReactNode;
 }) {
   const t = useTranslations("chat.channel");
-  const tChannels = useTranslations("chat.channels");
 
   return (
     <header className="border-border bg-card flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 lg:px-6">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        {/* The header names only the channel. A private channel keeps its lock,
-            the one mark that changes who can read what is written here. */}
-        {channel?.visibility === ChatChannelVisibility.PRIVATE && (
-          <>
-            <Lock className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden />
-            <span className="sr-only">{tChannels("private")}</span>
-          </>
-        )}
+      <div className="flex min-w-0 grow basis-full items-center gap-2 md:basis-0">
         {/* The name stays the page heading for screen readers when a search field takes its place. */}
         <h1 className={search ? "sr-only" : "flex min-w-0 text-sm font-semibold"}>
           <span className="truncate">{channel?.name ?? t("title")}</span>
         </h1>
+        {/* The topic says what the channel is for; hidden while the search takes the name's place. */}
+        {channel?.topic && !search && (
+          <p className="text-muted-foreground border-border min-w-0 truncate border-l pl-2 text-xs" title={channel.topic}>
+            {channel.topic}
+          </p>
+        )}
         {search}
       </div>
       {controls}
@@ -146,26 +131,23 @@ function ChatHeader({
  * The URL is replaced, query kept, when it is not that channel's own path:
  * on `/chats` with an old `channelId` link, or after an admin renamed the
  * open channel (its slug follows the name). When the path names no channel,
- * names one the reader does not see, or one they cannot read (an admin not
- * on a private channel), the URL is replaced with the first readable channel
- * in the reader's order, and what pointed into the other channel (thread,
- * jump target) is dropped; with no readable channel at all it becomes `/chats`. A channel
- * that answers 404 `KAZ_NOT_015` was lost (the reader was removed, or it
- * became private or was deleted): it is skipped, the list is refetched, and
- * a notice names it.
+ * or one the reader does not see, the URL is replaced with the first text
+ * channel in the shared order, and what pointed into the other channel
+ * (thread, jump target) is dropped; with no text channel at all it becomes
+ * `/chats`. A channel that answers 404 `KAZ_NOT_015` was lost (the reader
+ * left its space, or it moved to another space or was deleted): it is
+ * skipped, the list is refetched, and a notice names it.
  */
 function useOpenChannel(orgId: string) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const channelsQuery = useChatChannelOrder();
-  const { channels, isSuccess, orderKnown } = channelsQuery;
-  // The first channel is picked in the reader's saved order, so both must be in.
-  const ready = isSuccess && orderKnown;
+  const channelsQuery = useChatChannels();
+  const { data: channels = NO_CHANNELS, isSuccess: ready } = channelsQuery;
   const [lostIds, setLostIds] = useState<ReadonlySet<string>>(() => new Set());
   const [lostName, setLostName] = useState<string | null>(null);
-  // Channels the reader deletes or leaves here: their 404 is expected and names no loss.
+  // Channels the reader deletes here: their 404 is expected and names no loss.
   const removingIdsRef = useRef(new Set<string>());
 
   const legacyChannelId = pathname === CHATS_PATH ? searchParams.get(LEGACY_CHANNEL_ID_PARAM) : null;
@@ -177,8 +159,7 @@ function useOpenChannel(orgId: string) {
   if (routeChannel && routeChannel.id !== followedId) setFollowedId(routeChannel.id);
   const current = routeChannel ?? channels.find((channel) => channel.id === followedId);
   // A voice channel holds no messages, so its path is replaced like an unreadable one.
-  const readable =
-    !!current && current.member && current.type === ChatChannelType.TEXT && !lostIds.has(current.id);
+  const readable = !!current && current.type === ChatChannelType.TEXT && !lostIds.has(current.id);
   const fallback =
     ready && !readable ? firstReadableChatChannel(channels, lostIds) : undefined;
 
@@ -550,9 +531,8 @@ function ChannelMessageList({ channelId, listRef, ...props }: ChannelMessageList
 }
 
 /**
- * The channel header's settings: create, change and delete a channel and
- * manage a private channel's members for OWNER and ADMIN; leaving a private
- * channel for any of its members. Hidden when the reader can do none of these.
+ * The channel header's settings: create, change and delete a channel for
+ * OWNER and ADMIN, and the keyboard shortcuts for every reader.
  */
 function ChannelMenu({
   channel,
@@ -561,9 +541,9 @@ function ChannelMenu({
   onShortcuts,
 }: {
   channel: ChatChannelResponse | undefined;
-  /** Called as the reader deletes or leaves the channel, whose next read is then expected to be 404. */
+  /** Called as the reader deletes the channel, whose next read is then expected to be 404. */
   onRemoving: (channelId: string) => void;
-  /** Called when that delete or leave fails, so the channel's 404 is unexpected again. */
+  /** Called when that delete fails, so the channel's 404 is unexpected again. */
   onRemoveFailed: (channelId: string) => void;
   /** Opens the keyboard shortcuts (also Mod+/), which every reader can see, so the menu is always there. */
   onShortcuts: () => void;
@@ -573,12 +553,7 @@ function ChannelMenu({
   const router = useRouter();
   const canManage = useCanManageChatChannels();
   const [dialog, setDialog] = useState<"create" | "change" | null>(null);
-  const [membersOpen, setMembersOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [leaveOpen, setLeaveOpen] = useState(false);
-
-  const isPrivate = channel?.visibility === ChatChannelVisibility.PRIVATE;
-  const canLeave = isPrivate && !!channel?.member;
 
   return (
     <>
@@ -601,23 +576,11 @@ function ChannelMenu({
               {t("change")}
             </DropdownMenuItem>
           )}
-          {canManage && isPrivate && (
-            <DropdownMenuItem onClick={() => setMembersOpen(true)}>
-              <Users className="h-3.5 w-3.5" />
-              {t("manageMembers")}
-            </DropdownMenuItem>
-          )}
           <DropdownMenuItem onClick={onShortcuts}>
             <Keyboard className="h-3.5 w-3.5" />
             {tShortcuts("button")}
           </DropdownMenuItem>
-          {channel && (canLeave || canManage) && <DropdownMenuSeparator />}
-          {canLeave && (
-            <DropdownMenuItem onClick={() => setLeaveOpen(true)}>
-              <LogOut className="h-3.5 w-3.5" />
-              {t("leaveChannel")}
-            </DropdownMenuItem>
-          )}
+          {canManage && channel && <DropdownMenuSeparator />}
           {canManage && channel && (
             <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
               <Trash2 className="h-3.5 w-3.5" />
@@ -634,7 +597,6 @@ function ChannelMenu({
             channel={dialog === "change" ? channel : undefined}
             onCreated={(created) => router.push(chatChannelPath(created))}
           />
-          <ChatChannelMembersDialog channel={membersOpen ? (channel ?? null) : null} onClose={() => setMembersOpen(false)} />
           <ChatChannelDeleteDialog
             channel={deleteOpen ? (channel ?? null) : null}
             onClose={() => setDeleteOpen(false)}
@@ -643,12 +605,6 @@ function ChannelMenu({
           />
         </>
       )}
-      <ChatChannelLeaveDialog
-        channel={leaveOpen ? (channel ?? null) : null}
-        onClose={() => setLeaveOpen(false)}
-        onRemoving={onRemoving}
-        onRemoveFailed={onRemoveFailed}
-      />
     </>
   );
 }

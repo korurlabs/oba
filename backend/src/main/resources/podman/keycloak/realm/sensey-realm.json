@@ -4,6 +4,39 @@
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 864000,
   "ssoSessionMaxLifespan": 2592000,
+  "clientTemplates": [
+    {
+      "name": "urn:ietf:params:oauth:scope:mail",
+      "description": "Lets an access token read and send the mail of its user",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" },
+      "protocolMappers": [
+        {
+          "name": "stalwart audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "stalwart",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "urn:ietf:params:oauth:scope:contacts",
+      "description": "Lets an access token use the contacts of its user",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" }
+    },
+    {
+      "name": "urn:ietf:params:oauth:scope:calendars",
+      "description": "Lets an access token use the calendars of its user",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" }
+    }
+  ],
   "clients": [
     {
       "clientId": "oba-jwt-test-client",
@@ -56,8 +89,7 @@
         "http://localhost:3018/*",
         "http://localhost:3019/*",
         "http://localhost:3020/*",
-        "http://localhost:3021/*",
-        "http://localhost:3022/*"
+        "http://localhost:3021/*"
       ],
       "webOrigins": [
         "http://localhost:3000",
@@ -75,13 +107,41 @@
         "http://localhost:3018",
         "http://localhost:3019",
         "http://localhost:3020",
-        "http://localhost:3021",
-        "http://localhost:3022"
+        "http://localhost:3021"
       ],
       "fullScopeAllowed": true,
       "attributes": {
-        "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:3001/*##http://localhost:3002/*##http://localhost:3003/*##http://localhost:3004/*##http://localhost:3005/*##http://localhost:3006/*##http://localhost:3007/*##http://localhost:3008/*##http://localhost:3014/*##http://localhost:3016/*##http://localhost:3017/*##http://localhost:3018/*##http://localhost:3019/*##http://localhost:3020/*##http://localhost:3021/*##http://localhost:3022/*"
+        "post.logout.redirect.uris": "http://localhost:3000/*##http://localhost:3001/*##http://localhost:3002/*##http://localhost:3003/*##http://localhost:3004/*##http://localhost:3005/*##http://localhost:3006/*##http://localhost:3007/*##http://localhost:3008/*##http://localhost:3014/*##http://localhost:3016/*##http://localhost:3017/*##http://localhost:3018/*##http://localhost:3019/*##http://localhost:3020/*##http://localhost:3021/*"
       }
+    },
+    {
+      "clientId": "oba-mail",
+      "name": "Korur Mail",
+      "description": "Confidential client of Korur Mail only: its tokens may open the user's mailbox",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "authorizationServicesEnabled": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "oba-mail-local-dev-secret",
+      "redirectUris": ["http://localhost:3022/api/auth/callback/keycloak"],
+      "webOrigins": [],
+      "fullScopeAllowed": true,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3022/api/auth/logout"
+      },
+      "defaultClientScopes": ["acr", "basic", "email", "profile", "roles", "web-origins"],
+      "optionalClientScopes": [
+        "urn:ietf:params:oauth:scope:calendars",
+        "urn:ietf:params:oauth:scope:contacts",
+        "urn:ietf:params:oauth:scope:mail"
+      ]
     },
     {
       "clientId": "oba-cli",

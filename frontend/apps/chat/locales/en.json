@@ -20,14 +20,7 @@
     }
   },
   "sidebar": {
-    "navigation": "Navigation",
-    "chats": "Chats",
-    "language": "Language",
-    "unread": "{count} unread",
-    "unreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
-    "unreadMentionsCapped": "{count} unread, more than {mentions} notifications",
-    "hideChannels": "Hide channels",
-    "showChannels": "Show channels"
+    "language": "Language"
   },
   "organizationGate": {
     "title": "No organization yet",
@@ -42,7 +35,6 @@
   "chat": {
     "channel": {
       "title": "Chat",
-      "postDailyUpdate": "Post daily update",
       "logLabelNamed": "Messages in {name}"
     },
     "list": {
@@ -69,11 +61,11 @@
       "jumpNotFound": "That message no longer exists.",
       "empty": {
         "title": "No messages yet",
-        "description": "Say hello to your team, or post your daily update."
+        "description": "Say hello to your team."
       },
       "noOrganization": {
         "title": "No organization",
-        "description": "Join or create an organization to use the Updates channel."
+        "description": "Join or create an organization to use Chat."
       }
     },
     "message": {
@@ -227,7 +219,6 @@
       "create": "Create thread",
       "cancel": "Cancel",
       "defaultTitle": "Thread",
-      "dailyUpdateTitle": "Daily update - {name} - {day}",
       "settings": {
         "title": "Edit thread",
         "name": "Thread name",
@@ -273,16 +264,10 @@
       "jump": "Jump",
       "jumpTo": "Jump to the message by {name}"
     },
-    "filters": {
-      "person": "Person",
-      "peopleUnavailable": "The people of this channel could not be loaded."
-    },
     "search": {
       "button": "Search",
       "title": "Search messages",
       "placeholder": "Search messages…",
-      "updatesPlaceholder": "Search updates…",
-      "pullRequestsPlaceholder": "Search pull requests…",
       "author": "Author",
       "anyAuthor": "Any author",
       "selectedAuthor": "Selected author",
@@ -314,8 +299,8 @@
       "loadError": "Members could not be loaded.",
       "retry": "Try again",
       "empty": "No members",
-      "online": "Online — {count}",
-      "offline": "Offline — {count}",
+      "online": "Online ({count})",
+      "offline": "Offline ({count})",
       "statusOnline": "online",
       "statusOffline": "offline"
     },
@@ -358,7 +343,7 @@
     "shortcuts": {
       "button": "Keyboard shortcuts",
       "title": "Keyboard shortcuts",
-      "description": "Shortcuts of the Updates channel. They pause while a dialog, popover or menu is open.",
+      "description": "Shortcuts of Chat. They pause while a dialog, popover or menu is open.",
       "or": "or",
       "groups": {
         "composer": "Writing a message",
@@ -408,119 +393,62 @@
       }
     },
     "channels": {
-      "listLabel": "Channels",
       "loadError": "Channels could not be loaded.",
       "retry": "Try again",
-      "empty": "No channels",
       "new": "New channel",
       "unread": "{count} unread",
       "unreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
-      "dailyUpdatesBadge": "Daily updates",
-      "notMember": "You are not a member of this private channel. Open its members to add yourself.",
       "joinVoice": "Join the call in {name}",
-      "rowActions": "Actions for {name}",
-      "moveUp": "Move up",
-      "moveDown": "Move down",
-      "orderSaveError": "Your channel order could not be saved.",
-      "drag": {
-        "picked": "Picked up {name}.",
-        "over": "{name} is at position {position} of {total}.",
-        "dropped": "{name} was dropped at position {position} of {total}.",
-        "cancelled": "{name} was not moved."
-      },
-      "private": "Private channel",
       "menu": "Channel settings",
       "change": "Change channel",
-      "manageMembers": "Manage members",
-      "leaveChannel": "Leave channel",
       "deleteChannel": "Delete channel",
       "created": "Channel created.",
       "updated": "Channel saved.",
       "deleted": "{name} was deleted.",
-      "left": "You left {name}.",
       "lost": {
         "title": "You no longer have access to this channel",
-        "description": "It was deleted or made private, or you were removed from it.",
+        "description": "It was deleted or moved to another space, or you no longer read its space.",
         "notice": "You no longer have access to {name}. Another channel is open now.",
         "dismiss": "Dismiss"
       },
       "none": {
         "title": "No channels",
-        "description": "There is no channel you can read. An owner or admin of the organization can create one or add you to one."
+        "description": "There is no channel you can read. An owner or admin of the organization can create one or add you to a space."
       },
       "dialog": {
         "createTitle": "New channel",
-        "createDescription": "Everyone in the organization reads a public channel. Only its members read a private channel.",
+        "createDescription": "The channel's space decides who reads it: everyone on the space reads all its channels.",
         "changeTitle": "Change channel",
-        "changeDescription": "Change the name, who can read the channel, and its purpose.",
+        "changeDescription": "Change the name, the space and group the channel is listed in, and its topic.",
         "name": "Name",
         "namePlaceholder": "For example: design",
         "type": "Type",
         "typeText": "Text: messages and threads",
         "typeVoice": "Voice: talk, camera and screen share",
-        "visibility": "Visibility",
-        "visibilityPublic": "Public: everyone in the organization",
-        "visibilityPrivate": "Private: only its members",
-        "makesPublicWarning": "All past messages of this channel become visible to the whole organization.",
-        "members": "Members",
-        "membersHint": "You are added as a member yourself.",
-        "membersAuthorsHint": "Everyone who wrote in this channel is selected. You are added as a member yourself.",
-        "membersPlaceholder": "Choose members",
-        "membersSearch": "Search members",
-        "purpose": "Purpose",
-        "purposeGeneral": "General",
-        "purposeDailyUpdates": "Daily updates",
-        "purposePullRequests": "Pull requests",
-        "autoPostPrivate": "This purpose needs a public channel. Make the channel public or choose General.",
-        "dailyUpdatesTaken": "{name} receives the daily updates. Set that channel to General first to choose Daily updates here.",
-        "pullRequestsTaken": "{name} is the pull requests channel. Set that channel to General first to choose Pull requests here.",
         "saving": "Saving…",
         "save": "Save",
-        "create": "Create"
+        "create": "Create",
+        "space": "Space",
+        "group": "Group",
+        "noGroup": "No group (top of the space)",
+        "topic": "Topic",
+        "topicPlaceholder": "What the channel is for",
+        "nameRequired": "Enter a name.",
+        "nameTooLong": "Use at most 80 characters.",
+        "spaceRequired": "Choose a space.",
+        "topicTooLong": "Use at most 250 characters."
       },
       "delete": {
         "title": "Delete {name}?",
         "description": "The channel is removed for everyone, with its messages, threads and files.",
-        "descriptionDailyUpdates": "The channel is removed for everyone, with its messages, threads and files. New daily updates will not appear in the chat until another channel gets the daily updates purpose.",
-        "descriptionPullRequests": "The channel is removed for everyone, with its messages, threads and files. New pull requests will not appear in the chat until another channel gets the pull requests purpose.",
         "cancel": "Cancel",
         "confirm": "Delete"
       },
-      "leave": {
-        "title": "Leave {name}?",
-        "description": "You will no longer see this private channel. Only an owner or admin can add you again.",
-        "cancel": "Cancel",
-        "confirm": "Leave"
-      },
-      "members": {
-        "title": "Members of {name}",
-        "description": "Only the members of a private channel read its messages.",
-        "listLabel": "Channel members",
-        "loading": "Loading members…",
-        "loadError": "Members could not be loaded.",
-        "retry": "Try again",
-        "empty": "No members",
-        "you": "You",
-        "me": "{name} (you)",
-        "remove": "Remove {name}",
-        "add": "Add members",
-        "addPlaceholder": "Choose people",
-        "addSearch": "Search people",
-        "addButton": "Add",
-        "added": "{count, plural, one {# member added.} other {# members added.}}",
-        "removed": "{name} was removed from the channel.",
-        "notOnList": "You are not a member of this private channel, so its members are hidden from you.",
-        "addMe": "Add me"
-      },
       "errors": {
-        "membersNotExpected": "Members can only be chosen when a channel becomes private.",
-        "notPrivate": "Members are managed only in a private channel.",
-        "purposePrivate": "Set this channel to General before making it private.",
         "purposeTaken": "Another channel already has this purpose. Delete that channel first.",
-        "memberNotActive": "Everyone you add must be an active member of the organization.",
         "notFound": "This channel no longer exists, or you no longer have access to it.",
         "notAllowed": "Only an owner or admin of the organization can do this.",
-        "noChatAccess": "Everyone you add must have Chat access. An owner or admin can grant it in the Admin app."
+        "changed": "Someone else changed this channel. Its name is now \"{name}\". The fields you did not edit show the new values. Look at them, then save again."
       }
     },
     "forward": {
@@ -655,6 +583,79 @@
       "readByAll": "Read by everyone",
       "readHeading": "Read",
       "notReadYet": "Not read yet"
+    },
+    "spaces": {
+      "railLabel": "Spaces",
+      "private": "Direct messages",
+      "notMember": "not a member",
+      "members": "{count, plural, one {# member} other {# members}}",
+      "menu": "Menu of {name}",
+      "settings": "Space settings",
+      "createChannel": "Create channel",
+      "createGroup": "Create group",
+      "channelsLabel": "Channels of {name}",
+      "empty": "No channels in this space yet.",
+      "loadError": "Spaces could not be loaded.",
+      "retry": "Try again",
+      "collapseSaveError": "Your closed groups could not be saved.",
+      "create": "New space",
+      "newChannel": "New channel",
+      "changeGroup": "Change group {name}",
+      "dialog": {
+        "createTitle": "New space",
+        "changeTitle": "Space settings",
+        "description": "The people you add and the members of the organization groups you choose read every channel of the space.",
+        "name": "Name",
+        "namePlaceholder": "For example: Engineering",
+        "nameRequired": "Enter a name.",
+        "nameTooLong": "Use at most 80 characters.",
+        "people": "Add people",
+        "peopleHint": "You are added yourself.",
+        "peopleChangeHint": "People who read the space already are not listed.",
+        "peoplePlaceholder": "Choose people",
+        "peopleSearch": "Search people",
+        "named": "Named people",
+        "removePerson": "Remove {name}",
+        "personRemoved": "{name} was removed from the named people.",
+        "groups": "Organization groups",
+        "groupsPlaceholder": "Add a group",
+        "groupsEmpty": "No organization group is assigned.",
+        "peopleLoadError": "The people could not be loaded.",
+        "groupsLoadError": "Organization groups could not be loaded.",
+        "groupMembers": "{count, plural, one {# member} other {# members}}",
+        "removeGroup": "Remove {name}",
+        "tooManyMembers": "Add at most 200 people at once.",
+        "tooManyGroups": "Choose at most 50 groups.",
+        "delete": "Delete space",
+        "deleteTitle": "Delete {name}?",
+        "deleteDescription": "The space and its groups of channels are removed for everyone. This cannot be undone.",
+        "deleteBlocked": "Move or delete its channels to delete this space.",
+        "created": "Space created.",
+        "saved": "Space saved.",
+        "changedElsewhere": "Someone else changed this space. Its name is now \"{name}\". Look at it, then save again to use your name.",
+        "deleted": "{name} was deleted."
+      },
+      "groupDialog": {
+        "createTitle": "New group",
+        "changeTitle": "Change group",
+        "description": "A group lists channels of the space under one heading.",
+        "namePlaceholder": "For example: Projects",
+        "delete": "Delete group",
+        "deleteHint": "Its channels move to the top of the space.",
+        "created": "Group created.",
+        "saved": "Group saved.",
+        "changedElsewhere": "Someone else changed this group. Its name is now \"{name}\". Look at it, then save again to use your name."
+      },
+      "layout": {
+        "instructions": "To move a channel or a group, press Space or Enter, move it with the arrow keys, and press Space or Enter again to drop it. Press Escape to cancel.",
+        "move": "Move {name}",
+        "top": "the top of the space",
+        "picked": "Picked up {name}.",
+        "over": "{name} is over {target}.",
+        "dropped": "{name} was dropped on {target}.",
+        "cancelled": "{name} was not moved.",
+        "changed": "Someone else changed this space, so your move was not saved. The list now shows the current order."
+      }
     }
   },
   "voice": {

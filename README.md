@@ -27,7 +27,7 @@ Kazan is where the work happens and Kalkan is where the standard is kept. A defi
 
 Oba is not a monitoring tool. It stores no metrics or logs and evaluates no alert rules. It takes signals from the monitoring and security tools an organization already runs, and answers what a signal means, who is on it and how its handling is proven. A status that stops arriving is shown as unknown, never as the last green value.
 
-The `oba` CLI reaches every app from the terminal (`oba kazan`, `oba otak`, `oba kalkan`, `oba kaya`, `oba ulak`, `oba drive`), so agents work through the same API as people. `kazan-mobile` is the Kazan app for phones.
+The `oba` CLI reaches every app from the terminal (`oba kazan`, `oba otak`, `oba kalkan`, `oba kaya`, `oba ulak`, `oba drive`, `oba chat`), so agents work through the same API as people. `kazan-mobile` is the Kazan app for phones.
 
 ## Architecture
 
@@ -36,7 +36,7 @@ The backend is Spring Boot 4.2 on Java 25 with Maven, PostgreSQL 16 with Flyway 
 ```
 backend/             the Oba API (package com.korur.oba): apps under apps.<app>; platform packages dojo, shrine, connect
 frontend/
-  apps/              kazan, otak, drive, chat, kalkan, kaya, ulak, account, kazan-mobile
+  apps/              kazan, otak, drive, chat, kalkan, kaya, ulak, account, mail, kazan-mobile
   packages/          ui, shared
   tooling/           eslint, prettier and typescript configs
 cli/oba/             the oba CLI
@@ -78,7 +78,7 @@ cd apps/kazan
 bun run dev
 ```
 
-Each web app has a fixed dev port: `kazan` 3002, `kaya` 3014, `ulak` 3016, `account` 3017, `otak` 3018, `kalkan` 3019, `drive` 3020, `chat` 3021, `mail` 3022. An app reads `API_BASE_URL` (`http://localhost:8080`), `AUTH_URL` and `BASE_URL` (its own URL), `AUTH_SECRET`, `AUTH_KEYCLOAK_ISSUER` (`http://localhost:8086/realms/sensey`), `AUTH_KEYCLOAK_ID` (`oba`) and `AUTH_KEYCLOAK_SECRET` (the secret of the `oba` client in the imported realm) at run time. Kazan, Ulak, Account, Otak, Kalkan, Drive, Chat and Mail share one session cookie, so they need the same `AUTH_SECRET`. The URLs of the other apps go in `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `DRIVE_URL`, `CHAT_URL`, `MAIL_URL`, `ULAK_URL` and `ACCOUNT_URL`.
+Each web app has a fixed dev port: `kazan` 3002, `kaya` 3014, `ulak` 3016, `account` 3017, `otak` 3018, `kalkan` 3019, `drive` 3020, `chat` 3021, `mail` 3022. An app reads `API_BASE_URL` (`http://localhost:8080`), `AUTH_URL` and `BASE_URL` (its own URL), `AUTH_SECRET`, `AUTH_KEYCLOAK_ISSUER` (`http://localhost:8086/realms/sensey`), `AUTH_KEYCLOAK_ID` (`oba`) and `AUTH_KEYCLOAK_SECRET` (the secret of the `oba` client in the imported realm) at run time. Kazan, Ulak, Account, Otak, Kalkan, Drive and Chat share one session cookie, so they need the same `AUTH_SECRET`. Mail has a session and a client of its own, because its token opens a mailbox: set `AUTH_KEYCLOAK_ID` to `oba-mail` with the secret of that client, and give it another `AUTH_SECRET`. Keycloak imports the realm only once, so a local database from before that client has to be reset, or the client added by hand. The URLs of the other apps go in `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `DRIVE_URL`, `CHAT_URL`, `MAIL_URL`, `ULAK_URL` and `ACCOUNT_URL`.
 
 Build and test the CLI with `make build` and `make test` in `cli/oba`.
 
