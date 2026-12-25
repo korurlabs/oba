@@ -362,7 +362,6 @@
   },
   "documentTemplates": {
     "title": "Sjablonen",
-    "subtitle": "Goedgekeurde documenten die elke benadering kan meesturen, elk een HTML-bestand met de pdf die ervan is gemaakt.",
     "new": "Nieuw sjabloon",
     "newTitle": "Nieuw sjabloon",
     "editTitle": "Sjabloon bewerken",
@@ -377,10 +376,6 @@
     "emptyHintMember": "Een beheerder van de organisatie voegt de sjablonen toe.",
     "emptyFiltered": "Geen sjablonen voor deze filters",
     "emptyFilteredHint": "Probeer een andere naam, type of taal, of wis de filters.",
-    "tableLabel": "Sjablonen",
-    "preview": "Voorbeeld van {name}",
-    "edit": "{name} bewerken",
-    "delete": "{name} verwijderen",
     "deleteTitle": "Sjabloon verwijderen",
     "deleteConfirm": "{name} verwijderen? Bijlagen die ervan gekopieerd zijn blijven zoals ze zijn. Dit kan niet ongedaan worden gemaakt.",
     "deleteAction": "Verwijderen",
@@ -410,18 +405,12 @@
       "yes": "Klaar",
       "no": "Bestanden nodig"
     },
-    "updated": {
-      "today": "Vandaag",
-      "yesterday": "Gisteren"
-    },
     "columns": {
-      "name": "Naam",
       "type": "Type",
       "language": "Taal",
       "legalEntity": "Rechtspersoon",
       "ready": "Status",
-      "updatedAt": "Bijgewerkt",
-      "actions": "Acties"
+      "updatedAt": "Bijgewerkt"
     },
     "filters": {
       "searchLabel": "Documentsjablonen zoeken",

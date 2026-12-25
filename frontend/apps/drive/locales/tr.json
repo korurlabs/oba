@@ -362,7 +362,6 @@
   },
   "documentTemplates": {
     "title": "Şablonlar",
-    "subtitle": "Her erişimin ekleyebileceği onaylı belgeler; her biri bir HTML dosyası ve ondan üretilen PDF.",
     "new": "Yeni şablon",
     "newTitle": "Yeni şablon",
     "editTitle": "Şablonu düzenle",
@@ -377,10 +376,6 @@
     "emptyHintMember": "Şablonları organizasyonun bir yöneticisi ekler.",
     "emptyFiltered": "Bu filtrelere uyan şablon yok",
     "emptyFilteredHint": "Başka bir ad, tür veya dil deneyin ya da filtreleri temizleyin.",
-    "tableLabel": "Şablonlar",
-    "preview": "{name} önizlemesi",
-    "edit": "{name} düzenle",
-    "delete": "{name} sil",
     "deleteTitle": "Şablonu sil",
     "deleteConfirm": "{name} silinsin mi? Ondan kopyalanan ekler olduğu gibi kalır. Bu işlem geri alınamaz.",
     "deleteAction": "Sil",
@@ -410,18 +405,12 @@
       "yes": "Hazır",
       "no": "Dosya gerekli"
     },
-    "updated": {
-      "today": "Bugün",
-      "yesterday": "Dün"
-    },
     "columns": {
-      "name": "Ad",
       "type": "Tür",
       "language": "Dil",
       "legalEntity": "Tüzel kişi",
       "ready": "Durum",
-      "updatedAt": "Güncellendi",
-      "actions": "İşlemler"
+      "updatedAt": "Güncellendi"
     },
     "filters": {
       "searchLabel": "Belge şablonlarında ara",

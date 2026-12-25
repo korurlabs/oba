@@ -362,7 +362,6 @@
   },
   "documentTemplates": {
     "title": "Templates",
-    "subtitle": "Approved documents every reach-out can carry, each an HTML file with the PDF made from it.",
     "new": "New template",
     "newTitle": "New template",
     "editTitle": "Edit template",
@@ -377,10 +376,6 @@
     "emptyHintMember": "An admin of the organization adds the templates.",
     "emptyFiltered": "No templates match these filters",
     "emptyFilteredHint": "Try another name, type or language, or clear the filters.",
-    "tableLabel": "Templates",
-    "preview": "Preview {name}",
-    "edit": "Edit {name}",
-    "delete": "Delete {name}",
     "deleteTitle": "Delete template",
     "deleteConfirm": "Delete {name}? Attachments copied from it stay as they are. This cannot be undone.",
     "deleteAction": "Delete",
@@ -410,18 +405,12 @@
       "yes": "Ready",
       "no": "Needs files"
     },
-    "updated": {
-      "today": "Today",
-      "yesterday": "Yesterday"
-    },
     "columns": {
-      "name": "Name",
       "type": "Type",
       "language": "Language",
       "legalEntity": "Legal entity",
       "ready": "Status",
-      "updatedAt": "Updated",
-      "actions": "Actions"
+      "updatedAt": "Updated"
     },
     "filters": {
       "searchLabel": "Search document templates",

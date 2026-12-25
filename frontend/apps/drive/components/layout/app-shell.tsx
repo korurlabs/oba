@@ -38,11 +38,11 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
 });
 
 /**
- * The library and the page of a new document draw their header edge to edge
- * and scroll below it, and the office editor scrolls its own document, so
+ * The library, the templates and the page of a new document draw their header
+ * edge to edge and scroll below it, and the office editor scrolls its own document, so
  * they take the whole area beside the panel.
  */
-const FILL_PATH = /^\/documents(\/new|\/[^/]+\/edit)?$/;
+const FILL_PATH = /^\/(templates|documents(\/new|\/[^/]+\/edit)?)$/;
 
 /** Whether the page at this locale-stripped path fills the shell instead of scrolling in it. */
 export function fillsShell(pathname: string): boolean {
