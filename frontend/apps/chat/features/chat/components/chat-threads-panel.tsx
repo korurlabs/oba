@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertCircle, Archive, Loader2, Lock, MessageCircleMore, type LucideIcon } from "lucide-react";
+import { AlertCircle, Archive, Lock, MessageCircleMore, type LucideIcon } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { Button } from "@oba/ui/sky/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
@@ -16,6 +16,8 @@ import {
 } from "../hooks/use-mark-read";
 import type { ChatThreadStatus } from "../schemas";
 import { ChatPanelButton } from "./chat-pane-header";
+import { ChatPanelStatus } from "./chat-panel-status";
+import { ChatLoadMore } from "./chat-search-panel";
 import { ChatThreadActivity, ChatThreadPeople } from "./chat-thread-summary";
 
 /** The tabs of the list, one per effective status, in the order shown. */
@@ -109,30 +111,15 @@ export function ChatThreadsPanel({ onOpen }: ChatThreadsPanelProps) {
           </TabsTrigger>
         ))}
       </TabsList>
-      {THREAD_TABS.map(({ status, empty, Icon }) => (
-        <TabsContent key={status} value={status}>
-          <ThreadPage
-            status={status}
-            emptyLabel={t(empty)}
-            EmptyIcon={Icon}
-            enabled={tab === status}
-            onOpen={onOpen}
-          />
-        </TabsContent>
-      ))}
+      {/* One page whose tab changes, so its status stays in place and a screen reader hears each tab's. */}
+      <TabsContent value={tab}>
+        <ThreadPage status={tab} onOpen={onOpen} />
+      </TabsContent>
     </Tabs>
   );
 }
 
-interface ThreadPageProps {
-  status: ChatThreadStatus;
-  emptyLabel: string;
-  EmptyIcon: LucideIcon;
-  enabled: boolean;
-  onOpen: (threadId: string) => void;
-}
-
-function ThreadPage({ status, emptyLabel, EmptyIcon, enabled, onOpen }: ThreadPageProps) {
+function ThreadPage({ status, onOpen }: { status: ChatThreadStatus; onOpen: (threadId: string) => void }) {
   const t = useTranslations("chat.thread.list");
   const notificationsLabel = useNotificationsLabel();
   const { data: unread } = useChatUnread();
@@ -148,45 +135,37 @@ function ThreadPage({ status, emptyLabel, EmptyIcon, enabled, onOpen }: ThreadPa
     hasNextPage,
     isFetchingNextPage,
     isFetchNextPageError,
-  } = useChatThreads(channelId, status, { enabled });
+  } = useChatThreads(channelId, status);
   // Only active threads count as unread; closed and archived ones never show a mark.
   const counted = status === "ACTIVE";
   const threads = data?.pages.flatMap((page) => page.items) ?? [];
 
-  if (isPending) {
-    return (
-      <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-xs">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        {t("loading")}
-      </div>
-    );
-  }
-
-  if (isError && !data) {
-    return (
-      <div role="alert" className="flex flex-col items-center gap-2 py-6 text-center">
-        <AlertCircle className="text-destructive h-5 w-5" />
-        <p className="text-foreground text-xs font-medium">{t("loadError")}</p>
-        {error?.message && <p className="text-muted-foreground text-xs">{error.message}</p>}
-        <Button variant="outline" size="sm" className="h-7" disabled={isFetching} onClick={() => void refetch()}>
-          {t("retry")}
-        </Button>
-      </div>
-    );
-  }
-
-  if (threads.length === 0) {
-    return (
-      <div className="text-muted-foreground flex flex-col items-center gap-2 py-8 text-center text-xs">
-        <EmptyIcon className="h-5 w-5" />
-        {emptyLabel}
-      </div>
-    );
-  }
+  const { empty, Icon } = THREAD_TABS.find((tab) => tab.status === status) ?? THREAD_TABS[0]!;
 
   return (
     <div className="flex flex-col gap-1">
-      <ul className="flex flex-col gap-0.5">
+      <ChatPanelStatus
+        loading={isPending ? t("loading") : null}
+        shown={threads.length > 0 ? t("shown", { count: threads.length }) : null}
+      >
+        {data && (
+          <p className="flex flex-col items-center gap-2 py-8">
+            <Icon className="h-5 w-5" aria-hidden />
+            {t(empty)}
+          </p>
+        )}
+      </ChatPanelStatus>
+      {isError && !data && (
+        <div role="alert" className="flex flex-col items-center gap-2 py-6 text-center">
+          <AlertCircle className="text-destructive h-5 w-5" />
+          <p className="text-foreground text-xs font-medium">{t("loadError")}</p>
+          {error?.message && <p className="text-muted-foreground text-xs">{error.message}</p>}
+          <Button variant="outline" size="sm" className="h-7" disabled={isFetching} onClick={() => void refetch()}>
+            {t("retry")}
+          </Button>
+        </div>
+      )}
+      <ul className="flex flex-col gap-0.5 empty:hidden">
         {threads.map((thread) => {
           const unreadCount = counted ? chatConversationUnread(unread, thread.channelId, thread.id) : 0;
           const mentionCount = counted ? chatConversationMentions(unread, thread.channelId, thread.id) : 0;
@@ -235,28 +214,13 @@ function ThreadPage({ status, emptyLabel, EmptyIcon, enabled, onOpen }: ThreadPa
           );
         })}
       </ul>
-      {isFetchNextPageError ? (
-        <div role="alert" className="flex items-center justify-center gap-2 py-1 text-xs">
-          <AlertCircle className="text-destructive h-4 w-4 shrink-0" />
-          <span className="text-foreground">{t("loadMoreError")}</span>
-          <Button variant="outline" size="sm" className="h-7" onClick={() => void fetchNextPage()}>
-            {t("retry")}
-          </Button>
-        </div>
-      ) : (
-        hasNextPage && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 self-center text-xs"
-            disabled={isFetchingNextPage}
-            onClick={() => void fetchNextPage()}
-          >
-            {isFetchingNextPage && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            {t("loadMore")}
-          </Button>
-        )
-      )}
+      <ChatLoadMore
+        hasNextPage={hasNextPage}
+        isFetchingNextPage={isFetchingNextPage}
+        isFetchNextPageError={isFetchNextPageError}
+        fetchNextPage={fetchNextPage}
+        labels={{ loadMore: t("loadMore"), loadMoreError: t("loadMoreError"), retry: t("retry") }}
+      />
     </div>
   );
 }

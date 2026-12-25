@@ -2,7 +2,9 @@
 
 import {
   useCallback,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type KeyboardEvent,
   type PointerEvent,
@@ -180,6 +182,8 @@ function PanelResizeHandle({ width, onResize }: { width: number; onResize: (widt
 
 interface ChatThreadColumnProps {
   open: boolean;
+  /** Opened from a panel whose place it takes: the focus goes with it, as it would be lost with that panel. */
+  takeFocus?: boolean;
   onClose: () => void;
   children: ReactNode;
 }
@@ -190,7 +194,12 @@ interface ChatThreadColumnProps {
  * the sheet (its Escape, or Back, which drops the `thread` URL parameter)
  * closes the thread and gives the focus back to what opened it.
  */
-export function ChatThreadColumn({ open, onClose, children }: ChatThreadColumnProps) {
+export function ChatThreadColumn({ open, takeFocus = false, onClose, children }: ChatThreadColumnProps) {
+  const columnRef = useRef<HTMLElement>(null);
+  // On a phone there is no column: the sheet takes the focus by itself.
+  useEffect(() => {
+    if (open && takeFocus) columnRef.current?.focus({ preventScroll: true });
+  }, [open, takeFocus]);
   const t = useTranslations("chat.thread");
   const isMobile = useIsMobile();
   const [width, setWidth] = useState(PANEL_DEFAULT_WIDTH);
@@ -222,6 +231,8 @@ export function ChatThreadColumn({ open, onClose, children }: ChatThreadColumnPr
       <PanelResizeHandle width={width} onResize={setWidth} />
       {/* Hidden below md until the phone check has run, so a phone never flashes the column. */}
       <aside
+        ref={columnRef}
+        tabIndex={-1}
         {...{ [CHAT_THREAD_PANEL_ATTRIBUTE]: "" }}
         aria-label={t("panelLabel")}
         style={{ width }}
