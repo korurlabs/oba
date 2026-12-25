@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
 import { SkyTopBar } from "@oba/ui/sky/app-shell";
 import { useSkyLabels } from "@oba/ui/sky/labels";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@oba/ui/sky/sheet";
@@ -38,6 +38,7 @@ export function ChatFrame({ menu, children, ...topBar }: ChatFrameProps) {
 function ChatFrameMenu({ children }: { children: ReactNode }) {
   const labels = useSkyLabels();
   const { isMobile, openMobile, setOpenMobile } = useSidebar();
+  const openerRef = useRef<Element | null>(null);
 
   if (!isMobile) return <div className="hidden shrink-0 min-[768px]:flex">{children}</div>;
 
@@ -49,7 +50,14 @@ function ChatFrameMenu({ children }: { children: ReactNode }) {
         // The sheet itself takes the focus: on the first button its tooltip would cover the rows.
         onOpenAutoFocus={(event) => {
           event.preventDefault();
+          openerRef.current = document.activeElement;
           if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+        }}
+        // The button that opens the sheet is no trigger of it, so the focus goes back to it here.
+        onCloseAutoFocus={(event) => {
+          if (!(openerRef.current instanceof HTMLElement) || !openerRef.current.isConnected) return;
+          event.preventDefault();
+          openerRef.current.focus();
         }}
         className="w-auto max-w-[calc(100vw-2rem)] flex-row gap-0 border-0 p-0 outline-none"
       >
