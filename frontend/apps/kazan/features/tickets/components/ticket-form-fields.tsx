@@ -34,7 +34,7 @@ import {
   TICKET_NO_PLAYBOOK_VALUE,
   TICKET_NO_MILESTONE_VALUE,
 } from "../schemas";
-import type { TicketPickerUser } from "../hooks/use-ticket-form";
+import type { BoardMembersState, TicketPickerUser } from "../hooks/use-ticket-form";
 import type { SelectOption } from "@oba/shared/features/form/components";
 import type { BoardListWithChildrenResponse } from "@/features/boards/schemas";
 import { Label } from "@/components/ui/label";
@@ -73,6 +73,7 @@ import { useBoardRole } from "@/features/boards/hooks/use-board-role";
 import { useMemo, useCallback, type ReactNode } from "react";
 import { PANEL_CONTROL_CLASS, PanelSection } from "./ticket-panel-section";
 import { TicketDrillBrief, TicketDrillSection } from "./ticket-drill-section";
+import { isDrillStartable, TicketDrillStart } from "./ticket-drill-start";
 import { TicketExpirationSection } from "./ticket-expiration-section";
 import { TicketExpirationReminders } from "./ticket-expiration-reminders";
 import { TicketVulnerabilityField } from "./ticket-vulnerability-field";
@@ -166,6 +167,9 @@ export interface TicketFormFieldsProps {
   renderBoardOption: (option: SelectOption) => ReactNode;
   renderBoardValue: (option: SelectOption) => ReactNode;
   availableUsers: TicketPickerUser[];
+  boardMembersState: BoardMembersState;
+  /** Loads the ticket again after a write of it was refused because someone else saved it. */
+  onVersionConflict: (boardId: string, ticketId: string) => Promise<void>;
   availableParentTickets: TicketListResponse[];
   subTickets: TicketListResponse[];
   subTicketActions: SubTicketActions;
@@ -213,6 +217,8 @@ export function TicketFormFields({
   renderBoardOption,
   renderBoardValue,
   availableUsers,
+  boardMembersState,
+  onVersionConflict,
   availableParentTickets,
   subTickets,
   subTicketActions,
@@ -1065,6 +1071,15 @@ export function TicketFormFields({
       </PanelSection>
       {watchedType === TicketType.DRILL && shows("drill") && (
         <TicketDrillSection control={control} ticket={ticket} disabled={isReadOnly} />
+      )}
+      {mode === "edit" && ticket?.board && isDrillStartable(ticket) && !isReadOnly && (
+        <TicketDrillStart
+          ticket={ticket}
+          boardId={ticket.board.id}
+          users={availableUsers}
+          members={boardMembersState}
+          onVersionConflict={onVersionConflict}
+        />
       )}
       {watchedType === TicketType.EXPIRATION && shows("expiration") && (
         <TicketExpirationSection control={control} ticket={ticket} disabled={isReadOnly} />
