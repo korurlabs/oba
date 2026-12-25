@@ -61,14 +61,15 @@ import { ChatReactions } from "./chat-reactions";
 import { ChatSearchPanel } from "./chat-search-panel";
 import { ChatShortcutsDialog } from "./chat-shortcuts-dialog";
 import { ChatSidePanel } from "./chat-side-panel";
-import { ChatThreadList } from "./chat-thread-list";
 import { ChatThreadColumn, ChatThreadPanel } from "./chat-thread-panel";
 import { ChatThreadSummary } from "./chat-thread-summary";
+import { ChatThreadsButton, ChatThreadsPanel } from "./chat-threads-panel";
 
 const NO_TYPING: readonly string[] = [];
 const NO_CHANNELS: ChatChannelResponse[] = [];
 
 const PANEL_TITLES = {
+  threads: "thread.list.title",
   pins: "pins.title",
   members: "members.title",
 } as const satisfies Record<ChatSidePanelKind, string>;
@@ -328,6 +329,10 @@ function ChatChannel({ orgId }: { orgId: string }) {
     if (isMobile) closePanel();
     jumpToMessage(message);
   };
+  const openThreadFromPanel = (threadId: string) => {
+    if (isMobile) closePanel();
+    openThread(threadId);
+  };
 
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   useChatShortcuts({
@@ -385,7 +390,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
             />
             {channel && (
               <>
-                <ChatThreadList activeThreadId={thread} onOpen={openThread} />
+                <ChatThreadsButton active={sidePanel.panel === "threads"} onClick={() => togglePanel("threads")} />
                 <ChatPanelButton
                   label={tPanels("pins.button")}
                   Icon={Pin}
@@ -511,6 +516,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
                 narrow={sidePanel.panel === "members"}
                 onClose={closePanel}
               >
+                {sidePanel.panel === "threads" && <ChatThreadsPanel onOpen={openThreadFromPanel} />}
                 {sidePanel.panel === "pins" && <ChatPinsPanel onJump={jumpFromPanel} />}
                 {sidePanel.panel === "members" && <ChatMembersPanel channelId={channel.id} />}
               </ChatSidePanel>

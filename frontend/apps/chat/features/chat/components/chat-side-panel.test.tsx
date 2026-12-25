@@ -78,6 +78,10 @@ const press = (name: string) =>
     button(name)?.focus();
     button(name)?.click();
   });
+const escapeFrom = (element: Element | undefined) =>
+  act(async () => {
+    element?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
 
 const setWidth = (width: number) =>
   (window as unknown as { happyDOM: { setViewport: (size: { width: number }) => void } }).happyDOM.setViewport({ width });
@@ -91,10 +95,10 @@ describe("ChatSidePanel", () => {
     expect(hasFocus(panel("Members"))).toBe(true);
   });
 
-  test("gives the focus back to its button when it closes", async () => {
+  test("closes on Escape and gives the focus back to its button", async () => {
     await render();
     await press("Show pins");
-    await press(en.chat.thread.close);
+    await escapeFrom(button("First row"));
     expect(panel("Pins")).toBeUndefined();
     expect(hasFocus(button("Show pins"))).toBe(true);
   });
@@ -119,5 +123,13 @@ describe("ChatSidePanel", () => {
     await render("Members");
     expect(panel("Members")).toBeDefined();
     expect(hasFocus(document.body)).toBe(true);
+  });
+
+  test("keeps a key that a menu inside it already handled", async () => {
+    await render("Members");
+    const row = button("First row");
+    row?.addEventListener("keydown", (event) => event.preventDefault());
+    await escapeFrom(row);
+    expect(panel("Members")).toBeDefined();
   });
 });

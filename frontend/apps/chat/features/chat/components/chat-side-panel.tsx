@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
@@ -46,9 +46,9 @@ interface ChatSidePanelProps {
 
 /**
  * The place at the right of the messages: a column on a wide screen, a sheet
- * over the messages on a phone. It stands after every message in the Tab order,
- * so it takes the focus when its header button opens it, never by itself, and
- * gives the focus back to that button when it closes.
+ * over the messages on a phone. Opened with its header button it takes the
+ * focus, because it stands after every message in the Tab order; a panel that
+ * shows by itself leaves the focus where it is. Escape inside it closes it and gives the focus back.
  */
 export function ChatSidePanel({ title, onClose, narrow = false, children }: ChatSidePanelProps) {
   const t = useTranslations("chat.thread");
@@ -66,6 +66,13 @@ export function ChatSidePanel({ title, onClose, narrow = false, children }: Chat
     const opener = document.querySelector<HTMLElement>(OPEN_PANEL_BUTTON);
     onClose();
     opener?.focus();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    // A menu of the panel stands outside it in the page, but its keys arrive here as well.
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+    event.preventDefault();
+    closeAndReturnFocus();
   };
 
   const bar = (
@@ -108,6 +115,7 @@ export function ChatSidePanel({ title, onClose, narrow = false, children }: Chat
       ref={panelRef}
       tabIndex={-1}
       aria-label={title}
+      onKeyDown={onKeyDown}
       className={cn(
         CHAT_SIDE_SURFACE,
         "border-chat-border hidden min-h-0 shrink-0 flex-col border-l outline-none md:flex",

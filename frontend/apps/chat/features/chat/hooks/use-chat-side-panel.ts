@@ -2,7 +2,7 @@
 
 import { useCallback, useState, useSyncExternalStore } from "react";
 
-export type ChatSidePanelKind = "pins" | "members";
+export type ChatSidePanelKind = "threads" | "pins" | "members";
 
 const MEMBERS_HIDDEN_KEY = "chat.members-hidden";
 /** From this width the members fit beside the messages without squeezing them. */
