@@ -42,8 +42,13 @@ export async function prefetchMails(
   filter: MailListFilter,
   pickedId: string | null
 ): Promise<void> {
-  const open = (mailId: string) =>
-    attempt("mail", queryClient.fetchQuery(mailQuery(owner, mailId)));
+  const open = async (mailId: string) => {
+    const query = mailQuery(owner, mailId);
+    await attempt("mail", queryClient.fetchQuery(query));
+    // Whether the user is free depends on their time zone, which only the browser knows.
+    const opened = queryClient.getQueryData(query.queryKey);
+    if (opened?.data?.invitation) queryClient.removeQueries({ queryKey: query.queryKey });
+  };
   const list = queryClient.fetchInfiniteQuery(mailListQuery(owner, filter));
   if (pickedId) {
     await Promise.all([attempt("list", list), open(pickedId)]);
