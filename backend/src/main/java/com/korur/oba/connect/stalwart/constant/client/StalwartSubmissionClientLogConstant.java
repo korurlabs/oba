@@ -28,5 +28,6 @@ public final class StalwartSubmissionClientLogConstant {
     public static final String SENDING_CANCELED = "Canceled submission {}: inTime={}";
     public static final String ATTACHMENTS_TOO_LARGE = "The files of a new mail in mailbox {} are too large together";
     public static final String CHANGE_REFUSED = "Stalwart refused a change in mailbox {}: type={}";
+    public static final String CREATION_UNCLEAR = "Stalwart did not say whether it created a mail in mailbox {}";
     public static final String SENDING_UNCLEAR = "Stalwart did not say whether it took a mail of mailbox {}";
 }
