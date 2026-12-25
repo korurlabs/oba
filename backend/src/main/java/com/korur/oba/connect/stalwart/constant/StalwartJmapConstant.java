@@ -62,6 +62,7 @@ public final class StalwartJmapConstant {
     public static final String FIELD_TEXT = "text";
     public static final String FIELD_TYPE = "type";
     public static final String FIELD_UPDATE = "update";
+    public static final String FIELD_UPDATED = "updated";
     public static final String FIELD_USING = "using";
 
     // Fixed values of those fields.
