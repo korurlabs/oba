@@ -13,6 +13,7 @@ import {
   Pencil,
   Pin,
   Plus,
+  Search,
   Settings2,
   Trash2,
   Users,
@@ -58,12 +59,12 @@ import { ChatMessageList, type ChatMessageListHandle } from "./chat-message-list
 import { ChatPaneHeader, ChatPanelButton, chatToolButtonClass } from "./chat-pane-header";
 import { ChatPinsPanel } from "./chat-pins-panel";
 import { ChatReactions } from "./chat-reactions";
-import { ChatSearchPanel } from "./chat-search-panel";
+import { ChatSearchField, ChatSearchPanel } from "./chat-search-panel";
 import { ChatShortcutsDialog } from "./chat-shortcuts-dialog";
 import { ChatSidePanel } from "./chat-side-panel";
-import { ChatThreadList } from "./chat-thread-list";
 import { ChatThreadColumn, ChatThreadPanel } from "./chat-thread-panel";
 import { ChatThreadSummary } from "./chat-thread-summary";
+import { ChatThreadsButton, ChatThreadsPanel } from "./chat-threads-panel";
 
 const NO_TYPING: readonly string[] = [];
 const NO_CHANNELS: ChatChannelResponse[] = [];
@@ -208,8 +209,6 @@ function ChatChannel({ orgId }: { orgId: string }) {
   const [threadDraft, setThreadDraft] = useState<ChatMessageResponse | null>(null);
   // The thread was just created here: its composer takes the caret.
   const [focusThreadComposer, setFocusThreadComposer] = useState(false);
-  // A search in the URL (a reload, a shared link) opens with its results shown.
-  const [searchOpen, setSearchOpen] = useState(() => !!q);
   // A message of a thread to show once its panel has the thread; not kept in the URL, as `jump` is the channel's.
   const [threadJump, setThreadJump] = useState<string | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -322,14 +321,29 @@ function ChatChannel({ orgId }: { orgId: string }) {
   const sidePanel = useChatSidePanel({
     threadOpen: !!thread || !!threadDraft,
     onCloseThread: closeThread,
-    initial: null,
+    // A search in the URL (a reload, a shared link) opens with its results shown.
+    initial: q ? "search" : null,
   });
-  const { close: closePanel, toggle: togglePanel } = sidePanel;
-  const openSearch = useCallback(() => setSearchOpen(true), []);
+  const { open: openPanel, close: closePanel, toggle: togglePanel } = sidePanel;
+  const searchFieldRef = useRef<HTMLInputElement>(null);
+  // The header has no room for the field on a phone; there it stands in the panel.
+  const openSearch = useCallback(() => {
+    if (isMobile) openPanel("search");
+    else searchFieldRef.current?.focus();
+    if (q) openPanel("search");
+  }, [isMobile, openPanel, q]);
+  const showTypedSearch = (hasText: boolean) => {
+    if (hasText) openPanel("search");
+    else if (sidePanel.panel === "search") closePanel();
+  };
   // On a phone the panel lies over the messages, so it goes to show the one that was picked.
   const jumpFromPanel = (message: ChatMessageResponse) => {
     if (isMobile) closePanel();
     jumpToMessage(message);
+  };
+  const openThreadFromPanel = (threadId: string) => {
+    if (isMobile) closePanel();
+    openThread(threadId);
   };
 
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
@@ -388,7 +402,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
             />
             {channel && (
               <>
-                <ChatThreadList activeThreadId={thread} onOpen={openThread} />
+                <ChatThreadsButton active={sidePanel.panel === "threads"} onClick={() => togglePanel("threads")} />
                 <ChatPanelButton
                   label={tPanels("pins.button")}
                   Icon={Pin}
@@ -401,7 +415,21 @@ function ChatChannel({ orgId }: { orgId: string }) {
                   active={sidePanel.panel === "members"}
                   onClick={() => togglePanel("members")}
                 />
-                <ChatSearchPanel open={searchOpen} onOpenChange={setSearchOpen} onJump={jumpToMessage} />
+                <ChatPanelButton
+                  label={tPanels("search.button")}
+                  Icon={Search}
+                  active={sidePanel.panel === "search"}
+                  onClick={() => togglePanel("search")}
+                  className="min-[768px]:hidden"
+                />
+                {!isMobile && (
+                  <ChatSearchField
+                    inputRef={searchFieldRef}
+                    onTyped={showTypedSearch}
+                    showKeys
+                    className="ml-1 w-[168px] max-[767px]:hidden"
+                  />
+                )}
               </>
             )}
           </div>
@@ -514,8 +542,12 @@ function ChatChannel({ orgId }: { orgId: string }) {
                 narrow={sidePanel.panel === "members"}
                 onClose={closePanel}
               >
+                {sidePanel.panel === "threads" && (
+                  <ChatThreadsPanel activeThreadId={thread} onOpen={openThreadFromPanel} />
+                )}
                 {sidePanel.panel === "pins" && <ChatPinsPanel onJump={jumpFromPanel} />}
                 {sidePanel.panel === "members" && <ChatMembersPanel channelId={channel.id} />}
+                {sidePanel.panel === "search" && <ChatSearchPanel field={isMobile} onJump={jumpFromPanel} />}
               </ChatSidePanel>
             )}
           </div>

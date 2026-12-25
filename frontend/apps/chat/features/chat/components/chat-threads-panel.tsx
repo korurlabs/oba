@@ -2,13 +2,10 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertCircle, Archive, Loader2, Lock, MessagesSquare, type LucideIcon } from "lucide-react";
+import { AlertCircle, Archive, Loader2, Lock, MessageCircleMore, type LucideIcon } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
-import { badgeVariants } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
-import { UserAvatarStack, type UserAvatarUser } from "@/components/ui/user-avatar";
 import { useChatOpenChannelId } from "../hooks/use-chat-channels";
 import { useChatThreads } from "../hooks/use-chat-messages";
 import {
@@ -17,9 +14,9 @@ import {
   chatThreadNotifications,
   useChatUnread,
 } from "../hooks/use-mark-read";
-import type { ChatThreadResponse, ChatThreadStatus } from "../schemas";
-import { ChatThreadActivity } from "./chat-thread-summary";
-import { useChatPresence } from "../hooks/use-chat-presence";
+import type { ChatThreadStatus } from "../schemas";
+import { ChatPanelButton } from "./chat-pane-header";
+import { ChatThreadActivity, ChatThreadPeople } from "./chat-thread-summary";
 
 /** The tabs of the list, one per effective status, in the order shown. */
 const THREAD_TABS: readonly {
@@ -28,7 +25,7 @@ const THREAD_TABS: readonly {
   empty: "emptyActive" | "emptyClosed" | "emptyArchived";
   Icon: LucideIcon;
 }[] = [
-  { status: "ACTIVE", label: "active", empty: "emptyActive", Icon: MessagesSquare },
+  { status: "ACTIVE", label: "active", empty: "emptyActive", Icon: MessageCircleMore },
   { status: "CLOSED", label: "closed", empty: "emptyClosed", Icon: Lock },
   { status: "ARCHIVED", label: "archived", empty: "emptyArchived", Icon: Archive },
 ];
@@ -36,9 +33,6 @@ const THREAD_TABS: readonly {
 function isThreadStatus(value: string): value is ChatThreadStatus {
   return THREAD_TABS.some((tab) => tab.status === value);
 }
-
-/** A thread row shows this many member avatars before "+N". */
-const LIST_AVATARS = 3;
 
 /** Notification counts above this show as "99+". */
 const COUNT_MAX = 99;
@@ -55,93 +49,81 @@ function useNotificationsLabel(): (count: number) => string {
     count > COUNT_MAX ? t("notificationsCapped", { count: COUNT_MAX }) : t("notifications", { count });
 }
 
-/** The red notification badge; red always means a notification, as in Discord. */
+/** The red notification badge; red always means a notification. */
 const NOTIFICATION_BADGE_CLASS =
-  "h-4 min-w-4 shrink-0 justify-center px-1 py-0 text-[10px] leading-none tabular-nums";
+  "bg-chat-alert grid h-4 min-w-4 shrink-0 place-items-center rounded-full px-1 text-[10px] leading-none font-semibold text-white tabular-nums";
 
 /** The neutral mark of unread messages without a notification. */
-const UNREAD_DOT_CLASS = "bg-foreground size-2 shrink-0";
-
-function memberAvatars(
-  thread: ChatThreadResponse,
-  presence: (userId: string) => boolean | undefined,
-): UserAvatarUser[] {
-  return thread.members.map((member) => ({
-    firstName: member.firstName ?? undefined,
-    lastName: member.lastName ?? undefined,
-    email: member.email ?? undefined,
-    online: presence(member.userId),
-  }));
-}
-
-interface ChatThreadListProps {
-  /** The thread open in the panel, marked in the list. */
-  activeThreadId: string | null;
-  onOpen: (threadId: string) => void;
-}
+const UNREAD_DOT_CLASS = "bg-chat-strong size-2 shrink-0 rounded-full";
 
 /**
- * The "Threads" control of the channel header: a popover with the active,
- * the closed and the archived threads, most recent activity first, paged by
- * keyset.
- * A list is fetched only while its tab is shown.
+ * The header button of the threads panel, with the unread state of the
+ * channel's threads: a red count of notifications, or a dot for unread
+ * messages without one.
  */
-export function ChatThreadList({ activeThreadId, onOpen }: ChatThreadListProps) {
+export function ChatThreadsButton({ active, onClick }: { active: boolean; onClick: () => void }) {
   const t = useTranslations("chat.thread.list");
-  const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<ChatThreadStatus>("ACTIVE");
   const { data: unread } = useChatUnread();
   const notificationsLabel = useNotificationsLabel();
   const channelId = useChatOpenChannelId();
   const { mentionCount, hasUnread } = chatThreadNotifications(unread, channelId);
   const stateLabel = mentionCount > 0 ? notificationsLabel(mentionCount) : hasUnread ? t("hasUnread") : null;
 
-  const openThread = (threadId: string) => {
-    setOpen(false);
-    onOpen(threadId);
-  };
+  return (
+    <ChatPanelButton
+      label={stateLabel ? `${t("button")}, ${stateLabel}` : t("button")}
+      Icon={MessageCircleMore}
+      active={active}
+      onClick={onClick}
+    >
+      {mentionCount > 0 ? (
+        <span aria-hidden className={cn(NOTIFICATION_BADGE_CLASS, "absolute -top-0.5 -right-1")}>
+          {shownCount(mentionCount)}
+        </span>
+      ) : (
+        hasUnread && <span aria-hidden className={cn(UNREAD_DOT_CLASS, "absolute top-1 right-1")} />
+      )}
+    </ChatPanelButton>
+  );
+}
+
+interface ChatThreadsPanelProps {
+  /** The thread open in the panel, marked in the list. */
+  activeThreadId: string | null;
+  onOpen: (threadId: string) => void;
+}
+
+/**
+ * The active, the closed and the archived threads of the channel, most
+ * recent activity first, paged by keyset. A list is fetched only while its
+ * tab is shown.
+ */
+export function ChatThreadsPanel({ activeThreadId, onOpen }: ChatThreadsPanelProps) {
+  const t = useTranslations("chat.thread.list");
+  const [tab, setTab] = useState<ChatThreadStatus>("ACTIVE");
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="border-border h-8 gap-1.5 text-xs">
-          <MessagesSquare className="h-3.5 w-3.5" />
-          {t("button")}
-          {stateLabel && <span className="sr-only">, {stateLabel}</span>}
-          {mentionCount > 0 ? (
-            <span aria-hidden className={cn(badgeVariants({ variant: "destructive" }), NOTIFICATION_BADGE_CLASS)}>
-              {shownCount(mentionCount)}
-            </span>
-          ) : (
-            hasUnread && <span aria-hidden className={UNREAD_DOT_CLASS} />
-          )}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 p-3">
-        <h2 className="text-foreground text-sm font-semibold">{t("title")}</h2>
-        <Tabs value={tab} onValueChange={(value) => isThreadStatus(value) && setTab(value)}>
-          <TabsList className="w-full">
-            {THREAD_TABS.map(({ status, label }) => (
-              <TabsTrigger key={status} value={status} className="flex-1 justify-center">
-                {t(label)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          {THREAD_TABS.map(({ status, empty, Icon }) => (
-            <TabsContent key={status} value={status}>
-              <ThreadPage
-                status={status}
-                emptyLabel={t(empty)}
-                EmptyIcon={Icon}
-                enabled={open && tab === status}
-                activeThreadId={activeThreadId}
-                onOpen={openThread}
-              />
-            </TabsContent>
-          ))}
-        </Tabs>
-      </PopoverContent>
-    </Popover>
+    <Tabs value={tab} onValueChange={(value) => isThreadStatus(value) && setTab(value)}>
+      <TabsList className="border-chat-border bg-chat-field w-full gap-0 rounded-[2px] border p-0.5">
+        {THREAD_TABS.map(({ status, label }) => (
+          <TabsTrigger key={status} value={status} className="data-[state=active]:bg-chat-active data-[state=active]:text-chat-link flex-1 justify-center rounded-[2px] text-xs data-[state=active]:shadow-none">
+            {t(label)}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {THREAD_TABS.map(({ status, empty, Icon }) => (
+        <TabsContent key={status} value={status}>
+          <ThreadPage
+            status={status}
+            emptyLabel={t(empty)}
+            EmptyIcon={Icon}
+            enabled={tab === status}
+            activeThreadId={activeThreadId}
+            onOpen={onOpen}
+          />
+        </TabsContent>
+      ))}
+    </Tabs>
   );
 }
 
@@ -155,7 +137,6 @@ interface ThreadPageProps {
 }
 
 function ThreadPage({ status, emptyLabel, EmptyIcon, enabled, activeThreadId, onOpen }: ThreadPageProps) {
-  const presence = useChatPresence();
   const t = useTranslations("chat.thread.list");
   const notificationsLabel = useNotificationsLabel();
   const { data: unread } = useChatUnread();
@@ -208,7 +189,7 @@ function ThreadPage({ status, emptyLabel, EmptyIcon, enabled, activeThreadId, on
   }
 
   return (
-    <div className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto">
+    <div className="flex flex-col gap-1">
       <ul className="flex flex-col gap-0.5">
         {threads.map((thread) => {
           const unreadCount = counted ? chatConversationUnread(unread, thread.channelId, thread.id) : 0;
@@ -220,26 +201,23 @@ function ThreadPage({ status, emptyLabel, EmptyIcon, enabled, activeThreadId, on
                 onClick={() => onOpen(thread.id)}
                 aria-current={thread.id === activeThreadId ? "true" : undefined}
                 className={cn(
-                  "hover:bg-muted flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors",
-                  "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
-                  thread.id === activeThreadId && "bg-muted",
+                  "hover:bg-chat-hover flex w-full cursor-pointer items-center gap-2.5 rounded-[2px] px-1.5 py-2 text-left transition-colors",
+                  "focus-visible:ring-chat-blue focus-visible:ring-2 focus-visible:outline-none",
+                  thread.id === activeThreadId && "bg-chat-active",
                 )}
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span
                       className={cn(
-                        "truncate text-sm",
-                        unreadCount > 0 ? "text-foreground font-semibold" : "text-foreground/80 font-normal",
+                        "truncate text-[13px]",
+                        unreadCount > 0 ? "text-chat-strong font-semibold" : "text-chat-text font-medium",
                       )}
                     >
                       {thread.title}
                     </span>
                     {mentionCount > 0 ? (
-                      <span
-                        aria-hidden
-                        className={cn(badgeVariants({ variant: "destructive" }), NOTIFICATION_BADGE_CLASS)}
-                      >
+                      <span aria-hidden className={NOTIFICATION_BADGE_CLASS}>
                         @{shownCount(mentionCount)}
                       </span>
                     ) : (
@@ -252,13 +230,11 @@ function ThreadPage({ status, emptyLabel, EmptyIcon, enabled, activeThreadId, on
                       </span>
                     )}
                   </span>
-                  <ChatThreadActivity messageCount={thread.messageCount} lastMessageAt={thread.lastMessageAt} />
+                  <ChatThreadActivity messageCount={thread.messageCount} lastMessageAt={thread.lastMessageAt} className="text-chat-label" />
                 </div>
-                <UserAvatarStack
-                  users={memberAvatars(thread, presence)}
-                  total={thread.rootMessage.thread?.memberCount}
-                  max={LIST_AVATARS}
-                  size="xs"
+                <ChatThreadPeople
+                  people={thread.members}
+                  total={thread.rootMessage.thread?.memberCount ?? thread.members.length}
                 />
               </button>
             </li>

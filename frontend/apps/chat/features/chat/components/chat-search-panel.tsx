@@ -1,18 +1,18 @@
 "use client";
 
-import { type ReactNode, useCallback, useEffect, useRef } from "react";
+import { type ReactNode, type Ref, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   AlertCircle,
   CornerDownRight,
   Loader2,
-  MessagesSquare,
+  MessageCircleMore,
   Search,
   SearchX,
 } from "lucide-react";
-import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
+import { useDebounce } from "@oba/shared/hooks/use-debounce";
+import { cn } from "@oba/ui/lib/utils";
 import { Button } from "@oba/ui/sky/button";
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import {
   Select,
   SelectContent,
@@ -26,7 +26,10 @@ import { useChatOpenChannelId } from "../hooks/use-chat-channels";
 import { useChatMembers, useChatSearch, useChatThread } from "../hooks/use-chat-messages";
 import { useChatParams } from "../hooks/use-chat-params";
 import { useChatTextLabels } from "../hooks/use-chat-text-labels";
+import { useIsApplePlatform } from "../hooks/use-is-apple-platform";
 import { chatMessagePlainText } from "../lib/chat-message-text";
+import { chatPersonTone } from "../lib/chat-person-tone";
+import { CHAT_CHANNEL_SHORTCUTS, chatBindingParts } from "../lib/chat-shortcuts";
 import { CHAT_SEARCH_MIN, type ChatMessageResponse } from "../schemas";
 import { ChatUserAvatar } from "./chat-user-avatar";
 
@@ -50,7 +53,7 @@ function highlight(text: string, query: string | undefined): ReactNode {
     <>
       {start > 0 && "…"}
       {text.slice(start, index)}
-      <mark className="bg-primary/15 text-foreground rounded-sm font-semibold">
+      <mark className="bg-chat-mention-chip text-chat-link rounded-[2px] font-semibold">
         {text.slice(index, index + needle.length)}
       </mark>
       {text.slice(index + needle.length)}
@@ -65,7 +68,7 @@ function ThreadName({ threadId }: { threadId: string }) {
   // Until the thread is in (or when it cannot be read) the row still says it is in a thread.
   return (
     <span className="inline-flex min-w-0 items-center gap-1">
-      <MessagesSquare className="h-3 w-3 shrink-0" aria-hidden />
+      <MessageCircleMore className="h-3 w-3 shrink-0" aria-hidden />
       <span className="truncate">
         {thread ? t("inThread", { title: thread.title }) : t("inAThread")}
       </span>
@@ -100,21 +103,23 @@ export function ChatFoundMessage({ message, query, onJump }: ChatFoundMessagePro
   const text = chatMessagePlainText(message, labels);
 
   return (
-    <div className="group/found hover:bg-muted/60 flex gap-2.5 rounded-md px-2 py-2">
-      <ChatUserAvatar userId={author?.userId} user={authorUser} size="sm" showName={false} />
+    <div className="hover:bg-chat-hover flex gap-2.5 rounded-[2px] px-1.5 py-2">
+      <ChatUserAvatar userId={author?.userId} user={authorUser} size="sm" showName={false} className="self-start" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className="text-foreground truncate text-sm font-medium">{name}</span>
-          <time dateTime={message.createdAt} className="text-muted-foreground shrink-0 text-xs">
+          <span className={cn("truncate text-[13px] font-semibold", author && chatPersonTone(author.userId).name)}>
+            {name}
+          </span>
+          <time dateTime={message.createdAt} className="text-chat-label shrink-0 font-mono text-[10px]">
             {dates.formatDateTime(message.createdAt)}
           </time>
         </div>
         {message.threadId && (
-          <div className="text-muted-foreground flex min-w-0 text-xs">
+          <div className="text-chat-muted flex min-w-0 text-[11.5px]">
             <ThreadName threadId={message.threadId} />
           </div>
         )}
-        <p className="text-foreground/90 line-clamp-3 text-sm break-words">
+        <p className="text-chat-text line-clamp-3 text-[13px] break-words">
           {text ? (
             highlight(text, query)
           ) : (
@@ -125,7 +130,7 @@ export function ChatFoundMessage({ message, query, onJump }: ChatFoundMessagePro
       <Button
         variant="outline"
         size="sm"
-        className="h-7 shrink-0 gap-1 self-start text-xs"
+        className="border-chat-border h-6 shrink-0 gap-1 self-start rounded-[2px] px-1.5 text-[11px]"
         onClick={() => onJump(message)}
         aria-label={t("jumpTo", { name })}
       >
@@ -136,144 +141,123 @@ export function ChatFoundMessage({ message, query, onJump }: ChatFoundMessagePro
   );
 }
 
-interface ChatSearchPanelProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  /** Shows the message: in the channel around it, or in its thread's panel. */
-  onJump: (message: ChatMessageResponse) => void;
-  /**
-   * Shows the search field itself in the header instead of a Search button,
-   * as on the tickets page. Used where the channel name adds nothing (the
-   * daily updates and pull requests channels); the results open beneath it.
-   */
-  inline?: boolean;
-  /** The inline field's placeholder, naming what the channel holds; defaults to searching messages. */
-  placeholder?: string;
+/** Typing rests this long before the text is searched. */
+const SEARCH_DELAY_MS = 400;
+
+/** The keys that reach the search, shown inside its field. */
+const SEARCH_BINDING = CHAT_CHANNEL_SHORTCUTS.find((shortcut) => shortcut.id === "search")?.bindings[0];
+
+/**
+ * The search field. The text lives in the URL (`q`), so a search survives a
+ * reload; it follows the typing after a short rest, and the field follows it
+ * back when the URL changes by itself (Back, another channel).
+ */
+export function ChatSearchField({
+  inputRef,
+  onTyped,
+  className,
+  showKeys = false,
+}: {
+  inputRef?: Ref<HTMLInputElement>;
+  /** Called as the reader types: true while the field holds text. */
+  onTyped?: (hasText: boolean) => void;
+  className?: string;
+  /** Shows the shortcut that puts the caret here. */
+  showKeys?: boolean;
+}) {
+  const t = useTranslations("chat.search");
+  const isApple = useIsApplePlatform();
+  const [{ q }, setParams] = useChatParams();
+  const [text, setText] = useState(q ?? "");
+  const [followed, setFollowed] = useState(q);
+  if (followed !== q) {
+    setFollowed(q);
+    if ((q ?? "") !== text.trim()) setText(q ?? "");
+  }
+  const { debouncedValue } = useDebounce(text, SEARCH_DELAY_MS);
+  useEffect(() => {
+    void setParams({ q: debouncedValue.trim() || null });
+  }, [debouncedValue, setParams]);
+
+  const change = (value: string) => {
+    setText(value);
+    onTyped?.(value !== "");
+  };
+
+  return (
+    <label
+      className={cn(
+        "border-chat-border bg-chat-field text-chat-label cursor-text focus-within:border-chat-blue flex h-7 items-center gap-1.5 rounded-[2px] border px-2",
+        className,
+      )}
+    >
+      <Search aria-hidden className="size-[13px] shrink-0" strokeWidth={2} />
+      <input
+        ref={inputRef}
+        type="search"
+        value={text}
+        placeholder={t("button")}
+        aria-label={t("title")}
+        aria-keyshortcuts={showKeys ? "Control+F Meta+F" : undefined}
+        onChange={(event) => change(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || !text) return;
+          event.preventDefault();
+          change("");
+        }}
+        className="text-chat-foreground placeholder:text-chat-label min-w-0 flex-1 bg-transparent text-[12.5px] outline-none focus-visible:ring-0 focus-visible:ring-offset-0 max-md:text-base"
+      />
+      {showKeys && !text && SEARCH_BINDING && (
+        <kbd aria-hidden className="border-chat-border shrink-0 rounded-[2px] border px-1 font-mono text-[9.5px]">
+          {chatBindingParts(SEARCH_BINDING, isApple)
+            .map((part) => ("text" in part ? part.text : part.word))
+            .join(isApple ? "" : " ")}
+        </kbd>
+      )}
+    </label>
+  );
 }
 
 /**
- * The channel header's search: messages of the channel and its threads that
- * contain the text, newest first, 25 at a time, optionally of one author.
- * The text and the author live in the URL (`q`, `author`), so a search
- * survives a reload; it runs from 2 characters, debounced by the input.
+ * The search's results: messages of the channel and its threads that contain
+ * the text, newest first, 25 at a time, optionally of one author. It runs
+ * from 2 characters. `field` puts the search field on top, for a phone whose
+ * header has no room for it.
  */
-export function ChatSearchPanel({ open, onOpenChange, onJump, inline = false, placeholder }: ChatSearchPanelProps) {
-  const t = useTranslations("chat.search");
+export function ChatSearchPanel({
+  field,
+  onJump,
+}: {
+  field: boolean;
+  /** Shows the message: in the channel around it, or in its thread's panel. */
+  onJump: (message: ChatMessageResponse) => void;
+}) {
   const [{ q, author }, setParams] = useChatParams();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const anchorRef = useRef<HTMLDivElement>(null);
-
-  const onSearchChange = useCallback(
-    (value: string | undefined) => void setParams({ q: value ?? null }),
-    [setParams]
-  );
-  const jump = (message: ChatMessageResponse) => {
-    onOpenChange(false);
-    onJump(message);
-  };
-
-  // Mod+F opens the search; in the header field that means putting the caret there.
-  useEffect(() => {
-    if (inline && open) inputRef.current?.focus();
-  }, [inline, open]);
-
-  if (inline) {
-    return (
-      <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverAnchor asChild>
-          <div ref={anchorRef} className="w-40 sm:w-56">
-            <SenseySearchInput
-              value={q}
-              inputRef={inputRef}
-              placeholder={placeholder ?? t("placeholder")}
-              onSearchChange={(value) => {
-                onSearchChange(value);
-                if (value) onOpenChange(true);
-              }}
-              className="w-full"
-            />
-          </div>
-        </PopoverAnchor>
-        <PopoverContent
-          align="start"
-          className="flex w-[min(28rem,calc(100vw-2rem))] flex-col gap-2 p-3"
-          // Typing stays in the header field: the panel only shows results.
-          onOpenAutoFocus={(event) => event.preventDefault()}
-          onInteractOutside={(event) => {
-            if (anchorRef.current?.contains(event.target as Node)) event.preventDefault();
-          }}
-        >
-          <AuthorFilter
-            enabled={open}
-            value={author}
-            onChange={(authorId) => void setParams({ author: authorId })}
-          />
-          <SearchResults q={q} author={author} onJump={jump} />
-        </PopoverContent>
-      </Popover>
-    );
-  }
-
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className="border-border h-8 gap-1.5 text-xs"
-          aria-label={t("button")}
-        >
-          <Search className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">{t("button")}</span>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="flex w-[min(28rem,calc(100vw-2rem))] flex-col gap-2 p-3"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          inputRef.current?.focus();
-        }}
-      >
-        <h2 className="text-foreground text-sm font-semibold">{t("title")}</h2>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <SenseySearchInput
-            value={q}
-            inputRef={inputRef}
-            placeholder={t("placeholder")}
-            onSearchChange={onSearchChange}
-            className="min-w-0 flex-1"
-          />
-          <AuthorFilter
-            enabled={open}
-            value={author}
-            onChange={(authorId) => void setParams({ author: authorId })}
-          />
-        </div>
-        <SearchResults q={q} author={author} onJump={jump} />
-      </PopoverContent>
-    </Popover>
+    <div className="flex flex-col gap-2 px-1.5">
+      {field && <ChatSearchField className="h-9" />}
+      <AuthorFilter value={author} onChange={(authorId) => void setParams({ author: authorId })} />
+      <SearchResults q={q} author={author} onJump={onJump} />
+    </div>
   );
 }
 
 function AuthorFilter({
-  enabled,
   value,
   onChange,
 }: {
-  enabled: boolean;
   value: string | null;
   onChange: (authorId: string | null) => void;
 }) {
   const t = useTranslations("chat.search");
-  const { data: members, isError } = useChatMembers({ enabled });
+  const { data: members, isError } = useChatMembers();
 
   return (
     <Select
       value={value ?? ANY_AUTHOR}
       onValueChange={(next) => onChange(next === ANY_AUTHOR ? null : next)}
     >
-      <SelectTrigger size="sm" className="h-9 sm:w-44" aria-label={t("author")}>
+      <SelectTrigger size="sm" className="border-chat-border bg-chat-field dark:bg-chat-field h-8 w-full rounded-[2px]" aria-label={t("author")}>
         <SelectValue placeholder={t("anyAuthor")} />
       </SelectTrigger>
       <SelectContent>
@@ -370,7 +354,7 @@ function SearchResults({
   }
 
   return (
-    <div className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto">
+    <div className="-mx-1.5 flex flex-col gap-1">
       <ul className="flex flex-col" aria-label={t("results")}>
         {messages.map((message) => (
           <li key={message.id}>

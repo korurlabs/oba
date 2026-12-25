@@ -24,6 +24,39 @@ export function chatPastTime(at: string, now: Date): Date {
   return new Date(Math.min(new Date(at).getTime(), now.getTime()));
 }
 
+/** The small overlapping avatars of a thread's people, in their own colours, and "+N" for the rest. */
+export function ChatThreadPeople({
+  people,
+  total,
+  ringClassName = "ring-chat-side",
+}: {
+  people: readonly ChatUserResponse[];
+  total: number;
+  /** The colour of the surface they stand on, which cuts one avatar out of the next. */
+  ringClassName?: string;
+}) {
+  const shown = people.slice(0, SUMMARY_AVATARS);
+  const others = total - shown.length;
+  return (
+    <span className="flex shrink-0 items-center pl-1">
+      {shown.map((user) => (
+        <UserAvatar
+          key={user.userId}
+          user={{
+            firstName: user.firstName ?? undefined,
+            lastName: user.lastName ?? undefined,
+            email: user.email ?? undefined,
+          }}
+          showName={false}
+          avatarClassName={cn("-ml-1 size-4 ring-2", ringClassName)}
+          fallbackClassName={cn("text-[6.5px] font-bold", chatPersonTone(user.userId).avatar)}
+        />
+      ))}
+      {others > 0 && <span className="pl-1 font-mono text-[10px] text-chat-label">+{others}</span>}
+    </span>
+  );
+}
+
 /**
  * The reply count and the time of the last reply of a thread, as one line:
  * "3 replies · 5 minutes ago". A thread without replies shows only that.
@@ -101,8 +134,7 @@ export const ChatThreadSummary = memo(function ChatThreadSummary({
   const t = useTranslations("chat.thread");
   const { dayKey, formatDate, formatTime } = useDateFormat();
   const now = useNow({ updateInterval: RELATIVE_TIME_REFRESH_MS });
-  const people = thread.memberPreviewIds.flatMap((userId) => users[userId] ?? []).slice(0, SUMMARY_AVATARS);
-  const others = thread.memberCount - people.length;
+  const people = thread.memberPreviewIds.flatMap((userId) => users[userId] ?? []);
   const today = dayKey(thread.lastMessageAt) === dayKey(now);
 
   return (
@@ -123,22 +155,7 @@ export const ChatThreadSummary = memo(function ChatThreadSummary({
       >
         <MessageCircle className="size-3.5 shrink-0 stroke-[1.8] text-chat-link" aria-hidden />
         <span className="min-w-0 truncate font-semibold">{thread.title}</span>
-        <span className="flex items-center pl-1">
-          {people.map((user) => (
-            <UserAvatar
-              key={user.userId}
-              user={{
-                firstName: user.firstName ?? undefined,
-                lastName: user.lastName ?? undefined,
-                email: user.email ?? undefined,
-              }}
-              showName={false}
-              avatarClassName="-ml-1 size-4 ring-2 ring-chat-card"
-              fallbackClassName={cn("text-[6.5px] font-bold", chatPersonTone(user.userId).avatar)}
-            />
-          ))}
-          {others > 0 && <span className="pl-1 font-mono text-[10px] text-chat-label">+{others}</span>}
-        </span>
+        <ChatThreadPeople people={people} total={thread.memberCount} ringClassName="ring-chat-card" />
         <span className="shrink-0 font-mono text-[11px] text-chat-link">
           {t("summary.replies", { count: thread.messageCount })}
         </span>

@@ -941,9 +941,9 @@ export function ChatMessageList({
                   className="flex items-center gap-2.5 px-[18px] py-2.5 font-mono text-[9.5px] tracking-[0.16em] text-chat-label uppercase"
                 >
                   <span className="h-px flex-1 bg-chat-border" />
-                  <span className="size-1 border border-chat-label" />
+                  <span className="size-1.5 border border-chat-label" />
                   <span suppressHydrationWarning>{row.label}</span>
-                  <span className="size-1 border border-chat-label" />
+                  <span className="size-1.5 border border-chat-label" />
                   <span className="h-px flex-1 bg-chat-border" />
                 </div>
               );
