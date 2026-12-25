@@ -65,6 +65,10 @@ public class DeviceLoginProfileController {
      * Purpose:
      * Sends a Mac a new login profile with a new registration token.
      *
+     * Bigger picture:
+     * A profile that still waits for an offline Mac is canceled when the rollout queues the new one, so the Mac
+     * installs only the new profile.
+     *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
