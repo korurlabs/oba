@@ -40,7 +40,9 @@ import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for changing the signed-in user's mail. Every change answers with a token that undoes it.
+ * REST controller for changing the signed-in user's mail. Every change answers with a token that undoes it. It is
+ * apart from {@link MailboxController}, which only reads: a request here writes to the mail server, and all of them
+ * share the token and its rules.
  *
  * @docType STANDARD
  * @author Merthan Tukus

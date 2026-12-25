@@ -93,6 +93,7 @@ public class StalwartSubmissionClient {
      * @param email       the mail
      * @return its id
      * @throws ValidationException VAL_MAILBOX_FULL when the mailbox has no room for it
+     * @throws StalwartOutcomeUnknownException when the server may have created it, but gave no usable answer
      * @throws BadGatewayException when the server refuses it for another reason
      */
     public String createEmail(String accessToken, String accountId, StalwartNewEmail email) {
@@ -332,7 +333,13 @@ public class StalwartSubmissionClient {
         if (!emailId.isEmpty()) {
             return emailId;
         }
-        String type = answer.path(FIELD_NOT_CREATED).path(CALL_MAIL).path(FIELD_TYPE).asString("");
+        JsonNode refusal = answer.path(FIELD_NOT_CREATED).path(CALL_MAIL);
+        // Only a refusal says that there is no mail; without one it may be there, and even be sent
+        if (refusal.isMissingNode()) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CREATION_UNCLEAR, accountId);
+            throw new StalwartOutcomeUnknownException();
+        }
+        String type = refusal.path(FIELD_TYPE).asString("");
         // Trying again does not help in a full mailbox, so the user is told what does
         if (VALUE_OVER_QUOTA.equals(type)) {
             loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, type);

@@ -123,6 +123,18 @@ class StalwartSubmissionClientUnitTest {
         }
 
         @Test
+        @DisplayName("A mail the server does not name may have been sent")
+        void unnamedMail_leavesTheOutcomeOpen() {
+            // Arrange: nothing about the mail, and its sending was taken.
+            stalwart.answerMethod("Email/set", "{}");
+            stalwart.answerMethod("EmailSubmission/set", "{\"created\":{\"sending\":{\"id\":\"s9\"}}}");
+
+            // Act and Assert: sending it again could deliver it twice.
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+                    .isInstanceOf(StalwartOutcomeUnknownException.class);
+        }
+
+        @Test
         @DisplayName("A full mailbox is told to the user")
         void fullMailbox_isTold() {
             // Arrange: no room for the copy.
@@ -346,7 +358,20 @@ class StalwartSubmissionClientUnitTest {
             stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"forbidden\"}}}");
 
             // Act and Assert: the mail server's failure.
-            assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL)).isInstanceOf(BadGatewayException.class);
+            assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL))
+                    .isInstanceOf(BadGatewayException.class)
+                    .isNotInstanceOf(StalwartOutcomeUnknownException.class);
+        }
+
+        @Test
+        @DisplayName("After an answer that does not name the mail nobody knows whether it is there")
+        void unnamedMail_leavesTheOutcomeOpen() {
+            // Arrange: neither created nor refused.
+            stalwart.answerMethod("Email/set", "{}");
+
+            // Act and Assert: the caller looks before it tries again.
+            assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL))
+                    .isInstanceOf(StalwartOutcomeUnknownException.class);
         }
 
         @Test
