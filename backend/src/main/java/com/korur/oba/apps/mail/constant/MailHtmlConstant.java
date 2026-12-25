@@ -74,4 +74,6 @@ public final class MailHtmlConstant {
 
     public static final String HTML_OF_TEXT = "<div>%s</div>";
     public static final String HTML_LINE_BREAK = "<br>";
+
+    public static final String OUTPUT_FULL = "The HTML is too long to write";
 }
