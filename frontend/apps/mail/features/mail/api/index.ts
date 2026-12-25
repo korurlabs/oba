@@ -133,6 +133,8 @@ export async function uploadFile(
     headers: { "Content-Type": "multipart/form-data" },
     timeout: FILE_TIMEOUT_MS,
     signal,
+    // The page holds back every file while the server is busy and sends them again in turn.
+    repeatsItself: true,
   });
   return withData(attachmentSchema, res.data);
 }

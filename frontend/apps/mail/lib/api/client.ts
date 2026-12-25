@@ -4,6 +4,13 @@ import { ApiError, createApiClient, isApiError } from "@oba/shared/api/axios";
 import { busyUntil, NOT_PASSED_ON } from "./busy";
 import { getPageUser, PAGE_USER_HEADER, USER_CHANGED } from "./page-user";
 
+declare module "axios" {
+  interface AxiosRequestConfig {
+    /** True when the caller itself sends the request again after a busy answer, such as an upload. */
+    repeatsItself?: boolean;
+  }
+}
+
 /** A page waits for what the server asks, so a slow mail server must not hold it up for long. */
 const SERVER_TIMEOUT_MS = 5_000;
 
@@ -38,7 +45,8 @@ api.interceptors.response.use(undefined, async (error: unknown) => {
   const cause = error instanceof ApiError ? (error.cause as { config?: RepeatableRequest }) : null;
   const request = cause?.config;
   const mayRepeat = request?.method === "get" || isApiError(error, NOT_PASSED_ON);
-  const isRepeated = mayRepeat && !request?.wasBusy && typeof window !== "undefined";
+  const isRepeated =
+    mayRepeat && !request?.wasBusy && !request?.repeatsItself && typeof window !== "undefined";
   if (until === null || !request || !isRepeated) return Promise.reject(error);
   await new Promise((resolve) => setTimeout(resolve, until - Date.now()));
   return api.request({ ...request, wasBusy: true } as RepeatableRequest);
