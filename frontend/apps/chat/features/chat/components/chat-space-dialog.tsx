@@ -73,9 +73,12 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
 
   // The name and version the admin works from: a refetch must not renew them, or a save would undo another admin's rename.
   const seen = useRef<ChatNameState | undefined>(space);
+  // The organization groups the admin works from, renewed by each group change this dialog saved.
+  const openedGroupIds = useRef<readonly string[]>(defaultValues.groupIds);
   const { error: saveError, reset: resetSave } = saveSpace;
   useEffect(() => {
     seen.current = space;
+    openedGroupIds.current = defaultValues.groupIds;
     resetSave();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reason: the same snapshot as the default values
   }, [space?.id, open]);
@@ -89,12 +92,18 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
       const onSeen = (next: ChatNameState) => {
         seen.current = next;
       };
-      saveSpace.mutate({ space, values, seen: seen.current ?? space, onSeen, openedGroupIds: defaultValues.groupIds }, {
-        onSuccess: () => {
-          toast.success(t("saved"));
-          onOpenChange(false);
+      const onOpenedGroups = (groupIds: readonly string[]) => {
+        openedGroupIds.current = groupIds;
+      };
+      saveSpace.mutate(
+        { space, values, seen: seen.current ?? space, onSeen, openedGroupIds: openedGroupIds.current, onOpenedGroups },
+        {
+          onSuccess: () => {
+            toast.success(t("saved"));
+            onOpenChange(false);
+          },
         },
-      });
+      );
       return;
     }
     createSpace.mutate(

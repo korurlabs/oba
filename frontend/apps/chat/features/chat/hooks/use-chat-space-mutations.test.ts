@@ -5,6 +5,7 @@ import type { ChatSpaceResponse } from "../schemas";
 // The API module is replaced so that the calls of a save are recorded in order.
 let calls: unknown[][];
 let renameError: Error | null;
+let addGroupsError: Error | null;
 let listed: ChatSpaceResponse[];
 const actualApi = { ...(await import("../api")) };
 const record =
@@ -25,7 +26,11 @@ mock.module("../api", () => ({
     return { data: listed };
   },
   addChatSpaceMembers: record("addMembers"),
-  addChatSpaceOrganizationGroups: record("addGroups"),
+  addChatSpaceOrganizationGroups: async (...args: unknown[]) => {
+    calls.push(["addGroups", ...args]);
+    if (addGroupsError) throw addGroupsError;
+    return { data: null };
+  },
   removeChatSpaceOrganizationGroup: record("removeGroup"),
 }));
 afterAll(() => {
@@ -56,7 +61,14 @@ const onSeen = ({ name, version }: { name: string; version: number }) => {
   seen.push({ name, version });
 };
 
+let opened: (readonly string[])[];
+const onOpenedGroups = (groupIds: readonly string[]) => {
+  opened.push(groupIds);
+};
+
 beforeEach(() => {
+  opened = [];
+  addGroupsError = null;
   calls = [];
   renameError = null;
   listed = [];
@@ -73,6 +85,7 @@ describe("saveChatSpace", () => {
       onSeen,
       values: { name: " Korur ", memberIds: [], groupIds: ["og-2", "og-1"] },
       openedGroupIds,
+      onOpenedGroups,
     });
 
     expect(calls).toEqual([]);
@@ -85,6 +98,7 @@ describe("saveChatSpace", () => {
       onSeen,
       values: { name: " Korurtay ", memberIds: ["u-1"], groupIds: ["og-1", "og-3", "og-4"] },
       openedGroupIds,
+      onOpenedGroups,
     });
 
     expect(calls).toEqual([
@@ -93,6 +107,53 @@ describe("saveChatSpace", () => {
       ["addGroups", "s-1", { groupIds: ["og-3", "og-4"] }],
       ["removeGroup", "s-1", "og-2"],
     ]);
+    expect(opened).toEqual([
+      ["og-1", "og-2", "og-3", "og-4"],
+      ["og-1", "og-3", "og-4"],
+    ]);
+  });
+
+  describe("on a space with 50 groups, the most the server takes", () => {
+    const ids = Array.from({ length: 50 }, (_, index) => `og-${index + 1}`);
+    const kept = ids.slice(1);
+    const withGroups = (groupIds: readonly string[]): ChatSpaceResponse => ({
+      ...space,
+      organizationGroups: groupIds.map((id) => ({ id, name: id, type: "CUSTOM" })),
+    });
+    const save = (now: ChatSpaceResponse, wanted: string[], openedIds: readonly string[]) =>
+      saveChatSpace({
+        space: now,
+        seen: space,
+        onSeen,
+        values: { name: "Korur", memberIds: [], groupIds: wanted },
+        openedGroupIds: openedIds,
+        onOpenedGroups,
+      });
+
+    test("replacing a group unassigns the old one before it assigns the new one", async () => {
+      await save(withGroups(ids), [...kept, "og-new"], ids);
+
+      expect(calls).toEqual([
+        ["removeGroup", "s-1", "og-1"],
+        ["addGroups", "s-1", { groupIds: ["og-new"] }],
+      ]);
+    });
+
+    test("after a refused assignment the next save sends only that, or puts the unassigned group back", async () => {
+      addGroupsError = new ApiError("refused", { status: 422, code: "KAZ_VAL_123" });
+      const refused = await save(withGroups(ids), [...kept, "og-new"], ids).catch((caught: unknown) => caught);
+      expect(refused).toBe(addGroupsError);
+      expect(opened).toEqual([kept]);
+
+      addGroupsError = null;
+      calls = [];
+      await save(withGroups(kept), [...kept, "og-new"], kept);
+      await save(withGroups(kept), [...kept, "og-1"], kept);
+      expect(calls).toEqual([
+        ["addGroups", "s-1", { groupIds: ["og-new"] }],
+        ["addGroups", "s-1", { groupIds: ["og-1"] }],
+      ]);
+    });
   });
 
   test("leaves alone what someone else assigned or unassigned while the dialog was open", async () => {
@@ -102,6 +163,7 @@ describe("saveChatSpace", () => {
       onSeen,
       values: { name: "Korur", memberIds: [], groupIds: ["og-1", "og-5"] },
       openedGroupIds: ["og-1", "og-5"],
+      onOpenedGroups,
     });
 
     expect(calls).toEqual([]);
@@ -114,6 +176,7 @@ describe("saveChatSpace", () => {
       onSeen,
       values: { name: "Mine", memberIds: ["u-1"], groupIds: openedGroupIds },
       openedGroupIds,
+      onOpenedGroups,
     });
   const outdated = () => new ApiError("outdated", { status: 409, code: "KAZ_STA_049" });
 
@@ -136,6 +199,7 @@ describe("saveChatSpace", () => {
       onSeen,
       values: { name: "Korur", memberIds: ["u-1"], groupIds: openedGroupIds },
       openedGroupIds,
+      onOpenedGroups,
     });
 
     expect(calls).toEqual([["addMembers", "s-1", { userIds: ["u-1"] }]]);
