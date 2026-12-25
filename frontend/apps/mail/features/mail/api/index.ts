@@ -36,9 +36,11 @@ export async function listMails({ view, search, before, limit }: MailListRequest
   return withData<MailPage>(mailPageSchema, res.data);
 }
 
-/** One whole mail. */
+/** One whole mail. The time zone says whether the user is free on the day of an invitation. */
 export async function getMail(mailId: string): Promise<ApiResponse<Mail>> {
-  const res = await api.get<ApiResponse<unknown>>(API_ROUTES.mails.detail(mailId));
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  const path = API_ROUTES.mails.detail(mailId);
+  const res = await api.get<ApiResponse<unknown>>(path, { params: { timeZone } });
   return withData(mailSchema, res.data);
 }
 
