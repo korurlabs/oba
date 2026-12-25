@@ -18,8 +18,6 @@ export const API_ROUTES = {
     undo: "/mail/undo",
   },
   attachments: {
-    upload: "/mail/attachments",
-    download: file,
     saveToDrive: (mailId: string, fileId: string) => `${file(mailId, fileId)}/drive`,
   },
   calendar: { events: "/mail/calendar/events" },
