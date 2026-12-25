@@ -205,6 +205,20 @@ describe("LibraryPanel", () => {
     expect(screen.text()).not.toContain("Contracts");
   });
 
+  test("a folder unfolded by hand stays unfolded after a folder inside it was open", async () => {
+    const screen = await render();
+    await screen
+      .byAttribute("aria-label", tr.showSubfolders.replace("{name}", "Sales"))[0]
+      ?.click();
+
+    filters = { ...filters, folder: "f-contracts" };
+    await screen.rerender(panel());
+    filters = { ...filters, folder: null, view: "recent" };
+    await screen.rerender(panel());
+
+    expect(screen.text()).toContain("Contracts");
+  });
+
   test("says when the folders could not be loaded", async () => {
     folders = { isError: true };
     expect((await render()).text()).toContain(tr.foldersError);

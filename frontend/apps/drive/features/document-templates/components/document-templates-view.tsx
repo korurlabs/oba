@@ -168,6 +168,7 @@ export function DocumentTemplatesView() {
             clearLabel={searchClearLabel}
             placeholder={t("filters.searchPlaceholder")}
             onSearchChange={(search) => void setFilters({ search: search ?? null, page: 1 })}
+            className="w-full sm:w-56"
           />
         }
         filters={
