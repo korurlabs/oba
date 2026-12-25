@@ -117,7 +117,7 @@ function ChatHeader({
 
   return (
     <header className="border-border bg-card flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 lg:px-6">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="flex min-w-0 grow basis-full items-center gap-2 md:basis-0">
         {/* The header names only the channel. A private channel keeps its lock,
             the one mark that changes who can read what is written here. */}
         {channel?.visibility === ChatChannelVisibility.PRIVATE && (
