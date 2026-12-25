@@ -379,6 +379,23 @@ class ChatSpaceGroupServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("The space row is locked before the group's channels are read and moved")
+        void concurrentLayoutWrites_lockTheSpaceBeforeMovingChannels() {
+            // Arrange: a group with two channels.
+            aGroupWithTwoChannelsAfterPosition4();
+
+            // Act: the admin deletes the group.
+            service.deleteGroup(organizationId, group.getId());
+
+            // Assert: the space row lock comes before every channel read and the move.
+            InOrder order = inOrder(chatSpaceRepository, chatChannelRepository);
+            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(space.getId(), organizationId);
+            order.verify(chatChannelRepository).findBySpaceGroupIdOrderByPositionAscIdAsc(group.getId());
+            order.verify(chatChannelRepository).findLastUngroupedPosition(space.getId());
+            order.verify(chatChannelRepository).saveAll(any());
+        }
+
+        @Test
         @DisplayName("The group's channels join the end of the space's ungrouped channels, in their order")
         void groupWithChannels_placesThemAfterTheUngroupedChannels() {
             // Arrange: a group with two channels, the last ungrouped channel at position 4.
