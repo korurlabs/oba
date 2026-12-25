@@ -14,19 +14,21 @@ import jakarta.validation.constraints.Size;
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
  * Purpose:
- * Full update of a channel: name and purpose.
+ * Full update of a channel: name, purpose and topic, with the version the client read.
  *
  * Bigger picture:
  * The type and the visibility never change. Visibility is still accepted, as
- * null or PUBLIC, for clients that send it.
+ * null or PUBLIC, for clients that send it. A stale version answers 409, so an admin who edits from an
+ * old copy does not overwrite a newer change; installed mobile apps send none, which is not checked.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-18
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @Schema(description = "Chat channel update request")
 public record ChatChannelUpdateRequest(
@@ -47,6 +49,16 @@ public record ChatChannelUpdateRequest(
                 + "organization at most",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "GENERAL")
         @NotNull(message = "Purpose is required")
-        ChatChannelPurpose purpose
+        ChatChannelPurpose purpose,
+
+        @Schema(description = "Optional line under the channel name, stored trimmed; null clears it",
+                nullable = true, example = "Release planning and status")
+        @NullOrNotBlank
+        @Size(max = ChatConstant.MAX_CHANNEL_TOPIC_LENGTH, message = "Topic must be at most 250 characters")
+        String topic,
+
+        @Schema(description = "The channel version the change is based on; another one answers 409. Optional because "
+                + "installed mobile apps do not send it: an update without it runs unchecked", nullable = true, example = "3")
+        Long version
 ) {
 }

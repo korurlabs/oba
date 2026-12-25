@@ -69,9 +69,9 @@ public class MailboxCalendarQueryServiceImpl implements MailboxCalendarQueryServ
         // Those that take place, as far as the user is concerned
         List<StalwartCalendarEvent> shown = selectShown(found, mailboxes.ownAddress());
         // The mails the user answers the invitations in
-        Map<String, String> mailIds = findMails(mailboxes, shown);
+        Map<String, String> mailsByEvent = findMails(mailboxes, shown);
         // As the web app shows them
-        List<MailboxEventResponse> events = toResponses(shown, mailboxes.ownAddress(), mailIds);
+        List<MailboxEventResponse> events = buildEvents(shown, mailboxes.ownAddress(), mailsByEvent);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxCalendarServiceLogConstant.EVENTS_LISTED,
                 events.size(), week);
         return events;
@@ -107,12 +107,12 @@ public class MailboxCalendarQueryServiceImpl implements MailboxCalendarQueryServ
         }
     }
 
-    private List<MailboxEventResponse> toResponses(List<StalwartCalendarEvent> shown, String ownAddress,
-                                                   Map<String, String> mailIds) {
+    private List<MailboxEventResponse> buildEvents(List<StalwartCalendarEvent> shown, String ownAddress,
+                                                   Map<String, String> mailsByEvent) {
         List<MailboxEventResponse> events = new ArrayList<>();
         // An event whose mail is gone is shown without it
         for (StalwartCalendarEvent event : shown) {
-            events.add(mailboxEventMapper.toResponse(event, ownAddress, mailIds.get(event.uid())));
+            events.add(mailboxEventMapper.toResponse(event, ownAddress, mailsByEvent.get(event.uid())));
         }
         return events;
     }
