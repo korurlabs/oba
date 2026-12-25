@@ -288,7 +288,7 @@ const DragHandle = forwardRef<HTMLButtonElement, ComponentProps<"button"> & { la
         aria-label={label}
         title={label}
         className={cn(
-          "text-muted-foreground hover:text-foreground flex size-5 shrink-0 cursor-grab touch-none items-center justify-center opacity-0 group-hover/heading:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100",
+          "text-muted-foreground hover:text-foreground flex size-5 shrink-0 cursor-grab touch-none items-center justify-center opacity-0 group-hover/heading:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
           className
         )}
         {...props}
