@@ -104,7 +104,7 @@ class ChatChannelPlacementIT extends AbstractTenantIT {
                 user.getId());
     }
 
-    // An update body that keeps the channel's name and purpose, names the stored version and moves it to the given space.
+    // An update body that keeps the name and purpose, names the stored version and moves the channel to the space.
     private String moveBody(UUID spaceId) {
         return "{\"name\":\"board\",\"purpose\":\"GENERAL\",\"version\":0,\"spaceId\":\"" + spaceId + "\"}";
     }

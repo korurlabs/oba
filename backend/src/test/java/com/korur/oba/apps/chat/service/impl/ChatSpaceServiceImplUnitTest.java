@@ -25,6 +25,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
@@ -44,6 +45,7 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -963,8 +965,9 @@ class ChatSpaceServiceImplUnitTest {
 
         private final ChatSpace first = aSpaceAt(0);
         private final ChatSpace second = aSpaceAt(1);
-        private final ChatSpaceOrderRequest request =
-                new ChatSpaceOrderRequest(List.of(second.getId(), first.getId()));
+        private final ChatSpaceOrderRequest request = new ChatSpaceOrderRequest(List.of(
+                new ChatSpaceOrderRequest.Space(second.getId(), 0L),
+                new ChatSpaceOrderRequest.Space(first.getId(), 0L)));
 
         // The organization's two live spaces, returned locked.
         private void anOrganizationWithTwoSpaces() {
@@ -982,7 +985,42 @@ class ChatSpaceServiceImplUnitTest {
 
             // Assert: the space validator compares the order with the live spaces.
             verify(chatSpaceValidator).ensureLayoutCurrent(List.of(first.getId(), second.getId()),
-                    request.spaceIds());
+                    List.of(second.getId(), first.getId()));
+        }
+
+        @Test
+        @DisplayName("Each space is checked against the version the order names for it")
+        void currentOrder_checksEverySpaceVersion() {
+            // Arrange: two spaces, the second one renamed twice before.
+            second.setVersion(2L);
+            anOrganizationWithTwoSpaces();
+            ChatSpaceOrderRequest versionedRequest = new ChatSpaceOrderRequest(List.of(
+                    new ChatSpaceOrderRequest.Space(second.getId(), 2L),
+                    new ChatSpaceOrderRequest.Space(first.getId(), 0L)));
+
+            // Act: the admin saves the order.
+            service.orderSpaces(admin, organizationId, versionedRequest);
+
+            // Assert: each stored version is compared with the one the order names.
+            verify(chatSpaceValidator).ensureArrangedVersionCurrent(first.getId(), 0L, 0L);
+            verify(chatSpaceValidator).ensureArrangedVersionCurrent(second.getId(), 2L, 2L);
+        }
+
+        @Test
+        @DisplayName("An order naming an outdated space version moves no space and tells nobody")
+        void outdatedVersion_movesNothing() {
+            // Arrange: the second space was changed since the order was loaded, so its check refuses.
+            second.setVersion(1L);
+            anOrganizationWithTwoSpaces();
+            // The first space's check runs before with other arguments and passes, so the refusal is stubbed leniently.
+            lenient().doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED))
+                    .when(chatSpaceValidator).ensureArrangedVersionCurrent(second.getId(), 1L, 0L);
+
+            // Act and Assert: the order is refused, no space is saved and nobody is told.
+            assertThatThrownBy(() -> service.orderSpaces(admin, organizationId, request))
+                    .isInstanceOf(ConflictException.class);
+            verify(chatSpaceRepository, never()).saveAllAndFlush(any());
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
@@ -1036,9 +1074,11 @@ class ChatSpaceServiceImplUnitTest {
         void staleOrder_movesNothing() {
             // Arrange: the order names a space that is not live, so the check refuses it.
             when(chatSpaceRepository.findByOrganizationIdForUpdate(organizationId)).thenReturn(List.of(first));
-            ChatSpaceOrderRequest staleRequest = new ChatSpaceOrderRequest(List.of(UUID.randomUUID()));
+            UUID goneSpaceId = UUID.randomUUID();
+            ChatSpaceOrderRequest staleRequest = new ChatSpaceOrderRequest(
+                    List.of(new ChatSpaceOrderRequest.Space(goneSpaceId, 0L)));
             doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE))
-                    .when(chatSpaceValidator).ensureLayoutCurrent(List.of(first.getId()), staleRequest.spaceIds());
+                    .when(chatSpaceValidator).ensureLayoutCurrent(List.of(first.getId()), List.of(goneSpaceId));
 
             // Act and Assert: the order is refused, no space is saved and nobody is told.
             assertThatThrownBy(() -> service.orderSpaces(admin, organizationId, staleRequest))
@@ -1060,9 +1100,15 @@ class ChatSpaceServiceImplUnitTest {
         private final ChatChannel mockups = aChannelAt(design.getId(), 0);
         private final ChatChannel leads = aChannelAt(sales.getId(), 0);
         // Mockups leaves its group, general joins sales behind leads, and sales goes above design.
-        private final ChatSpaceLayoutRequest request = new ChatSpaceLayoutRequest(List.of(mockups.getId()), List.of(
-                new ChatSpaceLayoutRequest.Group(sales.getId(), List.of(leads.getId(), general.getId())),
-                new ChatSpaceLayoutRequest.Group(design.getId(), List.of())));
+        private final ChatSpaceLayoutRequest request = new ChatSpaceLayoutRequest(List.of(layoutEntry(mockups)),
+                List.of(new ChatSpaceLayoutRequest.Group(sales.getId(), 0L,
+                                List.of(layoutEntry(leads), layoutEntry(general))),
+                        new ChatSpaceLayoutRequest.Group(design.getId(), 0L, List.of())));
+
+        // A channel entry of the layout naming the channel's stored version.
+        private static ChatSpaceLayoutRequest.Channel layoutEntry(ChatChannel channel) {
+            return new ChatSpaceLayoutRequest.Channel(channel.getId(), channel.getVersion());
+        }
 
         // A live group of the space at the given place in its order.
         private ChatSpaceGroup aGroupAt(int position) {
@@ -1127,7 +1173,7 @@ class ChatSpaceServiceImplUnitTest {
 
             // Assert: sales is first, design second, and both are saved.
             assertThat(List.of(sales.getPosition(), design.getPosition())).containsExactly(0, 1);
-            verify(chatSpaceGroupRepository).saveAll(List.of(design, sales));
+            verify(chatSpaceGroupRepository).saveAllAndFlush(List.of(design, sales));
         }
 
         @Test
@@ -1143,7 +1189,84 @@ class ChatSpaceServiceImplUnitTest {
             assertThat(List.of(mockups, leads, general))
                     .extracting(ChatChannel::getSpaceGroupId, ChatChannel::getPosition)
                     .containsExactly(tuple(null, 0), tuple(sales.getId(), 0), tuple(sales.getId(), 1));
-            verify(chatChannelRepository).saveAll(List.of(general, mockups, leads));
+            verify(chatChannelRepository).saveAllAndFlush(List.of(general, mockups, leads));
+        }
+
+        @Test
+        @DisplayName("Each group is checked against the version the layout names for it")
+        void currentLayout_checksEveryGroupVersion() {
+            // Arrange: two groups and three channels, all at version 0.
+            aSpaceWithTwoGroupsAndThreeChannels();
+
+            // Act: the admin saves the layout.
+            service.updateLayout(admin, organizationId, spaceId, request);
+
+            // Assert: both stored group versions are compared with the ones the layout names.
+            verify(chatSpaceValidator).ensureArrangedVersionCurrent(design.getId(), 0L, 0L);
+            verify(chatSpaceValidator).ensureArrangedVersionCurrent(sales.getId(), 0L, 0L);
+        }
+
+        @Test
+        @DisplayName("Each channel, ungrouped or in a group, is checked against the version the layout names")
+        void currentLayout_checksEveryChannelVersion() {
+            // Arrange: two groups and three channels, all at version 0.
+            aSpaceWithTwoGroupsAndThreeChannels();
+
+            // Act: the admin saves the layout.
+            service.updateLayout(admin, organizationId, spaceId, request);
+
+            // Assert: the ungrouped channel and both grouped ones are compared with their stored versions.
+            verify(chatSpaceValidator).ensureArrangedVersionCurrent(mockups.getId(), 0L, 0L);
+            verify(chatSpaceValidator).ensureArrangedVersionCurrent(leads.getId(), 0L, 0L);
+            verify(chatSpaceValidator).ensureArrangedVersionCurrent(general.getId(), 0L, 0L);
+        }
+
+        @Test
+        @DisplayName("A layout naming an outdated channel version moves nothing and tells nobody")
+        void outdatedChannelVersion_movesNothing() {
+            // Arrange: general was moved since the layout was loaded, so its check refuses.
+            aSpaceWithTwoGroupsAndThreeChannels();
+            general.setVersion(1L);
+            lenient().doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED))
+                    .when(chatSpaceValidator).ensureArrangedVersionCurrent(general.getId(), 1L, 0L);
+
+            // Act and Assert: the layout is refused, nothing is saved and nobody is told.
+            assertThatThrownBy(() -> service.updateLayout(admin, organizationId, spaceId, request))
+                    .isInstanceOf(ConflictException.class);
+            verify(chatChannelRepository, never()).saveAllAndFlush(any());
+            verify(chatSpaceGroupRepository, never()).saveAllAndFlush(any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("A layout naming an outdated group version moves nothing and tells nobody")
+        void outdatedGroupVersion_movesNothing() {
+            // Arrange: design was renamed since the layout was loaded, so its check refuses.
+            aSpaceWithTwoGroupsAndThreeChannels();
+            design.setVersion(1L);
+            lenient().doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED))
+                    .when(chatSpaceValidator).ensureArrangedVersionCurrent(design.getId(), 1L, 0L);
+
+            // Act and Assert: the layout is refused, nothing is saved and nobody is told.
+            assertThatThrownBy(() -> service.updateLayout(admin, organizationId, spaceId, request))
+                    .isInstanceOf(ConflictException.class);
+            verify(chatChannelRepository, never()).saveAllAndFlush(any());
+            verify(chatSpaceGroupRepository, never()).saveAllAndFlush(any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("A layout save stores nothing on the space row itself")
+        void currentLayout_leavesTheSpaceRowAlone() {
+            // Arrange: two groups and three channels.
+            aSpaceWithTwoGroupsAndThreeChannels();
+
+            // Act: the admin saves the layout.
+            service.updateLayout(admin, organizationId, spaceId, request);
+
+            // Assert: the space is only locked and read, never saved, so its version stays.
+            verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
+            verifyNoMoreInteractions(chatSpaceRepository);
         }
 
         @Test
@@ -1152,14 +1275,17 @@ class ChatSpaceServiceImplUnitTest {
             // Arrange: two groups and three channels, and the caller is an admin.
             aSpaceWithTwoGroupsAndThreeChannels();
             ChatSpaceResponse spaceAnswer = ChatSpaceResponse.builder().name("Space 0").build();
+            ChatSpaceLayoutResponse layoutAnswer = ChatSpaceLayoutResponse.builder().space(spaceAnswer).build();
             when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
             when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(spaceAnswer);
+            when(chatSpaceMapper.toLayoutResponse(spaceAnswer, List.of(general, mockups, leads)))
+                    .thenReturn(layoutAnswer);
 
             // Act: the admin saves the layout.
-            ChatSpaceResponse response = service.updateLayout(admin, organizationId, spaceId, request);
+            ChatSpaceLayoutResponse response = service.updateLayout(admin, organizationId, spaceId, request);
 
-            // Assert: the answer is the mapped space.
-            assertThat(response).isSameAs(spaceAnswer);
+            // Assert: the answer is the mapped space with the versions of its flushed channels.
+            assertThat(response).isSameAs(layoutAnswer);
         }
 
         @Test
@@ -1210,8 +1336,8 @@ class ChatSpaceServiceImplUnitTest {
             // Act and Assert: the layout is refused, nothing is saved and nobody is told.
             assertThatThrownBy(() -> service.updateLayout(admin, organizationId, spaceId, request))
                     .isInstanceOf(ConflictException.class);
-            verify(chatChannelRepository, never()).saveAll(any());
-            verify(chatSpaceGroupRepository, never()).saveAll(any());
+            verify(chatChannelRepository, never()).saveAllAndFlush(any());
+            verify(chatSpaceGroupRepository, never()).saveAllAndFlush(any());
             verifyNoInteractions(applicationEventPublisher);
         }
 

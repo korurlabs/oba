@@ -33,6 +33,7 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
@@ -407,8 +408,8 @@ public class ChatSpaceController {
      * @updated 2026-12-24
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
-     * @param request        every live space, first on top
-     * @return the spaces as the caller sees them, in the new order
+     * @param request        every live space with its version, first on top
+     * @return the spaces as the caller sees them, in the new order, with their new versions
      */
     @PutMapping(CHAT_SPACES_PATH + "/order")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -419,8 +420,10 @@ public class ChatSpaceController {
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "409", description = "Order stale: not each live space exactly once (KAZ_STA_048)"),
-            @ApiResponse(responseCode = "422", description = "Missing spaceIds, a null ID or more than 50 (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "409", description = "Order stale: not each live space exactly once (KAZ_STA_048), "
+                    + "or a space changed since the version named (KAZ_STA_049)"),
+            @ApiResponse(responseCode = "422", description = "Missing spaces, a null entry, ID or version, or more than 50 "
+                    + "(GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ChatSpaceResponse>>> orderSpaces(
@@ -447,8 +450,8 @@ public class ChatSpaceController {
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
      * @param spaceId        the space
-     * @param request        every live channel and group of the space, in order
-     * @return the space
+     * @param request        every live channel and group of the space with its version, in order
+     * @return the space with the new versions of its groups and channels
      */
     @PutMapping(CHAT_SPACES_PATH + "/{spaceId}/layout")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -461,12 +464,13 @@ public class ChatSpaceController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
-            @ApiResponse(responseCode = "409", description = "Layout stale: not each live channel and group exactly once (KAZ_STA_048)"),
-            @ApiResponse(responseCode = "422", description = "Missing channelIds or groups, a null ID or group, more "
-                    + "than 50 groups or more than 200 channels in one list (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "409", description = "Layout stale: not each live channel and group exactly once "
+                    + "(KAZ_STA_048), or a channel or group changed since the version named (KAZ_STA_049)"),
+            @ApiResponse(responseCode = "422", description = "Missing channels or groups, a null entry, ID or version, "
+                    + "more than 50 groups or more than 200 channels in one list (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ChatSpaceResponse>> updateLayout(
+    public ResponseEntity<CustomResponse<ChatSpaceLayoutResponse>> updateLayout(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID spaceId,
@@ -474,7 +478,7 @@ public class ChatSpaceController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_LAYOUT_REQUEST,
                 spaceId);
 
-        ChatSpaceResponse response = chatSpaceService.updateLayout(user, organizationId, spaceId, request);
+        ChatSpaceLayoutResponse response = chatSpaceService.updateLayout(user, organizationId, spaceId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_LAYOUT_COMPLETED,
                 spaceId);

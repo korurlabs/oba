@@ -357,8 +357,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_CHAT_SPACE_NOT_EMPTY("KAZ_STA_045", "Space not empty: move or delete its channels first.", ExceptionCategory.STA),
     // An order built from an old list would drop or misplace what another admin added or removed meanwhile.
     STA_CHAT_SPACE_LAYOUT_STALE("KAZ_STA_048", "The order changed meanwhile; reload it and arrange it again.", ExceptionCategory.STA),
-    // A full update of a space names the version it read; another stored version means another admin changed it since.
-    STA_CHAT_SPACE_VERSION_OUTDATED("KAZ_STA_049", "The space was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A write names the version it read of a space, group or channel; another one means another admin changed it since.
+    STA_CHAT_SPACE_VERSION_OUTDATED("KAZ_STA_049", "This item was changed meanwhile. Reload and try again.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

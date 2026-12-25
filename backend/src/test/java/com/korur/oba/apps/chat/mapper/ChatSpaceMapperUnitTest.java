@@ -31,7 +31,9 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.repository.ChatSpaceGroupRepository;
@@ -179,6 +181,30 @@ class ChatSpaceMapperUnitTest {
         space.setId(UUID.randomUUID());
         space.setCreatedAt(createdAt);
         return space;
+    }
+
+    @Nested
+    @DisplayName("toLayoutResponse: answering a layout save with the channel versions")
+    class ToLayoutResponse {
+
+        @Test
+        @DisplayName("The space is kept and each channel is answered with its ID and version")
+        void channels_areAnsweredWithTheirVersions() {
+            // Arrange: a mapped space and two flushed channels, one moved twice before.
+            ChatSpaceResponse space = ChatSpaceResponse.builder().name("Team").build();
+            ChatChannel general = ChatChannel.builder().name("general").build();
+            general.setId(UUID.randomUUID());
+            ChatChannel release = ChatChannel.builder().name("release").version(2L).build();
+            release.setId(UUID.randomUUID());
+
+            // Act: the layout response is built.
+            ChatSpaceLayoutResponse response = mapper.toLayoutResponse(space, List.of(general, release));
+
+            // Assert: the space is the one given and both channels carry their versions, in order.
+            assertThat(response.space()).isSameAs(space);
+            assertThat(response.channels()).containsExactly(new ChatSpaceLayoutResponse.Channel(general.getId(), 0L),
+                    new ChatSpaceLayoutResponse.Channel(release.getId(), 2L));
+        }
     }
 
     @Nested

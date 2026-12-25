@@ -28,6 +28,7 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -80,7 +81,8 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * another group does not lose it.
  *
  * The space order and a space's layout are shared by everyone, so a write must name every live item it
- * arranges; one built from an old list is refused. Such writes wait on a row lock, so each checks the last.
+ * arranges, each with the version the client read; one built from an old list or an old copy of an item
+ * is refused. Such writes wait on a row lock, so each checks the last.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -374,14 +376,18 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     public List<ChatSpaceResponse> orderSpaces(User user, UUID organizationId, ChatSpaceOrderRequest request) {
         // Record how many spaces the order names; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_ORDERING,
-                request.spaceIds().size());
+                request.spaces().size());
 
         // Orders of one organization wait for each other here, so each one checks the order the one before left.
         List<ChatSpace> spaces = chatSpaceRepository.findByOrganizationIdForUpdate(organizationId);
+        // The spaces the order names, in its order.
+        List<UUID> spaceOrder = selectSpacesInTheOrder(request);
         // The order names every live space of the organization exactly once.
-        chatSpaceValidator.ensureLayoutCurrent(selectArrangedItems(spaces), request.spaceIds());
-        // Each space takes the place the order gives it.
-        chatSpaceRepository.saveAllAndFlush(buildSpacesInOrder(spaces, request.spaceIds()));
+        chatSpaceValidator.ensureLayoutCurrent(selectArrangedItems(spaces), spaceOrder);
+        // Each space is named with its stored version, so no newer change of a space is overwritten.
+        ensureSpaceVersionsCurrent(spaces, request);
+        // Each space takes the place the order gives it; the flush raises the versions the answer carries.
+        chatSpaceRepository.saveAllAndFlush(buildSpacesInOrder(spaces, spaceOrder));
         // The readers of every space reload the space list.
         publishOrderChanged(organizationId, spaces);
         // The answer is the organization's space list as the caller sees it, in the new order.
@@ -395,13 +401,14 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
 
     @Override
     @Transactional
-    public ChatSpaceResponse updateLayout(User user, UUID organizationId, UUID spaceId,
-                                          ChatSpaceLayoutRequest request) {
+    public ChatSpaceLayoutResponse updateLayout(User user, UUID organizationId, UUID spaceId,
+                                                ChatSpaceLayoutRequest request) {
         // Record which space is arranged; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_LAYOUT_UPDATING,
-                spaceId, request.channelIds().size(), request.groups().size());
+                spaceId, request.channels().size(), request.groups().size());
 
         // The space row is locked first, so layout saves and group creates in it see what the last one left.
+        // The lock leaves the space's version alone: a layout does not change the space itself.
         chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
@@ -414,16 +421,20 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         chatSpaceValidator.ensureLayoutCurrent(selectArrangedItems(groups), groupOrder);
         // It names every live channel of the space exactly once, on top or in a group.
         chatSpaceValidator.ensureLayoutCurrent(selectArrangedItems(channels), selectChannelsInTheLayout(request));
-        // Groups and channels take the places the layout gives them.
-        chatSpaceGroupRepository.saveAll(buildGroupsInOrder(groups, groupOrder));
-        chatChannelRepository.saveAll(buildChannelsInTheLayout(channels, request));
+        // Each group and channel is named with its stored version, so no newer change of one is overwritten.
+        ensureGroupVersionsCurrent(groups, request);
+        ensureChannelVersionsCurrent(channels, request);
+        // Groups and channels take the places the layout gives them; the flush raises the versions the answer carries.
+        chatSpaceGroupRepository.saveAllAndFlush(buildGroupsInOrder(groups, groupOrder));
+        chatChannelRepository.saveAllAndFlush(buildChannelsInTheLayout(channels, request));
         // The space's readers reload its groups and channels.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.LAYOUT_CHANGED,
                 organizationId, spaceId, List.of()));
         // An owner or admin reads every space, which the response tells the client.
         boolean callerIsOwnerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
-        // The caller gets the space as the space list shows it.
-        ChatSpaceResponse arrangedSpace = chatSpaceMapper.toResponse(user.getId(), callerIsOwnerOrAdmin, space);
+        // The caller gets the space as the space list shows it, with the new versions of its groups and channels.
+        ChatSpaceLayoutResponse arrangedSpace = chatSpaceMapper.toLayoutResponse(
+                chatSpaceMapper.toResponse(user.getId(), callerIsOwnerOrAdmin, space), channels);
 
         // Record the saved layout, the business event of this write.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_LAYOUT_UPDATED,
@@ -483,15 +494,128 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
      */
     private List<UUID> selectChannelsInTheLayout(ChatSpaceLayoutRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_LAYOUT_CHANNELS_SELECTING,
-                request.channelIds().size(), request.groups().size());
-        List<UUID> channelsInTheLayout = new ArrayList<>(request.channelIds());
+                request.channels().size(), request.groups().size());
+        List<UUID> channelsInTheLayout = new ArrayList<>();
+        // The ungrouped channels come first.
+        for (ChatSpaceLayoutRequest.Channel channel : request.channels()) {
+            channelsInTheLayout.add(channel.channelId());
+        }
         // The channels of every group follow, group by group.
         for (ChatSpaceLayoutRequest.Group group : request.groups()) {
-            channelsInTheLayout.addAll(group.channelIds());
+            // Every channel of the group is noted in its order.
+            for (ChatSpaceLayoutRequest.Channel channel : group.channels()) {
+                channelsInTheLayout.add(channel.channelId());
+            }
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_LAYOUT_CHANNELS_SELECTED,
                 channelsInTheLayout.size());
         return channelsInTheLayout;
+    }
+
+    /**
+     * The spaces an order names, in the order it gives them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private List<UUID> selectSpacesInTheOrder(ChatSpaceOrderRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_ORDER_SPACES_SELECTING,
+                request.spaces().size());
+        List<UUID> spaceOrder = new ArrayList<>();
+        // Every space of the order is noted in its order.
+        for (ChatSpaceOrderRequest.Space space : request.spaces()) {
+            spaceOrder.add(space.spaceId());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_ORDER_SPACES_SELECTED,
+                spaceOrder.size());
+        return spaceOrder;
+    }
+
+    /**
+     * Refuses an order that names a space with a version other than its stored one. The order names
+     * every live space by then, so each stored space has a version in it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private void ensureSpaceVersionsCurrent(List<ChatSpace> spaces, ChatSpaceOrderRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_ARRANGED_VERSIONS_CHECKING,
+                spaces.size());
+        Map<UUID, Long> readVersions = new HashMap<>();
+        // Every space of the order is found by its ID.
+        for (ChatSpaceOrderRequest.Space space : request.spaces()) {
+            readVersions.put(space.spaceId(), space.version());
+        }
+        // Every stored space is checked against the version the order names.
+        for (ChatSpace space : spaces) {
+            chatSpaceValidator.ensureArrangedVersionCurrent(space.getId(), space.getVersion(),
+                    readVersions.get(space.getId()));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_ARRANGED_VERSIONS_CHECKED,
+                spaces.size());
+    }
+
+    /**
+     * Refuses a layout that names a group with a version other than its stored one. The layout names
+     * every live group by then, so each stored group has a version in it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private void ensureGroupVersionsCurrent(List<ChatSpaceGroup> groups, ChatSpaceLayoutRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_ARRANGED_VERSIONS_CHECKING,
+                groups.size());
+        Map<UUID, Long> readVersions = new HashMap<>();
+        // Every group of the layout is found by its ID.
+        for (ChatSpaceLayoutRequest.Group group : request.groups()) {
+            readVersions.put(group.spaceGroupId(), group.version());
+        }
+        // Every stored group is checked against the version the layout names.
+        for (ChatSpaceGroup group : groups) {
+            chatSpaceValidator.ensureArrangedVersionCurrent(group.getId(), group.getVersion(),
+                    readVersions.get(group.getId()));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_ARRANGED_VERSIONS_CHECKED,
+                groups.size());
+    }
+
+    /**
+     * Refuses a layout that names a channel, on top or in a group, with a version other than its stored
+     * one. The layout names every live channel by then, so each stored channel has a version in it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private void ensureChannelVersionsCurrent(List<ChatChannel> channels, ChatSpaceLayoutRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_ARRANGED_VERSIONS_CHECKING,
+                channels.size());
+        Map<UUID, Long> readVersions = new HashMap<>();
+        // Every ungrouped channel of the layout is found by its ID.
+        for (ChatSpaceLayoutRequest.Channel channel : request.channels()) {
+            readVersions.put(channel.channelId(), channel.version());
+        }
+        // So is every channel of every group.
+        for (ChatSpaceLayoutRequest.Group group : request.groups()) {
+            // Every channel of the group is found by its ID.
+            for (ChatSpaceLayoutRequest.Channel channel : group.channels()) {
+                readVersions.put(channel.channelId(), channel.version());
+            }
+        }
+        // Every stored channel is checked against the version the layout names.
+        for (ChatChannel channel : channels) {
+            chatSpaceValidator.ensureArrangedVersionCurrent(channel.getId(), channel.getVersion(),
+                    readVersions.get(channel.getId()));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_ARRANGED_VERSIONS_CHECKED,
+                channels.size());
     }
 
     /**
@@ -551,16 +675,16 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
             channelsOfTheSpace.put(channel.getId(), channel);
         }
         // Every ungrouped channel leaves its group and takes its index among the ungrouped ones.
-        for (int index = 0; index < request.channelIds().size(); index++) {
-            ChatChannel channel = channelsOfTheSpace.get(request.channelIds().get(index));
+        for (int index = 0; index < request.channels().size(); index++) {
+            ChatChannel channel = channelsOfTheSpace.get(request.channels().get(index).channelId());
             channel.setSpaceGroupId(null);
             channel.setPosition(index);
         }
         // Every group of the layout is gone through in its order.
         for (ChatSpaceLayoutRequest.Group group : request.groups()) {
             // Every channel listed under the group joins it and takes its index there.
-            for (int index = 0; index < group.channelIds().size(); index++) {
-                ChatChannel channel = channelsOfTheSpace.get(group.channelIds().get(index));
+            for (int index = 0; index < group.channels().size(); index++) {
+                ChatChannel channel = channelsOfTheSpace.get(group.channels().get(index).channelId());
                 channel.setSpaceGroupId(group.spaceGroupId());
                 channel.setPosition(index);
             }

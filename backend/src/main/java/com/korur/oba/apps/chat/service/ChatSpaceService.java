@@ -15,6 +15,7 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -183,8 +184,9 @@ public interface ChatSpaceService {
      * @param user           the caller, an owner or admin
      * @param organizationId ID of the organization
      * @param request        every live space, first on top
-     * @return the spaces as the caller sees them, in the new order
-     * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the request does not name exactly the live spaces
+     * @return the spaces as the caller sees them, in the new order, with their new versions
+     * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the request does not name exactly the live spaces;
+     *                           STA_CHAT_SPACE_VERSION_OUTDATED when it names a space with an outdated version
      */
     List<ChatSpaceResponse> orderSpaces(User user, UUID organizationId, ChatSpaceOrderRequest request);
 
@@ -200,10 +202,11 @@ public interface ChatSpaceService {
      * @param organizationId ID of the organization
      * @param spaceId        ID of the space
      * @param request        every live channel and group of the space, in order
-     * @return the space
+     * @return the space, with the new versions of its groups and channels; the space's own version is unchanged
      * @throws NotFoundException NOT_CHAT_SPACE_FOUND for a missing space or one of another organization
      * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the request does not name exactly the live
-     *                           channels and groups of the space
+     *                           channels and groups of the space; STA_CHAT_SPACE_VERSION_OUTDATED when it names
+     *                           one with an outdated version
      */
-    ChatSpaceResponse updateLayout(User user, UUID organizationId, UUID spaceId, ChatSpaceLayoutRequest request);
+    ChatSpaceLayoutResponse updateLayout(User user, UUID organizationId, UUID spaceId, ChatSpaceLayoutRequest request);
 }

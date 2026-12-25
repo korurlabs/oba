@@ -178,6 +178,12 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_CHANNEL_UPDATE_PUBLISHED = "Chat channel update published: channel {}, earlier readers told: {}";
     public static final String CHAT_ARRANGED_ITEMS_SELECTING = "Chat arranged items selecting: items {}";
     public static final String CHAT_ARRANGED_ITEMS_SELECTED = "Chat arranged items selected: {}";
+    public static final String CHAT_ORDER_SPACES_SELECTING = "Chat order spaces selecting: spaces {}";
+    public static final String CHAT_ORDER_SPACES_SELECTED = "Chat order spaces selected: {}";
+    public static final String CHAT_ARRANGED_VERSIONS_CHECKING = "Chat arranged versions checking: items {}";
+    public static final String CHAT_ARRANGED_VERSIONS_CHECKED = "Chat arranged versions checked: items {}";
+    public static final String CHAT_LAYOUT_RESPONSE_BUILDING = "Chat layout response building: channels {}";
+    public static final String CHAT_LAYOUT_RESPONSE_BUILT = "Chat layout response built: channels {}";
     public static final String CHAT_LAYOUT_GROUPS_SELECTING = "Chat layout groups selecting: groups {}";
     public static final String CHAT_LAYOUT_GROUPS_SELECTED = "Chat layout groups selected: {}";
     public static final String CHAT_LAYOUT_CHANNELS_SELECTING = "Chat layout channels selecting: ungrouped {}, groups {}";

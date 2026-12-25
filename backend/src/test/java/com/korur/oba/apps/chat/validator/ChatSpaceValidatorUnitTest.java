@@ -412,6 +412,30 @@ class ChatSpaceValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("ensureArrangedVersionCurrent: an arrangement based on an outdated item version is refused")
+    class EnsureArrangedVersionCurrent {
+
+        private final UUID itemId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("An item named with its stored version passes")
+        void storedVersion_passes() {
+            // Act and Assert: the version the item has now passes.
+            assertThatCode(() -> validator.ensureArrangedVersionCurrent(itemId, 3L, 3L)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An item named with an older version is a conflict")
+        void outdatedVersion_isConflict() {
+            // Act and Assert: a version older than the stored one is refused with the outdated-version code.
+            assertThatThrownBy(() -> validator.ensureArrangedVersionCurrent(itemId, 3L, 2L))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED.getCode());
+        }
+    }
+
+    @Nested
     @DisplayName("ensureChannelSpaceGroup: a channel goes only into a group of its own space")
     class EnsureChannelSpaceGroup {
 

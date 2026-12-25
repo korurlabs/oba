@@ -43,7 +43,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * space, and checks the organization groups assigned to a space; the space
  * group writes call it to hold a space's group limit and to refuse a
  * rename based on an outdated version, the order and layout writes to
- * refuse a stale arrangement, and the channel writes to keep a channel in a
+ * refuse a stale arrangement or one built from an outdated item version, and the channel writes to keep a channel in a
  * group of its own space. It depends on
  * nothing but logging, so the space query
  * service, which the channel and pull request share services reach, can use
@@ -330,6 +330,33 @@ public class ChatSpaceValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LAYOUT_STALE,
                     liveItems.size(), orderedItems.size());
             throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures one space, group or channel of an order or layout is arranged from its stored version.
+     *
+     * Bigger picture:
+     * An admin who arranges from an old copy would otherwise undo another admin's newer rename, move or
+     * arrangement of the item without noticing; the whole save is refused and reloads. The refusal is a
+     * client conflict, not refused access, so it is logged at info.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param itemId        the space, group or channel
+     * @param storedVersion its stored version
+     * @param version       the version the client read
+     * @throws ConflictException STA_CHAT_SPACE_VERSION_OUTDATED when the item was changed since
+     */
+    public void ensureArrangedVersionCurrent(UUID itemId, long storedVersion, long version) {
+        // A version other than the stored one means another admin changed the item since the client read it.
+        if (version != storedVersion) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_ARRANGED_ITEM_VERSION_OUTDATED, itemId, version, storedVersion);
+            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED);
         }
     }
 
