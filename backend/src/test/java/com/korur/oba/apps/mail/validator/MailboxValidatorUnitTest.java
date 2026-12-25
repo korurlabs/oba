@@ -38,6 +38,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.dojo.exception.external.InternalProcessException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
@@ -226,6 +227,36 @@ class MailboxValidatorUnitTest {
             assertThatThrownBy(() -> bench.validator.ensureCanceled(false, "s1"))
                     .isInstanceOf(NotFoundException.class)
                     .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("Putting back the mails of a change")
+    class EnsureAllRestored {
+
+        @Test
+        @DisplayName("All of them back is an undone change")
+        void allMails_pass() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureAllRestored(true, "s1")).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("One left behind is too late when nothing was sent")
+        void mailLeftBehind_isTooLate() {
+            // Act and Assert: the answer for a change that can no longer be undone.
+            assertThatThrownBy(() -> bench.validator.ensureAllRestored(false, null))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
+        }
+
+        @Test
+        @DisplayName("One left behind after its sending was canceled was not sent")
+        void mailLeftBehindAfterCancel_wasNotSent() {
+            // Act and Assert: not the answer for a mail that went out.
+            assertThatThrownBy(() -> bench.validator.ensureAllRestored(false, "s1"))
+                    .isInstanceOf(ConflictException.class)
+                    .hasMessage(ExceptionDomainMailError.STA_MAIL_NOT_RESTORED.getMessage());
         }
     }
 
