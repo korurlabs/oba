@@ -71,6 +71,12 @@ public record StalwartEmail(
      * @return whether it is set; false when the marks are not known
      */
     public boolean hasKeyword(String keyword) {
+        // By its name among the marks of the mail
+        return isMarked(keyword);
+    }
+
+    private boolean isMarked(String keyword) {
+        // A mail that was read without its marks has none that are known
         return keywords != null && keywords.containsKey(keyword);
     }
 
