@@ -26,6 +26,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.dto.StalwartSession;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
+import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -117,13 +118,13 @@ class StalwartJmapClientUnitTest {
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"[]", "<html>"})
-        @DisplayName("An answer that is no JSON object is a failure of the mail server")
-        void answerWithoutObject_throwsBadGateway(String answer) {
+        @DisplayName("After an answer that is no JSON object nobody knows what the mail server did")
+        void answerWithoutObject_leavesTheOutcomeOpen(String answer) {
             // Arrange: a list, or text that is no JSON.
             stalwart.answerSession(AYLA, answer);
 
             // Act and Assert: nothing is read from it.
-            assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(BadGatewayException.class);
+            assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(StalwartOutcomeUnknownException.class);
         }
     }
 
@@ -173,11 +174,11 @@ class StalwartJmapClientUnitTest {
         }
 
         @Test
-        @DisplayName("A method the server refuses for another reason is a failure of the mail server")
-        void unknownMethod_throwsBadGateway() {
+        @DisplayName("After a method the server refuses for another reason nobody knows what it did")
+        void unknownMethod_leavesTheOutcomeOpen() {
             // Act and Assert: the stub knows no method, so it answers an error.
             assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
-                    .isInstanceOf(BadGatewayException.class);
+                    .isInstanceOf(StalwartOutcomeUnknownException.class);
         }
 
         @Test
@@ -199,14 +200,14 @@ class StalwartJmapClientUnitTest {
         }
 
         @Test
-        @DisplayName("A method the server leaves unanswered fails the request")
-        void missingAnswer_throwsBadGateway() {
+        @DisplayName("After a method the server leaves unanswered nobody knows what it did")
+        void missingAnswer_leavesTheOutcomeOpen() {
             // Arrange: the server answers the request, but not the method in it.
             stalwart.answerMethod("Email/get");
 
             // Act and Assert: no caller works with the gap.
             assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
-                    .isInstanceOf(BadGatewayException.class);
+                    .isInstanceOf(StalwartOutcomeUnknownException.class);
         }
 
         @Test
@@ -225,14 +226,77 @@ class StalwartJmapClientUnitTest {
         }
 
         @Test
-        @DisplayName("A server that is down is a bad gateway")
+        @DisplayName("A server that was never reached did nothing")
         void serverDown_throwsBadGateway() {
             // Arrange: nothing listens any more.
             stalwart.close();
 
             // Act and Assert: the caller may try again later.
             assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
-                    .isInstanceOf(BadGatewayException.class);
+                    .isInstanceOf(BadGatewayException.class)
+                    .isNotInstanceOf(StalwartOutcomeUnknownException.class);
+        }
+
+        @Test
+        @DisplayName("A server that drops the connection may have done what was asked")
+        void brokenConnection_leavesTheOutcomeOpen() {
+            // Arrange: the request arrives, and no answer comes back.
+            stalwart.breakConnections();
+
+            // Act and Assert: nobody knows.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(StalwartOutcomeUnknownException.class);
+        }
+
+        @Test
+        @DisplayName("A server that fails may have done what was asked before it did")
+        void failedServer_leavesTheOutcomeOpen() {
+            // Arrange: an error of the server.
+            stalwart.failWith(503);
+
+            // Act and Assert: nobody knows.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(StalwartOutcomeUnknownException.class);
+        }
+
+        @Test
+        @DisplayName("A server that refuses the request did nothing")
+        void refusedRequest_isNoOpenOutcome() {
+            // Arrange: a request the server does not take.
+            stalwart.failWith(400);
+
+            // Act and Assert: a plain failure.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(BadGatewayException.class)
+                    .isNotInstanceOf(StalwartOutcomeUnknownException.class);
+        }
+
+        @Test
+        @DisplayName("A method that builds on a refused creation did nothing, and the refusal says why")
+        void methodWithoutCreation_leavesTheRefusal() {
+            // Arrange: the first method creates nothing, so the second has nothing to use.
+            stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"overQuota\"}}}");
+            stalwart.refuseMethod("EmailSubmission/set", "invalidResultReference");
+
+            // Act: call both.
+            StalwartMethodAnswers answers = client.call(AYLA, StalwartConstant.USING_MAIL, List.of(
+                    new StalwartMethodCall("Email/set", Map.of("accountId", "acc-ayla"), "mail"),
+                    new StalwartMethodCall("EmailSubmission/set", Map.of("accountId", "acc-ayla"), "sending")));
+
+            // Assert: the caller can read the reason.
+            assertThat(answers.find("mail").path("notCreated").path("mail").path("type").asString())
+                    .isEqualTo("overQuota");
+        }
+
+        @Test
+        @DisplayName("A method that builds on nothing, without a refused creation, leaves the outcome open")
+        void missingReferenceAlone_leavesTheOutcomeOpen() {
+            // Arrange: no creation before it.
+            stalwart.refuseMethod("Email/get", "invalidResultReference");
+
+            // Act and Assert: nobody knows.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(StalwartOutcomeUnknownException.class);
         }
 
         @Test

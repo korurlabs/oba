@@ -49,7 +49,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/mail")
-@Tag(name = "Mail | Drive", description = "APIs that save files of mails in Drive")
+@Tag(name = "Mail | Mailbox Management", description = "APIs that save files of mails in Drive")
 public class MailboxDriveController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxDriveController.class);

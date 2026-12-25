@@ -24,7 +24,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.device.constant.DeviceLoginProfileConstant;
 import com.korur.oba.shrine.device.constant.scheduler.UlakLoginProfileSchedulerLogConstant;
+import com.korur.oba.shrine.device.dto.projection.DeviceAppListTargetProjection;
 import com.korur.oba.shrine.device.dto.projection.DeviceLoginProfileTargetProjection;
+import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileDeliveryService;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileQueryService;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileService;
@@ -44,7 +46,9 @@ import com.korur.oba.shrine.device.service.DeviceLoginProfileService;
  * server refuses an organization, its other Macs of the run are claimed without a token request. Once the login
  * server is not set up, refuses the service account (any refused sign-in, or a 401, 403, 404, 429 or other refusal
  * of the token request, KCK_UPS_003), answers 5xx or cannot be reached, the run stops and the next run tries
- * again, so the one scheduler thread is never held for a whole batch of timeouts.
+ * again, so the one scheduler thread is never held for a whole batch of timeouts. A Mac lists its apps once a
+ * day, and the profile waits for that list to name the login app, so each run first asks the Macs that just
+ * accepted the app for their apps; a failure there never stops the profiles of the run.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -60,11 +64,12 @@ public class UlakLoginProfileScheduler {
     private final DeviceLoginProfileQueryService deviceLoginProfileQueryService;
     private final DeviceLoginProfileDeliveryService deviceLoginProfileDeliveryService;
     private final DeviceLoginProfileService deviceLoginProfileService;
+    private final DeviceInventoryService deviceInventoryService;
     private final LoggingService loggingService;
 
     /**
      * Purpose:
-     * Sends one batch of login profiles.
+     * Asks the Macs that just accepted the login app for their apps, then sends one batch of login profiles.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -79,6 +84,11 @@ public class UlakLoginProfileScheduler {
             // Record the start of the run.
             loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER,
                     UlakLoginProfileSchedulerLogConstant.ROLLOUT_STARTING);
+            // The Macs that just accepted the login app and have not listed it yet.
+            List<DeviceAppListTargetProjection> macsToAsk = findMacsToAskForTheirApps();
+            // Each is asked for its apps now, so a later run can send its profile without waiting for the daily
+            // list.
+            askEachMacForItsApps(macsToAsk);
             // The Macs that have the app and no working profile.
             List<DeviceLoginProfileTargetProjection> macs = findMacsMissingProfile();
             // Each Mac on its own, so one broken Mac never stops the rest of the batch.
@@ -196,5 +206,71 @@ public class UlakLoginProfileScheduler {
                 macs.size(), queued, skipped, failed);
         loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, UlakLoginProfileSchedulerLogConstant.STEP_FINISHED,
                 "deliverToEachMac");
+    }
+
+    /**
+     * Purpose:
+     * Reads one batch of the Macs that accepted the login app and have not listed it since; none when the read
+     * fails, which is logged as an error.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @return the Macs to ask for their apps; empty when the read failed
+     */
+    private List<DeviceAppListTargetProjection> findMacsToAskForTheirApps() {
+        loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, UlakLoginProfileSchedulerLogConstant.STEP_STARTING,
+                "findMacsToAskForTheirApps");
+        List<DeviceAppListTargetProjection> macs = List.of();
+        // A failed read only skips the early question; the profiles of this run must still go out.
+        try {
+            macs = deviceLoginProfileQueryService.listMacsToAskForTheirApps(
+                    DeviceLoginProfileConstant.DELIVERY_BATCH_SIZE);
+        } catch (RuntimeException e) {
+            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job has no
+            // caller to rethrow to, the profiles must still go out, and the next run reads again.
+            loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER,
+                    UlakLoginProfileSchedulerLogConstant.APP_LISTS_NOT_READ, e);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, UlakLoginProfileSchedulerLogConstant.STEP_FINISHED,
+                "findMacsToAskForTheirApps");
+        return macs;
+    }
+
+    /**
+     * Purpose:
+     * Asks each Mac on its own for its inventory, which holds its installed apps, and logs how many commands were
+     * queued and how many Macs failed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @param macs the Macs to ask for their apps
+     */
+    private void askEachMacForItsApps(List<DeviceAppListTargetProjection> macs) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, UlakLoginProfileSchedulerLogConstant.STEP_STARTING,
+                "askEachMacForItsApps");
+        int commandsQueued = 0;
+        int failed = 0;
+        // Each Mac is asked under its own organization; a command of a kind still waiting is not queued twice.
+        for (DeviceAppListTargetProjection mac : macs) {
+            try {
+                commandsQueued += deviceInventoryService.queueInventory(mac.getOrganizationId(), mac.getDeviceId());
+            } catch (RuntimeException e) {
+                failed++;
+                // rule-10-no-op -- reason: nothing expected fails here, since a Mac deleted or unenrolled since it
+                // was listed is skipped, not refused; so it is logged as an error with its stack trace for the
+                // alerting on error logs, the other Macs are still asked, and a later run finds this one again.
+                loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER,
+                        UlakLoginProfileSchedulerLogConstant.APP_LIST_FAILED, e, mac.getDeviceId());
+            }
+        }
+        // The outcome of the early question is logged once at info, next to the rollout's own outcome.
+        loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, UlakLoginProfileSchedulerLogConstant.APP_LISTS_COMPLETED,
+                macs.size(), commandsQueued, failed);
+        loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, UlakLoginProfileSchedulerLogConstant.STEP_FINISHED,
+                "askEachMacForItsApps");
     }
 }
