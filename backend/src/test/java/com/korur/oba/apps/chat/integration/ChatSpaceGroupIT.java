@@ -175,7 +175,7 @@ class ChatSpaceGroupIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, put("/chat/groups/" + groupId), jwtOf(tenant.admin().getUser()),
                         "{\"name\":\"Archive\",\"version\":0}"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAZ_STA_049"));
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_051"));
         // Assert: the newer name is kept.
         String storedName = jdbcTemplate.queryForObject("SELECT name FROM kazan.chat_space_groups WHERE id = ?",
                 String.class, groupId);

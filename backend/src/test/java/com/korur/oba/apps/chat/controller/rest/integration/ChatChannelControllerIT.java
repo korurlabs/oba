@@ -42,7 +42,7 @@ class ChatChannelControllerIT extends AbstractTenantIT {
 
     private static final String CHANNELS_PATH = "/chat/channels";
     private static final String DIRECT_NOT_ALLOWED = "KAZ_VAL_065";
-    private static final String VERSION_OUTDATED = "KAZ_STA_049";
+    private static final String VERSION_OUTDATED = "KAZ_STA_050";
 
     private Tenant tenant;
     private RequestPostProcessor owner;
@@ -188,11 +188,19 @@ class ChatChannelControllerIT extends AbstractTenantIT {
                     .andExpect(status().isOk())
                     .andReturn(), "$.data.version");
 
-            // Act and Assert: a second update based on that version passes and raises it again.
-            mockMvc.perform(in(tenant, put(CHANNELS_PATH + "/" + channelId), owner,
+            // Act: a second update based on that version passes.
+            String secondVersion = read(mockMvc.perform(in(tenant, put(CHANNELS_PATH + "/" + channelId), owner,
                             anUpdateBody("", returnedVersion)))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.version").value(Integer.parseInt(returnedVersion) + 1));
+                    .andReturn(), "$.data.version");
+
+            // Assert: each update writes the channel once, raising the version by exactly one, and the second
+            // answers the stored version.
+            Long storedVersion = jdbcTemplate.queryForObject(
+                    "SELECT version FROM kazan.chat_channels WHERE id = ?::uuid", Long.class, channelId);
+            assertThat(Long.parseLong(returnedVersion)).isEqualTo(1L);
+            assertThat(Long.parseLong(secondVersion)).isEqualTo(Long.parseLong(returnedVersion) + 1)
+                    .isEqualTo(storedVersion);
         }
     }
 }

@@ -32,7 +32,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
-import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
@@ -123,7 +123,7 @@ class ChatSpaceGroupServiceImplUnitTest {
     @DisplayName("createGroup: adding a section to a space")
     class CreateGroup {
 
-        private final ChatSpaceGroupRequest request = new ChatSpaceGroupRequest("Projects");
+        private final ChatSpaceGroupCreateRequest request = new ChatSpaceGroupCreateRequest("Projects");
 
         // The space is a live space of the organization with two groups, the last one at position 3.
         private void aSpaceWithTwoGroupsUpToPosition3() {
@@ -327,7 +327,7 @@ class ChatSpaceGroupServiceImplUnitTest {
         void outdatedVersion_changesNothing() {
             // Arrange: a live group whose version the validator finds outdated.
             when(chatSpaceQueryService.getGroupEntityById(organizationId, group.getId())).thenReturn(group);
-            doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED))
+            doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_GROUP_VERSION_OUTDATED))
                     .when(chatSpaceValidator).ensureSpaceGroupVersionCurrent(group, 0L);
 
             // Act and Assert: the rename is refused, nothing is applied or stored and nobody is told.

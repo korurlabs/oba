@@ -15,6 +15,7 @@ import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -51,6 +52,7 @@ import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.chat.event.ChatChannelChangedEvent;
+import com.korur.oba.apps.chat.mapper.ChatChannelMapper;
 import com.korur.oba.apps.chat.mapper.ChatChannelMapperImpl;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
@@ -101,6 +103,7 @@ class ChatChannelServiceImplUnitTest {
     @Mock
     private ChatSpaceQueryService chatSpaceQueryService;
 
+    private ChatChannelMapper chatChannelMapper;
     private ChatChannelServiceImpl service;
 
     private final UUID organizationId = UUID.randomUUID();
@@ -112,8 +115,9 @@ class ChatChannelServiceImplUnitTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         ChatValidator validator = new ChatValidator(null, null, null, null, loggingService);
+        chatChannelMapper = spy(new ChatChannelMapperImpl());
         service = new ChatChannelServiceImpl(chatChannelRepository, chatSpaceRepository, chatSpaceService,
-                chatSpaceQueryService, chatVoiceService, new ChatChannelMapperImpl(), validator,
+                chatSpaceQueryService, chatVoiceService, chatChannelMapper, validator,
                 new ChatSpaceValidator(loggingService), organizationMemberQueryService, applicationEventPublisher, loggingService);
 
         // A save gives a new channel its ID, as the database does.
@@ -780,6 +784,26 @@ class ChatChannelServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A rename with a move looks up the slug before the channel changes place, so it is written once")
+        void renameWithAMove_looksUpTheSlugBeforePlacing() {
+            // Arrange: a channel with the slug "old-name", moving to a new space under the name "release".
+            UUID newSpaceId = UUID.randomUUID();
+            ChatChannel channel = aChannelMovingToAnotherSpace(UUID.randomUUID(), newSpaceId, UUID.randomUUID());
+            channel.setSlug("old-name");
+
+            // Act: the admin renames and moves the channel.
+            service.updateChannel(admin, organizationId, channelId, moveRequest(newSpaceId, null));
+
+            // Assert: the slug lookup runs before the new place is read, and the channel is stored after both.
+            InOrder order = inOrder(chatChannelRepository);
+            order.verify(chatChannelRepository).existsByOrganizationIdAndSlugAndIdNot(organizationId, "release",
+                    channelId);
+            order.verify(chatChannelRepository).findLastUngroupedPosition(newSpaceId);
+            order.verify(chatChannelRepository).saveAndFlush(channel);
+            assertThat(channel.getSlug()).isEqualTo("release");
+        }
+
+        @Test
         @DisplayName("A channel moved to another space is announced as moved to the old space's readers too")
         void moveToAnotherSpace_publishesMovedWithTheEarlierReaders() {
             // Arrange: a channel in its old space, which one user reads.
@@ -964,7 +988,7 @@ class ChatChannelServiceImplUnitTest {
                     anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED.getCode());
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_CHANNEL_VERSION_OUTDATED.getCode());
             assertThat(channel.getName()).isEqualTo("release");
             verify(chatChannelRepository, never()).saveAndFlush(any());
             verify(applicationEventPublisher, never()).publishEvent(any());
@@ -981,6 +1005,22 @@ class ChatChannelServiceImplUnitTest {
                     anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL));
 
             // Assert: the renamed channel is flushed, which raises its version for the response.
+            assertThat(savedChannel().getName()).isEqualTo("renamed");
+        }
+
+        @Test
+        @DisplayName("An update without a version, from an installed mobile app, is stored as before")
+        void missingVersion_isStoredUnchecked() {
+            // Arrange: a general channel another admin changed since, and an update that sends no version.
+            ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
+            channel.setVersion(5L);
+            ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("renamed", ChatChannelVisibility.PUBLIC,
+                    ChatChannelPurpose.GENERAL, null, null, null, null);
+
+            // Act: the admin renames it.
+            service.updateChannel(admin, organizationId, channelId, request);
+
+            // Assert: the rename is stored without a version comparison.
             assertThat(savedChannel().getName()).isEqualTo("renamed");
         }
 
@@ -1162,6 +1202,26 @@ class ChatChannelServiceImplUnitTest {
             // Assert: the slug moves to "renamed-1", found by the lookup that leaves the channel out.
             assertThat(channel.getSlug()).isEqualTo("renamed-1");
             verify(chatChannelRepository, never()).existsByOrganizationIdAndSlug(any(), any());
+        }
+
+        @Test
+        @DisplayName("A rename looks up the new slug before it changes the channel, so the channel is written once")
+        void rename_looksUpTheSlugBeforeChangingTheChannel() {
+            // Arrange: the channel has the slug "release"; "renamed" is free.
+            ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
+            channel.setSlug("release");
+            ChatChannelUpdateRequest request = anUpdateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+
+            // Act: the admin renames the channel to "renamed".
+            service.updateChannel(admin, organizationId, channelId, request);
+
+            // Assert: the slug lookup runs before the entity changes, and the change is saved after both.
+            InOrder order = inOrder(chatChannelRepository, chatChannelMapper);
+            order.verify(chatChannelRepository).existsByOrganizationIdAndSlugAndIdNot(organizationId, "renamed",
+                    channelId);
+            order.verify(chatChannelMapper).updateEntity(channel, request);
+            order.verify(chatChannelRepository).saveAndFlush(channel);
+            assertThat(channel.getSlug()).isEqualTo("renamed");
         }
 
         @Test
