@@ -35,8 +35,8 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -562,8 +562,8 @@ class ChatSpaceServiceImplUnitTest {
         private final ChatSpace space = aSpaceAt(0);
         private final UUID newcomerId = UUID.randomUUID();
         private final UUID alreadyNamedId = UUID.randomUUID();
-        private final ChatChannelMembersRequest request =
-                new ChatChannelMembersRequest(List.of(newcomerId, alreadyNamedId));
+        private final ChatSpaceMembersRequest request =
+                new ChatSpaceMembersRequest(List.of(newcomerId, alreadyNamedId));
 
         // The space is a live space of the organization, and both requested users are active members of it.
         private void aSpaceAndTwoActiveMembers() {
