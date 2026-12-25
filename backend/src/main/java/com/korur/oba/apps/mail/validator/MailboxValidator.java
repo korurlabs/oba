@@ -93,15 +93,13 @@ public class MailboxValidator {
      *
      * @param mailbox    the mailbox in the token, or null
      * @param ownMailbox the mailbox that belongs to the member, or empty when they have none
-     * @param member     the user in the active organization
      * @throws ForbiddenException SEC_NO_MAILBOX for a missing mailbox, or that of somebody else
      */
-    public void ensureOwnMailbox(String mailbox, Optional<String> ownMailbox, OrganizationMember member) {
+    public void ensureOwnMailbox(String mailbox, Optional<String> ownMailbox) {
         // A member without a mailbox opens none, whatever their token says
         if (ownMailbox.isEmpty() || !ownMailbox.get().equals(mailbox)) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAILBOX_NOT_OWN,
-                    member.getUser().getId(), member.getOrganization().getId(), ownMailbox.isPresent(),
-                    mailbox != null);
+                    ownMailbox.isPresent(), mailbox != null);
             throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
         }
     }
