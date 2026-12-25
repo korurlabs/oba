@@ -35,7 +35,7 @@ The backend is Spring Boot 4.2 on Java 25 with Maven, PostgreSQL 16 with Flyway 
 ```
 backend/             the Oba API (package com.korur.oba): apps under apps.<app>; platform packages dojo, shrine, connect
 frontend/
-  apps/              kazan, otak, drive, kalkan, kaya, ulak, account, kazan-mobile
+  apps/              kazan, otak, drive, kalkan, kaya, ulak, account, mail, kazan-mobile
   packages/          ui, shared
   tooling/           eslint, prettier and typescript configs
 cli/oba/             the oba CLI
