@@ -83,8 +83,7 @@ public class MailContentReader {
         // The HTML to show, without what could harm the reader
         FilteredHtml filtered = filterHtml(html.value(), showRemoteImages);
         // The reader is told when anything is missing, whichever part it was in
-        boolean isCut = plainText.isCut() || htmlOfText.isCut() || html.isCut()
-                || isRefused(html.value(), filtered);
+        boolean isCut = isAnythingMissing(plainText, htmlOfText, html, filtered);
         // The text to show: both kinds, when a mail mixes them
         String text = selectText(email, plainText.value(), mailHtmlFilter.toText(htmlOfText.value()), isCut);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, CONTENT_READ, email.id(), text.length(),
@@ -121,9 +120,11 @@ public class MailContentReader {
         return text;
     }
 
-    private boolean isRefused(String html, FilteredHtml filtered) {
+    private boolean isAnythingMissing(JoinedText plainText, JoinedText htmlOfText, JoinedText html,
+                                      FilteredHtml filtered) {
         // There was something to show, and the filter does not let it out
-        return !html.isBlank() && filtered.html() == null;
+        boolean isRefused = !html.value().isBlank() && filtered.html() == null;
+        return plainText.isCut() || htmlOfText.isCut() || html.isCut() || isRefused;
     }
 
     private FilteredHtml filterHtml(String html, boolean showRemoteImages) {

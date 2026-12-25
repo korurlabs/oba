@@ -8,17 +8,16 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
-import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.EarlierSending;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
-import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.internal.MailHandOver;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.internal.SentMail;
-import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
@@ -26,8 +25,8 @@ import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
+import com.korur.oba.connect.stalwart.exception.StalwartStateChangedException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
-import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -49,7 +48,6 @@ public class MailSendHelper {
 
     private final MailSendRegister mailSendRegister;
     private final MailSentHelper mailSentHelper;
-    private final MailChangeHelper mailChangeHelper;
     private final MailboxValidator mailboxValidator;
     private final StalwartSubmissionClient stalwartSubmissionClient;
     private final LoggingService loggingService;
@@ -78,7 +76,8 @@ public class MailSendHelper {
         // The second one is told to ask again
         mailboxValidator.ensureOnlyRequest(isOnly, messageId);
         // Hand it over, or find what an earlier request handed over
-        StalwartSentEmail sent = handOver(mailboxes, folders, email, sender, sentId);
+        MailHandOver handOver = handOver(mailboxes, folders, email, sender, sentId);
+        StalwartSentEmail sent = handOver.sent();
         // A mail that was refused must not look like one that was sent
         discardCopy(sent.isRefused(), mailboxes, folders, sent.emailId());
         // The user learns which address or that it was not sent
@@ -91,52 +90,61 @@ public class MailSendHelper {
         discardCopy(isStopped, mailboxes, folders, sent.emailId());
         // The user learns which addresses cannot receive mail
         mailboxValidator.ensureReceived(isStopped, refused, sent.emailId());
+        // A copy from a try that failed would look like a mail that still has to be sent
+        mailSentHelper.discardUnsent(mailboxes, folders, handOver.unsentIds());
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_SENT, messageId,
                 sent.emailId());
         return new SentMail(sent.emailId(), sent.submissionId(), refused);
     }
 
-    private StalwartSentEmail handOver(OpenMailboxes mailboxes, MailFolders folders, StalwartNewEmail email,
-                                       StalwartIdentity sender, String sentId) {
+    private MailHandOver handOver(OpenMailboxes mailboxes, MailFolders folders, StalwartNewEmail email,
+                                  StalwartIdentity sender, String sentId) {
         String messageId = email.messageId().getFirst();
         boolean isHandedOver = false;
         try {
-            // The user tries again when an answer was lost, and the first request may have sent it
-            Optional<StalwartSentEmail> earlier = mailSentHelper.findEarlier(mailboxes, folders, email, sentId);
-            // A mail is sent once, however often the request arrives
-            if (earlier.isPresent()) {
-                mailSendRegister.settle(messageId);
-                return earlier.get();
+            // Mail that arrives changes the mailbox too, so a refusal alone does not mean that it was sent
+            for (int attempt = 1; attempt <= MailboxConstant.SEND_TRIES_MAX; attempt++) {
+                // The user tries again when an answer was lost, and the first request may have sent it
+                EarlierSending earlier = mailSentHelper.findEarlier(mailboxes, folders, email, sentId);
+                // A mail is sent once, however often the request arrives
+                if (earlier.sent().isPresent()) {
+                    mailSendRegister.settle(messageId);
+                    return new MailHandOver(earlier.sent().get(), earlier.unsentIds());
+                }
+                // Finding nothing yet does not mean that the server will not send it
+                mailboxValidator.ensureSettled(mailSendRegister.isSettled(messageId), messageId);
+                try {
+                    isHandedOver = true;
+                    // The server refuses it when another request got there since the look
+                    StalwartSentEmail sent = stalwartSubmissionClient.sendEmail(mailboxes.accessToken(),
+                            mailboxes.ownAccountId(), email, sender, earlier.state(), sentId,
+                            MailboxConstant.SEND_HOLD_SECONDS);
+                    return new MailHandOver(sent, earlier.unsentIds());
+                } catch (StalwartStateChangedException exception) {
+                    // Nothing was sent, so the next look decides
+                    isHandedOver = false;
+                    loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.SENDING_REPEATED,
+                            messageId, attempt);
+                    mailSentHelper.discardUnsent(mailboxes, folders, exception.getUnsentEmailIds());
+                }
             }
-            // Finding nothing yet does not mean that the server will not send it
-            mailboxValidator.ensureSettled(mailSendRegister.isSettled(messageId), messageId);
-            isHandedOver = true;
-            return stalwartSubmissionClient.sendEmail(mailboxes.accessToken(), mailboxes.ownAccountId(), email, sender,
-                    sentId, MailboxConstant.SEND_HOLD_SECONDS);
         } catch (StalwartOutcomeUnknownException exception) {
             // The next request must not send it while the server may still do so
             if (isHandedOver) {
                 mailSendRegister.markUnsettled(messageId);
             }
-            loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.SENDING_UNCLEAR, messageId);
-            throw new BadGatewayException(ExceptionDomainMailError.UPS_SENDING_UNCLEAR);
         } finally {
             mailSendRegister.release(messageId);
         }
+        // Without an answer, or in a mailbox that never stood still, the user has to look
+        loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.SENDING_UNCLEAR, messageId);
+        throw new BadGatewayException(ExceptionDomainMailError.UPS_SENDING_UNCLEAR);
     }
 
     private void discardCopy(boolean isUnsent, OpenMailboxes mailboxes, MailFolders folders, String emailId) {
         // The user still has the text on screen, and their draft, so a copy that was not sent would be in the way
-        if (!isUnsent) {
-            return;
-        }
-        try {
-            mailChangeHelper.discard(mailboxes, new MailLocation(MailboxKey.OWN, mailboxes.ownAccountId(), emailId),
-                    folders);
-        } catch (ApplicationException exception) {
-            // rule-10-no-op -- reason: the user is told why the mail was not sent, which matters more than its copy.
-            loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.COPY_NOT_DISCARDED, emailId,
-                    exception.getClass().getSimpleName());
+        if (isUnsent) {
+            mailSentHelper.discardUnsent(mailboxes, folders, List.of(emailId));
         }
     }
 }
