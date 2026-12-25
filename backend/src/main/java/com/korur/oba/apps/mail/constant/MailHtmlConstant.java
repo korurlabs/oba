@@ -86,4 +86,6 @@ public final class MailHtmlConstant {
             "center", "dd", "details", "div", "dt", "fieldset", "figcaption", "figure", "footer", "h1", "h2", "h3",
             "h4", "h5", "h6", "header", "hgroup", "hr", "legend", "li", "main", "nav", "p", "pre", "search", "section",
             "summary", "tr");
+
+    public static final String OUTPUT_FULL = "The HTML is too long to write";
 }
