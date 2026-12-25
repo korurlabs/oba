@@ -43,6 +43,9 @@ public final class StalwartConstant {
     // A method was to use what an earlier one in the same request creates, and that one created nothing.
     public static final String REFERENCE_MISSING_ERROR = "invalidResultReference";
 
+    // The mailbox is no longer as the caller saw it, so the method did nothing.
+    public static final String STATE_CHANGED_ERROR = "stateMismatch";
+
     // A list was to go on after something that is no longer in it.
     public static final String PAGE_START_MISSING_ERROR = "anchorNotFound";
 

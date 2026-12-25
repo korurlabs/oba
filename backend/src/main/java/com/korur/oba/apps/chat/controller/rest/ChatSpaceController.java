@@ -28,9 +28,12 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.chat.constant.controller.ChatControllerResponseConstant;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceMembersRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
@@ -104,7 +107,8 @@ public class ChatSpaceController {
 
     /**
      * Creates a space at the end of the organization's order, with the
-     * creator and the requested users named on it.
+     * creator and the requested users named on it and the requested groups
+     * assigned.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -118,15 +122,19 @@ public class ChatSpaceController {
     @PostMapping(CHAT_SPACES_PATH)
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Create chat space",
-            description = "OWNER or ADMIN only; the creator and memberIds are named on it; at most 50 spaces")
+            description = "OWNER or ADMIN only; the creator and memberIds are named on it and groupIds assigned; "
+                    + "at most 50 spaces")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Space created"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing memberIds, a null entry or more than 200 "
-                    + "(GEN_VAL_001), space limit reached (KAZ_VAL_121), a named user who is no ACTIVE member "
-                    + "(KAZ_VAL_122) or may not open Chat (APP_VAL_002)"),
+            @ApiResponse(responseCode = "404", description = "A group that is missing, deleted or of another "
+                    + "organization (APP_NOT_001)"),
+            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing memberIds or groupIds, a null entry "
+                    + "or more than 200 members or groups (GEN_VAL_001), space limit reached (KAZ_VAL_121), a named "
+                    + "user who is no ACTIVE member (KAZ_VAL_122) or may not open Chat (APP_VAL_002), or more than 50 "
+                    + "groups (KAZ_VAL_123)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatSpaceResponse>> createSpace(
@@ -394,5 +402,92 @@ public class ChatSpaceController {
                 ChatControllerLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVE_COMPLETED, groupId, spaceId);
 
         return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_ORGANIZATION_GROUP_REMOVED);
+    }
+
+    /**
+     * Sets the organization's shared space order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param user           the caller, an OWNER or ADMIN
+     * @param organizationId the request's organization
+     * @param request        every live space with its version, first on top
+     * @return the spaces as the caller sees them, in the new order, with their new versions
+     */
+    @PutMapping(CHAT_SPACES_PATH + "/order")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Order chat spaces",
+            description = "OWNER or ADMIN only; names every live space once, first on top; at most 50 spaces")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
+            @ApiResponse(responseCode = "409", description = "Order stale: not each live space exactly once (KAZ_STA_048), "
+                    + "or a space changed since the version named (KAZ_STA_049)"),
+            @ApiResponse(responseCode = "422", description = "Missing spaces, a null entry, ID or version, or more than 50 "
+                    + "(GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<ChatSpaceResponse>>> orderSpaces(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Valid @RequestBody ChatSpaceOrderRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACES_ORDER_REQUEST);
+
+        List<ChatSpaceResponse> response = chatSpaceService.orderSpaces(user, organizationId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACES_ORDER_COMPLETED);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACES_ORDERED, response);
+    }
+
+    /**
+     * Sets a space's shared layout: ungrouped channels, groups and the channels
+     * in each group. A channel listed under another group moves into it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param user           the caller, an OWNER or ADMIN
+     * @param organizationId the request's organization
+     * @param spaceId        the space
+     * @param request        every live channel and group of the space with its version, in order
+     * @return the space with the new versions of its groups and channels
+     */
+    @PutMapping(CHAT_SPACES_PATH + "/{spaceId}/layout")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Arrange chat space",
+            description = "OWNER or ADMIN only; names every live channel and group of the space once, in order; "
+                    + "a channel listed under a group moves into it; at most 50 groups and 200 channels per list")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
+            @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
+            @ApiResponse(responseCode = "409", description = "Layout stale: not each live channel and group exactly once "
+                    + "(KAZ_STA_048), or a channel or group changed since the version named (KAZ_STA_049)"),
+            @ApiResponse(responseCode = "422", description = "Missing channels or groups, a null entry, ID or version, "
+                    + "more than 50 groups or more than 200 channels in one list (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ChatSpaceLayoutResponse>> updateLayout(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID spaceId,
+            @Valid @RequestBody ChatSpaceLayoutRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_LAYOUT_REQUEST,
+                spaceId);
+
+        ChatSpaceLayoutResponse response = chatSpaceService.updateLayout(user, organizationId, spaceId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_LAYOUT_COMPLETED,
+                spaceId);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_LAYOUT_UPDATED, response);
     }
 }

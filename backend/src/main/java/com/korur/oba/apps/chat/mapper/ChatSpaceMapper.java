@@ -23,7 +23,9 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.repository.ChatSpaceGroupRepository;
@@ -145,6 +147,25 @@ public class ChatSpaceMapper {
     }
 
     /**
+     * Maps a space after a layout save, with the versions its channels have now.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param space    the space, already mapped for the reader
+     * @param channels the live channels of the space, flushed
+     * @return the response
+     */
+    public ChatSpaceLayoutResponse toLayoutResponse(ChatSpaceResponse space, List<ChatChannel> channels) {
+        // The space as mapped, and each channel with the place and version the save gave it.
+        return ChatSpaceLayoutResponse.builder()
+                .space(space)
+                .channels(buildLayoutChannels(channels))
+                .build();
+    }
+
+    /**
      * Maps the spaces of one organization for a reader, in the given order.
      *
      * @docType STANDARD
@@ -178,6 +199,30 @@ public class ChatSpaceMapper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACES_MAPPED,
                 responses.size());
         return responses;
+    }
+
+    /**
+     * The ID and version of each channel of a space, for the next layout save.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private List<ChatSpaceLayoutResponse.Channel> buildLayoutChannels(List<ChatChannel> channels) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_LAYOUT_RESPONSE_BUILDING,
+                channels.size());
+        List<ChatSpaceLayoutResponse.Channel> layoutChannels = new ArrayList<>();
+        // Every channel is answered with the version it has now.
+        for (ChatChannel channel : channels) {
+            layoutChannels.add(ChatSpaceLayoutResponse.Channel.builder()
+                    .id(channel.getId())
+                    .version(channel.getVersion())
+                    .build());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_LAYOUT_RESPONSE_BUILT,
+                layoutChannels.size());
+        return layoutChannels;
     }
 
     /**
