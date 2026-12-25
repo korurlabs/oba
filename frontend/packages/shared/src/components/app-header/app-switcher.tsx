@@ -60,7 +60,7 @@ export interface AppSwitcherProps {
  *
  * Account is not listed: the profile menu leads to the user's own pages.
  * An app is listed only when it has something to show the user: Ulak for a
- * user who manages an organization, Kazan, Kaya, Kalkan, Otak, Drive and Chat for a user
+ * user who manages an organization, Kazan, Kaya, Kalkan, Otak and Drive for a user
  * with an ACTIVE organization that grants them. The current app is always listed.
  *
  * While the user is unknown (loading, or the load failed) Ulak stays hidden,
