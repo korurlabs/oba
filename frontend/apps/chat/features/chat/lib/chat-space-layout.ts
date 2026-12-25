@@ -30,11 +30,11 @@ export function chatSpaceLayout(
   channels: readonly ChatChannelResponse[],
 ): ChatSpaceLayoutRequest {
   const sections = chatSpaceSections(space, channels);
-  const ids = (list: ChatChannelResponse[]) => list.map((channel) => channel.id);
+  const placed = (list: ChatChannelResponse[]) => list.map(({ id, version }) => ({ channelId: id, version }));
   return {
-    channelIds: ids(sections[0]?.channels ?? []),
+    channels: placed(sections[0]?.channels ?? []),
     groups: sections.flatMap(({ group, channels: list }) =>
-      group ? [{ spaceGroupId: group.id, channelIds: ids(list) }] : [],
+      group ? [{ spaceGroupId: group.id, version: group.version, channels: placed(list) }] : [],
     ),
   };
 }
@@ -52,20 +52,22 @@ export function moveInChatSpaceLayout(
   overId: string,
 ): ChatSpaceLayoutRequest | null {
   if (activeId === overId) return null;
-  const lists = [layout.channelIds, ...layout.groups.map((group) => group.channelIds)];
+  const lists = [layout.channels, ...layout.groups.map((group) => group.channels)];
+  const indexIn = (list: ChatSpaceLayoutRequest["channels"], id: string) =>
+    list.findIndex((channel) => channel.channelId === id);
   const groupIndex = (id: string) => layout.groups.findIndex((group) => group.spaceGroupId === spaceGroupIdOf(id));
   // 0 is the top list, 1 + n the n-th group's.
   const listOf = (id: string) => {
     if (id === CHAT_LAYOUT_TOP) return 0;
     if (spaceGroupIdOf(id)) return groupIndex(id) + 1 || -1;
-    return lists.findIndex((list) => list.includes(id));
+    return lists.findIndex((list) => indexIn(list, id) >= 0);
   };
 
   if (spaceGroupIdOf(activeId)) {
     const from = groupIndex(activeId);
     const to = listOf(overId) - 1;
     if (from < 0 || to < 0 || from === to) return null;
-    return { channelIds: layout.channelIds, groups: arrayMove(layout.groups, from, to) };
+    return { channels: layout.channels, groups: arrayMove(layout.groups, from, to) };
   }
 
   const fromList = listOf(activeId);
@@ -75,17 +77,17 @@ export function moveInChatSpaceLayout(
   const source = next[fromList];
   const target = next[toList];
   if (!source || !target) return null;
-  const overIndex = target.indexOf(overId);
+  const activeIndex = indexIn(source, activeId);
+  const overIndex = indexIn(target, overId);
   if (fromList === toList) {
     if (overIndex < 0) return null;
-    next[toList] = arrayMove(source, source.indexOf(activeId), overIndex);
+    next[toList] = arrayMove(source, activeIndex, overIndex);
   } else {
-    source.splice(source.indexOf(activeId), 1);
-    target.splice(overIndex < 0 ? target.length : overIndex, 0, activeId);
+    target.splice(overIndex < 0 ? target.length : overIndex, 0, ...source.splice(activeIndex, 1));
   }
   return {
-    channelIds: next[0] ?? [],
-    groups: layout.groups.map((group, index) => ({ ...group, channelIds: next[index + 1] ?? [] })),
+    channels: next[0] ?? [],
+    groups: layout.groups.map((group, index) => ({ ...group, channels: next[index + 1] ?? [] })),
   };
 }
 
@@ -100,9 +102,11 @@ export function applyChatSpaceLayout(
   layout: ChatSpaceLayoutRequest,
 ): { space: ChatSpaceResponse; channels: ChatChannelResponse[] } {
   const placed = new Map<string, { spaceGroupId: string | null; position: number }>();
-  layout.channelIds.forEach((id, position) => placed.set(id, { spaceGroupId: null, position }));
+  layout.channels.forEach(({ channelId }, position) => placed.set(channelId, { spaceGroupId: null, position }));
   for (const group of layout.groups) {
-    group.channelIds.forEach((id, position) => placed.set(id, { spaceGroupId: group.spaceGroupId, position }));
+    group.channels.forEach(({ channelId }, position) =>
+      placed.set(channelId, { spaceGroupId: group.spaceGroupId, position }),
+    );
   }
   const groupPosition = new Map(layout.groups.map((group, position) => [group.spaceGroupId, position]));
   return {

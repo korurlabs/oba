@@ -637,7 +637,8 @@
         "delete": "Delete group",
         "deleteHint": "Its channels move to the top of the space.",
         "created": "Group created.",
-        "saved": "Group saved."
+        "saved": "Group saved.",
+        "changedElsewhere": "Someone else changed this group. Its name is now \"{name}\". Look at it, then save again to use your name."
       },
       "layout": {
         "move": "Move {name}",
@@ -645,7 +646,8 @@
         "picked": "Picked up {name}.",
         "over": "{name} is over {target}.",
         "dropped": "{name} was dropped on {target}.",
-        "cancelled": "{name} was not moved."
+        "cancelled": "{name} was not moved.",
+        "changed": "Someone else changed this space, so your move was not saved. The list now shows the current order."
       }
     }
   },

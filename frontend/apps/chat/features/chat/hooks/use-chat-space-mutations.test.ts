@@ -32,7 +32,7 @@ afterAll(() => {
   mock.module("../api", () => actualApi);
 });
 
-const { ChatSpaceChangedError, saveChatSpace } = await import("./use-chat-space-mutations");
+const { ChatNameChangedError, isChatLayoutOutdated, saveChatSpace } = await import("./use-chat-space-mutations");
 
 const space: ChatSpaceResponse = {
   id: "s-1",
@@ -113,7 +113,7 @@ describe("saveChatSpace", () => {
       values: { name: "Mine", memberIds: ["u-1"], groupIds: openedGroupIds },
       openedGroupIds,
     });
-  const outdated = () => new ApiError("outdated", { status: 409 });
+  const outdated = () => new ApiError("outdated", { status: 409, code: "KAZ_STA_049" });
 
   test("goes on from the version the rename returned", async () => {
     await rename();
@@ -145,8 +145,8 @@ describe("saveChatSpace", () => {
 
     const error = await rename().catch((caught: unknown) => caught);
 
-    expect(error).toBeInstanceOf(ChatSpaceChangedError);
-    expect((error as InstanceType<typeof ChatSpaceChangedError>).spaceName).toBe("Theirs");
+    expect(error).toBeInstanceOf(ChatNameChangedError);
+    expect((error as InstanceType<typeof ChatNameChangedError>).current.name).toBe("Theirs");
     expect(seen).toEqual([{ name: "Theirs", version: 7 }]);
     expect(calls.map(([name]) => name)).toEqual(["rename", "list"]);
   });
@@ -158,5 +158,15 @@ describe("saveChatSpace", () => {
     renameError = new ApiError("forbidden", { status: 403 });
     expect(await rename().catch((caught: unknown) => caught)).toBe(renameError);
     expect(seen).toEqual([]);
+  });
+});
+
+describe("isChatLayoutOutdated", () => {
+  test("is true for a layout made from an old copy of the space and false for another refusal", () => {
+    const refusal = (code?: string) => new ApiError("refused", { status: 409, code });
+    expect(["KAZ_STA_048", "KAZ_STA_049"].map((code) => isChatLayoutOutdated(refusal(code)))).toEqual([true, true]);
+    expect(isChatLayoutOutdated(refusal("GEN_VAL_001"))).toBe(false);
+    expect(isChatLayoutOutdated(refusal())).toBe(false);
+    expect(isChatLayoutOutdated(new Error("offline"))).toBe(false);
   });
 });

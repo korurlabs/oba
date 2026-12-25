@@ -30,6 +30,7 @@ function space(id: string, overrides: Partial<ChatSpaceResponse> = {}): ChatSpac
 function channel(id: string, overrides: Partial<ChatChannelResponse> = {}): ChatChannelResponse {
   return {
     id,
+    version: 0,
     name: id,
     slug: id,
     type: "TEXT",
@@ -107,8 +108,8 @@ describe("settleChatSpaceChoice", () => {
 describe("chatSpaceSections", () => {
   const owned = space("s1", {
     groups: [
-      { id: "g2", name: "Later", position: 1 },
-      { id: "g1", name: "First", position: 0 },
+      { id: "g2", version: 0, name: "Later", position: 1 },
+      { id: "g1", version: 0, name: "First", position: 0 },
     ],
   });
   const channels = [

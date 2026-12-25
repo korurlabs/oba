@@ -11,6 +11,7 @@ import type {
   ChatChannelUpdateRequest,
   ChatSpaceCreateRequest,
   ChatSpaceLayoutRequest,
+  ChatSpaceLayoutResponse,
   ChatSpaceNameRequest,
   ChatSpaceOrganizationGroupsRequest,
   ChatSpaceResponse,
@@ -88,7 +89,7 @@ export async function createChatSpace(data: ChatSpaceCreateRequest) {
   return res.data;
 }
 
-/** The space with its new version; 409 when `version` is outdated. */
+/** The space with its new version; 409 `KAZ_STA_049` when `version` is outdated. */
 export async function renameChatSpace(spaceId: string, data: ChatSpaceUpdateRequest) {
   const res = await api.put<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.space(spaceId), data);
   return res.data;
@@ -118,9 +119,12 @@ export async function removeChatSpaceOrganizationGroup(spaceId: string, groupId:
   await api.delete(API_ROUTES.chat.spaceOrganizationGroup(spaceId, groupId));
 }
 
-/** 409 `KAZ_STA_048` when the layout is stale. */
+/**
+ * The space and the new versions of its channels. 409 `KAZ_STA_048` when the
+ * layout misses a channel or group, `KAZ_STA_049` when a version is outdated.
+ */
 export async function updateChatSpaceLayout(spaceId: string, data: ChatSpaceLayoutRequest) {
-  const res = await api.put<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.spaceLayout(spaceId), data);
+  const res = await api.put<ApiResponse<ChatSpaceLayoutResponse>>(API_ROUTES.chat.spaceLayout(spaceId), data);
   return res.data;
 }
 
@@ -130,7 +134,8 @@ export async function createChatSpaceGroup(spaceId: string, data: ChatSpaceNameR
   return res.data;
 }
 
-export async function renameChatSpaceGroup(spaceGroupId: string, data: ChatSpaceNameRequest) {
+/** 409 `KAZ_STA_051` when `version` is outdated. */
+export async function renameChatSpaceGroup(spaceGroupId: string, data: ChatSpaceUpdateRequest) {
   const res = await api.put<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.spaceGroup(spaceGroupId), data);
   return res.data;
 }

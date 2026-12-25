@@ -72,6 +72,14 @@ export const CHAT_ERROR_CODES = {
    * organization holds it (409); `errorValues.purpose` names the purpose.
    */
   channelPurposeTaken: "KAZ_STA_016",
+  /** A space layout that misses a channel or group of the space, or names one that left it (409). */
+  spaceLayoutIncomplete: "KAZ_STA_048",
+  /** The space was renamed or moved since the version the request names (409). */
+  spaceOutdated: "KAZ_STA_049",
+  /** The channel was changed since the version the request names (409). */
+  channelOutdated: "KAZ_STA_050",
+  /** The space group was renamed or moved since the version the request names (409). */
+  spaceGroupOutdated: "KAZ_STA_051",
   /** Channel absent, deleted, of another organization, or private without the reader on its list (404). */
   channelNotFound: "KAZ_NOT_015",
   /** A reply targets another conversation (422). */
@@ -358,18 +366,23 @@ export const chatChannelCreateRequestSchema = z.object({
   purpose: ChatChannelPurposeSchema,
   /** A GENERAL channel's space; null puts it into the organization's first space. */
   spaceId: z.string().nullable().optional(),
-  /** Null lists it at the top of its space; on an update null keeps the group. */
+  /** Null lists it at the top of its space. */
   spaceGroupId: z.string().nullable().optional(),
   topic: z.string().trim().min(1).max(CHAT_CHANNEL_TOPIC_MAX).nullable().optional(),
 });
 
 /**
  * A full update; the type cannot change. Another `spaceId` moves the channel
- * there; null `spaceGroupId` keeps its group, and null `topic` clears it.
- * `DAILY_UPDATES` moves the purpose here, and the previous holder becomes
- * `GENERAL`.
+ * there; null `spaceGroupId` takes it out of its group, and null `topic`
+ * clears it. `version` is the one the reader saw: with an outdated one the
+ * server changes nothing (409 `KAZ_STA_050`), and without one it would keep
+ * the stored place and topic, so it is always sent. `DAILY_UPDATES` moves the
+ * purpose here, and the previous holder becomes `GENERAL`.
  */
-export const chatChannelUpdateRequestSchema = chatChannelCreateRequestSchema.omit({ type: true });
+export const chatChannelUpdateRequestSchema = chatChannelCreateRequestSchema
+  .omit({ type: true })
+  .required({ spaceId: true, spaceGroupId: true, topic: true })
+  .extend({ version: z.number() });
 
 const chatSpaceNameSchema = z.string().trim().min(1).max(CHAT_SPACE_NAME_MAX);
 
@@ -377,13 +390,13 @@ const chatSpaceNameSchema = z.string().trim().min(1).max(CHAT_SPACE_NAME_MAX);
 export const chatSpaceCreateRequestSchema = z.object({
   name: chatSpaceNameSchema,
   memberIds: z.array(z.string()).max(CHAT_CHANNEL_MAX_MEMBER_IDS),
-  groupIds: z.array(z.string()).max(CHAT_SPACE_MAX_GROUP_IDS).optional(),
+  groupIds: z.array(z.string()).max(CHAT_SPACE_MAX_GROUP_IDS),
 });
 
-/** Names a new space group or renames one. */
+/** Names a new space group. */
 export const chatSpaceNameRequestSchema = z.object({ name: chatSpaceNameSchema });
 
-/** Renames a space. `version` is the one the reader saw, so a name that someone else gave meanwhile is not overwritten. */
+/** Renames a space or a space group. `version` is the one the reader saw, so a name that someone else gave meanwhile is not overwritten. */
 export const chatSpaceUpdateRequestSchema = chatSpaceNameRequestSchema.extend({ version: z.number() });
 
 /** Assigns organization groups to a space; assigned ones stay. */
@@ -423,10 +436,14 @@ export const chatSpaceFormSchema = z.object({
 /** The space group dialog. */
 export const chatSpaceGroupFormSchema = z.object({ name: chatSpaceFormNameSchema });
 
-/** Every live ungrouped channel, group and grouped channel of a space once, in order. */
+const chatSpaceLayoutChannelSchema = z.object({ channelId: z.string(), version: z.number() });
+
+/** Every live ungrouped channel, group and grouped channel of a space once, in order, each with the version the reader saw. */
 export const chatSpaceLayoutRequestSchema = z.object({
-  channelIds: z.array(z.string()),
-  groups: z.array(z.object({ spaceGroupId: z.string(), channelIds: z.array(z.string()) })),
+  channels: z.array(chatSpaceLayoutChannelSchema),
+  groups: z.array(
+    z.object({ spaceGroupId: z.string(), version: z.number(), channels: z.array(chatSpaceLayoutChannelSchema) }),
+  ),
 });
 
 /** Adds users to a space or a group chat. */
@@ -730,6 +747,8 @@ export const chatReadReceiptsResponseSchema = z.object({
  */
 export const chatChannelResponseSchema = z.object({
   id: z.string(),
+  /** Sent back with a change, which the server refuses once the channel has a newer one. */
+  version: z.number(),
   name: z.string(),
   /** URL segment of the channel, unique among the organization's live channels. */
   slug: z.string(),
@@ -763,9 +782,15 @@ export const chatSpaceResponseSchema = z.object({
   position: z.number(),
   member: z.boolean(),
   memberCount: z.number(),
-  groups: z.array(z.object({ id: z.string(), name: z.string(), position: z.number() })),
+  groups: z.array(z.object({ id: z.string(), version: z.number(), name: z.string(), position: z.number() })),
   organizationGroups: z.array(z.object({ id: z.string(), name: z.string(), type: z.string() })),
   createdAt: z.string(),
+});
+
+/** A saved layout: the space with its groups, and every channel's new version. */
+export const chatSpaceLayoutResponseSchema = z.object({
+  space: chatSpaceResponseSchema,
+  channels: z.array(z.object({ id: z.string(), version: z.number() })),
 });
 
 /**
@@ -974,6 +999,7 @@ export type ChatChannelForm = z.infer<typeof chatChannelFormSchema>;
 export type ChatSpaceForm = z.infer<typeof chatSpaceFormSchema>;
 export type ChatSpaceGroupForm = z.infer<typeof chatSpaceGroupFormSchema>;
 export type ChatSpaceLayoutRequest = z.infer<typeof chatSpaceLayoutRequestSchema>;
+export type ChatSpaceLayoutResponse = z.infer<typeof chatSpaceLayoutResponseSchema>;
 export type ChatUnreadResponse = z.infer<typeof chatUnreadResponseSchema>;
 export type ChatMemberResponse = z.infer<typeof chatMemberResponseSchema>;
 export type ChatDirectConversationResponse = z.infer<typeof chatDirectConversationResponseSchema>;

@@ -17,16 +17,21 @@ const space: ChatSpaceResponse = {
   member: true,
   memberCount: 2,
   groups: [
-    { id: "g1", name: "One", position: 0 },
-    { id: "g2", name: "Two", position: 1 },
+    { id: "g1", version: 5, name: "One", position: 0 },
+    { id: "g2", version: 6, name: "Two", position: 1 },
   ],
   organizationGroups: [],
   createdAt: "2026-12-22T00:00:00Z",
 };
 
+/** Every channel has a version of its own, so a mixed-up one shows. */
+const VERSIONS: Record<string, number> = { a: 1, b: 2, c: 3, d: 4 };
+const placed = (...ids: string[]) => ids.map((id) => ({ channelId: id, version: VERSIONS[id] ?? 0 }));
+
 function channel(id: string, spaceGroupId: string | null, position: number): ChatChannelResponse {
   return {
     id,
+    version: VERSIONS[id] ?? 0,
     name: id,
     slug: id,
     type: "TEXT",
@@ -44,36 +49,36 @@ function channel(id: string, spaceGroupId: string | null, position: number): Cha
 
 const channels = [channel("a", null, 0), channel("b", null, 1), channel("c", "g1", 0), channel("d", "g1", 1)];
 const layout: ChatSpaceLayoutRequest = {
-  channelIds: ["a", "b"],
+  channels: placed("a", "b"),
   groups: [
-    { spaceGroupId: "g1", channelIds: ["c", "d"] },
-    { spaceGroupId: "g2", channelIds: [] },
+    { spaceGroupId: "g1", version: 5, channels: placed("c", "d") },
+    { spaceGroupId: "g2", version: 6, channels: [] },
   ],
 };
 
 describe("chatSpaceLayout", () => {
-  it("lists the ungrouped channels and every group with its channels, in order", () => {
+  it("lists the ungrouped channels and every group with its channels, in order and with their versions", () => {
     expect(chatSpaceLayout(space, channels)).toEqual(layout);
   });
 });
 
 describe("moveInChatSpaceLayout", () => {
   it("reorders channels inside one list", () => {
-    expect(moveInChatSpaceLayout(layout, "d", "c")?.groups[0]?.channelIds).toEqual(["d", "c"]);
-    expect(moveInChatSpaceLayout(layout, "a", "b")?.channelIds).toEqual(["b", "a"]);
+    expect(moveInChatSpaceLayout(layout, "d", "c")?.groups[0]?.channels).toEqual(placed("d", "c"));
+    expect(moveInChatSpaceLayout(layout, "a", "b")?.channels).toEqual(placed("b", "a"));
   });
 
   it("moves a channel into another group at the channel it is dropped on", () => {
     const moved = moveInChatSpaceLayout(layout, "a", "d");
-    expect(moved?.channelIds).toEqual(["b"]);
-    expect(moved?.groups[0]?.channelIds).toEqual(["c", "a", "d"]);
+    expect(moved?.channels).toEqual(placed("b"));
+    expect(moved?.groups[0]?.channels).toEqual(placed("c", "a", "d"));
   });
 
   it("puts a channel dropped on a group heading or the top area last there", () => {
-    expect(moveInChatSpaceLayout(layout, "a", chatLayoutGroupId("g2"))?.groups[1]?.channelIds).toEqual(["a"]);
+    expect(moveInChatSpaceLayout(layout, "a", chatLayoutGroupId("g2"))?.groups[1]?.channels).toEqual(placed("a"));
     const ungrouped = moveInChatSpaceLayout(layout, "c", CHAT_LAYOUT_TOP);
-    expect(ungrouped?.channelIds).toEqual(["a", "b", "c"]);
-    expect(ungrouped?.groups[0]?.channelIds).toEqual(["d"]);
+    expect(ungrouped?.channels).toEqual(placed("a", "b", "c"));
+    expect(ungrouped?.groups[0]?.channels).toEqual(placed("d"));
   });
 
   it("moves a group to the place of the group it is dropped on, or of a channel in it", () => {

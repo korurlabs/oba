@@ -2,18 +2,26 @@ import { describe, expect, test } from "bun:test";
 import {
   chatChannelFormSchema,
   chatSpaceFormSchema,
+  chatSpaceCreateRequestSchema,
   chatSpaceGroupFormSchema,
   type ChatChannelResponse,
 } from "../schemas";
 import {
   CHAT_NO_SPACE_GROUP,
-  chatChannelCanUngroup,
   chatChannelRequest,
   chatSpaceGroupChanges,
   chatSpaceHasChannels,
 } from "./chat-space-form";
 
-const channel = { id: "c-1", spaceId: "s-1", spaceGroupId: "g-1", purpose: "GENERAL" } as ChatChannelResponse;
+const channel = {
+  id: "c-1",
+  name: "lounge",
+  type: "TEXT",
+  spaceId: "s-1",
+  spaceGroupId: "g-1",
+  topic: "Coffee",
+  purpose: "GENERAL",
+} as ChatChannelResponse;
 const ids = (count: number) => Array.from({ length: count }, (_, index) => `id-${index}`);
 
 describe("chatSpaceGroupChanges", () => {
@@ -26,18 +34,6 @@ describe("chatSpaceHasChannels", () => {
   test("is true only while a channel is in the space", () => {
     expect(chatSpaceHasChannels("s-1", [channel])).toBe(true);
     expect(chatSpaceHasChannels("s-2", [channel])).toBe(false);
-  });
-});
-
-describe("chatChannelCanUngroup", () => {
-  test("offers no group on create, for an ungrouped channel and on a move to another space", () => {
-    expect(chatChannelCanUngroup(undefined, "s-1")).toBe(true);
-    expect(chatChannelCanUngroup({ ...channel, spaceGroupId: null }, "s-1")).toBe(true);
-    expect(chatChannelCanUngroup(channel, "s-2")).toBe(true);
-  });
-
-  test("does not offer it to a grouped channel in its own space, whose null group would be kept", () => {
-    expect(chatChannelCanUngroup(channel, "s-1")).toBe(false);
   });
 });
 
@@ -55,6 +51,11 @@ describe("chatChannelRequest", () => {
 });
 
 describe("form validation matches the server", () => {
+  test("a new space always names its groups, an empty list for none", () => {
+    expect(chatSpaceCreateRequestSchema.safeParse({ name: "a", memberIds: [], groupIds: [] }).success).toBe(true);
+    expect(chatSpaceCreateRequestSchema.safeParse({ name: "a", memberIds: [] }).success).toBe(false);
+  });
+
   test("names are required, trimmed and at most 80 characters", () => {
     expect(chatSpaceGroupFormSchema.safeParse({ name: "   " }).success).toBe(false);
     expect(chatSpaceGroupFormSchema.safeParse({ name: "x".repeat(81) }).success).toBe(false);

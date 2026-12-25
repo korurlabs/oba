@@ -25,8 +25,8 @@ import {
   useCreateChatSpace,
   useDeleteChatSpace,
   useSaveChatSpace,
-  ChatSpaceChangedError,
-  type ChatSpaceNameState,
+  ChatNameChangedError,
+  type ChatNameState,
 } from "../hooks/use-chat-space-mutations";
 import { useChatSpaceMembers } from "../hooks/use-chat-spaces";
 import { chatSpaceHasChannels } from "../lib/chat-space-form";
@@ -71,7 +71,7 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
   );
 
   // The name and version the admin works from: a refetch must not renew them, or a save would undo another admin's rename.
-  const seen = useRef<ChatSpaceNameState | undefined>(space);
+  const seen = useRef<ChatNameState | undefined>(space);
   const { error: saveError, reset: resetSave } = saveSpace;
   useEffect(() => {
     seen.current = space;
@@ -85,7 +85,7 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
 
   const submit = (values: ChatSpaceForm) => {
     if (space) {
-      const onSeen = (next: ChatSpaceNameState) => {
+      const onSeen = (next: ChatNameState) => {
         seen.current = next;
       };
       saveSpace.mutate({ space, values, seen: seen.current ?? space, onSeen, openedGroupIds: defaultValues.groupIds }, {
@@ -128,9 +128,9 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
           </DialogHeader>
           <SpaceFormFields space={space} open={open} isPending={isPending} />
           {space && hasChannels && <p className="text-muted-foreground pb-3 text-xs">{t("deleteBlocked")}</p>}
-          {saveError instanceof ChatSpaceChangedError && (
+          {saveError instanceof ChatNameChangedError && (
             <p role="alert" className="text-destructive pb-3 text-xs">
-              {t("changedElsewhere", { name: saveError.spaceName })}
+              {t("changedElsewhere", { name: saveError.current.name })}
             </p>
           )}
           <DialogFooter>
