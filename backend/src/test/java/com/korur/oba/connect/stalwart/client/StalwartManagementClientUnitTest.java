@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.client.RestClient;
 
 // 2. Third-party
@@ -63,9 +65,19 @@ class StalwartManagementClientUnitTest {
             stalwart.answerMethod("x:Domain/get", "{\"list\":[{\"id\":\"d1\",\"name\":\"my-example.test\"},"
                     + "{\"id\":\"d2\",\"name\":\"example.test\"}]}");
 
-            // Act and Assert: the right one, and a failure for one that is not there.
+            // Act and Assert: the right one.
             assertThat(client.findDomainId("example.test")).isEqualTo("d2");
-            assertThatThrownBy(() -> client.findDomainId("other.test")).isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("A domain the server does not have is a failure")
+        void missingDomain_fails() {
+            // Arrange: nothing is found.
+            stalwart.answerMethod("x:Domain/query", "{\"ids\":[]}");
+            stalwart.answerMethod("x:Domain/get", "{\"list\":[]}");
+
+            // Act and Assert: an administrator has to add it first.
+            assertThatThrownBy(() -> client.findDomainId("example.test")).isInstanceOf(BadGatewayException.class);
         }
 
         @Test
@@ -82,27 +94,27 @@ class StalwartManagementClientUnitTest {
 
     @Nested
     @DisplayName("Finding an account")
-    class FindAccount {
-
-        private static final String MERGE = "{\"@type\":\"Merge\",";
+    class FindAccounts {
 
         private void answerAccount(String fields) {
             stalwart.answerMethod("x:Account/query", "{\"ids\":[\"a1\"]}");
             stalwart.answerMethod("x:Account/get", "{\"list\":[{\"id\":\"a1\",\"name\":\"ayla\"," + fields + "}]}");
         }
 
-        @Test
+        @ParameterizedTest(name = "{0}: own={1}, blocked={2}")
+        @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+                {"@type":"Merge","enabledPermissions":{"authenticate":true,"emailSend":true,"emailReceive":true}} \
+                | true | false
+                {"@type":"Merge","enabledPermissions":{"authenticate":true,"emailSend":true}} | true | true
+                {"@type":"Merge","enabledPermissions":{"authenticate":true,"emailSend":true,"emailReceive":true},\
+                "disabledPermissions":{"authenticate":true}} | true | true
+                {"@type":"Inherit"} | false | true
+                """)
         @DisplayName("Only an account with all three rights, and none of them denied, is open")
-        void account_tellsItsAccess() {
-            // Arrange: open, denied, without the right to get mail, and made by the server at a sign-in.
-            String granted = "\"enabledPermissions\":{\"authenticate\":true,\"emailSend\":true,\"emailReceive\":";
-
-            // Act and Assert: each as it is.
-            assertThat(read(MERGE + granted + "true}}")).isEqualTo(new StalwartUserAccount("a1", "ayla", true, false));
-            assertThat(read(MERGE + granted + "true},\"disabledPermissions\":{\"authenticate\":true}}").isBlocked())
-                    .isTrue();
-            assertThat(read(MERGE + granted + "false}}").isBlocked()).isTrue();
-            assertThat(read("{\"@type\":\"Inherit\"}")).isEqualTo(new StalwartUserAccount("a1", "ayla", false, true));
+        void account_tellsItsAccess(String permissions, boolean hasOwnPermissions, boolean isBlocked) {
+            // Act and Assert: the last one was made by the server at a sign-in.
+            assertThat(read(permissions)).isEqualTo(new StalwartUserAccount("a1", "ayla", hasOwnPermissions,
+                    isBlocked));
         }
 
         private StalwartUserAccount read(String permissions) {
@@ -127,16 +139,6 @@ class StalwartManagementClientUnitTest {
         }
 
         @Test
-        @DisplayName("By its id an account is found whatever its address, until it is gone")
-        void accountById_isRead() {
-            // Arrange, Act and Assert: there, then gone.
-            answerAccount("\"@type\":\"User\"");
-            assertThat(client.readAccount("a1")).contains(new StalwartUserAccount("a1", "ayla", false, true));
-            stalwart.answerMethod("x:Account/get", "{\"list\":[],\"notFound\":[\"a1\"]}");
-            assertThat(client.readAccount("a1")).isEmpty();
-        }
-
-        @Test
         @DisplayName("A group with the same address is never taken for a person")
         void group_isRefused() {
             // Arrange: info is a group.
@@ -144,6 +146,32 @@ class StalwartManagementClientUnitTest {
 
             // Act and Assert: a failure, so nobody gets or loses it.
             assertThatThrownBy(() -> client.findAccounts("d1", "ayla")).isInstanceOf(BadGatewayException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading an account by its id")
+    class ReadAccount {
+
+        @Test
+        @DisplayName("It is found whatever its address")
+        void account_isRead() {
+            // Arrange: the server knows it.
+            stalwart.answerMethod("x:Account/get",
+                    "{\"list\":[{\"id\":\"a1\",\"name\":\"ayla\",\"@type\":\"User\"}]}");
+
+            // Act and Assert: without permissions of its own it is shut.
+            assertThat(client.readAccount("a1")).contains(new StalwartUserAccount("a1", "ayla", false, true));
+        }
+
+        @Test
+        @DisplayName("One that is gone is empty, not a failure")
+        void goneAccount_isEmpty() {
+            // Arrange: an administrator deleted it.
+            stalwart.answerMethod("x:Account/get", "{\"list\":[],\"notFound\":[\"a1\"]}");
+
+            // Act and Assert: there is nothing left to block.
+            assertThat(client.readAccount("a1")).isEmpty();
         }
     }
 
@@ -186,26 +214,59 @@ class StalwartManagementClientUnitTest {
     @DisplayName("Changing the access of an account")
     class ChangeAccess {
 
-        @Test
-        @DisplayName("Blocking takes sign-in, receiving and sending away, and opening gives them back")
-        void access_isTakenAndGivenBack() {
-            // Arrange: the server takes every change.
+        @BeforeEach
+        void setUp() {
             stalwart.answerMethod("x:Account/set", "{\"updated\":{\"a1\":null}}");
+        }
 
-            // Act: block an account of plain rights, then open it.
+        private JsonNode patch() {
+            return stalwart.callsOf("x:Account/set").getFirst().path("update").path("a1");
+        }
+
+        @Test
+        @DisplayName("Blocking an account takes sign-in, receiving and sending away")
+        void block_deniesAllThree() {
+            // Act: block an account with the rights of its role.
             client.changeAccess(new StalwartUserAccount("a1", "ayla", false, false), true);
-            client.changeAccess(new StalwartUserAccount("a1", "ayla", true, true), false);
 
-            // Assert: the whole object first, then only Oba's own entries; nothing is ever destroyed.
-            JsonNode block = stalwart.callsOf("x:Account/set").getFirst().path("update").path("a1");
-            assertThat(block.path("permissions").path("disabledPermissions").propertyNames())
+            // Assert: denied, and none is given.
+            assertThat(patch().path("permissions").path("disabledPermissions").propertyNames())
                     .containsExactlyInAnyOrder("authenticate", "emailReceive", "emailSend");
-            assertThat(block.path("permissions").path("enabledPermissions").toString()).isEqualTo("{}");
-            JsonNode open = stalwart.callsOf("x:Account/set").getLast().path("update").path("a1");
-            assertThat(open.propertyNames()).hasSize(6);
-            assertThat(open.path("permissions/enabledPermissions/authenticate").asBoolean()).isTrue();
-            assertThat(open.path("permissions/disabledPermissions/authenticate").isNull()).isTrue();
+            assertThat(patch().path("permissions").path("enabledPermissions").toString()).isEqualTo("{}");
+        }
+
+        @ParameterizedTest(name = "blocked={0}")
+        @CsvSource({"true,disabledPermissions,enabledPermissions", "false,enabledPermissions,disabledPermissions"})
+        @DisplayName("Of an account with rights of its own only Oba's three change")
+        void ownPermissions_stay(boolean isBlocked, String given, String taken) {
+            // Act: an administrator gave this account more.
+            client.changeAccess(new StalwartUserAccount("a1", "ayla", true, !isBlocked), isBlocked);
+
+            // Assert: three entries in, three out, each by its path.
+            assertThat(patch().propertyNames()).hasSize(6);
+            assertThat(patch().path("permissions/" + given + "/authenticate").asBoolean()).isTrue();
+            assertThat(patch().path("permissions/" + taken + "/authenticate").isNull()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Blocking never deletes anything")
+        void block_destroysNothing() {
+            // Act: block it.
+            client.changeAccess(new StalwartUserAccount("a1", "ayla", false, false), true);
+
+            // Assert: the mail stays.
             assertThat(stalwart.callsOf("x:Account/set")).noneMatch(call -> call.has("destroy"));
+        }
+
+        @Test
+        @DisplayName("A refusal is a failure")
+        void refusal_fails() {
+            // Arrange: the key may not change accounts.
+            stalwart.answerMethod("x:Account/set", "{\"notUpdated\":{\"a1\":{\"type\":\"forbidden\"}}}");
+
+            // Act and Assert: retried later.
+            assertThatThrownBy(() -> client.changeAccess(new StalwartUserAccount("a1", "ayla", true, false), true))
+                    .isInstanceOf(BadGatewayException.class);
         }
     }
 }

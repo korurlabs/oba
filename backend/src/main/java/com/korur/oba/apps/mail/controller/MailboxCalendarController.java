@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -62,17 +63,20 @@ public class MailboxCalendarController {
                     + "event of whole days has dates instead of times")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
+            @ApiResponse(responseCode = "400", description = "The week is no date, or missing (GEN_API_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
+            @ApiResponse(responseCode = "404", description = "The caller has no mailbox (STW_NOT_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
     public ResponseEntity<CustomResponse<List<MailboxEventResponse>>> listEvents(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Parameter(description = "The first day of the week", example = "2026-12-28")
             @RequestParam LocalDate week) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "events");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.EVENTS_REQUEST);
         List<MailboxEventResponse> events = mailboxCalendarQueryService.listEvents(week);
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "events");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.EVENTS_COMPLETED);
         return ResponseUtil.ok(MailboxControllerConstant.EVENTS_LISTED, events);
     }
 }
