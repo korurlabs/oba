@@ -20,6 +20,7 @@ import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
@@ -73,6 +74,21 @@ public class ChatSpaceMapper {
                 .name(request.name().trim())
                 .organizationId(organizationId)
                 .build();
+    }
+
+    /**
+     * Applies a full update of a space: its name, stored trimmed as on create.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param space   the stored space
+     * @param request the update request
+     */
+    public void updateEntity(ChatSpace space, ChatSpaceUpdateRequest request) {
+        // Names are stored trimmed, so names that differ only in surrounding spaces read the same.
+        space.setName(request.name().trim());
     }
 
     /**
@@ -303,6 +319,7 @@ public class ChatSpaceMapper {
                     .groups(spaceGroups.getOrDefault(space.getId(), List.of()))
                     .organizationGroups(organizationGroups.getOrDefault(space.getId(), List.of()))
                     .createdAt(space.getCreatedAt())
+                    .version(space.getVersion())
                     .build());
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_RESPONSES_BUILT,
