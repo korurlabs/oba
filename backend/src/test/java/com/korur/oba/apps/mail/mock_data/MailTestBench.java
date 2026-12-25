@@ -111,6 +111,13 @@ public final class MailTestBench implements AutoCloseable {
         return request;
     }
 
+    /** Asks for the mails of a view that come after a given one. */
+    public MailboxMessageQueryRequest query(MailboxView view, String search, String before, int limit) {
+        MailboxMessageQueryRequest request = query(view, search, limit);
+        request.setBefore(before);
+        return request;
+    }
+
     @Override
     public void close() {
         SecurityContextHolder.clearContext();

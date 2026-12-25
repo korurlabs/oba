@@ -11,6 +11,7 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
@@ -63,6 +64,8 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // A shared mailbox is shown to its members only
         mailboxValidator.ensureOpen(mailboxes, view.getMailbox());
+        // A page goes on after a mail of the same mailbox
+        mailboxValidator.ensurePageStart(view, request.getBefore());
         // The mail server's name for that mailbox
         StalwartAccount account = mailboxes.accounts().get(view.getMailbox());
         // The folder the view shows
@@ -110,7 +113,12 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         if (folderId == null) {
             return List.of();
         }
-        return stalwartMailClient.listEmails(accessToken, account.id(), folderId, request.getSearch(),
+        String olderThanId = null;
+        // The web app names a mail with its mailbox, the mail server without
+        if (request.getBefore() != null) {
+            olderThanId = MailLocation.readEmailId(request.getBefore());
+        }
+        return stalwartMailClient.listEmails(accessToken, account.id(), folderId, request.getSearch(), olderThanId,
                 Math.addExact(request.getLimit(), 1));
     }
 }

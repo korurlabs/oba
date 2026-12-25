@@ -14,8 +14,10 @@ import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
@@ -103,6 +105,22 @@ public class MailboxValidator {
         if (!mailboxes.accounts().containsKey(mailbox)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAILBOX_NOT_OPEN, mailbox);
             throw new NotFoundException(ExceptionDomainStalwartError.NOT_MAILBOX_FOUND);
+        }
+    }
+
+    /**
+     * Ensures a page goes on after a mail of the mailbox it shows. That of another one says nothing about where.
+     *
+     * @param view   what is shown
+     * @param before the mail the page goes on after, or null for the newest mails
+     * @throws NotFoundException NOT_PAGE_START_FOUND for a mail of another mailbox
+     */
+    public void ensurePageStart(MailboxView view, String before) {
+        // A mail's id begins with the mailbox it is in
+        if (before != null && !before.startsWith(view.getMailbox().getValue() + MailLocation.SEPARATOR)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.PAGE_START_ELSEWHERE,
+                    before, view);
+            throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
         }
     }
 

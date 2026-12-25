@@ -22,6 +22,8 @@ public final class StalwartJmapConstant {
     // The names of arguments and of fields in an answer.
     public static final String FIELD_ACCOUNTS = "accounts";
     public static final String FIELD_ACCOUNT_ID = "accountId";
+    public static final String FIELD_ANCHOR = "anchor";
+    public static final String FIELD_ANCHOR_OFFSET = "anchorOffset";
     public static final String FIELD_BODY_PROPERTIES = "bodyProperties";
     public static final String FIELD_BODY_VALUES = "bodyValues";
     public static final String FIELD_CONDITIONS = "conditions";

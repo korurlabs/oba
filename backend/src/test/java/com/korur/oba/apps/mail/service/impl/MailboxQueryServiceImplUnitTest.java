@@ -15,6 +15,7 @@ import java.util.List;
 // 4. Internal
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
@@ -128,6 +129,35 @@ class MailboxQueryServiceImplUnitTest {
 
             // Act and Assert: refused before any mail is asked for.
             assertThatThrownBy(() -> service.listMail(bench.query(MailboxView.INFO, null, 50)))
+                    .isInstanceOf(NotFoundException.class);
+            assertThat(bench.stalwart.callsOf("Email/query")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A page says whether older mail exists, and the next one starts after its last mail")
+        void longFolder_comesInPages() {
+            // Arrange: three mails for a page of two.
+            bench.stalwart.answerMethod("Email/query", "{\"ids\":[\"m3\",\"m2\",\"m1\"]}", "{\"ids\":[\"m1\"]}");
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"},{\"id\":\"m2\"},{\"id\":\"m3\"}]}");
+
+            // Act: read both pages.
+            MailboxMessagePageResponse first = service.listMail(bench.query(MailboxView.INBOX, null, 2));
+            MailboxMessagePageResponse second = service.listMail(bench.query(MailboxView.INBOX, null,
+                    first.items().getLast().id(), 2));
+
+            // Assert: no mail twice and none left out.
+            assertThat(first.items()).extracting(MailboxMessageSummaryResponse::id).containsExactly("own.m3", "own.m2");
+            assertThat(first.hasOlder()).isTrue();
+            assertThat(second.items()).extracting(MailboxMessageSummaryResponse::id).containsExactly("own.m1");
+            assertThat(second.hasOlder()).isFalse();
+            assertThat(bench.stalwart.callsOf("Email/query").getLast().path("anchor").asString()).isEqualTo("m2");
+        }
+
+        @Test
+        @DisplayName("A mail of another mailbox does not start a page")
+        void mailOfAnotherMailbox_isNoPageStart() {
+            // Act and Assert: refused before any mail is asked for.
+            assertThatThrownBy(() -> service.listMail(bench.query(MailboxView.INBOX, null, "info.m1", 50)))
                     .isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/query")).isEmpty();
         }
