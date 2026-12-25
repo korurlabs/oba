@@ -53,6 +53,8 @@ import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.support.StalwartServerStub;
 
+import static org.mockito.Mockito.spy;
+
 /**
  * The Mail app's own classes around the real JMAP client and a stub mail server, for tests that follow a request
  * from the signed-in user to the wire. Ayla has her own mailbox and the shared info; Berk has only his own.
@@ -86,7 +88,8 @@ public final class MailTestBench implements AutoCloseable {
     /** Oba's clock, which stands still. */
     public final Clock clock = Clock.fixed(Instant.parse("2026-12-24T10:00:00Z"), ZoneOffset.UTC);
     public final StalwartServerStub stalwart;
-    public final LoggingService loggingService = new LoggingService();
+    /** Logs as usual, and a test can ask what was logged. */
+    public final LoggingService loggingService = spy(new LoggingService());
     public final StalwartProperties properties = new StalwartProperties();
     public final StalwartJmapClient jmapClient;
     public final StalwartMailClient mailClient;

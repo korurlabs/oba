@@ -23,6 +23,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.dto.request.MailboxFileRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
@@ -31,6 +32,7 @@ import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailSendOutcome;
 import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
@@ -40,7 +42,12 @@ import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DisplayName("Writing and sending mail")
@@ -86,6 +93,12 @@ class MailboxWriteServiceImplUnitTest {
                 mailIn("m9", "f-sent", ""), mailIn("m1", "f-inbox", ""));
         bench.stalwart.answerMethod("Email/set", "{\"updated\":{\"m9\":null}}", "{\"updated\":{\"m1\":null}}");
         bench.changeService.undoChange(undoToken);
+    }
+
+    private void verifyNoErrorLogged() {
+        verify(bench.loggingService, never()).error(any(), any(), anyString(), any(Object[].class));
+        verify(bench.loggingService, never()).error(any(), any(), anyString(), any(Throwable.class),
+                any(Object[].class));
     }
 
     private JsonNode createdMail() {
@@ -310,6 +323,8 @@ class MailboxWriteServiceImplUnitTest {
             assertThat(createdMail().path("messageId").path(0).asString())
                     .isEqualTo(request.sendId() + "@example.test");
             assertThat(bench.stalwart.callsOf("EmailSubmission/set")).hasSize(1);
+            // Assert: the draft is where it belongs, so nobody is told of a failure.
+            verifyNoErrorLogged();
         }
 
         @Test
@@ -337,15 +352,30 @@ class MailboxWriteServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A draft that cannot be removed does not make a sent mail look unsent")
-        void draftLeftBehind_isStillSent() {
+        @DisplayName("A draft that went just before does not make a sent mail look unsent")
+        void draftThatWent_isStillSent() {
             // Arrange: the draft it came from is gone by the time it is to be removed.
             bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-drafts", ""));
             bench.stalwart.answerMethod("Email/set", CREATED, "{\"notUpdated\":{\"m1\":{\"type\":\"notFound\"}}}");
 
+            // Act and Assert: the answer is that of a sent mail, and nothing failed.
+            assertThat(service.sendMail(mailTo(MailboxKey.OWN, "berk@example.test", "own.m1")).undoToken())
+                    .isNotEmpty();
+            verifyNoErrorLogged();
+        }
+
+        @Test
+        @DisplayName("A draft that cannot be removed does not make a sent mail look unsent, and is logged")
+        void draftLeftBehind_isStillSent() {
+            // Arrange: the mail server does not move the draft.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-drafts", ""));
+            bench.stalwart.answerMethod("Email/set", CREATED, "{\"notUpdated\":{\"m1\":{\"type\":\"forbidden\"}}}");
+
             // Act and Assert: the answer is that of a sent mail.
             assertThat(service.sendMail(mailTo(MailboxKey.OWN, "berk@example.test", "own.m1")).undoToken())
                     .isNotEmpty();
+            verify(bench.loggingService).error(any(), any(), eq(MailboxExceptionLogConstant.FOLLOW_UP_FAILED),
+                    any(Object[].class));
         }
     }
 
@@ -421,17 +451,48 @@ class MailboxWriteServiceImplUnitTest {
             assertThat(createdMail().path("from").path(0).path("email").asString()).isEqualTo("info@example.test");
         }
 
-        @Test
+        @ParameterizedTest(name = "in {0}")
+        @ValueSource(strings = {"f-sent", "f-archive"})
         @DisplayName("A mail the user sent from a mailbox they left is not followed up from their personal address")
-        void mailSentFromLeftMailbox_isRefused() {
+        void mailSentFromLeftMailbox_isRefused(String folderId) {
             // Arrange: Ayla is not in sales any more.
-            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-sent", ",\"from\":[{\"email\":"
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", folderId, ",\"from\":[{\"email\":"
                     + "\"sales@example.test\"}],\"to\":[{\"email\":\"can@shop.test\"}]"));
 
             // Act and Assert: refused, and nothing is sent.
             assertThatThrownBy(() -> service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(),
-                    "One more thing", List.of()))).isExactlyInstanceOf(ValidationException.class);
+                    "One more thing", List.of()))).isExactlyInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainMailError.VAL_SENDER_NOT_ALLOWED.getMessage());
             assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail a colleague sent from a shared mailbox is answered there, also from the archive")
+        void archivedMailFromSharedMailbox_isAnswered() {
+            // Arrange: sales wrote to Ayla, who is not in sales.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-archive", ",\"from\":[{\"email\":"
+                    + "\"sales@example.test\"}],\"to\":[{\"email\":\"ayla@example.test\"}]"));
+
+            // Act: answer it.
+            service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of()));
+
+            // Assert: from Ayla to sales.
+            assertThat(createdMail().path("from").path(0).path("email").asString()).isEqualTo("ayla@example.test");
+            assertThat(createdMail().path("to").path(0).path("email").asString()).isEqualTo("sales@example.test");
+        }
+
+        @Test
+        @DisplayName("A mail that was deleted during the reply does not make the reply look unsent")
+        void mailDeletedMeanwhile_isStillAnswered() {
+            // Arrange: the mail is gone by the time it is to be marked.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-inbox",
+                    ",\"from\":[{\"email\":\"can@shop.test\"}]"));
+            bench.stalwart.answerMethod("Email/set", CREATED, "{\"notUpdated\":{\"m1\":{\"type\":\"notFound\"}}}");
+
+            // Act and Assert: sent, and nothing failed.
+            assertThat(service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of()))
+                    .undoToken()).isNotEmpty();
+            verifyNoErrorLogged();
         }
 
         @Test
