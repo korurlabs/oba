@@ -27,6 +27,10 @@ public final class UlakLoginProfileSchedulerLogConstant {
             "A login profile could not be sent to a Mac: deviceId={}, organizationId={}, errorCode={}";
     public static final String ROLLOUT_FAILED =
             "A login profile could not be sent to a Mac: deviceId={}, organizationId={}";
+    public static final String ROLLOUT_ORGANIZATION_SKIPPED =
+            "Login profile rollout skips the token request for the other Macs of the organization of device {}";
+    public static final String ROLLOUT_STOPPED =
+            "Login profile rollout stopped: the login server cannot serve any Mac: deviceId={}, errorCode={}";
     public static final String STEP_STARTING = "Starting a login profile rollout step: step={}";
     public static final String STEP_FINISHED = "Finished a login profile rollout step: step={}";
 }

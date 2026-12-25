@@ -17,16 +17,19 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.keycloak.exception.ExceptionDomainKeycloakError;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.projection.DeviceLoginProfileTargetProjection;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileDeliveryService;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileQueryService;
+import com.korur.oba.shrine.device.service.DeviceLoginProfileService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -36,7 +39,8 @@ import static org.mockito.Mockito.when;
  * Unit tests of the rollout that sends each Mac its login profile.
  *
  * Bigger picture:
- * One batch per run, each Mac under its own organization, and one broken Mac never stops the rest.
+ * One batch per run, each Mac under its own organization, and one broken Mac never stops the rest. A refused
+ * organization costs one token request per run, and a login server that serves nobody stops the run.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -57,6 +61,9 @@ class UlakLoginProfileSchedulerUnitTest {
     private DeviceLoginProfileDeliveryService deviceLoginProfileDeliveryService;
 
     @Mock
+    private DeviceLoginProfileService deviceLoginProfileService;
+
+    @Mock
     private LoggingService loggingService;
 
     private UlakLoginProfileScheduler scheduler;
@@ -64,13 +71,21 @@ class UlakLoginProfileSchedulerUnitTest {
     @BeforeEach
     void setUp() {
         scheduler = new UlakLoginProfileScheduler(deviceLoginProfileQueryService, deviceLoginProfileDeliveryService,
-                loggingService);
+                deviceLoginProfileService, loggingService);
     }
 
     /** A Mac of its own organization that needs a login profile. */
     private static DeviceLoginProfileTargetProjection aMac() {
         DeviceLoginProfileTargetProjection mac = mock(DeviceLoginProfileTargetProjection.class);
         when(mac.getOrganizationId()).thenReturn(UUID.randomUUID());
+        when(mac.getDeviceId()).thenReturn(UUID.randomUUID());
+        return mac;
+    }
+
+    /** A Mac of the given organization that needs a login profile. */
+    private static DeviceLoginProfileTargetProjection aMacOf(UUID organizationId) {
+        DeviceLoginProfileTargetProjection mac = mock(DeviceLoginProfileTargetProjection.class);
+        when(mac.getOrganizationId()).thenReturn(organizationId);
         when(mac.getDeviceId()).thenReturn(UUID.randomUUID());
         return mac;
     }
@@ -118,8 +133,70 @@ class UlakLoginProfileSchedulerUnitTest {
         }
 
         @Test
-        @DisplayName("A Mac the login server gives no token does not stop the rest of the batch")
-        void loginServerFailsForOneMac_othersStillDelivered() {
+        @DisplayName("A Mac whose token answer cannot be read does not stop the rest of the batch")
+        void unreadableAnswerForOneMac_othersStillDelivered() {
+            // Arrange: the login server sends an unreadable answer for the first Mac.
+            DeviceLoginProfileTargetProjection first = aMac();
+            DeviceLoginProfileTargetProjection second = aMac();
+            when(deviceLoginProfileQueryService.listMacsMissingLoginProfile(BATCH_SIZE))
+                    .thenReturn(List.of(first, second));
+            when(deviceLoginProfileDeliveryService.deliverLoginProfile(first.getOrganizationId(),
+                    first.getDeviceId()))
+                    .thenThrow(new BadGatewayException(ExceptionDomainKeycloakError.UPS_KEYCLOAK_ANSWER_UNREADABLE));
+
+            // Act: the rollout runs.
+            scheduler.deliverLoginProfiles();
+
+            // Assert: the second Mac is still delivered to.
+            verify(deviceLoginProfileDeliveryService).deliverLoginProfile(second.getOrganizationId(),
+                    second.getDeviceId());
+        }
+
+        @Test
+        @DisplayName("After a refused organization, its other Macs are claimed without a token request")
+        void refusedOrganization_laterMacsClaimedWithoutTokenRequest() {
+            // Arrange: two Macs of one organization this server may not register.
+            UUID organizationId = UUID.randomUUID();
+            DeviceLoginProfileTargetProjection first = aMacOf(organizationId);
+            DeviceLoginProfileTargetProjection second = aMacOf(organizationId);
+            when(deviceLoginProfileQueryService.listMacsMissingLoginProfile(BATCH_SIZE))
+                    .thenReturn(List.of(first, second));
+            when(deviceLoginProfileDeliveryService.deliverLoginProfile(organizationId, first.getDeviceId()))
+                    .thenThrow(new ServiceUnavailableException(
+                            ExceptionDomainKeycloakError.UPS_KEYCLOAK_REALM_NOT_SERVED));
+
+            // Act: the rollout runs.
+            scheduler.deliverLoginProfiles();
+
+            // Assert: the second Mac is claimed, so it leaves the list for a while, and asks for no token.
+            verify(deviceLoginProfileService).claimMac(organizationId, second.getDeviceId());
+            verify(deviceLoginProfileDeliveryService, never()).deliverLoginProfile(organizationId,
+                    second.getDeviceId());
+        }
+
+        @Test
+        @DisplayName("A refused organization does not stop the Macs of other organizations")
+        void refusedOrganization_otherOrganizationsStillDelivered() {
+            // Arrange: the first Mac's organization is refused, the second Mac belongs to another one.
+            DeviceLoginProfileTargetProjection first = aMac();
+            DeviceLoginProfileTargetProjection second = aMac();
+            when(deviceLoginProfileQueryService.listMacsMissingLoginProfile(BATCH_SIZE))
+                    .thenReturn(List.of(first, second));
+            when(deviceLoginProfileDeliveryService.deliverLoginProfile(first.getOrganizationId(),
+                    first.getDeviceId())).thenThrow(new ServiceUnavailableException(
+                            ExceptionDomainKeycloakError.UPS_KEYCLOAK_REALM_NOT_SERVED));
+
+            // Act: the rollout runs.
+            scheduler.deliverLoginProfiles();
+
+            // Assert: the second Mac is still delivered to.
+            verify(deviceLoginProfileDeliveryService).deliverLoginProfile(second.getOrganizationId(),
+                    second.getDeviceId());
+        }
+
+        @Test
+        @DisplayName("A login server that cannot be reached stops the run, so the next run tries the rest")
+        void loginServerUnreachable_runStops() {
             // Arrange: the login server cannot be reached for the first Mac.
             DeviceLoginProfileTargetProjection first = aMac();
             DeviceLoginProfileTargetProjection second = aMac();
@@ -132,8 +209,29 @@ class UlakLoginProfileSchedulerUnitTest {
             // Act: the rollout runs.
             scheduler.deliverLoginProfiles();
 
-            // Assert: the second Mac is still delivered to.
-            verify(deviceLoginProfileDeliveryService).deliverLoginProfile(second.getOrganizationId(),
+            // Assert: the second Mac is neither delivered to nor claimed.
+            verify(deviceLoginProfileDeliveryService, never()).deliverLoginProfile(second.getOrganizationId(),
+                    second.getDeviceId());
+            verifyNoInteractions(deviceLoginProfileService);
+        }
+
+        @Test
+        @DisplayName("A login server that is not set up stops the run, so the next run tries the rest")
+        void loginServerNotConfigured_runStops() {
+            // Arrange: the service account of the login server is not set up.
+            DeviceLoginProfileTargetProjection first = aMac();
+            DeviceLoginProfileTargetProjection second = aMac();
+            when(deviceLoginProfileQueryService.listMacsMissingLoginProfile(BATCH_SIZE))
+                    .thenReturn(List.of(first, second));
+            when(deviceLoginProfileDeliveryService.deliverLoginProfile(first.getOrganizationId(),
+                    first.getDeviceId())).thenThrow(new ServiceUnavailableException(
+                            ExceptionDomainKeycloakError.UPS_KEYCLOAK_REGISTRAR_NOT_CONFIGURED));
+
+            // Act: the rollout runs.
+            scheduler.deliverLoginProfiles();
+
+            // Assert: the second Mac is not delivered to.
+            verify(deviceLoginProfileDeliveryService, never()).deliverLoginProfile(second.getOrganizationId(),
                     second.getDeviceId());
         }
 

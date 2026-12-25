@@ -8,10 +8,13 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.keycloak.exception.ExceptionDomainKeycloakError;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -24,6 +27,7 @@ import com.korur.oba.shrine.device.constant.scheduler.UlakLoginProfileSchedulerL
 import com.korur.oba.shrine.device.dto.projection.DeviceLoginProfileTargetProjection;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileDeliveryService;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileQueryService;
+import com.korur.oba.shrine.device.service.DeviceLoginProfileService;
 
 /**
  * Purpose:
@@ -34,7 +38,11 @@ import com.korur.oba.shrine.device.service.DeviceLoginProfileQueryService;
  * Mac that just got the app, a Mac set up again, a Mac whose token expired unused, and every Mac after its
  * organization changed its login settings. Each Mac is delivered on its own with its failure caught, so one broken
  * Mac never stops the rest. Each Mac is claimed under its device lock right before its token is asked for, so two
- * overlapping runs, such as on two API pods during a deploy, never ask for two tokens for one Mac.
+ * overlapping runs, such as on two API pods during a deploy, never ask for two tokens for one Mac. The claim also
+ * keeps a failed Mac off the list for the request interval, so newer Macs move up. Once this server refuses an
+ * organization, its other Macs of the run are claimed without a token request; once the login server fails for
+ * everyone, the run stops and the next run tries again, so the one scheduler thread is never held for a whole
+ * batch of timeouts.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -49,6 +57,7 @@ public class UlakLoginProfileScheduler {
 
     private final DeviceLoginProfileQueryService deviceLoginProfileQueryService;
     private final DeviceLoginProfileDeliveryService deviceLoginProfileDeliveryService;
+    private final DeviceLoginProfileService deviceLoginProfileService;
     private final LoggingService loggingService;
 
     /**
@@ -110,7 +119,9 @@ public class UlakLoginProfileScheduler {
 
     /**
      * Purpose:
-     * Delivers the profile of each Mac on its own and logs how many were queued, skipped and failed.
+     * Delivers the profile of each Mac on its own and logs how many were queued, skipped and failed. The Macs of an
+     * organization this server may not register are claimed without a token request after the first refusal, and
+     * the run stops when the login server is not set up or cannot serve anyone.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -124,16 +135,25 @@ public class UlakLoginProfileScheduler {
         int queued = 0;
         int skipped = 0;
         int failed = 0;
+        // The organizations this server refused in this run; their other Macs ask for no token.
+        Set<UUID> refusedOrganizations = new HashSet<>();
         // Each Mac is claimed, gets its token and has its profile queued under its own organization.
         for (DeviceLoginProfileTargetProjection mac : macs) {
             try {
-                boolean queuedNow = deviceLoginProfileDeliveryService.deliverLoginProfile(mac.getOrganizationId(),
-                        mac.getDeviceId());
-                // A Mac another run claimed since it was listed is skipped, so it never gets two tokens.
-                if (queuedNow) {
-                    queued++;
-                } else {
+                if (refusedOrganizations.contains(mac.getOrganizationId())) {
+                    // Claimed without a token request, so this Mac waits one request interval like the refused
+                    // one and the next runs reach the Macs behind it.
+                    deviceLoginProfileService.claimMac(mac.getOrganizationId(), mac.getDeviceId());
                     skipped++;
+                } else {
+                    boolean queuedNow = deviceLoginProfileDeliveryService.deliverLoginProfile(
+                            mac.getOrganizationId(), mac.getDeviceId());
+                    // A Mac another run claimed since it was listed is skipped, so it never gets two tokens.
+                    if (queuedNow) {
+                        queued++;
+                    } else {
+                        skipped++;
+                    }
                 }
             } catch (ApplicationException e) {
                 failed++;
@@ -143,6 +163,23 @@ public class UlakLoginProfileScheduler {
                 loggingService.warn(LOG_PREFIX, LogLayer.SCHEDULER,
                         UlakLoginProfileSchedulerLogConstant.ROLLOUT_REFUSED, mac.getDeviceId(),
                         mac.getOrganizationId(), e.getErrorCode());
+                String errorCode = e.getErrorCode();
+                // This server may not register the organization's Macs, so the same refusal awaits the others.
+                if (ExceptionDomainKeycloakError.UPS_KEYCLOAK_REALM_NOT_SERVED.getCode().equals(errorCode)) {
+                    refusedOrganizations.add(mac.getOrganizationId());
+                    loggingService.warn(LOG_PREFIX, LogLayer.SCHEDULER,
+                            UlakLoginProfileSchedulerLogConstant.ROLLOUT_ORGANIZATION_SKIPPED, mac.getDeviceId());
+                }
+                // The login server is not set up or fails for everyone, so every later Mac would only wait for the
+                // same failure; the Macs not reached stay unclaimed for the next run.
+                if (ExceptionDomainKeycloakError.UPS_KEYCLOAK_REGISTRAR_NOT_CONFIGURED.getCode().equals(errorCode)
+                        || ExceptionDomainKeycloakError.UPS_KEYCLOAK_UNAVAILABLE.getCode().equals(errorCode)) {
+                    // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job
+                    // has no caller to rethrow to, and the next run tries the rest of the batch again.
+                    loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER,
+                            UlakLoginProfileSchedulerLogConstant.ROLLOUT_STOPPED, e, mac.getDeviceId(), errorCode);
+                    break;
+                }
             } catch (RuntimeException e) {
                 failed++;
                 // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job has

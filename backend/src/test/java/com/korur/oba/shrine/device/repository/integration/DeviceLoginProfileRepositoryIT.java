@@ -457,6 +457,48 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
             }
             assertThat(organizationMacs).containsExactly(device.getId(), laterMac.getId());
         }
+
+        @Test
+        @DisplayName("Older Macs claimed by a run whose login server refused them leave room for a newer Mac next run")
+        void claimedOlderMacs_newerMacReachedNextRun() {
+            // Arrange
+            // Three Macs of a refused organization, enrolled before every other Mac in the database.
+            Organization refusedOrganization = createOrganization();
+            deviceLoginSettingsRepository.saveAndFlush(DeviceLoginSettings.builder()
+                    .organizationId(refusedOrganization.getId()).issuer(ISSUER).teamId(TEAM_ID).build());
+            List<UUID> refusedMacs = new ArrayList<>();
+            for (int day = 1; day <= 3; day++) {
+                Device refusedMac = aMac(refusedOrganization);
+                anActiveEnrollment(refusedMac, null, Instant.parse("2000-01-0" + day + "T08:00:00Z"));
+                theLoginAppListedAt(refusedMac, Instant.parse("2026-12-22T09:00:00Z"));
+                refusedMacs.add(refusedMac.getId());
+            }
+            // A newer Mac of this test's organization, still older than every other Mac in the database.
+            Device newerMac = aMac(organization);
+            anActiveEnrollment(newerMac, null, Instant.parse("2000-02-01T08:00:00Z"));
+            theLoginAppListedAt(newerMac, Instant.parse("2026-12-22T09:00:00Z"));
+            // The first run, with room for three Macs, lists and claims the refused ones before asking for tokens.
+            List<DeviceLoginProfileTargetProjection> firstRun = deviceLoginProfileRepository
+                    .findMacsMissingLoginProfile("com.korur.login", REQUESTED_AFTER, RETRY_BEFORE, 3);
+            for (DeviceLoginProfileTargetProjection mac : firstRun) {
+                deviceLoginProfileRepository.saveAndFlush(DeviceLoginProfile.builder()
+                        .organizationId(mac.getOrganizationId()).deviceId(mac.getDeviceId()).requestedAt(NOW)
+                        .build());
+            }
+
+            // Act: the next run, ten minutes later, lists three Macs again.
+            Instant nextRun = NOW.plusSeconds(600);
+            List<DeviceLoginProfileTargetProjection> secondRun = deviceLoginProfileRepository
+                    .findMacsMissingLoginProfile("com.korur.login", nextRun.minusSeconds(1800),
+                            nextRun.minusSeconds(86_400), 3);
+
+            // Assert: the newer Mac is reached, and none of the claimed Macs is listed again.
+            List<UUID> secondRunMacs = new ArrayList<>();
+            for (DeviceLoginProfileTargetProjection mac : secondRun) {
+                secondRunMacs.add(mac.getDeviceId());
+            }
+            assertThat(secondRunMacs).contains(newerMac.getId()).doesNotContainAnyElementsOf(refusedMacs);
+        }
     }
 
     @Nested
