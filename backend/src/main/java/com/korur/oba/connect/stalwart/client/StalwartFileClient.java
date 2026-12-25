@@ -25,6 +25,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
+import static com.korur.oba.connect.stalwart.constant.StalwartJmapConstant.*;
 import static com.korur.oba.connect.stalwart.constant.client.StalwartFileClientLogConstant.*;
 
 /**
@@ -113,11 +114,11 @@ public class StalwartFileClient {
     }
 
     private String readBlobId(String accountId, JsonNode answer) {
-        if (answer == null || answer.path("blobId").asString("").isEmpty()) {
+        if (answer == null || answer.path(FIELD_BLOB_ID).asString("").isEmpty()) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_REFUSED, accountId, "no blobId");
             throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         }
-        return answer.path("blobId").asString("");
+        return answer.path(FIELD_BLOB_ID).asString("");
     }
 
     private InputStream fetch(String accessToken, String accountId, String blobId) {
