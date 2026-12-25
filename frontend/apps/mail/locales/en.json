@@ -169,11 +169,11 @@
     "files": {
       "label": "Attached files",
       "attach": "Attach files",
-      "limit": "Up to 20 files of 12 MB each",
+      "limit": "Up to 20 files of 25 MB each",
       "remove": "Remove {name}",
       "uploading": "Uploading {name}",
       "attachAgain": "The page was loaded again. Attach these files once more: {files}",
-      "tooLarge": "{name} was not attached. A file can be at most 12 MB.",
+      "tooLarge": "{name} was not attached. A file can be at most 25 MB.",
       "tooMany": "A mail can have at most {count} files.",
       "quotaUsed": "{name} was not attached. You have uploaded as much as the mail server allows for now. Try again later.",
       "failed": "{name} was not attached. {reason}",
