@@ -45,6 +45,7 @@ import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
+import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
@@ -266,7 +267,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         assertThat(archived.isOutgoing()).isTrue();
         MailboxMessageSummaryResponse reply = find(MailboxView.SENT, "Re: Kept offer").getFirst();
         assertThat(reply.contact().address()).isEqualTo(BERK);
-        assertThat(sender(reply)).isEqualTo("info@test.example");
+        assertThat(sender(AYLA, reply)).isEqualTo("info@test.example");
     }
 
     @Test
@@ -325,6 +326,53 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
             RealStalwartBench.waitFor("Ayla is in info again", () -> bench.jmapClient.findSession(
                     server.issuer.token(AYLA)).accounts().size() == 2);
         }
+    }
+
+    @Test
+    @DisplayName("Whoever left the shared mailbox cannot follow up a mail from it that they archived either")
+    void replyToArchivedMailAfterLeaving() throws IOException, InterruptedException {
+        // Arrange: Ayla archived a mail she sent from info, and is not in info any more.
+        bench.writeService.sendMail(written(MailboxKey.INFO, BERK, "Filed offer", null, List.of()));
+        bench.changeService.moveMail(find(MailboxView.SENT, "Filed offer").getFirst().id(), MailboxFolder.ARCHIVE);
+        server.setInfoMember(AYLA, false);
+        try {
+            RealStalwartBench.waitFor("Ayla is out of info", () -> bench.jmapClient.findSession(
+                    server.issuer.token(AYLA)).accounts().size() == 1);
+            MailboxMessageSummaryResponse archived = find(MailboxView.ARCHIVE, "Filed offer").getFirst();
+
+            // Act and Assert: still shown as sent to Berk, refused with its own code, and nothing was sent.
+            assertThat(archived.isOutgoing()).isTrue();
+            assertThat(archived.contact().address()).isEqualTo(BERK);
+            assertThatThrownBy(() -> bench.writeService.replyToMail(archived.id(),
+                    new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of())))
+                    .isInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainMailError.VAL_SENDER_NOT_ALLOWED.getMessage());
+            assertThat(find(MailboxView.SENT, "Re: Filed offer")).isEmpty();
+        } finally {
+            server.setInfoMember(AYLA, true);
+            RealStalwartBench.waitFor("Ayla is in info again", () -> bench.jmapClient.findSession(
+                    server.issuer.token(AYLA)).accounts().size() == 2);
+        }
+    }
+
+    @Test
+    @DisplayName("A mail that a colleague sent from the shared mailbox is answered there, also from the archive")
+    void replyToArchivedMailFromSharedMailbox() {
+        // Arrange: Ayla writes from info to Berk, who is not in info and archives it.
+        bench.writeService.sendMail(written(MailboxKey.INFO, BERK, "Team news", null, List.of()));
+        signIn(BERK);
+        bench.changeService.moveMail(await(MailboxView.INBOX, "Team news").id(), MailboxFolder.ARCHIVE);
+        MailboxMessageSummaryResponse archived = find(MailboxView.ARCHIVE, "Team news").getFirst();
+
+        // Act: Berk answers.
+        bench.writeService.replyToMail(archived.id(),
+                new MailboxReplyRequest(UUID.randomUUID(), "Thank you", List.of()));
+
+        // Assert: received, and the answer goes from Berk to info.
+        assertThat(archived.isOutgoing()).isFalse();
+        MailboxMessageSummaryResponse reply = find(MailboxView.SENT, "Re: Team news").getFirst();
+        assertThat(sender(BERK, reply)).isEqualTo(BERK);
+        assertThat(reply.contact().address()).isEqualTo("info@test.example");
     }
 
     @Test
@@ -684,7 +732,8 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
                 sockets.add(socket);
                 socket.setSoTimeout(60000);
                 socket.getOutputStream().write(("POST /jmap/upload/" + account + "/ HTTP/1.1\r\nHost: x\r\n"
-                        + "Connection: close\r\nAuthorization: Bearer " + token + "\r\nContent-Type: application/pdf\r\n"
+                        + "Connection: close\r\nAuthorization: Bearer " + token
+                        + "\r\nContent-Type: application/pdf\r\n"
                         + "Content-Length: " + content.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
                 socket.getOutputStream().write(content, 0, content.length - 1);
             }
@@ -702,9 +751,9 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         return answers;
     }
 
-    private static String sender(MailboxMessageSummaryResponse row) {
+    private static String sender(String person, MailboxMessageSummaryResponse row) {
         try {
-            return stored(AYLA, row.id(), "from").path("from").path(0).path("email").asString("");
+            return stored(person, row.id(), "from").path("from").path(0).path("email").asString("");
         } catch (IOException | InterruptedException exception) {
             throw new IllegalStateException("The mail could not be read", exception);
         }

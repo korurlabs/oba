@@ -2,6 +2,7 @@ package com.korur.oba.apps.mail.integration;
 
 // 2. Third-party
 import com.nimbusds.jose.JOSEException;
+import org.awaitility.Awaitility;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -21,7 +22,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -383,23 +383,13 @@ final class RealStalwartServer implements AutoCloseable {
         return JSON.readTree(response.body()).path("methodResponses").path(0).path(1);
     }
 
-    private void await(String path) throws InterruptedException {
-        Instant deadline = Instant.now().plusSeconds(60);
-        while (Instant.now().isBefore(deadline) && process.isAlive()) {
-            try {
-                HttpResponse<Void> response = http.send(HttpRequest.newBuilder(URI.create(url() + path)).build(),
-                        HttpResponse.BodyHandlers.discarding());
-                if (response.statusCode() == 200) {
-                    return;
-                }
-            } catch (IOException notYet) {
-                // rule-10-no-op -- reason: the server is still starting; the deadline below reports one that never does
-                Thread.sleep(100);
-                continue;
-            }
-            Thread.sleep(100);
-        }
-        throw new IllegalStateException("Stalwart did not start, see " + directory.resolve("server.log"));
+    private void await(String path) {
+        // A server that is still starting refuses the connection, and one that died never answers
+        Awaitility.await("Stalwart starts, see " + directory.resolve("server.log")).atMost(Duration.ofSeconds(60))
+                .pollInterval(Duration.ofMillis(100)).ignoreExceptionsInstanceOf(IOException.class)
+                .failFast("Stalwart stopped, see " + directory.resolve("server.log"), () -> !process.isAlive())
+                .until(() -> http.send(HttpRequest.newBuilder(URI.create(url() + path)).build(),
+                        HttpResponse.BodyHandlers.discarding()).statusCode() == 200);
     }
 
     private int findFreePort() throws IOException {

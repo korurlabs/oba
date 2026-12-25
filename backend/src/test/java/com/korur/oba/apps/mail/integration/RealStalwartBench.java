@@ -10,6 +10,7 @@ import org.springframework.util.StreamUtils;
 import org.springframework.web.client.RestClient;
 
 // 2. Third-party
+import org.awaitility.Awaitility;
 import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
@@ -19,7 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Clock;
-import java.time.Instant;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -151,22 +152,15 @@ final class RealStalwartBench {
 
     /** Asks again until the server has done what it does in its own time, such as delivering a mail. */
     static void waitFor(String what, BooleanSupplier isDone) {
-        Instant deadline = Instant.now().plusSeconds(30);
-        while (!isDone.getAsBoolean()) {
-            if (Instant.now().isAfter(deadline)) {
-                throw new AssertionError("Still not after 30 seconds: " + what);
-            }
-            pause(200);
-        }
+        // In this thread, because only this one knows who is signed in
+        Awaitility.await(what).pollInSameThread().pollInterval(Duration.ofMillis(200)).atMost(Duration.ofSeconds(30))
+                .until(isDone::getAsBoolean);
     }
 
+    /** Lets time pass, for what has to stay as it is: a mail that must not arrive cannot be waited for. */
     static void pause(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("The test was interrupted", exception);
-        }
+        Awaitility.await().pollInSameThread().pollDelay(Duration.ofMillis(millis))
+                .atMost(Duration.ofMillis(millis).plusSeconds(10)).until(() -> true);
     }
 
     private RestClient.Builder recording() {
