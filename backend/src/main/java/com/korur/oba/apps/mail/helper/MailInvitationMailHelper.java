@@ -19,6 +19,7 @@ import java.util.Set;
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxCalendarServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
@@ -28,6 +29,7 @@ import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
+import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -93,8 +95,16 @@ public class MailInvitationMailHelper {
         if (titles.isEmpty()) {
             return List.of();
         }
+        // A mail in the bin is gone for the user, and an older one with the same invitation may still be there
+        Optional<StalwartMailbox> bin = new MailFolders(stalwartMailClient.listMailboxes(mailboxes.accessToken(),
+                mailboxes.ownAccountId())).find(MailboxConstant.ROLE_TRASH);
+        String binId = null;
+        // Without a bin nothing is left out
+        if (bin.isPresent()) {
+            binId = bin.get().id();
+        }
         return stalwartMailClient.findEmailsBySubject(mailboxes.accessToken(), mailboxes.ownAccountId(), titles,
-                MailboxConstant.INVITATION_MAIL_LIMIT);
+                binId, MailboxConstant.INVITATION_MAIL_LIMIT);
     }
 
     private Map<String, String> selectFiles(List<StalwartEmail> emails) {

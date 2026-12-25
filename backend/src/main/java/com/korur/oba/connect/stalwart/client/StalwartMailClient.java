@@ -167,21 +167,22 @@ public class StalwartMailClient {
     }
 
     /**
-     * Finds the newest mails whose subject has the words of one of these, with their files. The words can be in
-     * another order or among others, so look at what a mail holds before relying on it.
+     * Finds the newest mails outside one folder whose subject has the words of one of these, with their files. The
+     * words can be in another order or among others, so look at what a mail holds before relying on it.
      *
      * @param accessToken the signed-in user's own access token
      * @param accountId   the mailbox
      * @param subjects    the subjects, at least one
+     * @param exceptId    the folder whose mails are left out, or null for none
      * @param limit       the most mails to return
      * @return the mails with their id and files only, newest first
      */
     public List<StalwartEmail> findEmailsBySubject(String accessToken, String accountId, Collection<String> subjects,
-                                                   int limit) {
+                                                   String exceptId, int limit) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SUBJECTS_FINDING, subjects.size(), accountId);
         // Find the newest mails that have one of them
         StalwartMethodCall findNewest = new StalwartMethodCall(METHOD_EMAIL_QUERY,
-                buildQuery(accountId, buildSubjectFilter(subjects), null, limit), CALL_NEWEST);
+                buildQuery(accountId, buildSubjectFilter(subjects, exceptId), null, limit), CALL_NEWEST);
         // Read their files in the same request, by the ids just found
         StalwartMethodCall readFound = new StalwartMethodCall(METHOD_EMAIL_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
                 FIELD_IDS_FOUND_BY, Map.of(FIELD_RESULT_OF, CALL_NEWEST, FIELD_NAME, METHOD_EMAIL_QUERY,
@@ -197,13 +198,19 @@ public class StalwartMailClient {
         return emails;
     }
 
-    private Map<String, Object> buildSubjectFilter(Collection<String> subjects) {
-        List<Map<String, Object>> conditions = new ArrayList<>();
+    private Map<String, Object> buildSubjectFilter(Collection<String> subjects, String exceptId) {
+        List<Map<String, Object>> titles = new ArrayList<>();
         // One of them is enough
         for (String subject : subjects) {
-            conditions.add(Map.of(FIELD_SUBJECT, subject));
+            titles.add(Map.of(FIELD_SUBJECT, subject));
         }
-        return Map.of(FIELD_OPERATOR, VALUE_OR, FIELD_CONDITIONS, conditions);
+        List<Map<String, Object>> conditions = new ArrayList<>();
+        conditions.add(Map.of(FIELD_OPERATOR, VALUE_OR, FIELD_CONDITIONS, titles));
+        // A mail that is also in another folder still counts
+        if (exceptId != null) {
+            conditions.add(Map.of(FIELD_IN_MAILBOX_OTHER_THAN, List.of(exceptId)));
+        }
+        return Map.of(FIELD_OPERATOR, VALUE_AND, FIELD_CONDITIONS, conditions);
     }
 
     private Map<String, StalwartEmailText> selectTexts(JsonNode answer) {

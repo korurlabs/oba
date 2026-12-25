@@ -154,11 +154,23 @@ class StalwartFileClientUnitTest {
         @DisplayName("A second file of the same person at the same time can be tried again soon")
         void secondFileAtOnce_saysWhenToTryAgain() {
             // Arrange: the server's word for one request too many.
-            stalwart.failWith(400, "{\"type\":\"urn:ietf:params:jmap:error:limit\",\"status\":400}");
+            stalwart.failWith(400, "{\"type\":\"urn:ietf:params:jmap:error:limit\",\"status\":400,"
+                    + "\"limit\":\"maxConcurrentUpload\"}");
 
             // Act and Assert: with a time to come back.
             assertThatThrownBy(this::upload).isInstanceOfSatisfying(TooManyRequestsException.class,
                     refusal -> assertThat(refusal.getRetryAfter()).isPositive());
+        }
+
+        @Test
+        @DisplayName("A file over the server's own size limit is not worth a second try")
+        void tooLargeForTheServer_fails() {
+            // Arrange: another limit under the same word.
+            stalwart.failWith(400, "{\"type\":\"urn:ietf:params:jmap:error:limit\",\"status\":400,"
+                    + "\"limit\":\"maxSizeUpload\"}");
+
+            // Act and Assert: nobody is told to wait.
+            assertThatThrownBy(this::upload).isInstanceOf(BadGatewayException.class);
         }
 
         @Test

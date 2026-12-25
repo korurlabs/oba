@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 
@@ -88,7 +89,7 @@ public class MailboxDriveController {
             @Parameter(description = "The file, as the mail lists it", example = "Gabc123")
             @PathVariable @Pattern(regexp = MailboxConstant.SERVER_ID_PATTERN,
                     message = MailboxConstant.FILE_ID_REFUSED) String attachmentId,
-            @RequestBody MailboxDriveRequest request) {
+            @Valid @RequestBody MailboxDriveRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.DRIVE_REQUEST);
         MailboxDriveResponse response = mailboxDriveService.saveAttachment(organizationId, user, mailId,
                 attachmentId, request.folderId());

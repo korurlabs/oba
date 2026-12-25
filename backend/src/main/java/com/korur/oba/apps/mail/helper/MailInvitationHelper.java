@@ -193,8 +193,7 @@ public class MailInvitationHelper {
             boolean isOther = !Objects.equals(other.uid(), event.uid());
             // One that ends when the other starts leaves the user free
             if (isOther && MailEventUtil.isBusy(other, address)
-                    && other.startsAt(zone).isBefore(event.endsAt(zone))
-                    && other.endsAt(zone).isAfter(event.startsAt(zone))) {
+                    && MailEventUtil.isWithin(other, event.startsAt(zone), event.endsAt(zone), zone)) {
                 return true;
             }
         }

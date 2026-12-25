@@ -1,11 +1,12 @@
 package com.korur.oba.apps.mail.service;
 
 // 3. Java SDK
-import java.time.LocalDate;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.request.MailboxEventQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxEventResponse;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 
 /**
  * Reads the signed-in user's calendar.
@@ -18,11 +19,11 @@ import com.korur.oba.apps.mail.dto.response.MailboxEventResponse;
 public interface MailboxCalendarQueryService {
 
     /**
-     * Lists the events of a week, with a day to spare on both sides: the viewer's week starts and ends at another
-     * moment than the week in UTC. What the user declined or the organizer called off is left out.
+     * Lists the events that have a part in a period. What the user declined or the organizer called off is left out.
      *
-     * @param week the first day of the week
+     * @param request the period, and the user's time zone
      * @return the events, in order of their start
+     * @throws ValidationException VAL_PERIOD_INVALID when the period is none, or longer than a calendar shows
      */
-    List<MailboxEventResponse> listEvents(LocalDate week);
+    List<MailboxEventResponse> listEvents(MailboxEventQueryRequest request);
 }

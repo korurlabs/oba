@@ -1,12 +1,11 @@
 package com.korur.oba.shrine.organization.repository.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-
-// 2. Third-party
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.util.ArrayList;
@@ -14,9 +13,15 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserStatus;
+import com.korur.oba.shrine.organization.entity.Organization;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -94,5 +99,23 @@ class OrganizationMemberRepositoryIT extends ObaIntegrationTest {
 
         assertEquals(0, memberRepository.countActiveOwners(organization));
         assertEquals(1, memberRepository.countActiveOwners(otherOrganization));
+    }
+
+    @Test
+    @DisplayName("Users with an active membership are found whatever the status of their account")
+    void findUserIdsByStatus_mixedMemberships_ignoresTheUserStatus() {
+        // Arrange: a new colleague who has not signed in yet, one who has, one whose membership is disabled.
+        Organization organization = createOrganization();
+        User invited = createUser();
+        invited.setStatus(UserStatus.PENDING_ONBOARDING);
+        userRepository.saveAndFlush(invited);
+        User active = createUser();
+        createMember(organization, invited, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE);
+        createMember(organization, active, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE);
+        createMember(organization, createUser(), OrganizationMemberRole.MEMBER, OrganizationMemberStatus.DISABLED);
+
+        // Act and Assert: the first two.
+        assertThat(memberRepository.findUserIdsByStatus(organization.getId(), OrganizationMemberStatus.ACTIVE))
+                .containsExactlyInAnyOrder(invited.getId(), active.getId());
     }
 }

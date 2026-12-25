@@ -131,6 +131,8 @@ public final class MailboxConstant {
     public static final int EVENT_LIMIT = 500;
     // The newest mails that are looked through for the invitations of a week.
     public static final int INVITATION_MAIL_LIMIT = 50;
+    // A week, and room for the hour it gains when the clocks change.
+    public static final Duration EVENT_PERIOD_MAX = Duration.ofDays(8);
     // The words the mail server uses in a calendar.
     public static final String EVENT_REQUEST = "request";
     public static final String EVENT_CANCELLED = "cancelled";
