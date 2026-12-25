@@ -6,12 +6,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 // 3. Java SDK
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -98,44 +100,79 @@ class MailboxAccessHelperUnitTest {
             assertThatThrownBy(() -> bench.accessHelper.open()).isInstanceOf(ForbiddenException.class);
         }
 
-        @Test
+        @ParameterizedTest(name = "{0}")
+        @NullSource
+        @ValueSource(strings = {"berk@example.test", "Ayla@example.test", "ayla@other.test"})
         @DisplayName("A sign-in that does not exactly name the member's own mailbox never reaches the server")
-        void otherMailbox_throwsForbidden() {
-            // Arrange: no mailbox, somebody else's, a capital letter, and another domain.
-            for (String mailbox : Arrays.asList(null, "berk@example.test", "Ayla@example.test", "ayla@other.test")) {
-                bench.signIn(MailTestBench.AYLA, "ayla@example.test", MailTestBench.ORGANIZATION, mailbox);
+        void otherMailboxInTheToken_throwsForbidden(String mailbox) {
+            // Arrange: no mailbox, somebody else's, one with a capital letter, or one at another domain.
+            bench.signIn(MailTestBench.AYLA, "ayla@example.test", MailTestBench.ORGANIZATION, mailbox);
 
-                // Act and Assert: refused.
-                assertRefused();
-            }
-
-            // Arrange, Act and Assert: the member's address changed, so the mailbox is no longer theirs.
-            bench.signIn(MailTestBench.AYLA, "ayla.demir@example.test", MailTestBench.ORGANIZATION,
-                    "ayla@example.test");
+            // Act and Assert: refused before the mail server is asked.
             assertRefused();
-
-            // Arrange, Act and Assert: an address outside the organization's domain.
-            bench.signIn(MailTestBench.AYLA, "ayla@home.test", MailTestBench.ORGANIZATION, "ayla@example.test");
-            assertRefused();
-            assertThat(bench.stalwart.requests()).isEmpty();
         }
 
         @Test
-        @DisplayName("In an organization without a mail domain nobody has a mailbox, nor in a request without a member")
-        void noDomain_throwsForbidden() {
-            // Arrange, Act and Assert: the right mailbox, but opened from another organization.
-            bench.signIn(MailTestBench.AYLA, "ayla@example.test", UUID.randomUUID(), "ayla@example.test");
-            assertRefused();
-
-            // Arrange, Act and Assert: no organization has a domain.
+        @DisplayName("A mailbox that is shut on the mail server is told as no mailbox yet")
+        void shutMailbox_throwsForbidden() {
+            // Arrange: the right sign-in, but nobody opened the mailbox.
             bench.signIn(MailTestBench.AYLA);
-            bench.accountProperties.setDomains(List.of());
-            assertRefused();
+            bench.stalwart.failWith(403);
 
-            // Arrange, Act and Assert: a request nobody checked.
-            bench.request.clearAttributes();
+            // Act and Assert: the same words as without one.
+            assertThatThrownBy(() -> bench.accessHelper.open()).isInstanceOf(ForbiddenException.class)
+                    .hasMessage(ExceptionDomainMailError.SEC_NO_MAILBOX.getMessage());
+        }
+
+        @Test
+        @DisplayName("When the member's address changed, the mailbox of the old one is no longer theirs")
+        void changedAddress_throwsForbidden() {
+            // Arrange: the token still names the old mailbox.
+            bench.signIn(MailTestBench.AYLA, "ayla.demir@example.test", MailTestBench.ORGANIZATION,
+                    "ayla@example.test");
+
+            // Act and Assert: refused before the mail server is asked.
             assertRefused();
-            assertThat(bench.stalwart.requests()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A member whose address is not at the organization's domain has no mailbox")
+        void addressElsewhere_throwsForbidden() {
+            // Arrange: a private address in Oba, and a mailbox of the organization in the token.
+            bench.signIn(MailTestBench.AYLA, "ayla@home.test", MailTestBench.ORGANIZATION, "ayla@example.test");
+
+            // Act and Assert: refused before the mail server is asked.
+            assertRefused();
+        }
+
+        @Test
+        @DisplayName("The mailbox of one organization does not open from another")
+        void otherOrganization_throwsForbidden() {
+            // Arrange: the right mailbox, but the active organization has no mail domain.
+            bench.signIn(MailTestBench.AYLA, "ayla@example.test", UUID.randomUUID(), "ayla@example.test");
+
+            // Act and Assert: refused before the mail server is asked.
+            assertRefused();
+        }
+
+        @Test
+        @DisplayName("While no organization has a mail domain, nobody has a mailbox")
+        void noDomainSet_throwsForbidden() {
+            // Arrange: the setting is empty, as in every installation that does not set it.
+            bench.accountProperties.setDomains(List.of());
+
+            // Act and Assert: refused before the mail server is asked.
+            assertRefused();
+        }
+
+        @Test
+        @DisplayName("A request without a checked member opens nothing")
+        void noMember_throwsForbidden() {
+            // Arrange: the access check left no member with the request.
+            bench.request.clearAttributes();
+
+            // Act and Assert: refused before the mail server is asked.
+            assertRefused();
         }
 
         @Test
@@ -147,22 +184,6 @@ class MailboxAccessHelperUnitTest {
 
             // Act and Assert: her own mailbox.
             assertThat(bench.accessHelper.open().ownAccountId()).isEqualTo(MailTestBench.AYLA_ACCOUNT);
-        }
-
-        private void assertRefused() {
-            assertThatThrownBy(() -> bench.accessHelper.open()).isInstanceOf(ForbiddenException.class)
-                    .hasMessage(ExceptionDomainMailError.SEC_NO_MAILBOX.getMessage());
-        }
-
-        @Test
-        @DisplayName("A mailbox that is shut on the mail server is told as no mailbox yet")
-        void shutMailbox_isRefused() {
-            // Arrange: the right sign-in, but nobody opened the mailbox.
-            bench.signIn(MailTestBench.AYLA);
-            bench.stalwart.failWith(403);
-
-            // Act and Assert: the same words as without one.
-            assertRefused();
         }
 
         @Test
@@ -183,6 +204,12 @@ class MailboxAccessHelperUnitTest {
 
             // Act and Assert: 502.
             assertThatThrownBy(() -> bench.accessHelper.open()).isInstanceOf(BadGatewayException.class);
+        }
+
+        private void assertRefused() {
+            assertThatThrownBy(() -> bench.accessHelper.open()).isInstanceOf(ForbiddenException.class)
+                    .hasMessage(ExceptionDomainMailError.SEC_NO_MAILBOX.getMessage());
+            assertThat(bench.stalwart.requests()).isEmpty();
         }
     }
 }

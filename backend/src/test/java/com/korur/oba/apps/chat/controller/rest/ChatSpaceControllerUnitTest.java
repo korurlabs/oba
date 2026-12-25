@@ -1,0 +1,94 @@
+package com.korur.oba.apps.chat.controller.rest;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.apps.chat.mock_data.ChatMocks;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
+import com.korur.oba.apps.chat.service.ChatSpaceService;
+import com.korur.oba.dojo.dto.CustomResponse;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+
+@ExtendWith(MockitoExtension.class)
+class ChatSpaceControllerUnitTest {
+
+    @Mock
+    private ChatSpaceQueryService chatSpaceQueryService;
+    @Mock
+    private ChatSpaceService chatSpaceService;
+
+    private ChatSpaceController controller;
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final User user = ChatMocks.user("Ada", "Lovelace");
+
+    @BeforeEach
+    void setUp() {
+        controller = new ChatSpaceController(chatSpaceQueryService, chatSpaceService, new LoggingService());
+    }
+
+    @Nested
+    @DisplayName("listSpaces: listing the caller's spaces")
+    class ListSpaces {
+
+        @Test
+        @DisplayName("The query service's spaces are answered with 200")
+        void spaces_areReturnedWith200() {
+            // Arrange: the query service lists one space for the caller.
+            ChatSpaceResponse space = ChatSpaceResponse.builder().id(UUID.randomUUID()).name("Board").build();
+            when(chatSpaceQueryService.listSpaces(user, organizationId)).thenReturn(List.of(space));
+
+            // Act: the caller lists the spaces.
+            ResponseEntity<CustomResponse<List<ChatSpaceResponse>>> response =
+                    controller.listSpaces(user, organizationId);
+
+            // Assert: the answer is 200 with that space.
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody().data()).containsExactly(space);
+        }
+    }
+
+    @Nested
+    @DisplayName("createSpace: creating a space")
+    class CreateSpace {
+
+        @Test
+        @DisplayName("The new space is answered with 201")
+        void newSpace_isReturnedWith201() {
+            // Arrange: the service creates the space Board.
+            ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("Board", List.of());
+            ChatSpaceResponse space = ChatSpaceResponse.builder().id(UUID.randomUUID()).name("Board").build();
+            when(chatSpaceService.createSpace(user, organizationId, request)).thenReturn(space);
+
+            // Act: the controller handles the create.
+            ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
+                    controller.createSpace(user, organizationId, request);
+
+            // Assert: the space is answered with 201.
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+            assertThat(response.getBody().data()).isSameAs(space);
+        }
+    }
+
+}

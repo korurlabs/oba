@@ -15,10 +15,12 @@ import java.util.List;
  * @since 2026-12-24
  * @updated 2026-12-24
  */
-@Schema(description = "Keyset page of mails")
+@Schema(description = "Page of mails")
 public record MailboxMessagePageResponse(
 
-        @Schema(description = "The mails of the page, newest first", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The mails of the page, newest first",
+                example = "[{\"id\":\"own.eaaaaab\",\"subject\":\"Offer\"}]",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         List<MailboxMessageSummaryResponse> items,
 
         @Schema(description = "True when older mails exist after the last item", example = "true",

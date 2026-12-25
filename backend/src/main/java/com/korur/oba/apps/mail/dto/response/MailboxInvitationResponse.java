@@ -20,22 +20,27 @@ import java.time.LocalDate;
 @Schema(description = "Mail invitation response")
 public record MailboxInvitationResponse(
 
-        @Schema(description = "Whether the event takes whole days", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Whether the event takes whole days", example = "false",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         boolean isAllDay,
 
-        @Schema(description = "When it starts; null for whole days", nullable = true)
+        @Schema(description = "When it starts; null for whole days", example = "2026-12-28T08:00:00Z",
+                nullable = true)
         Instant startsAt,
 
-        @Schema(description = "When it ends; null for whole days", nullable = true)
+        @Schema(description = "When it ends; null for whole days", example = "2026-12-28T09:00:00Z", nullable = true)
         Instant endsAt,
 
-        @Schema(description = "The first of its whole days; null for an event with a time", nullable = true)
+        @Schema(description = "The first of its whole days; null for an event with a time", example = "2026-12-28",
+                nullable = true)
         LocalDate startDate,
 
-        @Schema(description = "The last of them, which can be the first one", nullable = true)
+        @Schema(description = "The last of its whole days, which can be the first one; null for an event with a time",
+                example = "2026-12-29", nullable = true)
         LocalDate endDate,
 
-        @Schema(description = "Whether the user has nothing else then", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "Whether the user has nothing else then", example = "true",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         boolean isFree
 ) {
 }

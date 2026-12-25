@@ -31,8 +31,8 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  *
  * @docType STANDARD
  * @author Merthan Tukus
- * @since 2026-12-24
- * @updated 2026-12-24
+ * @since 2026-12-25
+ * @updated 2026-12-25
  */
 @Component
 @RequiredArgsConstructor
@@ -46,39 +46,57 @@ public class MailAccountQueueHelper {
     private final LoggingService loggingService;
 
     /**
-     * Queues accounts, in the transaction of the caller.
+     * Queues accounts, in the transaction of the caller, so that a change that fails leaves none behind.
      *
      * @param userId         the member, or null for every active member
-     * @param organizationId the organization, or null for every one the user is in
+     * @param organizationId the organization, or null for every one with a mail domain
      * @return how many were queued
      */
     public int queue(UUID userId, UUID organizationId) {
-        int queued = 0;
-        for (UUID managedId : mailAccountProperties.getDomains().keySet()) {
-            if (organizationId == null || organizationId.equals(managedId)) {
-                // Each event is written here and now, so a change that fails leaves none behind
-                List<UUID> memberIds = selectMembers(userId, managedId);
-                for (UUID memberId : memberIds) {
-                    outboxEventService.create(new OutboxCreateDTO(new MailAccountSyncPayload(managedId, memberId),
-                            OutboxEventType.MAIL_ACCOUNT_SYNC, ConnectOutboxSystem.STALWART));
-                }
-                loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.SYNC_QUEUED, managedId,
-                        memberIds.size());
-                queued += memberIds.size();
-            }
-        }
-        return queued;
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.QUEUEING, userId, organizationId);
+        // Only these have mailboxes
+        List<UUID> organizationIds = selectOrganizations(organizationId);
+        // Whose account in which organization
+        List<MailAccountSyncPayload> accounts = selectAccounts(userId, organizationIds);
+        // Each by itself, so that one that fails does not hold up the others
+        createEvents(accounts);
+        loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.QUEUED, accounts.size(), userId,
+                organizationId);
+        return accounts.size();
     }
 
-    private List<UUID> selectMembers(UUID userId, UUID organizationId) {
-        if (userId != null) {
-            return List.of(userId);
+    private List<UUID> selectOrganizations(UUID organizationId) {
+        List<UUID> organizationIds = new ArrayList<>();
+        for (UUID managedId : mailAccountProperties.getDomains().keySet()) {
+            if (organizationId == null || organizationId.equals(managedId)) {
+                organizationIds.add(managedId);
+            }
         }
-        List<UUID> memberIds = new ArrayList<>();
-        for (OrganizationMemberSummaryProjection member : organizationMemberQueryService.listActiveMemberSummaries(
-                organizationId, Instant.now())) {
-            memberIds.add(member.getUserId());
+        return organizationIds;
+    }
+
+    private List<MailAccountSyncPayload> selectAccounts(UUID userId, List<UUID> organizationIds) {
+        List<MailAccountSyncPayload> accounts = new ArrayList<>();
+        for (UUID organizationId : organizationIds) {
+            // One who is not a member there is passed over when the event is handled
+            if (userId != null) {
+                accounts.add(new MailAccountSyncPayload(organizationId, userId));
+                continue;
+            }
+            // The whole organization changed
+            for (OrganizationMemberSummaryProjection member : organizationMemberQueryService
+                    .listActiveMemberSummaries(organizationId, Instant.now())) {
+                accounts.add(new MailAccountSyncPayload(organizationId, member.getUserId()));
+            }
         }
-        return memberIds;
+        return accounts;
+    }
+
+    private void createEvents(List<MailAccountSyncPayload> accounts) {
+        // Stored here and now: storing many at once happens on another thread, outside this transaction
+        for (MailAccountSyncPayload account : accounts) {
+            outboxEventService.create(new OutboxCreateDTO(account, OutboxEventType.MAIL_ACCOUNT_SYNC,
+                    ConnectOutboxSystem.STALWART));
+        }
     }
 }

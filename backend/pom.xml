@@ -111,11 +111,11 @@
         <dependency>
             <!-- Nimbus JOSE: verifies the JWS of every signed Ulak ACME request (RFC 8555).
                 Declared because the ACME code uses it directly, not only through the resource server.
-                Pinned to the version the resource server already brings, which has no open advisory.
-                Date: Dec 20, 2026 -->
+                Newer than the version the resource server brings, which then uses this one too.
+                Date: Dec 10, 2026 -->
             <groupId>com.nimbusds</groupId>
             <artifactId>nimbus-jose-jwt</artifactId>
-            <version>10.9.1</version>
+            <version>10.11.1</version>
         </dependency>
 
         <!-- https://mvnrepository.com/artifact/tools.jackson.dataformat/jackson-dataformat-cbor -->
@@ -232,10 +232,10 @@
             <!-- SpringDoc OpenAPI integration for Spring Web MVC.
                 Auto-generates OpenAPI documentation and Swagger UI from annotated controllers.
                 The 3.x line is the one built for Spring Boot 4.
-                Date: Nov 29, 2026 -->
+                Date: Dec 12, 2026 -->
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-            <version>3.2.1</version>
+            <version>3.3.0</version>
         </dependency>
 
         <!-- https://mvnrepository.com/artifact/io.swagger.core.v3/swagger-annotations -->
@@ -264,7 +264,7 @@
                 Azurite 3.35.0 does not support API version 2026-02-06 used by 12.33.x+. -->
             <groupId>com.azure</groupId>
             <artifactId>azure-storage-blob</artifactId>
-            <version>12.37.2</version>
+            <version>12.37.3</version>
         </dependency>
 
         <!-- https://mvnrepository.com/artifact/com.microsoft.graph/microsoft-graph -->
@@ -281,10 +281,10 @@
         <dependency>
             <!-- Azure Identity SDK for authentication with Azure services.
                 Used for acquiring tokens via client credentials or managed identities.
-                Date: Jan 17, 2026 -->
+                Date: Dec 12, 2026 -->
             <groupId>com.azure</groupId>
             <artifactId>azure-identity</artifactId>
-            <version>1.19.0</version>
+            <version>1.19.1</version>
         </dependency>
 
         <!-- Spring AI Starters for multi-model intelligence layer -->

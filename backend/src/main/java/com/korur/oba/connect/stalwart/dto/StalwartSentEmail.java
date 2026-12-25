@@ -13,4 +13,9 @@ package com.korur.oba.connect.stalwart.dto;
  * @param refusal      why the server refused to send it, in its own words; null when it did not
  */
 public record StalwartSentEmail(String emailId, String submissionId, String refusal) {
+
+    /** Whether the server refused to send it. */
+    public boolean isRefused() {
+        return refusal != null;
+    }
 }
