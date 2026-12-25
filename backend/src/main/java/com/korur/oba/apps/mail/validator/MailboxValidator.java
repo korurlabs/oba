@@ -198,7 +198,7 @@ public class MailboxValidator {
     public void ensureSettled(boolean isSettled, String messageId) {
         // Sending it now could send it twice
         if (!isSettled) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_UNSETTLED,
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_UNSETTLED,
                     messageId);
             throw new BadGatewayException(ExceptionDomainMailError.UPS_SENDING_UNCLEAR);
         }

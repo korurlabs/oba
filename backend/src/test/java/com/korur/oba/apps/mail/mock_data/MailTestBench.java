@@ -75,6 +75,8 @@ public final class MailTestBench implements AutoCloseable {
 
     public final MockHttpServletRequest request = new MockHttpServletRequest();
     public final MailAccountProperties accountProperties = new MailAccountProperties();
+    /** Oba's clock, which stands still until a test moves it. */
+    public final MovableClock clock = new MovableClock();
     public final StalwartServerStub stalwart;
     public final LoggingService loggingService = new LoggingService();
     public final StalwartProperties properties = new StalwartProperties();
@@ -119,7 +121,7 @@ public final class MailTestBench implements AutoCloseable {
         submissionClient = config.stalwartSubmissionClient(jmapClient, JsonMapper.builder().build());
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
                 submissionClient, validator, new MailboxMapper(), loggingService);
-        sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService);
+        sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService, clock);
         accountProperties.setDomains(List.of(ORGANIZATION + ":example.test"));
         signIn(AYLA);
     }
