@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -67,4 +68,17 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
      * @return the space, empty when it is deleted, unknown or of another organization
      */
     Optional<ChatSpace> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Lists the live spaces of an organization in its shared order, the ID
+     * breaking ties as in the reader queries.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param organizationId ID of the organization
+     * @return the spaces
+     */
+    List<ChatSpace> findByOrganizationIdOrderByPositionAscIdAsc(UUID organizationId);
 }
