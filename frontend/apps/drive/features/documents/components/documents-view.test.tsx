@@ -147,7 +147,9 @@ mock.module("@/features/document-folders/components/folder-form-dialog", () => (
 }));
 mock.module("@/features/document-folders/components/folder-picker-dialog", () => ({
   ...actualFolderPicker,
-  FolderPickerDialog: () => null,
+  FolderPickerDialog: ({ open }: { open: boolean }) => (
+    <div data-testid="picker" data-open={open} />
+  ),
 }));
 mock.module("@/features/document-folders/components/folder-delete-dialog", () => ({
   ...actualFolderDelete,
@@ -257,6 +259,7 @@ const IMPORTED_FILE: DocumentListItem = {
   fileSize: 48213,
   sourceModifiedAt: "2025-03-02T14:10:00Z",
   sourceModifiedBy: "Jan de Vries",
+  updatedBy: { id: "user-2", displayName: "Jan de Vries" },
 };
 
 const FOLDERS = [folder("f-sales", "Sales", null, 3), folder("f-offers", "Offers", "f-sales")];
@@ -291,14 +294,19 @@ afterEach(async () => {
   await cleanup();
 });
 
-function render(timeZone = "UTC"): Promise<Screen> {
-  return renderLive(
+/** A new element each time, so that a render again reads the changed mocks. */
+function page(timeZone = "UTC") {
+  return (
     <NextIntlClientProvider locale="en" messages={en} timeZone={timeZone}>
       <LibraryActionsProvider>
         <DocumentsView />
       </LibraryActionsProvider>
     </NextIntlClientProvider>
   );
+}
+
+function render(timeZone?: string): Promise<Screen> {
+  return renderLive(page(timeZone));
 }
 
 /** The rows of the files, without the header and the period headings. */
@@ -345,6 +353,16 @@ describe("DocumentsView", () => {
     expect(rowTexts(screen)[1]).toContain("47.1 KB");
     // A file without a relation says so, rather than leaving the cell blank.
     expect(rowTexts(screen)[1]).toContain(tr.notLinked);
+  });
+
+  test("a file shows who changed it last as initials and a first name, with the full name on hover", async () => {
+    documents = { data: { data: [IMPORTED_FILE] }, isError: false, error: null };
+    const screen = await render();
+
+    expect(rowTexts(screen)[0]).toContain("JD");
+    expect(rowTexts(screen)[0]).toContain("Jan");
+    expect(rowTexts(screen)[0]).not.toContain("Jan de Vries");
+    expect(screen.byAttribute("title", "Jan de Vries")).toHaveLength(1);
   });
 
   test("the files are grouped by when they last changed", async () => {
@@ -414,11 +432,36 @@ describe("DocumentsView", () => {
     try {
       await screen.byText("Offer 2026")?.click();
       expect(sheet()).toBe("false");
-      await screen.act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+      await screen.act(() => new Promise((resolve) => setTimeout(resolve, 550)));
       expect(sheet()).toBe("true");
     } finally {
       window.matchMedia = matchMedia;
     }
+  });
+
+  test("a selection and a new answer of the list keep the focus and an open dialog", async () => {
+    const screen = await render();
+    const name = () => screen.byTag("button").find((button) => button.text === "Offer 2026");
+    const openPickers = () =>
+      screen
+        .byAttribute("data-testid", "picker")
+        .filter((picker) => picker.attribute("data-open") === "true");
+    await screen.byText(tr.folders.actions.moveToFolder)?.click();
+    await name()?.focus();
+    expect(openPickers()).toHaveLength(1);
+
+    await name()?.click();
+    expect(name()?.attribute("aria-pressed")).toBe("true");
+    expect(name()?.focused()).toBe(true);
+    expect(openPickers()).toHaveLength(1);
+
+    // Another file of the same period came in above it, such as an upload that has finished.
+    const uploaded = { ...IMPORTED_FILE, updatedAt: "2026-12-03T09:00:00Z" };
+    documents = { data: { data: [uploaded, OFFER] }, isError: false, error: null };
+    await screen.rerender(page());
+    expect(rowTexts(screen)).toHaveLength(2);
+    expect(name()?.focused()).toBe(true);
+    expect(openPickers()).toHaveLength(1);
   });
 
   test("a change shows its exact time on hover, and one nobody is recorded for a dash", async () => {

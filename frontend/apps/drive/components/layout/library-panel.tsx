@@ -15,6 +15,7 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@oba/ui/sky/sheet";
 import { useSidebar } from "@oba/ui/sky/sidebar";
 import { FolderTreeNav } from "@/features/document-folders/components/folder-tree-nav";
+import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
 import { useLibraryActions } from "@/features/documents/components/library-actions";
 import { useDocumentFilterParams } from "@/features/documents/hooks/use-document-filter-params";
 import { PanelLink } from "./panel-link";
@@ -121,7 +122,11 @@ function PanelSection({ label, children }: { label: string; children: ReactNode 
 /** What can be created, all in the open folder. */
 function NewMenu({ onChoose }: { onChoose: () => void }) {
   const t = useTranslations("documents");
-  const { upload, pickFiles, openNewFolder, newDocument } = useLibraryActions();
+  const { folderId, upload, pickFiles, openNewFolder, newDocument } = useLibraryActions();
+  const folders = useDocumentFolders().data?.data;
+  // The open folder was deleted since its link was made, so nothing can go into it.
+  const folderMissing =
+    folderId !== null && folders !== undefined && !folders.some(({ id }) => id === folderId);
   const choose = (action: () => void) => () => {
     onChoose();
     action();
@@ -140,13 +145,17 @@ function NewMenu({ onChoose }: { onChoose: () => void }) {
         sideOffset={6}
         className="w-[210px] rounded-lg p-1.5 focus-visible:ring-0 focus-visible:ring-offset-0"
       >
-        <DropdownMenuItem className={NEW_ITEM_CLASS} onSelect={choose(openNewFolder)}>
+        <DropdownMenuItem
+          className={NEW_ITEM_CLASS}
+          disabled={folderMissing}
+          onSelect={choose(openNewFolder)}
+        >
           <FolderPlus aria-hidden="true" />
           {t("folders.newFolderItem")}
         </DropdownMenuItem>
         <DropdownMenuItem
           className={NEW_ITEM_CLASS}
-          disabled={upload.isUploading}
+          disabled={upload.isUploading || folderMissing}
           onSelect={choose(pickFiles)}
         >
           <Upload aria-hidden="true" />
@@ -155,7 +164,12 @@ function NewMenu({ onChoose }: { onChoose: () => void }) {
         {newDocument && (
           <>
             <DropdownMenuSeparator className="mx-1 my-1.5" />
-            <DropdownMenuItem asChild className={NEW_ITEM_CLASS} onSelect={onChoose}>
+            <DropdownMenuItem
+              asChild
+              className={NEW_ITEM_CLASS}
+              disabled={folderMissing}
+              onSelect={onChoose}
+            >
               <Link href={newDocument.href}>
                 <FilePlus aria-hidden="true" />
                 {t("new")}
