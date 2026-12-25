@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { AlertCircle, Info, Loader2, Users, X } from "lucide-react";
 import { Button } from "@oba/ui/sky/button";
 import { EmptyState } from "@oba/ui/sky/page-states";
+import { useIsMobile } from "@oba/ui/hooks/use-mobile";
 import { UserAvatar, UserAvatarStack } from "@/components/ui/user-avatar";
 import { ChatReadableChannelProvider } from "../../hooks/use-chat-channels";
 import { useChatDirectConversation, useChatDirectGone } from "../../hooks/use-chat-direct";
@@ -110,7 +111,15 @@ export function ChatDirectConversation({
       setThreadId(null);
     }
   }
-  const jumpInConversation = useCallback((messageId: string) => setJump(messageId), []);
+  const isMobile = useIsMobile();
+  const jumpInConversation = useCallback(
+    (messageId: string) => {
+      setJump(messageId);
+      // On a phone the thread lies over the conversation, so it goes to show the message.
+      if (isMobile) setThreadId(null);
+    },
+    [isMobile],
+  );
   const consumeJump = useCallback(() => {
     setJump(null);
     onJumpConsumed?.();
