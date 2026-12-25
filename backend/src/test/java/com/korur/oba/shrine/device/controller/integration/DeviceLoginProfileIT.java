@@ -24,6 +24,7 @@ import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceLoginProfile;
 import com.korur.oba.shrine.device.entity.DeviceLoginSettings;
+import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
@@ -60,6 +61,7 @@ class DeviceLoginProfileIT extends AbstractTenantIT {
     private static final String SERIAL_PREFIX = "C02";
     private static final Instant CERTIFICATE_NOT_AFTER = Instant.parse("2027-12-20T00:00:00Z");
     private static final Instant ENROLLED_AT = Instant.parse("2026-12-20T08:00:00Z");
+    private static final Instant DEACTIVATED_AT = Instant.parse("2026-12-21T08:00:00Z");
 
     @Autowired
     private DeviceRepository deviceRepository;
@@ -87,7 +89,7 @@ class DeviceLoginProfileIT extends AbstractTenantIT {
         Device device = deviceRepository.saveAndFlush(Device.builder().organizationId(organizationId)
                 .serialNumber(SERIAL_PREFIX + uniqueSuffix().toUpperCase())
                 .status(DeviceStatus.ENROLLED).build());
-        deviceEnrollmentRepository.saveAndFlush(DeviceEnrollment.builder()
+        DeviceEnrollment.DeviceEnrollmentBuilder<?, ?> enrollment = DeviceEnrollment.builder()
                 .organizationId(organizationId)
                 .deviceId(device.getId())
                 .status(enrollmentStatus)
@@ -96,8 +98,12 @@ class DeviceLoginProfileIT extends AbstractTenantIT {
                 .identityCertificateNotAfter(CERTIFICATE_NOT_AFTER)
                 .attestedSerialNumber(device.getSerialNumber())
                 .attestedUdid(UUID.randomUUID().toString().toUpperCase())
-                .enrolledAt(ENROLLED_AT)
-                .build());
+                .enrolledAt(ENROLLED_AT);
+        // An INACTIVE enrollment carries its deactivation, as device_enrollments_inactive_ck requires.
+        if (enrollmentStatus == DeviceEnrollmentStatus.INACTIVE) {
+            enrollment.deactivatedAt(DEACTIVATED_AT).deactivationReason(DeviceDeactivationReason.REPLACED);
+        }
+        deviceEnrollmentRepository.saveAndFlush(enrollment.build());
         deviceLoginProfileRepository.saveAndFlush(DeviceLoginProfile.builder().organizationId(organizationId)
                 .deviceId(device.getId()).requestedAt(Instant.now()).build());
         return device;
@@ -127,7 +133,7 @@ class DeviceLoginProfileIT extends AbstractTenantIT {
             // Act: an admin renews the profile.
             mockMvc.perform(in(tenant, MockMvcRequestBuilders.post(pathOf(device)), jwtOf(tenant.admin().getUser()),
                             null))
-                    .andExpect(status().isOk());
+                    .andExpect(status().isAccepted());
 
             // Assert: no earlier claim holds the next profile back.
             assertNull(requestedAt(tenant, device));
@@ -143,7 +149,7 @@ class DeviceLoginProfileIT extends AbstractTenantIT {
             // Act: an admin renews the profile.
             mockMvc.perform(in(tenant, MockMvcRequestBuilders.post(pathOf(device)), jwtOf(tenant.admin().getUser()),
                             null))
-                    .andExpect(status().isOk());
+                    .andExpect(status().isAccepted());
 
             // Assert: the renewal is audited once.
             assertEquals(1L, auditRows(tenant, device));

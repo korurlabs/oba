@@ -123,9 +123,9 @@ class DeviceLoginProfileControllerUnitTest {
         @Test
         @DisplayName("The caller, the organization in the header and the Mac in the path reach the service")
         void request_reachesTheService() throws Exception {
-            // Act and Assert: the request is answered with 200.
+            // Act and Assert: the request is accepted with 202.
             mockMvc.perform(post(pathOf(deviceId)).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
-                    .andExpect(status().isOk());
+                    .andExpect(status().isAccepted());
 
             // Assert: the service renews the profile of that Mac for that caller.
             verify(deviceLoginProfileService).renewLoginProfile(user, organizationId, deviceId);

@@ -244,6 +244,7 @@ public class DeviceLoginProfileServiceImpl implements DeviceLoginProfileService 
                 "forgetSentProfile", deviceId);
         Optional<DeviceLoginProfile> sentProfile =
                 deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(deviceId, organizationId);
+        // Only a Mac that was claimed or sent a profile before has a row to clear; any other Mac is due already.
         if (sentProfile.isPresent()) {
             DeviceLoginProfile loginProfile = sentProfile.get();
             loginProfile.setRequestedAt(null);

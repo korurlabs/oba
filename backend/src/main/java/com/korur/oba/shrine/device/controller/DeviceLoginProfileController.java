@@ -84,7 +84,7 @@ public class DeviceLoginProfileController {
             + "once it reports the login app; everyone who uses the Mac registers again; audited; administrators "
             + "and owners only")
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "202", description = "The Mac is due for a new profile"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header or "
                     + "device ID"),
             @ApiResponse(responseCode = "403", description = "Not an administrator of the organization "
@@ -107,6 +107,7 @@ public class DeviceLoginProfileController {
         // Record the outcome.
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 DeviceLoginProfileControllerLogConstant.PROFILE_RENEW_COMPLETED, deviceId);
-        return ResponseUtil.ok(DeviceLoginProfileControllerResponseConstant.RESPONSE_PROFILE_RENEWED);
+        // Accepted, not done: a later rollout run sends the profile once the Mac reports the login app.
+        return ResponseUtil.accepted(DeviceLoginProfileControllerResponseConstant.RESPONSE_PROFILE_RENEWED);
     }
 }
