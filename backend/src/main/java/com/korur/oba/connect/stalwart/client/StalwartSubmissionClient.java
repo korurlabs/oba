@@ -92,8 +92,9 @@ public class StalwartSubmissionClient {
      * @param accountId   the user's own mailbox
      * @param email       the mail
      * @return its id
-     * @throws ValidationException VAL_ATTACHMENTS_TOO_LARGE when its files are too large together
-     * @throws BadGatewayException when the server refuses it
+     * @throws ValidationException VAL_ATTACHMENTS_TOO_LARGE when its files are too large together, VAL_FILE_GONE when
+     *                             the server no longer has one of them, VAL_MAILBOX_FULL when the mailbox has no room
+     * @throws BadGatewayException when the server refuses it for another reason
      */
     public String createEmail(String accessToken, String accountId, StalwartNewEmail email) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_CREATING, accountId);
@@ -117,8 +118,8 @@ public class StalwartSubmissionClient {
      * @param sentFolderId the folder it moves to
      * @param holdSeconds  how long the server keeps it back
      * @return the mail and its sending
-     * @throws ValidationException VAL_ATTACHMENTS_TOO_LARGE when its files are too large together
      * @throws StalwartOutcomeUnknownException when nobody knows whether the server took the mail
+     * @throws ValidationException VAL_ATTACHMENTS_TOO_LARGE, VAL_FILE_GONE or VAL_MAILBOX_FULL as for a draft
      * @throws BadGatewayException when the server was not reached or cannot create the mail
      */
     public StalwartSentEmail sendEmail(String accessToken, String accountId, StalwartNewEmail email,
@@ -203,22 +204,22 @@ public class StalwartSubmissionClient {
     public boolean cancelSending(String accessToken, String accountId, String submissionId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_CANCELING, submissionId, accountId);
         // Only a confirmed cancel counts: the user must not believe a mail is back that went out
-        boolean isCanceled = askToCancel(accessToken, accountId, submissionId)
-                || isCanceledAlready(accessToken, accountId, submissionId);
+        boolean isCanceled = cancel(accessToken, accountId, submissionId);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_CANCELED, submissionId, isCanceled);
         return isCanceled;
     }
 
-    private boolean askToCancel(String accessToken, String accountId, String submissionId) {
+    private boolean cancel(String accessToken, String accountId, String submissionId) {
         StalwartMethodCall cancel = new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_SET, Map.of(
                 FIELD_ACCOUNT_ID, accountId,
                 FIELD_UPDATE, Map.of(submissionId, Map.of(FIELD_UNDO_STATUS, VALUE_CANCELED))), CALL_SENDING);
-        return jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION, List.of(cancel)).find(CALL_SENDING)
-                .path(FIELD_UPDATED).has(submissionId);
-    }
-
-    private boolean isCanceledAlready(String accessToken, String accountId, String submissionId) {
-        // The server refuses a second cancel, which follows when the user's first try got stuck after it
+        JsonNode answer = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION, List.of(cancel))
+                .find(CALL_SENDING);
+        // The server confirms the cancel by naming the sending
+        if (answer.path(FIELD_UPDATED).has(submissionId)) {
+            return true;
+        }
+        // It refuses a second cancel, which follows when the user's first try got stuck after it
         StalwartMethodCall read = new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_GET, Map.of(
                 FIELD_ACCOUNT_ID, accountId, FIELD_IDS, List.of(submissionId),
                 FIELD_PROPERTIES, List.of(FIELD_ID, FIELD_UNDO_STATUS)), CALL_SENDING);
@@ -319,33 +320,49 @@ public class StalwartSubmissionClient {
 
     private String readCreatedId(String accountId, JsonNode answer) {
         String emailId = answer.path(FIELD_CREATED).path(CALL_MAIL).path(FIELD_ID).asString("");
-        // Without an id there is no mail, such as in a full mailbox
-        if (emailId.isEmpty()) {
-            JsonNode refusal = answer.path(FIELD_NOT_CREATED).path(CALL_MAIL);
-            // The server names what it did not accept of the mail
-            for (JsonNode property : refusal.path(FIELD_PROPERTIES)) {
-                // Only the server knows how large the files are together: the request names them by their ids
-                if (FIELD_ATTACHMENTS.equals(property.asString(""))) {
-                    loggingService.info(LOG_PREFIX, LogLayer.CLIENT, ATTACHMENTS_TOO_LARGE, accountId);
-                    throw new ValidationException(ExceptionDomainStalwartError.VAL_ATTACHMENTS_TOO_LARGE);
-                }
-            }
-            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
-                    refusal.path(FIELD_TYPE).asString(""));
-            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        // With an id the mail is there
+        if (!emailId.isEmpty()) {
+            return emailId;
         }
-        return emailId;
+        JsonNode refusal = answer.path(FIELD_NOT_CREATED).path(CALL_MAIL);
+        String type = refusal.path(FIELD_TYPE).asString("");
+        // Trying again does not help in a full mailbox, so the user is told what does
+        if (VALUE_OVER_QUOTA.equals(type)) {
+            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, type);
+            throw new ValidationException(ExceptionDomainStalwartError.VAL_MAILBOX_FULL);
+        }
+        // The server drops an uploaded file that no mail used in time
+        if (VALUE_BLOB_NOT_FOUND.equals(type)) {
+            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, type);
+            throw new ValidationException(ExceptionDomainStalwartError.VAL_FILE_GONE);
+        }
+        // Otherwise the server names what it did not accept of the mail
+        for (JsonNode property : refusal.path(FIELD_PROPERTIES)) {
+            // Only the server knows how large the files are together: the request names them by their ids
+            if (FIELD_ATTACHMENTS.equals(property.asString(""))) {
+                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, ATTACHMENTS_TOO_LARGE, accountId);
+                throw new ValidationException(ExceptionDomainStalwartError.VAL_ATTACHMENTS_TOO_LARGE);
+            }
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, type);
+        throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
     }
 
     private StalwartSentEmail readSending(String accountId, String emailId, JsonNode answer) {
         String submissionId = answer.path(FIELD_CREATED).path(CALL_SENDING).path(FIELD_ID).asString("");
-        // The mail is there but is not sent, so the caller tells the user why and removes it
-        if (submissionId.isEmpty()) {
-            JsonNode refusal = answer.path(FIELD_NOT_CREATED).path(CALL_SENDING);
-            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
-                    refusal.path(FIELD_TYPE).asString(""));
-            return new StalwartSentEmail(emailId, null, refusal.path(FIELD_DESCRIPTION).asString(""));
+        // With an id the server took the mail
+        if (!submissionId.isEmpty()) {
+            return new StalwartSentEmail(emailId, submissionId, null);
         }
-        return new StalwartSentEmail(emailId, submissionId, null);
+        JsonNode refusal = answer.path(FIELD_NOT_CREATED).path(CALL_SENDING);
+        // Only a refusal says that the mail was not sent; without one nobody knows
+        if (refusal.isMissingNode()) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, SENDING_UNCLEAR, accountId);
+            throw new StalwartOutcomeUnknownException();
+        }
+        // The mail is there but is not sent, so the caller tells the user why and removes it
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
+                refusal.path(FIELD_TYPE).asString(""));
+        return new StalwartSentEmail(emailId, null, refusal.path(FIELD_DESCRIPTION).asString(""));
     }
 }

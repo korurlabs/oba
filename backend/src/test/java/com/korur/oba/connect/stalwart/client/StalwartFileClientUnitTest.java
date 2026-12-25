@@ -24,6 +24,8 @@ import java.util.Map;
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
@@ -148,6 +150,26 @@ class StalwartFileClientUnitTest {
 
             // Act and Assert: not a failure of the server.
             assertThatThrownBy(this::upload).isInstanceOf(TooManyRequestsException.class);
+        }
+
+        @Test
+        @DisplayName("A token the server does not accept lets the user sign in again")
+        void refusedToken_throwsUnauthorized() {
+            // Arrange: it answers 401.
+            stalwart.failWith(401);
+
+            // Act and Assert: not a server that is away.
+            assertThatThrownBy(this::upload).isInstanceOf(UnauthorizedException.class);
+        }
+
+        @Test
+        @DisplayName("A mailbox the user may not write to is refused")
+        void foreignMailbox_throwsForbidden() {
+            // Arrange: it answers 403.
+            stalwart.failWith(403);
+
+            // Act and Assert: not a server that is away.
+            assertThatThrownBy(this::upload).isInstanceOf(ForbiddenException.class);
         }
 
         @Test

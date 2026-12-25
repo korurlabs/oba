@@ -32,7 +32,8 @@ public final class MailboxConstant {
     public static final long TEXT_TOTAL_MAX_BYTES = 2L * 1024 * 1024;
 
     // What the mail server's ids are made of; anything else is not sent to it.
-    public static final Pattern SERVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,255}");
+    public static final String SERVER_ID_PATTERN = "[A-Za-z0-9_-]{1,255}";
+    public static final Pattern SERVER_ID = Pattern.compile(SERVER_ID_PATTERN);
 
     public static final String ROLE_TRASH = "trash";
     // A new mailbox has no folder with these roles; each gets this name when Oba first needs it.
@@ -42,7 +43,9 @@ public final class MailboxConstant {
     public static final String TYPES_OF_TEXT = "text/";
     public static final String TYPE_TEXT = "text/plain";
     public static final String TYPE_UNKNOWN = "application/octet-stream";
-    public static final Pattern CONTENT_TYPE = Pattern.compile("[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+");
+    public static final String CONTENT_TYPE_PATTERN = "[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+";
+    public static final Pattern CONTENT_TYPE = Pattern.compile(CONTENT_TYPE_PATTERN);
+    public static final int CONTENT_TYPE_MAX_LENGTH = 127;
     public static final String FILE_WITHOUT_NAME = "attachment";
     public static final int FILE_NAME_MAX_LENGTH = 200;
     // With its dot; what is longer is a sentence with a dot in it and no kind of file.
@@ -56,6 +59,15 @@ public final class MailboxConstant {
     public static final List<String> AUTOMATIC_SENDERS = List.of("noreply", "no-reply", "donotreply",
             "do-not-reply", "mailer-daemon");
 
+    // What the mail standards allow for an address and leave for a subject.
+    public static final int RECIPIENT_MAX_LENGTH = 320;
+    public static final int SUBJECT_MAX_LENGTH = 900;
+    public static final int WRITTEN_TEXT_MAX_LENGTH = 200_000;
+    public static final int FILES_MAX_COUNT = 20;
+
+    // A line break in a subject or an address could start another header.
+    public static final String ONE_LINE_PATTERN = "\\P{Cntrl}*";
+
     // One bare address: no name, no list and no comment, which mail headers allow and a recipient here is not.
     public static final Pattern ADDRESS = Pattern.compile(
             "[^\\s\\p{Cntrl}@<>\"(),:;\\[\\]\\\\]{1,64}@[\\p{L}\\p{N}-]+(\\.[\\p{L}\\p{N}-]+)+");
@@ -68,4 +80,11 @@ public final class MailboxConstant {
     // Oba's own marks: how the user answered an invitation. They live on the mail, so Oba stores nothing.
     public static final String KEYWORD_ACCEPTED = "oba-accepted";
     public static final String KEYWORD_DECLINED = "oba-declined";
+
+    // Longer than any token Oba writes, which names four mails at most.
+    public static final int UNDO_TOKEN_MAX_LENGTH = 8000;
+
+    public static final String UNDO_TOKEN_REQUIRED_MESSAGE = "Name the token of the change to undo.";
+    public static final String UNDO_TOKEN_TOO_LONG_MESSAGE = "This is no token of a change.";
+    public static final String FOLDER_REQUIRED_MESSAGE = "Name the folder to move the mail to.";
 }

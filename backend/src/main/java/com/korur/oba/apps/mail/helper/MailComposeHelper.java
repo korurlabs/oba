@@ -8,10 +8,12 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -23,6 +25,7 @@ import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.util.MailFileNameUtil;
+import com.korur.oba.apps.mail.util.MailHeaderTextUtil;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
@@ -184,15 +187,26 @@ public class MailComposeHelper {
     }
 
     private List<StalwartEmailAddress> selectReplyRecipients(StalwartEmail answered, boolean isOwnMail) {
-        // A second mail to the same person, not one to oneself
-        if (isOwnMail) {
-            return answered.to();
-        }
+        List<StalwartEmailAddress> addresses = answered.from();
         // The sender may want the answer elsewhere
         if (!answered.replyTo().isEmpty()) {
-            return answered.replyTo();
+            addresses = answered.replyTo();
         }
-        return answered.from();
+        // A second mail to the same person, not one to oneself
+        if (isOwnMail) {
+            addresses = answered.to();
+        }
+        Set<String> known = new HashSet<>();
+        List<StalwartEmailAddress> recipients = new ArrayList<>();
+        // As the mail names them, which is foreign text
+        for (StalwartEmailAddress address : addresses) {
+            // Nobody is named twice; capitals make no difference in an address
+            if (known.add(String.valueOf(address.email()).toLowerCase(Locale.ROOT))) {
+                recipients.add(new StalwartEmailAddress(
+                        MailHeaderTextUtil.clean(address.name(), MailboxConstant.SUBJECT_MAX_LENGTH), address.email()));
+            }
+        }
+        return recipients;
     }
 
     private String buildReplySubject(String subject) {
@@ -200,10 +214,12 @@ public class MailComposeHelper {
         if (subject == null) {
             return REPLY_PREFIX.trim();
         }
+        String reply = REPLY_PREFIX + subject;
         // One mark is enough, however often a mail went to and fro
         if (subject.toLowerCase(Locale.ROOT).startsWith(REPLY_PREFIX.trim().toLowerCase(Locale.ROOT))) {
-            return subject;
+            reply = subject;
         }
-        return REPLY_PREFIX + subject;
+        // Somebody else wrote it, so it is held to what a typed subject is
+        return MailHeaderTextUtil.clean(reply, MailboxConstant.SUBJECT_MAX_LENGTH);
     }
 }

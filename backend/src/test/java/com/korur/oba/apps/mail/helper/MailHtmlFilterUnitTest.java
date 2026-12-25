@@ -160,6 +160,14 @@ class MailHtmlFilterUnitTest {
             // Act and Assert: a line break, and no tag of the sender's.
             assertThat(filter.toHtml("Hi <b>\n1 & 2")).isEqualTo("<div>Hi &lt;b&gt;<br>1 &amp; 2</div>");
         }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", " \n "})
+        @DisplayName("A text without words gives no HTML, not an empty box")
+        void emptyText_givesNothing(String text) {
+            // Act and Assert: nothing to show.
+            assertThat(filter.toHtml(text)).isEmpty();
+        }
     }
 
     @Nested
@@ -181,6 +189,9 @@ class MailHtmlFilterUnitTest {
                 'Thank <b> you</b>'                                     | 'Thank you'
                 'Thank<div>you</div>'                                   | 'Thank\nyou'
                 '<pre>Thank  you\nAyla</pre>'                           | 'Thank  you\nAyla'
+                '<p>If:</p><pre>if ready:\n    send()\n\n\nend</pre>'  | 'If:\nif ready:\n    send()\n\n\nend'
+                '<pre>a<br><br><br>  b</pre><p>c</p>'                   | 'a\n\n\n  b\nc'
+                '<br><br><p>a </p><br><br><br><p>b</p><br>'             | 'a\n\nb'
                 '<table><tr><td>Total</td><td>100</td></tr></table>'    | 'Total 100'
                 '<table><tr><th>A</th>\n<th>B</th></tr>\n<tr><td>1</td><td><p>2</p></td></tr></table>' | 'A B\n1\n2'
                 """)

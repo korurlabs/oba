@@ -20,6 +20,7 @@ public final class MailboxExceptionLogConstant {
     public static final String MAIL_NOT_FOUND = "The user has no mail {}";
     public static final String ATTACHMENT_NOT_FOUND = "Mail {} has no such file";
     public static final String UNDO_TOKEN_UNREADABLE = "An undo token could not be read: cause={}";
+    public static final String FOLDER_MISSING = "The mail server has no folder for the role {} and creates none";
     public static final String CHANGE_NOT_FOUND = "A change of mail {} can no longer be undone";
     public static final String FOLDER_NOT_ALLOWED = "Mail cannot be moved to {}";
     public static final String SENDER_NOT_ALLOWED = "The user may not send from {}";
