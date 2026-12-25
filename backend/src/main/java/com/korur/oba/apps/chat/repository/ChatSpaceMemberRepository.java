@@ -9,10 +9,12 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
 import com.korur.oba.apps.chat.entity.ChatSpaceMember;
 
 /**
@@ -132,6 +134,53 @@ public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember
             ORDER BY om.user_id
             """, nativeQuery = true)
     List<UUID> findReaderIds(@Param("spaceId") UUID spaceId);
+
+    /**
+     * Counts the readers of each given live space, by name and through
+     * assigned organization groups, each user once, in one query for a whole
+     * list of spaces.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param spaces IDs of the spaces
+     * @return one row per space with at least one reader; a space without readers, deleted or unknown has none
+     */
+    @Query(value = """
+            SELECT s.id AS spaceId, COUNT(om.user_id) AS readerCount
+            FROM kazan.chat_spaces s
+            JOIN shrine.organization_members om
+              ON om.organization_id = s.organization_id
+             AND om.deleted = false
+             AND om.status = 'ACTIVE'
+            WHERE s.id IN (:spaces)
+              AND s.deleted = false
+              AND (EXISTS (SELECT 1
+                           FROM kazan.chat_space_members sm
+                           WHERE sm.space_id = s.id
+                             AND sm.user_id = om.user_id)
+                   OR EXISTS (SELECT 1
+                              FROM kazan.chat_space_organization_groups sog
+                              JOIN shrine.organization_groups g
+                                ON g.id = sog.group_id
+                               AND g.organization_id = s.organization_id
+                               AND g.deleted = false
+                              WHERE sog.space_id = s.id
+                                AND ((g.type = 'EVERYONE'
+                                      AND NOT EXISTS (SELECT 1
+                                                      FROM shrine.users u
+                                                      WHERE u.id = om.user_id
+                                                        AND u.kind = 'AGENT'))
+                                     OR (g.type = 'CUSTOM'
+                                         AND EXISTS (SELECT 1
+                                                     FROM shrine.organization_group_members gm
+                                                     WHERE gm.group_id = g.id
+                                                       AND gm.user_id = om.user_id
+                                                       AND gm.deleted = false)))))
+            GROUP BY s.id
+            """, nativeQuery = true)
+    List<ChatSpaceReaderCountProjection> countReadersBySpaces(@Param("spaces") Collection<UUID> spaces);
 
     /**
      * Finds the live spaces of an organization that a user reads, by name or
