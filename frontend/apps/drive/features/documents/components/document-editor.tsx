@@ -117,7 +117,9 @@ export function DocumentEditor({
             {t("editor.back")}
           </Link>
         </Button>
-        <h1 className="min-w-0 truncate text-lg font-medium">{document.data?.data?.title}</h1>
+        <h1 className="min-w-0 text-lg leading-snug font-medium wrap-anywhere">
+          {document.data?.data?.title}
+        </h1>
       </div>
       {editorData && (
         <Script

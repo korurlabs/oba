@@ -50,7 +50,7 @@ export function FolderTreeNav({
   // Opening a folder shows it, also inside one that was folded by hand; it can be folded again after.
   if (currentFolderId !== shownFolderId) {
     setShownFolderId(currentFolderId);
-    setToggled(new Map([...toggled].filter(([id]) => !openPath.has(id))));
+    setToggled(new Map([...toggled].filter(([id, open]) => open || !openPath.has(id))));
   }
   const isOpen = (id: string) => toggled.get(id) ?? openPath.has(id);
 
