@@ -202,8 +202,7 @@ public interface ChatSpaceService {
      * @param request        every live channel and group of the space, in order
      * @return the space
      * @throws NotFoundException NOT_CHAT_SPACE_FOUND for a missing space or one of another organization
-     * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the request does not name exactly the live
-     *                           channels and groups of the space
+     * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE unless the request names exactly the space's live items
      */
     ChatSpaceResponse updateLayout(User user, UUID organizationId, UUID spaceId, ChatSpaceLayoutRequest request);
 }
