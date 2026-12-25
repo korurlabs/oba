@@ -22,16 +22,20 @@ import { ChatMessageActionsProvider } from "../chat-message-actions";
 import { ChatMessageList, type ChatMessageListHandle } from "../chat-message-list";
 import { ChatReactions } from "../chat-reactions";
 import { ChatReadReceiptsProvider } from "../chat-read-receipts";
+import { ChatThreadPanel } from "../chat-thread-panel";
+import { ChatThreadSummary } from "../chat-thread-summary";
 import { ChatDirectHeader } from "./chat-direct-header";
 import { useChatDirectDisplay } from "./use-direct-display";
 
 /**
  * One direct message or group chat in the panel: the same message list,
  * composer and actions as a channel (files, pasted images, `@` mentions of
- * its members, `#` tickets, replies, reactions, edits), without threads,
- * which direct conversations do not have. Its channel topic is followed while
- * it is open, so new messages, edits, reactions and typing arrive live, and
- * it is marked read as its newest messages show.
+ * its members, `#` tickets, replies, reactions, edits). No thread can be
+ * started here, but a group chat that was a private channel keeps the
+ * threads it had: their summaries open the thread in place of the
+ * conversation, to read and reply. Its channel topic is followed while it is
+ * open, so new messages, edits, reactions and typing arrive live, and it is
+ * marked read as its newest messages show.
  */
 export function ChatDirectConversation({
   channelId,
@@ -67,7 +71,12 @@ export function ChatDirectConversation({
     },
     [onTypingSignal, orgId, queryClient],
   );
-  const { channelNewMessageCount, clearNewMessageCount } = useChatRealtime({ channelId, onSignal });
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const { channelNewMessageCount, threadNewMessageCount, clearNewMessageCount } = useChatRealtime({
+    channelId,
+    threadId,
+    onSignal,
+  });
   const { marker, clearMarker } = useChatUnreadMarker(channelId, null);
   const [replyTo, setReplyTo] = useState<ChatMessageResponse | null>(null);
   const [editing, setEditing] = useState<ChatMessageResponse | null>(null);
@@ -80,16 +89,33 @@ export function ChatDirectConversation({
   }, []);
   const focusComposer = useCallback(() => composerRef.current?.focus(), []);
   const onNewestShown = useCallback(() => clearNewMessageCount(null), [clearNewMessageCount]);
+  const closeThread = useCallback(() => setThreadId(null), []);
+  const onThreadNewestShown = useCallback(
+    () => (threadId ? clearNewMessageCount(threadId) : undefined),
+    [clearNewMessageCount, threadId],
+  );
   const editLast = useCallback((): boolean => {
     const message = listRef.current?.lastOwnEditable();
     if (!message) return false;
     setEditing(message);
     return true;
   }, []);
+  // A deleted thread root keeps only its summary, so the thread stays reachable.
   const renderFooter = useCallback(
-    (message: ChatMessageResponse) =>
-      !message.deleted && !message.systemEvent ? <ChatReactions message={message} canReact={canWrite} /> : null,
-    [canWrite],
+    (message: ChatMessageResponse) => (
+      <>
+        {!message.deleted && !message.systemEvent && <ChatReactions message={message} canReact={canWrite} />}
+        {message.thread && (
+          <ChatThreadSummary
+            thread={message.thread}
+            users={message.users}
+            active={message.thread.threadId === threadId}
+            onOpen={setThreadId}
+          />
+        )}
+      </>
+    ),
+    [canWrite, threadId],
   );
 
   const back = onBack ?? undefined;
@@ -157,41 +183,59 @@ export function ChatDirectConversation({
         }
       />
       <ChatConnectionBanner />
-      <div className="flex min-h-0 flex-1 flex-col">
-        {/* No onOpenThread: direct conversations have no threads. */}
-        {/* Ticks and "Read by" as in a channel: a direct message reads as WhatsApp's one-to-one. */}
-        <ChatReadReceiptsProvider channelId={conversation.id} threadId={null}>
-          <ChatMessageActionsProvider onReply={reply} onEdit={setEditing} onFocusComposer={focusComposer}>
-            <ChatMessageList
-              ref={listRef}
-              threadId={null}
-              jumpTo={jumpTo}
-              label={t("logLabel", { title })}
-              startLabel={t("start")}
-              unreadMarker={marker}
-              onSent={clearMarker}
-              newMessageCount={channelNewMessageCount}
-              onNewestShown={onNewestShown}
-              renderFooter={renderFooter}
-              emptyState={
-                <EmptyState title={t("noMessagesYet")} description={t("sayHi", { name: title })} />
-              }
-            />
-          </ChatMessageActionsProvider>
-        </ChatReadReceiptsProvider>
-      </div>
-      <ChatComposer
-        ref={composerRef}
-        threadId={null}
-        placeholder={group ? t("composerPlaceholderGroup", { name: title }) : t("composerPlaceholder", { name: title })}
-        replyTo={replyTo}
-        onCancelReply={() => setReplyTo(null)}
-        editing={editing}
-        onEditDone={() => setEditing(null)}
-        onEditLast={editLast}
-        typingUserIds={typingUserIds(null)}
-        autoFocus
-      />
+      {threadId ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <ChatThreadPanel
+            threadId={threadId}
+            draftRoot={null}
+            focusComposer={false}
+            onClose={closeThread}
+            onOpenThread={setThreadId}
+            onJumpToChannelMessage={closeThread}
+            typingUserIds={typingUserIds(threadId)}
+            newMessageCount={threadNewMessageCount}
+            onNewestShown={onThreadNewestShown}
+          />
+        </div>
+      ) : (
+        <>
+          <div className="flex min-h-0 flex-1 flex-col">
+            {/* No onOpenThread: no thread can be started in a direct conversation. */}
+            {/* Ticks and "Read by" as in a channel: a direct message reads as WhatsApp's one-to-one. */}
+            <ChatReadReceiptsProvider channelId={conversation.id} threadId={null}>
+              <ChatMessageActionsProvider onReply={reply} onEdit={setEditing} onFocusComposer={focusComposer}>
+                <ChatMessageList
+                  ref={listRef}
+                  threadId={null}
+                  jumpTo={jumpTo}
+                  label={t("logLabel", { title })}
+                  startLabel={t("start")}
+                  unreadMarker={marker}
+                  onSent={clearMarker}
+                  newMessageCount={channelNewMessageCount}
+                  onNewestShown={onNewestShown}
+                  renderFooter={renderFooter}
+                  emptyState={
+                    <EmptyState title={t("noMessagesYet")} description={t("sayHi", { name: title })} />
+                  }
+                />
+              </ChatMessageActionsProvider>
+            </ChatReadReceiptsProvider>
+          </div>
+          <ChatComposer
+            ref={composerRef}
+            threadId={null}
+            placeholder={group ? t("composerPlaceholderGroup", { name: title }) : t("composerPlaceholder", { name: title })}
+            replyTo={replyTo}
+            onCancelReply={() => setReplyTo(null)}
+            editing={editing}
+            onEditDone={() => setEditing(null)}
+            onEditLast={editLast}
+            typingUserIds={typingUserIds(null)}
+            autoFocus
+          />
+        </>
+      )}
     </ChatReadableChannelProvider>
   );
 }

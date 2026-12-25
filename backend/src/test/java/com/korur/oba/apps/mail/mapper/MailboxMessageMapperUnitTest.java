@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // 2. Third-party
 import tools.jackson.databind.json.JsonMapper;
@@ -22,6 +23,7 @@ import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailContent;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
@@ -197,12 +199,14 @@ class MailboxMessageMapperUnitTest {
             // Assert: every field.
             assertThat(mail.row()).isEqualTo(mapper.toSummaryResponse(MailboxKey.OWN, AYLA, MailboxFolder.LATER,
                     email));
+            assertThat(mail.from()).isEqualTo(MailboxKey.OWN);
             assertThat(mail.text()).isEqualTo("Hi");
             assertThat(mail.html()).isEqualTo("<p>Hi</p>");
             assertThat(mail.hasBlockedImages()).isTrue();
             assertThat(mail.isCut()).isTrue();
             assertThat(mail.isAutomatic()).isFalse();
-            assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "offer.pdf", 12));
+            assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "offer.pdf",
+                    "application/pdf", 12));
         }
 
         @ParameterizedTest(name = "{0}={1}: {2}")
@@ -226,10 +230,35 @@ class MailboxMessageMapperUnitTest {
             assertThat(map(email, new MailContent("", null, false, false)).isAutomatic()).isTrue();
         }
 
+        @ParameterizedTest(name = "{0}: {1}")
+        @CsvSource({"Info@example.test,INFO", "ayla@example.test,OWN", "selin@out.test,OWN"})
+        @DisplayName("A draft goes on with the mailbox it is from, and with the user's own when that is none of theirs")
+        void sender_isTheMailboxItIsFrom(String address, MailboxKey expected) {
+            // Arrange: a mail from that address.
+            StalwartEmail email = email("m1", List.of(new StalwartEmailAddress(null, address)), List.of(), Map.of());
+
+            // Act and Assert: its mailbox.
+            assertThat(map(email, new MailContent("", null, false, false)).from()).isEqualTo(expected);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"", "pdf", "text/html; charset=x"})
+        @DisplayName("A file with a type that is none gets the type of unknown files")
+        void strangeType_isUnknown(String type) {
+            // Arrange: a file as the sender described it.
+            StalwartEmail email = mail(Map.of("attachments", List.of(Map.of("blobId", "b1", "name", "offer.pdf",
+                    "size", 12, "type", type))));
+
+            // Act and Assert: nothing of it is passed on.
+            assertThat(map(email, new MailContent("", null, false, false)).attachments().getFirst().contentType())
+                    .isEqualTo("application/octet-stream");
+        }
+
         private MailboxMessageResponse map(StalwartEmail email, MailContent content) {
             FoundMail found = new FoundMail(new MailLocation(MailboxKey.OWN, "acc-ayla", "m1"), MailboxFolder.LATER,
                     new MailFolders(List.of()), email);
-            return mapper.toMessageResponse(found, AYLA, content);
+            return mapper.toMessageResponse(found, new OpenMailboxes("token", Map.of(MailboxKey.OWN, AYLA,
+                    MailboxKey.INFO, INFO)), content);
         }
 
         private StalwartEmail mail(Map<String, Object> fields) {

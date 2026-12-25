@@ -5,8 +5,6 @@ import { dehydrate, HydrationBoundary, type QueryClient } from "@tanstack/react-
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { auth } from "@oba/shared/libs/auth";
 import { prefetchMe } from "@oba/shared/features/users/api/prefetch-me";
-import { USERS_KEYS, type usersApi } from "@oba/shared/features/users/hooks/use-get-me";
-import type { UserPreferences } from "@oba/shared/features/users/schema";
 import { isChatClosedOnServer } from "@/components/layout/chat-access-server";
 import {
   getChatUnread,
@@ -47,8 +45,6 @@ export interface ChatRouteData {
    * client view, which fetches the list itself, decides.
    */
   channels: ChatChannelResponse[] | null;
-  /** The reader's preferences, which hold their own channel order. */
-  preferences: UserPreferences | null | undefined;
   /**
    * Chat requests can be made: the session holds an access token, and the
    * selected organization grants Chat (or the server could not tell).
@@ -72,7 +68,7 @@ export const loadChatRoute = cache(async (): Promise<ChatRouteData> => {
   // Chat in the organization the no-access panel takes the place of the
   // chat. A request would only fail.
   if (!session?.accessToken || (await isChatClosedOnServer())) {
-    return { queryClient, orgId, channels: null, preferences: undefined, canFetch: false };
+    return { queryClient, orgId, channels: null, canFetch: false };
   }
 
   await Promise.all([
@@ -92,17 +88,13 @@ export const loadChatRoute = cache(async (): Promise<ChatRouteData> => {
   ]);
   const cached = orgId ? queryClient.getQueryData<ChatChannelResponse[]>(CHAT_KEYS.channels(orgId)) : undefined;
   const channels = cached ? cached.filter(isChatServedChannel) : null;
-  const me = queryClient.getQueryData<Awaited<ReturnType<typeof usersApi.getMe>>>(USERS_KEYS.me);
-  return { queryClient, orgId, channels, preferences: me?.data?.userPreferences, canFetch: true };
+  return { queryClient, orgId, channels, canFetch: true };
 });
 
-/**
- * The title of a chat page: the name of the channel `match` picks when the
- * reader can read it, else the chat's title.
- */
+/** The title of a chat page: the name of the channel `match` picks, else the chat's title. */
 export async function chatRouteMetadata(match: (channel: ChatChannelResponse) => boolean): Promise<Metadata> {
   const { channels } = await loadChatRoute();
-  const channel = channels?.find((candidate) => candidate.member && match(candidate));
+  const channel = channels?.find(match);
   if (channel) return { title: channel.name };
   const t = await getTranslations("chat.channel");
   return { title: t("title") };
