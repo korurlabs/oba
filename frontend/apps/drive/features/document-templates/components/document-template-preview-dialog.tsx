@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@oba/ui/sky/dialog";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
+import { PdfPage } from "@/components/pdf-page";
 import { useDocumentTemplate } from "@oba/shared/features/document-templates/hooks/use-document-templates";
 import { documentTemplateErrorText } from "@oba/shared/features/document-templates/lib/document-template-error";
 import type { DocumentTemplateDetail } from "@oba/shared/features/document-templates/schemas";
@@ -123,11 +124,13 @@ export function DocumentTemplatePreviewContent({
 
   return (
     <div className="flex flex-col gap-3">
-      <iframe
-        src={template.pdfUrl}
-        title={t("previewFrameTitle", { name: template.name })}
-        className="h-[65vh] w-full rounded-md border"
-      />
+      <div className="bg-thumb flex justify-center overflow-hidden rounded-lg border px-3 pt-3 sm:px-6 sm:pt-5">
+        <PdfPage
+          url={template.pdfUrl}
+          title={t("previewFrameTitle", { name: template.name })}
+          className="max-h-[62vh]"
+        />
+      </div>
       <div className="flex flex-wrap gap-4">
         <a
           href={template.pdfUrl}

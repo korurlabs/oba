@@ -60,6 +60,11 @@ let stored: DocumentTemplateDetail;
 let loadFails: boolean;
 let folder: string | null;
 let page: number;
+const filterUpdates: unknown[][] = [];
+const recordFilters = (...update: unknown[]) => {
+  filterUpdates.push(update);
+  return Promise.resolve();
+};
 let canPickRelation: boolean;
 const refetched: string[] = [];
 const idle = { isPending: false, mutate: () => undefined };
@@ -104,7 +109,7 @@ mock.module("../hooks/use-document-template-filter-params", () => ({
       folder,
       relation: null,
     },
-    () => Promise.resolve(),
+    recordFilters,
   ],
 }));
 mock.module("@oba/shared/features/documents/hooks/use-legal-entities", () => ({
@@ -176,6 +181,7 @@ beforeEach(() => {
   loadFails = false;
   folder = null;
   page = 1;
+  filterUpdates.length = 0;
   canPickRelation = false;
   refetched.length = 0;
 });
@@ -201,7 +207,8 @@ async function openFromGallery(): Promise<Screen> {
 }
 
 function frameSource(screen: Screen): string | null {
-  return screen.byTag("iframe")[0]?.attribute("src") ?? null;
+  // What follows "#" only tells the viewer how to show the file.
+  return screen.byTag("iframe")[0]?.attribute("src")?.split("#")[0] ?? null;
 }
 
 describe("document template preview", () => {
@@ -294,10 +301,11 @@ describe("document templates gallery", () => {
   });
 });
 
-test("a page past the last one offers the way back instead of a library without templates", async () => {
+test("a page past the last one opens the last page and never says there are no templates", async () => {
   page = 9;
   const screen = await renderLive(withMessages(<DocumentTemplatesView />));
 
+  expect(filterUpdates).toEqual([[{ page: 1 }, { history: "replace" }]]);
   expect(screen.text()).not.toContain(tr.empty);
-  expect(screen.byText(tr.filters.clear)).not.toBeNull();
+  expect(screen.text()).not.toContain(tr.emptyFiltered);
 });

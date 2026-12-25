@@ -16,6 +16,7 @@ let refusal: unknown;
 let me: { data?: object; isError: boolean };
 let canReadRelations: boolean;
 let relationGone: boolean;
+let folderRetries = 0;
 let folders: { data?: { data: object[] }; isError: boolean; error?: unknown };
 const requests: unknown[] = [];
 const pushed: string[] = [];
@@ -126,7 +127,14 @@ mock.module("@oba/shared/features/documents/hooks/use-legal-entities", () => ({
 }));
 mock.module("@/features/document-folders/hooks/use-document-folders", () => ({
   ...actualFolders,
-  useDocumentFolders: () => ({ ...folders, isFetching: false }),
+  useDocumentFolders: () => ({
+    isFetching: false,
+    ...folders,
+    refetch: () => {
+      folderRetries += 1;
+      return Promise.resolve();
+    },
+  }),
 }));
 mock.module("../hooks/use-relation-options", () => ({
   ...actualRelationOptions,
@@ -313,6 +321,18 @@ describe("DocumentCreateView", () => {
     expect(screen.text()).toContain(tr.startsEmpty);
   });
 
+  test("the template's PDF shows as a bare page, with a link to the full file", async () => {
+    const pdfUrl = "https://storage.example.net/oba/0b1c.pdf?sv=2025&sig=a%2Fb";
+    template = { data: { data: { ...TEMPLATE, pdfUrl } }, isError: false };
+    const screen = await render();
+
+    // The signed link itself stays as it is; the viewer reads what follows "#".
+    const [address, options] = screen.byTag("iframe")[0]?.attribute("src")?.split("#") ?? [];
+    expect(address).toBe(pdfUrl);
+    expect(options).toContain("toolbar=0");
+    expect(screen.byText(en.documentTemplates.openPdf)?.attribute("href")).toBe(pdfUrl);
+  });
+
   test("a double click on Continue does not make the document", async () => {
     const screen = await render({ relationId: "rel-1" });
     await submit(screen);
@@ -386,6 +406,10 @@ describe("DocumentCreateView", () => {
 
     expect(screen.byAttribute("role", "alert")).toHaveLength(1);
     expect(canSubmit(screen)).toBe(false);
+
+    folderRetries = 0;
+    await screen.byText(en.errors.tryAgain)?.click();
+    expect(folderRetries).toBe(1);
   });
 
   test("a relation from a link that can not be read counts as an empty field", async () => {

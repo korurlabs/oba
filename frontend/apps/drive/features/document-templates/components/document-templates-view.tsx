@@ -15,6 +15,7 @@ import { COMMAND_CLASS } from "@/features/documents/components/library-header";
 import { documentCreateHref } from "@/features/documents/lib/document-create-link";
 import { useCanReadRelations } from "@/features/relations/hooks/use-can-read-relations";
 import { cn } from "@/lib/utils";
+import { useExistingPage } from "@/hooks/use-existing-page";
 import { useIsOrganizationAdmin } from "@/hooks/use-is-organization-admin";
 import { useDocumentTemplateFilterParams } from "../hooks/use-document-template-filter-params";
 import {
@@ -135,8 +136,8 @@ export function DocumentTemplatesView() {
   // A template that left the list, such as a deleted one, takes its details with it.
   const selected = rows.find((template) => template.id === selectedId);
   const pagination = templates.data?.pagination;
-  // A page past the last one, such as from an old link, has no templates either.
-  const isFiltered = hasActiveDocumentTemplateFilter(filters) || filters.page > 1;
+  const isPastEnd = useExistingPage(filters.page, templates, setFilters);
+  const isFiltered = hasActiveDocumentTemplateFilter(filters);
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -189,7 +190,9 @@ export function DocumentTemplatesView() {
               retryLabel={tErrors("tryAgain")}
               onRetry={() => void templates.refetch()}
             />
-          ) : templates.data === undefined ? (
+          ) : templates.data === undefined ||
+            // Without cards of its own yet, so not known to be empty.
+            (rows.length === 0 && (isPastEnd || templates.isPlaceholderData)) ? (
             <TableLoading label={t("loading")} />
           ) : rows.length === 0 ? (
             <ListEmptyState
