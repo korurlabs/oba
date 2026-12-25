@@ -72,6 +72,12 @@
   --color-korur-blue-light: var(--korur-blue-light);
   --color-korur-blue-accent: var(--korur-blue-accent);
   --color-app-mark: var(--app-mark);
+  --color-app-menu-foreground: var(--app-menu-foreground);
+  --color-app-menu-muted: var(--app-menu-muted);
+  --color-app-menu-link: var(--app-menu-link);
+  --color-app-menu-border: var(--app-menu-border);
+  --color-app-menu-hover: var(--app-menu-hover);
+  --color-app-menu-current: var(--app-menu-current);
 
   --font-sans:
     var(--font-alexandria), "Alexandria", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -98,6 +104,18 @@
 
   /* Darker than the brand blue, so an app mark keeps at least 3:1 on a light surface */
   --app-mark: #1f7fd9;
+
+  /*
+   * The app menu. Its texts are darker than the popover's own, because they
+   * also stand on the tint of the current app, where they need 4.5:1.
+   */
+  --app-menu-foreground: #112a41;
+  --app-menu-muted: #4b647b;
+  --app-menu-link: #125aa6;
+  --app-menu-border: #b4c8dc;
+  --app-menu-hover: #eef5fb;
+  --app-menu-current: #dcebfa;
+  --app-menu-shadow: 0 24px 70px rgb(30 70 110 / 0.24);
 
   --success: #22a84b;
   --success-light: #edfaf2;
@@ -602,6 +620,13 @@
   --korur-blue-light: #16273a;
   --korur-blue-accent: #132a40;
   --app-mark: #4aa3ff;
+  --app-menu-foreground: #eaf3fc;
+  --app-menu-muted: #98b1c8;
+  --app-menu-link: #8ec8ff;
+  --app-menu-border: #35577a;
+  --app-menu-hover: #162d45;
+  --app-menu-current: #1d3b59;
+  --app-menu-shadow: 0 24px 70px rgb(0 0 0 / 0.55);
   --color-korur-blue-strong: #7abeff;
   --color-korur-blue-medium: #274158;
 

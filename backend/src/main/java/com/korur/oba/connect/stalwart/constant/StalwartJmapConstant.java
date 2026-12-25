@@ -1,0 +1,66 @@
+package com.korur.oba.connect.stalwart.constant;
+
+/**
+ * The words of JMAP that Oba sends to Stalwart and looks for in its answers.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-25
+ * @updated 2026-12-25
+ */
+public final class StalwartJmapConstant {
+
+    private StalwartJmapConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    // The methods.
+    public static final String METHOD_EMAIL_GET = "Email/get";
+    public static final String METHOD_EMAIL_QUERY = "Email/query";
+    public static final String METHOD_MAILBOX_GET = "Mailbox/get";
+
+    // The names of arguments and of fields in an answer.
+    public static final String FIELD_ACCOUNTS = "accounts";
+    public static final String FIELD_ACCOUNT_ID = "accountId";
+    public static final String FIELD_ANCHOR = "anchor";
+    public static final String FIELD_ANCHOR_OFFSET = "anchorOffset";
+    public static final String FIELD_BODY_PROPERTIES = "bodyProperties";
+    public static final String FIELD_BODY_VALUES = "bodyValues";
+    public static final String FIELD_CONDITIONS = "conditions";
+    public static final String FIELD_FETCH_HTML_BODY_VALUES = "fetchHTMLBodyValues";
+    public static final String FIELD_FETCH_TEXT_BODY_VALUES = "fetchTextBodyValues";
+    public static final String FIELD_FILTER = "filter";
+    public static final String FIELD_IDS = "ids";
+    public static final String FIELD_IDS_FOUND_BY = "#ids";
+    public static final String FIELD_IN_MAILBOX = "inMailbox";
+    public static final String FIELD_IS_ASCENDING = "isAscending";
+    public static final String FIELD_IS_PERSONAL = "isPersonal";
+    public static final String FIELD_LIMIT = "limit";
+    public static final String FIELD_LIST = "list";
+    public static final String FIELD_MAX_BODY_VALUE_BYTES = "maxBodyValueBytes";
+    public static final String FIELD_METHOD_CALLS = "methodCalls";
+    public static final String FIELD_METHOD_RESPONSES = "methodResponses";
+    public static final String FIELD_NAME = "name";
+    public static final String FIELD_OPERATOR = "operator";
+    public static final String FIELD_PATH = "path";
+    public static final String FIELD_PRIMARY_ACCOUNTS = "primaryAccounts";
+    public static final String FIELD_PROPERTIES = "properties";
+    public static final String FIELD_PROPERTY = "property";
+    public static final String FIELD_RECEIVED_AT = "receivedAt";
+    public static final String FIELD_RESULT_OF = "resultOf";
+    public static final String FIELD_SORT = "sort";
+    public static final String FIELD_TEXT = "text";
+    public static final String FIELD_TYPE = "type";
+    public static final String FIELD_USING = "using";
+
+    // Fixed values of those fields.
+    public static final String VALUE_AND = "AND";
+    public static final String VALUE_PATH_IDS = "/ids";
+
+    // The ids Oba gives its calls and the objects it creates, by which it finds the answers.
+    public static final String CALL_FOLDERS = "folders";
+    public static final String CALL_MAIL = "mail";
+    public static final String CALL_MAILS = "mails";
+    public static final String CALL_NEWEST = "newest";
+    public static final String CALL_TEXTS = "texts";
+}
