@@ -36,6 +36,7 @@ class MailHtmlFilterUnitTest {
                 "<iframe><p>unseen</p></iframe>",
                 "<noframes>unseen</noframes>",
                 "<noembed>unseen</noembed>",
+                "<xmp>unseen</xmp>",
                 "<datalist><option>unseen</option></datalist>",
                 "<video>unseen</video>",
                 "<svg><title>unseen</title><style>unseen</style></svg>",
@@ -150,7 +151,7 @@ class MailHtmlFilterUnitTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"form", "menu", "dir", "listing", "xmp", "marquee"})
+        @ValueSource(strings = {"form", "menu", "dir", "listing", "marquee"})
         @DisplayName("A block that is left out is replaced by a plain one, and loses its attributes")
         void otherBlocks_becomePlainOnes(String tag) {
             // Act and Assert: the words stand apart.
@@ -202,7 +203,7 @@ class MailHtmlFilterUnitTest {
         void longSingleAttribute_isFine() {
             // Arrange: a picture that came with the mail, as long as a mail may be, among closed paragraphs.
             String html = "<p>x</p>".repeat(1_000) + "<img src=\"data:image/png;base64,"
-                    + "A".repeat(MailHtmlConstant.ATTRIBUTES_MAX_LENGTH / 2) + "\">" + "<p>x</p>".repeat(1_000);
+                    + "A".repeat(MailHtmlConstant.DOCUMENT_MAX_LENGTH / 2) + "\">" + "<p>x</p>".repeat(1_000);
 
             // Act and Assert: it takes no more memory than the mail itself.
             assertThat(filter.isTooComplex(html)).isFalse();
