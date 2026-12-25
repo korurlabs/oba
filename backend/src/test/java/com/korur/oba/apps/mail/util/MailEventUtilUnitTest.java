@@ -10,9 +10,16 @@ import org.junit.jupiter.params.provider.CsvSource;
 // 2. Third-party
 import tools.jackson.databind.json.JsonMapper;
 
+// 3. Java SDK
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+
 // 4. Internal
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
+import com.korur.oba.connect.stalwart.dto.StalwartDuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -121,6 +128,41 @@ class MailEventUtilUnitTest {
             // Act and Assert: the user can come elsewhere.
             assertThat(MailEventUtil.isBusy(event("accepted", ",\"" + field + "\":\"" + value + "\""), AYLA))
                     .isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("An event and a period")
+    class IsWithin {
+
+        private static final Instant FROM = Instant.parse("2026-12-28T08:00:00Z");
+        private static final Instant TO = Instant.parse("2026-12-28T10:00:00Z");
+
+        @ParameterizedTest(name = "{0} to {1}")
+        @CsvSource({"07:00,08:00,false", "07:00,08:01,true", "08:00,08:00,true", "09:59,11:00,true",
+                "10:00,11:00,false", "07:00,11:00,true"})
+        @DisplayName("One with a time has a part in it unless it ends before or starts after")
+        void timedEvent_countsWhereItLies(String start, String end, boolean isWithin) {
+            // Arrange: an event of that day.
+            StalwartCalendarEvent event = new StalwartCalendarEvent("e1", "u1", "Demo", null, null,
+                    Instant.parse("2026-12-28T" + start + ":00Z"), Instant.parse("2026-12-28T" + end + ":00Z"), null,
+                    null, null, null, null, null, null, null);
+
+            // Act and Assert: the end of the period is no part of it.
+            assertThat(MailEventUtil.isWithin(event, FROM, TO, ZoneOffset.UTC)).isEqualTo(isWithin);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"UTC,true", "Pacific/Kiritimati,false"})
+        @DisplayName("One of a whole day is on the day of the user")
+        void wholeDay_isTheUsersDay(String zone, boolean isWithin) {
+            // Arrange: the 28th, which is over at ten in the morning in UTC on the first island.
+            StalwartCalendarEvent event = new StalwartCalendarEvent("e1", "u1", "Demo", null, null, FROM, TO,
+                    LocalDateTime.parse("2026-12-28T00:00:00"), StalwartDuration.parse("P1D"), true, null, null, null,
+                    null, null);
+
+            // Act and Assert: a period that begins there after that midnight.
+            assertThat(MailEventUtil.isWithin(event, TO, TO.plusSeconds(60), ZoneId.of(zone))).isEqualTo(isWithin);
         }
     }
 }
