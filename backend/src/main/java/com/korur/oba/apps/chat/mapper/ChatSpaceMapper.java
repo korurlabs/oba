@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -72,6 +73,7 @@ public class ChatSpaceMapper {
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final UserQueryService userQueryService;
     private final LoggingService loggingService;
+    private final Clock clock;
 
     /**
      * Maps a create request to a new space of an organization. The service
@@ -479,7 +481,7 @@ public class ChatSpaceMapper {
         }
         // Each active member of the organization under their user ID.
         for (OrganizationMemberSummaryProjection member : organizationMemberQueryService
-                .listActiveMemberSummaries(spaces.getFirst().getOrganizationId(), Instant.now())) {
+                .listActiveMemberSummaries(spaces.getFirst().getOrganizationId(), Instant.now(clock))) {
             activeMembers.put(member.getUserId(), member);
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_ACTIVE_MEMBERS_FOUND,
