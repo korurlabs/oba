@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.format.support.DefaultFormattingConversionService;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -22,6 +24,7 @@ import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler;
 import com.korur.oba.support.StalwartServerStub.StoredBlob;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -82,21 +85,25 @@ class MailboxControllerContractTest {
                               "isUnread":false,"answer":"replied"}],"hasOlder":false}}"""));
         }
 
-        @Test
-        @DisplayName("An unknown view is a bad request")
-        void unknownView_answers400() throws Exception {
-            // Act and Assert: 400, and no mail is asked for.
-            mockMvc.perform(read("/mail/messages").param("view", "trash")).andExpect(status().isBadRequest());
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"limit=50", "view=trash", "view=inbox&limit=0", "view=inbox&limit=101",
+                "view=inbox&before=own"})
+        @DisplayName("An unknown or missing view, a start that is no mail id and a wrong size are refused")
+        void wrongQuery_answers422(String query) throws Exception {
+            // Act and Assert: 422, and no mail is asked for.
+            mockMvc.perform(read("/mail/messages?" + query))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+            assertThat(bench.stalwart.requests()).isEmpty();
         }
 
         @Test
-        @DisplayName("A page over 100 mails, and a start that is no mail id, are refused")
-        void wrongPage_answers422() throws Exception {
-            // Act and Assert: 422 for each.
-            mockMvc.perform(read("/mail/messages").param("view", "inbox").param("limit", "101"))
-                    .andExpect(status().isUnprocessableContent());
-            mockMvc.perform(read("/mail/messages").param("view", "inbox").param("before", "own.m1 x"))
-                    .andExpect(status().isUnprocessableContent());
+        @DisplayName("A search over 200 characters is refused")
+        void longSearch_answers422() throws Exception {
+            // Act and Assert: 422.
+            mockMvc.perform(read("/mail/messages").param("view", "inbox").param("search", "x".repeat(201)))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         }
 
         @Test

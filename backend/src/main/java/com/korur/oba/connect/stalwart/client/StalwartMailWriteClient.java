@@ -79,8 +79,10 @@ public class StalwartMailWriteClient {
      */
     public String createFolder(String accessToken, String accountId, String role, String name) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FOLDER_CREATING, role, accountId);
+        // Ask for the folder under a name of this request
         JsonNode answer = change(accessToken, METHOD_MAILBOX_SET, Map.of(FIELD_ACCOUNT_ID, accountId,
                 FIELD_CREATE, Map.of(CALL_FOLDER, Map.of(FIELD_NAME, name, FIELD_ROLE, role))));
+        // The server answers under the same name, with the id it gave the folder
         String folderId = readCreatedId(accountId, answer, CALL_FOLDER);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FOLDER_CREATED, role, accountId);
         return folderId;
@@ -92,18 +94,22 @@ public class StalwartMailWriteClient {
     }
 
     private boolean isFound(String accountId, JsonNode refusal) {
+        // No refusal means that the server made the change
         if (refusal.isMissingNode()) {
             return true;
         }
+        // A mail that another program destroyed is told to the caller, who says so to the user
         if (VALUE_NOT_FOUND.equals(refusal.path(FIELD_TYPE).asString(""))) {
             return false;
         }
-        loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId, refusal.path(FIELD_TYPE).asString(""));
+        loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
+                refusal.path(FIELD_TYPE).asString(""));
         throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
     }
 
     private String readCreatedId(String accountId, JsonNode answer, String creationId) {
         String id = answer.path(FIELD_CREATED).path(creationId).path(FIELD_ID).asString("");
+        // Without an id the folder was not created, and a mail has no place to go
         if (id.isEmpty()) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
                     answer.path(FIELD_NOT_CREATED).path(creationId).path(FIELD_TYPE).asString(""));
