@@ -104,9 +104,12 @@ public class MailboxAccessHelper {
         // Only a group of the user's own domain counts: another domain may have an info address too
         String ownDomain = ownAccount.name().substring(ownAccount.name().indexOf('@') + 1);
         Map<MailboxKey, StalwartAccount> mailboxes = new EnumMap<>(MailboxKey.class);
+        // Look through everything the token opens
         for (StalwartAccount account : session.accounts()) {
+            // Compare it with the mailboxes the Mail app knows
             for (MailboxKey key : MailboxKey.values()) {
                 boolean isShared = key != MailboxKey.OWN && !account.isPersonal();
+                // A shared mailbox is a group, so a person whose name is info does not count
                 if (isShared && account.name().equalsIgnoreCase(key.getValue() + "@" + ownDomain)) {
                     mailboxes.put(key, account);
                 }

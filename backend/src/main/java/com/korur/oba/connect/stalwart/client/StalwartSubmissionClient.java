@@ -30,6 +30,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
+import static com.korur.oba.connect.stalwart.constant.StalwartJmapConstant.*;
 import static com.korur.oba.connect.stalwart.constant.client.StalwartSubmissionClientLogConstant.*;
 
 /**
@@ -45,21 +46,10 @@ public class StalwartSubmissionClient {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(StalwartSubmissionClient.class);
 
-    private static final String ACCOUNT_ID = "accountId";
-    private static final String CREATE = "create";
-    private static final String CREATED = "created";
-    private static final String NEW_MAIL = "mail";
-    private static final String ATTACHMENTS = "attachments";
-    private static final String NEW_SENDING = "sending";
-    private static final String UNDO_STATUS = "undoStatus";
-    private static final String CANCELED = "canceled";
-    private static final String DELIVERY_STATUS = "deliveryStatus";
-    private static final String NOT_DELIVERED = "no";
     // How JMAP names something the same request creates.
-    private static final String CREATED_BY_THIS_REQUEST = "#";
 
     private final StalwartJmapClient jmapClient;
-    private final ObjectMapper objectMapper;
+    private final StalwartAnswerReader answerReader;
     private final LoggingService loggingService;
 
     /**
@@ -72,7 +62,7 @@ public class StalwartSubmissionClient {
     public StalwartSubmissionClient(StalwartJmapClient jmapClient, ObjectMapper objectMapper,
                                     LoggingService loggingService) {
         this.jmapClient = jmapClient;
-        this.objectMapper = objectMapper;
+        this.answerReader = new StalwartAnswerReader(objectMapper, loggingService);
         this.loggingService = loggingService;
     }
 
@@ -86,8 +76,8 @@ public class StalwartSubmissionClient {
     public List<StalwartIdentity> listIdentities(String accessToken, String accountId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, IDENTITIES_LISTING, accountId);
         JsonNode answer = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION, List.of(
-                new StalwartMethodCall("Identity/get", Map.of(ACCOUNT_ID, accountId), "identities")))
-                .find("identities");
+                new StalwartMethodCall(METHOD_IDENTITY_GET, Map.of(FIELD_ACCOUNT_ID, accountId), CALL_IDENTITIES)))
+                .find(CALL_IDENTITIES);
         List<StalwartIdentity> identities = selectIdentities(answer);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, IDENTITIES_LISTED, identities.size(), accountId);
         return identities;
@@ -106,9 +96,9 @@ public class StalwartSubmissionClient {
     public String createEmail(String accessToken, String accountId, StalwartNewEmail email) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_CREATING, accountId);
         JsonNode answer = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION,
-                List.of(buildCreation(accountId, email))).find(NEW_MAIL);
+                List.of(buildCreation(accountId, email))).find(CALL_MAIL);
         ensureCreated(accountId, answer);
-        String emailId = answer.path(CREATED).path(NEW_MAIL).path("id").asString("");
+        String emailId = answer.path(FIELD_CREATED).path(CALL_MAIL).path(FIELD_ID).asString("");
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_CREATED, emailId);
         return emailId;
     }
@@ -132,22 +122,22 @@ public class StalwartSubmissionClient {
                                        StalwartIdentity identity, String sentFolderId, int holdSeconds) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_SENDING, accountId);
         // Create the mail and hand it over in one request, so neither happens without the other being tried
-        StalwartMethodCall send = new StalwartMethodCall("EmailSubmission/set", Map.of(ACCOUNT_ID, accountId,
-                CREATE, Map.of(NEW_SENDING, Map.of(
-                        "identityId", identity.id(),
-                        "emailId", CREATED_BY_THIS_REQUEST + NEW_MAIL,
-                        "envelope", buildEnvelope(email, identity, holdSeconds))),
-                "onSuccessUpdateEmail", Map.of(CREATED_BY_THIS_REQUEST + NEW_SENDING, buildSentPatch(sentFolderId))),
-                NEW_SENDING);
+        StalwartMethodCall send = new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_SET, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_CREATE, Map.of(CALL_SENDING, Map.of(
+                        FIELD_IDENTITY_ID, identity.id(),
+                        FIELD_EMAIL_ID, VALUE_CREATED_HERE + CALL_MAIL,
+                        FIELD_ENVELOPE, buildEnvelope(email, identity, holdSeconds))),
+                FIELD_ON_SUCCESS_UPDATE_EMAIL, Map.of(VALUE_CREATED_HERE + CALL_SENDING, buildSentPatch(sentFolderId))),
+                CALL_SENDING);
         StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION,
                 List.of(buildCreation(accountId, email), send));
         // The mail exists from here on, also when the server refuses to send it
-        ensureCreated(accountId, answers.find(NEW_MAIL));
-        String emailId = answers.find(NEW_MAIL).path(CREATED).path(NEW_MAIL).path("id").asString("");
-        String submissionId = findSubmissionId(accountId, answers.find(NEW_SENDING));
+        ensureCreated(accountId, answers.find(CALL_MAIL));
+        String emailId = answers.find(CALL_MAIL).path(FIELD_CREATED).path(CALL_MAIL).path(FIELD_ID).asString("");
+        String submissionId = findSubmissionId(accountId, answers.find(CALL_SENDING));
         String refusal = null;
         if (submissionId == null) {
-            refusal = answers.find(NEW_SENDING).path("notCreated").path(NEW_SENDING).path("description").asString("");
+            refusal = answers.find(CALL_SENDING).path(FIELD_NOT_CREATED).path(CALL_SENDING).path(FIELD_DESCRIPTION).asString("");
         }
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_SENT, emailId, submissionId);
         return new StalwartSentEmail(emailId, submissionId, refusal);
@@ -168,17 +158,17 @@ public class StalwartSubmissionClient {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_FINDING, accountId);
         List<Map<String, Object>> folders = new ArrayList<>();
         for (String folderId : folderIds) {
-            folders.add(Map.of("inMailbox", folderId));
+            folders.add(Map.of(FIELD_IN_MAILBOX, folderId));
         }
-        StalwartMethodCall findLatest = new StalwartMethodCall("Email/query", Map.of(ACCOUNT_ID, accountId,
-                "filter", Map.of("operator", "OR", "conditions", folders),
-                "sort", List.of(Map.of("property", "receivedAt", "isAscending", false)),
-                "limit", StalwartMailConstant.RECENT_LIMIT), "latest");
-        StalwartMethodCall readFound = new StalwartMethodCall("Email/get", Map.of(ACCOUNT_ID, accountId,
-                "#ids", Map.of("resultOf", "latest", "name", "Email/query", "path", "/ids"),
-                "properties", StalwartMailConstant.IDENTITY_PROPERTIES), NEW_MAIL);
+        StalwartMethodCall findLatest = new StalwartMethodCall(METHOD_EMAIL_QUERY, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_FILTER, Map.of(FIELD_OPERATOR, VALUE_OR, FIELD_CONDITIONS, folders),
+                FIELD_SORT, List.of(Map.of(FIELD_PROPERTY, FIELD_RECEIVED_AT, FIELD_IS_ASCENDING, false)),
+                FIELD_LIMIT, StalwartMailConstant.RECENT_LIMIT), CALL_LATEST);
+        StalwartMethodCall readFound = new StalwartMethodCall(METHOD_EMAIL_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_IDS_FOUND_BY, Map.of(FIELD_RESULT_OF, CALL_LATEST, FIELD_NAME, METHOD_EMAIL_QUERY, FIELD_PATH, VALUE_PATH_IDS),
+                FIELD_PROPERTIES, StalwartMailConstant.IDENTITY_PROPERTIES), CALL_MAIL);
         JsonNode answer = jmapClient.call(accessToken, StalwartConstant.USING_MAIL, List.of(findLatest, readFound))
-                .find(NEW_MAIL);
+                .find(CALL_MAIL);
         // The one with that id
         Optional<StalwartEmail> email = selectEmail(answer, messageId);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_FOUND, accountId, email.isPresent());
@@ -195,13 +185,13 @@ public class StalwartSubmissionClient {
      */
     public Optional<StalwartSubmission> findSubmission(String accessToken, String accountId, String emailId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_FINDING, emailId);
-        StalwartMethodCall findOfMail = new StalwartMethodCall("EmailSubmission/query", Map.of(ACCOUNT_ID, accountId,
-                "filter", Map.of("emailIds", List.of(emailId))), "found");
-        StalwartMethodCall readFound = new StalwartMethodCall("EmailSubmission/get", Map.of(ACCOUNT_ID, accountId,
-                "#ids", Map.of("resultOf", "found", "name", "EmailSubmission/query", "path", "/ids"),
-                "properties", List.of("id", UNDO_STATUS, DELIVERY_STATUS)), NEW_SENDING);
+        StalwartMethodCall findOfMail = new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_QUERY, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_FILTER, Map.of(FIELD_EMAIL_IDS, List.of(emailId))), CALL_FOUND);
+        StalwartMethodCall readFound = new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_IDS_FOUND_BY, Map.of(FIELD_RESULT_OF, CALL_FOUND, FIELD_NAME, METHOD_EMAIL_SUBMISSION_QUERY, FIELD_PATH, VALUE_PATH_IDS),
+                FIELD_PROPERTIES, List.of(FIELD_ID, FIELD_UNDO_STATUS, FIELD_DELIVERY_STATUS)), CALL_SENDING);
         JsonNode answer = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION,
-                List.of(findOfMail, readFound)).find(NEW_SENDING);
+                List.of(findOfMail, readFound)).find(CALL_SENDING);
         // The one that is still valid if there is one, with the addresses the server turned down
         Optional<StalwartSubmission> submission = selectSubmission(answer);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_FOUND, emailId, submission.isPresent());
@@ -219,18 +209,18 @@ public class StalwartSubmissionClient {
     public boolean cancelSending(String accessToken, String accountId, String submissionId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_CANCELING, submissionId, accountId);
         JsonNode answer = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION, List.of(
-                new StalwartMethodCall("EmailSubmission/set", Map.of(ACCOUNT_ID, accountId,
-                        "update", Map.of(submissionId, Map.of(UNDO_STATUS, CANCELED))), NEW_SENDING)))
-                .find(NEW_SENDING);
+                new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_SET, Map.of(FIELD_ACCOUNT_ID, accountId,
+                        FIELD_UPDATE, Map.of(submissionId, Map.of(FIELD_UNDO_STATUS, VALUE_CANCELED))), CALL_SENDING)))
+                .find(CALL_SENDING);
         // Only a confirmed cancel counts: the user must not believe a mail is back that went out
-        boolean isCanceled = answer.path("updated").has(submissionId);
+        boolean isCanceled = answer.path(FIELD_UPDATED).has(submissionId);
         if (!isCanceled) {
             // The server refuses a second cancel, which follows when the user's first try got stuck after it
             JsonNode sending = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION, List.of(
-                    new StalwartMethodCall("EmailSubmission/get", Map.of(ACCOUNT_ID, accountId,
-                            "ids", List.of(submissionId), "properties", List.of("id", UNDO_STATUS)), NEW_SENDING)))
-                    .find(NEW_SENDING);
-            isCanceled = CANCELED.equals(sending.path("list").path(0).path(UNDO_STATUS).asString(""));
+                    new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
+                            FIELD_IDS, List.of(submissionId), FIELD_PROPERTIES, List.of(FIELD_ID, FIELD_UNDO_STATUS)), CALL_SENDING)))
+                    .find(CALL_SENDING);
+            isCanceled = VALUE_CANCELED.equals(sending.path(FIELD_LIST).path(0).path(FIELD_UNDO_STATUS).asString(""));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_CANCELED, submissionId, isCanceled);
         return isCanceled;
@@ -238,15 +228,15 @@ public class StalwartSubmissionClient {
 
     private List<StalwartIdentity> selectIdentities(JsonNode answer) {
         List<StalwartIdentity> identities = new ArrayList<>();
-        for (JsonNode identity : answer.path("list")) {
-            identities.add(objectMapper.treeToValue(identity, StalwartIdentity.class));
+        for (JsonNode identity : answer.path(FIELD_LIST)) {
+            identities.add(answerReader.read(identity, StalwartIdentity.class));
         }
         return identities;
     }
 
     private Optional<StalwartEmail> selectEmail(JsonNode answer, String messageId) {
-        for (JsonNode found : answer.path("list")) {
-            StalwartEmail email = objectMapper.treeToValue(found, StalwartEmail.class);
+        for (JsonNode found : answer.path(FIELD_LIST)) {
+            StalwartEmail email = answerReader.read(found, StalwartEmail.class);
             if (email.messageId().contains(messageId)) {
                 return Optional.of(email);
             }
@@ -256,16 +246,16 @@ public class StalwartSubmissionClient {
 
     private Optional<StalwartSubmission> selectSubmission(JsonNode answer) {
         Optional<StalwartSubmission> canceled = Optional.empty();
-        for (JsonNode submission : answer.path("list")) {
+        for (JsonNode submission : answer.path(FIELD_LIST)) {
             List<String> refused = new ArrayList<>();
-            for (Map.Entry<String, JsonNode> recipient : submission.path(DELIVERY_STATUS).properties()) {
-                if (NOT_DELIVERED.equals(recipient.getValue().path("delivered").asString(""))) {
+            for (Map.Entry<String, JsonNode> recipient : submission.path(FIELD_DELIVERY_STATUS).properties()) {
+                if (VALUE_NO.equals(recipient.getValue().path(FIELD_DELIVERED).asString(""))) {
                     refused.add(recipient.getKey());
                 }
             }
-            boolean isCanceled = CANCELED.equals(submission.path(UNDO_STATUS).asString(""));
+            boolean isCanceled = VALUE_CANCELED.equals(submission.path(FIELD_UNDO_STATUS).asString(""));
             Optional<StalwartSubmission> found = Optional.of(new StalwartSubmission(
-                    submission.path("id").asString(""), isCanceled, refused));
+                    submission.path(FIELD_ID).asString(""), isCanceled, refused));
             if (!isCanceled) {
                 return found;
             }
@@ -275,49 +265,49 @@ public class StalwartSubmissionClient {
     }
 
     private StalwartMethodCall buildCreation(String accountId, StalwartNewEmail email) {
-        return new StalwartMethodCall("Email/set", Map.of(ACCOUNT_ID, accountId, CREATE, Map.of(NEW_MAIL, email)),
-                NEW_MAIL);
+        return new StalwartMethodCall(METHOD_EMAIL_SET, Map.of(FIELD_ACCOUNT_ID, accountId, FIELD_CREATE, Map.of(CALL_MAIL, email)),
+                CALL_MAIL);
     }
 
     private Map<String, Object> buildEnvelope(StalwartNewEmail email, StalwartIdentity identity, int holdSeconds) {
         List<Map<String, Object>> recipients = new ArrayList<>();
         for (StalwartEmailAddress recipient : email.to()) {
-            recipients.add(Map.of("email", recipient.email()));
+            recipients.add(Map.of(FIELD_EMAIL, recipient.email()));
         }
-        return Map.of("mailFrom", Map.of("email", identity.email(),
-                        "parameters", Map.of("HOLDFOR", String.valueOf(holdSeconds))),
-                "rcptTo", recipients);
+        return Map.of(FIELD_MAIL_FROM, Map.of(FIELD_EMAIL, identity.email(),
+                        FIELD_PARAMETERS, Map.of(FIELD_HOLD_FOR, String.valueOf(holdSeconds))),
+                FIELD_RCPT_TO, recipients);
     }
 
     private Map<String, Object> buildSentPatch(String sentFolderId) {
         Map<String, Object> patch = new HashMap<>();
-        patch.put("mailboxIds", Map.of(sentFolderId, true));
-        patch.put("keywords/$draft", null);
+        patch.put(FIELD_MAILBOX_IDS, Map.of(sentFolderId, true));
+        patch.put(FIELD_KEYWORD_DRAFT, null);
         return patch;
     }
 
     private void ensureCreated(String accountId, JsonNode answer) {
-        if (!answer.path(CREATED).path(NEW_MAIL).path("id").asString("").isEmpty()) {
+        if (!answer.path(FIELD_CREATED).path(CALL_MAIL).path(FIELD_ID).asString("").isEmpty()) {
             return;
         }
-        JsonNode refusal = answer.path("notCreated").path(NEW_MAIL);
+        JsonNode refusal = answer.path(FIELD_NOT_CREATED).path(CALL_MAIL);
         // Only the server knows how large the files are together: the request names them by their ids
-        for (JsonNode property : refusal.path("properties")) {
-            if (ATTACHMENTS.equals(property.asString(""))) {
+        for (JsonNode property : refusal.path(FIELD_PROPERTIES)) {
+            if (FIELD_ATTACHMENTS.equals(property.asString(""))) {
                 loggingService.info(LOG_PREFIX, LogLayer.CLIENT, ATTACHMENTS_TOO_LARGE, accountId);
                 throw new ValidationException(ExceptionDomainStalwartError.VAL_ATTACHMENTS_TOO_LARGE);
             }
         }
         loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
-                refusal.path("type").asString(""));
+                refusal.path(FIELD_TYPE).asString(""));
         throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
     }
 
     private String findSubmissionId(String accountId, JsonNode answer) {
-        String submissionId = answer.path(CREATED).path(NEW_SENDING).path("id").asString("");
+        String submissionId = answer.path(FIELD_CREATED).path(CALL_SENDING).path(FIELD_ID).asString("");
         if (submissionId.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
-                    answer.path("notCreated").path(NEW_SENDING).path("type").asString(""));
+                    answer.path(FIELD_NOT_CREATED).path(CALL_SENDING).path(FIELD_TYPE).asString(""));
             return null;
         }
         return submissionId;

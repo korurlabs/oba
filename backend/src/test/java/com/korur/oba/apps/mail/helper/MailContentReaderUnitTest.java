@@ -17,6 +17,7 @@ import com.korur.oba.apps.mail.dto.internal.MailContent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailText;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -26,7 +27,7 @@ class MailContentReaderUnitTest {
     private static final StalwartEmailPart PLAIN = new StalwartEmailPart("1", "b1", 10, null, "text/plain");
     private static final StalwartEmailPart HTML = new StalwartEmailPart("2", "b2", 10, null, "TEXT/HTML");
 
-    private final MailContentReader reader = new MailContentReader(new MailHtmlFilter());
+    private final MailContentReader reader = new MailContentReader(new MailHtmlFilter(new LoggingService()), new LoggingService());
 
     private StalwartEmail mail(List<StalwartEmailPart> textBody, List<StalwartEmailPart> htmlBody) {
         return new StalwartEmail("m1", null, null, null, null, null, null, null, "The beginning", null, null, textBody,
