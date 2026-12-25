@@ -26,6 +26,8 @@ public final class UlakLoginProfileSchedulerLogConstant {
             "Asked Macs for their apps: listed={}, commandsQueued={}, failed={}";
     public static final String APP_LIST_FAILED =
             "A Mac could not be asked for its apps: deviceId={}";
+    public static final String APP_LIST_REFUSED =
+            "A Mac could not be asked for its apps: deviceId={}, errorCode={}";
     public static final String ROLLOUT_NOT_READ = "Login profile rollout could not read the Macs that need a profile";
     public static final String ROLLOUT_COMPLETED =
             "Login profile rollout completed: listed={}, queued={}, skipped={}, failed={}";

@@ -258,6 +258,13 @@ public class UlakLoginProfileScheduler {
         for (DeviceAppListTargetProjection mac : macs) {
             try {
                 commandsQueued += deviceInventoryService.queueInventory(mac.getOrganizationId(), mac.getDeviceId());
+            } catch (ApplicationException e) {
+                failed++;
+                // rule-10-no-op -- reason: the cause was logged where it was thrown, such as a Mac deleted or
+                // unenrolled since it was listed; the other Macs must still be asked, and a later run finds this
+                // one again if it still needs asking.
+                loggingService.warn(LOG_PREFIX, LogLayer.SCHEDULER,
+                        UlakLoginProfileSchedulerLogConstant.APP_LIST_REFUSED, mac.getDeviceId(), e.getErrorCode());
             } catch (RuntimeException e) {
                 failed++;
                 // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job has

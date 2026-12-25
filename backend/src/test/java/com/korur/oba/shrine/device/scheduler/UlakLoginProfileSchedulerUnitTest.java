@@ -16,13 +16,16 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.keycloak.exception.ExceptionDomainKeycloakError;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.scheduler.UlakLoginProfileSchedulerLogConstant;
 import com.korur.oba.shrine.device.dto.projection.DeviceAppListTargetProjection;
 import com.korur.oba.shrine.device.dto.projection.DeviceLoginProfileTargetProjection;
+import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileDeliveryService;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileQueryService;
@@ -30,6 +33,7 @@ import com.korur.oba.shrine.device.service.DeviceLoginProfileService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -359,6 +363,29 @@ class UlakLoginProfileSchedulerUnitTest {
             scheduler.deliverLoginProfiles();
 
             // Assert: the second Mac is still asked.
+            verify(deviceInventoryService).queueInventory(second.getOrganizationId(), second.getDeviceId());
+        }
+
+        @Test
+        @DisplayName("A Mac deleted since it was listed is logged at warn and does not stop the next one")
+        void deletedMacToAsk_loggedAtWarnAndOthersStillAsked() {
+            // Arrange: the first Mac was deleted since it was listed.
+            DeviceAppListTargetProjection first = aMacToAsk();
+            DeviceAppListTargetProjection second = aMacToAsk();
+            when(deviceLoginProfileQueryService.listMacsToAskForTheirApps(BATCH_SIZE))
+                    .thenReturn(List.of(first, second));
+            when(deviceInventoryService.queueInventory(first.getOrganizationId(), first.getDeviceId()))
+                    .thenThrow(new NotFoundException(ExceptionDomainDeviceError.NOT_DEVICE_FOUND));
+
+            // Act: the rollout runs.
+            scheduler.deliverLoginProfiles();
+
+            // Assert: the refusal is a warning with its code, never an error, and the second Mac is still asked.
+            UUID deletedDeviceId = first.getDeviceId();
+            verify(loggingService).warn(any(), any(), eq(UlakLoginProfileSchedulerLogConstant.APP_LIST_REFUSED),
+                    eq(deletedDeviceId), eq(ExceptionDomainDeviceError.NOT_DEVICE_FOUND.getCode()));
+            verify(loggingService, never()).error(any(), any(),
+                    eq(UlakLoginProfileSchedulerLogConstant.APP_LIST_FAILED), any(), any());
             verify(deviceInventoryService).queueInventory(second.getOrganizationId(), second.getDeviceId());
         }
 
