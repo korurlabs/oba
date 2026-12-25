@@ -4,6 +4,9 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 
+/** Marks the header buttons that show a panel, so an open panel finds the button that opened it. */
+export const CHAT_PANEL_BUTTON_ATTRIBUTE = "data-chat-panel-button";
+
 interface ChatPaneHeaderProps {
   /** The sign before the name: # for a channel, @ for a person. */
   glyph?: ReactNode;
@@ -69,6 +72,7 @@ export function ChatPanelButton({
 }) {
   return (
     <button
+      {...{ [CHAT_PANEL_BUTTON_ATTRIBUTE]: "" }}
       type="button"
       aria-label={label}
       aria-pressed={active}
