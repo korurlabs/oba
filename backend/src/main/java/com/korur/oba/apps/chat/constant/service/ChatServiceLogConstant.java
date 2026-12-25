@@ -163,6 +163,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_READER_CHANGES_SELECTED = "Chat space reader changes selected: {}";
     public static final String CHAT_CHANNEL_SPACE_SELECTING = "Chat channel space requested: purpose {}, space {}";
     public static final String CHAT_CHANNEL_SPACE_SELECTED = "Chat channel space selected: purpose {}, space {}";
+    public static final String CHAT_CHANNEL_SPACES_LOCKING = "Chat channel spaces lock requested: current {}, named {}";
+    public static final String CHAT_CHANNEL_SPACES_LOCKED = "Chat channel spaces locked: live {}";
     public static final String CHAT_SPACES_ORDERING = "Chat spaces order requested: spaces: {}";
     public static final String CHAT_SPACES_ORDERED = "Chat spaces ordered: spaces: {}";
     public static final String CHAT_SPACE_LAYOUT_UPDATING = "Chat space layout requested: space {}, ungrouped channels: {}, groups: {}";

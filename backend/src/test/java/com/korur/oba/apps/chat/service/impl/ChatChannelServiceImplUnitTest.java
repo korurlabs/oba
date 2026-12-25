@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -34,6 +35,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 // 3. Java SDK
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -127,6 +129,9 @@ class ChatChannelServiceImplUnitTest {
         lenient().when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(5L);
         // The organization's first live space, which a GENERAL channel without a named space goes into.
         lenient().when(chatSpaceService.findOrCreateDefaultSpace(organizationId)).thenReturn(defaultSpaceId);
+        // An update locks the channel's own space too; a space no test names is found gone.
+        lenient().when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(any(), eq(organizationId)))
+                .thenReturn(Optional.empty());
         // Locking the first space finds it live.
         lenient().when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(defaultSpaceId, organizationId))
                 .thenReturn(Optional.of(ChatSpace.builder().build()));
@@ -750,6 +755,27 @@ class ChatChannelServiceImplUnitTest {
             ChatChannel saved = savedChannel();
             assertThat(List.of(saved.getSpaceId(), saved.getPosition())).containsExactly(newSpaceId, 2);
             assertThat(saved.getSpaceGroupId()).isNull();
+        }
+
+        @Test
+        @DisplayName("A move locks both spaces' rows in ID order before it places or stores the channel")
+        void moveToAnotherSpace_locksBothSpacesFirst() {
+            // Arrange: a channel in its old space, moving to a new space.
+            UUID oldSpaceId = UUID.randomUUID();
+            UUID newSpaceId = UUID.randomUUID();
+            aChannelMovingToAnotherSpace(oldSpaceId, newSpaceId, UUID.randomUUID());
+            List<UUID> lockOrder = new ArrayList<>(List.of(oldSpaceId, newSpaceId));
+            Collections.sort(lockOrder);
+
+            // Act: the admin moves the channel to the new space.
+            service.updateChannel(admin, organizationId, channelId, moveRequest(newSpaceId, null));
+
+            // Assert: both space rows are locked, lowest ID first, before the new place is read and the channel stored.
+            InOrder order = inOrder(chatSpaceRepository, chatChannelRepository);
+            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(lockOrder.get(0), organizationId);
+            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(lockOrder.get(1), organizationId);
+            order.verify(chatChannelRepository).findLastUngroupedPosition(newSpaceId);
+            order.verify(chatChannelRepository).saveAndFlush(any());
         }
 
         @Test
