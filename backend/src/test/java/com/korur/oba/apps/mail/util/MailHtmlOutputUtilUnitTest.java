@@ -108,6 +108,19 @@ class MailHtmlOutputUtilUnitTest {
     }
 
     @Nested
+    @DisplayName("Measuring one tag")
+    class Measure {
+
+        @ParameterizedTest(name = "{0}: {1}")
+        @CsvSource({"<b>words</b>,1", "'<b title=\"abc\">words</b>',9", "<b a1 a2>words</b>,5"})
+        @DisplayName("Its name counts, with the names and values of its attributes, but not the words inside")
+        void tag_countsWithItsAttributes(String html, long length) {
+            // Act and Assert: also an attribute without a value.
+            assertThat(MailHtmlOutputUtil.measure(bodyOf(html).child(0))).isEqualTo(length);
+        }
+    }
+
+    @Nested
     @DisplayName("Writing it")
     class Write {
 
