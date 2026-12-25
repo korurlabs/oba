@@ -9,7 +9,6 @@ import {
 } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
 import {
   answerInvitation,
@@ -289,9 +288,6 @@ export function dropDraftUndo(): void {
   toast.dismiss(DRAFT_SAVED);
 }
 
-/** The API refuses a user without the app; here that app is Drive, since the mail itself is open. */
-const NO_ACCESS = "APP_SEC_001";
-
 /** Saves an attached file in Drive. Drive keeps it, so there is no undo. */
 export function useSaveToDrive(mailId: string, fileId: string) {
   const t = useTranslations("mail.changes");
@@ -304,11 +300,7 @@ export function useSaveToDrive(mailId: string, fileId: string) {
       queryClient.setQueryData(MAIL_KEYS.savedFile(owner, mailId, fileId), true);
       toast.success(t("attachmentSaved"));
     },
-    onError: (error) => {
-      if (!isApiError(error, NO_ACCESS)) return onError(error);
-      console.error("[mail] save to Drive refused:", error);
-      toast.error(t("errors.noDrive"));
-    },
+    onError,
   });
 }
 

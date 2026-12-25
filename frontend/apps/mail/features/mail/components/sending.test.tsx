@@ -212,15 +212,6 @@ describe("a send that fails", () => {
 });
 
 describe("files", () => {
-  test("cannot be saved by a user without Drive, who is told so", async () => {
-    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla");
-    failRequests("post /mail/messages/atlas-sla/attachments", new Refusal(403, "APP_SEC_001"));
-    await press(screen, "Save to Drive");
-    expect(toasts.map(({ text }) => text)).toEqual([
-      "You have no access to Drive. Ask your administrator for it.",
-    ]);
-  });
-
   test("of a shared mailbox stay behind, and the form names them", async () => {
     const mail = findMail("atlas-sla");
     if (!mail) throw new Error("The sample has no mail with a file");
