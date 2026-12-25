@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -17,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -27,6 +29,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -38,6 +41,7 @@ import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceMember;
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
 import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
@@ -79,6 +83,8 @@ class ChatSpaceServiceImplUnitTest {
     private ChatChannelRepository chatChannelRepository;
     @Mock
     private ChatSpaceQueryService chatSpaceQueryService;
+    @Mock
+    private ChatSpaceAccessHelper chatSpaceAccessHelper;
     @Mock
     private ChatSpaceMapper chatSpaceMapper;
     @Mock
@@ -247,7 +253,7 @@ class ChatSpaceServiceImplUnitTest {
             when(organizationMemberQueryService.findStatusesByUserIds(organizationId, request.memberIds()))
                     .thenReturn(statuses);
             givenMapperBuildsTheSpaceAt(5, request);
-            when(chatSpaceQueryService.readsEverySpace(organizationId, admin.getId())).thenReturn(true);
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
             when(chatSpaceMapper.toResponse(eq(admin.getId()), eq(true), any(ChatSpace.class))).thenReturn(answer);
 
             // Act: the admin creates the space.
@@ -282,6 +288,23 @@ class ChatSpaceServiceImplUnitTest {
 
             // Assert: the space is built at position 0.
             verify(chatSpaceMapper).toEntity(organizationId, admin.getId(), 0, request);
+        }
+
+        @Test
+        @DisplayName("The organization is locked before its spaces are counted against the limit")
+        void validRequest_locksTheOrganizationBeforeCounting() {
+            // Arrange: the organization has no live space yet.
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId)).thenReturn(List.of());
+            givenMapperBuildsTheSpaceAt(0, request);
+
+            // Act: the admin creates the space.
+            service.createSpace(admin, organizationId, request);
+
+            // Assert: the lock comes first, so a create running at the same time counts after this one.
+            InOrder order = inOrder(organizationQueryService, chatSpaceRepository, chatValidator);
+            order.verify(organizationQueryService).lockOrganization(organizationId);
+            order.verify(chatSpaceRepository).findByOrganizationIdOrderByPositionAscIdAsc(organizationId);
+            order.verify(chatValidator).ensureSpaceLimitNotReached(organizationId, 0);
         }
 
         @Test
@@ -362,7 +385,7 @@ class ChatSpaceServiceImplUnitTest {
             ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design");
             ChatSpaceResponse answer = ChatSpaceResponse.builder().name("Design").build();
             when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatSpaceQueryService.readsEverySpace(organizationId, admin.getId())).thenReturn(true);
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
             when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(answer);
 
             // Act: the admin renames the space.
@@ -402,6 +425,25 @@ class ChatSpaceServiceImplUnitTest {
             ChatSpaceChangedEvent event = publishedEvent();
             assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.DELETED);
             assertThat(event.affectedUserIds()).containsExactly(readerId);
+        }
+
+        @Test
+        @DisplayName("The space row is locked before the channel check, so a channel create into it waits")
+        void emptySpace_locksTheSpaceBeforeItChecksForChannels() {
+            // Arrange: an empty space of the organization without named readers.
+            ChatSpace space = space(1);
+            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
+            when(chatChannelRepository.existsBySpaceId(space.getId())).thenReturn(false);
+            when(chatSpaceQueryService.findMemberIds(space.getId())).thenReturn(List.of());
+
+            // Act: the admin deletes the space.
+            service.deleteSpace(organizationId, space.getId());
+
+            // Assert: the space lock comes first, then the channel check, then the delete.
+            InOrder order = inOrder(chatSpaceRepository, chatChannelRepository);
+            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(space.getId(), organizationId);
+            order.verify(chatChannelRepository).existsBySpaceId(space.getId());
+            order.verify(chatSpaceRepository).delete(space);
         }
 
         @Test

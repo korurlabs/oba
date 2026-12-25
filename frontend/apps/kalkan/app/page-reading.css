@@ -131,8 +131,9 @@
 /*
  * A table needs more width than prose, so a top-level table leaves the
  * centred reading column and grows to at most 64rem, centred on the column.
- * `100cqi` is the page's width (the page view is a size container), so on a
- * narrow screen the table never grows past the page itself. The read-only
+ * The editor puts every table in a `.tableWrapper` that scrolls, so the
+ * wrapper is what grows. `100cqi` is the page's width (the page view is a size
+ * container), so on a narrow screen it never grows past the page itself. The
  * editor is a scroll box by default, which would clip the part of the table
  * left of the column, so its overflow is lifted here.
  */
@@ -140,10 +141,25 @@
   overflow: visible;
 }
 
-.page-reading .tiptap > table {
+.page-reading .tiptap > .tableWrapper {
   position: relative;
   left: 50%;
   width: min(64rem, 100cqi);
   max-width: none;
   transform: translateX(-50%);
+}
+
+/*
+ * Columns follow their text, so an ID stays slim and a description gets room.
+ * None gets too slim for a word: past that the table scrolls inside its wrapper.
+ */
+.page-reading .tiptap .tableWrapper table {
+  table-layout: auto;
+}
+
+.page-reading .tiptap th,
+.page-reading .tiptap td {
+  min-width: 8rem;
+  /* A long file path wraps instead of pushing the other columns off the screen. */
+  overflow-wrap: anywhere;
 }

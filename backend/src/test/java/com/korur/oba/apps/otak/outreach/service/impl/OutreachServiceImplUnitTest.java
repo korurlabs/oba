@@ -39,10 +39,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
-import com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError;
-import com.korur.oba.apps.aru.template.service.DocumentTemplateQueryService;
-import com.korur.oba.apps.aru.template.service.DocumentTemplateService;
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
+import com.korur.oba.apps.drive.exception.ExceptionDomainDocumentError;
+import com.korur.oba.apps.drive.template.service.DocumentTemplateQueryService;
+import com.korur.oba.apps.drive.template.service.DocumentTemplateService;
 import com.korur.oba.apps.otak.campaign.service.CampaignQueryService;
 import com.korur.oba.apps.otak.contact.entity.Contact;
 import com.korur.oba.apps.otak.contact.validator.ContactValidator;
