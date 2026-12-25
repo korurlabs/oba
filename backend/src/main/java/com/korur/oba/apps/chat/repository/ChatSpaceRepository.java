@@ -72,8 +72,7 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
      * at a limit never both pass. A space group delete takes it before it
      * moves the group's channels behind the space's ungrouped channels, so
      * no other layout write reads the same last position.
-     * A layout save takes it before it reads the space's groups and
-     * channels, so it checks what the last layout write left.
+     * A layout save takes it before it reads the space's groups and channels, so it checks the last layout write.
      * Every write that changes who reads the space
      * takes it first: adding members, removing a member, assigning groups and
      * taking a group off. A removal compares the readers before and after it,
@@ -95,8 +94,7 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
                                                           @Param("organizationId") UUID organizationId);
 
     /**
-     * Lists and locks the live spaces of an organization in its order until
-     * the transaction ends, so the second of two order saves checks what the first left.
+     * Lists and locks an organization's live spaces in order, so a second order save checks what the first left.
      *
      * @docType STANDARD
      * @author Merthan Tukus

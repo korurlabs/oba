@@ -81,12 +81,12 @@ public class ChatChannelController {
     private final LoggingService loggingService;
 
     /**
-     * Lists the channels the caller may see, in creation order.
+     * Lists the channels the caller may see, in the spaces' shared layout order.
      */
     @GetMapping(CHAT_CHANNELS_PATH)
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
     @Operation(summary = "List chat channels",
-            description = "The public channels of the apps the caller may open, oldest first; direct messages "
+            description = "The public channels of the apps the caller may open: those without a space first, then by space, ungrouped before the groups in their order, then by position; direct messages "
                     + "and group chats are listed by /chat/direct")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
