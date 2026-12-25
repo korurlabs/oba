@@ -79,6 +79,11 @@ class MailHtmlFilterUnitHostileTest {
         }
     }
 
+    // Open tags inside each other, on which the parser itself fails
+    private static String unreadable(String unit) {
+        return unit.repeat(520);
+    }
+
     private static String withCopies(String tag, int length, int blocks, int ends, String end) {
         // Open blocks inside the tag, and then its end again and again
         return tag.replace("%s", "A".repeat(length)) + "<div>".repeat(blocks) + end.repeat(ends) + "x";
@@ -148,7 +153,8 @@ class MailHtmlFilterUnitHostileTest {
                 StringBuilder html = new StringBuilder();
                 int pieces = 1 + random.nextInt(40);
                 for (int piece = 0; piece < pieces; piece++) {
-                    html.append(PIECES.get(random.nextInt(PIECES.size())).replace("%s", "A".repeat(random.nextInt(200))));
+                    String attribute = "A".repeat(random.nextInt(200));
+                    html.append(PIECES.get(random.nextInt(PIECES.size())).replace("%s", attribute));
                 }
 
                 // Act: filter it for a reader who does not want pictures.
@@ -158,6 +164,40 @@ class MailHtmlFilterUnitHostileTest {
                 assertThat(filtered.html()).as(html.toString()).isNotNull();
                 assertHarmless(html.toString(), filtered);
             }
+        }
+
+        @Test
+        @Timeout(60)
+        @DisplayName("One mix repeated hundreds of times is harmless, or not shown at all")
+        void repeatedMixes_areHarmless() {
+            // Arrange: always the same mixes, so a failure can be repeated.
+            Random random = new Random(20261226);
+            for (int round = 0; round < 1_000; round++) {
+                StringBuilder unit = new StringBuilder();
+                int pieces = 1 + random.nextInt(6);
+                for (int piece = 0; piece < pieces; piece++) {
+                    unit.append(PIECES.get(random.nextInt(PIECES.size())).replace("%s", "A".repeat(random.nextInt(9))));
+                }
+                String html = unit.toString().repeat(300 + random.nextInt(500));
+
+                // Act: only what is not too complex is filtered, as for a real mail.
+                if (!filter.isTooComplex(html)) {
+                    FilteredHtml filtered = filter.filter(html, false);
+
+                    // Assert: nothing at all, or nothing that acts.
+                    if (filtered.html() != null) {
+                        assertHarmless(unit.toString(), filtered);
+                    }
+                }
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"<div><p><font><b>", "<div><p><code><s>"})
+        @DisplayName("HTML on which the parser fails is not shown, and is no error")
+        void unreadableHtml_isNotShown(String unit) {
+            // Act and Assert: also when nobody asked first whether it is too complex.
+            assertThat(filter.filter(unreadable(unit), false).html()).isNull();
         }
 
         @ParameterizedTest(name = "{0} with {1} characters, {2} blocks and {3} ends")
@@ -188,6 +228,14 @@ class MailHtmlFilterUnitHostileTest {
     @DisplayName("Whether it is too complex to read")
     class IsTooComplex {
 
+        @ParameterizedTest
+        @ValueSource(strings = {"<div><p><font><b>", "<div><p><code><s>"})
+        @DisplayName("HTML on which the parser fails is too much")
+        void unreadableHtml_isTooMuch(String unit) {
+            // Act and Assert: the text of the mail is shown instead.
+            assertThat(filter.isTooComplex(unreadable(unit))).isTrue();
+        }
+
         @ParameterizedTest(name = "{0} with {1} characters, {2} blocks and {3} ends")
         @CsvSource(delimiter = '|', textBlock = """
                 <b title="%s">                    | 400000 | 5000 | 5000 | </b>
@@ -213,6 +261,19 @@ class MailHtmlFilterUnitHostileTest {
 
             // Act and Assert: the limit itself still passes.
             assertThat(filter.isTooComplex(html.append(">x</b>").toString())).isEqualTo(isTooComplex);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading it as plain text")
+    class ToText {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"<div><p><font><b>", "<div><p><code><s>"})
+        @DisplayName("HTML on which the parser fails has no text, and is no error")
+        void unreadableHtml_hasNoText(String unit) {
+            // Act and Assert: also when nobody asked first whether it is too complex.
+            assertThat(filter.toText(unreadable(unit) + "words")).isEmpty();
         }
     }
 }
