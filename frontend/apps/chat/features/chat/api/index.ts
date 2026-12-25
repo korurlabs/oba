@@ -51,7 +51,7 @@ export function requireChatData<T>(response: ApiResponse<T>): T {
 
 // ── Channels ────────────────────────────────────────────────────────
 
-/** The channels the reader sees, in creation order. */
+/** The channels the reader sees, by space, then group, then position. */
 export async function listChatChannels() {
   const res = await api.get<ApiResponse<ChatChannelResponse[]>>(API_ROUTES.chat.channels);
   return res.data;

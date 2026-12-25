@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useFormContext } from "react-hook-form";
 import { toast } from "sonner";
@@ -23,7 +23,6 @@ import { useChatMeId, useChatMembers } from "../hooks/use-chat-messages";
 import {
   useChatOrganizationGroups,
   useCreateChatSpace,
-  useDeleteChatSpace,
   useSaveChatSpace,
   ChatNameChangedError,
   type ChatNameState,
@@ -32,6 +31,7 @@ import { useChatSpaceMembers } from "../hooks/use-chat-spaces";
 import { chatSpaceHasChannels } from "../lib/chat-space-form";
 import { CHAT_SPACE_NAME_MAX, chatSpaceFormSchema, type ChatSpaceForm, type ChatSpaceResponse } from "../schemas";
 import { memberDisplayName } from "./chat-channel-dialog";
+import { ChatSpaceDeleteDialog } from "./chat-space-delete-dialog";
 
 interface ChatSpaceDialogProps {
   open: boolean;
@@ -46,7 +46,7 @@ interface ChatSpaceDialogProps {
  * Creates a space or changes one (OWNER and ADMIN). Its readers are the
  * people named on it and the members of its organization groups: people are
  * added here, groups are assigned and unassigned. A space is deleted only
- * once it holds no channel, as the server requires.
+ * once it holds no channel, as the server requires, and after a confirmation.
  */
 export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSpaceDialogProps) {
   const t = useTranslations("chat.spaces.dialog");
@@ -55,8 +55,8 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
   const { data: channels = [] } = useChatChannels();
   const createSpace = useCreateChatSpace();
   const saveSpace = useSaveChatSpace();
-  const deleteSpace = useDeleteChatSpace();
-  const isPending = createSpace.isPending || saveSpace.isPending || deleteSpace.isPending;
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const isPending = createSpace.isPending || saveSpace.isPending;
   const hasChannels = !!space && chatSpaceHasChannels(space.id, channels);
 
   const defaultValues = useMemo<ChatSpaceForm>(
@@ -108,53 +108,56 @@ export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSp
     );
   };
 
-  const remove = () => {
-    if (!space) return;
-    deleteSpace.mutate(space.id, {
-      onSuccess: () => {
-        toast.success(t("deleted", { name: space.name }));
-        onOpenChange(false);
-      },
-    });
-  };
-
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <DialogContent className="sm:max-w-[520px]">
-        <ObaForm schema={chatSpaceFormSchema} onSubmit={submit} defaultValues={defaultValues} className="space-y-0">
-          <DialogHeader>
-            <DialogTitle>{space ? t("changeTitle") : t("createTitle")}</DialogTitle>
-            <DialogDescription>{t("description")}</DialogDescription>
-          </DialogHeader>
-          <SpaceFormFields space={space} open={open} isPending={isPending} />
-          {space && hasChannels && <p className="text-muted-foreground pb-3 text-xs">{t("deleteBlocked")}</p>}
-          {saveError instanceof ChatNameChangedError && (
-            <p role="alert" className="text-destructive pb-3 text-xs">
-              {t("changedElsewhere", { name: saveError.current.name })}
-            </p>
-          )}
-          <DialogFooter>
-            {space && (
-              <Button
-                type="button"
-                variant="destructive"
-                className="sm:mr-auto"
-                onClick={remove}
-                disabled={isPending || hasChannels}
-              >
-                {t("delete")}
-              </Button>
+    <>
+      <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
+        <DialogContent className="sm:max-w-[520px]">
+          <ObaForm schema={chatSpaceFormSchema} onSubmit={submit} defaultValues={defaultValues} className="space-y-0">
+            <DialogHeader>
+              <DialogTitle>{space ? t("changeTitle") : t("createTitle")}</DialogTitle>
+              <DialogDescription>{t("description")}</DialogDescription>
+            </DialogHeader>
+            <SpaceFormFields space={space} open={open} isPending={isPending} />
+            {space && hasChannels && <p className="text-muted-foreground pb-3 text-xs">{t("deleteBlocked")}</p>}
+            {saveError instanceof ChatNameChangedError && (
+              <p role="alert" className="text-destructive pb-3 text-xs">
+                {t("changedElsewhere", { name: saveError.current.name })}
+              </p>
             )}
-            <Button type="button" variant="ghost" onClick={close} disabled={isPending}>
-              {tCommon("cancel")}
-            </Button>
-            <Button type="submit" disabled={isPending}>
-              {isPending ? tChannel("saving") : space ? tChannel("save") : tChannel("create")}
-            </Button>
-          </DialogFooter>
-        </ObaForm>
-      </DialogContent>
-    </Dialog>
+            <DialogFooter>
+              {space && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  className="sm:mr-auto"
+                  onClick={() => setConfirmingDelete(true)}
+                  disabled={isPending || hasChannels}
+                >
+                  {t("delete")}
+                </Button>
+              )}
+              <Button type="button" variant="ghost" onClick={close} disabled={isPending}>
+                {tCommon("cancel")}
+              </Button>
+              <Button type="submit" disabled={isPending}>
+                {isPending ? tChannel("saving") : space ? tChannel("save") : tChannel("create")}
+              </Button>
+            </DialogFooter>
+          </ObaForm>
+        </DialogContent>
+      </Dialog>
+      {space && (
+        <ChatSpaceDeleteDialog
+          space={space}
+          open={confirmingDelete}
+          onClose={() => setConfirmingDelete(false)}
+          onDeleted={() => {
+            setConfirmingDelete(false);
+            onOpenChange(false);
+          }}
+        />
+      )}
+    </>
   );
 }
 
