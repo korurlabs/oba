@@ -271,7 +271,7 @@
     },
     "signInRefused": {
       "title": "Mail does not accept your sign-in",
-      "hint": "Sign in again. If that does not help, contact support."
+      "hint": "Sign in again. The other Oba apps in this browser then ask you to sign in again too. If that does not help, contact support."
     },
     "retryIn": "Try again in {seconds} s",
     "busy": {

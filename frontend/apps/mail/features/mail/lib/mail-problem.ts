@@ -24,6 +24,10 @@ export const NO_OWN_MAILBOX = "MAIL_SEC_002";
 /** The mail does not exist (any more) or is not the user's. */
 export const MAIL_NOT_FOUND = "MAIL_NOT_001";
 
+/**
+ * `MAIL_SEC_001` is not here: it refuses an API token, and this app always
+ * sends the token of the user's own sign-in.
+ */
 const PROBLEM_OF_CODE: Partial<Record<string, MailProblem>> = {
   [MAILBOX_NOT_FOUND]: "noMailbox",
   [NO_OWN_MAILBOX]: "noMailbox",

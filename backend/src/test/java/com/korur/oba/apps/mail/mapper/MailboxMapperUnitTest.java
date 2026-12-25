@@ -1,0 +1,54 @@
+package com.korur.oba.apps.mail.mapper;
+
+// 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+// 3. Java SDK
+import java.util.List;
+
+// 4. Internal
+import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DisplayName("Building the answers about a mailbox")
+class MailboxMapperUnitTest {
+
+    private final MailboxMapper mapper = new MailboxMapper();
+
+    @Nested
+    @DisplayName("The numbers beside the menu")
+    class ToCountsResponse {
+
+        @Test
+        @DisplayName("The inbox counts unread mail and the others all mail")
+        void everyFolder_isCounted() {
+            // Arrange: folders whose numbers all differ.
+            List<StalwartMailbox> folders = List.of(new StalwartMailbox("1", "inbox", 90, 4),
+                    new StalwartMailbox("2", "snoozed", 5, 50), new StalwartMailbox("3", "drafts", 2, 20),
+                    new StalwartMailbox("4", "junk", 3, 30), new StalwartMailbox("5", "trash", 70, 7));
+
+            // Act: map them.
+            MailboxCountsResponse counts = mapper.toCountsResponse(folders);
+
+            // Assert: each number is that of its own folder.
+            assertThat(counts.inbox()).isEqualTo(4);
+            assertThat(counts.later()).isEqualTo(5);
+            assertThat(counts.drafts()).isEqualTo(2);
+            assertThat(counts.blocked()).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("A folder the mailbox does not have yet counts nothing")
+        void missingFolder_countsNothing() {
+            // Act: map a mailbox without folders.
+            MailboxCountsResponse counts = mapper.toCountsResponse(List.of());
+
+            // Assert: zero everywhere.
+            assertThat(counts).isEqualTo(new MailboxCountsResponse(0, 0, 0, 0));
+        }
+    }
+}

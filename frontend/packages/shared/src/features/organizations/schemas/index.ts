@@ -34,6 +34,9 @@ export const GrantedAppSchema = grantedAppSchema;
 export type GrantedApp = z.infer<typeof GrantedAppSchema>;
 export const GrantedApp = GrantedAppSchema.enum;
 
+/** The apps an admin is offered to grant. Mail is left out while no deployment serves it. */
+export const OFFERED_APPS = GrantedAppSchema.exclude(["MAIL"]).options;
+
 /** EVERYONE stands for every member and cannot be renamed, deleted or given members. */
 export const OrganizationGroupTypeSchema = z.enum(["EVERYONE", "CUSTOM"]);
 export type OrganizationGroupType = z.infer<typeof OrganizationGroupTypeSchema>;
