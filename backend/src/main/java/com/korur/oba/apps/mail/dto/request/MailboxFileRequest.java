@@ -24,8 +24,8 @@ public record MailboxFileRequest(
 
         @Schema(description = "The id the upload or the draft gave it", example = "bq7f2",
                 requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull(message = MailboxWriteMessageConstant.FILE_ID_WRONG)
-        @Pattern(regexp = MailboxConstant.SERVER_ID_PATTERN, message = MailboxWriteMessageConstant.FILE_ID_WRONG)
+        @NotNull(message = MailboxConstant.FILE_ID_REFUSED)
+        @Pattern(regexp = MailboxConstant.SERVER_ID_PATTERN, message = MailboxConstant.FILE_ID_REFUSED)
         String id,
 
         @Schema(description = "Its name", example = "offer.pdf", requiredMode = Schema.RequiredMode.REQUIRED)

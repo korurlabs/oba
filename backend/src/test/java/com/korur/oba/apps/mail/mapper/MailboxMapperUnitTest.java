@@ -13,6 +13,7 @@ import com.korur.oba.apps.mail.dto.internal.SentMail;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
+import com.korur.oba.apps.mail.enums.MailSendOutcome;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -85,14 +86,15 @@ class MailboxMapperUnitTest {
     class ToSentResponse {
 
         @Test
-        @DisplayName("It holds the token that calls the mail back and who did not get it")
+        @DisplayName("It holds the outcome, the token that calls the mail back and who did not get it")
         void sentMail_isMapped() {
             // Arrange: a mail one of its recipients did not get.
-            SentMail sent = new SentMail("m9", "s1", List.of("nobody@example.test"));
+            SentMail sent = new SentMail("m9", "s1", MailSendOutcome.SENT, List.of("nobody@example.test"));
 
             // Act and Assert: every field.
             assertThat(mapper.toSentResponse(sent, "token"))
-                    .isEqualTo(new MailboxSentResponse("token", List.of("nobody@example.test")));
+                    .isEqualTo(new MailboxSentResponse("token", MailSendOutcome.SENT,
+                            List.of("nobody@example.test")));
         }
     }
 }

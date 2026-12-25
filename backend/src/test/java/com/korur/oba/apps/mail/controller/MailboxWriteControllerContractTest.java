@@ -82,6 +82,7 @@ class MailboxWriteControllerContractTest {
             // Act and Assert: the token that calls it back.
             mockMvc.perform(send("/mail/messages", MAIL.formatted("berk@example.test")))
                     .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.outcome").value("sent"))
                     .andExpect(jsonPath("$.data.undoToken").isNotEmpty());
         }
 
@@ -95,17 +96,18 @@ class MailboxWriteControllerContractTest {
         }
 
         @Test
-        @DisplayName("An address without a mailbox answers 422 and is named")
+        @DisplayName("An address without a mailbox is named, and the answer says that nobody got the mail")
         void unknownMailbox_isNamed() throws Exception {
             // Arrange: the server turned the address down.
             bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"final\","
                     + "\"deliveryStatus\":{\"bark@example.test\":{\"delivered\":\"no\"}}}]}");
 
-            // Act and Assert: the code and the address.
+            // Act and Assert: the outcome and the address, and nothing to undo.
             mockMvc.perform(send("/mail/messages", MAIL.formatted("bark@example.test")))
-                    .andExpect(status().is(422))
-                    .andExpect(jsonPath("$.error.code").value("MAIL_VAL_007"))
-                    .andExpect(jsonPath("$.error.errorValues.recipients[0]").value("bark@example.test"));
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.outcome").value("recipientRefused"))
+                    .andExpect(jsonPath("$.data.refusedRecipients[0]").value("bark@example.test"))
+                    .andExpect(jsonPath("$.data.undoToken").isEmpty());
         }
 
         @Test

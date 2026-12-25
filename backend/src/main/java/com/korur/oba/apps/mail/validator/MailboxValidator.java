@@ -10,14 +10,10 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Matcher;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
@@ -203,7 +199,8 @@ public class MailboxValidator {
     public void ensureOnlyRequest(boolean isOnly, String messageId) {
         // Saying that it was sent would be a guess, so the web app asks again
         if (!isOnly) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_IN_HAND, messageId);
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_IN_HAND,
+                    messageId);
             throw new BadGatewayException(ExceptionDomainMailError.UPS_SENDING_UNCLEAR);
         }
     }
@@ -218,52 +215,25 @@ public class MailboxValidator {
     public void ensureSettled(boolean isSettled, String messageId) {
         // Sending it now could send it twice
         if (!isSettled) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_UNSETTLED,
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_UNSETTLED,
                     messageId);
             throw new BadGatewayException(ExceptionDomainMailError.UPS_SENDING_UNCLEAR);
         }
     }
 
     /**
-     * Ensures the mail server took a mail to send.
+     * Ensures the mail server took a mail to send, or refused it for its addresses, which the answer names.
      *
-     * @param sent       what the server answered
-     * @param recipients the recipients of the mail
-     * @throws ValidationException VAL_RECIPIENT_OUTSIDE with the addresses when they are outside the organization,
-     *                             VAL_MAIL_NOT_SENT for any other reason
+     * @param sent    what the server answered
+     * @param outside the addresses it does not send to
+     * @throws ValidationException VAL_MAIL_NOT_SENT when it refused the mail for any other reason
      */
-    public void ensureTaken(StalwartSentEmail sent, List<StalwartEmailAddress> recipients) {
-        // Almost always there is nothing to refuse
-        if (!sent.isRefused()) {
-            return;
-        }
-        Matcher outside = MailboxConstant.OUTSIDE_REFUSAL.matcher(sent.refusal());
-        // The server names the domain, and the user needs the addresses
-        if (outside.find()) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.RECIPIENT_OUTSIDE,
-                    outside.group(1));
-            throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENT_OUTSIDE,
-                    Map.of(MailboxConstant.ERROR_RECIPIENTS, selectAddresses(recipients, outside.group(1))));
-        }
-        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_SENT, sent.emailId());
-        throw new ValidationException(ExceptionDomainMailError.VAL_MAIL_NOT_SENT);
-    }
-
-    /**
-     * Ensures a mail was not stopped because of addresses that cannot receive it.
-     *
-     * @param isStopped whether nobody gets it
-     * @param refused   the addresses the server turned down
-     * @param emailId   the mail
-     * @throws ValidationException VAL_RECIPIENT_REFUSED with those addresses when it was stopped
-     */
-    public void ensureReceived(boolean isStopped, List<String> refused, String emailId) {
-        // The user corrects the addresses and sends it again
-        if (isStopped) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.RECIPIENT_REFUSED,
-                    refused.size(), emailId);
-            throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENT_REFUSED,
-                    Map.of(MailboxConstant.ERROR_RECIPIENTS, refused));
+    public void ensureTaken(StalwartSentEmail sent, List<String> outside) {
+        // The user can correct an address, but not what the server says otherwise
+        if (sent.isRefused() && outside.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_SENT,
+                    sent.emailId());
+            throw new ValidationException(ExceptionDomainMailError.VAL_MAIL_NOT_SENT);
         }
     }
 
@@ -449,17 +419,5 @@ public class MailboxValidator {
                     ownMailbox.isPresent(), mailbox != null);
             throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
         }
-    }
-
-    private List<String> selectAddresses(List<StalwartEmailAddress> recipients, String domain) {
-        List<String> addresses = new ArrayList<>();
-        // A mail can go to more than one address of the same domain
-        for (StalwartEmailAddress recipient : recipients) {
-            // Capitals make no difference in a domain
-            if (recipient.email().toLowerCase(Locale.ROOT).endsWith("@" + domain.toLowerCase(Locale.ROOT))) {
-                addresses.add(recipient.email());
-            }
-        }
-        return addresses;
     }
 }

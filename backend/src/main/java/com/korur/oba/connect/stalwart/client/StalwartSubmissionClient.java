@@ -139,9 +139,11 @@ public class StalwartSubmissionClient {
                 List.of(buildCreation(accountId, email, Optional.of(state.emails())),
                         buildSending(accountId, identity, envelope, state.sendings(), sentFolderId)));
         // Of two requests with the same mail the server takes the first and refuses the later one
-        ensureUnchanged(accountId, answers);
+        ensureUnchanged(accountId, answers.find(CALL_MAIL), List.of());
         // The mail exists from here on, also when the server refuses to send it
         String emailId = readCreatedId(accountId, answers.find(CALL_MAIL));
+        // Another mail may have been sent just before this one, which then stays among the drafts
+        ensureUnchanged(accountId, answers.find(CALL_SENDING), List.of(emailId));
         // Its sending, or why there is none
         StalwartSentEmail sent = readSending(accountId, emailId, answers.find(CALL_SENDING));
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_SENT, emailId, sent.submissionId());
@@ -344,19 +346,11 @@ public class StalwartSubmissionClient {
         return new StalwartMethodCall(METHOD_EMAIL_SET, arguments, CALL_MAIL);
     }
 
-    private void ensureUnchanged(String accountId, StalwartMethodAnswers answers) {
-        JsonNode creation = answers.find(CALL_MAIL);
-        String creationError = creation.path(FIELD_TYPE).asString("");
-        String sendingError = answers.find(CALL_SENDING).path(FIELD_TYPE).asString("");
-        // Neither the mail nor its sending was made
-        if (StalwartConstant.STATE_CHANGED_ERROR.equals(creationError)) {
+    private void ensureUnchanged(String accountId, JsonNode answer, List<String> unsentEmails) {
+        // The server names the reason when it did nothing because of the state
+        if (StalwartConstant.STATE_CHANGED_ERROR.equals(answer.path(FIELD_TYPE).asString(""))) {
             loggingService.info(LOG_PREFIX, LogLayer.CLIENT, MAIL_NOT_SENT, accountId);
-            throw new StalwartStateChangedException(List.of());
-        }
-        // The mail was made, and another one was sent just before it
-        if (StalwartConstant.STATE_CHANGED_ERROR.equals(sendingError)) {
-            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, MAIL_NOT_SENT, accountId);
-            throw new StalwartStateChangedException(List.of(readCreatedId(accountId, creation)));
+            throw new StalwartStateChangedException(unsentEmails);
         }
     }
 

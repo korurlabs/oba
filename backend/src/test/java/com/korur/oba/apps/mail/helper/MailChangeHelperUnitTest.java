@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -321,6 +322,39 @@ class MailChangeHelperUnitTest {
             assertThatThrownBy(() -> helper.restore(bench.accessHelper.open(), restore))
                     .isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking whether a mail can be put back")
+    class EnsureRestorable {
+
+        private final MailRestore restore = new MailRestore("own.m1", List.of("f-inbox"), "f-junk", Map.of());
+
+        @ParameterizedTest
+        @ValueSource(strings = {"f-junk", "f-inbox"})
+        @DisplayName("One that is where the change put it, or back already, can be")
+        void mailInPlace_passes(String folderId) {
+            // Arrange: nobody else moved it.
+            bench.stalwart.answerMethod("Email/get", mailIn(folderId));
+
+            // Act: check it.
+            helper.ensureRestorable(bench.accessHelper.open(), restore);
+
+            // Assert: a check changes nothing.
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("One that was moved on cannot")
+        void movedOnMail_throwsNotFound() {
+            // Arrange: somebody put it in the bin.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-trash"));
+
+            // Act and Assert: too late.
+            assertThatThrownBy(() -> helper.ensureRestorable(bench.accessHelper.open(), restore))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
         }
     }
 }

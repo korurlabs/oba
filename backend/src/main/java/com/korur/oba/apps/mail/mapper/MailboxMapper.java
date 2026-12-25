@@ -74,15 +74,16 @@ public class MailboxMapper {
     }
 
     /**
-     * Maps a mail that was sent.
+     * Maps what became of a mail that was to be sent.
      *
-     * @param sent      the mail
-     * @param undoToken the token that calls it back, or null when it is too late for that
+     * @param sent      the mail and its outcome
+     * @param undoToken the token that calls it back, or null when nothing can be called back
      * @return the answer
      */
     public MailboxSentResponse toSentResponse(SentMail sent, String undoToken) {
         return MailboxSentResponse.builder()
                 .undoToken(undoToken)
+                .outcome(sent.outcome())
                 .refusedRecipients(sent.refusedRecipients())
                 .build();
     }
