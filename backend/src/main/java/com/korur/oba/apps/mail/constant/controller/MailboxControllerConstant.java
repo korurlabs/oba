@@ -14,8 +14,8 @@ public final class MailboxControllerConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
-    public static final String REQUEST_RECEIVED = "Mail request received: {}";
-    public static final String REQUEST_COMPLETED = "Mail request completed: {}";
+    public static final String COUNT_REQUEST = "Mail request received: count";
+    public static final String COUNT_COMPLETED = "Mail request completed: count";
 
     public static final String COUNTS_RETRIEVED = "Mail counts retrieved successfully";
 }

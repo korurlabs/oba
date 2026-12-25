@@ -12,6 +12,7 @@ import java.io.IOException;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,7 +26,8 @@ class MailboxQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() throws IOException {
         bench = new MailTestBench();
-        service = new MailboxQueryServiceImpl(bench.accessHelper, bench.mailClient, bench.loggingService);
+        service = new MailboxQueryServiceImpl(bench.accessHelper, new MailboxMapper(), bench.mailClient,
+                bench.loggingService);
     }
 
     @AfterEach

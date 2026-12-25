@@ -13,8 +13,8 @@ import java.util.List;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
-import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
+import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.service.MailboxQueryService;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
@@ -24,6 +24,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Implementation of reading mail.
+ *
+ * It runs outside any transaction on purpose: it only asks the mail server, and a transaction would hold a database
+ * connection for as long as that takes.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -37,6 +40,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxQueryServiceImpl.class);
 
     private final MailboxAccessHelper mailboxAccessHelper;
+    private final MailboxMapper mailboxMapper;
     private final StalwartMailClient stalwartMailClient;
     private final LoggingService loggingService;
 
@@ -48,24 +52,9 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         // The folders of their own mailbox, each with its numbers
         List<StalwartMailbox> folders = stalwartMailClient.listMailboxes(mailboxes.accessToken(),
                 mailboxes.ownAccountId());
-        // The inbox shows what is unread, the others show everything in them
-        MailboxCountsResponse counts = MailboxCountsResponse.builder()
-                .inbox(findFolder(folders, MailboxFolder.INBOX).unreadEmails())
-                .later(findFolder(folders, MailboxFolder.LATER).totalEmails())
-                .drafts(findFolder(folders, MailboxFolder.DRAFTS).totalEmails())
-                .blocked(findFolder(folders, MailboxFolder.BLOCKED).totalEmails())
-                .build();
+        // The numbers the menu shows
+        MailboxCountsResponse counts = mailboxMapper.toCountsResponse(folders);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.COUNTS_READ, folders.size());
         return counts;
-    }
-
-    private StalwartMailbox findFolder(List<StalwartMailbox> folders, MailboxFolder wanted) {
-        for (StalwartMailbox folder : folders) {
-            if (wanted.getRole().equals(folder.role())) {
-                return folder;
-            }
-        }
-        // A mailbox gets some folders only once something is put in them
-        return new StalwartMailbox("", wanted.getRole(), 0, 0);
     }
 }

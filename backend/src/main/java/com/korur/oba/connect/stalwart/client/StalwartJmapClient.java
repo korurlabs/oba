@@ -43,6 +43,7 @@ import static com.korur.oba.connect.stalwart.constant.client.StalwartJmapClientL
  * user may open and Oba cannot open more than that. No call here has a credential of Oba's own.
  * An answer may hold mail, and an exception of the HTTP client quotes the answer, so a failure is logged with its
  * status or class only. Calls are not retried: a repeated send would be a second mail.
+ * The checks of an answer stay in the clients, because only they know the protocol.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -97,6 +98,7 @@ public class StalwartJmapClient {
      * @param calls        the methods
      * @return the answer to each call
      * @throws NotFoundException   when a call names a mailbox the user may not open
+     * @throws ForbiddenException  when a call changes a mailbox the user may only read
      * @throws BadGatewayException when the server refuses a method or leaves one unanswered
      */
     public StalwartMethodAnswers call(String accessToken, List<String> capabilities, List<StalwartMethodCall> calls) {
@@ -138,7 +140,7 @@ public class StalwartJmapClient {
             if (answer != null && answer.isObject()) {
                 return answer;
             }
-            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, UNREACHABLE, path, "no JSON object");
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, NO_JSON_OBJECT, path);
             throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         } catch (RestClientResponseException exception) {
             int status = exception.getStatusCode().value();
@@ -205,6 +207,11 @@ public class StalwartJmapClient {
                 if (StalwartConstant.MAILBOX_OUT_OF_REACH_ERRORS.contains(error)) {
                     loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, METHOD_OUT_OF_REACH, callId, error);
                     throw new NotFoundException(ExceptionDomainStalwartError.NOT_MAILBOX_FOUND);
+                }
+                // A mailbox the user may only read is known to them, so they are told that they may not change it
+                if (StalwartConstant.ANSWER_READ_ONLY.equals(error)) {
+                    loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, METHOD_READ_ONLY, callId);
+                    throw new ForbiddenException(ExceptionDomainStalwartError.SEC_ACCESS_REFUSED);
                 }
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, METHOD_FAILED, callId, error);
                 throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
