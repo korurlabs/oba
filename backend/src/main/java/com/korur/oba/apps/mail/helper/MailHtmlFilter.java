@@ -6,25 +6,23 @@ import org.springframework.stereotype.Component;
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
-import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Entities;
-import org.jsoup.nodes.Node;
-import org.jsoup.nodes.TextNode;
 import org.jsoup.parser.Parser;
 import org.jsoup.parser.StreamParser;
 import org.jsoup.safety.Cleaner;
 import org.jsoup.safety.Safelist;
-import org.jsoup.select.NodeVisitor;
 
 // 3. Java SDK
 import java.util.Iterator;
-import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailHtmlConstant;
 import com.korur.oba.apps.mail.dto.internal.FilteredHtml;
+import com.korur.oba.apps.mail.util.MailHtmlOutputUtil;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -38,6 +36,8 @@ import static com.korur.oba.apps.mail.constant.helper.MailContentLogConstant.*;
  * Anyone can send a mail, so its HTML is hostile until proven otherwise. jsoup parses it as a browser would and
  * keeps only what {@link MailHtmlConstant} names. A picture on another server tells its owner who opened the mail
  * and when, so those are left out unless the reader asks for them, and then only over https.
+ * The result is checked once more before it is written, see {@link MailHtmlOutputUtil}, so a tag that the filter
+ * misread is not shown at all.
  * Its log lines hold sizes only, never a word of the mail.
  *
  * @docType STANDARD
@@ -52,7 +52,6 @@ public class MailHtmlFilter {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailHtmlFilter.class);
     private static final Safelist SAFELIST = buildSafelist();
     private static final String NO_BASE_ADDRESS = "";
-    private static final String IMAGE_SOURCE = "src";
 
     private final LoggingService loggingService;
 
@@ -61,7 +60,7 @@ public class MailHtmlFilter {
      * paragraph after it. Such HTML must not be given to the other methods.
      *
      * @param html the HTML as the sender wrote it
-     * @return whether it has too many tags, or too much in their attributes
+     * @return whether it has too many tags, or too many or too long attributes
      */
     public boolean isTooComplex(String html) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, TAGS_COUNTING, html.length());
@@ -78,7 +77,7 @@ public class MailHtmlFilter {
      *
      * @param html             the HTML as the sender wrote it
      * @param showRemoteImages whether the reader asked for the pictures on other servers
-     * @return the HTML that is safe to show, and whether pictures were left out
+     * @return the HTML that is safe to show and whether pictures were left out, or no HTML when it may not be shown
      */
     public FilteredHtml filter(String html, boolean showRemoteImages) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_FILTERING, html.length(), showRemoteImages);
@@ -86,9 +85,10 @@ public class MailHtmlFilter {
         Document document = clean(html);
         // Leave out the pictures that would tell another server that the mail was opened
         boolean hasBlockedImages = blockImages(document, showRemoteImages);
-        // What is left goes to the browser as it is
-        FilteredHtml filtered = new FilteredHtml(document.body().html(), hasBlockedImages);
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_FILTERED, filtered.html().length(), hasBlockedImages);
+        // What is left goes to the browser as it is, so it is checked again
+        String safeHtml = write(document.body(), showRemoteImages);
+        FilteredHtml filtered = new FilteredHtml(safeHtml, hasBlockedImages);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_FILTERED, safeHtml != null, hasBlockedImages);
         return filtered;
     }
 
@@ -105,28 +105,6 @@ public class MailHtmlFilter {
         String html = writeBox(text);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_WRITTEN, html.length());
         return html;
-    }
-
-    /**
-     * Reads the HTML of a mail as plain text, for a mail that brings no text of its own.
-     *
-     * @param html the HTML as the sender wrote it
-     * @return its text as a browser shows it: a line for each paragraph and row, whatever the lines of the source, and
-     *         a space between two cells
-     */
-    public String toText(String html) {
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, TEXT_TAKING, html.length());
-        // Scripts and style sheets are not text, so they go first
-        Document document = clean(html);
-        // A paragraph or a row ends a line. Going through the document once keeps this fast for a mail with a hundred
-        // thousand tags, where changing the document would take minutes
-        StringBuilder text = new StringBuilder();
-        // Words and line ends, in the order they are read
-        document.body().traverse(new LineWriter(text));
-        // Nothing follows the last line
-        String lines = text.toString().stripTrailing();
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, TEXT_TAKEN, lines.length());
-        return lines;
     }
 
     private int countTags(String html) {
@@ -148,14 +126,17 @@ public class MailHtmlFilter {
         try (StreamParser parser = new StreamParser(Parser.htmlParser()).parse(html, NO_BASE_ADDRESS)) {
             Iterator<Element> elements = parser.iterator();
             // Until the end of the mail, or until it is too much
-            while (elements.hasNext() && length <= MailHtmlConstant.ATTRIBUTES_MAX_LENGTH) {
-                // The names count too: a tag can have hundreds of attributes without a value
-                for (Attribute attribute : elements.next().attributes()) {
-                    length += attribute.getKey().length() + attribute.getValue().length();
+            while (elements.hasNext()) {
+                Element element = elements.next();
+                length += MailHtmlOutputUtil.measure(element);
+                if (length > MailHtmlConstant.DOCUMENT_MAX_LENGTH
+                        || element.attributesSize() > MailHtmlConstant.TAG_ATTRIBUTES_MAX) {
+                    return true;
                 }
             }
+            // The copies it makes at an end tag inside open blocks are only found in the finished document
+            return MailHtmlOutputUtil.isTooLong(parser.document());
         }
-        return length > MailHtmlConstant.ATTRIBUTES_MAX_LENGTH;
     }
 
     private String writeBox(String text) {
@@ -184,107 +165,49 @@ public class MailHtmlFilter {
         boolean hasBlockedImages = false;
         // Every picture that would be fetched when the mail is shown
         for (Element image : document.select("img[src]")) {
-            String source = image.attr(IMAGE_SOURCE).trim().toLowerCase(Locale.ROOT);
-            boolean isEmbedded = false;
-            // A picture that came with the mail tells nobody anything
-            for (String embedded : MailHtmlConstant.EMBEDDED_IMAGES) {
-                isEmbedded = isEmbedded || source.startsWith(embedded);
-            }
-            boolean isWanted = showRemoteImages && source.startsWith("https:");
-            // Everything else would tell its owner who opened the mail, and when
-            if (!isEmbedded && !isWanted) {
+            // Any other would tell its owner who opened the mail, and when
+            if (!MailHtmlOutputUtil.isShownImage(image.attr(MailHtmlConstant.IMAGE_ADDRESS), showRemoteImages)) {
                 // The picture's description stays, so the reader knows what is missing
-                image.removeAttr(IMAGE_SOURCE);
+                image.removeAttr(MailHtmlConstant.IMAGE_ADDRESS);
                 hasBlockedImages = true;
             }
         }
         return hasBlockedImages;
     }
 
+    private String write(Element body, boolean showRemoteImages) {
+        // The filter let something through that is not named, so nothing of this HTML can be trusted
+        if (!MailHtmlOutputUtil.isSafe(body, showRemoteImages)) {
+            loggingService.error(LOG_PREFIX, LogLayer.HELPER, HTML_UNSAFE);
+            return null;
+        }
+        // Written out, the copies of a tag no longer share their attributes
+        Optional<String> html = Optional.empty();
+        if (!MailHtmlOutputUtil.isTooLong(body)) {
+            html = MailHtmlOutputUtil.write(body);
+        }
+        // The reader gets the text instead
+        if (html.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.HELPER, HTML_TOO_LONG);
+            return null;
+        }
+        return html.get();
+    }
+
     private static Safelist buildSafelist() {
         Safelist safelist = Safelist.none()
                 .addTags(MailHtmlConstant.ALLOWED_TAGS.toArray(new String[0]))
                 .addAttributes(":all", MailHtmlConstant.ALLOWED_ATTRIBUTES.toArray(new String[0]))
-                .addAttributes("a", "href")
-                .addProtocols("a", "href", MailHtmlConstant.LINK_PROTOCOLS.toArray(new String[0]))
-                .addAttributes("img", IMAGE_SOURCE)
-                .addProtocols("img", IMAGE_SOURCE, MailHtmlConstant.IMAGE_PROTOCOLS.toArray(new String[0]));
-        // A link opens beside Oba, and the other side learns nothing about where it was opened from
-        safelist.addEnforcedAttribute("a", "target", "_blank");
-        safelist.addEnforcedAttribute("a", "rel", "noopener noreferrer nofollow");
+                .addAttributes(MailHtmlConstant.TAG_LINK, MailHtmlConstant.LINK_ADDRESS)
+                .addProtocols(MailHtmlConstant.TAG_LINK, MailHtmlConstant.LINK_ADDRESS,
+                        MailHtmlConstant.LINK_PROTOCOLS.toArray(new String[0]))
+                .addAttributes(MailHtmlConstant.TAG_IMAGE, MailHtmlConstant.IMAGE_ADDRESS)
+                .addProtocols(MailHtmlConstant.TAG_IMAGE, MailHtmlConstant.IMAGE_ADDRESS,
+                        MailHtmlConstant.IMAGE_PROTOCOLS.toArray(new String[0]));
+        // Whatever the sender wrote, Oba's own attributes win
+        for (Map.Entry<String, String> attribute : MailHtmlConstant.LINK_ATTRIBUTES.entrySet()) {
+            safelist.addEnforcedAttribute(MailHtmlConstant.TAG_LINK, attribute.getKey(), attribute.getValue());
+        }
         return safelist;
-    }
-
-    // Writes the text of a document as a browser shows it, with the end of a line where one is seen.
-    @RequiredArgsConstructor
-    private static final class LineWriter implements NodeVisitor {
-
-        private final StringBuilder text;
-        private int openPreformatted;
-
-        @Override
-        public void head(Node node, int depth) {
-            boolean isAtLineStart = text.isEmpty() || text.charAt(text.length() - 1) == '\n';
-            boolean isAfterSpace = isAtLineStart || text.charAt(text.length() - 1) == ' ';
-            // Words are text, a line break is written as one, and a paragraph starts on a line of its own
-            if (node instanceof TextNode words) {
-                appendWords(words.getWholeText(), isAfterSpace);
-            } else if (MailHtmlConstant.TAG_LINE_BREAK.equals(node.nodeName())
-                    || (MailHtmlConstant.LINE_ENDING_TAGS.contains(node.nodeName()) && !isAtLineStart)) {
-                endLine();
-            }
-            // The lines of preformatted text are those of the source
-            if (MailHtmlConstant.TAG_PREFORMATTED.equals(node.nodeName())) {
-                openPreformatted++;
-            }
-        }
-
-        @Override
-        public void tail(Node node, int depth) {
-            // Preformatted text can hold more of it, so only the last end counts
-            if (MailHtmlConstant.TAG_PREFORMATTED.equals(node.nodeName())) {
-                openPreformatted--;
-            }
-            // The end of a paragraph, a row or a heading ends the line, and a cell is parted from the next one
-            if (MailHtmlConstant.LINE_ENDING_TAGS.contains(node.nodeName())) {
-                endLine();
-            } else if (MailHtmlConstant.CELL_TAGS.contains(node.nodeName()) && !text.isEmpty()
-                    && text.charAt(text.length() - 1) != '\n') {
-                text.append(' ');
-            }
-        }
-
-        private void endLine() {
-            // Preformatted text keeps its empty lines and the spaces around its words
-            if (openPreformatted > 0) {
-                text.append('\n');
-                return;
-            }
-            // A space at the end of a line is not seen
-            while (!text.isEmpty() && text.charAt(text.length() - 1) == ' ') {
-                text.setLength(text.length() - 1);
-            }
-            boolean isAfterEmptyLine = text.length() > 1 && text.charAt(text.length() - 1) == '\n'
-                    && text.charAt(text.length() - 2) == '\n';
-            // Lay-out tables leave many empty lines behind; one is enough to part two paragraphs, and none at the top
-            if (!text.isEmpty() && !isAfterEmptyLine) {
-                text.append('\n');
-            }
-        }
-
-        private void appendWords(String words, boolean isAfterSpace) {
-            // Preformatted text is shown as it is written
-            if (openPreformatted > 0) {
-                text.append(words);
-                return;
-            }
-            // Many mail programs wrap their source, which must not break a sentence
-            String shown = MailHtmlConstant.WHITE_SPACE.matcher(words).replaceAll(" ");
-            // The space between two tags of the source is seen once, and not at the start of a line
-            if (isAfterSpace && shown.startsWith(" ")) {
-                shown = shown.substring(1);
-            }
-            text.append(shown);
-        }
     }
 }
