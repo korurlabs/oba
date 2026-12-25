@@ -22,9 +22,9 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
@@ -160,7 +160,7 @@ class ChatSpaceControllerUnitTest {
         void addedMembers_returnSpaceWith200() {
             // Arrange: the service names one user on the space and answers the space.
             UUID spaceId = UUID.randomUUID();
-            ChatChannelMembersRequest request = new ChatChannelMembersRequest(List.of(UUID.randomUUID()));
+            ChatSpaceMembersRequest request = new ChatSpaceMembersRequest(List.of(UUID.randomUUID()));
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Board").build();
             when(chatSpaceService.addMembers(user, organizationId, spaceId, request)).thenReturn(space);
 
