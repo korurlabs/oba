@@ -1,0 +1,406 @@
+package com.korur.oba.apps.mail.validator;
+
+// 1. Framework-level
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+// 2. Third-party
+import tools.jackson.databind.json.JsonMapper;
+
+// 3. Java SDK
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.internal.MailRestore;
+import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.apps.mail.mock_data.MailTestBench;
+import com.korur.oba.connect.stalwart.dto.StalwartEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
+import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
+import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@DisplayName("The checks of the Mail app")
+class MailboxValidatorUnitTest {
+
+    private MailTestBench bench;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        bench = new MailTestBench();
+    }
+
+    @AfterEach
+    void tearDown() {
+        bench.close();
+    }
+
+    @Nested
+    @DisplayName("The recipients")
+    class EnsureRecipients {
+
+        @Test
+        @DisplayName("One bare address is fine")
+        void address_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureRecipients(
+                    List.of(new StalwartEmailAddress("Berk", "berk@example.test")))).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"", "berk", "berk@example.test, can@other.test", "Berk <berk@example.test>",
+                "berk@example.test\r\nBcc: can@other.test"})
+        @DisplayName("Anything else is refused, so nothing can add a recipient or a header")
+        void noAddress_isRefused(String address) {
+            // Arrange: a mail to it.
+            List<StalwartEmailAddress> recipients = List.of(new StalwartEmailAddress(null, address));
+
+            // Act and Assert: it is not sent.
+            assertThatThrownBy(() -> bench.validator.ensureRecipients(recipients))
+                    .isInstanceOf(ValidationException.class);
+        }
+
+        @Test
+        @DisplayName("A mail to nobody is refused")
+        void nobody_isRefused() {
+            // Act and Assert: no recipient at all.
+            assertThatThrownBy(() -> bench.validator.ensureRecipients(List.of()))
+                    .isInstanceOf(ValidationException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("The id of a mail to send")
+    class EnsureSendId {
+
+        @Test
+        @DisplayName("A mail with an id is fine")
+        void id_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureSendId(UUID.randomUUID())).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("Without one a mail could be sent twice, so it is refused")
+        void missingId_isRefused() {
+            // Act and Assert: it is not sent.
+            assertThatThrownBy(() -> bench.validator.ensureSendId(null)).isInstanceOf(ValidationException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("The draft a mail goes on with")
+    class EnsureOwnDraft {
+
+        private FoundMail find(String mailId, String folderId) {
+            bench.stalwart.answerMethod("Email/get",
+                    "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"" + folderId + "\":true}}]}");
+            return bench.mailLocator.find(bench.accessHelper.open(), mailId);
+        }
+
+        @Test
+        @DisplayName("A draft of the user's own is one")
+        void ownDraft_passes() {
+            // Arrange: a draft of Ayla's.
+            FoundMail draft = find("own.m1", "f-drafts");
+
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureOwnDraft(draft)).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest(name = "{0} in {1}")
+        @CsvSource({"own.m1,f-inbox", "info.m1,f-drafts"})
+        @DisplayName("A received mail and a draft of a shared mailbox are none: saving again replaces the draft")
+        void otherMail_isRefused(String mailId, String folderId) {
+            // Arrange: another mail.
+            FoundMail mail = find(mailId, folderId);
+
+            // Act and Assert: it is not touched.
+            assertThatThrownBy(() -> bench.validator.ensureOwnDraft(mail)).isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("What the mail server says of a mail to send")
+    class EnsureTaken {
+
+        @Test
+        @DisplayName("Without a refusal the mail was taken")
+        void noRefusal_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureTaken(new StalwartSentEmail("m9", "s1", null), List.of()))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A refusal for an address is no error, because the answer names the address")
+        void outsideAddress_passes() {
+            // Arrange: a refusal of the server.
+            StalwartSentEmail sent = new StalwartSentEmail("m9", null, "not one of its own domains");
+
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureTaken(sent, List.of("selin@out.test")))
+                    .doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", "Too many mails today."})
+        @DisplayName("Any other reason says that the mail was not sent, without the words of the server")
+        void otherReason_isNotSent(String reason) {
+            // Arrange: a refusal of another kind.
+            StalwartSentEmail sent = new StalwartSentEmail("m9", null, reason);
+
+            // Act and Assert: not sent.
+            assertThatThrownBy(() -> bench.validator.ensureTaken(sent, List.of()))
+                    .isInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainMailError.VAL_MAIL_NOT_SENT.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("The address a mail is sent from")
+    class EnsureSender {
+
+        @Test
+        @DisplayName("An address the mail server lists is fine")
+        void listedAddress_passes() {
+            // Arrange: the server's entry for it.
+            StalwartIdentity ayla = new StalwartIdentity("i1", "Ayla", "ayla@example.test");
+
+            // Act and Assert: the entry is handed on.
+            assertThat(bench.validator.ensureSender(Optional.of(ayla), MailboxKey.OWN)).isEqualTo(ayla);
+        }
+
+        @Test
+        @DisplayName("Any other address is refused")
+        void otherAddress_isRefused() {
+            // Act and Assert: she may not send from it.
+            assertThatThrownBy(() -> bench.validator.ensureSender(Optional.empty(), MailboxKey.INFO))
+                    .isInstanceOf(ValidationException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Calling a mail back")
+    class EnsureCanceled {
+
+        @Test
+        @DisplayName("One that was stopped in time can be put back")
+        void stoppedMail_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureCanceled(true, "s1")).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("One that has left cannot")
+        void leftMail_isRefused() {
+            // Act and Assert: too late.
+            assertThatThrownBy(() -> bench.validator.ensureCanceled(false, "s1"))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("Moving a mail")
+    class EnsureMoveTarget {
+
+        @ParameterizedTest
+        @EnumSource(value = MailboxFolder.class, names = {"DRAFTS", "SENT"})
+        @DisplayName("Not to Drafts or Sent, where it would look like one the user wrote")
+        void writtenFolder_isRefused(MailboxFolder folder) {
+            // Act and Assert: it stays where it is.
+            assertThatThrownBy(() -> bench.validator.ensureMoveTarget(folder))
+                    .isInstanceOf(ValidationException.class);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = MailboxFolder.class, names = {"DRAFTS", "SENT"}, mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("To every other folder")
+        void otherFolder_passes(MailboxFolder folder) {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureMoveTarget(folder)).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("A mail that was changed")
+    class EnsureChanged {
+
+        private final MailLocation location = new MailLocation(MailboxKey.OWN, "acc", "m1");
+
+        @Test
+        @DisplayName("One the server changed is fine")
+        void changedMail_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureChanged(true, location)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("One that is gone is not found")
+        void goneMail_isRefused() {
+            // Act and Assert: it was destroyed in between.
+            assertThatThrownBy(() -> bench.validator.ensureChanged(false, location))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_MAIL_FOUND.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("The folder a mail goes to")
+    class EnsureFolder {
+
+        @Test
+        @DisplayName("One the server has is fine")
+        void folder_passes() {
+            // Arrange: an archive.
+            StalwartMailbox archive = new StalwartMailbox("f1", "archive", 0, 0);
+
+            // Act and Assert: it is handed on.
+            assertThat(bench.validator.ensureFolder(Optional.of(archive), "archive")).isEqualTo(archive);
+        }
+
+        @Test
+        @DisplayName("Without one the mail has no place to go")
+        void missingFolder_isRefused() {
+            // Act and Assert: the caller may try again later.
+            assertThatThrownBy(() -> bench.validator.ensureFolder(Optional.empty(), "archive"))
+                    .isInstanceOf(BadGatewayException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("A mail that was put back")
+    class EnsureRestored {
+
+        private final MailRestore restore = new MailRestore("own.m1", List.of("f-inbox"), "f-trash", Map.of());
+
+        @Test
+        @DisplayName("One the server took back is fine")
+        void restoredMail_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureRestored(true, restore)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("One whose folder is gone cannot be put back")
+        void refusedMail_isTooLate() {
+            // Act and Assert: too late.
+            assertThatThrownBy(() -> bench.validator.ensureRestored(false, restore))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("A mail that is to be put back")
+    class EnsureStillThere {
+
+        private Optional<StalwartEmail> mailIn(String folderId) {
+            return Optional.of(JsonMapper.builder().build().readValue(
+                    "{\"id\":\"m1\",\"mailboxIds\":{\"" + folderId + "\":true}}", StalwartEmail.class));
+        }
+
+        @ParameterizedTest(name = "moved to {0}, now in {1}")
+        @CsvSource(value = {"f-trash,f-trash", "f-trash,f-inbox", "null,f-other"}, nullValues = "null")
+        @DisplayName("One where the change left it, one that is back already, and one that was not moved")
+        void mailInPlace_passes(String movedTo, String folderId) {
+            // Arrange: it was in the inbox.
+            MailRestore restore = new MailRestore("own.m1", List.of("f-inbox"), movedTo, Map.of());
+
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureStillThere(mailIn(folderId), restore))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("One that was moved on since stays there")
+        void movedMail_isTooLate() {
+            // Arrange: it went to the trash, and from there to another folder.
+            MailRestore restore = new MailRestore("own.m1", List.of("f-inbox"), "f-trash", Map.of());
+
+            // Act and Assert: too late.
+            assertThatThrownBy(() -> bench.validator.ensureStillThere(mailIn("f-other"), restore))
+                    .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("One that is gone cannot be put back")
+        void goneMail_isTooLate() {
+            // Arrange: only its keywords changed.
+            MailRestore restore = new MailRestore("own.m1", List.of("f-inbox"), null, Map.of());
+
+            // Act and Assert: too late.
+            assertThatThrownBy(() -> bench.validator.ensureStillThere(Optional.empty(), restore))
+                    .isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Two requests with the same id")
+    class EnsureOnlyRequest {
+
+        @Test
+        @DisplayName("The only one goes on")
+        void allowedRequest_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureOnlyRequest(true, "send-1@example.test"))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("The second one at the same moment is told to ask again")
+        void otherRequest_isUnclear() {
+            // Act and Assert: the mail could be sent twice.
+            assertThatThrownBy(() -> bench.validator.ensureOnlyRequest(false, "send-1@example.test"))
+                    .isInstanceOf(BadGatewayException.class)
+                    .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("A request after one without an answer")
+    class EnsureSettled {
+
+        @Test
+        @DisplayName("When the earlier one is settled it goes on")
+        void allowedRequest_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureSettled(true, "send-1@example.test"))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("While the earlier one is open it is told to ask again")
+        void otherRequest_isUnclear() {
+            // Act and Assert: the mail could be sent twice.
+            assertThatThrownBy(() -> bench.validator.ensureSettled(false, "send-1@example.test"))
+                    .isInstanceOf(BadGatewayException.class)
+                    .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
+        }
+    }
+}

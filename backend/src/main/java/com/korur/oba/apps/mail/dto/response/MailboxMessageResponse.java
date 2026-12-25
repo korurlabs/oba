@@ -8,6 +8,9 @@ import lombok.Builder;
 // 3. Java SDK
 import java.util.List;
 
+// 4. Internal
+import com.korur.oba.apps.mail.enums.MailboxKey;
+
 /**
  * A whole mail: the fields of its row in a list, and what is inside it.
  *
@@ -25,6 +28,10 @@ public record MailboxMessageResponse(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         @JsonUnwrapped
         MailboxMessageSummaryResponse row,
+
+        @Schema(description = "The mailbox whose address it is from, which a draft goes on with; own when it is none "
+                + "of the user's", example = "own", requiredMode = Schema.RequiredMode.REQUIRED)
+        MailboxKey from,
 
         @Schema(description = "The text; an empty line parts two paragraphs", example = "Hello Ayla",
                 requiredMode = Schema.RequiredMode.REQUIRED)
@@ -48,7 +55,8 @@ public record MailboxMessageResponse(
         boolean isAutomatic,
 
         @Schema(description = "The files of the mail",
-                example = "[{\"id\":\"Gaaaaab\",\"name\":\"offer.pdf\",\"size\":48213}]",
+                example = "[{\"id\":\"Gaaaaab\",\"name\":\"offer.pdf\",\"contentType\":\"application/pdf\","
+                        + "\"size\":48213}]",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         List<MailboxAttachmentResponse> attachments
 ) {

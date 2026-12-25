@@ -7,7 +7,7 @@ import java.util.Objects;
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 
 /**
- * Makes the name a sender gave a file safe to show and to save under.
+ * Makes the name and the type a sender gave a file safe to pass on.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -38,6 +38,25 @@ public final class MailFileNameUtil {
         String shortName = shorten(visibleName.strip());
         // Something has to be left to call it by
         return selectName(shortName);
+    }
+
+    /**
+     * Cleans the type of a file.
+     *
+     * @param type the type the sender gave, or null
+     * @return the type, or that of an unknown file for anything that does not look like one
+     */
+    public static String cleanType(String type) {
+        // It only chooses an icon, and must not carry anything else into a header
+        return selectType(type);
+    }
+
+    private static String selectType(String type) {
+        // The sender can write anything there
+        if (type != null && MailboxConstant.CONTENT_TYPE.matcher(type).matches()) {
+            return type;
+        }
+        return MailboxConstant.TYPE_UNKNOWN;
     }
 
     private static String removeHiddenCharacters(String fileName) {

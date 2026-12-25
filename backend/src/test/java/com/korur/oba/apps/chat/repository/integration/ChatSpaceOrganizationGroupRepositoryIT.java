@@ -109,8 +109,8 @@ class ChatSpaceOrganizationGroupRepositoryIT extends ObaIntegrationTest {
         }
 
         @Test
-        @DisplayName("A deleted group finds no spaces")
-        void deletedGroup_findsNoSpaces() {
+        @DisplayName("A deleted group still finds the live spaces it stays assigned to")
+        void deletedGroup_findsItsLiveSpaces() {
             // Arrange: a deleted group is still assigned to the space.
             UUID deletedGroup = insertGroup(organizationId, true);
             insertSpaceGroupLink(spaceId, deletedGroup);
@@ -119,8 +119,8 @@ class ChatSpaceOrganizationGroupRepositoryIT extends ObaIntegrationTest {
             List<UUID> spacesOfTheGroup = chatSpaceOrganizationGroupRepository
                     .findSpaceIdsByOrganizationIdAndGroupId(organizationId, deletedGroup);
 
-            // Assert: no space is found.
-            assertThat(spacesOfTheGroup).isEmpty();
+            // Assert: the space is found, since the change is applied after the deletion committed.
+            assertThat(spacesOfTheGroup).containsExactly(spaceId);
         }
 
         @Test
