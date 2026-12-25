@@ -14,7 +14,9 @@ mock.module("../hooks/use-chat-messages", () => ({
     ],
   }),
 }));
-afterAll(() => mock.module("../hooks/use-chat-messages", () => actualMessages));
+afterAll(() => {
+  mock.module("../hooks/use-chat-messages", () => actualMessages);
+});
 
 const { chatMentionTrigger, ChatTypingLine } = await import("./chat-composer");
 

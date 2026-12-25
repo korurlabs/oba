@@ -104,6 +104,7 @@ const field = () => document.querySelector("input");
 const panel = () => document.querySelector("aside");
 const jump = () => panel()?.querySelector("li button") ?? null;
 const hasFocus = (element: Element | null) => !!element && document.activeElement === element;
+const status = () => panel()?.querySelector('[role="status"]')?.textContent;
 const key = (name: string) =>
   act(async () => {
     field()?.focus();
@@ -136,5 +137,19 @@ describe("ChatSearchField", () => {
     await act(async () => field()?.click());
     expect(typed).toEqual([true]);
     expect(!!panel()).toBe(true);
+  });
+});
+
+describe("ChatSearchPanel", () => {
+  test("tells a screen reader the state of the search", async () => {
+    answer = { isPending: true };
+    await render();
+    expect(status()).toBe(en.chat.search.loading);
+    answer = { data: { pages: [{ items: [] }] }, isPending: false };
+    await render();
+    expect(status()).toBe(en.chat.search.empty);
+    answer = { data: { pages: [{ items: [found] }] }, isPending: false };
+    await render();
+    expect(status()).toBe("1 message shown");
   });
 });

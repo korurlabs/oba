@@ -284,6 +284,7 @@
       "retry": "Try again",
       "empty": "No messages found.",
       "results": "Search results",
+      "resultCount": "{count, plural, one {# message shown} other {# messages shown}}",
       "loadMore": "Load more",
       "loadMoreError": "More results could not be loaded."
     },

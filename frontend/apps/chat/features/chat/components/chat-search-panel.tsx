@@ -330,63 +330,52 @@ function SearchResults({
     isFetchNextPageError,
   } = useChatSearch(text, author, channelId);
 
-  if (text.length < CHAT_SEARCH_MIN) {
-    return (
-      <p className="text-muted-foreground py-6 text-center text-xs">
-        {t("hint", { min: CHAT_SEARCH_MIN })}
-      </p>
-    );
-  }
-
-  if (isPending) {
-    return (
-      <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-xs">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        {t("loading")}
-      </div>
-    );
-  }
-
-  if (isError && !data) {
-    return (
-      <div role="alert" className="flex flex-col items-center gap-2 py-6 text-center">
-        <AlertCircle className="text-destructive h-5 w-5" />
-        <p className="text-foreground text-xs font-medium">{t("loadError")}</p>
-        {error?.message && <p className="text-muted-foreground text-xs">{error.message}</p>}
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-7"
-          disabled={isFetching}
-          onClick={() => void refetch()}
-        >
-          {t("retry")}
-        </Button>
-      </div>
-    );
-  }
-
-  const messages = data.pages.flatMap((page) => page.items);
-  if (messages.length === 0) {
-    return (
-      <div className="text-muted-foreground flex flex-col items-center gap-2 py-8 text-center text-xs">
-        <SearchX className="h-5 w-5" />
-        {t("empty")}
-      </div>
-    );
-  }
+  const messages = data?.pages.flatMap((page) => page.items) ?? [];
+  const tooShort = text.length < CHAT_SEARCH_MIN;
 
   return (
-    <div className="-mx-1.5 flex flex-col gap-1">
-      <ResultList text={text} messages={messages} onJump={onJump} />
-      <ChatLoadMore
-        hasNextPage={hasNextPage}
-        isFetchingNextPage={isFetchingNextPage}
-        isFetchNextPageError={isFetchNextPageError}
-        fetchNextPage={fetchNextPage}
-        labels={{ loadMore: t("loadMore"), loadMoreError: t("loadMoreError"), retry: t("retry") }}
-      />
-    </div>
+    <>
+      {/* Always in the page, so a screen reader hears each change of the state. */}
+      <div role="status" className="text-chat-muted text-center text-xs">
+        {tooShort ? (
+          <p className="py-6">{t("hint", { min: CHAT_SEARCH_MIN })}</p>
+        ) : isPending ? (
+          <p className="flex items-center justify-center gap-2 py-8">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            {t("loading")}
+          </p>
+        ) : !data ? null : messages.length === 0 ? (
+          <p className="flex flex-col items-center gap-2 py-8">
+            <SearchX className="h-5 w-5" aria-hidden />
+            {t("empty")}
+          </p>
+        ) : (
+          <span className="sr-only">{t("resultCount", { count: messages.length })}</span>
+        )}
+      </div>
+      {!tooShort && isError && !data && (
+        <div role="alert" className="flex flex-col items-center gap-2 py-6 text-center">
+          <AlertCircle className="text-destructive h-5 w-5" />
+          <p className="text-foreground text-xs font-medium">{t("loadError")}</p>
+          {error?.message && <p className="text-muted-foreground text-xs">{error.message}</p>}
+          <Button variant="outline" size="sm" className="h-7" disabled={isFetching} onClick={() => void refetch()}>
+            {t("retry")}
+          </Button>
+        </div>
+      )}
+      {!tooShort && messages.length > 0 && (
+        <div className="-mx-1.5 flex flex-col gap-1">
+          <ResultList text={text} messages={messages} onJump={onJump} />
+          <ChatLoadMore
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            isFetchNextPageError={isFetchNextPageError}
+            fetchNextPage={fetchNextPage}
+            labels={{ loadMore: t("loadMore"), loadMoreError: t("loadMoreError"), retry: t("retry") }}
+          />
+        </div>
+      )}
+    </>
   );
 }
 

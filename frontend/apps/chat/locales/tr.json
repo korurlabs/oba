@@ -284,6 +284,7 @@
       "retry": "Tekrar dene",
       "empty": "Mesaj bulunamadı.",
       "results": "Arama sonuçları",
+      "resultCount": "{count, plural, one {# mesaj gösteriliyor} other {# mesaj gösteriliyor}}",
       "loadMore": "Daha fazla yükle",
       "loadMoreError": "Daha fazla sonuç yüklenemedi."
     },

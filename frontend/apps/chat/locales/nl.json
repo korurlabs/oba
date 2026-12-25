@@ -284,6 +284,7 @@
       "retry": "Opnieuw proberen",
       "empty": "Geen berichten gevonden.",
       "results": "Zoekresultaten",
+      "resultCount": "{count, plural, one {# bericht getoond} other {# berichten getoond}}",
       "loadMore": "Meer laden",
       "loadMoreError": "Meer resultaten konden niet worden geladen."
     },
