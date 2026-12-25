@@ -104,7 +104,6 @@ export function ChatDirectConversation({
   const renderFooter = useCallback(
     (message: ChatMessageResponse) => (
       <>
-        {!message.deleted && !message.systemEvent && <ChatReactions message={message} canReact={canWrite} />}
         {message.thread && (
           <ChatThreadSummary
             thread={message.thread}
@@ -113,6 +112,7 @@ export function ChatDirectConversation({
             onOpen={setThreadId}
           />
         )}
+        {!message.deleted && !message.systemEvent && <ChatReactions message={message} canReact={canWrite} />}
       </>
     ),
     [canWrite, threadId],

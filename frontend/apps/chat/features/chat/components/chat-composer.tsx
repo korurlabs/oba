@@ -963,7 +963,7 @@ function ChatComposerEditor({
 
       <div
         className={cn(
-          "border-chat-border bg-chat-field focus-within:border-chat-blue/60 relative flex flex-col rounded-[3px] border transition-[border-color,box-shadow] focus-within:shadow-[0_0_0_3px_rgb(74_163_255/0.12),0_0_20px_rgb(74_163_255/0.12)]",
+          "border-chat-border bg-chat-field focus-within:border-chat-blue/60 relative flex flex-col rounded-[3px] border transition-[border-color,box-shadow] focus-within:shadow-chat-field",
           dragDepth > 0 && "border-chat-blue",
           visibleErrors.length > 0 && "border-chat-alert focus-within:border-chat-alert",
         )}
@@ -1026,7 +1026,7 @@ function ChatComposerEditor({
             label={editing ? t("save") : t("send")}
             onClick={submit}
             disabled={!canSubmit}
-            className="bg-chat-blue text-chat-ink hover:bg-chat-blue/90 hover:text-chat-ink shadow-[0_0_14px_rgb(74_163_255/0.35)] disabled:opacity-100"
+            className="bg-chat-blue text-chat-ink hover:bg-chat-blue/90 hover:text-chat-ink shadow-chat-send disabled:shadow-none"
           >
             <ArrowRight className="size-[15px]" strokeWidth={2} aria-hidden />
           </ComposerIconButton>

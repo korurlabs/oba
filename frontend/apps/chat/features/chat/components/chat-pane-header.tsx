@@ -8,16 +8,16 @@ import { cn } from "@oba/ui/lib/utils";
 export const CHAT_PANEL_BUTTON_ATTRIBUTE = "data-chat-panel-button";
 
 interface ChatPaneHeaderProps {
-  /** The sign before the name: # for a channel, @ for a person. */
+  /** The sign before the name, as the # of a channel. */
   glyph?: ReactNode;
   title: string;
-  /** What the channel is for, or who is in the conversation. */
+  /** What the channel is for. */
   topic?: string | null;
   /** The controls at the right. */
   children?: ReactNode;
 }
 
-/** The bar above the messages of a channel or a direct conversation. */
+/** The bar above the messages of a channel. */
 export function ChatPaneHeader({ glyph, title, topic, children }: ChatPaneHeaderProps) {
   return (
     <header className="text-chat-foreground relative flex h-[52px] shrink-0 items-center gap-2.5 pr-3 pl-[18px] max-md:gap-1.5 max-md:pl-3">
@@ -54,7 +54,7 @@ export function chatToolButtonClass(active = false): string {
   return cn(
     "focus-visible:ring-chat-blue relative grid size-[30px] shrink-0 cursor-pointer place-items-center rounded-[2px] outline-none transition-colors focus-visible:ring-2",
     active
-      ? "bg-chat-active text-chat-link after:bg-chat-blue after:absolute after:inset-x-[7px] after:-bottom-[11px] after:h-0.5 after:shadow-[0_0_8px_rgb(74_163_255/0.7)] after:content-['']"
+      ? "bg-chat-active text-chat-link after:bg-chat-blue after:absolute after:inset-x-[7px] after:-bottom-[11px] after:h-0.5 after:shadow-chat-tab after:content-['']"
       : "text-chat-muted hover:bg-chat-hover hover:text-chat-foreground",
   );
 }
