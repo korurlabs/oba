@@ -50,6 +50,7 @@
       "today": "Today",
       "yesterday": "Yesterday",
       "newMessagesDivider": "New messages",
+      "new": "New",
       "unreadBar": "{count, plural, one {# new message} other {# new messages}}",
       "unreadBarCapped": "{count}+ new messages",
       "unreadSince": "since {time}",
@@ -110,6 +111,11 @@
       "retry": "Retry"
     },
     "composer": {
+      "mention": "Mention someone",
+      "hints": {
+        "newLine": "New line",
+        "send": "Send"
+      },
       "placeholder": "Write a message",
       "placeholderChannel": "Message #{name}",
       "guest": "Guests can read the channel but cannot write in it.",
@@ -173,8 +179,8 @@
       "toggleOther": "{emoji} {count}. Add your reaction"
     },
     "typing": {
-      "one": "{name} is typing…",
-      "two": "{first} and {second} are typing…",
+      "one": "<b>{name}</b> is typing…",
+      "two": "<b>{first}</b> and <b>{second}</b> are typing…",
       "several": "Several people are typing…",
       "someone": "Someone"
     },
@@ -233,6 +239,7 @@
         "save": "Save"
       },
       "summary": {
+        "last": "last {time}",
         "replies": "{count, plural, =0 {No replies yet} one {# reply} other {# replies}}",
         "open": "Open the thread {title}"
       },
@@ -299,8 +306,8 @@
       "loadError": "Members could not be loaded.",
       "retry": "Try again",
       "empty": "No members",
-      "online": "Online ({count})",
-      "offline": "Offline ({count})",
+      "online": "Online · {count}",
+      "offline": "Offline · {count}",
       "statusOnline": "online",
       "statusOffline": "offline"
     },

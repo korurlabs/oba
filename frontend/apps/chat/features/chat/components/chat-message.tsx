@@ -14,18 +14,19 @@ import {
   type ChatReplyPreviewResponse,
   type ChatUserResponse,
 } from "../schemas";
-import { ChatAttachments, ChatPendingFiles, type ChatMessageSide } from "./chat-attachments";
+import { ChatAttachments, ChatPendingFiles } from "./chat-attachments";
 import { useChatMessageRow } from "./chat-message-actions";
 import { chatSystemText } from "../lib/chat-direct";
 import { ChatMessageContent } from "./chat-message-content";
 import { ChatReadReceiptMark } from "./chat-read-receipts";
 import {
-  ChatMessageBubble,
+  ChatEditedMark,
   ChatMessageLayout,
   ChatMessagePart,
+  ChatMessageText,
+  ChatPinnedMark,
   ChatRowFrame,
   HoverToolbar,
-  MessageMeta,
 } from "./chat-message-shell";
 import { ChatReplyPreview } from "./chat-reply-preview";
 
@@ -58,12 +59,11 @@ interface ChatMessageProps {
 }
 
 /**
- * One message of a channel or thread: avatar, name and time on the first
- * message of an author's group, the reply quote above, then the text in a
- * bubble, the files and the footer (reactions, thread summary). The reader's
- * own messages are mirrored to the right. A daily update and a shared pull
- * request fill the same bubble with their card; the deleted root of a thread
- * leaves a placeholder that keeps the thread reachable.
+ * One message of a channel or thread, at the left whoever wrote it: avatar,
+ * name and time on the first message of an author's group, the line of the
+ * message it answers, the text, the files and the footer (reactions, thread
+ * summary). The deleted root of a thread leaves a placeholder that keeps the
+ * thread reachable.
  */
 export const ChatMessage = memo(function ChatMessage({
   message,
@@ -79,16 +79,17 @@ export const ChatMessage = memo(function ChatMessage({
   const footer = renderFooter?.(message);
 
   if (message.deleted) {
-    // The server sends the placeholder without its author, so it cannot take a side.
     return (
       <ChatRowFrame rowId={message.id} grouped={false} highlighted={highlighted}>
-        <div className="flex gap-2">
-          <MessageSquareOff className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex gap-3">
+          <span className="flex w-8 shrink-0 justify-center">
+            <MessageSquareOff className="mt-0.5 size-4" aria-hidden />
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-[3px]">
             <div>
-              <p className="text-muted-foreground text-sm italic">{t("deleted")}</p>
+              <p className="text-sm text-chat-muted italic">{t("deleted")}</p>
               {message.thread && (
-                <p className="text-foreground text-xs font-medium">
+                <p className="text-xs font-medium text-chat-foreground">
                   {t("threadPlaceholder", { title: message.thread.title })}
                 </p>
               )}
@@ -107,9 +108,16 @@ export const ChatMessage = memo(function ChatMessage({
   }
 
   const own = !!meId && message.author?.userId === meId;
-  const side: ChatMessageSide = own ? "end" : "start";
+  const hasText = message.content.trim().length > 0;
+  const edited = message.editedAt ? <ChatEditedMark editedAt={message.editedAt} dates={dates} /> : null;
   // Only the reader's own messages carry ticks; the mark reads the conversation's receipts itself.
-  const receipt = own ? <ChatReadReceiptMark message={message} /> : undefined;
+  const marks =
+    message.pinnedAt || own ? (
+      <>
+        {message.pinnedAt && <ChatPinnedMark />}
+        {own && <ChatReadReceiptMark message={message} />}
+      </>
+    ) : undefined;
 
   const toolbar = interaction && <HoverToolbar row={interaction} />;
 
@@ -122,22 +130,16 @@ export const ChatMessage = memo(function ChatMessage({
       grouped={grouped}
       mentioned={message.mentionsMe || message.repliesToMe}
       highlighted={highlighted}
-      own={own}
       interaction={interaction}
     >
       <ChatMessageLayout
-        side={side}
         grouped={grouped}
         author={user}
         authorId={message.author?.userId}
         name={name}
         createdAt={message.createdAt}
         dates={dates}
-        meta={
-          <MessageMeta editedAt={message.editedAt} pinnedAt={message.pinnedAt} dates={dates}>
-            {receipt}
-          </MessageMeta>
-        }
+        marks={marks}
         quote={
           message.replyTo && (
             <ChatReplyPreview replyTo={message.replyTo} users={message.users} onJump={onJumpTo} />
@@ -148,14 +150,14 @@ export const ChatMessage = memo(function ChatMessage({
       >
         {message.forwarded && (
           <ChatMessagePart>
-            <span className="text-muted-foreground inline-flex items-center gap-1 text-[11px] italic">
+            <span className="inline-flex items-center gap-1 text-[11px] text-chat-label italic">
               <Forward className="h-3 w-3" aria-hidden />
               {t("forwarded")}
             </span>
           </ChatMessagePart>
         )}
-        {message.content.trim().length > 0 && (
-          <ChatMessageBubble side={side}>
+        {hasText && (
+          <ChatMessageText>
             <ChatMessageContent
               content={message.content}
               users={message.users}
@@ -163,12 +165,14 @@ export const ChatMessage = memo(function ChatMessage({
               linkedTickets={message.linkedTickets}
               meId={meId}
               mentionsMe={message.mentionsMe}
+              trailing={edited}
             />
-          </ChatMessageBubble>
+          </ChatMessageText>
         )}
         {message.attachments.length > 0 && (
           <ChatMessagePart>
-            <ChatAttachments attachments={message.attachments} side={side} className="mt-0" />
+            <ChatAttachments attachments={message.attachments} />
+            {!hasText && edited}
           </ChatMessagePart>
         )}
       </ChatMessageLayout>
@@ -201,7 +205,7 @@ function ChatSystemMessage({
   return (
     <ChatRowFrame rowId={message.id} grouped={false} highlighted={highlighted}>
       <p
-        className="text-muted-foreground mx-auto max-w-[85%] py-0.5 text-center text-xs"
+        className="mx-auto max-w-[85%] py-0.5 text-center text-xs text-chat-muted"
         title={dates.formatDateTime(message.createdAt)}
         suppressHydrationWarning
       >
@@ -236,7 +240,7 @@ interface ChatOutboxRowProps {
  * A message of this tab the server has not confirmed: dimmed with
  * "Sending…" while it is sent, "Not sent" with the reason, Retry and Delete
  * after a failure. Its text and files stay here until it is sent or deleted. The reader wrote it,
- * so it sits on the right as their sent messages do.
+ * so it shows as their sent messages do.
  */
 export function ChatOutboxRow({
   row,
@@ -258,11 +262,11 @@ export function ChatOutboxRow({
 
   const inGroup = grouped && !replyTo;
   return (
-    <ChatRowFrame rowId={`outbox-${row.clientNonce}`} grouped={inGroup} own>
+    <ChatRowFrame rowId={`outbox-${row.clientNonce}`} grouped={inGroup}>
       <ChatMessageLayout
-        side="end"
         grouped={inGroup}
         author={author}
+        authorId={meId}
         name={getDisplayName(author)}
         createdAt={row.createdAt}
         dates={dates}
@@ -273,7 +277,7 @@ export function ChatOutboxRow({
           failed ? (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs"
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
             >
               <span className="text-destructive inline-flex items-center gap-1 font-medium">
                 <AlertCircle className="h-3.5 w-3.5" aria-hidden />
@@ -300,7 +304,7 @@ export function ChatOutboxRow({
               </Button>
             </div>
           ) : (
-            <span className="text-muted-foreground inline-flex items-center justify-end gap-1 text-xs">
+            <span className="inline-flex items-center gap-1 text-xs text-chat-label">
               <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
               {t("pending")}
             </span>
@@ -308,11 +312,11 @@ export function ChatOutboxRow({
         }
       >
         <div
-          className={cn("flex w-full min-w-0 flex-col items-end gap-1.5", !failed && "opacity-60")}
+          className={cn("flex w-full min-w-0 flex-col items-start gap-[3px]", !failed && "opacity-60")}
           aria-busy={!failed}
         >
           {row.content.trim().length > 0 && (
-            <ChatMessageBubble side="end">
+            <ChatMessageText>
               <ChatMessageContent
                 content={row.content}
                 users={users}
@@ -321,9 +325,9 @@ export function ChatOutboxRow({
                 meId={meId}
                 mentionsMe={false}
               />
-            </ChatMessageBubble>
+            </ChatMessageText>
           )}
-          <ChatPendingFiles files={row.files} side="end" />
+          <ChatPendingFiles files={row.files} />
         </div>
       </ChatMessageLayout>
     </ChatRowFrame>

@@ -21,7 +21,7 @@ interface ChatDirectHeaderProps {
 export function ChatDirectHeader({ title, subtitle, onBack, leading, actions, onClose }: ChatDirectHeaderProps) {
   const t = useTranslations("chat.direct");
   return (
-    <header className="border-border flex h-14 shrink-0 items-center gap-2 border-b px-2">
+    <header className="text-chat-foreground relative flex h-[52px] shrink-0 items-center gap-2 px-2">
       {onBack && (
         <Button variant="ghost" size="icon-sm" onClick={onBack} aria-label={t("back")}>
           <ArrowLeft />
@@ -29,13 +29,14 @@ export function ChatDirectHeader({ title, subtitle, onBack, leading, actions, on
       )}
       {leading}
       <div className={onBack || leading ? "min-w-0 flex-1" : "min-w-0 flex-1 pl-2"}>
-        <h2 className="text-foreground truncate text-sm font-semibold">{title}</h2>
-        {subtitle && <p className="text-muted-foreground truncate text-xs">{subtitle}</p>}
+        <h2 className="truncate text-[14.5px] leading-5 font-semibold">{title}</h2>
+        {subtitle && <p className="text-chat-muted truncate text-[11.5px]">{subtitle}</p>}
       </div>
       {actions}
       <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t("close")}>
         <X />
       </Button>
+      <span aria-hidden className="bg-chat-hairline absolute inset-x-0 bottom-0 h-px" />
     </header>
   );
 }

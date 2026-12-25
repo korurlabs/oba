@@ -20,7 +20,7 @@ import { ChatUserAvatar } from "./chat-user-avatar";
 const SNIPPET_LENGTH = 80;
 
 const CHIP_CLASS =
-  "inline-flex max-w-full min-w-0 items-center gap-1 rounded-none border px-1 py-px align-middle text-[13px] leading-5";
+  "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-[2px] border px-1.5 align-middle text-xs leading-5";
 
 /**
  * A loaded chip is about one line of text wide (`max-w-md` on the chip) and
@@ -65,7 +65,7 @@ export function ChatMessageLinkPreview({ link, onJump }: ChatMessageLinkPreviewP
 
   if (unavailable) {
     return (
-      <span className={cn(CHIP_CLASS, "bg-muted/60 text-muted-foreground italic")} title={link.href}>
+      <span className={cn(CHIP_CLASS, "border-chat-border text-chat-muted italic")} title={link.href}>
         <MessageSquareText className="size-3.5 shrink-0" aria-hidden />
         {t("messageLink.unavailable")}
       </span>
@@ -74,7 +74,7 @@ export function ChatMessageLinkPreview({ link, onJump }: ChatMessageLinkPreviewP
 
   const jump = onJump ? () => onJump(link.messageId, threadId, channelId) : undefined;
   const interactiveClass =
-    "border-primary/30 bg-primary/5 text-primary hover:bg-primary/10 focus-visible:ring-ring cursor-pointer text-left focus-visible:ring-2 focus-visible:outline-none";
+    "border-chat-chip-border bg-chat-chip text-chat-link hover:bg-chat-active focus-visible:ring-ring cursor-pointer text-left focus-visible:ring-2 focus-visible:outline-none";
 
   if (isPending || failed || !message) {
     const label = failed ? t("messageLink.error") : t("messageLink.loading");
@@ -93,7 +93,7 @@ export function ChatMessageLinkPreview({ link, onJump }: ChatMessageLinkPreviewP
         {body}
       </button>
     ) : (
-      <span role="status" aria-label={label} title={link.href} className={cn(CHIP_CLASS, "border-primary/30 bg-primary/5 text-primary")}>
+      <span role="status" aria-label={label} title={link.href} className={cn(CHIP_CLASS, "border-chat-chip-border bg-chat-chip text-chat-link")}>
         {body}
       </span>
     );
@@ -129,9 +129,9 @@ export function ChatMessageLinkPreview({ link, onJump }: ChatMessageLinkPreviewP
           truncates inside the chip's border. Such a name leaves the snippet and thread no
           room; they and their gaps are clipped (here and on the chip), so the thread's
           icon is never drawn past the border. */}
-      <span className="text-foreground/80 min-w-0 truncate">{snippet}</span>
+      <span className="min-w-0 text-chat-text truncate">{snippet}</span>
       {thread && (
-        <span className="text-muted-foreground inline-flex min-w-0 shrink items-center gap-0.5 overflow-hidden">
+        <span className="inline-flex min-w-0 text-chat-muted shrink items-center gap-0.5 overflow-hidden">
           <Hash className="size-3 shrink-0" aria-hidden />
           <span className="truncate">{t("messageLink.inThread", { title: thread.title })}</span>
         </span>
@@ -152,7 +152,7 @@ export function ChatMessageLinkPreview({ link, onJump }: ChatMessageLinkPreviewP
           {body}
         </button>
       ) : (
-        <span title={link.href} className={cn(CHIP_CLASS, "max-w-md overflow-hidden border-primary/30 bg-primary/5 text-primary")}>
+        <span title={link.href} className={cn(CHIP_CLASS, "max-w-md overflow-hidden border-chat-chip-border bg-chat-chip text-chat-link")}>
           {body}
         </span>
       )}

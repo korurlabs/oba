@@ -50,6 +50,7 @@
       "today": "Bugün",
       "yesterday": "Dün",
       "newMessagesDivider": "Yeni mesajlar",
+      "new": "Yeni",
       "unreadBar": "{count, plural, one {# yeni mesaj} other {# yeni mesaj}}",
       "unreadBarCapped": "{count}+ yeni mesaj",
       "unreadSince": "{time} itibarıyla",
@@ -110,6 +111,11 @@
       "retry": "Tekrar dene"
     },
     "composer": {
+      "mention": "Birinden bahset",
+      "hints": {
+        "newLine": "Yeni satır",
+        "send": "Gönder"
+      },
       "placeholder": "Bir mesaj yaz",
       "placeholderChannel": "#{name} kanalına mesaj yaz",
       "guest": "Misafirler kanalı okuyabilir ancak yazamaz.",
@@ -173,8 +179,8 @@
       "toggleOther": "{emoji} {count}. Tepkinizi ekleyin"
     },
     "typing": {
-      "one": "{name} yazıyor…",
-      "two": "{first} ve {second} yazıyor…",
+      "one": "<b>{name}</b> yazıyor…",
+      "two": "<b>{first}</b> ve <b>{second}</b> yazıyor…",
       "several": "Birkaç kişi yazıyor…",
       "someone": "Birisi"
     },
@@ -233,6 +239,7 @@
         "save": "Kaydet"
       },
       "summary": {
+        "last": "son {time}",
         "replies": "{count, plural, =0 {Henüz yanıt yok} one {# yanıt} other {# yanıt}}",
         "open": "{title} konusunu aç"
       },
@@ -299,8 +306,8 @@
       "loadError": "Üyeler yüklenemedi.",
       "retry": "Tekrar dene",
       "empty": "Üye yok",
-      "online": "Çevrimiçi ({count})",
-      "offline": "Çevrimdışı ({count})",
+      "online": "Çevrimiçi · {count}",
+      "offline": "Çevrimdışı · {count}",
       "statusOnline": "çevrimiçi",
       "statusOffline": "çevrimdışı"
     },

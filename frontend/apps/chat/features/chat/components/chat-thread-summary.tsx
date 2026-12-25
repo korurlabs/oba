@@ -2,37 +2,18 @@
 
 import { memo } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { Archive, ChevronRight, Lock, MessagesSquare } from "lucide-react";
+import { Archive, Lock, MessageCircle } from "lucide-react";
+import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { cn } from "@oba/ui/lib/utils";
-import { UserAvatarStack, type UserAvatarUser } from "@/components/ui/user-avatar";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import type { ChatThreadStatus, ChatThreadSummaryResponse, ChatUserResponse } from "../schemas";
-import { useChatPresence } from "../hooks/use-chat-presence";
+import { chatPersonTone } from "../lib/chat-person-tone";
 
 /** Relative times ("5 minutes ago") are refreshed this often. */
 const RELATIVE_TIME_REFRESH_MS = 60_000;
 
 /** The summary shows this many member avatars before "+N". */
 const SUMMARY_AVATARS = 3;
-
-/** Turns the users of a page into avatars, in the order of `userIds`, skipping unknown IDs. */
-export function chatThreadAvatarUsers(
-  userIds: readonly string[],
-  users: Record<string, ChatUserResponse>,
-  presence?: (userId: string) => boolean | undefined,
-): UserAvatarUser[] {
-  return userIds.flatMap((userId) => {
-    const user = users[userId];
-    if (!user) return [];
-    return [
-      {
-        firstName: user.firstName ?? undefined,
-        lastName: user.lastName ?? undefined,
-        email: user.email ?? undefined,
-        online: presence?.(userId),
-      },
-    ];
-  });
-}
 
 /**
  * The time to show for a server timestamp in a relative time ("5 minutes
@@ -41,6 +22,39 @@ export function chatThreadAvatarUsers(
  */
 export function chatPastTime(at: string, now: Date): Date {
   return new Date(Math.min(new Date(at).getTime(), now.getTime()));
+}
+
+/** The small overlapping avatars of a thread's people, in their own colours, and "+N" for the rest. */
+export function ChatThreadPeople({
+  people,
+  total,
+  ringClassName = "ring-chat-side",
+}: {
+  people: readonly ChatUserResponse[];
+  total: number;
+  /** The colour of the surface they stand on, which cuts one avatar out of the next. */
+  ringClassName?: string;
+}) {
+  const shown = people.slice(0, SUMMARY_AVATARS);
+  const others = total - shown.length;
+  return (
+    <span className="flex shrink-0 items-center pl-1">
+      {shown.map((user) => (
+        <UserAvatar
+          key={user.userId}
+          user={{
+            firstName: user.firstName ?? undefined,
+            lastName: user.lastName ?? undefined,
+            email: user.email ?? undefined,
+          }}
+          showName={false}
+          avatarClassName={cn("-ml-1 size-4 ring-2", ringClassName)}
+          fallbackClassName={cn("text-[6.5px] font-bold", chatPersonTone(user.userId).avatar)}
+        />
+      ))}
+      {others > 0 && <span className="pl-1 font-mono text-[10px] text-chat-label">+{others}</span>}
+    </span>
+  );
 }
 
 /**
@@ -86,7 +100,7 @@ export function ChatThreadStatusChip({ status, className }: { status: ChatThread
   return (
     <span
       className={cn(
-        "border-border bg-muted text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-none border px-1.5 py-px text-[11px] font-medium",
+        "inline-flex shrink-0 items-center gap-1 rounded-[2px] border border-chat-border px-1.5 py-px text-[11px] font-medium text-chat-muted",
         className,
       )}
     >
@@ -106,10 +120,10 @@ interface ChatThreadSummaryProps {
 }
 
 /**
- * The line under a message that started a thread, Discord style: the title,
- * the reply count, the time of the last reply, the chip of a closed or
- * archived thread and up to three member avatars with "+N". Clicking it
- * opens the thread in the side panel.
+ * The card under a message that started a thread, joined to the author's
+ * avatar by a bent line: the title, up to three members with "+N", the reply
+ * count, the time of the last reply and the chip of a closed or archived
+ * thread. Clicking it opens the thread in the side panel.
  */
 export const ChatThreadSummary = memo(function ChatThreadSummary({
   thread,
@@ -117,37 +131,47 @@ export const ChatThreadSummary = memo(function ChatThreadSummary({
   active = false,
   onOpen,
 }: ChatThreadSummaryProps) {
-  const presence = useChatPresence();
   const t = useTranslations("chat.thread");
-  const avatars = chatThreadAvatarUsers(thread.memberPreviewIds, users, presence);
+  const { dayKey, formatDate, formatTime } = useDateFormat();
+  const now = useNow({ updateInterval: RELATIVE_TIME_REFRESH_MS });
+  const people = thread.memberPreviewIds.flatMap((userId) => users[userId] ?? []);
+  const today = dayKey(thread.lastMessageAt) === dayKey(now);
 
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(thread.threadId)}
-      aria-label={t("summary.open", { title: thread.title })}
-      aria-current={active ? "true" : undefined}
-      className={cn(
-        "border-border bg-muted/30 hover:bg-muted group/thread flex w-full max-w-xl items-center gap-2.5 rounded-md border px-2.5 py-1.5 text-left transition-colors",
-        "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
-        active && "border-primary/50 bg-primary/5",
-      )}
-    >
-      <MessagesSquare className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-2.5">
-        <span className="text-foreground truncate text-sm font-semibold">{thread.title}</span>
-        <ChatThreadActivity
-          messageCount={thread.messageCount}
-          lastMessageAt={thread.lastMessageAt}
-          className="text-primary shrink-0"
-        />
-      </div>
-      <ChatThreadStatusChip status={thread.status} />
-      <UserAvatarStack users={avatars} total={thread.memberCount} max={SUMMARY_AVATARS} size="xs" />
-      <ChevronRight
-        className="text-muted-foreground h-4 w-4 shrink-0 opacity-0 transition-opacity group-hover/thread:opacity-100"
+    <div className="mt-0.5 -ml-7 flex max-w-[calc(100%+1.75rem)] items-start">
+      <span
         aria-hidden
+        className="mr-1.5 h-[18px] w-[22px] shrink-0 rounded-bl-[4px] border-b-[1.5px] border-l-[1.5px] border-chat-border"
       />
-    </button>
+      <button
+        type="button"
+        onClick={() => onOpen(thread.threadId)}
+        aria-label={t("summary.open", { title: thread.title })}
+        aria-current={active ? "true" : undefined}
+        className={cn(
+          "focus-visible:ring-ring flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 rounded-[2px] border border-chat-border bg-chat-card px-2.5 py-[7px] text-left text-[12.5px] leading-tight text-chat-foreground transition-colors hover:border-chat-chip-border focus-visible:ring-2 focus-visible:outline-none",
+          active && "border-chat-blue/70",
+        )}
+      >
+        <MessageCircle className="size-3.5 shrink-0 stroke-[1.8] text-chat-link" aria-hidden />
+        <span className="min-w-0 truncate font-semibold">{thread.title}</span>
+        <ChatThreadPeople people={people} total={thread.memberCount} ringClassName="ring-chat-card" />
+        <span className="shrink-0 font-mono text-[11px] text-chat-link">
+          {t("summary.replies", { count: thread.messageCount })}
+        </span>
+        {thread.messageCount > 0 && (
+          <time
+            dateTime={thread.lastMessageAt}
+            className="shrink-0 text-[11.5px] text-chat-label"
+            suppressHydrationWarning
+          >
+            {t("summary.last", {
+              time: today ? formatTime(thread.lastMessageAt) : formatDate(thread.lastMessageAt, "monthDay"),
+            })}
+          </time>
+        )}
+        <ChatThreadStatusChip status={thread.status} />
+      </button>
+    </div>
   );
 });

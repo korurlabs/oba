@@ -22,7 +22,7 @@ import {
   LockOpen,
   LogIn,
   LogOut,
-  MessagesSquare,
+  MessageCircle,
   Pencil,
   SearchX,
   X,
@@ -31,6 +31,7 @@ import {
 import { isApiError } from "@oba/shared/api/axios";
 import { Sheet, SheetContent, SheetTitle } from "@oba/ui/components/sheet";
 import { useIsMobile } from "@oba/ui/hooks/use-mobile";
+import { cn } from "@oba/ui/lib/utils";
 import { Button } from "@oba/ui/sky/button";
 import {
   DropdownMenu,
@@ -46,7 +47,7 @@ import { FormFieldWrapper } from "@/components/ui/form-fields/form-field-wrapper
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
-import { getDisplayName, UserAvatarStack, type UserAvatarUser } from "@/components/ui/user-avatar";
+import { getDisplayName } from "@/components/ui/user-avatar";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { useChatMeId, useChatThread } from "../hooks/use-chat-messages";
 import {
@@ -80,8 +81,8 @@ import { ChatReadReceiptsProvider } from "./chat-read-receipts";
 import { ChatMessageList, type ChatMessageListHandle } from "./chat-message-list";
 import { ChatReactions } from "./chat-reactions";
 import { chatReplyPreviewOf } from "./chat-reply-preview";
-import { ChatThreadStatusChip, chatPastTime } from "./chat-thread-summary";
-import { useChatPresence } from "../hooks/use-chat-presence";
+import { CHAT_SIDE_SURFACE } from "./chat-side-panel";
+import { ChatThreadPeople, ChatThreadStatusChip, chatPastTime } from "./chat-thread-summary";
 import { useChatTextLabels } from "../hooks/use-chat-text-labels";
 
 // ── Default title ───────────────────────────────────────────────────
@@ -171,7 +172,7 @@ function PanelResizeHandle({ width, onResize }: { width: number; onResize: (widt
       tabIndex={0}
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
-      className="bg-border hover:bg-primary/40 focus-visible:bg-primary/60 hidden w-px shrink-0 cursor-col-resize touch-none outline-none transition-colors after:absolute after:inset-y-0 after:-left-1.5 after:w-3 after:content-[''] md:relative md:block"
+      className="bg-chat-border hover:bg-chat-blue/60 focus-visible:bg-chat-blue hidden w-px shrink-0 cursor-col-resize touch-none outline-none transition-colors after:absolute after:inset-y-0 after:-left-1.5 after:w-3 after:content-[''] md:relative md:block"
     />
   );
 }
@@ -203,7 +204,7 @@ export function ChatThreadColumn({ open, onClose, children }: ChatThreadColumnPr
           side="right"
           showCloseButton={false}
           aria-describedby={undefined}
-          className="w-full gap-0 p-0 sm:max-w-none"
+          className={cn(CHAT_SIDE_SURFACE, "w-full gap-0 p-0 sm:max-w-none")}
         >
           <SheetTitle className="sr-only">{t("panelLabel")}</SheetTitle>
           {children}
@@ -220,7 +221,7 @@ export function ChatThreadColumn({ open, onClose, children }: ChatThreadColumnPr
         {...{ [CHAT_THREAD_PANEL_ATTRIBUTE]: "" }}
         aria-label={t("panelLabel")}
         style={{ width }}
-        className="bg-card hidden min-h-0 shrink-0 flex-col md:flex"
+        className={cn(CHAT_SIDE_SURFACE, "hidden min-h-0 shrink-0 flex-col md:flex")}
       >
         {children}
       </aside>
@@ -285,16 +286,16 @@ function PanelHeader({
 }) {
   const t = useTranslations("chat.thread");
   return (
-    <header className="border-border flex shrink-0 flex-col gap-1.5 border-b px-4 py-3">
-      <div className="flex items-start gap-2">
-        <MessagesSquare className="text-muted-foreground mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+    <header className="border-chat-border flex shrink-0 flex-col gap-1.5 border-b py-2.5 pr-3 pl-[18px]">
+      <div className="flex items-start gap-2.5">
+        <MessageCircle className="text-chat-link mt-0.5 size-4 shrink-0" strokeWidth={1.8} aria-hidden />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h2 className="text-foreground truncate text-base font-semibold">{title}</h2>
+          <h2 className="text-chat-foreground truncate text-sm leading-5 font-semibold">{title}</h2>
           {details}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {children}
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t("close")}>
+          <Button variant="ghost" size="icon-sm" className="text-chat-muted hover:bg-chat-hover rounded-[2px]" onClick={onClose} aria-label={t("close")}>
             <X />
           </Button>
         </div>
@@ -323,7 +324,7 @@ function RootMessage({
   );
 
   return (
-    <div className="border-border max-h-[40%] shrink-0 overflow-y-auto border-b pt-1 pb-3">
+    <div className="border-chat-border max-h-[40%] shrink-0 overflow-y-auto border-b pt-1 pb-3">
       <ChatMessage
         message={root}
         meId={meId}
@@ -341,18 +342,6 @@ function RootMessage({
 
 type OpenThreadProps = Omit<ChatThreadPanelProps, "threadId" | "draftRoot"> & { threadId: string };
 
-function toAvatarUsers(
-  thread: ChatThreadResponse,
-  presence: (userId: string) => boolean | undefined,
-): UserAvatarUser[] {
-  return thread.members.map((member) => ({
-    firstName: member.firstName ?? undefined,
-    lastName: member.lastName ?? undefined,
-    email: member.email ?? undefined,
-    online: presence(member.userId),
-  }));
-}
-
 function OpenThread({
   threadId,
   focusComposer: focusComposerOnOpen,
@@ -366,7 +355,6 @@ function OpenThread({
   listRef,
   composerRef,
 }: OpenThreadProps) {
-  const presence = useChatPresence();
   const t = useTranslations("chat.thread");
   const canWrite = useChatCanWrite();
   const { data: thread, error, isPending, isFetching, refetch } = useChatThread(threadId);
@@ -447,7 +435,6 @@ function OpenThread({
   }
 
   const membership = join.isPending || leave.isPending;
-  const avatars = toAvatarUsers(thread, presence);
   const closed = thread.status === "CLOSED";
 
   return (
@@ -456,8 +443,8 @@ function OpenThread({
         title={thread.title}
         onClose={onClose}
         details={
-          <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-            <UserAvatarStack users={avatars} max={3} size="xs" />
+          <div className="text-chat-label flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px]">
+            <ChatThreadPeople people={thread.members} total={thread.members.length} />
             <span>{t("members", { count: thread.members.length })}</span>
           </div>
         }
@@ -514,7 +501,7 @@ function OpenThread({
           </ChatReadReceiptsProvider>
         </ChatMessageActionsProvider>
         {thread.status === "ARCHIVED" && (
-          <p className="text-muted-foreground flex shrink-0 items-center gap-1.5 px-4 pt-2 text-xs">
+          <p className="text-chat-muted flex shrink-0 items-center gap-1.5 px-[18px] pt-2 text-xs">
             <Archive className="h-3.5 w-3.5 shrink-0" aria-hidden />
             {t("archivedHint")}
           </p>
@@ -572,7 +559,7 @@ function ThreadStatusDetails({ thread }: { thread: ChatThreadResponse }) {
   const shownAt = at ? chatPastTime(at, now) : null;
 
   return (
-    <p className="text-muted-foreground flex min-w-0 items-center gap-1.5 pl-7 text-xs">
+    <p className="text-chat-label flex min-w-0 items-center gap-1.5 pl-[26px] text-[11.5px]">
       <ChatThreadStatusChip status={thread.status} />
       {who && <span className="truncate">{who}</span>}
       {at && shownAt && (
@@ -628,7 +615,7 @@ function ThreadStatusMenu({ thread }: { thread: ChatThreadResponse }) {
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={t("menu")} disabled={change.isPending}>
+              <Button variant="ghost" size="icon-sm" className="text-chat-muted hover:bg-chat-hover rounded-[2px]" aria-label={t("menu")} disabled={change.isPending}>
                 {change.isPending ? <Loader2 className="animate-spin" /> : <Ellipsis />}
               </Button>
             </DropdownMenuTrigger>
@@ -666,7 +653,7 @@ function ClosedThreadNotice({ thread }: { thread: ChatThreadResponse }) {
   return (
     <div
       role="status"
-      className="border-border bg-muted/40 m-3 flex shrink-0 items-center gap-3 rounded-md border px-3 py-2.5"
+      className="border-chat-border bg-chat-field m-3 flex shrink-0 items-center gap-3 rounded-[3px] border px-3 py-2.5"
     >
       <Lock className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden />
       <div className="flex min-w-0 flex-1 flex-col">
@@ -705,7 +692,7 @@ function IconAction({
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} onClick={onClick}>
+          <Button variant="ghost" size="icon-sm" className="text-chat-muted hover:bg-chat-hover rounded-[2px]" aria-label={label} disabled={disabled} onClick={onClick}>
             {children}
           </Button>
         </TooltipTrigger>
@@ -755,7 +742,7 @@ function ThreadSettings({ thread }: { thread: ChatThreadResponse }) {
         <Tooltip>
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={t("settings.title")}>
+              <Button variant="ghost" size="icon-sm" className="text-chat-muted hover:bg-chat-hover rounded-[2px]" aria-label={t("settings.title")}>
                 <Pencil />
               </Button>
             </PopoverTrigger>
@@ -892,7 +879,7 @@ function ThreadDraft({ root, onClose, onOpenThread, onJumpToChannelMessage }: Th
               {create.isPending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <MessagesSquare className="h-3.5 w-3.5" />
+                <MessageCircle className="h-3.5 w-3.5" />
               )}
               {t("create")}
             </Button>

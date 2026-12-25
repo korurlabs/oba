@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { AlertCircle, Info, Loader2 } from "lucide-react";
+import { AlertCircle, Info, Loader2, Users, X } from "lucide-react";
 import { Button } from "@oba/ui/sky/button";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { UserAvatar, UserAvatarStack } from "@/components/ui/user-avatar";
@@ -12,17 +12,21 @@ import { useChatDirectConversation, useChatDirectGone } from "../../hooks/use-ch
 import { CHAT_KEYS } from "../../hooks/query-keys";
 import { useChatMeId, useChatOrganizationId } from "../../hooks/use-chat-messages";
 import { useChatRealtime } from "../../hooks/use-chat-realtime";
+import { useChatSidePanel } from "../../hooks/use-chat-side-panel";
 import { useChatUnreadMarker } from "../../hooks/use-mark-read";
 import { useTypingUsers } from "../../hooks/use-typing-users";
 import { chatDirectPanel } from "../../lib/chat-direct-panel";
 import { ChatDirectKind, type ChatMessageResponse, type ChatSignal } from "../../schemas";
 import { ChatComposer, useChatCanWrite, type ChatComposerHandle } from "../chat-composer";
 import { ChatConnectionBanner } from "../chat-connection-banner";
+import { ChatMembersPanel } from "../chat-members-panel";
 import { ChatMessageActionsProvider } from "../chat-message-actions";
 import { ChatMessageList, type ChatMessageListHandle } from "../chat-message-list";
+import { ChatPaneHeader, ChatPanelButton, chatToolButtonClass } from "../chat-pane-header";
 import { ChatReactions } from "../chat-reactions";
 import { ChatReadReceiptsProvider } from "../chat-read-receipts";
-import { ChatThreadPanel } from "../chat-thread-panel";
+import { ChatThreadColumn, ChatThreadPanel } from "../chat-thread-panel";
+import { ChatSidePanel } from "../chat-side-panel";
 import { ChatThreadSummary } from "../chat-thread-summary";
 import { ChatDirectHeader } from "./chat-direct-header";
 import { useChatDirectDisplay } from "./use-direct-display";
@@ -40,17 +44,22 @@ import { useChatDirectDisplay } from "./use-direct-display";
 export function ChatDirectConversation({
   channelId,
   jumpTo = null,
+  onJumpConsumed,
   onBack = () => chatDirectPanel.inbox(),
   onClose,
 }: {
   channelId: string;
   /** A message to open at, from a search; null opens at the newest or the unread divider. */
   jumpTo?: string | null;
+  /** Called once a jump is handled, so the page can drop it from its address. */
+  onJumpConsumed?: () => void;
   /** Back to the list; the panel's inbox by default, none on the conversation's own page. */
   onBack?: (() => void) | null;
   onClose: () => void;
 }) {
   const t = useTranslations("chat.direct");
+  const tMembers = useTranslations("chat.members");
+  const tPresence = useTranslations("presence");
   const meId = useChatMeId();
   const { data: conversation, isPending, isError, error, refetch, isFetching } = useChatDirectConversation(channelId);
   // Deleted, left or removed: React Query keeps the last data, so this is checked before it.
@@ -90,6 +99,22 @@ export function ChatDirectConversation({
   const focusComposer = useCallback(() => composerRef.current?.focus(), []);
   const onNewestShown = useCallback(() => clearNewMessageCount(null), [clearNewMessageCount]);
   const closeThread = useCallback(() => setThreadId(null), []);
+  // The message to show next: the one of the link, or one that the open thread quotes. Each is shown once.
+  const [jump, setJump] = useState(jumpTo);
+  const [linkedJump, setLinkedJump] = useState(jumpTo);
+  if (linkedJump !== jumpTo) {
+    setLinkedJump(jumpTo);
+    if (jumpTo) {
+      setJump(jumpTo);
+      // The message is in the conversation, which an open thread would cover on a phone.
+      setThreadId(null);
+    }
+  }
+  const jumpInConversation = useCallback((messageId: string) => setJump(messageId), []);
+  const consumeJump = useCallback(() => {
+    setJump(null);
+    onJumpConsumed?.();
+  }, [onJumpConsumed]);
   const onThreadNewestShown = useCallback(
     () => (threadId ? clearNewMessageCount(threadId) : undefined),
     [clearNewMessageCount, threadId],
@@ -104,7 +129,6 @@ export function ChatDirectConversation({
   const renderFooter = useCallback(
     (message: ChatMessageResponse) => (
       <>
-        {!message.deleted && !message.systemEvent && <ChatReactions message={message} canReact={canWrite} />}
         {message.thread && (
           <ChatThreadSummary
             thread={message.thread}
@@ -113,12 +137,16 @@ export function ChatDirectConversation({
             onOpen={setThreadId}
           />
         )}
+        {!message.deleted && !message.systemEvent && <ChatReactions message={message} canReact={canWrite} />}
       </>
     ),
     [canWrite, threadId],
   );
 
   const back = onBack ?? undefined;
+  // On its own page the conversation has a channel's header and panels; the floating panel has no room for them.
+  const page = onBack === null;
+  const sidePanel = useChatSidePanel({ threadOpen: !!threadId, onCloseThread: closeThread, initial: null });
 
   if (gone || !conversation) {
     return (
@@ -152,54 +180,82 @@ export function ChatDirectConversation({
   const group = conversation.kind === ChatDirectKind.GROUP;
   const title = display.title(conversation);
   const avatars = display.avatars(conversation);
+  const online = avatars[0]?.online;
+  const presence = online === undefined || online === null ? null : tPresence(online ? "online" : "offline");
+  const memberCount = t("memberCount", { count: conversation.memberIds.length });
+  const showInfo = () => chatDirectPanel.show({ kind: "info", id: conversation.id });
+  const thread = threadId && (
+    <ChatThreadPanel
+      threadId={threadId}
+      draftRoot={null}
+      focusComposer={false}
+      onClose={closeThread}
+      onOpenThread={setThreadId}
+      onJumpToChannelMessage={page ? jumpInConversation : closeThread}
+      typingUserIds={typingUserIds(threadId)}
+      newMessageCount={threadNewMessageCount}
+      onNewestShown={onThreadNewestShown}
+    />
+  );
 
   return (
     // Every write goes to this conversation, which no route names.
     <ChatReadableChannelProvider value={conversation.id}>
-      <ChatDirectHeader
-        title={title}
-        subtitle={group ? t("memberCount", { count: conversation.memberIds.length }) : undefined}
-        onBack={back}
-        onClose={onClose}
-        leading={
-          group ? (
-            <UserAvatarStack users={avatars} max={2} total={avatars.length} size="sm" />
-          ) : (
-            <UserAvatar user={avatars[0] ?? {}} size="sm" showName={false} />
-          )
-        }
-        actions={
-          group ? (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => chatDirectPanel.show({ kind: "info", id: conversation.id })}
-              aria-label={t("info")}
-              title={t("info")}
-            >
-              <Info />
-            </Button>
-          ) : undefined
-        }
-      />
-      <ChatConnectionBanner />
-      {threadId ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <ChatThreadPanel
-            threadId={threadId}
-            draftRoot={null}
-            focusComposer={false}
-            onClose={closeThread}
-            onOpenThread={setThreadId}
-            onJumpToChannelMessage={closeThread}
-            typingUserIds={typingUserIds(threadId)}
-            newMessageCount={threadNewMessageCount}
-            onNewestShown={onThreadNewestShown}
-          />
-        </div>
+      {page ? (
+        <ChatPaneHeader glyph="@" title={title} topic={group ? memberCount : presence}>
+          <div className="flex shrink-0 items-center gap-2.5 max-md:gap-0.5">
+            {group && (
+              <>
+                <ChatPanelButton
+                  label={tMembers("button")}
+                  Icon={Users}
+                  active={sidePanel.panel === "members"}
+                  onClick={() => sidePanel.toggle("members")}
+                />
+                <button type="button" className={chatToolButtonClass()} onClick={showInfo} aria-label={t("info")} title={t("info")}>
+                  <Info aria-hidden className="size-[17px]" strokeWidth={1.7} />
+                </button>
+              </>
+            )}
+            <button type="button" className={chatToolButtonClass()} onClick={onClose} aria-label={t("close")} title={t("close")}>
+              <X aria-hidden className="size-[17px]" strokeWidth={1.7} />
+            </button>
+          </div>
+        </ChatPaneHeader>
       ) : (
-        <>
-          <div className="flex min-h-0 flex-1 flex-col">
+        <ChatDirectHeader
+          title={title}
+          subtitle={group ? memberCount : undefined}
+          onBack={back}
+          onClose={onClose}
+          leading={
+            group ? (
+              <UserAvatarStack users={avatars} max={2} total={avatars.length} size="sm" />
+            ) : (
+              <UserAvatar user={avatars[0] ?? {}} size="sm" showName={false} />
+            )
+          }
+          actions={
+            group ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={showInfo}
+                aria-label={t("info")}
+                title={t("info")}
+              >
+                <Info />
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+      <ChatConnectionBanner />
+      {thread && !page ? (
+        <div className="flex min-h-0 flex-1 flex-col">{thread}</div>
+      ) : (
+        <div className="flex min-h-0 flex-1">
+          <div className="bg-chat-glow flex min-w-0 flex-1 flex-col">
             {/* No onOpenThread: no thread can be started in a direct conversation. */}
             {/* Ticks and "Read by" as in a channel: a direct message reads as WhatsApp's one-to-one. */}
             <ChatReadReceiptsProvider channelId={conversation.id} threadId={null}>
@@ -207,7 +263,8 @@ export function ChatDirectConversation({
                 <ChatMessageList
                   ref={listRef}
                   threadId={null}
-                  jumpTo={jumpTo}
+                  jumpTo={jump}
+                  onJumpConsumed={consumeJump}
                   label={t("logLabel", { title })}
                   startLabel={t("start")}
                   unreadMarker={marker}
@@ -221,20 +278,30 @@ export function ChatDirectConversation({
                 />
               </ChatMessageActionsProvider>
             </ChatReadReceiptsProvider>
+            <ChatComposer
+              ref={composerRef}
+              threadId={null}
+              placeholder={group ? t("composerPlaceholderGroup", { name: title }) : t("composerPlaceholder", { name: title })}
+              replyTo={replyTo}
+              onCancelReply={() => setReplyTo(null)}
+              editing={editing}
+              onEditDone={() => setEditing(null)}
+              onEditLast={editLast}
+              typingUserIds={typingUserIds(null)}
+              autoFocus
+            />
           </div>
-          <ChatComposer
-            ref={composerRef}
-            threadId={null}
-            placeholder={group ? t("composerPlaceholderGroup", { name: title }) : t("composerPlaceholder", { name: title })}
-            replyTo={replyTo}
-            onCancelReply={() => setReplyTo(null)}
-            editing={editing}
-            onEditDone={() => setEditing(null)}
-            onEditLast={editLast}
-            typingUserIds={typingUserIds(null)}
-            autoFocus
-          />
-        </>
+          {page && (
+            <ChatThreadColumn open={!!threadId} onClose={closeThread}>
+              {thread}
+            </ChatThreadColumn>
+          )}
+          {page && group && sidePanel.panel === "members" && (
+            <ChatSidePanel title={tMembers("title")} narrow onClose={sidePanel.close}>
+              <ChatMembersPanel channelId={conversation.id} />
+            </ChatSidePanel>
+          )}
+        </div>
       )}
     </ChatReadableChannelProvider>
   );

@@ -50,6 +50,7 @@
       "today": "Vandaag",
       "yesterday": "Gisteren",
       "newMessagesDivider": "Nieuwe berichten",
+      "new": "Nieuw",
       "unreadBar": "{count, plural, one {# nieuw bericht} other {# nieuwe berichten}}",
       "unreadBarCapped": "{count}+ nieuwe berichten",
       "unreadSince": "sinds {time}",
@@ -110,6 +111,11 @@
       "retry": "Opnieuw proberen"
     },
     "composer": {
+      "mention": "Iemand vermelden",
+      "hints": {
+        "newLine": "Nieuwe regel",
+        "send": "Verzenden"
+      },
       "placeholder": "Schrijf een bericht",
       "placeholderChannel": "Bericht in #{name}",
       "guest": "Gasten kunnen het kanaal lezen, maar er niet in schrijven.",
@@ -173,8 +179,8 @@
       "toggleOther": "{emoji} {count}. Je reactie toevoegen"
     },
     "typing": {
-      "one": "{name} is aan het typen…",
-      "two": "{first} en {second} zijn aan het typen…",
+      "one": "<b>{name}</b> is aan het typen…",
+      "two": "<b>{first}</b> en <b>{second}</b> zijn aan het typen…",
       "several": "Meerdere mensen zijn aan het typen…",
       "someone": "Iemand"
     },
@@ -233,6 +239,7 @@
         "save": "Opslaan"
       },
       "summary": {
+        "last": "laatste {time}",
         "replies": "{count, plural, =0 {Nog geen reacties} one {# reactie} other {# reacties}}",
         "open": "Open de draad {title}"
       },
@@ -299,8 +306,8 @@
       "loadError": "Leden konden niet worden geladen.",
       "retry": "Opnieuw proberen",
       "empty": "Geen leden",
-      "online": "Online ({count})",
-      "offline": "Offline ({count})",
+      "online": "Online · {count}",
+      "offline": "Offline · {count}",
       "statusOnline": "online",
       "statusOffline": "offline"
     },

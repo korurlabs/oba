@@ -116,3 +116,17 @@ describe("ChatMessage that answers another message", () => {
     expect(html).toContain(`&lt;@${id}&gt; wrote \`&lt;#kalkan_page:${id}&gt;\``);
   });
 });
+
+describe("ChatMessage with tokens in the text", () => {
+  test("a ticket shows as its key and keeps the title for a screen reader", () => {
+    const ticketId = "aaaaaaaa-0000-4000-8000-000000000002";
+    const html = render({
+      ...textMessage(`Look at <#${ticketId}>`),
+      ticketRefs: [
+        { ticketId, boardId: "b1", ticketKey: "OBA-7", ticketTitle: "Restore drill", canOpen: false },
+      ],
+    });
+    expect(html).toContain("OBA-7");
+    expect(html).toMatch(/class="sr-only">Restore drill</);
+  });
+});
