@@ -825,7 +825,7 @@ class ChatSpaceServiceImplUnitTest {
 
             // Assert: the order was checked against the live spaces, the second space is on top, and the caller
             // gets the space list in the new order.
-            verify(chatValidator).ensureLayoutCurrent(organizationId, List.of(first.getId(), second.getId()),
+            verify(chatValidator).ensureLayoutCurrent(List.of(first.getId(), second.getId()),
                     request.spaceIds());
             assertThat(second.getPosition()).isZero();
             assertThat(first.getPosition()).isEqualTo(1);
@@ -858,7 +858,7 @@ class ChatSpaceServiceImplUnitTest {
             when(chatSpaceRepository.findByOrganizationIdForUpdate(organizationId)).thenReturn(List.of(first));
             ChatSpaceOrderRequest staleRequest = new ChatSpaceOrderRequest(List.of(UUID.randomUUID()));
             doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE)).when(chatValidator)
-                    .ensureLayoutCurrent(organizationId, List.of(first.getId()), staleRequest.spaceIds());
+                    .ensureLayoutCurrent(List.of(first.getId()), staleRequest.spaceIds());
 
             // Act and Assert: the order is refused, no space moves and nobody is told.
             assertThatThrownBy(() -> service.orderSpaces(admin, organizationId, staleRequest))
@@ -920,10 +920,9 @@ class ChatSpaceServiceImplUnitTest {
 
             // Assert: both lists were checked, every group and channel sits where the layout puts it, and the
             // caller gets the space.
-            verify(chatValidator).ensureLayoutCurrent(spaceId, List.of(design.getId(), sales.getId()),
+            verify(chatValidator).ensureLayoutCurrent(List.of(design.getId(), sales.getId()),
                     List.of(sales.getId(), design.getId()));
-            verify(chatValidator).ensureLayoutCurrent(spaceId,
-                    List.of(general.getId(), mockups.getId(), leads.getId()),
+            verify(chatValidator).ensureLayoutCurrent(List.of(general.getId(), mockups.getId(), leads.getId()),
                     List.of(mockups.getId(), leads.getId(), general.getId()));
             assertThat(sales.getPosition()).isZero();
             assertThat(design.getPosition()).isEqualTo(1);
@@ -978,7 +977,7 @@ class ChatSpaceServiceImplUnitTest {
             // The group check runs first with other arguments and passes, so the refusal is stubbed leniently.
             lenient().doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE))
                     .when(chatValidator)
-                    .ensureLayoutCurrent(spaceId, List.of(general.getId(), mockups.getId(), leads.getId()),
+                    .ensureLayoutCurrent(List.of(general.getId(), mockups.getId(), leads.getId()),
                             List.of(mockups.getId(), leads.getId(), general.getId()));
 
             // Act and Assert: the layout is refused, nothing moves and nobody is told.

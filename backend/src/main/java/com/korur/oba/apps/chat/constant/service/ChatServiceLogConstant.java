@@ -165,8 +165,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_CHANNEL_POSITION_SELECTING = "Chat channel position requested: organization {}, space {}";
     public static final String CHAT_CHANNEL_POSITION_SELECTED = "Chat channel position selected: organization {}, space {}, position {}";
     public static final String CHAT_CHANNEL_SPACE_SELECTED = "Chat channel space selected: organization {}, purpose {}, space {}";
-    public static final String CHAT_SPACES_ORDERING = "Chat spaces order requested: organization {}, spaces: {}";
-    public static final String CHAT_SPACES_ORDERED = "Chat spaces ordered: organization {}, spaces: {}";
+    public static final String CHAT_SPACES_ORDERING = "Chat spaces order requested: spaces: {}";
+    public static final String CHAT_SPACES_ORDERED = "Chat spaces ordered: spaces: {}";
     public static final String CHAT_SPACE_LAYOUT_UPDATING = "Chat space layout requested: space {}, ungrouped channels: {}, groups: {}";
     public static final String CHAT_SPACE_LAYOUT_UPDATED = "Chat space layout saved: space {}, channels placed: {}";
     public static final String CHAT_ARRANGED_ITEMS_SELECTING = "Chat arranged items selecting: items {}";
@@ -181,8 +181,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_LAYOUT_GROUPS_BUILT = "Chat layout groups placed: groups {}";
     public static final String CHAT_LAYOUT_CHANNELS_BUILDING = "Chat layout channels placing: channels {}, groups {}";
     public static final String CHAT_LAYOUT_CHANNELS_BUILT = "Chat layout channels placed: channels {}";
-    public static final String CHAT_SPACES_ORDER_PUBLISHING = "Chat space order change publishing: organization {}, spaces {}";
-    public static final String CHAT_SPACES_ORDER_PUBLISHED = "Chat space order change published: organization {}, spaces {}";
+    public static final String CHAT_SPACES_ORDER_PUBLISHING = "Chat space order change publishing: spaces {}";
+    public static final String CHAT_SPACES_ORDER_PUBLISHED = "Chat space order change published: spaces {}";
     public static final String CHAT_SPACE_GROUP_CREATING = "Chat space group create requested: space {}";
     public static final String CHAT_SPACE_GROUP_CREATED = "Chat space group created: group {}, space {}, position {}";
     public static final String CHAT_SPACE_GROUP_UPDATING = "Chat space group rename requested: group {}";

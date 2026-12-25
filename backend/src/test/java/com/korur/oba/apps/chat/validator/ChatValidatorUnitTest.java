@@ -1128,7 +1128,7 @@ class ChatValidatorUnitTest {
             UUID second = UUID.randomUUID();
 
             // Act and Assert: an order naming both once, the other way round, is accepted.
-            assertThatCode(() -> validator.ensureLayoutCurrent(UUID.randomUUID(), List.of(first, second),
+            assertThatCode(() -> validator.ensureLayoutCurrent(List.of(first, second),
                     List.of(second, first))).doesNotThrowAnyException();
         }
 
@@ -1139,8 +1139,7 @@ class ChatValidatorUnitTest {
             UUID first = UUID.randomUUID();
 
             // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(UUID.randomUUID(),
-                    List.of(first, UUID.randomUUID()), List.of(first)))
+            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first, UUID.randomUUID()), List.of(first)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
@@ -1153,7 +1152,7 @@ class ChatValidatorUnitTest {
             UUID first = UUID.randomUUID();
 
             // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(UUID.randomUUID(), List.of(first),
+            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first),
                     List.of(first, UUID.randomUUID())))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
@@ -1168,7 +1167,7 @@ class ChatValidatorUnitTest {
             UUID second = UUID.randomUUID();
 
             // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(UUID.randomUUID(), List.of(first, second),
+            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first, second),
                     List.of(first, second, first)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")

@@ -930,12 +930,11 @@ public class ChatValidator {
      * @author Merthan Tukus
      * @since 2026-12-23
      * @updated 2026-12-24
-     * @param scopeId      the space or organization the order belongs to
      * @param liveItems    the live items
      * @param orderedItems the items the order names, in order
      * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the two differ or an item repeats
      */
-    public void ensureLayoutCurrent(UUID scopeId, Collection<UUID> liveItems, List<UUID> orderedItems) {
+    public void ensureLayoutCurrent(Collection<UUID> liveItems, List<UUID> orderedItems) {
         // Sorted, the two lists are equal only when the order names every live item exactly once.
         List<UUID> sortedLiveItems = new ArrayList<>(liveItems);
         Collections.sort(sortedLiveItems);
@@ -944,7 +943,7 @@ public class ChatValidator {
         // An order that misses a live item, names one that is gone or names one twice was built from an old list.
         if (!sortedLiveItems.equals(sortedOrderedItems)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LAYOUT_STALE,
-                    scopeId, liveItems.size(), orderedItems.size());
+                    liveItems.size(), orderedItems.size());
             throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE);
         }
     }
