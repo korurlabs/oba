@@ -41,6 +41,11 @@ export const CHAT_CHANNEL_NAME_MIN = 1;
 export const CHAT_CHANNEL_NAME_MAX = 80;
 /** The most member IDs one channel request accepts. */
 export const CHAT_CHANNEL_MAX_MEMBER_IDS = 200;
+export const CHAT_CHANNEL_TOPIC_MAX = 250;
+/** Space and space group names. */
+export const CHAT_SPACE_NAME_MAX = 80;
+/** The most organization group IDs one space request accepts. */
+export const CHAT_SPACE_MAX_GROUP_IDS = 200;
 
 // ── Error codes the client reacts to ────────────────────────────────
 
@@ -52,18 +57,10 @@ export const CHAT_ERROR_CODES = {
   /** A mentioned user cannot read the conversation: no active member, or not on a private channel's list (422). */
   mentionNotMember: "KAZ_VAL_044",
   /**
-   * A private channel member, or a person a direct message or group chat is
-   * opened with or extended by, who cannot open Chat in the organization
-   * (422). Purpose channels carry no member list, so Kazan is never the app
-   * refused here.
+   * A person a direct message or group chat is opened with or extended by,
+   * who cannot open Chat in the organization (422).
    */
   memberWithoutChatAccess: "APP_VAL_002",
-  /** `memberIds` sent in a channel update that does not make the channel private (422). */
-  channelMembersNotExpected: "KAZ_VAL_051",
-  /** Members added to or removed from a public channel (422). */
-  channelNotPrivate: "KAZ_VAL_052",
-  /** A channel with a purpose other than GENERAL made private, or a private channel given such a purpose (422). */
-  channelPurposePrivate: "KAZ_VAL_053",
   /** A daily update entry sent to a channel that is not the daily updates channel (422). */
   dailyUpdateWrongChannel: "KAZ_VAL_054",
   /** A daily update entry for another user's update (403). */
@@ -89,8 +86,6 @@ export const CHAT_ERROR_CODES = {
   threadExists: "KAZ_STA_013",
   /** A delete by a reader who is neither the author nor an organization OWNER or ADMIN (403). */
   deleteRefused: "KAZ_SEC_007",
-  /** Removal of another member from a private channel by a reader who is not an organization OWNER or ADMIN (403). */
-  channelMemberRemoveRefused: "KAZ_SEC_011",
   /** Message absent, deleted or of another organization (404). */
   messageNotFound: "KAZ_NOT_013",
   /** Thread absent or of another organization (404). */
@@ -115,14 +110,8 @@ export const CHAT_ERROR_CODES = {
  * here without a text does not compile.
  */
 const CHAT_CHANNEL_DIALOG_ERROR_CODE_LIST = [
-  CHAT_ERROR_CODES.channelMembersNotExpected,
-  CHAT_ERROR_CODES.channelNotPrivate,
-  CHAT_ERROR_CODES.channelPurposePrivate,
   CHAT_ERROR_CODES.channelPurposeTaken,
-  CHAT_ERROR_CODES.mentionNotMember,
   CHAT_ERROR_CODES.channelNotFound,
-  CHAT_ERROR_CODES.channelMemberRemoveRefused,
-  CHAT_ERROR_CODES.memberWithoutChatAccess,
   "ORG_SEC_003",
 ] as const;
 
@@ -346,38 +335,62 @@ export const chatThreadStatusUpdateRequestSchema = z.object({
 });
 
 /**
- * Without `channelId` the organization's active members. With it, a private
- * channel lists its members; `authorsOnly` lists the distinct authors of the
- * channel's live messages instead. `includeAgents` adds the agents, for the
- * `@` list only, so a person can address an agent in its thread.
+ * Without `channelId` the organization's active members. With it, the
+ * channel's readers. `includeAgents` adds the agents, for the `@` list only,
+ * so a person can address an agent in its thread.
  */
 export const chatMembersParamsSchema = z.object({
   search: z.string().optional(),
   channelId: z.string().optional(),
-  authorsOnly: z.boolean().optional(),
+  /** The readers of a space, when no `channelId` is given. */
+  spaceId: z.string().optional(),
   includeAgents: z.boolean().optional(),
 });
 
 /**
- * OWNER and ADMIN only. A private channel's members are the creator plus
- * `memberIds`, each an active member. `type` left out means `TEXT`; a
- * `VOICE` channel takes only the GENERAL purpose (422 `KAZ_VAL_112`).
+ * OWNER and ADMIN only. Every channel is public: its readers are its space's.
+ * `type` left out means `TEXT`; a `VOICE` channel takes only the GENERAL
+ * purpose (422 `KAZ_VAL_112`).
  */
 export const chatChannelCreateRequestSchema = z.object({
   name: z.string().trim().min(CHAT_CHANNEL_NAME_MIN).max(CHAT_CHANNEL_NAME_MAX),
   type: ChatChannelTypeSchema.optional(),
-  visibility: ChatChannelVisibilitySchema,
   purpose: ChatChannelPurposeSchema,
-  memberIds: z.array(z.string()).max(CHAT_CHANNEL_MAX_MEMBER_IDS).optional(),
+  /** A GENERAL channel's space; null puts it into the organization's first space. */
+  spaceId: z.string().nullable().optional(),
+  /** Null lists it at the top of its space; on an update null keeps the group. */
+  spaceGroupId: z.string().nullable().optional(),
+  topic: z.string().trim().min(1).max(CHAT_CHANNEL_TOPIC_MAX).nullable().optional(),
 });
 
 /**
- * A full update; the type cannot change. `memberIds` is accepted only when
- * the update makes a public channel private (422 `KAZ_VAL_051` otherwise);
- * a channel made public loses its member list. `DAILY_UPDATES` moves the
- * purpose here, and the previous holder becomes `GENERAL`.
+ * A full update; the type cannot change. `DAILY_UPDATES` moves the purpose
+ * here, and the previous holder becomes `GENERAL`.
  */
 export const chatChannelUpdateRequestSchema = chatChannelCreateRequestSchema.omit({ type: true });
+
+const chatSpaceNameSchema = z.string().trim().min(1).max(CHAT_SPACE_NAME_MAX);
+
+/** OWNER and ADMIN only. The creator is named on the space with `memberIds`. */
+export const chatSpaceCreateRequestSchema = z.object({
+  name: chatSpaceNameSchema,
+  memberIds: z.array(z.string()).max(CHAT_CHANNEL_MAX_MEMBER_IDS),
+  groupIds: z.array(z.string()).max(CHAT_SPACE_MAX_GROUP_IDS).optional(),
+});
+
+/** Renames a space or a space group. */
+export const chatSpaceNameRequestSchema = z.object({ name: chatSpaceNameSchema });
+
+/** Assigns organization groups to a space; assigned ones stay. */
+export const chatSpaceOrganizationGroupsRequestSchema = z.object({
+  groupIds: z.array(z.string()).min(1).max(CHAT_SPACE_MAX_GROUP_IDS),
+});
+
+/** Every live ungrouped channel, group and grouped channel of a space once, in order. */
+export const chatSpaceLayoutRequestSchema = z.object({
+  channelIds: z.array(z.string()),
+  groups: z.array(z.object({ spaceGroupId: z.string(), channelIds: z.array(z.string()) })),
+});
 
 /** Adds users to a private channel's member list (422 `KAZ_VAL_052` for a public channel). */
 export const chatChannelMembersRequestSchema = z.object({
@@ -618,6 +631,8 @@ export const chatConversationUnreadResponseSchema = z.object({
   id: z.string(),
   /** The channel itself (equal to `id`) or the thread's channel. */
   channelId: z.string(),
+  /** The channel's space; null without one and for a direct conversation. */
+  spaceId: z.string().nullable().optional(),
   unread: z.number(),
   /** The unread messages among `unread` that notify the reader. */
   mentionCount: z.number(),
@@ -688,6 +703,29 @@ export const chatChannelResponseSchema = z.object({
   member: z.boolean(),
   /** The member list's size for a private channel; the organization's active members for a public one. */
   memberCount: z.number(),
+  /** Null for a channel with a purpose other than GENERAL, which belongs to no space. */
+  spaceId: z.string().nullable(),
+  /** Null for a channel at the top of its space. */
+  spaceGroupId: z.string().nullable(),
+  /** Place in its group, or among the ungrouped channels of its space. */
+  position: z.number(),
+  topic: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+/**
+ * A chat space (a Discord server). OWNER and ADMIN get every space, with
+ * `member` false where they do not read it; `organizationGroups` is filled
+ * for them only.
+ */
+export const chatSpaceResponseSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  position: z.number(),
+  member: z.boolean(),
+  memberCount: z.number(),
+  groups: z.array(z.object({ id: z.string(), name: z.string(), position: z.number() })),
+  organizationGroups: z.array(z.object({ id: z.string(), name: z.string(), type: z.string() })),
   createdAt: z.string(),
 });
 
@@ -876,6 +914,12 @@ export type ChatThreadResponse = z.infer<typeof chatThreadResponseSchema>;
 export type ChatThreadPage = z.infer<typeof chatThreadPageSchema>;
 export type ChatConversationUnreadResponse = z.infer<typeof chatConversationUnreadResponseSchema>;
 export type ChatChannelResponse = z.infer<typeof chatChannelResponseSchema>;
+export type ChatSpaceResponse = z.infer<typeof chatSpaceResponseSchema>;
+export type ChatSpaceGroup = ChatSpaceResponse["groups"][number];
+export type ChatSpaceCreateRequest = z.infer<typeof chatSpaceCreateRequestSchema>;
+export type ChatSpaceNameRequest = z.infer<typeof chatSpaceNameRequestSchema>;
+export type ChatSpaceOrganizationGroupsRequest = z.infer<typeof chatSpaceOrganizationGroupsRequestSchema>;
+export type ChatSpaceLayoutRequest = z.infer<typeof chatSpaceLayoutRequestSchema>;
 export type ChatUnreadResponse = z.infer<typeof chatUnreadResponseSchema>;
 export type ChatMemberResponse = z.infer<typeof chatMemberResponseSchema>;
 export type ChatDirectConversationResponse = z.infer<typeof chatDirectConversationResponseSchema>;

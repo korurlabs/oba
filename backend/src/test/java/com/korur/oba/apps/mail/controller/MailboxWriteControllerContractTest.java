@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
@@ -154,6 +156,16 @@ class MailboxWriteControllerContractTest {
             mockMvc.perform(send("/mail/messages/own.m1/reply", REPLY.formatted("Hi")))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("MAIL_NOT_001"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"m1", "own.", "own.a b"})
+        @DisplayName("An id without the form of a mail's id answers 422")
+        void malformedId_answers422(String mailId) throws Exception {
+            // Act and Assert: refused before anything reads or logs it.
+            mockMvc.perform(send("/mail/messages/" + mailId + "/reply", REPLY.formatted("Hi")))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         }
     }
 

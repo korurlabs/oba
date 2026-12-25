@@ -33,7 +33,7 @@ describe("a blocked mail", () => {
     expect(screen.text()).toContain("This link wants your Korur password");
     await screen.unmount();
     const back = await renderMail(<MailView view="blocked" />, "?mail=fake-atlas", browser);
-    expect(back.text()).toContain("This mail could not be opened");
+    expect(back.text()).toContain("This mail is no longer there");
     expect(back.text()).not.toContain("Delete now");
   });
 

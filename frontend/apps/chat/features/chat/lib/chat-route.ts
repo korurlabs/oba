@@ -13,7 +13,7 @@
  * and could not be called on the server.
  */
 import type { UserPreferences } from "@oba/shared/features/users/schema";
-import { ChatChannelPurpose, type ChatChannelResponse } from "../schemas";
+import { ChatChannelPurpose, ChatChannelType, type ChatChannelResponse } from "../schemas";
 
 /** The chat: redirects to a named channel. */
 export const CHATS_PATH = "/chats";
@@ -96,10 +96,12 @@ function savedChannelOrder(preferences: UserPreferences | null | undefined, orgI
 }
 
 /**
- * The channel `/chats` opens: the first GENERAL channel the reader can read
- * in their own order (the saved ids first, then server order). The chat view's channel order hook orders the channels the same
- * way. OWNER and ADMIN see private channels they are not on (`member` false)
- * and read none of their content, so such a channel is never chosen.
+ * The channel `/chats` opens: the first GENERAL text channel the reader can
+ * read in their own order (the saved ids first, then server order). The chat
+ * view's channel order hook orders and picks the same way. OWNER and ADMIN
+ * see private channels they are not on (`member` false) and read none of
+ * their content, so such a channel is never chosen; nor is a voice channel,
+ * which holds no messages to open.
  */
 export function defaultChatChannel(
   channels: ChatChannelResponse[],
@@ -113,7 +115,7 @@ export function defaultChatChannel(
   };
   // A stable sort keeps server order among the channels that have no saved place.
   const ordered = channels
-    .filter((channel) => channel.member && isChatServedChannel(channel))
+    .filter((channel) => channel.member && channel.type === ChatChannelType.TEXT && isChatServedChannel(channel))
     .sort((a, b) => rank(a) - rank(b));
   return ordered[0];
 }
