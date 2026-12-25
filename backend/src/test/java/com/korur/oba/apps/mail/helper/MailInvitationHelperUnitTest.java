@@ -179,6 +179,19 @@ class MailInvitationHelperUnitTest {
             assertThat(isFree(event("e1", DAY, "needs-action", ""), "UTC")).isEqualTo(isFree);
         }
 
+        @ParameterizedTest(name = "{0} to {1}: {2}")
+        @CsvSource({"2026-12-28T08:00:00Z,2026-12-28T09:00:00Z,false",
+                "2026-12-28T07:00:00Z,2026-12-28T08:00:00Z,true"})
+        @DisplayName("An invitation without a length meets what starts at the same time")
+        void invitationWithoutLength_meetsWhatStartsThen(String start, String end, boolean isFree) {
+            // Arrange: a meeting that starts or ends when the invitation is for.
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(meetingAt(start, end)));
+            String invitation = event("e1", DAY, "needs-action", "").replace(DAY + "T09:00:00Z", DAY + "T08:00:00Z");
+
+            // Act and Assert: only the one that is not over yet takes the time.
+            assertThat(isFree(invitation, "UTC")).isEqualTo(isFree);
+        }
+
         @ParameterizedTest(name = "{0}: {2}")
         @CsvSource({"2026-12-27T21:30:00Z,2026-12-27T22:00:00Z,false",
                 "2026-12-28T21:30:00Z,2026-12-28T22:00:00Z,true"})
