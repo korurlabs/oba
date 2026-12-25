@@ -469,7 +469,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
           </div>
         ) : (
           <div className="flex min-h-0 flex-1">
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className="bg-chat-glow flex min-w-0 flex-1 flex-col">
               <ChatMessageActionsProvider
                 onReply={replyInChannel}
                 onEdit={setEditing}

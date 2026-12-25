@@ -111,6 +111,11 @@
       "retry": "Retry"
     },
     "composer": {
+      "mention": "Mention someone",
+      "hints": {
+        "newLine": "New line",
+        "send": "Send"
+      },
       "placeholder": "Write a message",
       "placeholderChannel": "Message #{name}",
       "guest": "Guests can read the channel but cannot write in it.",
@@ -174,8 +179,8 @@
       "toggleOther": "{emoji} {count}. Add your reaction"
     },
     "typing": {
-      "one": "{name} is typing…",
-      "two": "{first} and {second} are typing…",
+      "one": "<b>{name}</b> is typing…",
+      "two": "<b>{first}</b> and <b>{second}</b> are typing…",
       "several": "Several people are typing…",
       "someone": "Someone"
     },

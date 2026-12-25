@@ -51,9 +51,9 @@ export function chatQuoteImage(attachments: readonly AttachmentResponse[]): Atta
   return attachments.find((attachment) => isChatImageType(attachment.contentType)) ?? null;
 }
 
-/** The frame every quote shares: an accent bar on the left over a muted background. */
+/** The frame of a quote, as a quote in a message has it. */
 const QUOTE_FRAME =
-  "border-primary bg-muted/50 flex min-w-0 items-center gap-2 rounded-none border-l-2 px-2 py-1 text-xs";
+  "border-chat-border bg-chat-hover flex min-w-0 items-center gap-2 rounded-[2px] border border-dashed px-2 py-1 text-xs";
 
 interface ChatQuoteProps {
   /**
@@ -90,7 +90,7 @@ export function ChatQuote({ author, text, image, className }: ChatQuoteProps) {
             nameClassName="text-primary font-semibold"
           />
         )}
-        <span className="text-muted-foreground line-clamp-2 break-words">{text}</span>
+        <span className="text-chat-muted line-clamp-2 break-words">{text}</span>
       </span>
       {showImage && (
         // eslint-disable-next-line @next/next/no-img-element -- reason: short-lived signed storage URLs, not routed through the Next image optimizer, as in the chat attachments

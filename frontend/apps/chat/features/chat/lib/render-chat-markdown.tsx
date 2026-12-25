@@ -201,10 +201,10 @@ function parseBlocks(content: string): Block[] {
 
 // ── Inline ──────────────────────────────────────────────────────────
 
-const CHIP =
+export const CHIP =
   "inline-flex max-w-full items-center gap-[5px] rounded-[2px] border px-1.5 align-baseline font-mono text-xs leading-[1.55] font-medium";
 /** What a reader can open or copy: a ticket, a piece of code. */
-const REFERENCE_CHIP = "border-chat-chip-border bg-chat-chip text-chat-link";
+export const REFERENCE_CHIP = "border-chat-chip-border bg-chat-chip text-chat-link";
 /** Without the detail behind it, such as a ticket the reader may not open. */
 const PLAIN_CHIP = "border-chat-border text-chat-muted";
 const TICKET_LINK = "focus-visible:ring-ring hover:bg-chat-active focus-visible:ring-2 focus-visible:outline-none";

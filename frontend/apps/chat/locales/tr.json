@@ -111,6 +111,11 @@
       "retry": "Tekrar dene"
     },
     "composer": {
+      "mention": "Birinden bahset",
+      "hints": {
+        "newLine": "Yeni satır",
+        "send": "Gönder"
+      },
       "placeholder": "Bir mesaj yaz",
       "placeholderChannel": "#{name} kanalına mesaj yaz",
       "guest": "Misafirler kanalı okuyabilir ancak yazamaz.",
@@ -174,8 +179,8 @@
       "toggleOther": "{emoji} {count}. Tepkinizi ekleyin"
     },
     "typing": {
-      "one": "{name} yazıyor…",
-      "two": "{first} ve {second} yazıyor…",
+      "one": "<b>{name}</b> yazıyor…",
+      "two": "<b>{first}</b> ve <b>{second}</b> yazıyor…",
       "several": "Birkaç kişi yazıyor…",
       "someone": "Birisi"
     },
