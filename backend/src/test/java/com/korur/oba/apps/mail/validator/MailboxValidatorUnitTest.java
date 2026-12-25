@@ -122,7 +122,7 @@ class MailboxValidatorUnitTest {
 
         @ParameterizedTest(name = "{0} in {1}")
         @CsvSource({"own.m1,f-inbox", "info.m1,f-drafts"})
-        @DisplayName("A received mail and a draft of a shared mailbox are none, because saving again replaces the draft")
+        @DisplayName("A received mail and a draft of a shared mailbox are none: saving again replaces the draft")
         void otherMail_isRefused(String mailId, String folderId) {
             // Arrange: another mail.
             FoundMail mail = find(mailId, folderId);
