@@ -288,12 +288,12 @@ public class ChatRealtimeListener {
     }
 
     /**
-     * Signals a created, renamed or deleted space, or a changed member list,
-     * so the clients that show it reload their spaces and channels. It goes
-     * to the user queues of the space's readers, the users the change
-     * concerns (for a deletion the readers it had) and the online owners and
-     * admins, who see every space; nobody else learns of the space. A lookup
-     * that fails tells nobody.
+     * Signals a created, renamed or deleted space, or a changed member list
+     * or set of organization groups, so the clients that show it reload their
+     * spaces and channels. It goes to the user queues of the space's readers,
+     * the users the change concerns (for a deletion the readers it had) and
+     * the online owners and admins, who see every space; nobody else learns
+     * of the space. A lookup that fails tells nobody.
      *
      * The open subscriptions a removal may end are checked by
      * {@link #onSpaceAccessChanged(ChatSpaceChangedEvent)}; a deleted space
@@ -330,10 +330,10 @@ public class ChatRealtimeListener {
     }
 
     /**
-     * Checks again the open subscriptions of the users taken off a space's
-     * list: a removal can end their right to read the space's channels while
-     * subscribed to their topics. A deleted space held no channel, so a
-     * deletion needs no such check.
+     * Checks again the open subscriptions of the users who lost a space: a
+     * removal, by name or of an organization group, can end their right to
+     * read the space's channels while subscribed to their topics. A deleted
+     * space held no channel, so a deletion needs no such check.
      *
      * Runs on the committing thread, for the reason given on
      * {@link #onChannelAccessChanged(ChatChannelChangedEvent)}. A failed
@@ -781,7 +781,8 @@ public class ChatRealtimeListener {
 
     /**
      * The users a space change may have cut off from the space's channels:
-     * the users taken off its list by a removal, nobody for any other change.
+     * the users taken off its list by name or who lost it with an organization
+     * group, nobody for any other change.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -792,8 +793,10 @@ public class ChatRealtimeListener {
         loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_ACCESS_LOSERS_SELECTING,
                 event.spaceId(), event.type());
         List<UUID> usersWhoMayHaveLostTheSpace = List.of();
-        // Creations, renames, deletions of an empty space and additions end nobody's right to read.
-        if (event.type() == ChatSpaceChangedEvent.Type.MEMBERS_REMOVED) {
+        // Taking users off the list, or a group off the space, cuts off the users the change names; creations,
+        // renames, deletions of an empty space and additions cut off nobody.
+        if (event.type() == ChatSpaceChangedEvent.Type.MEMBERS_REMOVED
+                || event.type() == ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_REMOVED) {
             usersWhoMayHaveLostTheSpace = event.affectedUserIds();
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_ACCESS_LOSERS_SELECTED,

@@ -15,6 +15,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.constant.DeviceLoginProfileQueryConstant;
+import com.korur.oba.shrine.device.dto.projection.DeviceAppListTargetProjection;
 import com.korur.oba.shrine.device.dto.projection.DeviceLoginProfileTargetProjection;
 import com.korur.oba.shrine.device.entity.DeviceLoginProfile;
 
@@ -102,4 +103,25 @@ public interface DeviceLoginProfileRepository extends JpaRepository<DeviceLoginP
             @Param("organizationId") UUID organizationId, @Param("deviceId") UUID deviceId,
             @Param("appIdentifier") String appIdentifier,
             @Param("requestedAfter") Instant requestedAfter, @Param("retryBefore") Instant retryBefore);
+
+    /**
+     * Purpose:
+     * Lists, across every organization, the ENROLLED Macs that accepted the login app and have not listed it since.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @param appIdentifier   the lowercase bundle identifier of the login app
+     * @param installedAfter  a Mac that accepted the app before this time is left out
+     * @param installedBefore a Mac that accepted the app after this time is left out
+     * @param askedAfter      a Mac asked for its apps after this time is left out
+     * @param limit           the most Macs to return
+     * @return the Macs, those never asked since they accepted the app first, then those asked longest ago
+     */
+    @Query(value = DeviceLoginProfileQueryConstant.MACS_TO_ASK_FOR_THEIR_APPS, nativeQuery = true)
+    List<DeviceAppListTargetProjection> findMacsToAskForTheirApps(
+            @Param("appIdentifier") String appIdentifier, @Param("installedAfter") Instant installedAfter,
+            @Param("installedBefore") Instant installedBefore, @Param("askedAfter") Instant askedAfter,
+            @Param("limit") int limit);
 }

@@ -45,7 +45,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/mail/calendar")
-@Tag(name = "Mail | Calendar", description = "APIs that read the calendar beside the mail")
+@Tag(name = "Mail | Calendar Management", description = "APIs that read the calendar beside the mail")
 public class MailboxCalendarController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxCalendarController.class);
