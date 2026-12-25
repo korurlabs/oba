@@ -2,7 +2,7 @@
 The components, in the order they render.
 */}}
 {{- define "oba.components" -}}
-api kazan kaya kalkan otak drive ulak account
+api kazan kaya kalkan otak drive ulak account mail
 {{- end }}
 
 {{- define "oba.name" -}}
@@ -143,6 +143,10 @@ The Secrets the chart generates, as a map of name to keys.
 {{- if and (include "oba.euroOffice.enabled" .) (not .Values.euroOffice.existingSecret) }}
 {{ include "oba.euroOffice.secretName" . }}: [JWT_SECRET]
 {{- end }}
+{{- if and (include "oba.stalwart.enabled" .) .Values.stalwart.accounts.domains }}
+{{- /* Empty: only Stalwart can make its key. */}}
+{{ include "oba.stalwart.accountsSecret" . }}: []
+{{- end }}
 {{- end }}
 
 {{/*
@@ -170,8 +174,36 @@ sets is left out, since a duplicate name is an error under server-side apply.
 {{- $env = append $env (dict "name" "EURO_OFFICE_PUBLIC_URL" "value" .) }}
 {{- end }}
 {{- end }}
+{{- if include "oba.stalwart.enabled" . }}
+{{- $env = append $env (dict "name" "STALWART_INTERNAL_URL" "value" (printf "http://%s-service.%s.svc:8080" (include "oba.componentName" (dict "root" . "name" "stalwart")) .Release.Namespace)) }}
+{{- with include "oba.stalwart.accountsSecret" . }}
+{{- $env = append $env (dict "name" "MAIL_ACCOUNT_DOMAINS" "value" (join "," $.Values.stalwart.accounts.domains)) }}
+{{- /* Optional: the API starts before the mail server has made the key. */}}
+{{- $env = append $env (dict "name" "STALWART_MANAGEMENT_API_KEY" "valueFrom" (dict "secretKeyRef" (dict "name" . "key" "api-key" "optional" true))) }}
+{{- end }}
+{{- end }}
+{{- include "oba.missingEnv" (list $env .Values.api.env) }}
+{{- end }}
+
+{{/*
+Environment of the Mail app, whose server is the only one that talks to the API.
+AUTH_URL is compared with the origin of every request, so it follows the Ingress.
+*/}}
+{{- define "oba.mailServerEnv" -}}
+{{- $env := list (dict "name" "API_BASE_URL" "value" (include "oba.apiInternalUrl" .)) }}
+{{- with include "oba.ingressHost" (dict "root" . "name" "mail") }}
+{{- $env = append $env (dict "name" "AUTH_URL" "value" (printf "https://%s" .)) }}
+{{- end }}
+{{- include "oba.missingEnv" (list $env .Values.mail.env) }}
+{{- end }}
+
+{{/*
+The entries of the first list whose name the second does not have.
+*/}}
+{{- define "oba.missingEnv" -}}
+{{- $env := index . 0 }}
 {{- $set := list }}
-{{- range .Values.api.env }}{{ $set = append $set .name }}{{ end }}
+{{- range index . 1 }}{{ $set = append $set .name }}{{ end }}
 {{- $missing := list }}
 {{- range $env }}{{ if not (has .name $set) }}{{ $missing = append $missing . }}{{ end }}{{ end }}
 {{- toYaml $missing }}
