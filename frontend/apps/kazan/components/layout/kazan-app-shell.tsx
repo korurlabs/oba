@@ -5,7 +5,6 @@ import { Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
@@ -85,10 +84,10 @@ export function KazanAppShell({ children }: { children: ReactNode }) {
       menuWidthKey="kazan-sidebar-width"
       actions={
         <>
-          <OrganizationSelector app={GrantedApp.KAZAN} />
           <InboxBell organizationId={organizationId} />
           <AppSwitcher currentAppId="kazan" />
           <ProfileDropdown
+            organizations={{ app: GrantedApp.KAZAN }}
             profileHref={profileHref}
             darkMode={darkMode}
             extraMenuContent={

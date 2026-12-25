@@ -12,9 +12,6 @@ let pathname: string;
 // afterAll restore would otherwise put the mocks back for the files that run later.
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualSwitcher = { ...(await import("@oba/shared/components/app-header/app-switcher")) };
-const actualSelector = {
-  ...(await import("@oba/shared/components/app-header/organization-selector")),
-};
 const actualProfile = { ...(await import("@oba/shared/components/app-header/profile-dropdown")) };
 const actualDarkMode = { ...(await import("@oba/shared/features/users/hooks/use-dark-mode")) };
 const actualLanguage = { ...(await import("@oba/shared/components/language-switcher")) };
@@ -37,14 +34,14 @@ mock.module("@oba/shared/components/app-header/app-switcher", () => ({
   ...actualSwitcher,
   AppSwitcher: ({ currentAppId }: { currentAppId: string }) => <div data-switcher={currentAppId} />,
 }));
-mock.module("@oba/shared/components/app-header/organization-selector", () => ({
-  ...actualSelector,
-  OrganizationSelector: () => null,
-}));
 mock.module("@oba/shared/components/app-header/profile-dropdown", () => ({
   ...actualProfile,
-  ProfileDropdown: ({ darkMode }: { darkMode?: { isDark: boolean } }) => (
-    <div data-profile="" data-dark-mode={darkMode ? String(darkMode.isDark) : undefined} />
+  ProfileDropdown: (props: { darkMode?: { isDark: boolean }; organizations?: object }) => (
+    <div
+      data-profile=""
+      data-dark-mode={props.darkMode ? String(props.darkMode.isDark) : undefined}
+      data-organizations={props.organizations && Object.keys(props.organizations).join()}
+    />
   ),
 }));
 mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => ({
@@ -71,7 +68,6 @@ mock.module("./account-session-sync", () => ({ ...actualSync, AccountSessionSync
 afterAll(() => {
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("@oba/shared/components/app-header/app-switcher", () => actualSwitcher);
-  mock.module("@oba/shared/components/app-header/organization-selector", () => actualSelector);
   mock.module("@oba/shared/components/app-header/profile-dropdown", () => actualProfile);
   mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => actualDarkMode);
   mock.module("@oba/shared/components/language-switcher", () => actualLanguage);
@@ -113,6 +109,12 @@ beforeEach(() => {
 describe("AccountShell top bar", () => {
   test("holds the bell of the organization in use directly before the switcher marking Account", () => {
     expect(render()).toContain('<div data-bell="org-1"></div><div data-switcher="account"></div>');
+  });
+});
+
+describe("AccountShell profile menu", () => {
+  test("offers every organization of the user", () => {
+    expect(render()).toContain('data-organizations=""');
   });
 });
 

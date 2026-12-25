@@ -4,7 +4,6 @@ import { forwardRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
@@ -55,9 +54,9 @@ export function fillsShell(pathname: string): boolean {
 
 /**
  * Page frame of every signed-in Drive page: the top bar across the window with
- * the organization selector (offering the organizations that grant Drive), the
- * notification bell, the app switcher and the account menu, the fixed left panel below it, and the
- * page beside the panel. The account session side effects run on every page,
+ * the notification bell, the app switcher and the account menu (with the
+ * organizations that grant Drive), the fixed left panel below it, and the page
+ * beside the panel. The account session side effects run on every page,
  * and a user without an organization, or in one that does not grant Drive,
  * sees the gate instead of the panel and the page: neither has anything to
  * show there. `organizationId` is the default organization of the session the
@@ -111,10 +110,10 @@ function DriveTopBar() {
         homeLabel={tApps("drive.name")}
         actions={
           <>
-            <OrganizationSelector app={GrantedApp.DRIVE} />
             <InboxBell organizationId={organizationId} />
             <AppSwitcher currentAppId="drive" />
             <ProfileDropdown
+              organizations={{ app: GrantedApp.DRIVE }}
               profileHref={profileHref}
               darkMode={darkMode}
               extraMenuContent={

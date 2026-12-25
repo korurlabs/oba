@@ -5,7 +5,6 @@ import { History, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
@@ -97,10 +96,10 @@ function KalkanFrame({ children }: { children: ReactNode }) {
       pathname={pathname}
       actions={
         <>
-          <OrganizationSelector app={GrantedApp.KALKAN} />
           <InboxBell organizationId={organizationId} />
           <AppSwitcher currentAppId="kalkan" />
           <ProfileDropdown
+            organizations={{ app: GrantedApp.KALKAN }}
             profileHref={profileHref}
             darkMode={darkMode}
             extraMenuContent={

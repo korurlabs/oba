@@ -15,7 +15,6 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
@@ -102,10 +101,10 @@ export function UlakShell({
         menuWidthKey="ulak-sidebar-width"
         actions={
           <>
-            <OrganizationSelector managedOnly />
             <OrganizationInboxBell />
             <AppSwitcher currentAppId="ulak" />
             <ProfileDropdown
+              organizations={{ managedOnly: true }}
               profileHref={profileHref}
               darkMode={darkMode}
               extraMenuContent={

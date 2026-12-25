@@ -8,6 +8,7 @@
   "organizationSwitchFailed": "Could not switch organization. Please try again.",
   "yourOrganizations": "Your organizations",
   "createOrganization": "Create organization",
+  "accountMenu": "Account menu: {name}, {organization}",
   "noResults": "No results found.",
   "attachments": {
     "upload": {

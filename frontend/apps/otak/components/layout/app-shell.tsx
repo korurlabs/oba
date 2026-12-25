@@ -1,18 +1,10 @@
 "use client";
 
 import { forwardRef, useMemo, type ReactNode } from "react";
-import {
-  Building2,
-  CalendarDays,
-  Crosshair,
-  Mail,
-  Megaphone,
-  Send,
-} from "lucide-react";
+import { Building2, CalendarDays, Crosshair, Mail, Megaphone, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
@@ -103,10 +95,10 @@ export function OtakAppShell({
         menuWidthKey="otak-sidebar-width"
         actions={
           <>
-            <OrganizationSelector app={GrantedApp.OTAK} />
             <OrganizationInboxBell />
             <AppSwitcher currentAppId="otak" />
             <ProfileDropdown
+              organizations={{ app: GrantedApp.OTAK }}
               profileHref={profileHref}
               darkMode={darkMode}
               extraMenuContent={

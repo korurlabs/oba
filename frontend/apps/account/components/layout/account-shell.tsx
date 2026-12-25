@@ -6,7 +6,6 @@ import { Bell, Building2, Mail, Settings, ShieldCheck, User } from "lucide-react
 import type { ReactNode } from "react";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { InboxBell } from "@oba/shared/features/inbox";
@@ -60,10 +59,10 @@ export function AccountShell({ children }: { children: ReactNode }) {
       menuWidthKey="account-sidebar-width"
       actions={
         <>
-          <OrganizationSelector />
           <InboxBell organizationId={organizationId} />
           <AppSwitcher currentAppId="account" />
           <ProfileDropdown
+            organizations={{}}
             profileHref={PROFILE_HREF}
             darkMode={darkMode}
             extraMenuContent={
