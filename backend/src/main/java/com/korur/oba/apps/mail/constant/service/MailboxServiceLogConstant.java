@@ -21,5 +21,4 @@ public final class MailboxServiceLogConstant {
     public static final String COUNTS_READ = "Read the mail counts: folders={}";
     public static final String MAILS_LISTING = "Listing mail: view={}";
     public static final String MAILS_LISTED = "Listed mail: view={}, mails={}";
-    public static final String PAGE_START_ELSEWHERE = "Mail {} is not in the mailbox of view {}";
 }

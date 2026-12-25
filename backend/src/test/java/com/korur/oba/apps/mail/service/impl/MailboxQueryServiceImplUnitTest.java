@@ -21,6 +21,7 @@ import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
+import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -37,7 +38,7 @@ class MailboxQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() throws IOException {
         bench = new MailTestBench();
-        service = new MailboxQueryServiceImpl(bench.accessHelper, bench.validator,
+        service = new MailboxQueryServiceImpl(bench.accessHelper, bench.validator, new MailboxMapper(),
                 new MailboxMessageMapper(), bench.mailClient, bench.loggingService);
     }
 
@@ -60,7 +61,7 @@ class MailboxQueryServiceImplUnitTest {
                     + "\"receivedAt\":\"2026-12-24T09:00:00Z\"}]}");
 
             // Act: list the inbox.
-            List<MailboxMessageSummaryResponse> mails = service.listMail(MailboxView.INBOX, null, null, 50).items();
+            List<MailboxMessageSummaryResponse> mails = service.listMail(bench.query(MailboxView.INBOX, null, 50)).items();
 
             // Assert: the whole row.
             assertThat(mails).containsExactly(new MailboxMessageSummaryResponse("own.m1", MailboxFolder.INBOX, null,
@@ -77,7 +78,7 @@ class MailboxQueryServiceImplUnitTest {
                     + "\"ayla@example.test\"}],\"to\":[{\"name\":null,\"email\":\"selin@out.test\"}]}]}");
 
             // Act: list what was sent.
-            MailboxMessageSummaryResponse mail = service.listMail(MailboxView.SENT, null, null, 50).items().getFirst();
+            MailboxMessageSummaryResponse mail = service.listMail(bench.query(MailboxView.SENT, null, 50)).items().getFirst();
 
             // Assert: the recipient, never unread, and an empty subject instead of none.
             assertThat(mail.contact()).isEqualTo(new MailboxContactResponse("selin@out.test", "selin@out.test"));
@@ -96,7 +97,7 @@ class MailboxQueryServiceImplUnitTest {
                     + "{\"id\":\"m3\",\"keywords\":{\"oba-declined\":true}}]}");
 
             // Act: list the inbox.
-            List<MailboxMessageSummaryResponse> mails = service.listMail(MailboxView.INBOX, null, null, 50).items();
+            List<MailboxMessageSummaryResponse> mails = service.listMail(bench.query(MailboxView.INBOX, null, 50)).items();
 
             // Assert: each answer.
             assertThat(mails).extracting(MailboxMessageSummaryResponse::answer)
@@ -111,7 +112,7 @@ class MailboxQueryServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"}]}");
 
             // Act: open info.
-            MailboxMessageSummaryResponse mail = service.listMail(MailboxView.INFO, null, null, 50).items().getFirst();
+            MailboxMessageSummaryResponse mail = service.listMail(bench.query(MailboxView.INFO, null, 50)).items().getFirst();
 
             // Assert: its id leads back to info.
             assertThat(mail.id()).isEqualTo("info.m1");
@@ -127,7 +128,7 @@ class MailboxQueryServiceImplUnitTest {
             bench.signIn(MailTestBench.BERK);
 
             // Act and Assert: refused before any mail is asked for.
-            assertThatThrownBy(() -> service.listMail(MailboxView.INFO, null, null, 50))
+            assertThatThrownBy(() -> service.listMail(bench.query(MailboxView.INFO, null, 50)))
                     .isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/query")).isEmpty();
         }
@@ -140,9 +141,9 @@ class MailboxQueryServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"},{\"id\":\"m2\"},{\"id\":\"m3\"}]}");
 
             // Act: read both pages.
-            MailboxMessagePageResponse first = service.listMail(MailboxView.INBOX, null, null, 2);
-            MailboxMessagePageResponse second = service.listMail(MailboxView.INBOX, null,
-                    first.items().getLast().id(), 2);
+            MailboxMessagePageResponse first = service.listMail(bench.query(MailboxView.INBOX, null, 2));
+            MailboxMessagePageResponse second = service.listMail(bench.query(MailboxView.INBOX, null,
+                    first.items().getLast().id(), 2));
 
             // Assert: no mail twice and none left out.
             assertThat(first.items()).extracting(MailboxMessageSummaryResponse::id).containsExactly("own.m3", "own.m2");
@@ -156,7 +157,7 @@ class MailboxQueryServiceImplUnitTest {
         @DisplayName("A mail of another mailbox does not start a page")
         void mailOfAnotherMailbox_isNoPageStart() {
             // Act and Assert: refused before any mail is asked for.
-            assertThatThrownBy(() -> service.listMail(MailboxView.INBOX, null, "info.m1", 50))
+            assertThatThrownBy(() -> service.listMail(bench.query(MailboxView.INBOX, null, "info.m1", 50)))
                     .isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/query")).isEmpty();
         }
@@ -165,7 +166,7 @@ class MailboxQueryServiceImplUnitTest {
         @DisplayName("A folder the mailbox does not have yet is empty")
         void missingFolder_isEmpty() {
             // Act and Assert: nothing was ever archived.
-            assertThat(service.listMail(MailboxView.ARCHIVE, null, null, 50).items()).isEmpty();
+            assertThat(service.listMail(bench.query(MailboxView.ARCHIVE, null, 50)).items()).isEmpty();
         }
     }
 

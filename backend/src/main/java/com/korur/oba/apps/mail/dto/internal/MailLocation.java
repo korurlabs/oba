@@ -27,4 +27,14 @@ public record MailLocation(MailboxKey mailbox, String accountId, String emailId)
     public String toMailId() {
         return mailbox.getValue() + SEPARATOR + emailId;
     }
+
+    /**
+     * Reads the mail server's id of a mail out of the one the web app sent.
+     *
+     * @param mailId the id the web app got
+     * @return the mail's id in its mailbox
+     */
+    public static String readEmailId(String mailId) {
+        return mailId.substring(mailId.indexOf(SEPARATOR) + 1);
+    }
 }

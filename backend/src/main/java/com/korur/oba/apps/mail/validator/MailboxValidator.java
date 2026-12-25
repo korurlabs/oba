@@ -2,6 +2,7 @@ package com.korur.oba.apps.mail.validator;
 
 // 1. Framework-level
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
@@ -13,9 +14,10 @@ import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
-import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
@@ -50,6 +52,7 @@ public class MailboxValidator {
      * @throws ServiceUnavailableException UPS_MAIL_UNAVAILABLE while no server is set
      */
     public void ensureConfigured(StalwartProperties properties) {
+        // Mail is off in every installation that sets no server
         if (!properties.isConfigured()) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_CONFIGURED);
             throw new ServiceUnavailableException(ExceptionDomainMailError.UPS_MAIL_UNAVAILABLE);
@@ -61,13 +64,33 @@ public class MailboxValidator {
      * a user without it, and Oba has no other way into a mailbox.
      *
      * @param authentication how the request was authenticated, or null
+     * @return the user's own access token
      * @throws ForbiddenException SEC_SIGN_IN_REQUIRED for anything but the user's own sign-in
      */
-    public void ensureSignedInUser(Authentication authentication) {
-        if (!(authentication instanceof JwtAuthenticationToken)) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SIGN_IN_REQUIRED);
-            throw new ForbiddenException(ExceptionDomainMailError.SEC_SIGN_IN_REQUIRED);
+    public Jwt ensureSignedInUser(Authentication authentication) {
+        // Only a sign-in brings a token the mail server knows
+        if (authentication instanceof JwtAuthenticationToken signIn) {
+            return signIn.getToken();
         }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SIGN_IN_REQUIRED);
+        throw new ForbiddenException(ExceptionDomainMailError.SEC_SIGN_IN_REQUIRED);
+    }
+
+    /**
+     * Ensures the access check of the request let a member through. Every mail endpoint asks for one, so a request
+     * without is a mistake in Oba, and it never opens a mailbox.
+     *
+     * @param member what the access check left with the request, or null
+     * @return the user in the active organization
+     * @throws ForbiddenException SEC_NO_MAILBOX without a member
+     */
+    public OrganizationMember ensureMember(Object member) {
+        // Without the member nobody knows whose mailbox it should be
+        if (member instanceof OrganizationMember organizationMember) {
+            return organizationMember;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MEMBER_UNKNOWN);
+        throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
     }
 
     /**
@@ -86,22 +109,36 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures a page goes on after a mail of the mailbox it shows. That of another one says nothing about where.
+     *
+     * @param view   what is shown
+     * @param before the mail the page goes on after, or null for the newest mails
+     * @throws NotFoundException NOT_PAGE_START_FOUND for a mail of another mailbox
+     */
+    public void ensurePageStart(MailboxView view, String before) {
+        // A mail's id begins with the mailbox it is in
+        if (before != null && !before.startsWith(view.getMailbox().getValue() + MailLocation.SEPARATOR)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.PAGE_START_ELSEWHERE,
+                    before, view);
+            throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
+        }
+    }
+
+    /**
      * Ensures a sign-in names the mailbox of the member it belongs to, letter by letter. The mail server believes
      * whatever address it finds in the token and even creates a mailbox for it, so this comes before the first call.
      *
-     * @param mailbox the mailbox in the token, or null
-     * @param member  the user in the active organization
-     * @param domain  the mail domains of that organization, or empty when it has none
+     * @param mailbox    the mailbox in the token, or null
+     * @param ownMailbox the mailbox that belongs to the member, or empty when they have none
+     * @param member     the user in the active organization
      * @throws ForbiddenException SEC_NO_MAILBOX for a missing mailbox, or that of somebody else
      */
-    public void ensureOwnMailbox(String mailbox, OrganizationMember member, Optional<MailAccountDomain> domain) {
-        Optional<String> expected = Optional.empty();
-        if (domain.isPresent()) {
-            expected = domain.get().findMailbox(member.getUser().getEmail());
-        }
-        if (expected.isEmpty() || !expected.get().equals(mailbox)) {
+    public void ensureOwnMailbox(String mailbox, Optional<String> ownMailbox, OrganizationMember member) {
+        // A member without a mailbox opens none, whatever their token says
+        if (ownMailbox.isEmpty() || !ownMailbox.get().equals(mailbox)) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAILBOX_NOT_OWN,
-                    member.getUser().getId(), member.getOrganization().getId(), domain.isPresent(), mailbox != null);
+                    member.getUser().getId(), member.getOrganization().getId(), ownMailbox.isPresent(),
+                    mailbox != null);
             throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
         }
     }
