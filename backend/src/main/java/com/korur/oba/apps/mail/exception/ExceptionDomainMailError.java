@@ -29,9 +29,13 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
     // The server refused the sender or the size; its reason is in the log only.
     VAL_MAIL_NOT_SENT("MAIL_VAL_005", "The mail server did not accept this mail. It was not sent.",
             ExceptionCategory.VAL),
-    // MAIL_VAL_006 and 007 are not used: an address that cannot get the mail is no error, the answer to the request
-    // names it.
+    VAL_FILE_MISSING("MAIL_VAL_006", "A file is required.", ExceptionCategory.VAL),
+    // MAIL_VAL_007 is not used: an address that cannot get the mail is no error, the answer to the request names it.
     VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
+
+    // Nothing was passed on yet, so the same request can be sent again.
+    API_TRANSFERS_BUSY("MAIL_API_001", "Many files are being sent right now. Try again in a few seconds.",
+            ExceptionCategory.API),
 
     // An address that was somebody else's before; an administrator decides what happens to the mail in it.
     INT_ACCOUNT_TAKEN("MAIL_INT_001", "The mailbox of this address belongs to somebody else.", ExceptionCategory.INT),

@@ -36,6 +36,7 @@ import com.korur.oba.apps.mail.helper.MailChangeHelper;
 import com.korur.oba.apps.mail.helper.MailComposeHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailSendHelper;
+import com.korur.oba.apps.mail.helper.MailTransferLimiter;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
@@ -47,6 +48,7 @@ import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
+import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -74,6 +76,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
     private final MailChangeHelper mailChangeHelper;
     private final MailComposeHelper mailComposeHelper;
     private final MailSendHelper mailSendHelper;
+    private final MailTransferLimiter mailTransferLimiter;
     private final MailUndoTokenHelper mailUndoTokenHelper;
     private final MailboxValidator mailboxValidator;
     private final MailboxMapper mailboxMapper;
@@ -99,8 +102,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         // Where the undo puts it
         String trashId = findFolder(mailboxes, folders, MailboxConstant.ROLE_TRASH);
         // Save the new text first, so a failure never loses the old one
-        String emailId = stalwartSubmissionClient.createEmail(mailboxes.accessToken(), mailboxes.ownAccountId(),
-                mailComposeHelper.buildMail(request, null, sender, draftsId));
+        String emailId = createDraft(mailboxes, mailComposeHelper.buildMail(request, null, sender, draftsId));
         // The id the web app goes on with
         String draftId = buildOwnMailId(mailboxes, emailId);
         // The undo throws the new draft away
@@ -154,8 +156,11 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // The mail, in one of them
         FoundMail mail = mailLocator.find(mailboxes, mailId);
-        // A mail to info is answered from info
-        StalwartIdentity sender = mailComposeHelper.findSender(mailboxes, mail.location().mailbox());
+        // A reply to a mail of the user's side goes to its recipient again
+        boolean isOwnMail = MailDirectionUtil.isOutgoing(mailboxes, mail.location().mailbox(), mail.folder(),
+                mail.email());
+        // From info when the mail came to info or was sent from there
+        StalwartIdentity sender = mailComposeHelper.findReplySender(mailboxes, mail, isOwnMail);
         // The reply is kept in the user's own mailbox, also when it is from info
         MailFolders folders = readOwnFolders(mailboxes);
         // It starts as a draft
@@ -164,9 +169,6 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         String sentId = findFolder(mailboxes, folders, MailboxFolder.SENT.getRole());
         // Where the undo puts it
         String trashId = findFolder(mailboxes, folders, MailboxConstant.ROLE_TRASH);
-        // A reply to a mail of the user's side goes to its recipient again
-        boolean isOwnMail = MailDirectionUtil.isOutgoing(mailboxes, mail.location().mailbox(), mail.folder(),
-                mail.email());
         // Hand it over to be sent
         SentMail sent = mailSendHelper.send(mailboxes, folders, mailComposeHelper.buildReply(request,
                 mail.email(), isOwnMail, sender, draftsId), sender, sentId);
@@ -193,8 +195,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         // The type is only passed on to the recipient; Oba never acts on it
         String contentType = MailFileNameUtil.cleanType(file.getContentType());
         // The mail server keeps it until a mail names it, or removes it after a while
-        String fileId = stalwartFileClient.uploadFile(mailboxes.accessToken(), mailboxes.ownAccountId(),
-                MediaType.parseMediaType(contentType), file.getResource());
+        String fileId = passOn(mailboxes, contentType, file);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADED, fileId,
                 file.getSize());
         // What the web app adds to the mail
@@ -203,6 +204,21 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
 
     private MailFolders readOwnFolders(OpenMailboxes mailboxes) {
         return new MailFolders(stalwartMailClient.listMailboxes(mailboxes.accessToken(), mailboxes.ownAccountId()));
+    }
+
+    private String createDraft(OpenMailboxes mailboxes, StalwartNewEmail email) {
+        // The server reads the files of a mail into its memory to build it, so those wait for their turn
+        try (MailTransferLimiter.Turn turn = mailTransferLimiter.enterMail(mailboxes.ownAccountId(), email)) {
+            return stalwartSubmissionClient.createEmail(mailboxes.accessToken(), mailboxes.ownAccountId(), email);
+        }
+    }
+
+    private String passOn(OpenMailboxes mailboxes, String contentType, MultipartFile file) {
+        // The next file goes when this one arrived, or failed
+        try (MailTransferLimiter.Turn turn = mailTransferLimiter.enterUpload(mailboxes.ownAccountId())) {
+            return stalwartFileClient.uploadFile(mailboxes.accessToken(), mailboxes.ownAccountId(),
+                    MediaType.parseMediaType(contentType), file.getResource());
+        }
     }
 
     private String findFolder(OpenMailboxes mailboxes, MailFolders folders, String role) {
