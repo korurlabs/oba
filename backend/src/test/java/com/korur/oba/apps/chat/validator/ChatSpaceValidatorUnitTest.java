@@ -22,6 +22,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.entity.ChatSpace;
+import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -36,8 +37,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * Pins the check that hides a chat space from users who do not see it, and
  * the checks on a new space's members, on the organization's space limit, on
  * deleting a space that still holds a channel, on who may take a user off
- * a space and on the organization groups assigned to a space, and the
- * version check that keeps a rename from overwriting a newer one.
+ * a space, on the organization groups assigned to a space and on the
+ * space's group limit, and the version checks that keep a space or group
+ * rename from overwriting a newer one.
  *
  * Bigger picture:
  * A space the user neither reads nor sees as an owner or admin must answer
@@ -318,6 +320,59 @@ class ChatSpaceValidatorUnitTest {
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceGroupLimitNotReached: a space holds a limited number of groups")
+    class EnsureSpaceGroupLimitNotReached {
+
+        @Test
+        @DisplayName("A space one group below the limit takes another group")
+        void belowLimit_passes() {
+            // Arrange: a space one group below the limit.
+            long liveGroups = ChatConstant.MAX_GROUPS_PER_SPACE - 1;
+
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensureSpaceGroupLimitNotReached(spaceId, liveGroups))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A space at the limit takes no further group")
+        void atLimit_isRefused() {
+            // Arrange: a space at the limit.
+            long liveGroups = ChatConstant.MAX_GROUPS_PER_SPACE;
+
+            // Act and Assert: the check refuses another group with the group limit code.
+            assertThatThrownBy(() -> validator.ensureSpaceGroupLimitNotReached(spaceId, liveGroups))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_GROUP_LIMIT_REACHED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceGroupVersionCurrent: a group rename based on an outdated version is refused")
+    class EnsureSpaceGroupVersionCurrent {
+
+        private final ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").version(2L).build();
+
+        @Test
+        @DisplayName("A rename based on the stored version passes")
+        void storedVersion_passes() {
+            // Act and Assert: the version the group has now passes.
+            assertThatCode(() -> validator.ensureSpaceGroupVersionCurrent(group, 2L)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A rename based on an older version is a conflict")
+        void outdatedVersion_isConflict() {
+            // Act and Assert: a version older than the stored one is refused with the outdated-version code.
+            assertThatThrownBy(() -> validator.ensureSpaceGroupVersionCurrent(group, 1L))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_GROUP_VERSION_OUTDATED.getCode());
         }
     }
 }
