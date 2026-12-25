@@ -4,6 +4,9 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 
+/** Marks the header buttons that show a panel, so an open panel finds the button that opened it. */
+export const CHAT_PANEL_BUTTON_ATTRIBUTE = "data-chat-panel-button";
+
 interface ChatPaneHeaderProps {
   /** The sign before the name: # for a channel, @ for a person. */
   glyph?: ReactNode;
@@ -23,17 +26,23 @@ export function ChatPaneHeader({ glyph, title, topic, children }: ChatPaneHeader
           {glyph}
         </span>
       )}
-      <h1 className={cn("min-w-0 truncate text-[14.5px] font-semibold", topic ? "md:shrink-0" : "flex-1", "max-md:flex-1")}>
-        {title}
-      </h1>
-      {topic && (
-        <>
-          <span aria-hidden className="bg-chat-border h-4 w-px shrink-0 max-md:hidden" />
-          <p className="text-chat-muted min-w-0 flex-1 truncate text-[12.5px] max-md:hidden" title={topic}>
-            {topic}
-          </p>
-        </>
-      )}
+      {/* One row beside the controls; on a phone the topic stands below the name, where it has room. */}
+      <div className="flex min-w-0 flex-1 flex-col justify-center md:contents">
+        <h1 className={cn("min-w-0 truncate text-[14.5px] font-semibold max-md:leading-5", topic ? "md:shrink-0" : "md:flex-1")}>
+          {title}
+        </h1>
+        {topic && (
+          <>
+            <span aria-hidden className="bg-chat-border h-4 w-px shrink-0 max-md:hidden" />
+            <p
+              className="text-chat-muted min-w-0 truncate text-[12.5px] max-md:text-[11px] max-md:leading-4 md:flex-1"
+              title={topic}
+            >
+              {topic}
+            </p>
+          </>
+        )}
+      </div>
       {children}
       <span aria-hidden className="bg-chat-hairline absolute inset-x-0 bottom-0 h-px" />
     </header>
@@ -69,6 +78,7 @@ export function ChatPanelButton({
 }) {
   return (
     <button
+      {...{ [CHAT_PANEL_BUTTON_ATTRIBUTE]: "" }}
       type="button"
       aria-label={label}
       aria-pressed={active}

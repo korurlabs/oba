@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, type Ref, useEffect, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   AlertCircle,
@@ -31,6 +31,7 @@ import { chatMessagePlainText } from "../lib/chat-message-text";
 import { chatPersonTone } from "../lib/chat-person-tone";
 import { CHAT_CHANNEL_SHORTCUTS, chatBindingParts } from "../lib/chat-shortcuts";
 import { CHAT_SEARCH_MIN, type ChatMessageResponse } from "../schemas";
+import { CHAT_SIDE_PANEL_ATTRIBUTE } from "./chat-side-panel";
 import { ChatUserAvatar } from "./chat-user-avatar";
 
 /** The author filter's value for "every author"; a Select item cannot have an empty value. */
@@ -148,6 +149,16 @@ const SEARCH_DELAY_MS = 400;
 const SEARCH_BINDING = CHAT_CHANNEL_SHORTCUTS.find((shortcut) => shortcut.id === "search")?.bindings[0];
 
 /**
+ * Moves the focus from the search field to the first result. Until the results
+ * of the text are in, the panel holds it, and the list takes it from there.
+ */
+export function focusChatSearchResults(settled: boolean): void {
+  const panel = document.querySelector<HTMLElement>(`[${CHAT_SIDE_PANEL_ATTRIBUTE}]`);
+  const first = settled ? panel?.querySelector<HTMLElement>("li button") : null;
+  (first ?? panel)?.focus();
+}
+
+/**
  * The search field. The text lives in the URL (`q`), so a search survives a
  * reload; it follows the typing after a short rest, and the field follows it
  * back when the URL changes by itself (Back, another channel).
@@ -155,12 +166,15 @@ const SEARCH_BINDING = CHAT_CHANNEL_SHORTCUTS.find((shortcut) => shortcut.id ===
 export function ChatSearchField({
   inputRef,
   onTyped,
+  onToResults,
   className,
   showKeys = false,
 }: {
   inputRef?: Ref<HTMLInputElement>;
-  /** Called as the reader types: true while the field holds text. */
+  /** Called as the reader types, and on a click in the field: true while it holds text. */
   onTyped?: (hasText: boolean) => void;
+  /** Called on Enter and ArrowDown; `settled` is false when the results for the text are still to come. */
+  onToResults?: (settled: boolean) => void;
   className?: string;
   /** Shows the shortcut that puts the caret here. */
   showKeys?: boolean;
@@ -200,10 +214,19 @@ export function ChatSearchField({
         aria-label={t("title")}
         aria-keyshortcuts={showKeys ? "Control+F Meta+F" : undefined}
         onChange={(event) => change(event.target.value)}
+        // Brings back results that were closed while their text stayed here.
+        onClick={() => text && onTyped?.(true)}
         onKeyDown={(event) => {
-          if (event.key !== "Escape" || !text) return;
-          event.preventDefault();
-          change("");
+          if (!text || event.nativeEvent.isComposing) return;
+          if (event.key === "Escape") {
+            event.preventDefault();
+            change("");
+          } else if (event.key === "Enter" || event.key === "ArrowDown") {
+            event.preventDefault();
+            const next = text.trim() || null;
+            if (next !== q) void setParams({ q: next });
+            onToResults?.(next === q);
+          }
         }}
         className="text-chat-foreground placeholder:text-chat-label min-w-0 flex-1 bg-transparent text-[12.5px] outline-none focus-visible:ring-0 focus-visible:ring-offset-0 max-md:text-base"
       />
@@ -235,7 +258,7 @@ export function ChatSearchPanel({
   const [{ q, author }, setParams] = useChatParams();
   return (
     <div className="flex flex-col gap-2 px-1.5">
-      {field && <ChatSearchField className="h-9" />}
+      {field && <ChatSearchField className="h-9" onToResults={focusChatSearchResults} />}
       <AuthorFilter value={author} onChange={(authorId) => void setParams({ author: authorId })} />
       <SearchResults q={q} author={author} onJump={onJump} />
     </div>
@@ -307,69 +330,80 @@ function SearchResults({
     isFetchNextPageError,
   } = useChatSearch(text, author, channelId);
 
-  if (text.length < CHAT_SEARCH_MIN) {
-    return (
-      <p className="text-muted-foreground py-6 text-center text-xs">
-        {t("hint", { min: CHAT_SEARCH_MIN })}
-      </p>
-    );
-  }
-
-  if (isPending) {
-    return (
-      <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-xs">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        {t("loading")}
-      </div>
-    );
-  }
-
-  if (isError && !data) {
-    return (
-      <div role="alert" className="flex flex-col items-center gap-2 py-6 text-center">
-        <AlertCircle className="text-destructive h-5 w-5" />
-        <p className="text-foreground text-xs font-medium">{t("loadError")}</p>
-        {error?.message && <p className="text-muted-foreground text-xs">{error.message}</p>}
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-7"
-          disabled={isFetching}
-          onClick={() => void refetch()}
-        >
-          {t("retry")}
-        </Button>
-      </div>
-    );
-  }
-
-  const messages = data.pages.flatMap((page) => page.items);
-  if (messages.length === 0) {
-    return (
-      <div className="text-muted-foreground flex flex-col items-center gap-2 py-8 text-center text-xs">
-        <SearchX className="h-5 w-5" />
-        {t("empty")}
-      </div>
-    );
-  }
+  const messages = data?.pages.flatMap((page) => page.items) ?? [];
+  const tooShort = text.length < CHAT_SEARCH_MIN;
 
   return (
-    <div className="-mx-1.5 flex flex-col gap-1">
-      <ul className="flex flex-col" aria-label={t("results")}>
-        {messages.map((message) => (
-          <li key={message.id}>
-            <ChatFoundMessage message={message} query={text} onJump={onJump} />
-          </li>
-        ))}
-      </ul>
-      <ChatLoadMore
-        hasNextPage={hasNextPage}
-        isFetchingNextPage={isFetchingNextPage}
-        isFetchNextPageError={isFetchNextPageError}
-        fetchNextPage={fetchNextPage}
-        labels={{ loadMore: t("loadMore"), loadMoreError: t("loadMoreError"), retry: t("retry") }}
-      />
-    </div>
+    <>
+      {/* Always in the page, so a screen reader hears each change of the state. */}
+      <div role="status" className="text-chat-muted text-center text-xs">
+        {tooShort ? (
+          <p className="py-6">{t("hint", { min: CHAT_SEARCH_MIN })}</p>
+        ) : isPending ? (
+          <p className="flex items-center justify-center gap-2 py-8">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            {t("loading")}
+          </p>
+        ) : !data ? null : messages.length === 0 ? (
+          <p className="flex flex-col items-center gap-2 py-8">
+            <SearchX className="h-5 w-5" aria-hidden />
+            {t("empty")}
+          </p>
+        ) : (
+          <span className="sr-only">{t("resultCount", { count: messages.length })}</span>
+        )}
+      </div>
+      {!tooShort && isError && !data && (
+        <div role="alert" className="flex flex-col items-center gap-2 py-6 text-center">
+          <AlertCircle className="text-destructive h-5 w-5" />
+          <p className="text-foreground text-xs font-medium">{t("loadError")}</p>
+          {error?.message && <p className="text-muted-foreground text-xs">{error.message}</p>}
+          <Button variant="outline" size="sm" className="h-7" disabled={isFetching} onClick={() => void refetch()}>
+            {t("retry")}
+          </Button>
+        </div>
+      )}
+      {!tooShort && messages.length > 0 && (
+        <div className="-mx-1.5 flex flex-col gap-1">
+          <ResultList text={text} messages={messages} onJump={onJump} />
+          <ChatLoadMore
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            isFetchNextPageError={isFetchNextPageError}
+            fetchNextPage={fetchNextPage}
+            labels={{ loadMore: t("loadMore"), loadMoreError: t("loadMoreError"), retry: t("retry") }}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
+function ResultList({
+  text,
+  messages,
+  onJump,
+}: {
+  text: string;
+  messages: ChatMessageResponse[];
+  onJump: (message: ChatMessageResponse) => void;
+}) {
+  const t = useTranslations("chat.search");
+  const listRef = useRef<HTMLUListElement>(null);
+  // The reader went on to the results before they were in: the panel kept the focus for them.
+  useEffect(() => {
+    const panel = listRef.current?.closest(`[${CHAT_SIDE_PANEL_ATTRIBUTE}]`);
+    if (panel && panel === document.activeElement) focusChatSearchResults(true);
+  }, [text]);
+
+  return (
+    <ul ref={listRef} className="flex flex-col" aria-label={t("results")}>
+      {messages.map((message) => (
+        <li key={message.id}>
+          <ChatFoundMessage message={message} query={text} onJump={onJump} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
