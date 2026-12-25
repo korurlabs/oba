@@ -9,6 +9,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.shrine.identity.entity.User;
@@ -90,4 +91,43 @@ public interface ChatSpaceService {
      * @throws ConflictException STA_CHAT_SPACE_NOT_EMPTY while the space holds a live channel
      */
     void deleteSpace(UUID organizationId, UUID spaceId);
+
+    /**
+     * Names users on a space: any active member of the organization who may
+     * open Chat, agents included. Users named already stay as they are.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @param user           the caller, an owner or admin
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space
+     * @param request        the users to name
+     * @return the space
+     * @throws NotFoundException   NOT_CHAT_SPACE_FOUND for a missing space or one of another organization
+     * @throws ValidationException VAL_CHAT_SPACE_MEMBER_INVALID for a user who is no active member, or
+     *                             VAL_MEMBER_WITHOUT_APP_ACCESS for a user who may not open Chat
+     */
+    ChatSpaceResponse addMembers(User user, UUID organizationId, UUID spaceId, ChatSpaceMembersRequest request);
+
+    /**
+     * Takes a user off a space's list: an owner or admin removes anyone, any
+     * other member only themselves. A user reached through an organization
+     * group keeps reading the space. A user who no longer reads it loses the
+     * subscriptions to its channels at once, and their seat in its voice
+     * calls at the next voice reconciliation.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the caller
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space
+     * @param userId         the user to take off the list
+     * @throws NotFoundException  NOT_CHAT_SPACE_FOUND for a missing space or one the caller does not see
+     * @throws ForbiddenException SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED when a member or guest removes someone else
+     */
+    void removeMember(User user, UUID organizationId, UUID spaceId, UUID userId);
 }

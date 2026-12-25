@@ -16,6 +16,7 @@ import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -32,8 +33,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * The space query service decides who sees a space and calls this validator
  * to refuse the others; the space service checks a new space's members and
  * the organization's space limit here, refuses an update based on an
- * outdated version, and keeps a space that still holds a live channel from
- * being deleted. It depends on nothing but logging, so the space query
+ * outdated version, keeps a space that still holds a live channel from
+ * being deleted, and lets only owners and admins take someone else off a
+ * space. It depends on nothing but logging, so the space query
  * service, which the channel and pull request share services reach, can use
  * it without a constructor cycle through the wider chat validator.
  *
@@ -142,6 +144,35 @@ public class ChatSpaceValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_NOT_EMPTY,
                     spaceId);
             throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_NOT_EMPTY);
+        }
+    }
+
+    /**
+     * Ensures a user may take someone off a space's list: owners and admins
+     * remove anyone, every other member only themselves, which is leaving.
+     * The refusal answers a request the client does not offer, so it is
+     * logged at warn.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @param spaceId      the space
+     * @param callerId     the caller
+     * @param ownerOrAdmin true when the caller owns or administers the organization
+     * @param userId       the user to take off the list
+     * @throws ForbiddenException SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED when a member or guest removes someone else
+     */
+    public void ensureCanRemoveSpaceMember(UUID spaceId, UUID callerId, boolean ownerOrAdmin, UUID userId) {
+        // An owner or admin decides who reads the space.
+        if (ownerOrAdmin) {
+            return;
+        }
+        // Anyone else may only take themselves off the list.
+        if (!callerId.equals(userId)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_SPACE_MEMBER_REMOVE_REFUSED, spaceId, userId);
+            throw new ForbiddenException(ExceptionDomainKazanError.SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED);
         }
     }
 

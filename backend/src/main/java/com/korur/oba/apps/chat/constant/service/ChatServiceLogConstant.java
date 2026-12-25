@@ -127,6 +127,10 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_UPDATED = "Chat space renamed: space {}";
     public static final String CHAT_SPACE_DELETING = "Chat space delete requested: space {}";
     public static final String CHAT_SPACE_DELETED = "Chat space deleted: space {}, readers told: {}";
+    public static final String CHAT_SPACE_MEMBERS_ADDING = "Chat space members add requested: space {}, users: {}";
+    public static final String CHAT_SPACE_MEMBERS_ADDED = "Chat space members added: space {}, newly named: {}";
+    public static final String CHAT_SPACE_MEMBER_REMOVING = "Chat space member removal requested: space {}, user {}";
+    public static final String CHAT_SPACE_MEMBER_REMOVED = "Chat space member removed: space {}, user {}, rows: {}";
     public static final String CHAT_SPACE_POSITION_SELECTING = "Chat space position selecting: live spaces {}";
     public static final String CHAT_SPACE_POSITION_SELECTED = "Chat space position selected: {}";
     public static final String CHAT_SPACE_PEOPLE_BUILDING = "Chat space people to name building: requested {}";

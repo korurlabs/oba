@@ -23,6 +23,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
@@ -144,6 +145,50 @@ class ChatSpaceControllerUnitTest {
 
             // Assert: 200 is answered.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        }
+    }
+
+    @Nested
+    @DisplayName("addMembers: naming users on a space")
+    class AddMembers {
+
+        @Test
+        @DisplayName("The space is answered with 200 after its members are added")
+        void addedMembers_returnSpaceWith200() {
+            // Arrange: the service names one user on the space and answers the space.
+            UUID spaceId = UUID.randomUUID();
+            ChatSpaceMembersRequest request = new ChatSpaceMembersRequest(List.of(UUID.randomUUID()));
+            ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Board").build();
+            when(chatSpaceService.addMembers(user, organizationId, spaceId, request)).thenReturn(space);
+
+            // Act: the admin calls the endpoint.
+            ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
+                    controller.addMembers(user, organizationId, spaceId, request);
+
+            // Assert: 200 with the space.
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody().data()).isSameAs(space);
+        }
+    }
+
+    @Nested
+    @DisplayName("removeMember: taking a user off a space's list")
+    class RemoveMember {
+
+        @Test
+        @DisplayName("The user is taken off and 200 is answered")
+        void member_isRemovedWith200() {
+            // Arrange: a space and the user to take off it.
+            UUID spaceId = UUID.randomUUID();
+            UUID userId = UUID.randomUUID();
+
+            // Act: the caller calls the endpoint.
+            ResponseEntity<CustomResponse<Void>> response =
+                    controller.removeMember(user, organizationId, spaceId, userId);
+
+            // Assert: 200, and the service took the user off.
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            verify(chatSpaceService).removeMember(user, organizationId, spaceId, userId);
         }
     }
 }
