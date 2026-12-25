@@ -4,6 +4,7 @@ import { filterEmptyValues } from "@/lib/filter-utils";
 import type { ApiResponse } from "@oba/shared/schema";
 import type {
   ChatChannelCreateRequest,
+  ChatChannelMembersRequest,
   ChatChannelMessageQueryParams,
   ChatChannelResponse,
   ChatChannelUpdateRequest,
