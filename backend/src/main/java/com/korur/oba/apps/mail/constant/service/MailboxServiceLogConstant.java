@@ -17,6 +17,4 @@ public final class MailboxServiceLogConstant {
 
     public static final String MAILBOXES_OPENING = "Opening the user's mailboxes";
     public static final String MAILBOXES_OPENED = "Opened the user's mailboxes: {}";
-    public static final String COUNTS_READING = "Reading the mail counts";
-    public static final String COUNTS_READ = "Read the mail counts: folders={}";
 }

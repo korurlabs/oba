@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.web.client.RestClient;
 
@@ -21,6 +23,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.dto.StalwartSession;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -109,16 +112,15 @@ class StalwartJmapClientUnitTest {
             assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(NotFoundException.class);
         }
 
-        @Test
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"[]", "<html>"})
         @DisplayName("An answer that is no JSON object is a failure of the mail server")
-        void answerWithoutObject_throwsBadGateway() {
-            // Arrange: a list, and text that is no JSON.
-            for (String answer : List.of("[]", "<html>")) {
-                stalwart.answerSession(AYLA, answer);
+        void answerWithoutObject_throwsBadGateway(String answer) {
+            // Arrange: a list, or text that is no JSON.
+            stalwart.answerSession(AYLA, answer);
 
-                // Act and Assert: nothing is read from it.
-                assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(BadGatewayException.class);
-            }
+            // Act and Assert: nothing is read from it.
+            assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(BadGatewayException.class);
         }
     }
 
@@ -153,6 +155,18 @@ class StalwartJmapClientUnitTest {
             // Act and Assert: Berk's token does not open Ayla's mailbox.
             assertThatThrownBy(() -> client.call(BERK, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
                     .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("A mailbox the user may only read refuses a change as not allowed, not as missing")
+        void readOnlyMailbox_throwsForbidden() {
+            // Arrange: the server lets Ayla read this mailbox, but not change it.
+            stalwart.refuseMethod("Email/get", "accountReadOnly");
+
+            // Act and Assert: she knows the mailbox, so nothing is hidden from her.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(ForbiddenException.class)
+                    .hasMessage(ExceptionDomainStalwartError.SEC_ACCESS_REFUSED.getMessage());
         }
 
         @Test

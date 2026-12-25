@@ -98,7 +98,8 @@ public class StalwartMailClient {
                 FIELD_LIMIT, limit), CALL_NEWEST);
         // Read them in the same request, by the ids just found
         StalwartMethodCall readFound = new StalwartMethodCall(METHOD_EMAIL_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
-                FIELD_IDS_FOUND_BY, Map.of(FIELD_RESULT_OF, CALL_NEWEST, FIELD_NAME, METHOD_EMAIL_QUERY, FIELD_PATH, VALUE_PATH_IDS),
+                FIELD_IDS_FOUND_BY, Map.of(FIELD_RESULT_OF, CALL_NEWEST, FIELD_NAME, METHOD_EMAIL_QUERY,
+                        FIELD_PATH, VALUE_PATH_IDS),
                 FIELD_PROPERTIES, StalwartMailConstant.SUMMARY_PROPERTIES), CALL_MAILS);
         // Both in one request, so nothing can change between the two
         StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
@@ -120,6 +121,7 @@ public class StalwartMailClient {
      */
     public Optional<StalwartEmail> findEmail(String accessToken, String accountId, String emailId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_READING, emailId, accountId);
+        // Ask for the mail with the names and sizes of its parts, but not for their text
         StalwartMethodCall readMail = new StalwartMethodCall(METHOD_EMAIL_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
                 FIELD_IDS, List.of(emailId),
                 FIELD_PROPERTIES, StalwartMailConstant.DETAIL_PROPERTIES,
@@ -146,6 +148,7 @@ public class StalwartMailClient {
     public Map<String, StalwartEmailText> readTexts(String accessToken, String accountId, String emailId,
                                                     int maxPartBytes) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, TEXTS_READING, emailId, accountId);
+        // Ask for the text of every part, each cut at the size the caller can hold
         StalwartMethodCall readTexts = new StalwartMethodCall(METHOD_EMAIL_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
                 FIELD_IDS, List.of(emailId),
                 FIELD_PROPERTIES, StalwartMailConstant.TEXT_PROPERTIES,
@@ -185,7 +188,8 @@ public class StalwartMailClient {
         if (search == null || search.isBlank()) {
             return inFolder;
         }
-        return Map.of(FIELD_OPERATOR, VALUE_AND, FIELD_CONDITIONS, List.of(inFolder, Map.of(FIELD_TEXT, search.trim())));
+        return Map.of(FIELD_OPERATOR, VALUE_AND, FIELD_CONDITIONS,
+                List.of(inFolder, Map.of(FIELD_TEXT, search.trim())));
     }
 
     private List<StalwartEmail> selectEmails(JsonNode foundIds, JsonNode answer) {
