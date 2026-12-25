@@ -132,6 +132,7 @@ public class ChatSpaceGroupServiceImpl implements ChatSpaceGroupService {
     @Override
     @Transactional
     public void deleteGroup(UUID organizationId, UUID spaceGroupId) {
+        // Record which group is deleted; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_DELETING,
                 spaceGroupId);
 
@@ -139,16 +140,18 @@ public class ChatSpaceGroupServiceImpl implements ChatSpaceGroupService {
         ChatSpaceGroup group = chatSpaceQueryService.getGroupEntityById(organizationId, spaceGroupId);
         // The group's channels, in the order they have in it.
         List<ChatChannel> channels = chatChannelRepository.findBySpaceGroupIdOrderByPositionAscIdAsc(spaceGroupId);
-        // They leave the group and join the end of the space's channels that are in no group, keeping their order.
-        chatChannelRepository.saveAll(buildChannelsPlacedOutsideTheGroup(channels,
-                chatChannelRepository.findLastUngroupedPosition(group.getSpaceId())));
+        // The place of the space's last channel that is in no group, which the moved channels follow.
+        int lastUngroupedPosition = chatChannelRepository.findLastUngroupedPosition(group.getSpaceId());
+        // The channels leave the group and join the end of the space's ungrouped channels, keeping their order.
+        chatChannelRepository.saveAll(buildChannelsPlacedOutsideTheGroup(channels, lastUngroupedPosition));
         // The group itself is deleted.
         chatSpaceGroupRepository.delete(group);
         // The space's readers and the online owners and admins see the group gone and its channels moved.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.GROUP_DELETED,
                 organizationId, group.getSpaceId(), List.of()));
 
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_DELETED,
+        // Record the delete and how many channels moved out of the group, the business event of this delete.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_DELETED,
                 spaceGroupId, group.getSpaceId(), channels.size());
     }
 
@@ -161,11 +164,15 @@ public class ChatSpaceGroupServiceImpl implements ChatSpaceGroupService {
      * @author Merthan Tukus
      * @since 2026-12-23
      * @updated 2026-12-24
+     * @param channels              the group's channels, in their order in the group
+     * @param lastUngroupedPosition the position of the space's last channel that is in no group
+     * @return the same channels, in no group and at their new positions
      */
     private List<ChatChannel> buildChannelsPlacedOutsideTheGroup(List<ChatChannel> channels,
                                                                  int lastUngroupedPosition) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_CHANNELS_BUILDING,
                 channels.size(), lastUngroupedPosition);
+        // The first moved channel takes the place right after the last ungrouped one.
         int position = lastUngroupedPosition;
         // Every channel of the group is placed in its order, each one place after the one before.
         for (ChatChannel channel : channels) {
