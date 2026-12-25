@@ -60,9 +60,23 @@ public final class MailboxConstant {
     public static final long FILE_MAX_BYTES = 25L * 1024 * 1024;
     // The part of an upload that holds the file.
     public static final String PART_FILE = "file";
-    public static final String FILE_REQUIRED_MESSAGE = "A file is required";
     // What a refused upload names its limit by.
     public static final String FIELD_LIMIT_BYTES = "limitBytes";
+
+    // The mail server holds a file three times in its memory while it takes it in, and a mail with files again when it
+    // builds and sends it. Measured with files of 25 MiB without a pause: two uploads and one mail take up to 700 MiB
+    // of its 1 GiB, and 30 uploads end it, which stops mail for everybody. The limits count for each instance of the
+    // API. Two run while a new version replaces the old one, and twice as much took up to 800 MiB.
+    public static final int UPLOADS_MAX = 2;
+    // The mail server refuses a second file of the same person, and the web app may send the next ones already.
+    public static final int UPLOADS_PER_PERSON_MAX = 1;
+    public static final int MAILS_WITH_FILES_MAX = 1;
+    // Tomcat has 200 threads for all of Oba, and a request that waits holds one of them the whole time.
+    public static final int TRANSFERS_WAITING_MAX = 20;
+    public static final int TRANSFERS_WAITING_PER_PERSON_MAX = 3;
+    // Long enough for the files of one mail to go one after the other, and short enough for a page to wait.
+    public static final Duration TRANSFER_WAIT = Duration.ofSeconds(20);
+    public static final Duration TRANSFER_RETRY_AFTER = Duration.ofSeconds(5);
 
     // The value of the Auto-Submitted header that means a person wrote the mail.
     public static final String WRITTEN_BY_A_PERSON = "no";
