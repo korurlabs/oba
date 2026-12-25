@@ -15,12 +15,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
 import com.korur.oba.apps.mail.dto.request.MailboxDriveRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxDriveResponse;
@@ -63,22 +65,34 @@ public class MailboxDriveController {
     @Operation(summary = "Save a file of a mail in Drive", description = "The user needs Mail and Drive")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Saved"),
-            @ApiResponse(responseCode = "403", description = "No access to Mail or to Drive (APP_SEC_001)"),
-            @ApiResponse(responseCode = "404", description = "No such mail, file or folder"),
-            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001), or "
-                    + "the mail is blocked (MAIL_VAL_011)"),
-            @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)")
+            @ApiResponse(responseCode = "400", description = "The request cannot be read (GEN_API_001)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access to Mail (MAIL_SEC_001, MAIL_SEC_002, "
+                    + "STW_SEC_001) or to Drive (APP_SEC_001)"),
+            @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
+                    + "mailbox (STW_NOT_001), the mail has no such file (MAIL_NOT_003), or Drive has no such folder "
+                    + "(DOC_NOT_003)"),
+            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001) or empty, the mail "
+                    + "is blocked (MAIL_VAL_011), or an id has not the form of one (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Drive could not store the file (AZR_UPS_001)"),
+            @ApiResponse(responseCode = "429", description = "The user has too many requests at once (STW_API_003)"),
+            @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
+            @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
     public ResponseEntity<CustomResponse<MailboxDriveResponse>> saveAttachment(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(hidden = true) @GetUser User user,
-            @PathVariable String mailId,
-            @PathVariable String attachmentId,
+            @Parameter(description = "The mail, with its mailbox", example = "own.Mabc123")
+            @PathVariable @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN,
+                    message = MailboxConstant.MAIL_ID_REFUSED) String mailId,
+            @Parameter(description = "The file, as the mail lists it", example = "Gabc123")
+            @PathVariable @Pattern(regexp = MailboxConstant.SERVER_ID_PATTERN,
+                    message = MailboxConstant.FILE_ID_REFUSED) String attachmentId,
             @RequestBody MailboxDriveRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "drive");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.DRIVE_REQUEST);
         MailboxDriveResponse response = mailboxDriveService.saveAttachment(organizationId, user, mailId,
                 attachmentId, request.folderId());
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "drive");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.DRIVE_COMPLETED);
         return ResponseUtil.created(MailboxControllerConstant.FILE_SAVED, response);
     }
 }

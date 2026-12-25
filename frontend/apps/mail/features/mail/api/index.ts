@@ -8,6 +8,7 @@ import {
   newMailId,
   undoChange,
 } from "../sample/mail-store";
+import { MAIL_NOT_FOUND } from "../lib/mail-problem";
 import { SAMPLE_PROPOSAL } from "../sample/sample-mails";
 import {
   MailAnswer,
@@ -28,9 +29,6 @@ import {
  * envelope of the Oba API. They are the only code that knows, so connecting a
  * server changes this file and no hook or component.
  */
-
-/** The code of a mail that does not exist or is not the user's. */
-export const MAIL_NOT_FOUND = "MAIL_NOT_001";
 
 /** The code of an undo that comes too late or twice. */
 export const CHANGE_NOT_FOUND = "MAIL_NOT_002";
@@ -104,10 +102,10 @@ export async function createTicket(mailId: string) {
   }));
 }
 
-/** Saves the attachment of a mail in the Aru library. */
+/** Saves the attachment of a mail in the Drive library. */
 export async function saveAttachment(mailId: string) {
   return changeMail(mailId, ({ attachment }) => ({
-    attachment: attachment && { ...attachment, isSavedToAru: true },
+    attachment: attachment && { ...attachment, isSavedToDrive: true },
   }));
 }
 
@@ -153,7 +151,7 @@ export async function replyToMail({
     summary: null,
     attachment:
       hasAttachment && mail.preparedReply?.attachment
-        ? { name: mail.preparedReply.attachment, isSavedToAru: true }
+        ? { name: mail.preparedReply.attachment, isSavedToDrive: true }
         : null,
     preparedReply: null,
   };
@@ -186,7 +184,7 @@ function toDraft({ draftId, from, to, subject, text, attachment }: WrittenMail):
     text,
     isAutomatic: false,
     summary: null,
-    attachment: attachment === null ? null : { name: attachment, isSavedToAru: false },
+    attachment: attachment === null ? null : { name: attachment, isSavedToDrive: false },
     preparedReply: null,
     invitation: null,
     block: null,

@@ -94,12 +94,32 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
     boolean existsByOrganizationIdAndSlugAndIdNot(UUID organizationId, String slug, UUID id);
 
     /**
-     * Finds the IDs of the live channels of an organization a user can read:
-     * the public ones and the private ones with the user on the member list,
-     * kept to the channels of the apps the user may open. Search across
-     * channels takes these IDs as its scope; direct messages and group chats
-     * are left out of it, since they are searched from inside.
+     * Checks whether a space holds a live channel.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param spaceId ID of the space
+     * @return true while a live channel is in the space
+     */
+    boolean existsBySpaceId(UUID spaceId);
+
+    /**
+     * Finds the IDs of the live channels of an organization a user can read,
+     * kept to the channels of the apps the user may open. The user must be an
+     * ACTIVE member; a channel without a space (Updates, Pull Requests) is
+     * read by every such member, a channel of a space by owners and admins
+     * and by the readers of its live space: named on it, or reached by a live
+     * organization group of the space's organization assigned to it, groups
+     * resolving as in {@link com.korur.oba.shrine.access.repository.AppGrantRepository}.
+     * Search across channels takes these IDs as its scope; direct messages
+     * and group chats are left out of it, since they are searched from inside.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param userId         ID of the user
      * @param includePurpose whether the user may open Kazan, which the channels with a purpose belong to
@@ -108,13 +128,29 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
      */
     @Query(value = """
             SELECT c.id FROM kazan.chat_channels c
+            JOIN shrine.organization_members om
+              ON om.organization_id = c.organization_id AND om.user_id = :userId
+             AND om.deleted = false AND om.status = 'ACTIVE'
             WHERE c.organization_id = :organizationId
               AND c.deleted = false
               AND c.visibility <> 'DIRECT'
-              AND (c.visibility = 'PUBLIC'
-                   OR EXISTS (SELECT 1 FROM kazan.chat_channel_members cm
-                              WHERE cm.channel_id = c.id
-                                AND cm.user_id = :userId))
+              AND (c.space_id IS NULL
+                   OR om.role IN ('OWNER', 'ADMIN')
+                   OR EXISTS (SELECT 1 FROM kazan.chat_spaces s
+                              WHERE s.id = c.space_id AND s.deleted = false
+                                AND (EXISTS (SELECT 1 FROM kazan.chat_space_members sm
+                                             WHERE sm.space_id = s.id AND sm.user_id = om.user_id)
+                                     OR EXISTS (SELECT 1 FROM kazan.chat_space_organization_groups sog
+                                                JOIN shrine.organization_groups g ON g.id = sog.group_id
+                                                 AND g.organization_id = s.organization_id AND g.deleted = false
+                                                WHERE sog.space_id = s.id
+                                                  AND ((g.type = 'EVERYONE'
+                                                        AND NOT EXISTS (SELECT 1 FROM shrine.users u
+                                                                        WHERE u.id = om.user_id AND u.kind = 'AGENT'))
+                                                       OR (g.type = 'CUSTOM'
+                                                           AND EXISTS (SELECT 1 FROM shrine.organization_group_members gm
+                                                                       WHERE gm.group_id = g.id AND gm.user_id = om.user_id
+                                                                         AND gm.deleted = false)))))))
               AND ((c.purpose <> 'GENERAL' AND :includePurpose)
                    OR (c.purpose = 'GENERAL' AND :includeChat))
             """, nativeQuery = true)
@@ -145,12 +181,18 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
     /**
      * Tells in one statement whether a user can read a channel: the user is
      * an {@link com.korur.oba.shrine.organization.enums.OrganizationMemberStatus#ACTIVE}
-     * member of the organization, and the channel is live, of the
-     * organization, and {@link com.korur.oba.apps.chat.enums.ChatChannelVisibility#PUBLIC}
-     * or has the user on its member list, and the user may open its app.
+     * member of the organization, the channel is live and of the
+     * organization, the user may open its app, and the user reaches the
+     * channel's place: the member list of a direct conversation; for any
+     * other channel, no space, or an owner or admin role, or a reader of its
+     * live space as in {@link #findReadableChannelIds}.
      * Serves the realtime subscription check and its revalidation, which must
      * not throw.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param userId         ID of the user
      * @param channelId      ID of the channel
@@ -169,10 +211,32 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
                 WHERE c.id = :channelId
                   AND c.organization_id = :organizationId
                   AND c.deleted = false
-                  AND (c.visibility = 'PUBLIC'
-                       OR EXISTS (SELECT 1 FROM kazan.chat_channel_members cm
-                                  WHERE cm.channel_id = c.id
-                                    AND cm.user_id = :userId))
+                  AND ((c.visibility = 'DIRECT'
+                        AND EXISTS (SELECT 1 FROM kazan.chat_channel_members cm
+                                    WHERE cm.channel_id = c.id
+                                      AND cm.user_id = :userId))
+                       OR (c.visibility <> 'DIRECT'
+                           AND (c.space_id IS NULL
+                                OR om.role IN ('OWNER', 'ADMIN')
+                                OR EXISTS (SELECT 1 FROM kazan.chat_spaces s
+                                           WHERE s.id = c.space_id AND s.deleted = false
+                                             AND (EXISTS (SELECT 1 FROM kazan.chat_space_members sm
+                                                          WHERE sm.space_id = s.id AND sm.user_id = om.user_id)
+                                                  OR EXISTS (SELECT 1 FROM kazan.chat_space_organization_groups sog
+                                                             JOIN shrine.organization_groups g ON g.id = sog.group_id
+                                                              AND g.organization_id = s.organization_id
+                                                              AND g.deleted = false
+                                                             WHERE sog.space_id = s.id
+                                                               AND ((g.type = 'EVERYONE'
+                                                                     AND NOT EXISTS (SELECT 1 FROM shrine.users u
+                                                                                     WHERE u.id = om.user_id
+                                                                                       AND u.kind = 'AGENT'))
+                                                                    OR (g.type = 'CUSTOM'
+                                                                        AND EXISTS (SELECT 1
+                                                                                    FROM shrine.organization_group_members gm
+                                                                                    WHERE gm.group_id = g.id
+                                                                                      AND gm.user_id = om.user_id
+                                                                                      AND gm.deleted = false)))))))))
                   AND ((c.purpose <> 'GENERAL' AND :includePurpose)
                        OR (c.purpose = 'GENERAL' AND :includeChat)))
             """, nativeQuery = true)
@@ -234,9 +298,29 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
                                           @Param("purpose") String purpose);
 
     /**
+     * Finds the highest position among the live channels of a space that are
+     * in no group of it, the end of the list a new channel joins.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
+     * @param spaceId ID of the space
+     * @return the highest position, 0 when the space has no such channel
+     */
+    @Query(value = """
+            SELECT COALESCE(MAX(c.position), 0) FROM kazan.chat_channels c
+            WHERE c.space_id = :spaceId
+              AND c.space_group_id IS NULL
+              AND c.deleted = false
+            """, nativeQuery = true)
+    int findLastUngroupedPosition(@Param("spaceId") UUID spaceId);
+
+    /**
      * Creates the channels every organization starts with: "General", then
      * "Updates" for the daily updates, then "Pull Requests" for the pull request talk,
-     * all public, one millisecond apart so the creation order is stable. Runs
+     * all public, one millisecond apart so the creation order is stable. "General"
+     * goes first into the given space; the purpose channels take no space. Runs
      * only for an organization without any channel, deleted ones included, so
      * running it twice creates nothing the second time; ON CONFLICT also
      * leaves a live {@link ChatChannelPurpose#DAILY_UPDATES} or
@@ -246,16 +330,20 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
      * channels has every slug free.
      *
      * @param organizationId ID of the organization
+     * @param spaceId        ID of the organization's live space that "General" goes into
      * @return number of channels created, 3 or 0
      */
     @Modifying
     @Query(value = """
             INSERT INTO kazan.chat_channels
-                (id, name, slug, type, purpose, visibility, organization_id, created_by_id, deleted, created_at, updated_at)
+                (id, name, slug, type, purpose, visibility, organization_id, space_id, position, created_by_id,
+                 deleted, created_at, updated_at)
             SELECT gen_random_uuid(), v.name, v.slug, CAST('TEXT' AS kazan_chat_channel_type_enum),
                    CAST(v.purpose AS kazan_chat_channel_purpose_enum),
                    CAST('PUBLIC' AS kazan_chat_channel_visibility_enum),
-                   :organizationId, NULL, false, v.created_at, v.created_at
+                   :organizationId, CASE WHEN v.purpose = 'GENERAL' THEN CAST(:spaceId AS uuid) END,
+                   CASE WHEN v.purpose = 'GENERAL' THEN 1 ELSE 0 END,
+                   NULL, false, v.created_at, v.created_at
             FROM (VALUES ('General', 'general', 'GENERAL', now()),
                          ('Updates', 'updates', 'DAILY_UPDATES', now() + INTERVAL '1 millisecond'),
                          ('Pull Requests', 'pr', 'PULL_REQUESTS', now() + INTERVAL '2 milliseconds'))
@@ -264,7 +352,7 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
                               WHERE c.organization_id = :organizationId)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
-    int insertInitialChannelsIfAbsent(@Param("organizationId") UUID organizationId);
+    int insertInitialChannelsIfAbsent(@Param("organizationId") UUID organizationId, @Param("spaceId") UUID spaceId);
 
     /**
      * Finds the live one-to-one conversation of a pair in an organization.

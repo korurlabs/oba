@@ -296,6 +296,23 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
     }
 
     @Test
+    void outcomeFieldsAreStoredOnADrillAndRefusedOnAnotherTicket() {
+        UUID drillId = insertExperimentTicket("DRILL", "CHAOS_EXPERIMENT", null,
+                new String[]{"h", "s", "f", "a", "r"});
+        String write = "UPDATE kazan.tickets SET drill_scenario = ?, drill_success_criteria = ?, "
+                + "drill_outcome = ?::kazan_ticket_drill_outcome_enum WHERE id = ?";
+        assertEquals(1, jdbcTemplate.update(write, "Server deleted", "All rows are back", "PARTIALLY_PASSED", drillId));
+
+        UUID bugId = insertTicket("BUG", null, null, null, null, false);
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(write, "x", null, null, bugId));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(write, null, "x", null, bugId));
+        assertThrows(DataIntegrityViolationException.class,
+                () -> jdbcTemplate.update(write, null, null, "FAILED", bugId));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(write, " ", null, null, drillId));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(write, null, " ", null, drillId));
+    }
+
+    @Test
     void vulnerabilityRunbookOfAnotherOrganizationIsRefused() {
         UUID otherOrganizationId = insertOrganization();
         UUID otherRunbookId = insertRunbook(otherOrganizationId, 1);

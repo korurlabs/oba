@@ -15,16 +15,22 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.chat.dto.projection.ChatChannelMemberCountProjection;
 import com.korur.oba.apps.chat.dto.projection.ChatChannelMemberProjection;
 import com.korur.oba.apps.chat.entity.ChatChannelMember;
 
 /**
+ * Purpose:
  * Repository interface for {@link ChatChannelMember} entity database operations.
  *
- * Only private channels have member rows. Inserts ignore an existing member
- * through the unique constraint, so two admins adding the same user at once
- * both succeed.
+ * Bigger picture:
+ * Only direct messages and group chats have member rows; everyone active in the organization reads
+ * a public channel, which therefore has none. Inserts ignore an existing member through the unique
+ * constraint, so two requests adding the same user at once both succeed.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Repository
 public interface ChatChannelMemberRepository extends JpaRepository<ChatChannelMember, UUID> {
@@ -39,8 +45,8 @@ public interface ChatChannelMemberRepository extends JpaRepository<ChatChannelMe
     boolean existsByChannelIdAndUserId(UUID channelId, UUID userId);
 
     /**
-     * Finds the IDs of the members of a channel, for the realtime fan-out of
-     * a private channel and for the users a visibility change removes.
+     * Finds the IDs of the members of a direct message or group chat, for
+     * its realtime fan-out and its readers.
      *
      * @param channelId ID of the channel
      * @return the user IDs of the members
@@ -50,36 +56,6 @@ public interface ChatChannelMemberRepository extends JpaRepository<ChatChannelMe
             WHERE cm.channel_id = :channelId
             """, nativeQuery = true)
     List<UUID> findUserIdsByChannelId(@Param("channelId") UUID channelId);
-
-    /**
-     * Finds which of the given channels a user is a member of.
-     *
-     * @param userId     ID of the user
-     * @param channelIds IDs of the channels, not empty
-     * @return the IDs of the channels the user is a member of
-     */
-    @Query(value = """
-            SELECT cm.channel_id FROM kazan.chat_channel_members cm
-            WHERE cm.user_id = :userId
-              AND cm.channel_id IN (:channelIds)
-            """, nativeQuery = true)
-    List<UUID> findChannelIdsByUserIdAndChannelIds(@Param("userId") UUID userId,
-                                                   @Param("channelIds") Collection<UUID> channelIds);
-
-    /**
-     * Counts the members of each of the given channels.
-     *
-     * @param channelIds IDs of the channels, not empty
-     * @return one row per channel with at least one member
-     */
-    @Query(value = """
-            SELECT cm.channel_id AS channelId,
-                   CAST(COUNT(*) AS integer) AS memberCount
-            FROM kazan.chat_channel_members cm
-            WHERE cm.channel_id IN (:channelIds)
-            GROUP BY cm.channel_id
-            """, nativeQuery = true)
-    List<ChatChannelMemberCountProjection> countMembersByChannelIds(@Param("channelIds") Collection<UUID> channelIds);
 
     /**
      * Adds a user to a channel's member list unless the user is on it.
@@ -110,20 +86,6 @@ public interface ChatChannelMemberRepository extends JpaRepository<ChatChannelMe
               AND user_id = :userId
             """, nativeQuery = true)
     int deleteByChannelIdAndUserId(@Param("channelId") UUID channelId, @Param("userId") UUID userId);
-
-    /**
-     * Removes the whole member list of a channel, when it becomes public and
-     * every member of the organization reads it.
-     *
-     * @param channelId ID of the channel
-     * @return number of rows removed
-     */
-    @Modifying
-    @Query(value = """
-            DELETE FROM kazan.chat_channel_members
-            WHERE channel_id = :channelId
-            """, nativeQuery = true)
-    int deleteAllByChannelId(@Param("channelId") UUID channelId);
 
     /**
      * Finds the member lists of several channels with each member's join

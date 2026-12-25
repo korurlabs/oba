@@ -6,6 +6,7 @@ package com.korur.oba.shrine.access.service;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -56,6 +57,15 @@ public interface OrganizationGroupQueryService {
      *         is missing, deleted or of another organization
      */
     OrganizationGroup getGroupEntity(UUID organizationId, UUID groupId);
+
+    /**
+     * Finds the live Everyone group of an organization, for another app that hands something to every member,
+     * such as the chat space every organization starts with.
+     *
+     * @param organizationId the organization identifier
+     * @return the group id, or empty when the organization has no live Everyone group
+     */
+    Optional<UUID> findEveryoneGroupId(UUID organizationId);
 
     /**
      * Lists the users whom a grant to a group reaches. The Everyone group has no member rows, so it reaches

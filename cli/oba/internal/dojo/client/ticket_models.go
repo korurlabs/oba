@@ -138,6 +138,7 @@ func (d *TicketDetail) UnmarshalJSON(data []byte) error {
 // The playbook fields are set on a RESPONSE_EXERCISE, and on a CHAOS_EXPERIMENT that names the
 // response under test; PlaybookKey and PlaybookTitle are also nil when the playbook was deleted.
 // The five experiment fields, Hypothesis to Rollback, are set on a CHAOS_EXPERIMENT only.
+// Scenario and SuccessCriteria fit every drill type; Outcome is nil until the drill is judged.
 // IntervalMonths is nil for a one-off drill. The previous ticket is the drill ticket whose
 // completion opened this one, the next the one this ticket's completion opened; each is nil when
 // there is none.
@@ -159,13 +160,17 @@ type TicketDrill struct {
 	AllowedFaults     *string `json:"allowedFaults"`
 	AbortConditions   *string `json:"abortConditions"`
 	Rollback          *string `json:"rollback"`
+	Scenario          *string `json:"scenario"`
+	SuccessCriteria   *string `json:"successCriteria"`
+	Outcome           *string `json:"outcome"`
 }
 
 // TicketDrillRequest is the drill of a DRILL ticket in a create or update. The API replaces the
 // stored drill with it as a whole, so IntervalMonths is always sent: null makes the drill
 // one-off. RunbookID is sent for a PROCEDURE_TEST only, PlaybookID for a RESPONSE_EXERCISE and
 // optionally a CHAOS_EXPERIMENT, and the five experiment fields for a CHAOS_EXPERIMENT only; the
-// API refuses each on another type, so a nil one is left out.
+// API refuses each on another type, so a nil one is left out. Scenario, SuccessCriteria and
+// Outcome fit every type and are optional; the API sets the ticket to DONE only with an Outcome.
 type TicketDrillRequest struct {
 	Type            string  `json:"type"`
 	RunbookID       *string `json:"runbookId,omitempty"`
@@ -176,6 +181,9 @@ type TicketDrillRequest struct {
 	AllowedFaults   *string `json:"allowedFaults,omitempty"`
 	AbortConditions *string `json:"abortConditions,omitempty"`
 	Rollback        *string `json:"rollback,omitempty"`
+	Scenario        *string `json:"scenario,omitempty"`
+	SuccessCriteria *string `json:"successCriteria,omitempty"`
+	Outcome         *string `json:"outcome,omitempty"`
 }
 
 // TicketExpiration is the expiration of an EXPIRATION ticket (TicketExpirationResponse).

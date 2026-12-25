@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { Button } from "@oba/ui/sky/button";
-import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
+import { TableLoading } from "@oba/ui/sky/page-states";
 import { cn } from "@/lib/utils";
 import { useSaveAttachment } from "../hooks/use-mail-changes";
 import { useMail } from "../hooks/use-mails";
@@ -15,6 +15,7 @@ import { MailFolder, type ComposeValues, type Mail } from "../schemas";
 import { BlockedMail } from "./blocked-mail";
 import { ComposeForm } from "./compose-form";
 import { MailAvatar } from "./mail-avatar";
+import { MailLoadError } from "./mail-load-error";
 import { MailResponse } from "./mail-response";
 import { MailSummary } from "./mail-summary";
 import { MailToolbar } from "./mail-toolbar";
@@ -46,7 +47,7 @@ export function MailReader({
   const t = useTranslations("mail");
   const organizationId = useOrganizationId();
   const putBackCount = usePutBackCount();
-  const { data, isError, refetch } = useMail(mailId);
+  const { data, error, refetch } = useMail(mailId);
   const mail = data?.data;
 
   // The contact of a sent mail is who received it, not who wrote it.
@@ -111,18 +112,13 @@ export function MailReader({
             onAnswered={() => onPick(mail.id)}
           />
         </>
-      ) : isError ? (
+      ) : error ? (
         <div className="p-7">
           <Button variant="ghost" onClick={onClose} className="mb-3 -ml-3 lg:hidden">
             <ArrowLeft aria-hidden />
             {t("actions.back")}
           </Button>
-          <LoadError
-            title={t("openError")}
-            message={t("openErrorHint")}
-            retryLabel={t("retry")}
-            onRetry={() => void refetch()}
-          />
+          <MailLoadError error={error} onRetry={() => void refetch()} />
         </div>
       ) : (
         <div className="p-7">
@@ -178,7 +174,7 @@ function Attachment({
 }) {
   const t = useTranslations("mail");
   const save = useSaveAttachment();
-  const { name, isSavedToAru } = attachment;
+  const { name, isSavedToDrive } = attachment;
   return (
     <div className="mt-3.5 inline-flex max-w-full items-center gap-3 rounded-[13px] border py-[5px] pr-1.5 pl-3.5 text-sm">
       <FileText aria-hidden className="text-muted-foreground size-[17px] shrink-0" />
@@ -186,11 +182,11 @@ function Attachment({
       <Button
         variant="secondary"
         size="sm"
-        disabled={isSavedToAru || save.isPending}
+        disabled={isSavedToDrive || save.isPending}
         onClick={() => save.mutate(mailId)}
         className="rounded-[9px]"
       >
-        {isSavedToAru ? t("savedToAru") : t("saveToAru")}
+        {isSavedToDrive ? t("savedToDrive") : t("saveToDrive")}
       </Button>
     </div>
   );

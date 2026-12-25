@@ -84,9 +84,13 @@ public interface ChatChannelMapper {
     /**
      * Maps a channel for one reader.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      * @param channel     the channel
-     * @param member      true when the reader reads the channel: always for a public channel
-     * @param memberCount the member list size for a private channel, the ACTIVE organization members for a public one
+     * @param member      true when the reader reads the channel's space; always for a channel without a space
+     * @param memberCount the space's reader count, the ACTIVE organization members for a channel without a space
      * @return the response
      */
     @Mapping(target = "id", source = "channel.id")

@@ -146,6 +146,14 @@ describe("section tree", () => {
     expect(html).not.toContain('aria-label="Collapse Yedekleme"');
   });
 
+  test("marks the other pages instead where most are compliance pages", () => {
+    const pages = [ROOT, ACCESS, { ...ACCESS_REVIEW, compliance: true }, BACKUP];
+    const html = render(<SectionTree pages={pages} root={ROOT} sectionTitle="Policy" canEdit />);
+    expect(html).not.toContain(">Compliance<");
+    expect(html.match(/>Not a compliance page</g)).toHaveLength(1);
+    expect(html.indexOf("Not a compliance page")).toBeGreaterThan(html.indexOf(">Yedekleme<"));
+  });
+
   test("gives an editor a menu and a drag handle on every page", () => {
     const html = render(<SectionTree pages={TREE} root={ROOT} sectionTitle="Policy" canEdit />);
     expect(html).toContain('aria-label="Actions for Title access"');
@@ -204,7 +212,7 @@ describe("section view", () => {
     const readOnlyRoot = { ...ROOT, level: "VIEW" as const };
     state = { ...state, pages: [readOnlyRoot] };
     const html = render(<SectionView slug="policies" />);
-    expect(html).toContain("Pages added to this section appear here.");
+    expect(html).toContain("Pages added to this space appear here.");
     expect(html).not.toContain("/pages/new");
   });
 

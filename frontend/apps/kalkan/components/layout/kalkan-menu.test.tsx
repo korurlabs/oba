@@ -353,11 +353,11 @@ describe("KalkanMenu", () => {
     expect(html).toContain(expandLabel("Company"));
   });
 
-  test("adds a page under the space's root and opens its editor", async () => {
+  test("adds a page under the space's root and opens it", async () => {
     const screen = await renderLive(menu("/"));
     await addUnder(screen, "Technology", "Alerting");
     expect(calls).toEqual(["create Alerting under root-technology"]);
-    expect(pushed).toEqual(["/pages/new-page/edit"]);
+    expect(pushed).toEqual(["/pages/new-page"]);
     expect(nameField(screen)).toBeUndefined();
   });
 
@@ -382,7 +382,7 @@ describe("KalkanMenu", () => {
     expect(markup()).not.toContain(en.sidebar.addSpace);
   });
 
-  test("adds a space as a root page with a slug free among the roots and opens its editor", async () => {
+  test("adds a space as a root page with a slug free among the roots and opens it", async () => {
     role = "ADMIN";
     const screen = await renderLive(menu("/"));
     await screen.byAttribute("aria-label", en.sidebar.addSpace)[0]?.click();
@@ -391,7 +391,7 @@ describe("KalkanMenu", () => {
     await field?.change("Company");
     await screen.byTag("form")[0]?.submit();
     expect(calls).toEqual(["create Company under null"]);
-    expect(pushed).toEqual(["/pages/new-page/edit"]);
+    expect(pushed).toEqual(["/pages/new-page"]);
     expect(screen.byAttribute("aria-label", en.sidebar.newSpaceName)[0]).toBeUndefined();
   });
 

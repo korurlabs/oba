@@ -1,8 +1,9 @@
 /**
  * The "ops grid" look of the Korur website's panels (its language picker and
  * menu sheets) as Tailwind class lists, so an Oba control that should read as
- * part of the same family (the header's organization selector, app switcher
- * and account menu, a tree row's "+" action) draws it from one place.
+ * part of the same family (the header's organization selector, account
+ * menu and notification bell, a tree row's "+" action) draws it from one
+ * place. The app menu beside them has a look of its own (see AppSwitcher).
  *
  * Each constant is a complete class list, never built from parts: Tailwind
  * finds classes by scanning source text, and this folder is one every sky
@@ -38,7 +39,7 @@ export const OPS_GRID_ACCENT = "text-[#1a64b8] dark:text-[#7abeff]";
 export const OPS_GRID_SHADOW =
   "shadow-[0_18px_48px_-12px_rgb(11_42_71/0.35)] dark:shadow-[0_18px_48px_-12px_rgb(0_0_0/0.7)]";
 
-/** The group heading of a panel, such as "Your organizations" or "Switch app". */
+/** The group heading of a panel, such as "Your organizations". */
 export const OPS_GRID_HEADING =
   "mt-2 mb-1 px-3 py-0 font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground";
 

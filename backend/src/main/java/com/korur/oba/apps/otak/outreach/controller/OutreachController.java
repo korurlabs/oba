@@ -144,12 +144,12 @@ public class OutreachController {
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_RELATION_FOUND},
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_CONTACT_FOUND},
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_MAIL_TEMPLATE_FOUND}
-     *         or {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         or {@link com.korur.oba.apps.drive.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         {@link com.korur.oba.dojo.exception.enums.ExceptionValidationError#VALIDATION} for a missing
      *         type, both or neither mail sources of a MAIL outreach, or any mail field of a WHATSAPP or
      *         CALL outreach, or
-     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE} for
+     *         {@link com.korur.oba.apps.drive.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE} for
      *         a document template without its PDF
      */
     @PostMapping

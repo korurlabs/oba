@@ -37,6 +37,7 @@ import { newPageHref, pageEditHref, pageHref } from "@/lib/routes";
 import { useMoveSectionPage } from "../hooks/use-move-section-page";
 import {
   buildNodes,
+  rarerComplianceMark,
   descendantCountOf,
   moveTargetOf,
   planMove,
@@ -72,7 +73,8 @@ interface SectionTreeProps {
  * level from its menu, edited, given a subpage or deleted with its subtree.
  * A search hides the other pages and opens every page above a hit, but moves
  * still place a page among all its siblings, as the order is kept on the
- * whole tree.
+ * whole tree. In a space made up mostly of compliance pages the badge marks
+ * the pages that are not one, so it always points at the exception.
  */
 export function SectionTree({ pages, root, sectionTitle, canEdit, visibleIds }: SectionTreeProps) {
   const t = useTranslations("sectionTree");
@@ -85,6 +87,7 @@ export function SectionTree({ pages, root, sectionTitle, canEdit, visibleIds }: 
   const [pendingDelete, setPendingDelete] = useState<PageListItem | null>(null);
 
   const nodes = buildNodes(pages, root.id);
+  const markedCompliance = rarerComplianceMark(pages, root.id);
 
   // A new search opens every page above its hits; the member's own folds
   // come back once the search is cleared.
@@ -202,13 +205,20 @@ export function SectionTree({ pages, root, sectionTitle, canEdit, visibleIds }: 
                 />
               )}
               <FileText aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
-              <Link
-                href={pageHref(page.id)}
-                className="min-w-0 flex-1 truncate py-2 text-sm hover:underline"
-              >
-                {title}
-              </Link>
-              {page.compliance && <Badge variant="info">{t("compliance")}</Badge>}
+              {/* A long title wraps, and a badge that does not fit beside it moves below. */}
+              <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2">
+                <Link
+                  href={pageHref(page.id)}
+                  className="min-w-0 text-sm [overflow-wrap:break-word] hover:underline"
+                >
+                  {title}
+                </Link>
+                {page.compliance === markedCompliance && (
+                  <Badge variant={page.compliance ? "info" : "outline"}>
+                    {t(page.compliance ? "compliance" : "notCompliance")}
+                  </Badge>
+                )}
+              </div>
               {canEdit && (
                 <PageRowMenu
                   page={page}

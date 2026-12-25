@@ -14,7 +14,7 @@ import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useIsOrganizationMember } from "@/hooks/use-is-organization-admin";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
-import { aruDocumentUrl, aruRelationDocumentsUrl } from "@/lib/aru-links";
+import { driveDocumentUrl, driveRelationDocumentsUrl } from "@/lib/drive-links";
 import { RELATION_KEYS } from "../hooks/query-keys";
 import { useRelationAttachments } from "../hooks/use-relations";
 import {
@@ -70,7 +70,7 @@ export function RelationAttachmentsCard({ relationId }: { relationId: string }) 
           {t("title")}
         </h2>
         <Button asChild variant="outline" size="sm">
-          <a href={aruRelationDocumentsUrl(relationId)}>
+          <a href={driveRelationDocumentsUrl(relationId)}>
             <FolderOpen aria-hidden="true" />
             {t("documentsLink")}
           </a>
@@ -116,7 +116,7 @@ export function RelationAttachmentsCard({ relationId }: { relationId: string }) 
                 <div className="flex shrink-0 items-center gap-1">
                   {attachment.documentId !== null && (
                     <Button asChild variant="ghost" size="sm">
-                      <a href={aruDocumentUrl(attachment.documentId)}>
+                      <a href={driveDocumentUrl(attachment.documentId)}>
                         <ExternalLink aria-hidden="true" />
                         {t("openDocument")}
                       </a>

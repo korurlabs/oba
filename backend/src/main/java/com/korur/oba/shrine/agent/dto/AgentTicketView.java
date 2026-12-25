@@ -22,7 +22,8 @@ import com.korur.oba.shrine.agent.enums.AgentTicketStage;
  * @param key            the ticket's key, "KZN-311"; it changes when the ticket moves to another board and
  *                       names the branch of the ticket's build run
  * @param title          the ticket's title
- * @param description    the ticket's description, or null when it has none
+ * @param description    the text the agent works from: the ticket's description, with the scenario and success
+ *                       criteria of a drill below it, or null when it has none
  * @param stage          the ticket's status by the name agent work knows it; only TODO starts a plan run and
  *                       DONE stops all work
  * @param deleted        whether the ticket was deleted; only a list of runs still reads a deleted ticket, so a

@@ -1,6 +1,6 @@
 /**
  * Backend route constants for documents and the legal entities that issue
- * them. Aru manages the document library and Otak attaches document
+ * them. Drive manages the document library and Otak attaches document
  * snapshots to mails, so both apps call these endpoints through the shared
  * document feature.
  */

@@ -24,6 +24,7 @@ import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -104,7 +105,8 @@ public class UserProfileServiceImpl implements UserProfileService {
      * If no user was found by keycloakId, searches by email. This handles
      * the case where a user was created manually (e.g., by admin) before
      * their first Keycloak login. Links the keycloakId to the existing
-     * user record for future lookups.
+     * user record for future lookups. Refuses a user who already belongs to
+     * another Keycloak account, and an agent, which never signs in.
      *
      * Step 5 - Create new user:
      * If no existing user is found by either keycloakId or email, creates
@@ -118,6 +120,7 @@ public class UserProfileServiceImpl implements UserProfileService {
      * @return UserSyncResult containing the user detail response and a flag
      *         indicating whether the user was newly created
      * @throws ForbiddenException if the keycloakId belongs to a soft-deleted user
+     * @throws ConflictException if the email belongs to an agent or to a user of another Keycloak account
      */
     @Transactional
     @Override
@@ -153,6 +156,7 @@ public class UserProfileServiceImpl implements UserProfileService {
         Optional<User> existingByEmail = userRepository.findByEmailIgnoreCase(email);
         if (existingByEmail.isPresent()) {
             User user = existingByEmail.get();
+            userValidator.ensureUserBelongsToKeycloakAccount(user, keycloakId);
             if (keycloakId != null && !keycloakId.isBlank()
                     && (user.getKeycloakId() == null || user.getKeycloakId().isBlank())) {
                 user.setKeycloakId(keycloakId);
@@ -187,13 +191,6 @@ public class UserProfileServiceImpl implements UserProfileService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException(ExceptionDomainIdentityError.NOT_USER_FOUND));
 
-        // The email check runs before the mapping, so a taken email is refused before
-        // the change reaches the persistence context.
-        if (Objects.nonNull(request.email())) {
-            userValidator.ensureNoOtherUserHasEmail(request.email(), userId);
-        }
-        String oldEmail = user.getEmail();
-
         userMapper.updateEntity(user, request);
 
         if (Objects.nonNull(request.defaultOrganizationId())) {
@@ -204,9 +201,6 @@ public class UserProfileServiceImpl implements UserProfileService {
         }
 
         user = userRepository.save(user);
-        if (!Objects.equals(oldEmail, user.getEmail())) {
-            applicationEventPublisher.publishEvent(new UserEmailChangedEvent(userId));
-        }
 
         loggingService.info(
                 LOG_PREFIX,
@@ -285,6 +279,7 @@ public class UserProfileServiceImpl implements UserProfileService {
 
         user.setEmail(email);
         userRepository.save(user);
+        // What is named by the address, such as a mailbox, has to follow
         applicationEventPublisher.publishEvent(new UserEmailChangedEvent(user.getId()));
 
         loggingService.info(

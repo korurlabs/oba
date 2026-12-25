@@ -25,7 +25,7 @@ import java.util.Map;
  * @param utcStart         when it starts
  * @param utcEnd           when it ends
  * @param start            the date and time it starts on the clock of its own time zone
- * @param duration         how long it takes, or null
+ * @param duration         how long it takes; nothing when it does not say
  * @param showWithoutTime  whether it takes whole days, or null
  * @param status           confirmed, cancelled or tentative
  * @param freeBusyStatus   free or busy
@@ -43,7 +43,7 @@ public record StalwartCalendarEvent(
         Instant utcStart,
         Instant utcEnd,
         LocalDateTime start,
-        String duration,
+        StalwartDuration duration,
         Boolean showWithoutTime,
         String status,
         String freeBusyStatus,
@@ -53,6 +53,7 @@ public record StalwartCalendarEvent(
 ) {
 
     public StalwartCalendarEvent {
+        // The server leaves out what is empty
         if (locations == null) {
             locations = Map.of();
         }
@@ -61,6 +62,13 @@ public record StalwartCalendarEvent(
         }
         if (participants == null) {
             participants = Map.of();
+        }
+        if (duration == null) {
+            duration = StalwartDuration.parse(null);
+        }
+        // Another program can have written one that ends after all time, so it is refused here
+        if (start != null) {
+            start.plus(duration.days()).plusDays(1);
         }
     }
 
@@ -79,12 +87,12 @@ public record StalwartCalendarEvent(
      * @return the day, which is the first one for an event of one day
      */
     public LocalDate lastDay() {
+        // The date on the clock of the event's own time zone
         LocalDate firstDay = start.toLocalDate();
-        LocalDate lastDay = firstDay.plus(StalwartDuration.parse(duration).days()).minusDays(1);
-        if (lastDay.isBefore(firstDay)) {
-            return firstDay;
-        }
-        return lastDay;
+        // The end itself is no part of the event
+        LocalDate lastDay = firstDay.plus(duration.days()).minusDays(1);
+        // An event without a duration takes one day
+        return selectLater(firstDay, lastDay);
     }
 
     /**
@@ -94,6 +102,7 @@ public record StalwartCalendarEvent(
      * @return the instant
      */
     public Instant startsAt(ZoneId zone) {
+        // Whole days have a date only
         if (isAllDay()) {
             return start.toLocalDate().atStartOfDay(zone).toInstant();
         }
@@ -107,9 +116,18 @@ public record StalwartCalendarEvent(
      * @return the first instant after the event
      */
     public Instant endsAt(ZoneId zone) {
+        // The last day belongs to the event until its midnight
         if (isAllDay()) {
             return lastDay().plusDays(1).atStartOfDay(zone).toInstant();
         }
         return utcEnd;
+    }
+
+    private LocalDate selectLater(LocalDate firstDay, LocalDate lastDay) {
+        // Nothing ends before it starts
+        if (lastDay.isBefore(firstDay)) {
+            return firstDay;
+        }
+        return lastDay;
     }
 }

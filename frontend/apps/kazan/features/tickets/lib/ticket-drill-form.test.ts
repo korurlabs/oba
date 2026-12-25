@@ -292,6 +292,9 @@ describe("ticketDrillFormValues", () => {
       drillAllowedFaults: "",
       drillAbortConditions: "",
       drillRollback: "",
+      drillScenario: "",
+      drillSuccessCriteria: "",
+      drillOutcome: undefined,
     });
   });
 
@@ -309,6 +312,8 @@ describe("ticketDrillFormValues", () => {
       drillRunbookId: undefined,
       drillIntervalMonths: undefined,
       ...CHAOS_FORM_VALUES,
+      drillScenario: "",
+      drillSuccessCriteria: "",
     });
   });
 
@@ -598,5 +603,63 @@ describe("isTicketDrillFormComplete", () => {
   test("a chaos experiment needs all five fields, not blank", () => {
     expect(isTicketDrillFormComplete(chaos)).toBe(true);
     expect(isTicketDrillFormComplete({ ...chaos, drillRollback: "   " })).toBe(false);
+  });
+});
+
+describe("scenario, success criteria and outcome", () => {
+  const stored = {
+    type: TicketDrillType.PROCEDURE_TEST,
+    runbookId: "rb-1",
+    intervalMonths: null,
+    scenario: "Server deleted",
+    successCriteria: "All rows are back",
+    outcome: null,
+  };
+
+  test("any drill type sends them, texts trimmed, and leaves out the empty ones", () => {
+    for (const values of [procedureValues, responseValues, chaosValues]) {
+      const { drill } = ticketDrillRequestFields(
+        ticketFormSchema.parse(
+          values({
+            drillScenario: " Server deleted ",
+            drillSuccessCriteria: "  ",
+            drillOutcome: "FAILED",
+          })
+        )
+      );
+      expect(drill).toMatchObject({ scenario: "Server deleted", outcome: "FAILED" });
+      expect(drill?.successCriteria).toBeUndefined();
+    }
+  });
+
+  test("a stored drill fills the form, and an outcome alone is a change to send", () => {
+    const loaded = ticketDrillFormValues({ drill: stored });
+    expect(loaded).toMatchObject({
+      drillScenario: "Server deleted",
+      drillSuccessCriteria: "All rows are back",
+      drillOutcome: undefined,
+    });
+    const values = { type: TicketType.DRILL, ...loaded };
+    expect(ticketDrillRequestFields(values, stored)).toEqual({});
+    expect(ticketDrillRequestFields({ ...values, drillOutcome: "PASSED" }, stored).drill).toEqual({
+      type: "PROCEDURE_TEST",
+      runbookId: "rb-1",
+      intervalMonths: null,
+      scenario: "Server deleted",
+      successCriteria: "All rows are back",
+      outcome: "PASSED",
+    });
+  });
+
+  test("the form reads a cleared outcome as none and refuses a text over the server's limit", () => {
+    expect(
+      ticketFormSchema.parse(procedureValues({ drillOutcome: "" })).drillOutcome
+    ).toBeUndefined();
+    expect(issueMessages(procedureValues({ drillScenario: "a".repeat(5001) }))).toEqual([
+      "ticket.drill.scenarioTooLong",
+    ]);
+    expect(issueMessages(procedureValues({ drillSuccessCriteria: "a".repeat(5001) }))).toEqual([
+      "ticket.drill.successCriteriaTooLong",
+    ]);
   });
 });

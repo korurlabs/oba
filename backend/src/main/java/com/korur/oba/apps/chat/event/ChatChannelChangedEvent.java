@@ -12,9 +12,11 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 
 /**
+ * Purpose:
  * Published when a channel was created, changed or deleted, or when users
  * were added to or removed from a group chat's member list.
  *
+ * Bigger picture:
  * Consumers act after the transaction commits, so a change that rolls back
  * signals nothing. A public channel's change goes to the whole organization;
  * a direct message's or group chat's change goes only to its members and the
@@ -22,6 +24,10 @@ import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
  * user's right to read the channel, so the realtime layer checks the open
  * subscriptions of those users again.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  * @param type            what happened to the channel
  * @param organizationId  organization of the channel
  * @param channelId       the channel

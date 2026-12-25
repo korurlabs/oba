@@ -18,29 +18,28 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
 
     // Also the answer for a mail in a mailbox the user may not open, so an id reveals nothing.
     NOT_MAIL_FOUND("MAIL_NOT_001", "Mail not found.", ExceptionCategory.NOT),
-    NOT_INVITATION_FOUND("MAIL_NOT_004", "There is no invitation to answer.", ExceptionCategory.NOT),
     NOT_CHANGE_FOUND("MAIL_NOT_002", "This can no longer be undone.", ExceptionCategory.NOT),
     NOT_ATTACHMENT_FOUND("MAIL_NOT_003", "The mail has no such file.", ExceptionCategory.NOT),
+    NOT_INVITATION_FOUND("MAIL_NOT_004", "There is no invitation to answer.", ExceptionCategory.NOT),
 
     VAL_ATTACHMENT_TOO_LARGE("MAIL_VAL_001", "A file can be at most 25 MB.", ExceptionCategory.VAL),
     VAL_FOLDER_NOT_ALLOWED("MAIL_VAL_002", "Mail cannot be moved to this folder.", ExceptionCategory.VAL),
     VAL_SENDER_NOT_ALLOWED("MAIL_VAL_003", "You cannot send from this address.", ExceptionCategory.VAL),
     VAL_RECIPIENT_INVALID("MAIL_VAL_004", "Enter one valid email address.", ExceptionCategory.VAL),
+    VAL_RECIPIENT_REFUSED("MAIL_VAL_007", "This address cannot receive mail. The mail was not sent.",
+            ExceptionCategory.VAL),
+    VAL_RECIPIENT_OUTSIDE("MAIL_VAL_006",
+            "This address is outside your organization. Sending outside is not available yet.",
+            ExceptionCategory.VAL),
     // The server refused the recipient, the sender or the size; its reason is in the log only.
     VAL_MAIL_NOT_SENT("MAIL_VAL_005", "The mail server did not accept this mail. It was not sent.",
             ExceptionCategory.VAL),
 
-    VAL_RECIPIENT_OUTSIDE("MAIL_VAL_006",
-            "This address is outside your organization. Sending outside is not available yet.",
-            ExceptionCategory.VAL),
-    VAL_RECIPIENT_REFUSED("MAIL_VAL_007", "This address cannot receive mail. The mail was not sent.",
-            ExceptionCategory.VAL),
-    VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
-
+    VAL_NO_MAIL_DOMAIN("MAIL_VAL_009", "Your organization has no mail domain yet.", ExceptionCategory.VAL),
     VAL_ALREADY_DELETED("MAIL_VAL_010", "This mail is already in the bin.", ExceptionCategory.VAL),
     VAL_FILES_BLOCKED("MAIL_VAL_011", "This mail was blocked, so its files cannot be opened.",
             ExceptionCategory.VAL),
-    VAL_NO_MAIL_DOMAIN("MAIL_VAL_009", "Your organization has no mail domain yet.", ExceptionCategory.VAL),
+    VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
 
     // Nothing was passed on yet, so the same request can be sent again.
     API_TRANSFERS_BUSY("MAIL_API_001", "Many files are being sent right now. Try again in a few seconds.",
@@ -61,7 +60,9 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
             "Mail is not available.", ExceptionCategory.UPS),
     // Not a failure to send: the mail server may have taken the mail before the connection broke.
     UPS_SENDING_UNCLEAR("MAIL_UPS_002",
-            "It is not clear whether this mail was sent. Try again: it is not sent twice.", ExceptionCategory.UPS);
+            "It is not clear whether this mail was sent. Look in Sent first. Try again in two minutes "
+                    + "if it is not there.",
+            ExceptionCategory.UPS);
 
     private final String code;
     private final String message;

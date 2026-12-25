@@ -18,10 +18,10 @@ public final class StalwartMailClientLogConstant {
     public static final String FOLDERS_LISTED = "Listed {} folders of mailbox {}";
     public static final String MAILS_LISTING = "Listing the mails of folder {} in mailbox {}";
     public static final String MAILS_LISTED = "Listed {} mails of mailbox {}";
-    public static final String SUBJECTS_FINDING = "Finding the mails of {} subjects in mailbox {}";
-    public static final String SUBJECTS_FOUND = "Found {} mails by their subject in mailbox {}";
     public static final String MAIL_READING = "Reading mail {} of mailbox {}";
     public static final String MAIL_READ = "Read mail {}: found={}";
     public static final String TEXTS_READING = "Reading the text of mail {} of mailbox {}";
     public static final String TEXTS_READ = "Read the text of mail {}: parts={}";
+    public static final String SUBJECTS_FINDING = "Finding the mails of {} subjects in mailbox {}";
+    public static final String SUBJECTS_FOUND = "Found {} mails by their subject in mailbox {}";
 }

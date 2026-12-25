@@ -16,7 +16,7 @@ import {
 import { Button } from "@oba/ui/sky/button";
 import { Card, CardContent, CardHeader } from "@oba/ui/sky/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
-import { useUploadPageAttachments } from "../hooks/use-page-attachments";
+import { useEditorFileUpload } from "../hooks/use-page-attachments";
 import { PAGE_LIMITS, type KalkanLocale } from "../schemas";
 import {
   appendToBody,
@@ -119,10 +119,7 @@ function PageFormFields({
   const [activeLocale, setActiveLocale] = useState<KalkanLocale>(initialLocale);
   // On create the address follows the title until the user types one.
   const [slugEdited, setSlugEdited] = useState(mode === "edit");
-  const upload = useUploadPageAttachments({
-    // The editor shows its own message when an upload from its toolbar fails.
-    suppressErrorToast: () => true,
-  });
+  const uploadFile = useEditorFileUpload(pageId ?? "");
 
   const insertLink = useCallback(
     (link: string) => {
@@ -134,22 +131,6 @@ function PageFormFields({
     },
     [activeLocale, getValues, setValue, formState.isSubmitted]
   );
-
-  const uploadFromEditor = useMemo(() => {
-    if (!pageId) return undefined;
-    return async (file: File) => {
-      const response = await upload.mutateAsync({ pageId, files: [file] });
-      const stored = response.data?.[0];
-      if (!stored) {
-        throw new Error(t("attachments.uploadMissing"));
-      }
-      return {
-        url: stored.url,
-        isImage: file.type.startsWith("image/"),
-        filename: stored.fileName,
-      };
-    };
-  }, [pageId, upload, t]);
 
   return (
     <>
@@ -190,7 +171,7 @@ function PageFormFields({
                   placeholder={t("bodyPlaceholder")}
                   components={EDITOR_COMPONENTS}
                   className="min-h-[24rem]"
-                  onFileUpload={uploadFromEditor}
+                  onFileUpload={pageId ? uploadFile : undefined}
                   mentions
                   disabled={isPending}
                 />

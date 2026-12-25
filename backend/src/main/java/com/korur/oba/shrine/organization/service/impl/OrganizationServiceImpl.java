@@ -15,7 +15,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
-import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -184,6 +183,7 @@ public class OrganizationServiceImpl implements OrganizationService {
 
             organization.setStatus(OrganizationStatus.ACTIVE);
             organizationRepository.save(organization);
+            // Every active member can use the apps again
             applicationEventPublisher.publishEvent(AccessGrantedEvent.organization(organizationId));
 
             auditService.log(auditLogMapper.toRequest(organizationId, user.getId(),

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -32,8 +33,11 @@ import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
+import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -61,23 +65,25 @@ class TicketDrillValidatorUnitTest {
 
     private static TicketDrillRequest responseExercise(UUID playbookId) {
         return new TicketDrillRequest(TicketDrillType.RESPONSE_EXERCISE, null, playbookId, 12, null, null, null, null,
-                null);
+                null, null, null, null);
     }
 
     private static TicketDrillRequest chaosExperimentUnder(UUID playbookId) {
         TicketDrillRequest chaos = chaosExperiment();
         return new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, playbookId, chaos.intervalMonths(),
-                chaos.hypothesis(), chaos.scope(), chaos.allowedFaults(), chaos.abortConditions(), chaos.rollback());
+                chaos.hypothesis(), chaos.scope(), chaos.allowedFaults(), chaos.abortConditions(), chaos.rollback(),
+                null, null, null);
     }
 
     private static TicketDrillRequest procedureTest() {
         return new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(), null, 6, null, null, null, null,
-                null);
+                null, null, null, null);
     }
 
     private static TicketDrillRequest chaosExperiment() {
         return new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, null, 3, "Checkout stays up",
-                "API pods in staging", "Kill one pod", "Error rate above 5%", "Scale back to three pods");
+                "API pods in staging", "Kill one pod", "Error rate above 5%", "Scale back to three pods",
+                null, null, null);
     }
 
     @Nested
@@ -122,7 +128,8 @@ class TicketDrillValidatorUnitTest {
         void drillWithoutType_throwsDrillRequired() {
             // Arrange: drill details without their type.
             TicketDrillRequest drill = new TicketDrillRequest(null, UUID.randomUUID(), null, null, null, null, null, null,
-                    null);
+                    null,
+                null, null, null);
 
             // Act and Assert
             assertThatThrownBy(() -> ticketDrillValidator.ensureDrillDetailsMatchType(TicketType.DRILL, drill, null))
@@ -168,7 +175,8 @@ class TicketDrillValidatorUnitTest {
         void procedureTestWithoutRunbook_throwsFieldsRequired() {
             // Arrange
             TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, null, null, null, null, null,
-                    null, null, null);
+                    null, null, null,
+                null, null, null);
 
             // Act and Assert
             assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
@@ -224,7 +232,8 @@ class TicketDrillValidatorUnitTest {
             TicketDrillRequest chaos = chaosExperiment();
             TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, UUID.randomUUID(), null,
                     null, chaos.hypothesis(), chaos.scope(), chaos.allowedFaults(), chaos.abortConditions(),
-                    chaos.rollback());
+                    chaos.rollback(),
+                null, null, null);
 
             // Act and Assert
             assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
@@ -249,7 +258,8 @@ class TicketDrillValidatorUnitTest {
                         pick("scope", field, value, complete.scope()),
                         pick("allowedFaults", field, value, complete.allowedFaults()),
                         pick("abortConditions", field, value, complete.abortConditions()),
-                        pick("rollback", field, value, complete.rollback()));
+                        pick("rollback", field, value, complete.rollback()),
+                null, null, null);
 
                 // Act and Assert
                 assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
@@ -270,7 +280,8 @@ class TicketDrillValidatorUnitTest {
         void chaosExperimentMissingSeveral_throwsFieldsRequiredNamingAll() {
             // Arrange: the scope is blank and the rollback is missing.
             TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, null, null, null,
-                    "Checkout stays up", "  ", "Kill one pod", "Error rate above 5%", null);
+                    "Checkout stays up", "  ", "Kill one pod", "Error rate above 5%", null,
+                null, null, null);
 
             // Act and Assert
             assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
@@ -287,7 +298,8 @@ class TicketDrillValidatorUnitTest {
         void chaosExperimentMissingAndForbidden_throwsFieldsRequired() {
             // Arrange
             TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, UUID.randomUUID(), null,
-                    null, null, "Staging", "Kill one pod", "Errors", "Restart");
+                    null, null, "Staging", "Kill one pod", "Errors", "Restart",
+                null, null, null);
 
             // Act and Assert
             assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
@@ -300,7 +312,8 @@ class TicketDrillValidatorUnitTest {
         void procedureTestWithPlaybook_throwsFieldsNotAllowed() {
             // Arrange: a procedure test that also names a playbook.
             TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(),
-                    UUID.randomUUID(), null, null, null, null, null, null);
+                    UUID.randomUUID(), null, null, null, null, null, null,
+                null, null, null);
 
             // Act and Assert
             assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
@@ -340,7 +353,8 @@ class TicketDrillValidatorUnitTest {
         void responseExerciseWithRunbookAndExperimentField_throwsFieldsNotAllowed() {
             // Arrange: a response exercise that also names a runbook and a hypothesis.
             TicketDrillRequest drill = new TicketDrillRequest(TicketDrillType.RESPONSE_EXERCISE, UUID.randomUUID(),
-                    UUID.randomUUID(), null, "Checkout stays up", null, null, null, null);
+                    UUID.randomUUID(), null, "Checkout stays up", null, null, null, null,
+                null, null, null);
 
             // Act and Assert
             assertThatThrownBy(() -> ticketDrillValidator.ensureDrillFieldsMatchType(drill))
@@ -388,7 +402,8 @@ class TicketDrillValidatorUnitTest {
                 rollback = value;
             }
             return new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST, UUID.randomUUID(), null, null, hypothesis, scope,
-                    allowedFaults, abortConditions, rollback);
+                    allowedFaults, abortConditions, rollback,
+                null, null, null);
         }
     }
 
@@ -613,6 +628,92 @@ class TicketDrillValidatorUnitTest {
 
             // Assert
             verifyNoInteractions(playbookQueryService);
+        }
+    }
+
+    /** A ticket of the given type and status whose drill, if it is one, ended with the given outcome. */
+    private static Ticket ticketEndedWith(TicketType type, TicketStatus status, TicketDrillOutcome outcome) {
+        Ticket ticket = Ticket.builder().key("OPS-12").type(type).status(status).build();
+        if (type == TicketType.DRILL) {
+            ticket.setDrill(TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).outcome(outcome).build());
+        }
+        return ticket;
+    }
+
+    @Nested
+    @DisplayName("Checking that a drill may be set to DONE")
+    class EnsureDrillCanBeClosed {
+
+        @ParameterizedTest
+        @NullSource
+        @EnumSource(value = TicketStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "DONE")
+        @DisplayName("A drill that is created as DONE or moves to it without an outcome is refused")
+        void drillWithoutOutcome_throwsCloseRequiresOutcome(TicketStatus previousStatus) {
+            // Arrange
+            Ticket drill = ticketEndedWith(TicketType.DRILL, TicketStatus.DONE, null);
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureDrillCanBeClosed(drill, previousStatus))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.VAL_DRILL_CLOSE_REQUIRES_OUTCOME.getCode()));
+        }
+
+        @ParameterizedTest
+        @EnumSource(TicketDrillOutcome.class)
+        @DisplayName("A drill with any outcome closes, a failed one included")
+        void drillWithOutcome_passes(TicketDrillOutcome outcome) {
+            // Arrange
+            Ticket drill = ticketEndedWith(TicketType.DRILL, TicketStatus.DONE, outcome);
+
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensureDrillCanBeClosed(drill, TicketStatus.IN_REVIEW))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A drill that was DONE already stays editable without an outcome")
+        void drillAlreadyDone_passes() {
+            // Arrange
+            Ticket drill = ticketEndedWith(TicketType.DRILL, TicketStatus.DONE, null);
+
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensureDrillCanBeClosed(drill, TicketStatus.DONE))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A drill that moves to another status, and a ticket that is no drill, need no outcome")
+        void otherMoveOrOtherTicket_passes() {
+            // Arrange
+            Ticket drillInReview = ticketEndedWith(TicketType.DRILL, TicketStatus.IN_REVIEW, null);
+            Ticket finishedBug = ticketEndedWith(TicketType.BUG, TicketStatus.DONE, null);
+
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensureDrillCanBeClosed(drillInReview, TicketStatus.TODO))
+                    .doesNotThrowAnyException();
+            assertThatCode(() -> ticketDrillValidator.ensureDrillCanBeClosed(finishedBug, TicketStatus.TODO))
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("Telling whether a drill says how it ended")
+    class IsDrillOutcomeRecorded {
+
+        @Test
+        @DisplayName("A drill with an outcome is recorded; one without is not, and neither throws")
+        void outcomeDecides() {
+            // Arrange
+            Ticket judged = ticketEndedWith(TicketType.DRILL, TicketStatus.IN_REVIEW, TicketDrillOutcome.FAILED);
+            Ticket notJudged = ticketEndedWith(TicketType.DRILL, TicketStatus.IN_REVIEW, null);
+
+            // Act
+            boolean judgedIsRecorded = ticketDrillValidator.isDrillOutcomeRecorded(judged);
+            boolean notJudgedIsRecorded = ticketDrillValidator.isDrillOutcomeRecorded(notJudged);
+
+            // Assert
+            assertThat(judgedIsRecorded).isTrue();
+            assertThat(notJudgedIsRecorded).isFalse();
         }
     }
 }

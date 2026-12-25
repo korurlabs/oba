@@ -218,6 +218,19 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_VOICE_CHANNEL_PURPOSE = "Chat voice channel cannot take purpose {}: channelId={}";
 
     /**
+     * Log message for when a channel names a space it cannot go into: a space
+     * that is deleted, unknown or of another organization, or any space for a
+     * purpose channel.
+     */
+    public static final String CHAT_CHANNEL_SPACE_MISMATCH = "Chat channel with purpose {} cannot go into space {}: organizationId={}";
+
+    /**
+     * Log message for when an update would move a channel between GENERAL,
+     * which lives in a space, and another purpose, which has none.
+     */
+    public static final String CHAT_CHANNEL_PURPOSE_SPACE_MISMATCH = "Chat channel cannot change purpose from {} to {}: channelId={}";
+
+    /**
      * Log message for when a message, thread, reaction, pin or typing signal targets a channel that is not a text channel.
      */
     public static final String CHAT_CHANNEL_NOT_TEXT = "Chat text operation refused on a {} channel: channelId={}";
@@ -246,11 +259,6 @@ public final class ChatExceptionLogConstant {
      * Log message for when the unique slug index refuses a channel write that lost a race for a slug.
      */
     public static final String CHAT_CHANNEL_SLUG_RACE_LOST = "Chat channel slug {} taken by a concurrent write: channelId={}, organizationId={}, cause={}";
-
-    /**
-     * Log message for when a user put on a channel's member list is no active member of the organization.
-     */
-    public static final String CHAT_CHANNEL_MEMBER_NOT_ACTIVE = "Chat channel member is no active member of the organization: userId={}, organizationId={}";
 
     /**
      * Log message for when a thread named with a channel belongs to another channel.
@@ -343,4 +351,15 @@ public final class ChatExceptionLogConstant {
      * channels.
      */
     public static final String CHAT_VOICE_ROOMS_LIST_FAILED = "Chat voice reconciliation could not list the LiveKit rooms";
+
+    // ── Spaces ───────────────────────────────────────────────────────────────
+    public static final String CHAT_SPACE_NOT_FOUND = "Chat space not found: spaceId={}, organizationId={}";
+    public static final String CHAT_SPACE_NOT_READ = "Chat space not read by user: spaceId={}, userId={}";
+    public static final String CHAT_SPACE_LIMIT_REACHED = "Chat space limit reached: spaces={}";
+    public static final String CHAT_SPACE_NOT_EMPTY = "Chat space still holds channels: spaceId={}";
+    public static final String CHAT_SPACE_VERSION_OUTDATED = "Chat space update based on an outdated version: spaceId={}, version={}, storedVersion={}";
+    public static final String CHAT_SPACE_MEMBER_NOT_ACTIVE = "Chat space member is no active member of the organization: userId={}";
+    public static final String CHAT_SPACE_MEMBER_REMOVE_REFUSED = "Chat space member removal refused: spaceId={}, userId={}";
+    public static final String CHAT_SPACE_REVALIDATION_FAILED = "Chat space subscription revalidation failed: spaceId={}, users={}";
+    public static final String CHAT_SPACE_SIGNAL_PUBLISH_FAILED = "Chat space signal publish failed: type={}, spaceId={}";
 }

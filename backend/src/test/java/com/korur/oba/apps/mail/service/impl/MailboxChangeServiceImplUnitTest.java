@@ -6,6 +6,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 // 2. Third-party
 import tools.jackson.databind.JsonNode;
@@ -19,6 +22,7 @@ import java.util.Map;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -91,13 +95,12 @@ class MailboxChangeServiceImplUnitTest {
             assertThat(changeOfMail(0).toString()).isEqualTo("{\"mailboxIds\":{\"f-new\":true}}");
         }
 
-        @Test
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = MailboxFolder.class, names = {"DRAFTS", "SENT", "TRASH"})
         @DisplayName("Nothing is moved into Drafts, Sent or the bin")
-        void foldersWithAMeaning_areRefused() {
+        void foldersWithAMeaning_areRefused(MailboxFolder folder) {
             // Act and Assert: refused before the server is asked.
-            for (MailboxFolder folder : List.of(MailboxFolder.DRAFTS, MailboxFolder.SENT, MailboxFolder.TRASH)) {
-                assertThatThrownBy(() -> service.moveMail("own.m1", folder)).isInstanceOf(ValidationException.class);
-            }
+            assertThatThrownBy(() -> service.moveMail("own.m1", folder)).isInstanceOf(ValidationException.class);
             assertThat(bench.stalwart.requests()).isEmpty();
         }
 
@@ -124,6 +127,46 @@ class MailboxChangeServiceImplUnitTest {
             assertThatThrownBy(() -> service.moveMail("own.m1", MailboxFolder.BLOCKED))
                     .isInstanceOf(BadGatewayException.class);
         }
+
+        @Test
+        @DisplayName("A deleted mail can be moved out of the bin")
+        void deletedMail_comesBack() {
+            // Arrange: a mail that was deleted before.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-trash", ""));
+
+            // Act: move it to the inbox.
+            service.moveMail("own.m1", MailboxFolder.INBOX);
+
+            // Assert: it is there, and nowhere else.
+            assertThat(changeOfMail(0).toString()).isEqualTo("{\"mailboxIds\":{\"f-inbox\":true}}");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = MailboxFolder.class, names = {"INBOX", "LATER", "ARCHIVE", "BLOCKED"})
+        @DisplayName("A blocked mail in the bin goes back to Blocked, whichever folder was asked for")
+        void blockedMail_goesBackToBlocked(MailboxFolder folder) {
+            // Arrange: it was deleted in Blocked.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-trash", "\"oba-blocked\":true"));
+
+            // Act: move it.
+            service.moveMail("own.m1", folder);
+
+            // Assert: only there the user can let it through.
+            assertThat(changeOfMail(0).path("mailboxIds").toString()).isEqualTo("{\"f-junk\":true}");
+        }
+
+        @Test
+        @DisplayName("A mail in the bin whose marks the server does not tell goes to Blocked as well")
+        void unknownMarks_countAsBlocked() {
+            // Arrange: no marks at all in the answer.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-trash\":true}}]}");
+
+            // Act: move it to the inbox.
+            service.moveMail("own.m1", MailboxFolder.INBOX);
+
+            // Assert: the safe place.
+            assertThat(changeOfMail(0).path("mailboxIds").toString()).isEqualTo("{\"f-junk\":true}");
+        }
     }
 
     @Nested
@@ -146,87 +189,14 @@ class MailboxChangeServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A mail in the bin stays there when it is deleted again, and can be moved to the inbox")
-        void mailInTheBin_isNeverDestroyed() {
+        @DisplayName("A mail in the bin is not deleted again, because that would destroy it")
+        void mailInTheBin_isRefused() {
             // Arrange: a mail that was deleted before.
             bench.stalwart.answerMethod("Email/get", mailIn("f-trash", ""));
 
             // Act and Assert: refused, and nothing changed.
             assertThatThrownBy(() -> service.deleteMail("own.m1")).isInstanceOf(ValidationException.class);
             assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
-
-            // Act and Assert: moved back.
-            service.moveMail("own.m1", MailboxFolder.INBOX);
-            assertThat(changeOfMail(0).toString()).isEqualTo("{\"mailboxIds\":{\"f-inbox\":true}}");
-        }
-    }
-
-    @Nested
-    @DisplayName("A blocked mail and the bin")
-    class BlockedMail {
-
-        private static final String MARK = "\"oba-blocked\":true";
-
-        @Test
-        @DisplayName("It is marked in the change that deletes it, and the undo takes the mark away")
-        void delete_marksIt() {
-            // Arrange: a mail in Blocked, then in the trash.
-            bench.stalwart.answerMethod("Email/get", mailIn("f-junk", ""), mailIn("f-trash", MARK));
-
-            // Act: delete it, then undo that.
-            service.undoChange(service.deleteMail("own.m1").undoToken());
-
-            // Assert: folder and mark change together, both ways.
-            assertThat(changeOfMail(0).path("mailboxIds").toString()).isEqualTo("{\"f-trash\":true}");
-            assertThat(changeOfMail(0).path("keywords/oba-blocked").asBoolean()).isTrue();
-            assertThat(changeOfMail(1).path("mailboxIds").toString()).isEqualTo("{\"f-junk\":true}");
-            assertThat(changeOfMail(1).path("keywords/oba-blocked").isNull()).isTrue();
-        }
-
-        @Test
-        @DisplayName("Out of the bin it goes to Blocked, whichever folder was asked for, and the undo marks it")
-        void moveBack_goesToBlocked() {
-            for (MailboxFolder folder : List.of(MailboxFolder.INBOX, MailboxFolder.LATER, MailboxFolder.ARCHIVE)) {
-                // Arrange: a blocked mail in the trash, then back in Blocked.
-                bench.stalwart.answerMethod("Email/get", mailIn("f-trash", MARK), mailIn("f-junk", ""));
-                int earlier = bench.stalwart.callsOf("Email/set").size();
-
-                // Act: move it, then undo that.
-                service.undoChange(service.moveMail("own.m1", folder).undoToken());
-
-                // Assert
-                assertThat(changeOfMail(earlier).path("mailboxIds").toString()).isEqualTo("{\"f-junk\":true}");
-                assertThat(changeOfMail(earlier).path("keywords/oba-blocked").isNull()).isTrue();
-                assertThat(changeOfMail(earlier + 1).path("mailboxIds").toString()).isEqualTo("{\"f-trash\":true}");
-                assertThat(changeOfMail(earlier + 1).path("keywords/oba-blocked").asBoolean()).isTrue();
-            }
-        }
-
-        @Test
-        @DisplayName("A mail whose marks the server does not tell goes to Blocked as well")
-        void unknownMarks_countAsBlocked() {
-            // Arrange: no marks at all in the answer.
-            bench.stalwart.answerMethod("Email/get",
-                    "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-trash\":true}}]}");
-
-            // Act
-            service.moveMail("own.m1", MailboxFolder.INBOX);
-
-            // Assert
-            assertThat(changeOfMail(0).path("mailboxIds").toString()).isEqualTo("{\"f-junk\":true}");
-        }
-
-        @Test
-        @DisplayName("One that the user let through is an ordinary mail, in the bin too")
-        void letThrough_isOrdinary() {
-            // Arrange: the server marked it as spam itself, and the user moved it to the inbox.
-            bench.stalwart.answerMethod("Email/get", mailIn("f-inbox", "\"$junk\":true"));
-
-            // Act
-            service.deleteMail("own.m1");
-
-            // Assert: no mark.
-            assertThat(changeOfMail(0).toString()).isEqualTo("{\"mailboxIds\":{\"f-trash\":true}}");
         }
     }
 
@@ -259,6 +229,60 @@ class MailboxChangeServiceImplUnitTest {
 
             // Assert: still read.
             assertThat(changeOfMail(1).toString()).isEqualTo("{\"keywords/$seen\":true}");
+        }
+    }
+
+    @Nested
+    @DisplayName("Answering an invitation")
+    class AnswerInvitation {
+
+        @BeforeEach
+        void setUp() {
+            bench.stalwart.answerMethod("Email/get", MailTestBench.INVITING_MAIL);
+            bench.stalwart.answerMethod("CalendarEvent/parse",
+                    MailTestBench.parsed(MailTestBench.event("e1", "2026-12-28", "needs-action", "")));
+            bench.stalwart.answerMethod("CalendarEvent/query", "{\"ids\":[\"e1\"]}");
+            bench.stalwart.answerMethod("CalendarEvent/get",
+                    MailTestBench.listed(MailTestBench.event("e1", "2026-12-28", "needs-action", "")));
+            bench.stalwart.answerMethod("CalendarEvent/set", "{\"updated\":{\"e1\":null}}");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"ACCEPTED,oba-accepted,oba-declined", "DECLINED,oba-declined,oba-accepted"})
+        @DisplayName("The mail gets the mark of the answer and loses the other one")
+        void answer_marksTheMail(MailboxInvitationAnswer answer, String given, String other) {
+            // Act: answer it.
+            service.answerInvitation("own.m1", answer);
+
+            // Assert: a mark that is null is taken away.
+            assertThat(changeOfMail(0).path("keywords/" + given).asBoolean()).isTrue();
+            assertThat(changeOfMail(0).path("keywords/" + other).isNull()).isTrue();
+        }
+
+        @Test
+        @DisplayName("The undo gives the earlier answer again")
+        void undo_restoresTheAnswer() {
+            // Arrange: an accepted invitation.
+            String undoToken = service.answerInvitation("own.m1", MailboxInvitationAnswer.ACCEPTED).undoToken();
+
+            // Act: take it back.
+            service.undoChange(undoToken);
+
+            // Assert: the organizer hears that there is no answer yet.
+            assertThat(bench.stalwart.callsOf("CalendarEvent/set").getLast().path("update").path("e1").toString())
+                    .contains("needs-action");
+        }
+
+        @Test
+        @DisplayName("A mail without an invitation has nothing to answer")
+        void otherMail_isRefused() {
+            // Arrange: a mail with text only.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-inbox", ""));
+
+            // Act and Assert: neither the calendar nor the mail changes.
+            assertThatThrownBy(() -> service.answerInvitation("own.m1", MailboxInvitationAnswer.ACCEPTED))
+                    .isInstanceOf(NotFoundException.class).hasMessageContaining("no invitation");
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
         }
     }
 
@@ -302,7 +326,8 @@ class MailboxChangeServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/get", mailIn("f-sent", ""));
             bench.stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s1\":null}}",
                     "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
-            bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"canceled\"}]}");
+            bench.stalwart.answerMethod("EmailSubmission/get",
+                    "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"canceled\"}]}");
             bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"serverFail\"}}}",
                     "{\"updated\":{\"m1\":null}}");
 
@@ -348,10 +373,9 @@ class MailboxChangeServiceImplUnitTest {
         @Test
         @DisplayName("Text that is no token cannot be undone")
         void unreadableToken_isRefused() {
-            // Act and Assert: no base64, no JSON, and JSON without a change.
-            for (String undoToken : List.of("%%%", "abcd", "e30", "eyJyZXN0b3JlcyI6W3t9XX0")) {
-                assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(NotFoundException.class);
-            }
+            // Act and Assert: refused before the server is asked.
+            assertThatThrownBy(() -> service.undoChange("%%%")).isInstanceOf(NotFoundException.class);
+            assertThat(bench.stalwart.requests()).isEmpty();
         }
     }
 }

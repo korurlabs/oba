@@ -221,7 +221,8 @@
     },
     "comments": {
       "empty": "Nog geen reacties.",
-      "loadError": "De reacties konden niet worden geladen."
+      "loadError": "De reacties konden niet worden geladen.",
+      "jump": "{count, plural, one {Ga naar # reactie} other {Ga naar # reacties}}"
     },
     "status": {
       "TODO": "Te Doen",
@@ -502,6 +503,26 @@
     },
     "drill": {
       "section": "Oefening",
+      "start": {
+        "button": "Oefening starten",
+        "title": "Deze oefening starten",
+        "description": "De agent schrijft eerst een plan. Hij voert de oefening uit zodra een beheerder of de reviewer-agent dat plan goedkeurt.",
+        "agent": "Agent",
+        "agentPlaceholder": "Kies een agent",
+        "confirm": "Starten",
+        "noAgents": "Geen agent op dit bord kan een oefening starten. Voeg eerst een agent met een routine toe aan het bord.",
+        "unsaved": "De agent werkt met het opgeslagen ticket. Sla je wijzigingen eerst op als hij ze nodig heeft.",
+        "requested": "De oefening is aan de agent gegeven. Volg het plan in de Agents-app.",
+        "loading": "De agents van het bord worden geladen",
+        "loadFailed": "De agents van het bord konden niet worden geladen.",
+        "retry": "Opnieuw proberen",
+        "refusals": {
+          "agentNotStartable": "Deze agent kan nu niet starten. Kies een andere agent.",
+          "alreadyRunning": "Er werkt al een agent aan deze oefening.",
+          "notToDo": "Alleen een oefening in Te doen kan worden gestart.",
+          "planApproved": "Deze oefening heeft al een goedgekeurd plan. Volg het in de Agents-app."
+        }
+      },
       "type": "Soort oefening",
       "typePlaceholder": "Kies een soort oefening",
       "runbook": "Runbook",
@@ -548,10 +569,19 @@
         "RESPONSE_EXERCISE": "Responsoefening",
         "CHAOS_EXPERIMENT": "Chaosexperiment"
       },
-      "typeHints": {
-        "PROCEDURE_TEST": "Kunnen we deze taak goed uitvoeren? Volgt een runbook, zoals een back-up terugzetten of een certificaat vervangen.",
-        "RESPONSE_EXERCISE": "Handelen we deze situatie van begin tot eind af? Werkt een playbook af, zoals een respons op ransomware of phishing of een volledig herstel van een locatie.",
-        "CHAOS_EXPERIMENT": "Houdt het systeem stand als dit breekt? Beschrijft het experiment, zoals een node stoppen of vertraging toevoegen."
+      "outcome": "Uitkomst",
+      "outcomePlaceholder": "Niet vastgelegd",
+      "outcomeRequired": "Leg de uitkomst vast voordat je de oefening op Klaar zet.",
+      "scenario": "Scenario",
+      "scenarioPlaceholder": "Bijvoorbeeld: een aanvaller heeft de productiedatabaseserver verwijderd en alle apps vallen tegelijk uit.",
+      "successCriteria": "Succescriteria",
+      "successCriteriaPlaceholder": "Bijvoorbeeld: alle rijen zijn binnen 4 uur terug en het gegevensverlies is vastgelegd.",
+      "scenarioTooLong": "Het scenario bevat hoogstens 5000 tekens.",
+      "successCriteriaTooLong": "De succescriteria bevatten hoogstens 5000 tekens.",
+      "outcomes": {
+        "PASSED": "Geslaagd",
+        "PARTIALLY_PASSED": "Deels geslaagd",
+        "FAILED": "Mislukt"
       }
     }
   },
@@ -822,29 +852,8 @@
     "noBoardsDescription": "Borden bevatten je tickets, sprints en backlog. Maak er een aan om je werk te organiseren.",
     "createBoard": "Maak je eerste bord",
     "apps": {
-      "kagi": {
-        "name": "Vault",
-        "description": "Wachtwoorden, secrets en certificaten op één plek"
-      },
-      "kaya": {
-        "name": "Agents",
-        "description": "Ons agentplatform, waar al onze agents 24/7 draaien"
-      },
-      "kazan": {
-        "name": "Operate",
-        "description": "Tickets, incidentbeheer, documentatie en berichten"
-      },
-      "kalkan": {
-        "name": "Pages",
-        "description": "ISO 27001-compliance, later ook andere kaders"
-      },
-      "otag": {
-        "name": "Otag",
-        "description": "Bedrijfsbeheer: contracten en socialemediaberichten"
-      },
       "betiks": {
-        "name": "Betiks",
-        "description": "Onze waarden en werkwijze, online te lezen als boeken"
+        "name": "Betiks"
       }
     },
     "links": {
@@ -1066,6 +1075,7 @@
         "milestoneCleared": "{count, plural, one {# ticket is} other {# tickets zijn}} de mijlpaal kwijt, omdat die niet bij het doelbord of een gerelateerd bord hoort: {keys}",
         "backlogStatusNotAllowed": "Een ticket in de backlog kan alleen op Te Doen staan. Verplaats het eerst naar een sprint en wijzig daarna de status.",
         "incidentCloseRequiresRca": "Een incident kan pas op Klaar worden gezet als de oorzaakanalyse (RCA) en de geleerde lessen zijn ingevuld.",
+        "drillOutcomeRequired": "Een oefening kan pas op Klaar worden gezet als de uitkomst is vastgelegd. Open de oefening en kies er een.",
         "versionOutdated": "Iemand anders heeft dit ticket intussen gewijzigd. Het is opnieuw geladen; voer je wijziging opnieuw uit.",
         "controlNotFound": "De beheersmaatregel hoort niet bij deze organisatie. Mogelijk is hij verwijderd; kies een andere beheersmaatregel.",
         "vulnerabilityNotFound": "De kwetsbaarheid hoort niet bij deze organisatie. Mogelijk is ze verwijderd; kies een andere kwetsbaarheid.",
@@ -3514,8 +3524,11 @@
         "purposeDailyUpdates": "Dagelijkse updates",
         "purposePullRequests": "Pull requests",
         "autoPostPrivate": "Dit doel vraagt om een openbaar kanaal. Maak het kanaal openbaar of kies Algemeen.",
-        "dailyUpdatesTaken": "{name} ontvangt de dagelijkse updates. Zet dat kanaal eerst op Algemeen om hier Dagelijkse updates te kiezen.",
-        "pullRequestsTaken": "{name} is het kanaal voor pull requests. Zet dat kanaal eerst op Algemeen om hier Pull requests te kiezen.",
+        "autoPostPrivateChange": "Dit doel vraagt om een openbaar kanaal. Maak het kanaal openbaar.",
+        "dailyUpdatesTaken": "{name} ontvangt de dagelijkse updates.",
+        "pullRequestsTaken": "{name} is het kanaal voor pull requests.",
+        "dailyUpdatesTakenDelete": "Verwijder dat kanaal eerst om hier Dagelijkse updates te kiezen.",
+        "pullRequestsTakenDelete": "Verwijder dat kanaal eerst om hier Pull requests te kiezen.",
         "saving": "Opslaan…",
         "save": "Opslaan",
         "create": "Aanmaken"
@@ -3558,7 +3571,7 @@
         "membersNotExpected": "Leden kunnen alleen worden gekozen als een kanaal privé wordt.",
         "notPrivate": "Leden worden alleen in een privékanaal beheerd.",
         "purposePrivate": "Stel dit kanaal in op Algemeen voordat je het privé maakt.",
-        "purposeTaken": "Een ander kanaal heeft dit doel al. Zet dat kanaal eerst op Algemeen.",
+        "purposeTaken": "Een ander kanaal heeft dit doel al. Verwijder dat kanaal eerst.",
         "memberNotActive": "Iedereen die je toevoegt moet een actief lid van de organisatie zijn.",
         "notFound": "Dit kanaal bestaat niet meer, of je hebt er geen toegang meer toe.",
         "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen.",

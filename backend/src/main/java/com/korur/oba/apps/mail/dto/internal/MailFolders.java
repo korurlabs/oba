@@ -14,8 +14,8 @@ import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
  *
  * @docType STANDARD
  * @author Merthan Tukus
- * @since 2026-12-24
- * @updated 2026-12-24
+ * @since 2026-12-25
+ * @updated 2026-12-25
  * @param folders every folder of the mailbox
  */
 public record MailFolders(List<StalwartMailbox> folders) {
@@ -27,12 +27,19 @@ public record MailFolders(List<StalwartMailbox> folders) {
      * @return the folder, or empty while the mailbox has none
      */
     public Optional<StalwartMailbox> find(String role) {
-        for (StalwartMailbox folder : folders) {
-            if (role.equals(folder.role())) {
-                return Optional.of(folder);
-            }
-        }
-        return Optional.empty();
+        // By its role, which stays the same whatever language the name of the folder is in
+        return selectByRole(role);
+    }
+
+    /**
+     * Finds a folder that has no role, which the user or another mail program made.
+     *
+     * @param folderId the folder
+     * @return the folder, or empty when it is not there or has a role
+     */
+    public Optional<StalwartMailbox> findWithoutRole(String folderId) {
+        // Only such a folder may be given a role, any other one is already in use for something
+        return selectWithoutRole(folderId);
     }
 
     /**
@@ -42,9 +49,56 @@ public record MailFolders(List<StalwartMailbox> folders) {
      * @return the folder; the archive for a mail in a folder the user made elsewhere
      */
     public MailboxFolder findFolderOf(StalwartEmail email) {
+        // The first of the menu that has it
+        return selectShownFolder(email);
+    }
+
+    /**
+     * Tells whether a mail is in the folder with a role.
+     *
+     * @param role  the JMAP role
+     * @param email the mail
+     * @return whether the mailbox has that folder and the mail is in it
+     */
+    public boolean isIn(String role, StalwartEmail email) {
+        // The mailbox may not have such a folder yet
+        Optional<StalwartMailbox> folder = selectByRole(role);
+        // Without the folder no mail is in it
+        return contains(folder, email);
+    }
+
+    private boolean contains(Optional<StalwartMailbox> folder, StalwartEmail email) {
+        // A mail names every folder it is in
+        return folder.isPresent() && email.mailboxIds().containsKey(folder.get().id());
+    }
+
+    private Optional<StalwartMailbox> selectByRole(String role) {
+        // In the order of the mail server
+        for (StalwartMailbox folder : folders) {
+            // The first one with the role is the one the server uses itself
+            if (role.equals(folder.role())) {
+                return Optional.of(folder);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<StalwartMailbox> selectWithoutRole(String folderId) {
+        // Among all folders of the mailbox
+        for (StalwartMailbox folder : folders) {
+            // Without an id there is no folder to look for
+            if (folder.id().equals(folderId) && folder.role() == null) {
+                return Optional.of(folder);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private MailboxFolder selectShownFolder(StalwartEmail email) {
+        // The folders the Mail app has, in the order of its menu
         for (MailboxFolder folder : MailboxFolder.values()) {
-            Optional<StalwartMailbox> mailbox = find(folder.getRole());
-            if (mailbox.isPresent() && email.mailboxIds().containsKey(mailbox.get().id())) {
+            // A mail can be in several folders, and is shown in the first of them
+            if (isIn(folder.getRole(), email)) {
                 return folder;
             }
         }

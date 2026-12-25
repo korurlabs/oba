@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.access.service.impl;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -217,6 +218,42 @@ class OrganizationGroupQueryServiceImplUnitTest {
 
             assertNull(result.get(0).role());
             assertEquals("g@x.io", result.get(0).fullName());
+        }
+    }
+
+    @Nested
+    @DisplayName("findEveryoneGroupId: finding the group of every member")
+    class FindEveryoneGroupId {
+
+        @Test
+        @DisplayName("An organization with a live Everyone group returns its id")
+        void everyoneGroupFound_returnsItsId() {
+            // Arrange
+            Organization organization = organization();
+            OrganizationGroup everyone = group(organization, "Everyone", OrganizationGroupType.EVERYONE);
+            when(organizationGroupRepository.findFirstByOrganization_IdAndType(organization.getId(),
+                    OrganizationGroupType.EVERYONE)).thenReturn(Optional.of(everyone));
+
+            // Act
+            Optional<UUID> groupId = organizationGroupQueryServiceImpl.findEveryoneGroupId(organization.getId());
+
+            // Assert
+            assertEquals(Optional.of(everyone.getId()), groupId);
+        }
+
+        @Test
+        @DisplayName("An organization without a live Everyone group returns nothing")
+        void noEveryoneGroup_returnsEmpty() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            when(organizationGroupRepository.findFirstByOrganization_IdAndType(organizationId,
+                    OrganizationGroupType.EVERYONE)).thenReturn(Optional.empty());
+
+            // Act
+            Optional<UUID> groupId = organizationGroupQueryServiceImpl.findEveryoneGroupId(organizationId);
+
+            // Assert
+            assertEquals(Optional.empty(), groupId);
         }
     }
 

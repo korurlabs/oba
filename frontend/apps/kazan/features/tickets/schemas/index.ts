@@ -48,6 +48,13 @@ export const TicketDrillTypeSchema = z.enum([
 export type TicketDrillType = z.infer<typeof TicketDrillTypeSchema>;
 export const TicketDrillType = TicketDrillTypeSchema.enum;
 
+/**
+ * How a drill ended against its success criteria. Apart from the ticket's
+ * status: a failed drill is finished work, and is Done once this is recorded.
+ */
+export const TicketDrillOutcomeSchema = z.enum(["PASSED", "PARTIALLY_PASSED", "FAILED"]);
+export type TicketDrillOutcome = z.infer<typeof TicketDrillOutcomeSchema>;
+
 /** What runs out on an EXPIRATION ticket; each kind is renewed in its own way. */
 export const TicketExpirationTypeSchema = z.enum([
   "CERTIFICATE",
@@ -139,6 +146,8 @@ export const TICKET_ERROR_CODES = {
   expirationNotAllowed: "KAZ_VAL_117",
   /** The expiration's asset is not an inventory asset of this organization (422). */
   expirationAssetNotFound: "KAZ_VAL_118",
+  /** A drill was set to Done while its outcome is not recorded (422). */
+  drillOutcomeRequired: "KAZ_VAL_120",
 } as const;
 
 // ── Expiration limits (mirror `TicketExpirationRequest`) ──
@@ -163,6 +172,8 @@ export const TICKET_DRILL_SCOPE_MAX_LENGTH = 5000;
 export const TICKET_DRILL_ALLOWED_FAULTS_MAX_LENGTH = 2000;
 export const TICKET_DRILL_ABORT_CONDITIONS_MAX_LENGTH = 2000;
 export const TICKET_DRILL_ROLLBACK_MAX_LENGTH = 5000;
+export const TICKET_DRILL_SCENARIO_MAX_LENGTH = 5000;
+export const TICKET_DRILL_SUCCESS_CRITERIA_MAX_LENGTH = 5000;
 
 // ── Request Schemas ─────────────────────────────────────────────────
 
@@ -190,6 +201,11 @@ export const ticketDrillRequestSchema = z.object({
   allowedFaults: z.string().max(TICKET_DRILL_ALLOWED_FAULTS_MAX_LENGTH).optional(),
   abortConditions: z.string().max(TICKET_DRILL_ABORT_CONDITIONS_MAX_LENGTH).optional(),
   rollback: z.string().max(TICKET_DRILL_ROLLBACK_MAX_LENGTH).optional(),
+  /** On any drill type, as is what follows; left out when blank, which the server refuses. */
+  scenario: z.string().max(TICKET_DRILL_SCENARIO_MAX_LENGTH).optional(),
+  successCriteria: z.string().max(TICKET_DRILL_SUCCESS_CRITERIA_MAX_LENGTH).optional(),
+  /** Required to set the ticket to Done (422 `KAZ_VAL_120`). */
+  outcome: TicketDrillOutcomeSchema.optional(),
 });
 
 /**
@@ -393,6 +409,16 @@ export const ticketFormSchema = z
     .string()
     .max(TICKET_DRILL_ROLLBACK_MAX_LENGTH, "ticket.drill.rollbackTooLong")
     .optional(),
+  /** What any drill rehearses, when it passes and how it ended. */
+  drillScenario: z
+    .string()
+    .max(TICKET_DRILL_SCENARIO_MAX_LENGTH, "ticket.drill.scenarioTooLong")
+    .optional(),
+  drillSuccessCriteria: z
+    .string()
+    .max(TICKET_DRILL_SUCCESS_CRITERIA_MAX_LENGTH, "ticket.drill.successCriteriaTooLong")
+    .optional(),
+  drillOutcome: z.preprocess(emptyToUndefined, TicketDrillOutcomeSchema.optional()),
   /** Expiration fields, used and sent only while the type is EXPIRATION. */
   expirationType: TicketExpirationTypeSchema.optional(),
   /** The picked day; it is sent as the end of that day in the viewer's zone. */
@@ -779,6 +805,9 @@ export const ticketDrillResponseSchema = z.object({
   allowedFaults: z.string().nullable().optional(),
   abortConditions: z.string().nullable().optional(),
   rollback: z.string().nullable().optional(),
+  scenario: z.string().nullable().optional(),
+  successCriteria: z.string().nullable().optional(),
+  outcome: TicketDrillOutcomeSchema.nullable().optional(),
   previousTicketId: z.string().nullable().optional(),
   previousTicketKey: z.string().nullable().optional(),
   nextTicketId: z.string().nullable().optional(),

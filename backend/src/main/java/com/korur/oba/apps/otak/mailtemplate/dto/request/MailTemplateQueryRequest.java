@@ -13,7 +13,7 @@ import lombok.Setter;
 // 3. Java SDK
 
 // 4. Internal
-import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
 import com.korur.oba.apps.otak.mailtemplate.constant.MailTemplateConstant;
 import com.korur.oba.apps.otak.mailtemplate.entity.MailTemplate;
 import com.korur.oba.dojo.annotation.NullOrNotBlank;

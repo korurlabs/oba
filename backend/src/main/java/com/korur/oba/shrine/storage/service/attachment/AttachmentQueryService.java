@@ -101,7 +101,7 @@ public interface AttachmentQueryService {
      * here: the caller has checked READ on the document's owner, and every snapshot sits on a
      * mail of that owner, which the same app and role reach.
      *
-     * Called by {@link com.korur.oba.apps.aru.document.service.impl.DocumentQueryServiceImpl#get}.
+     * Called by {@link com.korur.oba.apps.drive.document.service.impl.DocumentQueryServiceImpl#get}.
      *
      * @param organizationId the organization of the request
      * @param documentId     the document
@@ -113,7 +113,7 @@ public interface AttachmentQueryService {
      * Counts the PDF snapshots of each given document in one query. No access check runs
      * here, as in {@link #listAttachmentsByDocument}; only a count leaves this method.
      *
-     * Called by {@link com.korur.oba.apps.aru.document.service.impl.DocumentQueryServiceImpl}
+     * Called by {@link com.korur.oba.apps.drive.document.service.impl.DocumentQueryServiceImpl}
      * for a page of documents and for one document.
      *
      * @param organizationId the organization of the request

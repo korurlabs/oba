@@ -3,16 +3,16 @@ import { grantedAppSchema, type GrantedApp } from "../../users/schema";
 
 /**
  * The inverse of `GRANTED_APP_OF`. Written out as a full record, so that a new
- * grantable app does not compile until it has an origin to link to. Chat has
- * no web app of its own yet: its channels live in Kazan, so CHAT links there.
+ * grantable app does not compile until it has an origin to link to.
  */
 const APP_ID_OF_GRANT: Record<GrantedApp, ObaAppId> = {
   KAZAN: "kazan",
   KAYA: "kaya",
   KALKAN: "kalkan",
   OTAK: "otak",
-  ARU: "aru",
-  CHAT: "kazan",
+  DRIVE: "drive",
+  CHAT: "chat",
+  MAIL: "mail",
 };
 
 /**

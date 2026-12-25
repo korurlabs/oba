@@ -29,6 +29,8 @@ public final class DeviceServiceLogConstant {
     public static final String COMMANDS_MAPPED = "Mapped device commands: count={}, requesters={}";
     public static final String MAPPING_INSTALLED_APPS = "Mapping device installed apps: count={}";
     public static final String INSTALLED_APPS_MAPPED = "Mapped device installed apps: count={}";
+    public static final String MAPPING_INSTALLED_APP_ENTRIES = "Mapping installed app versions: count={}";
+    public static final String INSTALLED_APP_ENTRIES_MAPPED = "Mapped installed app versions: count={}";
     public static final String STEP_STARTING = "Starting a device mapping step: step={}";
     public static final String STEP_FINISHED = "Finished a device mapping step: step={}";
 }

@@ -16,7 +16,7 @@ import java.util.function.BooleanSupplier;
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
-import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -33,13 +33,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @Component
 public class MailTransferLimiter {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailTransferLimiter.class);
 
+    private final MailboxValidator mailboxValidator;
     private final LoggingService loggingService;
     private final Duration maxWait;
     private final ReentrantLock lock = new ReentrantLock(true);
@@ -53,14 +54,16 @@ public class MailTransferLimiter {
     /**
      * Creates the limiter.
      *
-     * @param loggingService the logging service
+     * @param mailboxValidator refuses who gets no turn
+     * @param loggingService   the logging service
      */
     @Autowired
-    public MailTransferLimiter(LoggingService loggingService) {
-        this(loggingService, MailboxConstant.TRANSFER_WAIT);
+    public MailTransferLimiter(MailboxValidator mailboxValidator, LoggingService loggingService) {
+        this(mailboxValidator, loggingService, MailboxConstant.TRANSFER_WAIT);
     }
 
-    MailTransferLimiter(LoggingService loggingService, Duration maxWait) {
+    MailTransferLimiter(MailboxValidator mailboxValidator, LoggingService loggingService, Duration maxWait) {
+        this.mailboxValidator = mailboxValidator;
         this.loggingService = loggingService;
         this.maxWait = maxWait;
     }
@@ -74,15 +77,11 @@ public class MailTransferLimiter {
      * @throws TooManyRequestsException API_TRANSFERS_BUSY when none came in time, or too many wait already
      */
     public Turn enterUpload(String accountId) {
-        lock.lock();
-        try {
-            waitUntil(() -> uploads.size() < MailboxConstant.UPLOADS_MAX
-                    && Collections.frequency(uploads, accountId) < MailboxConstant.UPLOADS_PER_PERSON_MAX, accountId);
-            uploads.add(accountId);
-            return () -> leave(() -> uploads.remove(accountId));
-        } finally {
-            lock.unlock();
-        }
+        // Take a turn that is free, or the one that comes free in time
+        boolean hasTurn = take(() -> isUploadFree(accountId), () -> uploads.add(accountId), accountId);
+        // Whoever has none is told when to try again
+        mailboxValidator.ensureTurn(hasTurn, accountId);
+        return () -> giveBack(() -> uploads.remove(accountId));
     }
 
     /**
@@ -94,55 +93,65 @@ public class MailTransferLimiter {
      * @throws TooManyRequestsException API_TRANSFERS_BUSY when none came in time, or too many wait already
      */
     public Turn enterMail(String accountId, StalwartNewEmail email) {
-        if (!email.hasFiles()) {
-            return () -> { };
+        // Only the files make a mail large
+        int places = countPlaces(email.hasFiles());
+        // Take a turn that is free, or the one that comes free in time
+        boolean hasTurn = take(() -> mails + places <= MailboxConstant.MAILS_WITH_FILES_MAX, () -> mails += places,
+                accountId);
+        // Whoever has none is told when to try again
+        mailboxValidator.ensureTurn(hasTurn, accountId);
+        return () -> giveBack(() -> mails -= places);
+    }
+
+    private boolean isUploadFree(String accountId) {
+        // A few for everybody, and fewer for one person
+        return uploads.size() < MailboxConstant.UPLOADS_MAX
+                && Collections.frequency(uploads, accountId) < MailboxConstant.UPLOADS_PER_PERSON_MAX;
+    }
+
+    private int countPlaces(boolean hasFiles) {
+        // A mail without files takes no place, so it never waits
+        if (hasFiles) {
+            return 1;
         }
+        return 0;
+    }
+
+    private boolean take(BooleanSupplier isFree, Runnable enter, String accountId) {
         lock.lock();
         try {
-            waitUntil(() -> mails < MailboxConstant.MAILS_WITH_FILES_MAX, accountId);
-            mails++;
-            return () -> leave(() -> mails--);
+            long left = maxWait.toNanos();
+            // With as many waiting as may, the next one gets a free turn or none
+            if (waiting.size() >= MailboxConstant.TRANSFERS_WAITING_MAX
+                    || Collections.frequency(waiting, accountId) >= MailboxConstant.TRANSFERS_WAITING_PER_PERSON_MAX) {
+                left = 0;
+            }
+            waiting.add(accountId);
+            // The lock is free for the others during the wait
+            while (!isFree.getAsBoolean() && left > 0) {
+                left = isLeft.awaitNanos(left);
+            }
+            // The time was over before a turn came free
+            if (!isFree.getAsBoolean()) {
+                return false;
+            }
+            enter.run();
+            return true;
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.TRANSFER_INTERRUPTED,
+                    accountId);
+            return false;
         } finally {
+            waiting.remove(accountId);
             lock.unlock();
         }
     }
 
-    private void waitUntil(BooleanSupplier isFree, String accountId) {
-        if (isFree.getAsBoolean()) {
-            return;
-        }
-        if (waiting.size() >= MailboxConstant.TRANSFERS_WAITING_MAX
-                || Collections.frequency(waiting, accountId) >= MailboxConstant.TRANSFERS_WAITING_PER_PERSON_MAX) {
-            throw refuse(accountId);
-        }
-        long left = maxWait.toNanos();
-        waiting.add(accountId);
-        try {
-            while (!isFree.getAsBoolean()) {
-                if (left <= 0) {
-                    throw refuse(accountId);
-                }
-                left = isLeft.awaitNanos(left);
-            }
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw refuse(accountId);
-        } finally {
-            waiting.remove(accountId);
-        }
-    }
-
-    private TooManyRequestsException refuse(String accountId) {
-        loggingService.warn(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.TRANSFERS_BUSY, accountId,
-                uploads.size(), mails, waiting.size());
-        return new TooManyRequestsException(ExceptionDomainMailError.API_TRANSFERS_BUSY,
-                MailboxConstant.TRANSFER_RETRY_AFTER);
-    }
-
-    private void leave(Runnable giveBack) {
+    private void giveBack(Runnable leave) {
         lock.lock();
         try {
-            giveBack.run();
+            leave.run();
             // Everybody looks again: the one waiting longest may still have a file of their own on its way
             isLeft.signalAll();
         } finally {

@@ -38,6 +38,7 @@ public interface ChatReadStateMapper {
      */
     @Mapping(target = "id", source = "channelId")
     @Mapping(target = "channelId", source = "channelId")
+    @Mapping(target = "spaceId", source = "spaceId")
     @Mapping(target = "unread", source = "unread", defaultValue = "0")
     @Mapping(target = "mentionCount", source = "mentionCount", defaultValue = "0")
     @Mapping(target = "lastReadMessageId", source = "lastReadMessageId")
@@ -52,6 +53,7 @@ public interface ChatReadStateMapper {
      */
     @Mapping(target = "id", source = "threadId")
     @Mapping(target = "channelId", source = "channelId")
+    @Mapping(target = "spaceId", source = "spaceId")
     @Mapping(target = "unread", source = "unread", defaultValue = "0")
     @Mapping(target = "mentionCount", source = "mentionCount", defaultValue = "0")
     @Mapping(target = "lastReadMessageId", source = "lastReadMessageId")

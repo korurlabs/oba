@@ -87,18 +87,18 @@
       "parentDeleted": "Üst sayfa çöp kutusunda. Önce onu geri yükleyin.",
       "subjectNotActive": "Bu kişi organizasyonun etkin bir üyesi değil.",
       "guestAboveView": "Bir misafire yalnızca görüntüleme erişimi verilebilir.",
-      "moveInvalid": "Sayfa kendi alt sayfalarına, 10 düzeyden daha derine ya da başka bir bölüme taşınamaz.",
+      "moveInvalid": "Sayfa kendi alt sayfalarına, 10 düzeyden daha derine ya da başka bir alana taşınamaz.",
       "duplicateLocale": "Bir dil birden fazla kez verilmiş.",
-      "permissionOnChild": "Erişim bölümde ayarlanır, alt sayfalarında değil.",
-      "reservedSlug": "Bu adres ayrılmıştır ve bir bölümü adlandıramaz.",
-      "rootSlugFixed": "Bir bölümün adresi değiştirilemez, çünkü bölümün menüdeki yeridir.",
+      "permissionOnChild": "Erişim alanda ayarlanır, alt sayfalarında değil.",
+      "reservedSlug": "Bu adres ayrılmıştır ve bir alanı adlandıramaz.",
+      "rootSlugFixed": "Bir alanın adresi değiştirilemez, çünkü alanın menüdeki yeridir.",
       "notDeleted": "Bu sayfa çöp kutusunda değil.",
       "validation": "Bazı alanlar geçerli değil. Kontrol edip tekrar deneyin."
     }
   },
   "recent": {
     "title": "Son değişiklikler",
-    "subtitle": "Görebildiğiniz her bölümde en son değiştirilen sayfalar.",
+    "subtitle": "Görebildiğiniz her alanda en son değiştirilen sayfalar.",
     "loading": "Son değişiklikler yükleniyor",
     "loadError": "Son değişiklikler yüklenemedi",
     "empty": "Henüz değişiklik yok",
@@ -107,7 +107,7 @@
     "unknownUser": "Bilinmiyor",
     "columns": {
       "title": "Sayfa",
-      "section": "Bölüm",
+      "section": "Alan",
       "updatedAt": "Değişiklik",
       "updatedBy": "Kişi"
     }
@@ -183,17 +183,18 @@
     "searchClear": "Aramayı temizle",
     "empty": {
       "title": "Henüz sayfa yok",
-      "editorDescription": "Bu bölümün ilk sayfasını ekleyin.",
-      "readerDescription": "Bu bölüme eklenen sayfalar burada görünür."
+      "editorDescription": "Bu alanın ilk sayfasını ekleyin.",
+      "readerDescription": "Bu alana eklenen sayfalar burada görünür."
     },
     "filtered": {
       "title": "Aramanızla eşleşen sayfa yok",
-      "description": "Başka bir kelime deneyin veya tüm bölümü görmek için aramayı temizleyin.",
+      "description": "Başka bir kelime deneyin veya tüm alanı görmek için aramayı temizleyin.",
       "clear": "Aramayı temizle"
     },
     "expand": "{title} sayfasını aç",
     "collapse": "{title} sayfasını kapat",
     "compliance": "Uyum",
+    "notCompliance": "Uyum sayfası değil",
     "actions": "{title} için işlemler",
     "dragHandle": "{title} sayfasını taşımak için sürükleyin",
     "dropHint": "Bir sayfayı başka bir sayfanın üst ya da alt kenarına bırakarak önüne ya da arkasına, ortasına bırakarak içine yerleştirin.",
@@ -219,11 +220,16 @@
     "body": "Sayfa içeriği",
     "updated": "{date} tarihinde {name} güncelledi",
     "updatedUnknown": "{date} tarihinde güncellendi",
-    "edit": "Düzenle",
     "newChild": "Yeni alt sayfa",
     "history": "Geçmiş",
     "permissions": "Erişim",
     "moreActions": "Diğer işlemler",
+    "settings": "Sayfa ayarları",
+    "addLanguage": "{language} sürümünü ekle",
+    "leaveQuestion": "Bu sayfadan ayrılmak istiyor musunuz? Kaydedilmemiş değişiklikleriniz kaybolacak.",
+    "switchQuestion": "Kaydedilmemiş değişiklikler silinip dil değiştirilsin mi?",
+    "titleLabel": "Sayfa başlığı",
+    "bodyPlaceholder": "Buraya yazın",
     "delete": "Sil",
     "notFound": {
       "title": "Sayfa bulunamadı",
@@ -231,7 +237,7 @@
     },
     "noAccess": {
       "title": "Bu sayfaya erişiminiz yok",
-      "description": "Erişiminiz bu sayfayı kapsamıyor. Bölümün yöneticisinden erişim isteyin."
+      "description": "Erişiminiz bu sayfayı kapsamıyor. Alanın yöneticisinden erişim isteyin."
     },
     "deleted": {
       "title": "Bu sayfa çöp kutusunda",
@@ -276,7 +282,7 @@
     "parentSearch": "Sayfa ara",
     "slug": "Adres",
     "slugHint": "Sayfa yolunun parçası. Harf, rakam, nokta, tire ve alt çizgi.",
-    "slugRootHint": "Bir bölümün adresi sabittir, çünkü bölümün menüdeki yeridir.",
+    "slugRootHint": "Bir alanın adresi sabittir, çünkü alanın menüdeki yeridir.",
     "compliance": "Uyum sayfası",
     "complianceHint": "Politika ya da kontrol gibi bir uyum kaydı sayılır.",
     "unsavedChanges": "Kaydedilmemiş değişiklikler",
@@ -287,11 +293,11 @@
     "saving": "Kaydediliyor...",
     "noParent": {
       "title": "Sayfa eklenecek yer yok",
-      "description": "Yalnızca düzenleme erişiminiz olan bir bölüme sayfa ekleyebilirsiniz. Bir bölüm yöneticisinden erişim isteyin."
+      "description": "Yalnızca düzenleme erişiminiz olan bir alana sayfa ekleyebilirsiniz. Bir alan yöneticisinden erişim isteyin."
     },
     "readOnly": {
       "title": "Bu sayfayı okuyabilir ama düzenleyemezsiniz",
-      "description": "Düzenlemek için bölümde düzenleme erişimi gerekir. Bir bölüm yöneticisinden isteyin."
+      "description": "Düzenlemek için alanda düzenleme erişimi gerekir. Bir alan yöneticisinden isteyin."
     },
     "conflict": {
       "title": "Bu sayfayı başka biri değiştirdi",
@@ -325,19 +331,19 @@
   "permissions": {
     "meta": "Erişim",
     "title": "{title} erişimi",
-    "subtitle": "Bu bölümü ve içindeki her sayfayı kimin görüntüleyebileceği, düzenleyebileceği ya da yönetebileceği.",
+    "subtitle": "Bu alanı ve içindeki her sayfayı kimin görüntüleyebileceği, düzenleyebileceği ya da yönetebileceği.",
     "backToPage": "Sayfaya dön",
     "retry": "Tekrar dene",
     "loading": "Erişim listesi yükleniyor",
     "loadError": "Erişim listesi yüklenemedi",
     "onChild": {
-      "title": "Erişim bölümde belirlenir",
-      "description": "Bir sayfa bölümünün erişimini taşır. Erişimi bölümün kök sayfasında değiştirin.",
-      "action": "Bölüm erişimini aç"
+      "title": "Erişim alanda belirlenir",
+      "description": "Bir sayfa alanının erişimini taşır. Erişimi alanın kök sayfasında değiştirin.",
+      "action": "Alan erişimini aç"
     },
     "noAccess": {
       "title": "Burada erişimi değiştiremezsiniz",
-      "description": "Erişimi yalnızca bölümde yönetme erişimi olanlar görebilir ve değiştirebilir."
+      "description": "Erişimi yalnızca alanda yönetme erişimi olanlar görebilir ve değiştirebilir."
     },
     "levels": {
       "VIEW": "Görüntüle",
@@ -357,7 +363,7 @@
     "list": {
       "title": "Erişimi olanlar",
       "emptyTitle": "Henüz kimsenin erişimi yok",
-      "emptyDescription": "Bu bölümü görüntüleyebilmesi, düzenleyebilmesi veya yönetebilmesi için yukarıdan bir üye ekleyin.",
+      "emptyDescription": "Bu alanı görüntüleyebilmesi, düzenleyebilmesi veya yönetebilmesi için yukarıdan bir üye ekleyin.",
       "subject": "Üye",
       "level": "Erişim",
       "actions": "İşlemler",
@@ -366,9 +372,6 @@
       "remove": "{name} kişisini kaldır"
     },
     "saveErrorTitle": "Erişim kaydedilmedi",
-    "unsavedChanges": "Kaydedilmemiş değişiklikler",
-    "discard": "Değişiklikleri at",
-    "save": "Erişimi kaydet",
-    "saving": "Kaydediliyor..."
+    "save": "Erişimi kaydet"
   }
 }

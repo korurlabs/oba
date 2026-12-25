@@ -221,7 +221,8 @@
     },
     "comments": {
       "empty": "No comments yet.",
-      "loadError": "The comments could not be loaded."
+      "loadError": "The comments could not be loaded.",
+      "jump": "{count, plural, one {Go to # comment} other {Go to # comments}}"
     },
     "delete": "Delete",
     "dangerZone": "Danger Zone",
@@ -502,6 +503,26 @@
     },
     "drill": {
       "section": "Drill",
+      "start": {
+        "button": "Start drill",
+        "title": "Start this drill",
+        "description": "The agent writes a plan first. It runs the drill once an admin or the reviewer agent approves that plan.",
+        "agent": "Agent",
+        "agentPlaceholder": "Choose an agent",
+        "confirm": "Start",
+        "noAgents": "No agent on this board can start a drill. Add an agent with a routine to the board first.",
+        "unsaved": "The agent works from the saved ticket. Save your changes first if it needs them.",
+        "requested": "Drill handed to the agent. Follow its plan in the Agents app.",
+        "loading": "Loading the agents of the board",
+        "loadFailed": "The agents of the board could not be loaded.",
+        "retry": "Try again",
+        "refusals": {
+          "agentNotStartable": "This agent cannot be started now. Choose another agent.",
+          "alreadyRunning": "An agent is already working on this drill.",
+          "notToDo": "Only a drill in To Do can be started.",
+          "planApproved": "This drill already has an approved plan. Follow it in the Agents app."
+        }
+      },
       "type": "Drill type",
       "typePlaceholder": "Choose a drill type",
       "runbook": "Runbook",
@@ -548,10 +569,19 @@
         "RESPONSE_EXERCISE": "Response exercise",
         "CHAOS_EXPERIMENT": "Chaos experiment"
       },
-      "typeHints": {
-        "PROCEDURE_TEST": "Can we carry out this task correctly? Follows a runbook, such as a backup restore or a certificate rotation.",
-        "RESPONSE_EXERCISE": "Do we handle this situation end to end? Works a playbook, such as a ransomware or phishing response or a full-site recovery.",
-        "CHAOS_EXPERIMENT": "Does the system hold when this breaks? States the experiment, such as stopping a node or adding latency."
+      "outcome": "Outcome",
+      "outcomePlaceholder": "Not recorded",
+      "outcomeRequired": "Record the outcome before you set the drill to Done.",
+      "scenario": "Scenario",
+      "scenarioPlaceholder": "For example: an attacker deleted the production database server and every app fails at once.",
+      "successCriteria": "Success criteria",
+      "successCriteriaPlaceholder": "For example: all rows are back within 4 hours and the data loss is recorded.",
+      "scenarioTooLong": "The scenario holds at most 5000 characters.",
+      "successCriteriaTooLong": "The success criteria hold at most 5000 characters.",
+      "outcomes": {
+        "PASSED": "Passed",
+        "PARTIALLY_PASSED": "Partially passed",
+        "FAILED": "Failed"
       }
     }
   },
@@ -822,29 +852,8 @@
     "noBoardsDescription": "Boards hold your tickets, sprints and backlog. Create one to start organizing your work.",
     "createBoard": "Create your first board",
     "apps": {
-      "kagi": {
-        "name": "Vault",
-        "description": "Passwords, secrets and certificates in one place"
-      },
-      "kaya": {
-        "name": "Agents",
-        "description": "Our agentic platform, where all our agents run 24/7"
-      },
-      "kazan": {
-        "name": "Operate",
-        "description": "Tickets, incident management, docs and messaging"
-      },
-      "kalkan": {
-        "name": "Pages",
-        "description": "ISO 27001 compliance, with more frameworks to come"
-      },
-      "otag": {
-        "name": "Otag",
-        "description": "Business management: contracts and social media posts"
-      },
       "betiks": {
-        "name": "Betiks",
-        "description": "Our values and way of working, readable online as books"
+        "name": "Betiks"
       }
     },
     "links": {
@@ -1066,6 +1075,7 @@
         "milestoneCleared": "{count, plural, one {# ticket} other {# tickets}} lost the milestone, because it does not belong to the target board or a related board: {keys}",
         "backlogStatusNotAllowed": "A ticket in the backlog can only be To Do. Move it to a sprint first, then change its status.",
         "incidentCloseRequiresRca": "An incident can only be set to Done once its root cause analysis (RCA) and lessons learned are filled in.",
+        "drillOutcomeRequired": "A drill can only be set to Done once its outcome is recorded. Open the drill and choose one.",
         "versionOutdated": "Someone else changed this ticket meanwhile. It has been reloaded; apply your change again.",
         "controlNotFound": "The control is not a control of this organization. It may have been deleted; choose another control.",
         "vulnerabilityNotFound": "The vulnerability is not a vulnerability of this organization. It may have been deleted; choose another vulnerability.",
@@ -3514,8 +3524,11 @@
         "purposeDailyUpdates": "Daily updates",
         "purposePullRequests": "Pull requests",
         "autoPostPrivate": "This purpose needs a public channel. Make the channel public or choose General.",
-        "dailyUpdatesTaken": "{name} receives the daily updates. Set that channel to General first to choose Daily updates here.",
-        "pullRequestsTaken": "{name} is the pull requests channel. Set that channel to General first to choose Pull requests here.",
+        "autoPostPrivateChange": "This purpose needs a public channel. Make the channel public.",
+        "dailyUpdatesTaken": "{name} receives the daily updates.",
+        "pullRequestsTaken": "{name} is the pull requests channel.",
+        "dailyUpdatesTakenDelete": "Delete that channel first to choose Daily updates here.",
+        "pullRequestsTakenDelete": "Delete that channel first to choose Pull requests here.",
         "saving": "Saving…",
         "save": "Save",
         "create": "Create"
@@ -3558,7 +3571,7 @@
         "membersNotExpected": "Members can only be chosen when a channel becomes private.",
         "notPrivate": "Members are managed only in a private channel.",
         "purposePrivate": "Set this channel to General before making it private.",
-        "purposeTaken": "Another channel already has this purpose. Set that channel to General first.",
+        "purposeTaken": "Another channel already has this purpose. Delete that channel first.",
         "memberNotActive": "Everyone you add must be an active member of the organization.",
         "notFound": "This channel no longer exists, or you no longer have access to it.",
         "notAllowed": "Only an owner or admin of the organization can do this.",

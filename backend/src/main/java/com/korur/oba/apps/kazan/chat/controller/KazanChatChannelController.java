@@ -81,8 +81,7 @@ public class KazanChatChannelController {
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
     @Operation(summary = "List chat channels",
-            description = "Public channels, the private channels the caller is on, and for OWNER and ADMIN every "
-                    + "private channel with member false where they are not on its list; oldest first")
+            description = "The organization's public channels of the apps the caller may open, oldest first")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),

@@ -537,15 +537,15 @@ class GroupAndGrantEndpointsIT extends AbstractTenantIT {
     }
 
     @Test
-    void changeRole_memberToGuest_publishesOnlyKayaOtakAruAndMailAndKeepsTheRealtimeTicket() throws Exception {
+    void changeRole_memberToGuest_publishesOnlyKayaOtakDriveAndMailAndKeepsTheRealtimeTicket() throws Exception {
         issueRealtimeTicket(tenant, member);
         applicationEvents.clear();
 
         changeRole(tenant, admin, member, OrganizationMemberRole.GUEST).andExpect(status().isOk());
 
         assertEquals(Map.of(App.KAYA, Set.of(member.getId()), App.OTAK, Set.of(member.getId()),
-                        App.ARU, Set.of(member.getId()), App.MAIL, Set.of(member.getId())),
-                revokedUsersByApp(), "a GUEST loses Kaya, Otak, Aru and Mail and keeps Kazan and Kalkan through the Everyone grants");
+                        App.DRIVE, Set.of(member.getId()), App.MAIL, Set.of(member.getId())),
+                revokedUsersByApp(), "a GUEST loses Kaya, Otak, Drive and Mail and keeps Kazan and Kalkan through the Everyone grants");
         assertEquals(1, realtimeTicketStore.countLive(member.getId(), Instant.now()),
                 "the member keeps Kazan, so the ticket stays");
     }

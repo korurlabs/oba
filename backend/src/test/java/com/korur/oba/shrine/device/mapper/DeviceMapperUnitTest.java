@@ -37,6 +37,7 @@ import com.korur.oba.shrine.device.constant.DeviceUpdateDeclarationConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureVerdict;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
@@ -1005,6 +1006,31 @@ class DeviceMapperUnitTest {
 
             // Assert
             assertThat(rows).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Handing the installed app versions to the compliance check")
+    class ToInstalledAppEntries {
+
+        @Test
+        @DisplayName("Copies the Mac, the bundle id and the version of each app, in the order the apps come")
+        void apps_copyMacBundleAndVersionInOrder() {
+            // Arrange: Chrome with a version on one Mac and Zoom without a version on another.
+            UUID firstMac = UUID.randomUUID();
+            UUID secondMac = UUID.randomUUID();
+            DeviceInstalledApp chrome = DeviceInstalledApp.builder().id(UUID.randomUUID()).deviceId(firstMac)
+                    .bundleId("com.google.Chrome").name("Google Chrome").version("120.0.6099.71").build();
+            DeviceInstalledApp zoom = DeviceInstalledApp.builder().id(UUID.randomUUID()).deviceId(secondMac)
+                    .bundleId("us.zoom.xos").name("zoom.us").build();
+
+            // Act
+            List<DeviceInstalledAppEntry> entries = mapper.toInstalledAppEntries(List.of(chrome, zoom));
+
+            // Assert: one entry per app in the same order, every carried field copied.
+            assertThat(entries).containsExactly(
+                    new DeviceInstalledAppEntry(firstMac, "com.google.Chrome", "120.0.6099.71"),
+                    new DeviceInstalledAppEntry(secondMac, "us.zoom.xos", null));
         }
     }
 

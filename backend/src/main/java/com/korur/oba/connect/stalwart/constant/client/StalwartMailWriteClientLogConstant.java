@@ -17,6 +17,10 @@ public final class StalwartMailWriteClientLogConstant {
     public static final String MAIL_UPDATING = "Changing mail {} of mailbox {}";
     public static final String MAIL_UPDATED = "Changed mail {}: found={}";
     public static final String FOLDER_CREATING = "Creating the folder {} in mailbox {}";
-    public static final String FOLDER_CREATED = "Created the folder {} in mailbox {}";
+    public static final String FOLDER_CREATED = "Created the folder {} in mailbox {}: id={}";
+    public static final String FOLDER_REFUSED =
+            "Created no folder {} in mailbox {}, its name or role is taken: folder of the same name={}";
+    public static final String ROLE_ASSIGNING = "Giving the role {} to folder {} of mailbox {}";
+    public static final String ROLE_ASSIGNED = "Gave the role {} to folder {} of mailbox {}";
     public static final String CHANGE_REFUSED = "Stalwart refused a change in mailbox {}: type={}";
 }

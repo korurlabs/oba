@@ -56,9 +56,6 @@
     "reader": "Geopende mail",
     "chooseMail": "Kies een mail om die hier te lezen.",
     "loading": "Mail laden",
-    "loadError": "De mail kon niet worden geladen",
-    "loadErrorHint": "Controleer je verbinding en probeer het opnieuw.",
-    "retry": "Opnieuw proberen",
     "answers": {
       "replied": "Je hebt geantwoord",
       "accepted": "Je hebt deze uitnodiging geaccepteerd",
@@ -76,10 +73,8 @@
     },
     "todayAt": "Vandaag, {time}",
     "summary": "Samenvatting door AI",
-    "saveToAru": "Bewaren in Drive",
-    "savedToAru": "Bewaard in Drive",
-    "openError": "Deze mail kon niet worden geopend",
-    "openErrorHint": "Misschien is hij verwijderd. Probeer het opnieuw of kies een andere mail.",
+    "saveToDrive": "Bewaren in Drive",
+    "savedToDrive": "Bewaard in Drive",
     "actions": {
       "label": "Acties voor deze mail",
       "back": "Terug naar de lijst",
@@ -175,9 +170,6 @@
     "event": "Afspraak",
     "empty": "Er is deze week niets gepland.",
     "loading": "Agenda laden",
-    "loadError": "De agenda kon niet worden geladen",
-    "loadErrorHint": "Controleer je verbinding en probeer het opnieuw.",
-    "retry": "Opnieuw proberen",
     "time": "{start} tot {end}",
     "notAnswered": "Nog niet beantwoord",
     "people": "Personen",
@@ -189,5 +181,46 @@
     },
     "accept": "Accepteren",
     "decline": "Afwijzen"
+  },
+  "problems": {
+    "retry": "Opnieuw proberen",
+    "signIn": "Opnieuw inloggen",
+    "notRefreshed": "Dit is misschien niet actueel: het bijwerken is niet gelukt.",
+    "sessionEnded": {
+      "title": "Je sessie is verlopen",
+      "hint": "Log opnieuw in om je mail en agenda te zien."
+    },
+    "noAccess": {
+      "title": "Mail is niet voor je open in deze organisatie",
+      "hint": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Mail in de Admin-app."
+    },
+    "noMailbox": {
+      "title": "Je hebt nog geen postbus",
+      "hint": "Vraag er een aan bij een eigenaar of beheerder van je organisatie."
+    },
+    "notInMailbox": {
+      "title": "Je zit niet in deze postbus",
+      "hint": "Vraag een eigenaar of beheerder van je organisatie om je toe te voegen."
+    },
+    "mailGone": {
+      "title": "Deze mail is er niet meer",
+      "hint": "Hij is verplaatst of verwijderd. Kies een andere mail."
+    },
+    "offline": {
+      "title": "Er is geen verbinding",
+      "hint": "Controleer je internetverbinding en probeer het opnieuw."
+    },
+    "unreachable": {
+      "title": "De mailserver antwoordt niet",
+      "hint": "Probeer het over een paar minuten opnieuw."
+    },
+    "failed": {
+      "title": "Dit kon niet worden geladen",
+      "hint": "Probeer het opnieuw. Neem contact op met support als het blijft mislukken."
+    },
+    "signInRefused": {
+      "title": "Mail accepteert je aanmelding niet",
+      "hint": "Log opnieuw in. De andere Oba-apps in deze browser vragen je daarna ook om opnieuw in te loggen. Neem contact op met support als dat niet helpt."
+    }
   }
 }

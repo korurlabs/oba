@@ -274,9 +274,24 @@ public final class ChatConstant {
     public static final int MAX_CHANNEL_NAME_LENGTH = 80;
 
     /**
+     * Longest space name, the length of chat_spaces.name.
+     */
+    public static final int MAX_SPACE_NAME_LENGTH = 80;
+
+    /**
      * Most users one request may put on a private channel's member list.
      */
     public static final int MAX_CHANNEL_MEMBERS_PER_REQUEST = 200;
+
+    /**
+     * Most live spaces an organization may have, so its space rail stays short enough to scan.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    public static final int MAX_SPACES_PER_ORGANIZATION = 50;
 
     /**
      * Most reviewers a channel page may be narrowed to at once.
@@ -355,6 +370,7 @@ public final class ChatConstant {
     public static final String SIGNAL_TYPING = "TYPING";
     public static final String SIGNAL_PRESENCE = "PRESENCE";
     public static final String SIGNAL_CHANNEL_CHANGED = "CHANNEL_CHANGED";
+    public static final String SIGNAL_SPACE_CHANGED = "SPACE_CHANGED";
     public static final String SIGNAL_READ_RECEIPT = "READ_RECEIPT";
     public static final String SIGNAL_VOICE_STATE = "VOICE_STATE";
 

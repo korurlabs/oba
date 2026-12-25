@@ -51,23 +51,23 @@ class UserMapperUnitTest {
     }
 
     @Test
-    void updateEntity_selfRequest_keepsStatus() {
+    void updateEntity_selfRequest_keepsStatusAndEmail() {
         User user = userWith(UserStatus.ACTIVE);
-        UserSelfUpdateRequest request = new UserSelfUpdateRequest("new@example.com",
+        UserSelfUpdateRequest request = new UserSelfUpdateRequest(
                 new UserProfileEmbeddedUpdateRequest("Jane", "Doe", null, null, null, null),
                 null, Map.of("theme", "dark"));
 
         userMapper.updateEntity(user, request);
 
         assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
-        assertThat(user.getEmail()).isEqualTo("new@example.com");
+        assertThat(user.getEmail()).isEqualTo("old@example.com");
         assertThat(user.getProfile().getFirstName()).isEqualTo("Jane");
     }
 
     @Test
     void updateEntity_selfRequestOnPendingOnboardingUser_keepsStatus() {
         User user = userWith(UserStatus.PENDING_ONBOARDING);
-        UserSelfUpdateRequest request = new UserSelfUpdateRequest(null,
+        UserSelfUpdateRequest request = new UserSelfUpdateRequest(
                 new UserProfileEmbeddedUpdateRequest("Jane", "Doe", null, null, null, null), null, null);
 
         userMapper.updateEntity(user, request);

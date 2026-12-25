@@ -121,8 +121,8 @@ public class DevicePackageController {
     @PutMapping
     @RequiredUserAccess(OrganizationMemberRole.OWNER)
     @Operation(summary = "Register required app", description = "Registers an app every managed Mac must have, by "
-            + "its bundle identifier, or replaces its package; the SHA-256 and size pin the file, so a Mac refuses "
-            + "a downloaded file with another hash; audited; organization owners only")
+            + "its bundle identifier, or replaces its package; every enrolled Mac that misses it installs it within "
+            + "minutes, and refuses a downloaded file with another SHA-256; audited; organization owners only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or "

@@ -2,6 +2,12 @@
 # in your own Kagi app (`kagi setup` writes the binding lines). kagi.yaml is
 # ignored by git: a binding names one deployment's apps and does not belong in
 # this public repository.
+#
+# The Kagi app holds these keys. Mail shares none of their values with the
+# other Oba apps, because its session and its Keycloak client are its own:
+#   AUTH_SECRET            signs Mail's session only
+#   AUTH_KEYCLOAK_ID       the client oba-mail, never oba
+#   AUTH_KEYCLOAK_SECRET   the secret of that client
 folder-path: "/<folder>/mail"
 app-id: "<your Kagi app id>"
 environment: local
@@ -25,5 +31,6 @@ local:
     - OTAK_URL
     - KALKAN_URL
     - KAYA_URL
-    - ARU_URL
+    - DRIVE_URL
+    - CHAT_URL
     - MAIL_URL

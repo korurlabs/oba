@@ -38,6 +38,7 @@ import com.korur.oba.shrine.device.constant.service.DeviceServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureVerdict;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
@@ -370,6 +371,30 @@ public class DeviceMapper {
     }
 
     /**
+     * Purpose:
+     * Maps the installed apps of the organization's Macs to the entries the compliance domain reads, field by field.
+     *
+     * Bigger picture:
+     * Only the Mac, the bundle id and the version leave the device domain, which is all a CVE match needs.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param apps the stored apps, in the order to keep
+     * @return one entry per app, in the same order
+     */
+    public List<DeviceInstalledAppEntry> toInstalledAppEntries(List<DeviceInstalledApp> apps) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.MAPPING_INSTALLED_APP_ENTRIES,
+                apps.size());
+        // One entry per app with the Mac that listed it and its version
+        List<DeviceInstalledAppEntry> entries = buildInstalledAppEntries(apps);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.INSTALLED_APP_ENTRIES_MAPPED,
+                entries.size());
+        return entries;
+    }
+
+    /**
      * Reads the answer of the given kind of each device that has one, by device ID, in one lookup. The devices
      * of one call all belong to the organization that asked, so the first one names it.
      *
@@ -527,6 +552,30 @@ public class DeviceMapper {
             }
         }
         return requesterUserIds;
+    }
+
+    /**
+     * Purpose:
+     * Builds one entry per app, field by field, in the given order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param apps the stored apps
+     * @return one entry per app
+     */
+    private List<DeviceInstalledAppEntry> buildInstalledAppEntries(List<DeviceInstalledApp> apps) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_STARTING,
+                "buildInstalledAppEntries");
+        List<DeviceInstalledAppEntry> entries = new ArrayList<>();
+        // Copy the Mac, the bundle id and the version of each app into its entry
+        for (DeviceInstalledApp app : apps) {
+            entries.add(new DeviceInstalledAppEntry(app.getDeviceId(), app.getBundleId(), app.getVersion()));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_FINISHED,
+                "buildInstalledAppEntries");
+        return entries;
     }
 
     /**

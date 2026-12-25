@@ -353,7 +353,7 @@ export function SelectFieldStandalone(props: SelectFieldStandaloneProps) {
             disabled={disabled}
             className={cn(
               "border-input bg-background dark:bg-input/30 text-foreground flex h-auto min-h-11 w-full items-center justify-between rounded-lg border-[1.5px] px-4 py-2 text-sm whitespace-nowrap shadow-xs transition-all duration-150",
-              "hover:border-border dark:hover:bg-input/50",
+              "hover:border-primary/75 dark:hover:bg-input/50",
               "focus:border-primary focus:ring-primary/20 outline-none focus:ring-[3px]",
               open && "border-primary ring-primary/20 ring-[3px]",
               "disabled:bg-muted disabled:cursor-not-allowed disabled:opacity-50",

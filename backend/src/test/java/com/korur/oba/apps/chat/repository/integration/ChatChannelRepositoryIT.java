@@ -10,6 +10,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 // 4. Internal
+import com.korur.oba.apps.chat.mock_data.ChatSpaceSeeds;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
@@ -70,20 +72,24 @@ class ChatChannelRepositoryIT extends ObaIntegrationTest {
 
     private void insertChannel(UUID organizationId, String name, String slug, boolean deleted) {
         jdbc.update("""
-                INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, organization_id, deleted)
-                VALUES (?, ?, ?, 'TEXT', 'GENERAL', 'PUBLIC', ?, ?)
-                """, UUID.randomUUID(), name, slug, organizationId, deleted);
+                INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, organization_id, deleted,
+                                                 space_id)
+                VALUES (?, ?, ?, 'TEXT', 'GENERAL', 'PUBLIC', ?, ?, ?)
+                """, UUID.randomUUID(), name, slug, organizationId, deleted,
+                ChatSpaceSeeds.defaultSpace(jdbc, organizationId));
     }
 
     @Test
     void insertInitialChannelsIfAbsent_emptyOrganization_createsGeneralUpdatesAndPrWithTheirSlugs() {
         UUID organizationId = insertOrganization();
+        UUID spaceId = ChatSpaceSeeds.defaultSpace(jdbc, organizationId);
 
-        int created = inTransaction(() -> chatChannelRepository.insertInitialChannelsIfAbsent(organizationId));
+        int created = inTransaction(() -> chatChannelRepository.insertInitialChannelsIfAbsent(organizationId,
+                spaceId));
 
         assertEquals(3, created);
         List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT name, slug, purpose::text AS purpose, visibility::text AS visibility
+                SELECT name, slug, purpose::text AS purpose, visibility::text AS visibility, space_id
                 FROM kazan.chat_channels WHERE organization_id = ? ORDER BY created_at
                 """, organizationId);
         assertEquals(List.of("General", "Updates", "Pull Requests"), rows.stream().map(row -> row.get("name")).toList());
@@ -91,14 +97,20 @@ class ChatChannelRepositoryIT extends ObaIntegrationTest {
         assertEquals(List.of("GENERAL", "DAILY_UPDATES", "PULL_REQUESTS"),
                 rows.stream().map(row -> row.get("purpose")).toList());
         assertTrue(rows.stream().allMatch(row -> "PUBLIC".equals(row.get("visibility"))));
+        // Only General goes into the space; the purpose channels are read by every member.
+        assertEquals(spaceId, rows.get(0).get("space_id"));
+        assertNull(rows.get(1).get("space_id"));
+        assertNull(rows.get(2).get("space_id"));
     }
 
     @Test
     void insertInitialChannelsIfAbsent_calledTwice_createsNothingTheSecondTime() {
         UUID organizationId = insertOrganization();
-        inTransaction(() -> chatChannelRepository.insertInitialChannelsIfAbsent(organizationId));
+        UUID spaceId = ChatSpaceSeeds.defaultSpace(jdbc, organizationId);
+        inTransaction(() -> chatChannelRepository.insertInitialChannelsIfAbsent(organizationId, spaceId));
 
-        int second = inTransaction(() -> chatChannelRepository.insertInitialChannelsIfAbsent(organizationId));
+        int second = inTransaction(() -> chatChannelRepository.insertInitialChannelsIfAbsent(organizationId,
+                spaceId));
 
         assertEquals(0, second);
     }
@@ -107,8 +119,10 @@ class ChatChannelRepositoryIT extends ObaIntegrationTest {
     void insertInitialChannelsIfAbsent_organizationWithAnyChannel_createsNothing() {
         UUID organizationId = insertOrganization();
         insertChannel(organizationId, "Custom", "custom", false);
+        UUID spaceId = ChatSpaceSeeds.defaultSpace(jdbc, organizationId);
 
-        int created = inTransaction(() -> chatChannelRepository.insertInitialChannelsIfAbsent(organizationId));
+        int created = inTransaction(() -> chatChannelRepository.insertInitialChannelsIfAbsent(organizationId,
+                spaceId));
 
         assertEquals(0, created);
     }
@@ -136,9 +150,9 @@ class ChatChannelRepositoryIT extends ObaIntegrationTest {
         UUID organizationId = insertOrganization();
         UUID channelId = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, organization_id)
-                VALUES (?, 'Release', 'release', 'TEXT', 'GENERAL', 'PUBLIC', ?)
-                """, channelId, organizationId);
+                INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, organization_id, space_id)
+                VALUES (?, 'Release', 'release', 'TEXT', 'GENERAL', 'PUBLIC', ?, ?)
+                """, channelId, organizationId, ChatSpaceSeeds.defaultSpace(jdbc, organizationId));
 
         assertFalse(chatChannelRepository.existsByOrganizationIdAndSlugAndIdNot(organizationId, "release", channelId));
         assertTrue(chatChannelRepository.existsByOrganizationIdAndSlugAndIdNot(organizationId, "release",

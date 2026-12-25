@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { FormProvider, useForm } from "react-hook-form";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import shared from "@oba/shared/locales/en.json";
+import { TICKET_COMMENTS_SECTION_ID } from "./ticket-comments-jump";
 import en from "@/locales/en.json";
 import type { TicketDetailResponse, TicketFormValues } from "../schemas";
 import type { TicketKind } from "../lib/ticket-kind";
@@ -167,6 +168,8 @@ function Harness({
         renderBoardOption={() => null}
         renderBoardValue={() => null}
         availableUsers={[]}
+        boardMembersState={{ isLoading: false, isError: false, retry: () => undefined }}
+        onVersionConflict={async () => undefined}
         availableParentTickets={[{ id: "t-9", key: "OPS-9", title: "Parent" } as never]}
         subTickets={[]}
         subTicketActions={{
@@ -403,11 +406,11 @@ describe("TicketFormFields mentions", () => {
     expect(html.indexOf(PANEL)).toBeGreaterThan(html.indexOf("data-comments"));
   });
 
-  test("the dialog, which has no comments, shows them above the danger zone", () => {
+  test("the dialog shows them between the comments and the danger zone", () => {
     const html = render("edit", null, {}, savedTicket({}));
     expect(html.split(PANEL)).toHaveLength(2);
-    expect(html).not.toContain("data-comments");
-    expect(html.indexOf(en.ticket.subTickets.title)).toBeLessThan(html.indexOf(PANEL));
+    expect(html.indexOf(en.ticket.subTickets.title)).toBeLessThan(html.indexOf("data-comments"));
+    expect(html.indexOf("data-comments")).toBeLessThan(html.indexOf(PANEL));
     expect(html.indexOf(PANEL)).toBeLessThan(html.indexOf(en.ticket.dangerZone));
   });
 
@@ -416,5 +419,19 @@ describe("TicketFormFields mentions", () => {
     ["full page", true],
   ])("a new ticket in the %s shows none", (_layout, withTabs) => {
     expect(render("create", null, {}, null, withTabs)).not.toContain("data-mentioned-in");
+  });
+});
+
+describe("TicketFormFields comments in the dialog", () => {
+  test("a saved ticket shows its comments once, in the section the header count jumps to", () => {
+    const html = render("edit", null, {}, savedTicket({}));
+    const section = html.indexOf(`<section id="${TICKET_COMMENTS_SECTION_ID}"`);
+    expect(section).toBeGreaterThan(-1);
+    expect(html.indexOf("data-comments")).toBeGreaterThan(section);
+    expect(html.split("data-comments")).toHaveLength(2);
+  });
+
+  test("a new ticket, which has none yet, shows no comments section", () => {
+    expect(render("create", null, {}, null)).not.toContain(TICKET_COMMENTS_SECTION_ID);
   });
 });

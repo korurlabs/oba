@@ -13,7 +13,7 @@ const NAMES: [ObaAppId, string][] = [
   ["kaya", "Agents"],
   ["kalkan", "Pages"],
   ["otak", "Relations"],
-  ["aru", "Drive"],
+  ["drive", "Drive"],
   ["mail", "Mail"],
   ["account", "Account"],
 ];

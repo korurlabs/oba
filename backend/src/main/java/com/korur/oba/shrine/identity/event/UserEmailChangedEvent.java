@@ -4,8 +4,7 @@ package com.korur.oba.shrine.identity.event;
 import java.util.UUID;
 
 /**
- * Published in the transaction that gives a user another email address, whether they changed it themselves or their
- * sign-in brought it along.
+ * Published in the transaction that gives a user another email address, which only their sign-in can bring.
  *
  * @docType STANDARD
  * @author Merthan Tukus

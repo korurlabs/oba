@@ -29,6 +29,18 @@ public interface ChatUnreadCountProjection {
     UUID getThreadId();
 
     /**
+     * Space of the channel; null for a channel without a space and for a
+     * direct conversation.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @return the space ID, or null
+     */
+    UUID getSpaceId();
+
+    /**
      * Unread messages, at most 100.
      */
     Integer getUnread();

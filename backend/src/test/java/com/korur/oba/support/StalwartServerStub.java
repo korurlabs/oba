@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -39,10 +40,12 @@ public final class StalwartServerStub implements AutoCloseable {
     private final Map<String, List<String>> answersByMethod = new HashMap<>();
     private final Map<String, String> refusalsByMethod = new HashMap<>();
     private final Map<String, Runnable> actionsByMethod = new HashMap<>();
+    private final Map<String, String> statesByType = new HashMap<>();
     private final Map<String, StoredBlob> blobs = new HashMap<>();
     private final List<ReceivedRequest> requests = new CopyOnWriteArrayList<>();
     private final List<JsonNode> calls = new CopyOnWriteArrayList<>();
     private int failureStatus;
+    private String uploadAnswer = "{\"accountId\":\"a\",\"blobId\":\"blob-new\",\"type\":\"x/y\",\"size\":3}";
     private int failuresLeft = Integer.MAX_VALUE;
     private String failureBody;
 
@@ -80,14 +83,25 @@ public final class StalwartServerStub implements AutoCloseable {
         accountsByToken.put(token, ids);
     }
 
-    /** Answers a method with these arguments, one after another; the last one stays. */
+    /** Lets a token open a session with this content. */
+    public void answerSession(String token, String session) {
+        sessionsByToken.put(token, session);
+    }
+
+    /** Answers a method with these arguments, one after another; the last one stays. Without any it is left out. */
     public void answerMethod(String method, String... answers) {
+        refusalsByMethod.remove(method);
         answersByMethod.put(method, new ArrayList<>(List.of(answers)));
     }
 
-    /** Refuses a method with this JMAP error from now on. */
+    /** Refuses a method with this JMAP error until it gets an answer. */
     public void refuseMethod(String method, String error) {
         refusalsByMethod.put(method, error);
+    }
+
+    /** Changes the state of a type, such as Email, as a change by somebody else does. */
+    public void changeState(String type, String state) {
+        statesByType.put(type, state);
     }
 
     /** Does something every time the method is called, before it is answered. */
@@ -95,12 +109,17 @@ public final class StalwartServerStub implements AutoCloseable {
         actionsByMethod.put(method, action);
     }
 
+    /** Answers every upload with this from now on. */
+    public void answerUpload(String answer) {
+        uploadAnswer = answer;
+    }
+
     /** Keeps a file a token of the account can download. */
     public void storeBlob(String accountId, String blobId, StoredBlob blob) {
         blobs.put(accountId + "/" + blobId, blob);
     }
 
-    /** Answers everything with this status from now on. */
+    /** Answers everything with this status from now on; one that redirects names another address of this server. */
     public void failWith(int status) {
         failWith(status, "{\"detail\":\"secret subject\"}");
     }
@@ -150,6 +169,7 @@ public final class StalwartServerStub implements AutoCloseable {
         }
         if (failureStatus != 0 && failuresLeft > 0) {
             failuresLeft--;
+            exchange.getResponseHeaders().set("Location", url() + "/elsewhere");
             write(exchange, failureStatus, "application/json", failureBody);
             return;
         }
@@ -166,8 +186,7 @@ public final class StalwartServerStub implements AutoCloseable {
             return;
         }
         if (path.startsWith("/jmap/upload/")) {
-            write(exchange, 200, "application/json", "{\"accountId\":\"a\",\"blobId\":\"blob-new\",\"type\":\"x/y\","
-                    + "\"size\":" + body.length + "}");
+            write(exchange, 200, "application/json", uploadAnswer);
             return;
         }
         write(exchange, 200, "application/json", callMethods(token, JSON.readTree(body)));
@@ -175,6 +194,7 @@ public final class StalwartServerStub implements AutoCloseable {
 
     private String callMethods(String token, JsonNode request) {
         List<Object> responses = new ArrayList<>();
+        boolean isOutdated = false;
         for (JsonNode call : request.path("methodCalls")) {
             calls.add(call);
             String method = call.path(0).asString("");
@@ -184,18 +204,32 @@ public final class StalwartServerStub implements AutoCloseable {
             }
             String accountId = call.path(1).path("accountId").asString("");
             List<String> answers = answersByMethod.get(method);
+            String state = statesByType.getOrDefault(method.split("/")[0], "state-1");
+            if (isOutdated) {
+                responses.add(List.of("error", Map.of("type", "invalidResultReference"), callId));
+                continue;
+            }
+            if (!state.equals(call.path(1).path("ifInState").asString(state))) {
+                isOutdated = true;
+                responses.add(List.of("error", Map.of("type", "stateMismatch"), callId));
+                continue;
+            }
             if (!accountId.isEmpty() && !accountsByToken.get(token).contains(accountId)) {
                 responses.add(List.of("error", Map.of("type", "forbidden"), callId));
             } else if (refusalsByMethod.containsKey(method)) {
                 responses.add(List.of("error", Map.of("type", refusalsByMethod.get(method)), callId));
             } else if (answers == null) {
                 responses.add(List.of("error", Map.of("type", "unknownMethod"), callId));
-            } else {
+            } else if (!answers.isEmpty()) {
                 String next = answers.getFirst();
                 if (answers.size() > 1) {
                     answers.removeFirst();
                 }
-                responses.add(List.of(method, JSON.readTree(next), callId));
+                JsonNode answer = JSON.readTree(next);
+                if (method.endsWith("/get") && !answer.has("state")) {
+                    ((ObjectNode) answer).put("state", state);
+                }
+                responses.add(List.of(method, answer, callId));
             }
         }
         return JSON.writeValueAsString(Map.of("methodResponses", responses, "sessionState", "s"));

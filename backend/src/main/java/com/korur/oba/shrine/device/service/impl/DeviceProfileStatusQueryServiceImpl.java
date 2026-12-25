@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.cloudflare.service.CloudflareConnectionQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -39,7 +40,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -52,6 +53,7 @@ public class DeviceProfileStatusQueryServiceImpl implements DeviceProfileStatusQ
     private final DeviceProfileInstallRepository deviceProfileInstallRepository;
     private final DeviceInventoryRepository deviceInventoryRepository;
     private final DeviceValidator deviceValidator;
+    private final CloudflareConnectionQueryService cloudflareConnectionQueryService;
     private final DeviceProfileStatusHelper deviceProfileStatusHelper;
     private final DeviceProfileMapper deviceProfileMapper;
     private final LoggingService loggingService;
@@ -72,9 +74,11 @@ public class DeviceProfileStatusQueryServiceImpl implements DeviceProfileStatusQ
         // The Mac's latest ProfileList answer tells which profiles it has now.
         Optional<DeviceInventory> profileList = deviceInventoryRepository
                 .findByDeviceIdAndOrganizationIdAndKind(deviceId, organizationId, DeviceInventoryKind.PROFILE_LIST);
+        // Without a Cloudflare connection nothing installs the WARP profile, so the Mac is not expected to run it.
+        boolean cloudflareConnected = cloudflareConnectionQueryService.findTeamName(organizationId).isPresent();
         // Compare them, so each expected profile reads as current, outdated, missing or not reported yet.
-        List<DeviceProfileStatusEntry> statuses =
-                deviceProfileStatusHelper.buildProfileStatuses(organizationProfiles, deviceInstalls, profileList);
+        List<DeviceProfileStatusEntry> statuses = deviceProfileStatusHelper.buildProfileStatuses(
+                organizationProfiles, deviceInstalls, profileList, cloudflareConnected);
         // Put together what the device page shows for each profile.
         List<DeviceProfileStatusResponse> statusRows = deviceProfileMapper.toStatusResponses(statuses);
         // Record how many profiles the Mac is expected to have.

@@ -6,8 +6,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.client.RestClient;
+
+// 2. Third-party
+import org.mockito.Mockito;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -21,6 +25,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.dto.StalwartSession;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -98,6 +103,28 @@ class StalwartJmapClientUnitTest {
             // Act and Assert: the caller is told they may not.
             assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(ForbiddenException.class);
         }
+
+        @Test
+        @DisplayName("A sign-in without a mailbox of its own opens none, even when it shares one")
+        void noOwnMailbox_throwsNotFound() {
+            // Arrange: the session lists a shared mailbox and names no primary one.
+            stalwart.answerSession(AYLA, """
+                    {"accounts":{"acc-info":{"name":"info@example.test","isPersonal":false}},"primaryAccounts":{}}""");
+
+            // Act and Assert: there is no mailbox to work in.
+            assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(NotFoundException.class);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"[]", "<html>"})
+        @DisplayName("An answer that is no JSON object is a failure of the mail server")
+        void answerWithoutObject_throwsBadGateway(String answer) {
+            // Arrange: a list, or text that is no JSON.
+            stalwart.answerSession(AYLA, answer);
+
+            // Act and Assert: nothing is read from it.
+            assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(BadGatewayException.class);
+        }
     }
 
     @Nested
@@ -134,11 +161,67 @@ class StalwartJmapClientUnitTest {
         }
 
         @Test
+        @DisplayName("A mailbox the user may only read refuses a change as not allowed, not as missing")
+        void readOnlyMailbox_throwsForbidden() {
+            // Arrange: the server lets Ayla read this mailbox, but not change it.
+            stalwart.refuseMethod("Email/get", "accountReadOnly");
+
+            // Act and Assert: she knows the mailbox, so nothing is hidden from her.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(ForbiddenException.class)
+                    .hasMessage(ExceptionDomainStalwartError.SEC_ACCESS_REFUSED.getMessage());
+        }
+
+        @Test
         @DisplayName("A method the server refuses for another reason is a failure of the mail server")
         void unknownMethod_throwsBadGateway() {
             // Act and Assert: the stub knows no method, so it answers an error.
             assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
                     .isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("A change of a mailbox that changed meanwhile is told to the caller, who tries again")
+        void changedMailbox_isAnswered() {
+            // Arrange: the caller saw an older state, and its second method builds on the first.
+            stalwart.answerMethod("Email/set", "{}");
+            stalwart.answerMethod("EmailSubmission/set", "{}");
+            stalwart.changeState("Email", "state-2");
+
+            // Act: change it.
+            StalwartMethodAnswers answers = client.call(AYLA, StalwartConstant.USING_SUBMISSION, List.of(
+                    new StalwartMethodCall("Email/set", Map.of("accountId", "acc-ayla", "ifInState", "state-1"),
+                            "change"),
+                    new StalwartMethodCall("EmailSubmission/set", Map.of("accountId", "acc-ayla"), "sending")));
+
+            // Assert: why, for the first method, instead of an outcome that nobody knows.
+            assertThat(answers.find("change").path("type").asString()).isEqualTo("stateMismatch");
+        }
+
+        @Test
+        @DisplayName("A method the server leaves unanswered fails the request")
+        void missingAnswer_throwsBadGateway() {
+            // Arrange: the server answers the request, but not the method in it.
+            stalwart.answerMethod("Email/get");
+
+            // Act and Assert: no caller works with the gap.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("A redirect is not followed, because the request carries the user's token")
+        void redirect_isNotFollowed() {
+            // Arrange: the server sends the caller to another address.
+            stalwart.failWith(307);
+
+            // Act and Assert: the call fails.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(BadGatewayException.class);
+
+            // Assert: the other address was never asked.
+            assertThat(stalwart.requests()).singleElement()
+                    .satisfies(request -> assertThat(request.path()).isEqualTo("/jmap/"));
         }
 
         @Test

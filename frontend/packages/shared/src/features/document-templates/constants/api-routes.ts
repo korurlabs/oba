@@ -1,5 +1,5 @@
 /**
- * Backend route constants for document templates. Aru manages the templates
+ * Backend route constants for document templates. Drive manages the templates
  * and Otak reads them for new documents and mail signatures, so both apps
  * call these endpoints through the shared template feature.
  */

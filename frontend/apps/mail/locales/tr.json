@@ -56,9 +56,6 @@
     "reader": "Açık posta",
     "chooseMail": "Burada okumak için bir posta seçin.",
     "loading": "Postalar yükleniyor",
-    "loadError": "Postalar yüklenemedi",
-    "loadErrorHint": "Bağlantınızı kontrol edip tekrar deneyin.",
-    "retry": "Tekrar dene",
     "answers": {
       "replied": "Yanıtladınız",
       "accepted": "Bu daveti kabul ettiniz",
@@ -76,10 +73,8 @@
     },
     "todayAt": "Bugün, {time}",
     "summary": "Yapay zekâ özeti",
-    "saveToAru": "Drive'a kaydet",
-    "savedToAru": "Drive'a kaydedildi",
-    "openError": "Bu posta açılamadı",
-    "openErrorHint": "Silinmiş olabilir. Tekrar deneyin veya başka bir posta seçin.",
+    "saveToDrive": "Drive'a kaydet",
+    "savedToDrive": "Drive'a kaydedildi",
     "actions": {
       "label": "Bu postanın işlemleri",
       "back": "Listeye dön",
@@ -175,9 +170,6 @@
     "event": "Etkinlik",
     "empty": "Bu hafta için plan yok.",
     "loading": "Takvim yükleniyor",
-    "loadError": "Takvim yüklenemedi",
-    "loadErrorHint": "Bağlantınızı kontrol edip tekrar deneyin.",
-    "retry": "Tekrar dene",
     "time": "{start} - {end}",
     "notAnswered": "Henüz yanıtlanmadı",
     "people": "Kişiler",
@@ -189,5 +181,46 @@
     },
     "accept": "Kabul et",
     "decline": "Reddet"
+  },
+  "problems": {
+    "retry": "Tekrar dene",
+    "signIn": "Tekrar giriş yap",
+    "notRefreshed": "Bu bilgiler güncel olmayabilir: son güncelleme yapılamadı.",
+    "sessionEnded": {
+      "title": "Oturumunuz sona erdi",
+      "hint": "Postalarınızı ve takviminizi görmek için tekrar giriş yapın."
+    },
+    "noAccess": {
+      "title": "Mail bu organizasyonda size açık değil",
+      "hint": "Mail erişimini organizasyonun sahibi veya yöneticisi Admin uygulamasından verir."
+    },
+    "noMailbox": {
+      "title": "Henüz bir posta kutunuz yok",
+      "hint": "Organizasyonunuzun sahibinden veya yöneticisinden bir posta kutusu isteyin."
+    },
+    "notInMailbox": {
+      "title": "Bu posta kutusunda değilsiniz",
+      "hint": "Organizasyonunuzun sahibinden veya yöneticisinden sizi eklemesini isteyin."
+    },
+    "mailGone": {
+      "title": "Bu posta artık yok",
+      "hint": "Taşınmış veya silinmiş. Başka bir posta seçin."
+    },
+    "offline": {
+      "title": "Bağlantı yok",
+      "hint": "İnternet bağlantınızı kontrol edip tekrar deneyin."
+    },
+    "unreachable": {
+      "title": "Posta sunucusu yanıt vermiyor",
+      "hint": "Birkaç dakika sonra tekrar deneyin."
+    },
+    "failed": {
+      "title": "Bu yüklenemedi",
+      "hint": "Tekrar deneyin. Sorun devam ederse destek ile iletişime geçin."
+    },
+    "signInRefused": {
+      "title": "Mail girişinizi kabul etmiyor",
+      "hint": "Tekrar giriş yapın. Bu tarayıcıdaki diğer Oba uygulamaları da sizden tekrar giriş yapmanızı ister. İşe yaramazsa destek ile iletişime geçin."
+    }
   }
 }

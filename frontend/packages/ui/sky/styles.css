@@ -72,6 +72,12 @@
   --color-korur-blue-light: var(--korur-blue-light);
   --color-korur-blue-accent: var(--korur-blue-accent);
   --color-app-mark: var(--app-mark);
+  --color-app-menu-foreground: var(--app-menu-foreground);
+  --color-app-menu-muted: var(--app-menu-muted);
+  --color-app-menu-link: var(--app-menu-link);
+  --color-app-menu-border: var(--app-menu-border);
+  --color-app-menu-hover: var(--app-menu-hover);
+  --color-app-menu-current: var(--app-menu-current);
 
   --font-sans:
     var(--font-alexandria), "Alexandria", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -99,6 +105,18 @@
   /* Darker than the brand blue, so an app mark keeps at least 3:1 on a light surface */
   --app-mark: #1f7fd9;
 
+  /*
+   * The app menu. Its texts are darker than the popover's own, because they
+   * also stand on the tint of the current app, where they need 4.5:1.
+   */
+  --app-menu-foreground: #112a41;
+  --app-menu-muted: #4b647b;
+  --app-menu-link: #125aa6;
+  --app-menu-border: #b4c8dc;
+  --app-menu-hover: #eef5fb;
+  --app-menu-current: #dcebfa;
+  --app-menu-shadow: 0 24px 70px rgb(30 70 110 / 0.24);
+
   --success: #22a84b;
   --success-light: #edfaf2;
   --error: #eb3333;
@@ -109,7 +127,8 @@
   --info: #4aa3ff;
   --info-light: #eaf5ff;
 
-  --primary: #4aa3ff;
+  /* Deeper than the brand blue: white text on a button, and a link on a pale surface, need 4.5:1. */
+  --primary: #1a64b8;
   --primary-foreground: #ffffff;
 
   --background: #ffffff;
@@ -127,7 +146,8 @@
   --accent-foreground: #2f4f6a;
 
   --border: #e2ecf7;
-  --input: #ffffff;
+  /* The edge of a field is what shows where to type, so it keeps 3:1 against the card. */
+  --input: #7896b3;
   --ring: #beddff;
 
   --destructive: #eb3333;
@@ -135,7 +155,7 @@
 
   --sidebar: #f8fbff;
   --sidebar-foreground: #2f4f6a;
-  --sidebar-primary: #4aa3ff;
+  --sidebar-primary: #1a64b8;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #edf6ff;
   --sidebar-accent-foreground: #2f4f6a;
@@ -257,7 +277,7 @@
   /* The focus ring's offset takes the panel colour, not the page's white. */
   --background: #d8ecff;
   --ring: #2f8fe9;
-  /* Azure strokes: brackets, rail, label marks. */
+  /* Azure strokes: brackets, label marks. */
   --sky-azure: #2f8fe9;
   /* The active icon: deep enough to keep 3:1 against the sky. */
   --sky-azure-deep: #1a64b8;
@@ -298,29 +318,14 @@
 /*
  * The panel container spans from the top bar to the foot of the window, less
  * an inset (`--sky-sidebar-inset`) that keeps the panel off the top bar and
- * the window edges. The
- * panel inside is as tall as its links. Two spacers share the free space of
- * that span 1 : 3, so a short menu sits in the upper part of the column, below
- * the top bar but not glued to it, as a menu is read from the top. The
- * spacers start at zero height and never shrink below it, so when the window
- * is too short for the panel they collapse, the panel shrinks to the span
- * with equal gaps and its links scroll while the footer stays in view;
- * a tall panel is never pushed past the foot of the window.
+ * the window edges. The panel inside is as tall as its links and starts at the
+ * top of that span, so opening a section adds rows below the pointer and never
+ * moves the rows above it. In a window too short for the panel its links
+ * scroll while the footer stays in view.
  */
 [data-slot="sidebar"][data-variant="floating"] > [data-slot="sidebar-container"] {
   flex-direction: column;
   padding: var(--sky-sidebar-inset);
-}
-
-[data-slot="sidebar"][data-variant="floating"] > [data-slot="sidebar-container"]::before,
-[data-slot="sidebar"][data-variant="floating"] > [data-slot="sidebar-container"]::after {
-  content: "";
-  flex: 1 1 0;
-  min-height: 0;
-}
-
-[data-slot="sidebar"][data-variant="floating"] > [data-slot="sidebar-container"]::after {
-  flex-grow: 3;
 }
 
 [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
@@ -398,9 +403,9 @@
   padding-inline: calc(0.75rem * var(--sky-sidebar-scale));
   color: var(--muted-foreground);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: calc(10.5px * var(--sky-sidebar-scale));
+  font-size: calc(12px * var(--sky-sidebar-scale));
   font-weight: 500;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 
@@ -459,9 +464,9 @@
   color: var(--sky-azure-deep);
 }
 
-/* The page in view: a deeper sky tint and a neon rail on the left edge. */
+/* The page in view: a clear fill and a heavier title, as in a tree below a link. */
 [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
-  background: linear-gradient(90deg, rgb(47 143 233 / 0.22), rgb(255 255 255 / 0.3));
+  background: rgb(47 143 233 / 0.24);
   color: #0b2a47;
   font-weight: 600;
 }
@@ -469,37 +474,6 @@
 [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] > svg {
   color: var(--sky-azure-deep);
   filter: drop-shadow(0 0 3px rgb(47 143 233 / 0.6));
-}
-
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"]::before {
-  content: "";
-  position: absolute;
-  inset-block: 6px;
-  left: 0;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--sky-azure);
-  box-shadow:
-    0 0 6px 1px rgb(47 143 233 / 0.8),
-    0 0 14px 2px rgb(47 143 233 / 0.4);
-  animation: sky-rail-breathe 3.2s ease-in-out infinite;
-}
-
-/* The menu's one animation: the active rail's glow breathes slowly. */
-@keyframes sky-rail-breathe {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.6;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"]::before {
-    animation: none;
-  }
 }
 
 /* The page in view in a tree below a menu link: a clear fill and a heavier title. */
@@ -637,7 +611,7 @@
   --accent: #16273a;
   --accent-foreground: #e6f0fa;
   --border: #22384f;
-  --input: #2a4560;
+  --input: #4f7396;
   --ring: #4aa3ff;
   --destructive: #f05252;
   --destructive-foreground: #ffffff;
@@ -646,6 +620,13 @@
   --korur-blue-light: #16273a;
   --korur-blue-accent: #132a40;
   --app-mark: #4aa3ff;
+  --app-menu-foreground: #eaf3fc;
+  --app-menu-muted: #98b1c8;
+  --app-menu-link: #8ec8ff;
+  --app-menu-border: #35577a;
+  --app-menu-hover: #162d45;
+  --app-menu-current: #1d3b59;
+  --app-menu-shadow: 0 24px 70px rgb(0 0 0 / 0.55);
   --color-korur-blue-strong: #7abeff;
   --color-korur-blue-medium: #274158;
 
@@ -720,9 +701,13 @@
   background: linear-gradient(180deg, #14304c 0%, #0e2134 55%, #0b1622 100%);
 }
 
-.dark [data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover,
-.dark [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
+.dark [data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover {
   background: rgb(74 163 255 / 0.14);
+  color: #ffffff;
+}
+
+.dark [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
+  background: rgb(74 163 255 / 0.28);
   color: #ffffff;
 }
 

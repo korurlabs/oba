@@ -97,11 +97,13 @@ const CONFIG = {
     kaya: "https://kaya.example.test",
     kalkan: "https://kalkan.example.test",
     otak: "https://otak.example.test",
-    aru: "https://aru.example.test",
+    drive: "https://drive.example.test",
+    chat: "https://chat.example.test",
     mail: "https://mail.example.test",
     ulak: "https://ulak.example.test",
     account: "https://account.example.test",
   },
+  vaultUrl: "https://vault.example.test",
 };
 const LIST_REQUEST = "list org-a page 1 amount 10";
 const ROW_URL = "https://kazan.example.test/tickets/1";

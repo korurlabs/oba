@@ -26,6 +26,11 @@ public record ChatConversationUnreadResponse(
                 example = "3b4c5d6e-7f80-4a91-b2c3-d4e5f6a7b8c9")
         UUID channelId,
 
+        @Schema(description = "Space of the channel, so the client can mark the space as unread; null for a "
+                + "channel without a space and for a direct conversation", nullable = true,
+                example = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d")
+        UUID spaceId,
+
         @Schema(description = "Unread messages, at most 100", example = "2")
         int unread,
 

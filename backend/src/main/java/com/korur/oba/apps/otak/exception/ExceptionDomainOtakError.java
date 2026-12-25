@@ -22,7 +22,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
  * never misreads a new one. Retired: OTK_NOT_003, OTK_NOT_007, OTK_NOT_008, OTK_STA_004,
  * OTK_STA_007, OTK_STA_009, OTK_STA_010, OTK_STA_012, OTK_VAL_006, OTK_VAL_009 and OTK_VAL_012.
  * The document template codes moved to
- * {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError}.
+ * {@link com.korur.oba.apps.drive.exception.ExceptionDomainDocumentError}.
  */
 public enum ExceptionDomainOtakError implements ExceptionDomainError {
 

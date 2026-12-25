@@ -22,6 +22,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
+import com.korur.oba.shrine.device.constant.DeviceWarpProfileConstant;
 import com.korur.oba.shrine.device.constant.helper.DeviceProfileStatusHelperLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceProfileStatusEntry;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
@@ -37,14 +38,15 @@ import com.korur.oba.shrine.device.enums.DeviceProfileState;
  *
  * Bigger picture:
  * The organization has one set of profiles for every Mac, so each of its profiles is expected on each
- * Mac, except one Ulak asked to remove from that Mac. The ProfileList tells whether the Mac has the
+ * Mac, except one Ulak asked to remove from that Mac, and the WARP profile while the organization has no
+ * Cloudflare connection, because nothing installs it then. The ProfileList tells whether the Mac has the
  * profile at all; only the Mac's acknowledgement of an install, kept on its install record, tells which
  * version it runs, because the listed identifier is the same for every version.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @Component
 @RequiredArgsConstructor
@@ -70,14 +72,16 @@ public class DeviceProfileStatusHelper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param organizationProfiles the device profiles of the Mac's organization
      * @param deviceInstalls       the Mac's install records
      * @param profileList          the Mac's PROFILE_LIST inventory; empty before its first answer
+     * @param cloudflareConnected  whether the organization has a Cloudflare connection, so WARP is expected
      * @return one entry per expected profile
      */
     public List<DeviceProfileStatusEntry> buildProfileStatuses(List<DeviceProfile> organizationProfiles,
-            List<DeviceProfileInstall> deviceInstalls, Optional<DeviceInventory> profileList) {
+            List<DeviceProfileInstall> deviceInstalls, Optional<DeviceInventory> profileList,
+            boolean cloudflareConnected) {
         // Record what is compared, by counts only.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceProfileStatusHelperLogConstant.STATUSES_BUILDING,
                 organizationProfiles.size(), deviceInstalls.size(), profileList.isPresent());
@@ -89,7 +93,7 @@ public class DeviceProfileStatusHelper {
         Instant reportedAt = selectReportedAt(profileList);
         // Judge every profile expected on the Mac.
         List<DeviceProfileStatusEntry> statuses = buildStatusOfEachExpectedProfile(organizationProfiles,
-                installOfEachProfile, profilesTheMacLists, reportedAt);
+                installOfEachProfile, profilesTheMacLists, reportedAt, cloudflareConnected);
         // Record how many profiles the Mac is expected to have.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceProfileStatusHelperLogConstant.STATUSES_BUILT,
                 statuses.size());
@@ -146,12 +150,13 @@ public class DeviceProfileStatusHelper {
     }
 
     /**
-     * One entry per profile expected on the Mac: NOT_REPORTED before any answer, MISSING when the answer
-     * lacks it, OUTDATED when listed without a confirmed install of its current version, else CURRENT.
+     * One entry per profile expected on the Mac, WARP only with a Cloudflare connection: NOT_REPORTED before any
+     * answer, MISSING when the answer lacks it, OUTDATED when listed without a confirmed install of its current
+     * version, else CURRENT.
      */
     private List<DeviceProfileStatusEntry> buildStatusOfEachExpectedProfile(List<DeviceProfile> organizationProfiles,
             Map<UUID, DeviceProfileInstall> installOfEachProfile, Set<String> profilesTheMacLists,
-            Instant reportedAt) {
+            Instant reportedAt, boolean cloudflareConnected) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceProfileStatusHelperLogConstant.STEP_STARTING,
                 "buildStatusOfEachExpectedProfile");
         List<DeviceProfileStatusEntry> statuses = new ArrayList<>();
@@ -160,6 +165,11 @@ public class DeviceProfileStatusHelper {
             DeviceProfileInstall install = installOfEachProfile.get(profile.getId());
             // A profile Ulak asked to take off this Mac is not expected on it.
             if (install != null && REMOVAL_STATUSES.contains(install.getStatus())) {
+                continue;
+            }
+            // Without a Cloudflare connection nothing installs the WARP profile, so no Mac is expected to run it.
+            if (!cloudflareConnected
+                    && DeviceWarpProfileConstant.WARP_PROFILE_IDENTIFIER.equals(profile.getIdentifier())) {
                 continue;
             }
             DeviceProfileState state;
