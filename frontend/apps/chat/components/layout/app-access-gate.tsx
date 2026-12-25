@@ -1,25 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useSession } from "next-auth/react";
 import { Building, ShieldOff } from "lucide-react";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
-import { hasApp } from "@oba/shared/features/organizations/lib/app-access";
-import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { GrantedApp, type UserMe } from "@oba/shared/features/users/schema";
 import { Button } from "@oba/ui/sky/button";
-import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
-
-/**
- * Whether Chat is closed in the selected organization: true only for a loaded
- * membership that does not grant Chat. A selected organization that is not
- * among the memberships (a stale default) stays open, and the API decides.
- */
-export function isChatClosed(organizationId: string | null, me: UserMe | undefined): boolean {
-  if (!organizationId || !me) return false;
-  const organization = me.organizations?.find((org) => org.id === organizationId);
-  return organization !== undefined && !hasApp(organization, GrantedApp.CHAT);
-}
+import { useChatAccess } from "./use-chat-access";
 
 /**
  * Renders the page only when Chat can serve it. Every space, channel and
@@ -31,11 +16,9 @@ export function isChatClosed(organizationId: string | null, me: UserMe | undefin
 export function AppAccessGate({ children }: { children: React.ReactNode }) {
   const t = useTranslations("organizationGate");
   const tAccess = useTranslations("noAppAccess");
-  const { data: session, status } = useSession();
-  const organizationId = useOrganizationId();
-  const { data: meResponse } = useGetMe();
+  const access = useChatAccess();
 
-  if (status === "authenticated" && !session?.user?.defaultOrganizationId) {
+  if (access.status === "noOrganization") {
     return (
       <GateScreen
         icon={<Building className="text-primary h-12 w-12" aria-hidden="true" />}
@@ -46,7 +29,7 @@ export function AppAccessGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (isChatClosed(organizationId, meResponse?.data)) {
+  if (access.status === "closed") {
     return (
       <GateScreen
         icon={<ShieldOff className="text-primary h-12 w-12" aria-hidden="true" />}

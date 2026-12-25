@@ -136,7 +136,7 @@ beforeEach(() => {
 describe("ChatChannelDialog create", () => {
   test("a text channel is created with type TEXT and the GENERAL purpose, with no purpose to choose", async () => {
     const screen = await openCreateDialog();
-    expect(screen.text()).not.toContain(t.purpose);
+    expect(screen.text()).not.toContain("Purpose");
     await nameAndSubmit(screen);
 
     expect(created).toEqual([

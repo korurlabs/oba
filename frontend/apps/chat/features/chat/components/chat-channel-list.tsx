@@ -81,9 +81,8 @@ function stopDragStart(event: ReactMouseEvent | ReactTouchEvent) {
 /**
  * The chat's GENERAL channels in the sidebar, in the reader's own order: drag
  * a row (by mouse or touch anywhere on it) or use its menu (Move up, Move
- * down, also by keyboard) to move it among them. The channels of the other
- * purposes (daily updates, pull requests) have their own sidebar rows and are
- * not listed here. Each row shows its unread count; a voice channel's row
+ * down, also by keyboard) to move it among them. The daily updates and
+ * pull requests channels are Kazan's and are not listed here. Each row shows its unread count; a voice channel's row
  * shows who is in it instead and joins its call on a click. OWNER and ADMIN
  * also see the channels of spaces they do not read; such a row opens nothing,
  * because its content stays hidden from them.

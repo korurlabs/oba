@@ -61,7 +61,7 @@ function toolbarBox(): (ChatPoint & ChatSize) | null {
 }
 
 /**
- * The direct messages on every Kazan page, floating as a round button with
+ * The direct messages on every Chat page, floating as a round button with
  * the message icon and the unread count, or, once pinned, as "Messages" in
  * the top bar (see `ChatDirectToolbarButton`). Either opens the panel with
  * the inbox, a conversation, a new message and a group's info.
