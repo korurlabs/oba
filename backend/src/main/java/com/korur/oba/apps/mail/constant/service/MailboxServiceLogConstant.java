@@ -31,12 +31,12 @@ public final class MailboxServiceLogConstant {
     public static final String MAIL_RESTORED = "Put mail {} back";
     public static final String MAIL_COMPOSING = "Putting a mail together: files={}";
     public static final String MAIL_COMPOSED = "Put a mail together: files={}, recipients={}";
-    public static final String COPIES_DISCARDED = "Moved {} unsent copies of a mail to the trash";
     public static final String COPIES_DISCARDING = "Moving {} unsent copies of a mail to the trash";
+    public static final String COPIES_DISCARDED = "Moved {} unsent copies of a mail to the trash";
     public static final String EARLIER_FINDING = "Looking for an earlier mail with messageId={}";
     public static final String EARLIER_FOUND = "Looked for an earlier mail with messageId={}: sent={}";
-    public static final String MAIL_STOPPED = "Decided whether to stop mail {}: stopped={}";
     public static final String MAIL_STOPPING = "Deciding whether to stop mail {}: refused={}";
+    public static final String MAIL_STOPPED = "Decided whether to stop mail {}: stopped={}";
     public static final String REFUSED_FINDING = "Reading which addresses of mail {} were refused";
     public static final String REFUSED_FOUND = "Read which addresses of mail {} were refused: count={}";
     public static final String SENDER_FINDING = "Finding the address of mailbox {}";
