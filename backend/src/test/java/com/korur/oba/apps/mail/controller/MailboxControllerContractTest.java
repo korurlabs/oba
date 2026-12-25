@@ -140,6 +140,20 @@ class MailboxControllerContractTest {
         }
 
         @Test
+        @DisplayName("showRemoteImages asks for the pictures on other servers")
+        void showRemoteImages_showsThePictures() throws Exception {
+            // Arrange: a mail with one.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-inbox\":true},"
+                    + "\"htmlBody\":[{\"partId\":\"1\",\"size\":40,\"type\":\"text/html\"}],"
+                    + "\"bodyValues\":{\"1\":{\"value\":\"<img src='https://t.test/a'>\"}}}]}");
+
+            // Act and Assert: nothing is left out.
+            mockMvc.perform(read("/mail/messages/own.m1").param("showRemoteImages", "true"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.hasBlockedImages").value(false));
+        }
+
+        @Test
         @DisplayName("A mail the user does not have answers 404")
         void unknownMail_answers404() throws Exception {
             // Arrange: the server knows no such mail.
@@ -161,7 +175,8 @@ class MailboxControllerContractTest {
         void htmlFile_isADownload() throws Exception {
             // Arrange: a file that would run in the browser.
             bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-inbox\":true},"
-                    + "\"attachments\":[{\"blobId\":\"b1\",\"name\":\"page.html\",\"type\":\"text/html\",\"size\":2}]}]}");
+                    + "\"attachments\":[{\"blobId\":\"b1\",\"name\":\"page.html\","
+                    + "\"type\":\"text/html\",\"size\":2}]}]}");
             bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b1", new StoredBlob("text/html", new byte[]{65, 66}));
 
             // Act and Assert: no content type to act on, and a name to save under.
