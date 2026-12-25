@@ -463,12 +463,12 @@ public class MailboxValidator {
      *
      * @param found  what the id led to, or empty
      * @param mailId the id the web app sent
-     * @param <T>    a part of finding the mail: its place, the mail itself or its folder
+     * @param <T>    a part of finding the mail: its place or the mail itself
      * @return what was found
      * @throws NotFoundException NOT_MAIL_FOUND when it led to nothing
      */
     public <T> T ensureMail(Optional<T> found, String mailId) {
-        // A mail of nobody, of somebody else and a deleted one look the same
+        // One that was removed for good looks like one that never was, or is somebody else's; one in the bin is found
         if (found.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_FOUND, mailId);
             throw new NotFoundException(ExceptionDomainMailError.NOT_MAIL_FOUND);
