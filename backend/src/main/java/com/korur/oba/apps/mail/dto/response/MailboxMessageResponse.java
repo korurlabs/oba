@@ -29,8 +29,9 @@ public record MailboxMessageResponse(
         @JsonUnwrapped
         MailboxMessageSummaryResponse row,
 
-        @Schema(description = "The mailbox whose address it is from, which a draft goes on with; own when it is none "
-                + "of the user's", example = "own", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The mailbox a mail written from this one starts with, such as a draft or a forward: "
+                + "the one a mail of the user is from, or the one a received mail is in; own when the user is no "
+                + "longer in it", example = "own", requiredMode = Schema.RequiredMode.REQUIRED)
         MailboxKey from,
 
         @Schema(description = "The text; an empty line parts two paragraphs", example = "Hello Ayla",

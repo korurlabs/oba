@@ -42,4 +42,13 @@ public record StalwartNewEmail(
         Map<String, Map<String, String>> bodyValues,
         List<Map<String, String>> attachments
 ) {
+
+    /**
+     * Says whether files go with it, which the mail server reads into its memory to build the mail.
+     *
+     * @return whether there are any
+     */
+    public boolean hasFiles() {
+        return attachments != null && !attachments.isEmpty();
+    }
 }
