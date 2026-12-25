@@ -1,12 +1,13 @@
 import { z } from "zod";
 
-import { api, ORGANIZATION_HEADER, readData } from "@/lib/api";
+import { api, isApiError, ORGANIZATION_HEADER, readData } from "@/lib/api";
 import { API_ROUTES } from "@/lib/apiRoutes";
 import { chatRoutesFor } from "@/lib/chatSurface";
 import { getActiveOrganizationId } from "@/lib/organizationStore";
 import {
   CHAT_PAGE_SIZE,
   CHAT_SEARCH_PAGE_SIZE,
+  CHAT_ERROR_CODES,
   chatChannelResponseSchema,
   chatDirectConversationSchema,
   chatMemberResponseSchema,
@@ -365,6 +366,29 @@ export async function updateChatChannel(
 ): Promise<ChatChannelResponse> {
   const response = await api.put(API_ROUTES.chat.channel(channelId), data, SILENT);
   return readData(chatChannelResponseSchema, response.data);
+}
+
+/** The channel was changed by someone else since the reader opened it; nothing was saved. */
+export class ChatChannelChangedError extends Error {
+  constructor(readonly current: ChatChannelResponse) {
+    super("The channel was changed meanwhile");
+    this.name = "ChatChannelChangedError";
+  }
+}
+
+/** Saves a channel; an outdated version loads the channel again and tells how it is now. */
+export async function saveChatChannel(
+  channelId: string,
+  data: ChatChannelUpdateRequest
+): Promise<ChatChannelResponse> {
+  try {
+    return await updateChatChannel(channelId, data);
+  } catch (error) {
+    if (!isApiError(error, CHAT_ERROR_CODES.channelOutdated)) throw error;
+    const current = (await listChatChannels()).find((channel) => channel.id === channelId);
+    if (!current) throw error;
+    throw new ChatChannelChangedError(current);
+  }
 }
 
 /**

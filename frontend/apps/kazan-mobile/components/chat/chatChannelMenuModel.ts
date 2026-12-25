@@ -292,6 +292,7 @@ const CHANNEL_ERROR_KEYS: Readonly<Record<string, TranslationKey>> = {
   [CHAT_ERROR_CODES.channelMembersNotExpected]: "chatChannelErrorMembersNotExpected",
   [CHAT_ERROR_CODES.channelPurposePrivate]: "chatChannelErrorPurposePrivate",
   [CHAT_ERROR_CODES.channelPurposeTaken]: "chatChannelErrorPurposeTaken",
+  [CHAT_ERROR_CODES.channelOutdated]: "chatChannelErrorOutdated",
   [CHAT_ERROR_CODES.mentionNotMember]: "chatChannelErrorMemberNotActive",
   [CHAT_ERROR_CODES.channelNotFound]: "chatChannelErrorNotFound",
   [CHAT_ERROR_CODES.organizationRoleRefused]: "chatChannelErrorNotAllowed",
