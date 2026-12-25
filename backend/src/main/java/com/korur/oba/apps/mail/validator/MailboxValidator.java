@@ -37,9 +37,9 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
-import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.dto.StalwartParticipant;
+import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -110,7 +110,8 @@ public class MailboxValidator {
             Optional<Map.Entry<String, StalwartParticipant>> participant, String eventId) {
         // The organizer can have taken them off
         if (participant.isEmpty()) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND, eventId);
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND,
+                    eventId);
             throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
         }
         return participant.get();
@@ -126,7 +127,8 @@ public class MailboxValidator {
     public void ensureAnswered(boolean isFound, String eventId) {
         // The user can have deleted it a moment ago
         if (!isFound) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND, eventId);
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND,
+                    eventId);
             throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
         }
     }
@@ -141,7 +143,8 @@ public class MailboxValidator {
         // The token went through the browser
         if (answer.uid() == null || answer.status() == null
                 || !MailboxConstant.EVENT_ANSWERS.contains(answer.status())) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND, answer.uid());
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND,
+                    answer.uid());
             throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
         }
     }

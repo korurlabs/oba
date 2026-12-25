@@ -132,8 +132,8 @@ public final class MailTestBench implements AutoCloseable {
         changeHelper = new MailChangeHelper(validator, mailClient, config.stalwartMailWriteClient(jmapClient),
                 mailLocator, loggingService);
         submissionClient = config.stalwartSubmissionClient(jmapClient, JsonMapper.builder().build());
-        changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, invitationHelper, undoTokenHelper,
-                submissionClient, validator, new MailboxMapper(), loggingService);
+        changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, invitationHelper,
+                undoTokenHelper, submissionClient, validator, new MailboxMapper(), loggingService);
         sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService);
         sendHelper = new MailSendHelper(new MailSendRegister(loggingService), sentHelper, changeHelper, validator,
                 submissionClient, loggingService);
