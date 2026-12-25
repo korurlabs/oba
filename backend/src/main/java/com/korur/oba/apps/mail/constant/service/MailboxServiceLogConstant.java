@@ -39,7 +39,8 @@ public final class MailboxServiceLogConstant {
     public static final String MAIL_COMPOSED = "Put a mail together: files={}, recipients={}";
     public static final String COPIES_DISCARDING = "Moving {} unsent copies of a mail to the trash";
     public static final String MAIL_SENDING = "Sending a mail once: messageId={}";
-    public static final String MAIL_SENT = "Sending a mail ended: messageId={}, mail={}, outcome={}";
+    public static final String MAIL_SENT = "Sending a mail ended: messageId={}, mail={}, outcome={}, "
+            + "byEarlierRequest={}";
     public static final String SENDING_CHECKED = "Checked whether mail {} may still be on its way: settled={}";
     public static final String SENDING_MARKED = "Mail {} may still be on its way to the mail server";
     public static final String SENDING_RELEASED = "Let go of mail {}";
