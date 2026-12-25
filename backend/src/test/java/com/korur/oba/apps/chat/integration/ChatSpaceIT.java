@@ -21,6 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.support.RequestStatements;
 
@@ -45,6 +46,9 @@ import com.korur.oba.support.RequestStatements;
  */
 @DisplayName("Chat space list and create")
 class ChatSpaceIT extends AbstractTenantIT {
+
+    // Filler spaces start after the board and team spaces, so the order stays unambiguous.
+    private static final int FIRST_FILLER_POSITION = 10;
 
     private Tenant tenant;
     private UUID organizationId;
@@ -155,6 +159,7 @@ class ChatSpaceIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
     }
 
+    // The admin creates a space naming one member, and gets its id back.
     private String createSpaceAsAdmin(String name, UUID memberId) throws Exception {
         MvcResult result = mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
                         "{\"name\":\"" + name + "\",\"memberIds\":[\"" + memberId + "\"]}"))
@@ -189,9 +194,10 @@ class ChatSpaceIT extends AbstractTenantIT {
 
     @Test
     @DisplayName("An organization with 50 spaces gets no further space")
-    void createSpace_atTheLimit_isRefused() throws Exception {
-        // Arrange: the organization holds at least 50 live spaces.
-        for (int position = 10; position < 10 + 50; position++) {
+    void spaceLimitReached_isRefused() throws Exception {
+        // Arrange: besides its own spaces the organization gets as many more as the limit allows, so it is over it.
+        for (int position = FIRST_FILLER_POSITION; position < FIRST_FILLER_POSITION
+                + ChatConstant.MAX_SPACES_PER_ORGANIZATION; position++) {
             insertSpace("Filler " + position, position);
         }
 
@@ -204,7 +210,7 @@ class ChatSpaceIT extends AbstractTenantIT {
 
     @Test
     @DisplayName("A space that names a user who is no member of the organization is refused")
-    void createSpace_namingAStranger_isRefused() throws Exception {
+    void namingAStranger_isRefused() throws Exception {
         // Arrange: a user ID that names no member of the organization.
         UUID strangerId = UUID.randomUUID();
 
@@ -217,7 +223,7 @@ class ChatSpaceIT extends AbstractTenantIT {
 
     @Test
     @DisplayName("A space that names a member who may not open Chat is refused")
-    void createSpace_namingAMemberWithoutChat_isRefused() throws Exception {
+    void namingAMemberWithoutChat_isRefused() throws Exception {
         // Arrange: without an Everyone group the owner holds every app by role and the member none.
         Tenant bare = newTenantWithoutGrants();
 
@@ -230,7 +236,7 @@ class ChatSpaceIT extends AbstractTenantIT {
 
     @Test
     @DisplayName("A blank space name is refused")
-    void createSpace_withABlankName_isRefused() throws Exception {
+    void blankName_isRefused() throws Exception {
         // Act and Assert: the create is refused by the request validation.
         mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
                         "{\"name\":\"  \",\"memberIds\":[]}"))

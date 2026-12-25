@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -40,6 +41,7 @@ import com.korur.oba.shrine.access.service.OrganizationGroupQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.shrine.organization.service.OrganizationQueryService;
 
@@ -101,6 +103,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Override
     @Transactional
     public ChatSpaceResponse createSpace(User user, UUID organizationId, ChatSpaceCreateRequest request) {
+        // Record the start with how many people were asked for; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATING,
                 request.memberIds().size());
 
@@ -108,11 +111,13 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         organizationQueryService.lockOrganization(organizationId);
         // The organization's live spaces, in its order.
         List<ChatSpace> spaces = chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId);
-        // An organization has at most 50 spaces.
+        // An organization stays within its space limit.
         chatValidator.ensureSpaceLimitNotReached(spaces.size());
+        // The membership status of each requested user who belongs to the organization.
+        Map<UUID, OrganizationMemberStatus> memberStatuses = organizationMemberQueryService.findStatusesByUserIds(
+                organizationId, request.memberIds());
         // Every requested user is an active member of the organization.
-        chatValidator.ensureSpaceMembersActive(request.memberIds(),
-                organizationMemberQueryService.findStatusesByUserIds(organizationId, request.memberIds()));
+        chatValidator.ensureSpaceMembersActive(request.memberIds(), memberStatuses);
         // Every requested user may open Chat.
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, request.memberIds());
         // The new space goes last in the organization's order.
@@ -128,11 +133,15 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.CREATED,
                 organizationId, space.getId(), peopleToName));
 
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATED,
-                space.getId(), space.getPosition());
         // An owner or admin reads every space, which the response tells the client.
-        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
-        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
+        boolean creatorIsOwnerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)
+                .contains(user.getId());
+        // The creator gets the new space as the space list shows it.
+        ChatSpaceResponse createdSpace = chatSpaceMapper.toResponse(user.getId(), creatorIsOwnerOrAdmin, space);
+        // Record the new space and its place in the order, the business event of this create.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATED,
+                space.getId(), space.getPosition());
+        return createdSpace;
     }
 
     /**
@@ -147,6 +156,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     private int selectPositionAfterTheLastSpace(List<ChatSpace> spaces) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_POSITION_SELECTING,
                 spaces.size());
+        // Without a live space the new one takes the top position.
         int position = 0;
         // The spaces come in their order, so the last one holds the highest position.
         if (!spaces.isEmpty()) {
@@ -168,9 +178,12 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
      */
     private List<UUID> buildPeopleToName(UUID creatorId, List<UUID> requestedMembers) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_PEOPLE_BUILDING,
-                creatorId, requestedMembers.size());
+                requestedMembers.size());
+        // A set in insertion order keeps the creator first and drops a second mention of anyone.
         Set<UUID> peopleToName = new LinkedHashSet<>();
+        // The creator is always named, so they never lose sight of the space they made.
         peopleToName.add(creatorId);
+        // Then the requested users, in the order asked.
         peopleToName.addAll(requestedMembers);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_PEOPLE_BUILT,
                 peopleToName.size());
