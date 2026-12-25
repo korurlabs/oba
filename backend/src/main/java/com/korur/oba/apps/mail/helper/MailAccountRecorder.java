@@ -12,8 +12,12 @@ import lombok.RequiredArgsConstructor;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.service.MailAccountLogConstant;
 import com.korur.oba.apps.mail.entity.MailAccount;
 import com.korur.oba.apps.mail.repository.MailAccountRepository;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Stores whose account on the mail server it is, in a transaction of its own. The account is there whatever fails
@@ -29,7 +33,10 @@ import com.korur.oba.apps.mail.repository.MailAccountRepository;
 @RequiredArgsConstructor
 public class MailAccountRecorder {
 
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailAccountRecorder.class);
+
     private final MailAccountRepository mailAccountRepository;
+    private final LoggingService loggingService;
 
     /**
      * Stores an account.
@@ -40,7 +47,10 @@ public class MailAccountRecorder {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(UUID userId, String mailDomain, String accountId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.RECORDING, accountId, userId);
+        // By the id, because the address can change
         mailAccountRepository.save(MailAccount.builder().userId(userId).mailDomain(mailDomain).accountId(accountId)
                 .build());
+        loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.RECORDED, accountId, userId);
     }
 }

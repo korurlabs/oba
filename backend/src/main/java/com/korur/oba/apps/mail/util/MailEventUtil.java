@@ -1,6 +1,8 @@
 package com.korur.oba.apps.mail.util;
 
 // 3. Java SDK
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.Optional;
 
@@ -80,6 +82,23 @@ public final class MailEventUtil {
         boolean isAttended = isAttended(event, address);
         // Nor does a note such as a birthday
         return takesTime(event, isAttended);
+    }
+
+    /**
+     * Tells whether an event with a time has a part in a period.
+     *
+     * @param event the event
+     * @param from  when the period starts
+     * @param to    when it ends, which is no part of it
+     * @param zone  the user's time zone, which says when an event of whole days begins
+     * @return whether it does
+     */
+    public static boolean isWithin(StalwartCalendarEvent event, Instant from, Instant to, ZoneId zone) {
+        // When it starts and ends for this user
+        Instant start = event.startsAt(zone);
+        Instant end = event.endsAt(zone);
+        // One that ends when the period starts is over; one without a duration counts where it starts
+        return start.isBefore(to) && (end.isAfter(from) || !start.isBefore(from));
     }
 
     private static Optional<Map.Entry<String, StalwartParticipant>> selectInvited(StalwartCalendarEvent event,

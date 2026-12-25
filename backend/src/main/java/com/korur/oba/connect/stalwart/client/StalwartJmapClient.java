@@ -43,7 +43,8 @@ import static com.korur.oba.connect.stalwart.constant.client.StalwartJmapClientL
  * Speaks JMAP with the Stalwart mail server: reads the session of a token and calls methods with it.
  *
  * The token is the signed-in user's own, given with every call and kept nowhere, so Stalwart decides what each
- * user may open and Oba cannot open more than that. No call here has a credential of Oba's own.
+ * user may open and Oba cannot open more than that. The one exception is {@link StalwartManagementClient}, which
+ * sends Oba's management key to manage accounts, and never for mail.
  * An answer may hold mail, and an exception of the HTTP client quotes the answer, so a failure is logged with its
  * status or class only. Calls are not retried: a repeated send would be a second mail.
  * The checks of an answer stay in the clients, because only they know the protocol.
@@ -96,7 +97,7 @@ public class StalwartJmapClient {
     /**
      * Calls methods in one request, in order.
      *
-     * @param accessToken  the signed-in user's own access token
+     * @param accessToken  the signed-in user's own access token, or Oba's key to manage accounts
      * @param capabilities the capabilities the methods belong to
      * @param calls        the methods
      * @return the answer to each call

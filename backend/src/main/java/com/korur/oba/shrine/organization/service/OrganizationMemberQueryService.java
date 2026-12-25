@@ -129,6 +129,18 @@ public interface OrganizationMemberQueryService {
     List<OrganizationMemberSummaryProjection> listActiveMemberSummaries(UUID organizationId, Instant joinedBefore);
 
     /**
+     * Lists the users with an ACTIVE membership of an organization, whatever the status of their user account: one who
+     * was invited and has not signed in yet, or was disabled, is included.
+     *
+     * Performs no access check. Used by other domains that keep something for every member in line, such as an account
+     * in another system.
+     *
+     * @param organizationId the organization identifier
+     * @return the user IDs, in no particular order; empty when none match
+     */
+    List<UUID> listActiveMemberUserIds(UUID organizationId);
+
+    /**
      * Lists the same members as {@link #listActiveMemberSummaries}, agents included, with whether each
      * is a person or an agent and, for an agent, its role, flow and provider. One query.
      *

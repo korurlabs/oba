@@ -128,12 +128,12 @@ public class MailboxMessageMapper {
      * @param isFree whether the user has nothing else then
      * @return the invitation
      */
-    public MailboxInvitationResponse toInvitationResponse(StalwartCalendarEvent event, boolean isFree) {
+    public MailboxInvitationResponse toInvitationResponse(StalwartCalendarEvent event, Boolean isFree) {
         // Dates or instants, never both
         return buildInvitation(event, isFree);
     }
 
-    private MailboxInvitationResponse buildInvitation(StalwartCalendarEvent event, boolean isFree) {
+    private MailboxInvitationResponse buildInvitation(StalwartCalendarEvent event, Boolean isFree) {
         // Whole days have no time to show
         if (event.isAllDay()) {
             return MailboxInvitationResponse.builder()
