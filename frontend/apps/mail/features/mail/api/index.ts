@@ -4,20 +4,20 @@ import { api } from "@/lib/api/client";
 import { withData } from "@/lib/api/envelope";
 import { ensureSent } from "../lib/change-error";
 import {
+  mailChangeSchema,
   mailCountsSchema,
   attachmentSchema,
   mailPageSchema,
   mailSchema,
+  savedDraftSchema,
   type Mail,
   type MailAnswer,
-  type MailChange,
   type MailCounts,
   type MailFile,
   type Attachment,
   type MailFolder,
   type MailListRequest,
   type MailPage,
-  type SentAnswer,
   type SentMail,
   type SentReply,
   type WrittenMail,
@@ -54,19 +54,19 @@ export async function getMailCounts(): Promise<ApiResponse<MailCounts>> {
 
 /** Moves a mail to another folder. */
 export async function moveMail({ mailId, folder }: { mailId: string; folder: MailFolder }) {
-  const res = await api.post<ApiResponse<MailChange>>(API_ROUTES.mails.move(mailId), { folder });
-  return res.data;
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.move(mailId), { folder });
+  return withData(mailChangeSchema, res.data);
 }
 
 /** Puts a mail in the bin. One that is there already is refused with `MAIL_VAL_010`. */
 export async function deleteMail(mailId: string) {
-  const res = await api.delete<ApiResponse<MailChange>>(API_ROUTES.mails.detail(mailId));
-  return res.data;
+  const res = await api.delete<ApiResponse<unknown>>(API_ROUTES.mails.detail(mailId));
+  return withData(mailChangeSchema, res.data);
 }
 
 export async function markMailRead(mailId: string) {
-  const res = await api.post<ApiResponse<MailChange>>(API_ROUTES.mails.read(mailId));
-  return res.data;
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.read(mailId));
+  return withData(mailChangeSchema, res.data);
 }
 
 /** Undoes one earlier change by its token; one that is too late answers `MAIL_NOT_002`. */
@@ -80,7 +80,7 @@ const toFiles = (files: readonly Attachment[]): MailFile[] =>
 
 /** Sends a reply: it appears in Sent, and the mail no longer asks for an answer. */
 export async function replyToMail({ mailId, ...reply }: SentReply) {
-  const res = await api.post<ApiResponse<SentAnswer>>(API_ROUTES.mails.reply(mailId), {
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.reply(mailId), {
     ...reply,
     attachments: toFiles(reply.attachments),
   });
@@ -96,23 +96,23 @@ export async function answerInvitation({
   answer: Exclude<MailAnswer, "replied">;
 }) {
   const path = API_ROUTES.mails.invitationAnswer(mailId);
-  const res = await api.post<ApiResponse<MailChange>>(path, { answer });
-  return res.data;
+  const res = await api.post<ApiResponse<unknown>>(path, { answer });
+  return withData(mailChangeSchema, res.data);
 }
 
 /** Saves a mail in Drafts, in place of the draft it continues. Every save makes a draft with a new id. */
 export async function saveDraft(written: WrittenMail) {
-  const res = await api.post<ApiResponse<MailChange>>(API_ROUTES.mails.drafts, {
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.drafts, {
     ...written,
     attachments: toFiles(written.attachments),
     sendId: null,
   });
-  return res.data;
+  return withData(savedDraftSchema, res.data);
 }
 
 /** Sends a written mail. The undo stops it and gives the text back as a draft. */
 export async function sendMail(mail: SentMail) {
-  const res = await api.post<ApiResponse<SentAnswer>>(API_ROUTES.mails.send, {
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.send, {
     ...mail,
     attachments: toFiles(mail.attachments),
   });

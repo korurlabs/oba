@@ -1,11 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import { submitLogout } from "@oba/shared/libs/auth/logout-client";
 import { LoadError } from "@oba/ui/sky/page-states";
 import { loginPath } from "@/lib/routes";
-import { keepOverSignOut } from "../lib/kept-unsent";
+import { canKeepUnsent, keepOverSignOut } from "../lib/kept-unsent";
 import { MAILBOX_NOT_FOUND, mailProblemOf } from "../lib/mail-problem";
 
 export type MailLoadErrorProps = {
@@ -39,12 +40,23 @@ export function MailLoadError({ error, onRetry, isSharedMailbox = false }: MailL
   const t = useTranslations("problems");
   const problem = mailProblemOf(error);
   const text = isSharedMailbox && isApiError(error, MAILBOX_NOT_FOUND) ? "notInMailbox" : problem;
-  const signIn =
+  const leave =
     problem === "sessionEnded"
       ? signInAgain
       : problem === "signInRefused"
         ? signInAfresh
         : undefined;
+  // The sign-in loads the page again. Where the tab cannot keep unsent text,
+  // the user hears it while the text is still on the screen to copy.
+  const signIn =
+    leave &&
+    (() => {
+      if (canKeepUnsent()) return leave();
+      toast.error(t("unsentNotKept"), {
+        duration: Infinity,
+        action: { label: t("signInAnyway"), onClick: leave },
+      });
+    });
 
   return (
     <LoadError
