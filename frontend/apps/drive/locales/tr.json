@@ -357,6 +357,7 @@
   },
   "documentTemplates": {
     "title": "Şablonlar",
+    "subtitle": "Her erişimin ekleyebileceği onaylı belgeler; her biri bir HTML dosyası ve ondan üretilen PDF.",
     "new": "Yeni şablon",
     "newTitle": "Yeni şablon",
     "editTitle": "Şablonu düzenle",

@@ -357,6 +357,7 @@
   },
   "documentTemplates": {
     "title": "Sjablonen",
+    "subtitle": "Goedgekeurde documenten die elke benadering kan meesturen, elk een HTML-bestand met de pdf die ervan is gemaakt.",
     "new": "Nieuw sjabloon",
     "newTitle": "Nieuw sjabloon",
     "editTitle": "Sjabloon bewerken",

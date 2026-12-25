@@ -357,6 +357,7 @@
   },
   "documentTemplates": {
     "title": "Templates",
+    "subtitle": "Approved documents every reach-out can carry, each an HTML file with the PDF made from it.",
     "new": "New template",
     "newTitle": "New template",
     "editTitle": "Edit template",
