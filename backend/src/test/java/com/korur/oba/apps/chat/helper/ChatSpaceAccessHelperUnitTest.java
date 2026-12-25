@@ -20,7 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
+import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -35,7 +35,7 @@ class ChatSpaceAccessHelperUnitTest {
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
-    private ChatSpaceQueryService chatSpaceQueryService;
+    private ChatSpaceMemberRepository chatSpaceMemberRepository;
     @Mock
     private LoggingService loggingService;
 
@@ -47,7 +47,7 @@ class ChatSpaceAccessHelperUnitTest {
 
     @BeforeEach
     void setUp() {
-        helper = new ChatSpaceAccessHelper(organizationMemberQueryService, chatSpaceQueryService, loggingService);
+        helper = new ChatSpaceAccessHelper(organizationMemberQueryService, chatSpaceMemberRepository, loggingService);
     }
 
     @Nested
@@ -81,7 +81,7 @@ class ChatSpaceAccessHelperUnitTest {
             boolean allowed = helper.isAllowedToReadSpace(organizationId, spaceId, userId);
             // Assert: the admin may read it, and the space's readers were not looked up.
             assertThat(allowed).isTrue();
-            verify(chatSpaceQueryService, never()).isMember(any(), any());
+            verify(chatSpaceMemberRepository, never()).existsReader(any(), any());
         }
 
         @Test
@@ -90,7 +90,7 @@ class ChatSpaceAccessHelperUnitTest {
             // Arrange: the user has no space-wide role but reads the space.
             when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId, SPACE_WIDE_ROLES))
                     .thenReturn(Set.of());
-            when(chatSpaceQueryService.isMember(spaceId, userId)).thenReturn(true);
+            when(chatSpaceMemberRepository.existsReader(spaceId, userId)).thenReturn(true);
             // Act: the rule is asked.
             boolean allowed = helper.isAllowedToReadSpace(organizationId, spaceId, userId);
             // Assert: the reader may read it.
@@ -103,7 +103,7 @@ class ChatSpaceAccessHelperUnitTest {
             // Arrange: the user has no space-wide role and does not read the space.
             when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId, SPACE_WIDE_ROLES))
                     .thenReturn(Set.of(UUID.randomUUID()));
-            when(chatSpaceQueryService.isMember(spaceId, userId)).thenReturn(false);
+            when(chatSpaceMemberRepository.existsReader(spaceId, userId)).thenReturn(false);
             // Act: the rule is asked.
             boolean allowed = helper.isAllowedToReadSpace(organizationId, spaceId, userId);
             // Assert: the user may not read it.
