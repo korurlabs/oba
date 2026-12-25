@@ -20,6 +20,7 @@ import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceGroupRepository;
@@ -51,6 +52,7 @@ public class ChatSpaceGroupServiceImpl implements ChatSpaceGroupService {
     private final ChatSpaceRepository chatSpaceRepository;
     private final ChatChannelRepository chatChannelRepository;
     private final ChatSpaceQueryService chatSpaceQueryService;
+    private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final ChatSpaceMapper chatSpaceMapper;
     private final ChatValidator chatValidator;
     private final ApplicationEventPublisher applicationEventPublisher;
@@ -74,12 +76,12 @@ public class ChatSpaceGroupServiceImpl implements ChatSpaceGroupService {
         // The space's readers and the online owners and admins see the new group.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.GROUP_CREATED,
                 organizationId, spaceId, List.of()));
-        // The caller sees the space as a reader who sees every space.
-        boolean callerReadsEverySpace = chatSpaceQueryService.readsEverySpace(organizationId, user.getId());
+        // An owner or admin reads every space, which the response tells the client.
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_CREATED,
                 group.getId(), spaceId, group.getPosition());
-        return chatSpaceMapper.toResponse(user.getId(), callerReadsEverySpace, space);
+        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
     }
 
     @Override
@@ -99,11 +101,11 @@ public class ChatSpaceGroupServiceImpl implements ChatSpaceGroupService {
                 organizationId, group.getSpaceId(), List.of()));
         // The answer is the group's space, as the caller sees it.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, group.getSpaceId());
-        boolean callerReadsEverySpace = chatSpaceQueryService.readsEverySpace(organizationId, user.getId());
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_UPDATED,
                 spaceGroupId);
-        return chatSpaceMapper.toResponse(user.getId(), callerReadsEverySpace, space);
+        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
     }
 
     @Override

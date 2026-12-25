@@ -76,9 +76,13 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
     /**
      * Reads a space of an organization with a row lock held until the
      * transaction ends (PESSIMISTIC_WRITE, a SELECT ... FOR UPDATE in
-     * PostgreSQL). A group create takes it before it counts the space's
-     * groups, so two creates in one space run one after the other and the
-     * second counts the group the first added.
+     * PostgreSQL). A space delete takes it before it checks that the space
+     * holds no channel, and a channel create takes it before it puts the
+     * channel into the space, so the two run one after the other: the delete
+     * sees the new channel, or the create finds the space gone. A group
+     * assign takes it before it counts the space's assigned groups, and a
+     * space group create before it counts the space's groups, so two calls
+     * at a limit never both pass.
      *
      * @docType STANDARD
      * @author Merthan Tukus
