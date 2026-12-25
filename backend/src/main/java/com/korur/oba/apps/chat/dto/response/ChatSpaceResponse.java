@@ -63,7 +63,7 @@ public record ChatSpaceResponse(
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      */
     @Builder
     @Schema(description = "Chat space group summary")
@@ -76,7 +76,10 @@ public record ChatSpaceResponse(
             String name,
 
             @Schema(description = "Place of the group in its space, lowest first", example = "0")
-            int position
+            int position,
+
+            @Schema(description = "Version of the group; a rename sends it back", example = "2")
+            long version
     ) {
     }
 
