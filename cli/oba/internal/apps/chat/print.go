@@ -3,6 +3,7 @@
 package chat
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"regexp"
@@ -15,8 +16,13 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
 
-// mentionToken is the stored form of a user mention, <@userId>.
-var mentionToken = regexp.MustCompile(`<@([0-9a-fA-F-]{36})>`)
+// mentionToken is a stored mention: <@userId>, <@everyone>, <@here>, <#ticket:ticketId> or the older
+// <#ticketId>. A token inside code is plain text, so fencedCode and inlineCode are left out first.
+var (
+	mentionToken = regexp.MustCompile(`<@(everyone|here|[0-9a-fA-F-]{36})>|<#(?:ticket:)?([0-9a-fA-F-]{36})>`)
+	fencedCode   = regexp.MustCompile("(?s)```.*?(?:```|\\z)")
+	inlineCode   = regexp.MustCompile("`[^`\n]+`")
+)
 
 // PrintSpaces writes the spaces as a NAME, MEMBER, MEMBERS, ID table. Names are typed by users,
 // so each passes through guardrail.OneLine.
@@ -51,7 +57,7 @@ func PrintChannels(out io.Writer, channels []client.ChatChannel, spaceNames map[
 
 // PrintMessages writes each message, oldest first, as a line with its time in the viewer's zone,
 // its author and its id, then its body (see messageBody) indented by two spaces with mentions shown
-// as @name.
+// as @name and tickets by key and title.
 // Message text is typed by users, so it is sanitized; its line breaks are kept.
 func PrintMessages(out io.Writer, page client.ChatMessagePage) {
 	if len(page.Items) == 0 {
@@ -67,7 +73,7 @@ func PrintMessages(out io.Writer, page client.ChatMessagePage) {
 			author = personName(*m.Author)
 		}
 		_, _ = fmt.Fprintf(out, "%s  %s  %s\n", dates.FormatInstant(m.CreatedAt), author, m.ID)
-		text := guardrail.Sanitize(withNames(messageBody(m), m.Users))
+		text := guardrail.Sanitize(withNames(messageBody(m), m))
 		for _, line := range strings.Split(strings.TrimSpace(text), "\n") {
 			if line != "" {
 				_, _ = fmt.Fprintf(out, "  %s\n", line)
@@ -117,10 +123,7 @@ func messageBody(m client.ChatMessage) string {
 func systemText(m client.ChatMessage) string {
 	names := make([]string, len(m.SystemUserIDs))
 	for i, id := range m.SystemUserIDs {
-		names[i] = id
-		if u, ok := m.Users[id]; ok {
-			names[i] = personName(u)
-		}
+		names[i] = personName(m.Users[id])
 	}
 	people := strings.Join(names, ", ")
 	switch m.SystemEvent {
@@ -143,20 +146,36 @@ func systemText(m client.ChatMessage) string {
 	return m.SystemEvent
 }
 
-// withNames replaces each <@userId> token with @ and the user's name from users, the map the API
-// sends with the message; a user it does not name keeps the token.
-func withNames(content string, users map[string]client.ChatUser) string {
-	return mentionToken.ReplaceAllStringFunc(content, func(token string) string {
-		if u, ok := users[strings.ToLower(token[2:len(token)-1])]; ok {
-			return "@" + personName(u)
+// withNames replaces each mention token outside code with what a reader sees, from the users and the
+// ticket keys and titles the API sends with the message.
+func withNames(content string, m client.ChatMessage) string {
+	tickets := make(map[string]string, len(m.TicketRefs))
+	for _, ref := range m.TicketRefs {
+		tickets[strings.ToLower(ref.TicketID)] = guardrail.OneLine(ref.TicketKey + " " + ref.TicketTitle)
+	}
+	blank := func(code string) string { return strings.Repeat(" ", len(code)) }
+	masked := inlineCode.ReplaceAllStringFunc(fencedCode.ReplaceAllStringFunc(content, blank), blank)
+	var b strings.Builder
+	end := 0
+	for _, at := range mentionToken.FindAllStringSubmatchIndex(masked, -1) {
+		b.WriteString(content[end:at[0]])
+		end = at[1]
+		if at[2] < 0 {
+			b.WriteString(cmp.Or(tickets[strings.ToLower(content[at[4]:at[5]])], "#unknown ticket"))
+			continue
 		}
-		return token
-	})
+		target := content[at[2]:at[3]]
+		if target != "everyone" && target != "here" {
+			target = personName(m.Users[strings.ToLower(target)])
+		}
+		b.WriteString("@" + target)
+	}
+	return b.String() + content[end:]
 }
 
-// personName is the user's "first last", else the e-mail, on one terminal-safe line.
+// personName is the user's name, else the e-mail; an account that is gone has neither.
 func personName(u client.ChatUser) string {
-	return guardrail.PersonName(u.FirstName, u.LastName, u.Email)
+	return cmp.Or(guardrail.PersonName(u.FirstName, u.LastName, u.Email), "unknown member")
 }
 
 func yesNo(b bool) string {
