@@ -102,6 +102,7 @@
       "draftSaved": "Draft saved",
       "errors": {
         "undoTooLate": "It is too late to undo this.",
+        "notPutBack": "This mail was not sent, but we could not put it back as it was. It was moved or deleted in the meantime.",
         "senderRefused": "You cannot send from this address.",
         "recipientInvalid": "This is not a full mail address.",
         "notSent": "The mail server did not accept this mail. It was not sent.",

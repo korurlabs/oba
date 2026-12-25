@@ -102,6 +102,7 @@
       "draftSaved": "Concept bewaard",
       "errors": {
         "undoTooLate": "Dit kan niet meer ongedaan worden gemaakt.",
+        "notPutBack": "Deze mail is niet verzonden, maar we konden hem niet terugzetten zoals hij was. Hij is intussen verplaatst of verwijderd.",
         "senderRefused": "Je kunt niet vanaf dit adres versturen.",
         "recipientInvalid": "Dit is geen volledig mailadres.",
         "notSent": "De mailserver heeft deze mail niet geaccepteerd. Hij is niet verzonden.",

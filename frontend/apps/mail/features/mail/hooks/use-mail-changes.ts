@@ -23,7 +23,13 @@ import {
   sendMail,
   undoMailChange,
 } from "../api";
-import { changeErrorKey, isMailGone, isSendUnclear, MailNotSentError } from "../lib/change-error";
+import {
+  changeErrorKey,
+  isMailGone,
+  isNotPutBack,
+  isSendUnclear,
+  MailNotSentError,
+} from "../lib/change-error";
 import { mailProblemOf } from "../lib/mail-problem";
 import { saveFile } from "../lib/save-file";
 import type { Mail, MailChange, MailFile, MailFolder, MailPage, WrittenMail } from "../schemas";
@@ -140,7 +146,14 @@ export function useUndoableChange<Request>(
       afterUndo?.(request);
       return reload();
     },
-    onError: showError,
+    onError: (error, { request }) => {
+      if (!isNotPutBack(error)) return showError(error);
+      console.error("[mail] undo stopped the mail, but could not put it back:", error);
+      toast.error(t("errors.notPutBack"), UNTIL_CLOSED);
+      // Nobody got the reply, so its text must not be lost with it.
+      afterUndo?.(request);
+      return reload();
+    },
   });
   const mutation = useMutation({
     mutationFn: change,
