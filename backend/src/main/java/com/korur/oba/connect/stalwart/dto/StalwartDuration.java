@@ -1,5 +1,8 @@
 package com.korur.oba.connect.stalwart.dto;
 
+// 2. Third-party
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 // 3. Java SDK
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -25,6 +28,7 @@ public record StalwartDuration(Period days, Duration time) {
      * @return its days and its time
      * @throws DateTimeException when it is no duration
      */
+    @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
     public static StalwartDuration parse(String text) {
         // An event without one takes no time
         String duration = Objects.requireNonNullElse(text, "");

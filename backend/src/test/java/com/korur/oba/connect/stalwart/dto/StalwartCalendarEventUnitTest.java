@@ -10,16 +10,18 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
+import java.time.DateTimeException;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("An event of a calendar")
 class StalwartCalendarEventUnitTest {
 
     private StalwartCalendarEvent event(LocalDateTime start, String duration, Boolean showWithoutTime) {
-        return new StalwartCalendarEvent("e1", "u1", "Demo", null, null, null, null, start, duration, showWithoutTime,
-                null, null, null, null, null);
+        return new StalwartCalendarEvent("e1", "u1", "Demo", null, null, null, null, start,
+                StalwartDuration.parse(duration), showWithoutTime, null, null, null, null, null);
     }
 
     @Nested
@@ -36,6 +38,14 @@ class StalwartCalendarEventUnitTest {
             assertThat(event.locations()).isEmpty();
             assertThat(event.virtualLocations()).isEmpty();
             assertThat(event.participants()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("One that ends after all time is refused at once, not when its last day is shown")
+        void endlessEvent_isRefused() {
+            // Act and Assert: more years than a date can hold.
+            assertThatThrownBy(() -> event(LocalDateTime.parse("2027-01-11T00:00:00"), "P2147483647Y", true))
+                    .isInstanceOf(DateTimeException.class);
         }
     }
 

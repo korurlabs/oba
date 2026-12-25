@@ -20,11 +20,5 @@ public final class StalwartCalendarClientLogConstant {
     public static final String INVITATION_READ = "Read invitation {}: found={}";
     public static final String EVENT_FINDING = "Finding the event of an invitation in calendar account {}";
     public static final String EVENT_FOUND = "Looked for the event of an invitation in calendar account {}: found={}";
-    public static final String EVENT_ADDING = "Adding invitation {} to calendar account {}";
-    public static final String EVENT_ADDED = "Added event {} to calendar account {}";
-    public static final String ANSWERING = "Answering event {} with {}";
-    public static final String ANSWERED = "Answered event {}: found={}";
-    public static final String CHANGE_REFUSED = "Stalwart refused a calendar change in account {}: type={}";
-    public static final String INVITATION_MISSING = "Calendar file {} holds no event any more";
     public static final String INVITATION_UNREADABLE = "Failed to read the invitation in file {}: cause={}";
 }

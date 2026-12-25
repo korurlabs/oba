@@ -15,6 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -72,7 +73,8 @@ public class MailboxWriteController {
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such draft (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "422", description = "A wrong field (GEN_VAL_001), not an address the "
-                    + "caller sends from (MAIL_VAL_003), or files that are too large together (STW_VAL_001)"),
+                    + "caller sends from (MAIL_VAL_003), files too large together (STW_VAL_001) or gone "
+                    + "(STW_VAL_002), or a full mailbox (STW_VAL_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
@@ -98,8 +100,9 @@ public class MailboxWriteController {
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "422",
-                    description = "A wrong field (GEN_VAL_001), files too large together (STW_VAL_001), no "
-                            + "sendId (MAIL_VAL_008), not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), "
+                    description = "A wrong field (GEN_VAL_001), files too large together (STW_VAL_001) or gone "
+                            + "(STW_VAL_002), a full mailbox (STW_VAL_003), no sendId (MAIL_VAL_008), "
+                            + "not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), "
                             + "refused (MAIL_VAL_005), an address outside the organization (MAIL_VAL_006) or "
                             + "without a mailbox (MAIL_VAL_007)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed and nothing was sent "
@@ -128,15 +131,17 @@ public class MailboxWriteController {
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "422",
-                    description = "A wrong field (GEN_VAL_001), files too large together (STW_VAL_001), "
-                            + "not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an "
-                            + "address outside the organization (MAIL_VAL_006) or without a mailbox (MAIL_VAL_007)"),
+                    description = "A wrong field (GEN_VAL_001), files too large together (STW_VAL_001) or gone "
+                            + "(STW_VAL_002), a full mailbox (STW_VAL_003), not a sender (MAIL_VAL_003) "
+                            + "or recipient (MAIL_VAL_004), refused (MAIL_VAL_005), an address outside the "
+                            + "organization (MAIL_VAL_006) or without a mailbox (MAIL_VAL_007)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed and nothing was sent "
                     + "(STW_UPS_001), or it is unclear whether it was (MAIL_UPS_002)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
     public ResponseEntity<CustomResponse<MailboxSentResponse>> replyToMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Parameter(description = "The mail to answer, as a list named it", example = "own.eaaaaab")
             @PathVariable String mailId,
             @Valid @RequestBody MailboxReplyRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REPLY_REQUEST);
@@ -164,6 +169,7 @@ public class MailboxWriteController {
     })
     public ResponseEntity<CustomResponse<MailboxAttachmentResponse>> uploadFile(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Parameter(description = "The file, with its name and type", example = "offer.pdf")
             @RequestParam("file") MultipartFile file) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.UPLOAD_REQUEST);
         MailboxAttachmentResponse response = mailboxWriteService.uploadFile(file);

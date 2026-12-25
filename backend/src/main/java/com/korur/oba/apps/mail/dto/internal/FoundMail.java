@@ -19,6 +19,13 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 public record FoundMail(MailLocation location, MailboxFolder folder, MailFolders folders, StalwartEmail email) {
 
     /**
+     * Tells whether the user's side sent the mail, so an answer goes to its recipient again.
+     */
+    public boolean isSent() {
+        return folder == MailboxFolder.SENT;
+    }
+
+    /**
      * Names the mail by its id, so its text cannot reach a log.
      */
     @Override

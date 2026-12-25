@@ -1,8 +1,5 @@
 package com.korur.oba.apps.mail.dto.response;
 
-// 4. Internal
-import com.korur.oba.apps.mail.enums.MailboxKey;
-
 // 2. Third-party
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -10,6 +7,9 @@ import lombok.Builder;
 
 // 3. Java SDK
 import java.util.List;
+
+// 4. Internal
+import com.korur.oba.apps.mail.enums.MailboxKey;
 
 /**
  * A whole mail: the fields of its row in a list, and what is inside it.
@@ -23,7 +23,9 @@ import java.util.List;
 @Schema(description = "Mail response")
 public record MailboxMessageResponse(
 
-        @Schema(description = "The fields of its row in a list, at the same level as those below")
+        @Schema(description = "The fields of its row in a list, at the same level as those below",
+                example = "{\"id\":\"own.eaaaaab\",\"subject\":\"Offer\"}",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         @JsonUnwrapped
         MailboxMessageSummaryResponse row,
 
@@ -53,7 +55,8 @@ public record MailboxMessageResponse(
         boolean isAutomatic,
 
         @Schema(description = "The files of the mail",
-                example = "[{\"id\":\"Gaaaaab\",\"name\":\"offer.pdf\",\"size\":48213}]",
+                example = "[{\"id\":\"Gaaaaab\",\"name\":\"offer.pdf\",\"contentType\":\"application/pdf\","
+                        + "\"size\":48213}]",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         List<MailboxAttachmentResponse> attachments
 ) {

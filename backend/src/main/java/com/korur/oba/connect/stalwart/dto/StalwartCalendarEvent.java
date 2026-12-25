@@ -24,7 +24,7 @@ import java.util.Map;
  * @param utcStart         when it starts
  * @param utcEnd           when it ends
  * @param start            the date and time it starts on the clock of its own time zone
- * @param duration         how long it takes, or null
+ * @param duration         how long it takes; nothing when it does not say
  * @param showWithoutTime  whether it takes whole days, or null
  * @param status           confirmed, cancelled or tentative
  * @param freeBusyStatus   free or busy
@@ -42,7 +42,7 @@ public record StalwartCalendarEvent(
         Instant utcStart,
         Instant utcEnd,
         LocalDateTime start,
-        String duration,
+        StalwartDuration duration,
         Boolean showWithoutTime,
         String status,
         String freeBusyStatus,
@@ -61,6 +61,13 @@ public record StalwartCalendarEvent(
         }
         if (participants == null) {
             participants = Map.of();
+        }
+        if (duration == null) {
+            duration = StalwartDuration.parse(null);
+        }
+        // Another program can have written one that ends after all time, so it is refused here
+        if (start != null) {
+            start.plus(duration.days());
         }
     }
 
@@ -82,7 +89,7 @@ public record StalwartCalendarEvent(
         // The date on the clock of the event's own time zone
         LocalDate firstDay = start.toLocalDate();
         // The end itself is no part of the event
-        LocalDate lastDay = firstDay.plus(StalwartDuration.parse(duration).days()).minusDays(1);
+        LocalDate lastDay = firstDay.plus(duration.days()).minusDays(1);
         // An event without a duration takes one day
         return selectLater(firstDay, lastDay);
     }

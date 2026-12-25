@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -193,6 +195,49 @@ class MailSendHelperUnitTest {
 
             // Act and Assert: the same mail goes out now.
             assertThat(send("berk@example.test").emailId()).isEqualTo("m9");
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        @DisplayName("After a request without an answer a second one sends nothing, whether it sees the copy or not")
+        void requestWithoutAnswer_isNotRepeated(boolean isCopySeen) {
+            // Arrange: the server says nothing of the sending, and still works on it.
+            bench.stalwart.answerMethod("EmailSubmission/set", "{}");
+            assertThatThrownBy(() -> send("berk@example.test"))
+                    .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
+            if (isCopySeen) {
+                earlierMailIn("f-drafts", "");
+            }
+
+            // Act and Assert: the user has to ask again, and one mail was handed over.
+            assertThatThrownBy(() -> send("berk@example.test"))
+                    .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set")).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("After a request without an answer a second one finds the mail that was sent")
+        void requestWithoutAnswer_isFoundLater() {
+            // Arrange: the server finished it in the meantime.
+            bench.stalwart.answerMethod("EmailSubmission/set", "{}");
+            assertThatThrownBy(() -> send("berk@example.test")).isInstanceOf(BadGatewayException.class);
+            earlierMailIn("f-sent", "{\"id\":\"s5\",\"undoStatus\":\"pending\"}");
+
+            // Act and Assert: the same mail.
+            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", List.of()));
+        }
+
+        @Test
+        @DisplayName("A copy that cannot be taken away does not hide why the mail was not sent")
+        void failedCleanUp_keepsTheReason() {
+            // Arrange: the address is refused, and the server does not move the copy.
+            refusedAddresses("final", "\"nobody@example.test\":{\"delivered\":\"no\"}");
+            bench.stalwart.answerMethod("Email/set", "{\"created\":{\"mail\":{\"id\":\"m9\"}}}",
+                    "{\"notUpdated\":{\"m9\":{\"type\":\"forbidden\"}}}");
+
+            // Act and Assert: the user learns about the address.
+            assertThatThrownBy(() -> send("nobody@example.test")).isInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainMailError.VAL_RECIPIENT_REFUSED.getMessage());
         }
 
         @Test

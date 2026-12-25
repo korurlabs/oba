@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.web.client.RestClient;
 
@@ -82,7 +84,7 @@ class StalwartMailClientUnitTest {
         }
 
         @Test
-        @DisplayName("A folder whose number is none is a failure of the mail server")
+        @DisplayName("A folder with a word for the number of its mails is a failure of the mail server")
         void folderWithoutANumber_throwsBadGateway() {
             // Arrange: a word stands where the number of mails should be.
             stalwart.answerMethod("Mailbox/get",
@@ -90,6 +92,18 @@ class StalwartMailClientUnitTest {
 
             // Act and Assert: the caller may try again later.
             assertThatThrownBy(() -> client.listMailboxes(TOKEN, ACCOUNT)).isInstanceOf(BadGatewayException.class);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"\"totalEmails\":null,\"unreadEmails\":0", "\"unreadEmails\":0"})
+        @DisplayName("A number the server leaves out is 0, its default")
+        void folderWithoutNumbers_countsNothing(String numbers) {
+            // Arrange: the server says null, or leaves the number out.
+            stalwart.answerMethod("Mailbox/get", "{\"list\":[{\"id\":\"f1\",\"role\":\"inbox\"," + numbers + "}]}");
+
+            // Act and Assert: a folder without mails.
+            assertThat(client.listMailboxes(TOKEN, ACCOUNT))
+                    .containsExactly(new StalwartMailbox("f1", "inbox", 0, 0));
         }
     }
 
