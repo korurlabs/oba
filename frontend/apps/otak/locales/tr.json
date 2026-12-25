@@ -518,7 +518,7 @@
       "legalEntityNotFound": "Bu tüzel kişi artık mevcut değil.",
       "relationNotFound": "Bu ilişki artık mevcut değil.",
       "uploadFailed": "Dosyalar saklanamadı. Daha sonra tekrar deneyin.",
-      "noAruAccess": "Belgelerle çalışmak için Drive erişiminiz olmalı. Drive erişimini kuruluşun sahibi veya yöneticisi Admin uygulamasından verir.",
+      "noDriveAccess": "Belgelerle çalışmak için Drive erişiminiz olmalı. Drive erişimini kuruluşun sahibi veya yöneticisi Admin uygulamasından verir.",
       "noOtakAccess": "Relations erişiminiz yok.",
       "forbidden": "Bunu yapma yetkiniz yok.",
       "validation": "İşaretli alanları kontrol edin.",
@@ -943,7 +943,7 @@
         "otherRelation": "Bu belge başka bir ilişkiye ait.",
         "mailSent": "Bu e-posta gönderildi ya da gönderiliyor; ekleri artık değiştirilemez.",
         "duplicate": "Bu PDF e-postaya zaten ekli.",
-        "noAruAccess": "Belgelerle çalışmak için Drive erişiminiz olmalı. Drive erişimini kuruluşun sahibi veya yöneticisi Admin uygulamasından verir.",
+        "noDriveAccess": "Belgelerle çalışmak için Drive erişiminiz olmalı. Drive erişimini kuruluşun sahibi veya yöneticisi Admin uygulamasından verir.",
         "noOtakAccess": "Relations erişiminiz yok.",
         "forbidden": "Bunu yapma yetkiniz yok."
       }
