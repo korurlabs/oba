@@ -102,6 +102,7 @@
       "draftSaved": "Taslak kaydedildi",
       "errors": {
         "undoTooLate": "Bunu geri almak için artık çok geç.",
+        "notPutBack": "Bu posta gönderilmedi, ancak eski hâline getirilemedi. Bu arada taşınmış veya silinmiş.",
         "noDrive": "Drive'a erişiminiz yok. Yöneticinizden erişim isteyin.",
         "senderRefused": "Bu adresten posta gönderemezsiniz.",
         "recipientInvalid": "Bu tam bir posta adresi değil.",

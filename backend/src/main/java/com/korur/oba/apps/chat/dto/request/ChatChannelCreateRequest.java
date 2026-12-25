@@ -16,6 +16,7 @@ import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
  * Purpose:
@@ -62,6 +63,12 @@ public record ChatChannelCreateRequest(
                 + "puts a GENERAL channel into the organization's first space. A channel with another purpose "
                 + "takes no space",
                 nullable = true, example = "3f6c2a1e-8b4d-4c9a-9e2f-1a7b5c3d9e01")
-        UUID spaceId
+        UUID spaceId,
+
+        @Schema(description = "Optional line under the channel name, stored trimmed; null sets none",
+                nullable = true, example = "Release planning and status")
+        @NullOrNotBlank
+        @Size(max = ChatConstant.MAX_CHANNEL_TOPIC_LENGTH, message = "Topic must be at most 250 characters")
+        String topic
 ) {
 }
