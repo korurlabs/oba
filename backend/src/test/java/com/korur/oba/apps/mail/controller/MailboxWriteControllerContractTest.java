@@ -196,7 +196,7 @@ class MailboxWriteControllerContractTest {
             mockMvc.perform(multipart("/mail/attachments")
                             .header(CommonConstant.HEADER_ORGANIZATION_ID, UUID.randomUUID()))
                     .andExpect(status().is(422))
-                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+                    .andExpect(jsonPath("$.error.code").value("MAIL_VAL_006"));
         }
 
         @Test
