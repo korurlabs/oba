@@ -10,12 +10,10 @@ import {
   Keyboard,
   Loader2,
   Lock,
-  LogOut,
   Pencil,
   Plus,
   Settings2,
   Trash2,
-  Users,
   X,
 } from "lucide-react";
 import { usePathname, useRouter } from "@oba/shared/libs/i18n/navigation";
@@ -54,10 +52,8 @@ import {
 import {
   ChatChannelDeleteDialog,
   ChatChannelDialog,
-  ChatChannelLeaveDialog,
   useCanManageChatChannels,
 } from "./chat-channel-dialog";
-import { ChatChannelMembersDialog } from "./chat-channel-members-dialog";
 import { ChatComposer, useChatCanWrite, type ChatComposerHandle } from "./chat-composer";
 import { ChatConnectionBanner } from "./chat-connection-banner";
 import { ChatMembersPopover } from "./chat-members-popover";
@@ -165,7 +161,7 @@ function useOpenChannel(orgId: string) {
   const ready = isSuccess && orderKnown;
   const [lostIds, setLostIds] = useState<ReadonlySet<string>>(() => new Set());
   const [lostName, setLostName] = useState<string | null>(null);
-  // Channels the reader deletes or leaves here: their 404 is expected and names no loss.
+  // Channels the reader deletes here: their 404 is expected and names no loss.
   const removingIdsRef = useRef(new Set<string>());
 
   const legacyChannelId = pathname === CHATS_PATH ? searchParams.get(LEGACY_CHANNEL_ID_PARAM) : null;
@@ -550,9 +546,8 @@ function ChannelMessageList({ channelId, listRef, ...props }: ChannelMessageList
 }
 
 /**
- * The channel header's settings: create, change and delete a channel and
- * manage a private channel's members for OWNER and ADMIN; leaving a private
- * channel for any of its members. Hidden when the reader can do none of these.
+ * The channel header's settings: create, change and delete a channel for
+ * OWNER and ADMIN, and the keyboard shortcuts for every reader.
  */
 function ChannelMenu({
   channel,
@@ -561,9 +556,9 @@ function ChannelMenu({
   onShortcuts,
 }: {
   channel: ChatChannelResponse | undefined;
-  /** Called as the reader deletes or leaves the channel, whose next read is then expected to be 404. */
+  /** Called as the reader deletes the channel, whose next read is then expected to be 404. */
   onRemoving: (channelId: string) => void;
-  /** Called when that delete or leave fails, so the channel's 404 is unexpected again. */
+  /** Called when that delete fails, so the channel's 404 is unexpected again. */
   onRemoveFailed: (channelId: string) => void;
   /** Opens the keyboard shortcuts (also Mod+/), which every reader can see, so the menu is always there. */
   onShortcuts: () => void;
@@ -573,12 +568,7 @@ function ChannelMenu({
   const router = useRouter();
   const canManage = useCanManageChatChannels();
   const [dialog, setDialog] = useState<"create" | "change" | null>(null);
-  const [membersOpen, setMembersOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [leaveOpen, setLeaveOpen] = useState(false);
-
-  const isPrivate = channel?.visibility === ChatChannelVisibility.PRIVATE;
-  const canLeave = isPrivate && !!channel?.member;
 
   return (
     <>
@@ -601,23 +591,11 @@ function ChannelMenu({
               {t("change")}
             </DropdownMenuItem>
           )}
-          {canManage && isPrivate && (
-            <DropdownMenuItem onClick={() => setMembersOpen(true)}>
-              <Users className="h-3.5 w-3.5" />
-              {t("manageMembers")}
-            </DropdownMenuItem>
-          )}
           <DropdownMenuItem onClick={onShortcuts}>
             <Keyboard className="h-3.5 w-3.5" />
             {tShortcuts("button")}
           </DropdownMenuItem>
-          {channel && (canLeave || canManage) && <DropdownMenuSeparator />}
-          {canLeave && (
-            <DropdownMenuItem onClick={() => setLeaveOpen(true)}>
-              <LogOut className="h-3.5 w-3.5" />
-              {t("leaveChannel")}
-            </DropdownMenuItem>
-          )}
+          {canManage && channel && <DropdownMenuSeparator />}
           {canManage && channel && (
             <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
               <Trash2 className="h-3.5 w-3.5" />
@@ -634,7 +612,6 @@ function ChannelMenu({
             channel={dialog === "change" ? channel : undefined}
             onCreated={(created) => router.push(chatChannelPath(created))}
           />
-          <ChatChannelMembersDialog channel={membersOpen ? (channel ?? null) : null} onClose={() => setMembersOpen(false)} />
           <ChatChannelDeleteDialog
             channel={deleteOpen ? (channel ?? null) : null}
             onClose={() => setDeleteOpen(false)}
@@ -643,12 +620,6 @@ function ChannelMenu({
           />
         </>
       )}
-      <ChatChannelLeaveDialog
-        channel={leaveOpen ? (channel ?? null) : null}
-        onClose={() => setLeaveOpen(false)}
-        onRemoving={onRemoving}
-        onRemoveFailed={onRemoveFailed}
-      />
     </>
   );
 }
