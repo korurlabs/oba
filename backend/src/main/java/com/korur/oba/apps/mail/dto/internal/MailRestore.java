@@ -3,9 +3,11 @@ package com.korur.oba.apps.mail.dto.internal;
 // 3. Java SDK
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailUndoConstant;
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 
 /**
  * How to put one mail back as it was before a change. It holds ids and marks only.
@@ -27,5 +29,25 @@ public record MailRestore(String mailId, List<String> folderIds, String movedTo,
         }
         // The copy refuses an empty place in the list, which would name no folder
         folderIds = List.copyOf(folderIds);
+        ensureReal(MailboxConstant.MAIL_ID, mailId);
+        // Each folder it goes back to
+        for (String folderId : folderIds) {
+            ensureReal(MailboxConstant.SERVER_ID, folderId);
+        }
+        // Only a mail that was moved has one
+        if (movedTo != null) {
+            ensureReal(MailboxConstant.SERVER_ID, movedTo);
+        }
+        // Each mark it had
+        for (String keyword : keywords.keySet()) {
+            ensureReal(MailboxConstant.KEYWORD, keyword);
+        }
+    }
+
+    private static void ensureReal(Pattern form, String value) {
+        // The user can write anything in a token, and the ids are logged and sent to the mail server
+        if (value == null || !form.matcher(value).matches()) {
+            throw new IllegalArgumentException(MailUndoConstant.STATE_WRONG);
+        }
     }
 }
