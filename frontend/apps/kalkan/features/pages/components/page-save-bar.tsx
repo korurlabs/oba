@@ -3,8 +3,9 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
 
-/** Shows while a page has unsaved text, at the foot of the window, to save or drop it. */
+/** Shows while a page has unsaved changes, at the foot of the window, to save or drop them. */
 export function PageSaveBar({
+  saveLabel,
   error,
   canSave,
   isSaving,
@@ -12,6 +13,8 @@ export function PageSaveBar({
   onSave,
   onDiscard,
 }: {
+  /** Names what is saved; the page itself by default. */
+  saveLabel?: string;
   error: string | null;
   canSave: boolean;
   isSaving: boolean;
@@ -35,7 +38,7 @@ export function PageSaveBar({
         {t("discard")}
       </Button>
       <Button type="button" disabled={!canSave || isSaving} onClick={onSave}>
-        {isSaving ? t("saving") : t("save")}
+        {isSaving ? t("saving") : (saveLabel ?? t("save"))}
       </Button>
     </div>
   );
