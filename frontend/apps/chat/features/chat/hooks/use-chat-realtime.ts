@@ -123,11 +123,26 @@ async function applyChannelListChanged(
 }
 
 /**
+ * A space changed: its name, groups, readers or layout, or the order of the
+ * spaces. The reader may have gained or lost the space and its channels, so
+ * the spaces, the channel list, the counts and the member lists of the space and its channels reload.
+ */
+async function applySpaceChanged(queryClient: QueryClient, orgId: string): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: CHAT_KEYS.spaces(orgId) }),
+    queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) }),
+    queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(orgId) }),
+    queryClient.invalidateQueries({ queryKey: CHAT_KEYS.membersAll(orgId) }),
+  ]);
+}
+
+/**
  * A frame of the organization topic or the queue that cannot be read may have
- * changed the channel list, the counts or who is in a voice channel.
+ * changed the spaces, the channel list, the counts or who is in a voice channel.
  */
 async function resyncChannelList(queryClient: QueryClient, orgId: string): Promise<void> {
   await Promise.all([
+    queryClient.invalidateQueries({ queryKey: CHAT_KEYS.spaces(orgId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(orgId) }),
     queryClient.invalidateQueries({ queryKey: VOICE_KEYS.participants(orgId) }),
@@ -135,16 +150,17 @@ async function resyncChannelList(queryClient: QueryClient, orgId: string): Promi
 }
 
 /**
- * Keeps the channel list in the sidebar and the reader's unread counts
- * current on every dashboard page, also while the chat view is not open.
- * CHANNEL_CHANGED of a public channel arrives on the organization topic,
- * that of a private channel on the reader's own queue; either refetches the
- * channel list, the channel's member lists and the unread counts.
+ * Keeps the spaces, the channel list in the sidebar and the reader's unread
+ * counts current on every dashboard page, also while the chat view is not
+ * open. CHANNEL_CHANGED of a channel without a space arrives on the
+ * organization topic, that of a space channel on the reader's own queue;
+ * either refetches the channel list, the channel's member lists and the
+ * unread counts. SPACE_CHANGED, on the queue, refetches the spaces too.
  * UNREAD_CHANGED on the queue replaces the counts (also after a read in
- * another tab or device). VOICE_STATE, on the topic for a public channel and
- * on the queue for a private one, replaces who is in that voice channel.
- * After every (re)connect the channel list, the counts and the voice
- * participants are refetched, and after an `RTM_SEC_002` refusal the counts.
+ * another tab or device). VOICE_STATE, on the topic for a channel without a space and
+ * on the queue for a space channel, replaces who is in that voice channel.
+ * After every (re)connect the spaces, the channel list, the counts and the
+ * voice participants are refetched, and after an `RTM_SEC_002` refusal the counts.
  *
  * Mounted once, by the sidebar, so that each of these triggers sends one
  * request per query; the many readers of the counts (`useChatUnread`) only
@@ -169,6 +185,8 @@ export function useChatChannelListRealtime(): void {
     }
     if (parsed.data.type === "CHANNEL_CHANGED") {
       runSignalTask(applyChannelListChanged(queryClient, orgId, parsed.data));
+    } else if (parsed.data.type === "SPACE_CHANGED") {
+      runSignalTask(applySpaceChanged(queryClient, orgId));
     } else if (parsed.data.type === "UNREAD_CHANGED") {
       queryClient.setQueryData<ChatUnreadResponse>(CHAT_KEYS.unread(orgId), parsed.data.unread);
       // A new message may lead the inbox now; it refetches only while it is shown.
@@ -356,11 +374,11 @@ export interface UseChatRealtimeOptions {
  *   thread queries. TYPING goes to `onSignal` only.
  *
  * Organization topic: PRESENCE patches every member list (the organization's
- * and each channel's); CHANNEL_CHANGED of the open channel (public) refetches
- * its content. Own queue: CHANNEL_CHANGED of the open channel (private) does
- * the same; THREAD_MEMBERSHIP_CHANGED refetches the thread queries. The
+ * and each channel's); CHANNEL_CHANGED of the open channel (without a space)
+ * refetches its content. Own queue: CHANNEL_CHANGED of the open channel (of a
+ * space) does the same; THREAD_MEMBERSHIP_CHANGED refetches the thread queries. The
  * channel list follows CHANNEL_CHANGED in `useChatChannelListRealtime`, which
- * the sidebar mounts, and so does UNREAD_CHANGED.
+ * the sidebar mounts, and so do UNREAD_CHANGED and SPACE_CHANGED.
  *
  * After every (re)connect it refetches the message, thread and pin lists, the
  * open thread and the members, which recovers any signal missed during the

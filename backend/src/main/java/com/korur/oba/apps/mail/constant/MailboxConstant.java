@@ -59,6 +59,11 @@ public final class MailboxConstant {
     public static final int FILE_EXTENSION_MAX_LENGTH = 16;
     // The largest file that is passed on (25 MiB), which is also about the most other mail servers accept.
     public static final long FILE_MAX_BYTES = 25L * 1024 * 1024;
+    // The part of an upload that holds the file.
+    public static final String PART_FILE = "file";
+    public static final String FILE_REQUIRED_MESSAGE = "A file is required";
+    // What a refused upload names its limit by.
+    public static final String FIELD_LIMIT_BYTES = "limitBytes";
 
     // The value of the Auto-Submitted header that means a person wrote the mail.
     public static final String WRITTEN_BY_A_PERSON = "no";
