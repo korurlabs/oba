@@ -23,6 +23,7 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
+import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -38,8 +39,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * the checks on a new space's members, on the organization's space limit, on
  * deleting a space that still holds a channel, on who may take a user off
  * a space, on the organization groups assigned to a space and on the
- * space's group limit, and the version checks that keep a space or group
- * rename from overwriting a newer one.
+ * space's group limit, the version checks that keep a space or group
+ * rename from overwriting a newer one, the refusal of a stale order, and
+ * the rule that a channel goes only into a group of its own space.
  *
  * Bigger picture:
  * A space the user neither reads nor sees as an owner or admin must answer
@@ -349,6 +351,160 @@ class ChatSpaceValidatorUnitTest {
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_GROUP_LIMIT_REACHED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureLayoutCurrent: an order names exactly the live items, each once")
+    class EnsureLayoutCurrent {
+
+        @Test
+        @DisplayName("An order naming every live item once, in any order, passes")
+        void everyLiveItemOnce_passes() {
+            // Arrange: two live items.
+            UUID first = UUID.randomUUID();
+            UUID second = UUID.randomUUID();
+
+            // Act and Assert: an order naming both once, the other way round, is accepted.
+            assertThatCode(() -> validator.ensureLayoutCurrent(List.of(first, second), List.of(second, first)))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An order missing an item added meanwhile is stale")
+        void missingItem_isStale() {
+            // Arrange: a second live item the order does not know of.
+            UUID first = UUID.randomUUID();
+
+            // Act and Assert: the order is refused as stale.
+            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first, UUID.randomUUID()), List.of(first)))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
+        }
+
+        @Test
+        @DisplayName("An order naming an item removed meanwhile is stale")
+        void removedItem_isStale() {
+            // Arrange: one live item, and an order that also names one that is gone.
+            UUID first = UUID.randomUUID();
+
+            // Act and Assert: the order is refused as stale.
+            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first), List.of(first, UUID.randomUUID())))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
+        }
+
+        @Test
+        @DisplayName("An order naming an item twice is stale even when it names every live item")
+        void repeatedItem_isStale() {
+            // Arrange: two live items, and an order that names the first one twice.
+            UUID first = UUID.randomUUID();
+            UUID second = UUID.randomUUID();
+
+            // Act and Assert: the order is refused as stale.
+            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first, second),
+                    List.of(first, second, first)))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureArrangedVersionCurrent: an arrangement based on an outdated item version is refused")
+    class EnsureArrangedVersionCurrent {
+
+        private final UUID itemId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("An item named with its stored version passes")
+        void storedVersion_passes() {
+            // Act and Assert: the version the item has now passes.
+            assertThatCode(() -> validator.ensureArrangedVersionCurrent(itemId, 3L, 3L)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An item named with an older version is a conflict")
+        void outdatedVersion_isConflict() {
+            // Act and Assert: a version older than the stored one is refused with the outdated-version code.
+            assertThatThrownBy(() -> validator.ensureArrangedVersionCurrent(itemId, 3L, 2L))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureChannelSpaceGroup: a channel goes only into a group of its own space")
+    class EnsureChannelSpaceGroup {
+
+        @Test
+        @DisplayName("A group of the channel's space passes")
+        void groupOfTheChannelSpace_passes() {
+            // Arrange: a group of the channel's space.
+            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(spaceId).build();
+
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensureChannelSpaceGroup(spaceId, group)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A group of another space is refused")
+        void groupOfAnotherSpace_isRefused() {
+            // Arrange: a group of a space other than the channel's.
+            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(UUID.randomUUID()).build();
+
+            // Act and Assert: the check refuses the group with the code for a group outside the channel's space.
+            assertThatThrownBy(() -> validator.ensureChannelSpaceGroup(spaceId, group))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_GROUP_SPACE_MISMATCH.getCode());
+        }
+
+        @Test
+        @DisplayName("A channel without a space, a purpose channel, goes into no group")
+        void channelWithoutSpace_isRefused() {
+            // Arrange: a group of some space, for a channel that has none.
+            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(spaceId).build();
+
+            // Act and Assert: the check refuses the group with the code for a group outside the channel's space.
+            assertThatThrownBy(() -> validator.ensureChannelSpaceGroup(null, group))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_GROUP_SPACE_MISMATCH.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureGeneralChannelSpaceNamed: a full update of a General channel names its space")
+    class EnsureGeneralChannelSpaceNamed {
+
+        @Test
+        @DisplayName("A General channel with a space passes")
+        void generalWithSpace_passes() {
+            // Act and Assert: a General channel that names its space passes.
+            assertThatCode(() -> validator.ensureGeneralChannelSpaceNamed(ChatChannelPurpose.GENERAL, spaceId))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A purpose channel without a space passes")
+        void purposeChannelWithoutSpace_passes() {
+            // Act and Assert: a daily updates channel names no space and passes.
+            assertThatCode(() -> validator.ensureGeneralChannelSpaceNamed(ChatChannelPurpose.DAILY_UPDATES, null))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A General channel without a space is refused")
+        void generalWithoutSpace_isRefused() {
+            // Act and Assert: a General channel that names no space is refused with the code for a missing space.
+            assertThatThrownBy(() -> validator.ensureGeneralChannelSpaceNamed(ChatChannelPurpose.GENERAL, null))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_REQUIRED.getCode());
         }
     }
 

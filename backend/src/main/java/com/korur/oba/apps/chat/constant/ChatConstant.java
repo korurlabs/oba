@@ -324,6 +324,16 @@ public final class ChatConstant {
     public static final int MAX_GROUPS_PER_SPACE = 50;
 
     /**
+     * Most channels one list of a space layout may name: the ungrouped ones, or those of one group.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     */
+    public static final int MAX_LAYOUT_CHANNELS_PER_LIST = 200;
+
+    /**
      * Longest channel topic, the line under the channel name.
      *
      * @docType STANDARD
