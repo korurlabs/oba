@@ -3,17 +3,23 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { createContext, useContext, useState, type ReactElement, type ReactNode } from "react";
+import * as sonner from "sonner";
+import * as organizationId from "@oba/shared/features/organizations/hooks/use-organization-id";
 import shared from "@oba/shared/locales/en.json";
 import { RuntimeConfigProvider } from "@oba/shared/providers";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { cleanup, renderLive, type Handle, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
+import { MailView } from "../components/mail-view";
+import { useMailParams } from "../hooks/use-mail-params";
+import { UnsentProvider } from "../hooks/use-unsent";
 import type { MailView as View } from "../schemas";
 import { resetMails } from "../sample/mail-store";
 
-const actualOrganization = {
-  ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")),
-};
+// This file must not await anything at its top level: `bun test --isolate` then
+// starts the tests of a file that imports it before it is ready. A stand-in
+// also replaces a module that is loaded already, so all imports can be static.
+const actualOrganization = { ...organizationId };
 const OrganizationContext = createContext("org-1");
 mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => ({
   ...actualOrganization,
@@ -36,7 +42,7 @@ const CONFIG = {
 type Toast = { id?: string; text: string; action?: { label: string; onClick: () => void } };
 export const toasts: Toast[] = [];
 
-const actualSonner = { ...(await import("sonner")) };
+const actualSonner = { ...sonner };
 const dismiss = (id: string) => {
   const index = toasts.findIndex((toast) => toast.id === id);
   if (index > -1) toasts.splice(index, 1);
@@ -49,10 +55,6 @@ mock.module("sonner", () => ({
   ...actualSonner,
   toast: { success: record, error: record, dismiss },
 }));
-
-const { UnsentProvider } = await import("../hooks/use-unsent");
-const { MailView } = await import("../components/mail-view");
-const { useMailParams } = await import("../hooks/use-mail-params");
 
 /** Two pages of the app, of which one is open; "Go to" opens the other as a new page. */
 export function TwoPages({ views }: { views: readonly [View, View] }) {
