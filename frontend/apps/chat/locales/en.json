@@ -234,6 +234,7 @@
         "save": "Save"
       },
       "summary": {
+        "last": "last {time}",
         "replies": "{count, plural, =0 {No replies yet} one {# reply} other {# replies}}",
         "open": "Open the thread {title}"
       },

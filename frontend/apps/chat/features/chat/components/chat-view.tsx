@@ -355,7 +355,6 @@ function ChatChannel({ orgId }: { orgId: string }) {
   const renderFooter = useCallback(
     (message: ChatMessageResponse) => (
       <>
-        {!message.deleted && <ChatReactions message={message} canReact={canWrite} />}
         {message.thread && (
           <ChatThreadSummary
             thread={message.thread}
@@ -364,6 +363,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
             onOpen={openThread}
           />
         )}
+        {!message.deleted && <ChatReactions message={message} canReact={canWrite} />}
       </>
     ),
     [canWrite, openThread, thread],

@@ -2,15 +2,15 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { CornerUpLeft } from "lucide-react";
+import { Image as ImageIcon } from "lucide-react";
 import type { AttachmentResponse } from "@oba/shared/features/attachments/schemas";
 import { cn } from "@oba/ui/lib/utils";
 import { UserAvatar, type UserAvatarUser } from "@/components/ui/user-avatar";
 import { chatMessagePlainText, chatSnippetText, isChatEntryCard, type ChatTextLabels } from "../lib/chat-message-text";
+import { chatPersonTone } from "../lib/chat-person-tone";
 import { chatUserDisplayName } from "../lib/render-chat-markdown";
 import type { ChatMessageResponse, ChatReplyPreviewResponse, ChatUserResponse } from "../schemas";
 import { isChatImageType } from "./chat-attachments";
-import { useChatPresence } from "../hooks/use-chat-presence";
 import { useChatTextLabels } from "../hooks/use-chat-text-labels";
 
 /** The server's snippet length for a quoted message. */
@@ -115,31 +115,38 @@ interface ChatReplyPreviewProps {
   className?: string;
 }
 
-/** The arrow before the quote above a reply, which marks the block as a reply. */
-const REPLY_ARROW = <CornerUpLeft className="text-muted-foreground h-3.5 w-3.5 shrink-0" aria-hidden />;
+/** The line that bends from the replying author's avatar up to the quoted message. */
+const REPLY_CONNECTOR = (
+  <span
+    aria-hidden
+    className="mt-1.5 h-2 w-[22px] shrink-0 rounded-tl-[4px] border-t-[1.5px] border-l-[1.5px] border-chat-border"
+  />
+);
+
+/** The line starts over the avatar column, so the connector meets the avatar. */
+const REPLY_LINE = "relative -ml-7 flex max-w-[calc(100%+1.75rem)] min-w-0 items-center gap-1.5 text-xs text-chat-muted";
 
 /**
- * The quote above a reply: an arrow before the quote block, so it reads as a
- * reply and not as a message of its own, and the quoted author's avatar inside
- * the block beside the name. Clicking it goes to the original. A deleted
- * original shows only the arrow and that it was deleted.
+ * The line above a reply: a connector from the replying author's avatar, the
+ * quoted author's avatar and name, and one line of the quoted text. Clicking
+ * it goes to the original. A deleted original shows only that it was deleted.
  */
 export function ChatReplyPreview({ replyTo, users, onJump, className }: ChatReplyPreviewProps) {
   const t = useTranslations("chat");
   const labels = useChatTextLabels();
-  const presence = useChatPresence();
 
   if (replyTo.deleted) {
     return (
-      <div className={cn("flex max-w-md min-w-0 items-center gap-1.5", className)}>
-        {REPLY_ARROW}
-        <span className={cn(QUOTE_FRAME, "text-muted-foreground italic")}>{t("reply.deleted")}</span>
+      <div className={cn(REPLY_LINE, className)}>
+        {REPLY_CONNECTOR}
+        <span className="truncate italic">{t("reply.deleted")}</span>
       </div>
     );
   }
 
   const author = replyTo.authorId ? users[replyTo.authorId] : undefined;
   const authorName = chatUserDisplayName(author, labels.unknownMember);
+  const tone = replyTo.authorId ? chatPersonTone(replyTo.authorId) : null;
   // REST message pages are not parsed with Zod, so the schema's empty default
   // does not reach them; an API that predates quoted files omits the field.
   const attachments = replyTo.attachments ?? [];
@@ -148,10 +155,6 @@ export function ChatReplyPreview({ replyTo, users, onJump, className }: ChatRepl
     attachment: t("reply.attachmentOnly"),
   });
 
-  // A button sizes to its content, and a truncated name's narrowest width is the whole
-  // name, so the quote fills its box instead: on a narrow screen it ends at the column
-  // and the name truncates. The cap is a fixed width, not a percentage, because only a
-  // fixed cap limits the box's own content-based width, which keeps a short quote narrow.
   return (
     <button
       type="button"
@@ -159,24 +162,25 @@ export function ChatReplyPreview({ replyTo, users, onJump, className }: ChatRepl
       disabled={!onJump}
       aria-label={t("reply.jump", { name: authorName })}
       className={cn(
-        "focus-visible:ring-ring flex w-full max-w-md min-w-0 items-center gap-1.5 rounded-md text-left hover:opacity-80 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-default disabled:hover:opacity-100",
+        REPLY_LINE,
+        "focus-visible:ring-ring rounded-[2px] text-left enabled:hover:text-chat-foreground focus-visible:ring-2 focus-visible:outline-none disabled:cursor-default",
         className,
       )}
     >
-      {REPLY_ARROW}
-      <ChatQuote
-        author={{
-          user: {
-            firstName: author?.firstName ?? undefined,
-            lastName: author?.lastName ?? undefined,
-            email: author?.email ?? undefined,
-            online: presence(replyTo.authorId),
-          },
-          name: authorName,
+      {REPLY_CONNECTOR}
+      <UserAvatar
+        user={{
+          firstName: author?.firstName ?? undefined,
+          lastName: author?.lastName ?? undefined,
+          email: author?.email ?? undefined,
         }}
-        text={text}
-        image={chatQuoteImage(attachments)}
+        showName={false}
+        avatarClassName="size-3.5"
+        fallbackClassName={cn("text-[6px] font-bold", tone?.avatar)}
       />
+      <span className={cn("max-w-[45%] shrink-0 truncate font-semibold", tone?.name)}>{authorName}</span>
+      {chatQuoteImage(attachments) && <ImageIcon className="size-3 shrink-0" aria-hidden />}
+      <span className="min-w-0 truncate">{text}</span>
     </button>
   );
 }

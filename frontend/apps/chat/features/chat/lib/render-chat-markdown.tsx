@@ -201,15 +201,19 @@ function parseBlocks(content: string): Block[] {
 
 // ── Inline ──────────────────────────────────────────────────────────
 
-const chipBase = "rounded-none border px-1 py-px font-medium whitespace-nowrap";
+const CHIP =
+  "inline-flex max-w-full items-center gap-[5px] rounded-[2px] border px-1.5 align-baseline font-mono text-xs leading-[1.55] font-medium";
+/** What a reader can open or copy: a ticket, a piece of code. */
+const REFERENCE_CHIP = "border-chat-chip-border bg-chat-chip text-chat-link";
+/** Without the detail behind it, such as a ticket the reader may not open. */
+const PLAIN_CHIP = "border-chat-border text-chat-muted";
+const TICKET_LINK = "focus-visible:ring-ring hover:bg-chat-active focus-visible:ring-2 focus-visible:outline-none";
+/** The mark that tells a ticket from other references. */
+const TICKET_MARK = <span aria-hidden className="size-[5px] shrink-0 rotate-45 bg-chat-blue" />;
 
-/**
- * A mention of the reader stands out by a full primary edge and a heavier
- * weight; any other member's mention keeps a faint edge, so the reader's own
- * name is the one that catches the eye.
- */
-const MENTION_OTHER_CLASS = "border-primary/25 text-primary";
-const MENTION_ME_CLASS = "border-primary bg-primary/10 text-primary font-semibold";
+/** The reader's own name is filled, any other name only edged, so the reader's own catches the eye. */
+const MENTION_OTHER_CLASS = REFERENCE_CHIP;
+const MENTION_ME_CLASS = "border-transparent bg-chat-mention-chip text-chat-link";
 
 function isWordChar(char: string | undefined): boolean {
   return !!char && /[\p{L}\p{N}]/u.test(char);
@@ -247,7 +251,7 @@ function mentionChip(target: string, ctx: RenderContext, key: number): ReactNode
       <span
         key={key}
         className={cn(
-          chipBase,
+          CHIP,
           ctx.mentionsMe ? MENTION_ME_CLASS : MENTION_OTHER_CLASS,
         )}
       >
@@ -263,8 +267,8 @@ function mentionChip(target: string, ctx: RenderContext, key: number): ReactNode
     <span
       key={key}
       className={cn(
-        chipBase,
-        !known ? "border-border text-muted-foreground" : isMe ? MENTION_ME_CLASS : MENTION_OTHER_CLASS,
+        CHIP,
+        !known ? PLAIN_CHIP : isMe ? MENTION_ME_CLASS : MENTION_OTHER_CLASS,
       )}
     >
       @{chatUserDisplayName(user, ctx.labels.unknownMember)}
@@ -284,18 +288,18 @@ function findTicketRef(ticketId: string, ctx: RenderContext): ChatTicketRefRespo
 
 function ticketChip(ticketId: string, ctx: RenderContext, key: number): ReactNode {
   const ref = findTicketRef(ticketId, ctx);
-  const chip = "inline-flex max-w-full items-baseline gap-1 rounded-none border px-1 py-px align-baseline text-[13px]";
   if (!ref) {
     return (
-      <span key={key} className={cn(chip, "text-muted-foreground")}>
+      <span key={key} className={cn(CHIP, PLAIN_CHIP)}>
         #{ctx.labels.unknownTicket}
       </span>
     );
   }
   const body = (
     <>
-      <span className="font-mono text-xs font-semibold whitespace-nowrap">{ref.ticketKey}</span>
-      <span className="truncate">{ref.ticketTitle}</span>
+      {TICKET_MARK}
+      <span className="whitespace-nowrap">{ref.ticketKey}</span>
+      <span className="sr-only">{ref.ticketTitle}</span>
     </>
   );
   if (ref.canOpen && ref.ticketId) {
@@ -303,17 +307,15 @@ function ticketChip(ticketId: string, ctx: RenderContext, key: number): ReactNod
       <ChatTicketKeyLink
         key={key}
         ticketKey={ref.ticketKey}
-        className={cn(
-          chip,
-          "border-primary/30 bg-primary/5 text-primary focus-visible:ring-ring hover:bg-primary/10 focus-visible:ring-2 focus-visible:outline-none",
-        )}
+        title={ref.ticketTitle}
+        className={cn(CHIP, REFERENCE_CHIP, TICKET_LINK)}
       >
         {body}
       </ChatTicketKeyLink>
     );
   }
   return (
-    <span key={key} className={cn(chip, "bg-muted/60 text-foreground")}>
+    <span key={key} title={ref.ticketTitle} className={cn(CHIP, PLAIN_CHIP)}>
       {body}
     </span>
   );
@@ -343,8 +345,9 @@ function renderPlain(text: string, ctx: RenderContext, inLink: boolean, nodes: R
       <ChatTicketKeyLink
         key={nodes.length}
         ticketKey={linked.ticketKey}
-        className="text-primary focus-visible:ring-ring rounded-sm font-mono text-[13px] font-semibold underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+        className={cn(CHIP, REFERENCE_CHIP, TICKET_LINK)}
       >
+        {TICKET_MARK}
         {match[0]}
       </ChatTicketKeyLink>,
     );
@@ -360,7 +363,7 @@ function externalLink(href: string, children: ReactNode, key: number): ReactNode
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="text-primary break-all underline-offset-2 hover:underline"
+      className="break-all text-chat-link underline-offset-2 hover:underline"
     >
       {children}
     </a>
@@ -398,7 +401,7 @@ function parseInline(text: string, ctx: RenderContext, inLink: boolean): ReactNo
       if (code) {
         flush();
         nodes.push(
-          <code key={nodes.length} className="bg-muted px-1 py-px font-mono text-[0.85em]">
+          <code key={nodes.length} className={cn(CHIP, REFERENCE_CHIP, "inline box-decoration-clone break-words")}>
             {code[1]}
           </code>,
         );
@@ -498,7 +501,7 @@ function renderBlock(block: Block, ctx: RenderContext, key: number, trailing?: R
       return <ChatCodeBlock key={key} language={block.language} code={block.code} />;
     case "quote":
       return (
-        <blockquote key={key} className="border-muted-foreground/40 text-foreground/90 space-y-1 border-l-4 pl-3">
+        <blockquote key={key} className="space-y-1 rounded-[2px] border border-dashed border-chat-border bg-chat-hover px-2.5 py-1 text-chat-muted">
           {block.blocks.map((inner, index) => renderBlock(inner, ctx, index))}
         </blockquote>
       );

@@ -234,6 +234,7 @@
         "save": "Opslaan"
       },
       "summary": {
+        "last": "laatste {time}",
         "replies": "{count, plural, =0 {Nog geen reacties} one {# reactie} other {# reacties}}",
         "open": "Open de draad {title}"
       },

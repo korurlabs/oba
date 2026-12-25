@@ -234,6 +234,7 @@
         "save": "Kaydet"
       },
       "summary": {
+        "last": "son {time}",
         "replies": "{count, plural, =0 {Henüz yanıt yok} one {# yanıt} other {# yanıt}}",
         "open": "{title} konusunu aç"
       },

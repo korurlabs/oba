@@ -48,7 +48,7 @@ export function ChatAttachments({ attachments }: ChatAttachmentsProps) {
               type="button"
               onClick={() => setPreview(image)}
               aria-label={t("open", { name: image.fileName })}
-              className="border-border focus-visible:ring-ring overflow-hidden rounded-md border focus-visible:ring-2 focus-visible:outline-none"
+              className="border-chat-border focus-visible:ring-ring overflow-hidden rounded-[2px] border focus-visible:ring-2 focus-visible:outline-none"
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- reason: short-lived signed storage URLs, not routed through the Next image optimizer, as in the shared attachment preview */}
               <img
@@ -67,13 +67,13 @@ export function ChatAttachments({ attachments }: ChatAttachmentsProps) {
           {files.map((file) => (
             <li
               key={file.id}
-              className="border-border bg-muted/40 flex max-w-sm items-center gap-3 rounded-md border px-3 py-2"
+              className="border-chat-border bg-chat-card flex max-w-sm items-center gap-3 rounded-[2px] border px-3 py-2"
             >
-              <FileText className="text-muted-foreground h-6 w-6 shrink-0" aria-hidden />
+              <FileText className="text-chat-muted size-5 shrink-0 stroke-[1.7]" aria-hidden />
               <div className="min-w-0 flex-1">
-                <p className="text-foreground truncate text-sm font-medium">{file.fileName}</p>
+                <p className="text-chat-foreground truncate text-[13px] font-medium">{file.fileName}</p>
                 {file.fileSize ? (
-                  <p className="text-muted-foreground text-xs">{formatChatFileSize(file.fileSize)}</p>
+                  <p className="font-mono text-[10.5px] text-chat-label">{formatChatFileSize(file.fileSize)}</p>
                 ) : null}
               </div>
               <a
@@ -82,7 +82,7 @@ export function ChatAttachments({ attachments }: ChatAttachmentsProps) {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={t("download", { name: file.fileName })}
-                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm p-1 focus-visible:ring-2 focus-visible:outline-none"
+                className="text-chat-muted hover:text-chat-foreground focus-visible:ring-ring rounded-sm p-1 focus-visible:ring-2 focus-visible:outline-none"
               >
                 <Download className="h-4 w-4" />
               </a>
@@ -177,7 +177,7 @@ export function ChatComposerFiles({ files, onRemove }: ChatComposerFilesProps) {
       {images.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {images.map(({ file, index, key }) => (
-            <li key={key} className="border-border bg-background relative size-20 overflow-hidden rounded-md border">
+            <li key={key} className="border-chat-border bg-chat-card relative size-20 overflow-hidden rounded-[2px] border">
               <ChatLocalImage
                 file={file}
                 className="size-full object-cover"
@@ -189,7 +189,7 @@ export function ChatComposerFiles({ files, onRemove }: ChatComposerFilesProps) {
                 aria-label={t("removeFile", { name: file.name })}
                 title={t("removeFile", { name: file.name })}
                 className={cn(
-                  "bg-background/80 text-foreground hover:bg-background absolute top-1 right-1 p-0.5 shadow-sm",
+                  "bg-chat-menu/90 text-chat-foreground hover:bg-chat-menu absolute top-1 right-1 p-0.5 shadow-sm",
                   removeButtonClass,
                 )}
               >
@@ -205,16 +205,16 @@ export function ChatComposerFiles({ files, onRemove }: ChatComposerFilesProps) {
           {others.map(({ file, index, key }) => (
             <li
               key={key}
-              className="border-border bg-background text-muted-foreground inline-flex max-w-xs items-center gap-1.5 rounded-md border py-1 pr-1 pl-2 text-xs"
+              className="border-chat-border bg-chat-card text-chat-muted inline-flex max-w-xs items-center gap-1.5 rounded-[2px] border py-1 pr-1 pl-2 text-xs"
             >
               <Paperclip className="size-3.5 shrink-0" aria-hidden />
-              <span className="text-foreground truncate">{file.name}</span>
+              <span className="text-chat-foreground truncate">{file.name}</span>
               <span className="shrink-0">{formatChatFileSize(file.size)}</span>
               <button
                 type="button"
                 onClick={() => onRemove(index)}
                 aria-label={t("removeFile", { name: file.name })}
-                className={cn("hover:bg-muted hover:text-foreground p-0.5", removeButtonClass)}
+                className={cn("hover:bg-chat-hover hover:text-chat-foreground p-0.5", removeButtonClass)}
               >
                 <X className="size-3.5" aria-hidden />
               </button>
@@ -244,7 +244,7 @@ export function ChatPendingFiles({ files }: ChatPendingFilesProps) {
       {images.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {images.map(({ file, key }) => (
-            <li key={key} className="border-border overflow-hidden rounded-md border">
+            <li key={key} className="border-chat-border overflow-hidden rounded-[2px] border">
               <ChatLocalImage
                 file={file}
                 className="max-h-48 max-w-64 object-cover"
@@ -260,10 +260,10 @@ export function ChatPendingFiles({ files }: ChatPendingFilesProps) {
           {others.map(({ file, key }) => (
             <li
               key={key}
-              className="border-border bg-muted/40 text-muted-foreground inline-flex max-w-xs items-center gap-1.5 rounded-md border px-2 py-1 text-xs"
+              className="border-chat-border bg-chat-card text-chat-muted inline-flex max-w-xs items-center gap-1.5 rounded-[2px] border px-2 py-1 text-xs"
             >
               <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span className="text-foreground truncate">{file.name}</span>
+              <span className="text-chat-foreground truncate">{file.name}</span>
               <span className="shrink-0">{formatChatFileSize(file.size)}</span>
             </li>
           ))}
