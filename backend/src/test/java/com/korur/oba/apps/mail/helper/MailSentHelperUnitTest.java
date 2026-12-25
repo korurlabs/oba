@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
@@ -31,6 +32,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 @DisplayName("What became of a mail that was handed over")
 class MailSentHelperUnitTest {
@@ -41,11 +43,13 @@ class MailSentHelperUnitTest {
 
     private MailTestBench bench;
     private OpenMailboxes mailboxes;
+    private Instant now;
 
     @BeforeEach
     void setUp() throws IOException {
         bench = new MailTestBench();
         mailboxes = bench.accessHelper.open();
+        now = bench.clock.instant();
     }
 
     @AfterEach
@@ -82,7 +86,7 @@ class MailSentHelperUnitTest {
         @DisplayName("A mail with a sending is the one that was sent, wherever it is")
         void mailOnItsWay_isFound(String folderId) {
             // Act and Assert: with its sending, so it can still be called back.
-            assertThat(find(folderId, Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"pending\"}").sent())
+            assertThat(find(folderId, now, "{\"id\":\"s5\",\"undoStatus\":\"pending\"}").sent())
                     .contains(new StalwartSentEmail("m5", "s5", null));
         }
 
@@ -90,22 +94,34 @@ class MailSentHelperUnitTest {
         @DisplayName("A mail in Sent whose sending the server forgot was sent")
         void forgottenSending_isFound() {
             // Act and Assert: too late to call it back.
-            assertThat(find("f-sent", Instant.now(), "").sent()).contains(new StalwartSentEmail("m5", null, null));
+            assertThat(find("f-sent", now, "").sent()).contains(new StalwartSentEmail("m5", null, null));
         }
 
         @Test
         @DisplayName("A new copy in Drafts without a sending may still be sent by another request")
         void newCopy_isUnclear() {
             // Act and Assert: nobody knows yet.
-            assertThatThrownBy(() -> find("f-drafts", Instant.now(), "")).isInstanceOf(BadGatewayException.class)
+            assertThatThrownBy(() -> find("f-drafts", now, "")).isInstanceOf(BadGatewayException.class)
                     .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
+        }
+
+        @ParameterizedTest
+        @CsvSource({"119, true", "120, false"})
+        @DisplayName("A copy stops being new after two minutes")
+        void copyAtTheLimit_isNewUntilThen(long ageInSeconds, boolean isUnclear) {
+            // Act: look for a copy of that age.
+            Throwable failure = catchThrowable(
+                    () -> find("f-drafts", now.minusSeconds(ageInSeconds), ""));
+
+            // Assert: only while it is new can another request still send it.
+            assertThat(failure != null).isEqualTo(isUnclear);
         }
 
         @Test
         @DisplayName("An old copy in Drafts without a sending never left")
         void oldCopy_wasNotSent() {
             // Act: look an hour later.
-            EarlierSending earlier = find("f-drafts", Instant.now().minus(Duration.ofHours(1)), "");
+            EarlierSending earlier = find("f-drafts", now.minus(Duration.ofHours(1)), "");
 
             // Assert: it can be sent now, and the copy is named.
             assertThat(earlier).isEqualTo(new EarlierSending(Optional.empty(), List.of("m5"),
@@ -116,11 +132,11 @@ class MailSentHelperUnitTest {
         @DisplayName("A mail in Drafts that was called back can be sent again at once, and stays the user's draft")
         void canceledCopy_wasNotSent() {
             // Act: look for it.
-            EarlierSending earlier = find("f-drafts", Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"canceled\"}");
+            EarlierSending earlier = find("f-drafts", now, "{\"id\":\"s5\",\"undoStatus\":\"canceled\"}");
 
             // Assert: not sent, and no copy that is in the way.
             assertThat(earlier.sent()).isEmpty();
-            assertThat(earlier.unsentIds()).isEmpty();
+            assertThat(earlier.unsentCopies()).isEmpty();
         }
 
         @Test
@@ -130,7 +146,7 @@ class MailSentHelperUnitTest {
             bench.stalwart.answerMethod("Email/set", "{\"updated\":{\"m5\":null}}");
 
             // Act and Assert: not sent, and in the trash.
-            assertThat(find("f-sent", Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"canceled\"}").sent()).isEmpty();
+            assertThat(find("f-sent", now, "{\"id\":\"s5\",\"undoStatus\":\"canceled\"}").sent()).isEmpty();
             assertThat(bench.stalwart.callsOf("Email/set").getFirst().path("update").path("m5").toString())
                     .isEqualTo("{\"mailboxIds\":{\"f-trash\":true}}");
         }
@@ -151,11 +167,11 @@ class MailSentHelperUnitTest {
         @DisplayName("A copy in Drafts does not hide the mail that was sent before it, however new it is")
         void copyBesideSentMail_doesNotHideIt(long ageInMinutes) {
             // Act: look for the mail.
-            EarlierSending earlier = findBeside(Instant.now().minus(Duration.ofMinutes(ageInMinutes)));
+            EarlierSending earlier = findBeside(now.minus(Duration.ofMinutes(ageInMinutes)));
 
             // Assert: it was sent, and the copy is in the way.
             assertThat(earlier.sent()).contains(new StalwartSentEmail("m5", null, null));
-            assertThat(earlier.unsentIds()).containsExactly("m6");
+            assertThat(earlier.unsentCopies()).containsExactly("m6");
         }
     }
 
@@ -279,6 +295,19 @@ class MailSentHelperUnitTest {
                     "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
 
             // Act and Assert: Berk has it.
+            assertThat(stop("nobody@example.test")).isFalse();
+        }
+
+        @Test
+        @DisplayName("A mail the server does not let go of goes out to the others")
+        void refusedCancel_isNotStopped() {
+            // Arrange: it is still held, and the server refuses to cancel it.
+            bench.stalwart.answerMethod("EmailSubmission/set",
+                    "{\"notUpdated\":{\"s1\":{\"type\":\"forbidden\"}}}");
+            bench.stalwart.answerMethod("EmailSubmission/get",
+                    "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"pending\"}]}");
+
+            // Act and Assert: Berk gets it, and the caller names who does not.
             assertThat(stop("nobody@example.test")).isFalse();
         }
 

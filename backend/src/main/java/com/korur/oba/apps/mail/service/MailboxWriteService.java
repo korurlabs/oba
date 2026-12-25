@@ -33,7 +33,7 @@ public interface MailboxWriteService {
      * Sends a mail. It leaves after a short time in which it can be undone; the undo makes it a draft again.
      *
      * @param request what the user wrote
-     * @return the token that undoes it
+     * @return whether it was sent, the token that undoes it, and the addresses that did not get it
      */
     MailboxSentResponse sendMail(MailboxWriteRequest request);
 
@@ -42,7 +42,7 @@ public interface MailboxWriteService {
      *
      * @param mailId  the mail
      * @param request what the user wrote
-     * @return the token that undoes it
+     * @return whether it was sent, the token that undoes it, and the addresses that did not get it
      */
     MailboxSentResponse replyToMail(String mailId, MailboxReplyRequest request);
 

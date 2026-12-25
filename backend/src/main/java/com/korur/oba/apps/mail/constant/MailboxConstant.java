@@ -100,8 +100,6 @@ public final class MailboxConstant {
     public static final int SEND_TRIES_MAX = 4;
     // How long a request without an answer may still be at work on the mail server, with room to spare.
     public static final Duration SENDING_SETTLE_PERIOD = Duration.ofMinutes(2);
-    // The key the refused addresses have in an error, for the web app to name them.
-    public static final String ERROR_RECIPIENTS = "recipients";
     // What the mail server says when it only delivers within the organization, with the domain it was asked for.
     public static final Pattern OUTSIDE_REFUSAL = Pattern.compile("own domains, and (\\S{1,255}) is not one of them");
 
