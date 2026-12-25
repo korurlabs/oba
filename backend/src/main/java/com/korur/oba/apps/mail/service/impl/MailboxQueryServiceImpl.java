@@ -60,6 +60,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // A shared mailbox is shown to its members only
         mailboxValidator.ensureOpen(mailboxes, view.getMailbox());
+        // The mail server's name for that mailbox
         StalwartAccount account = mailboxes.accounts().get(view.getMailbox());
         // The folder the view shows
         StalwartMailbox folder = findFolder(stalwartMailClient.listMailboxes(mailboxes.accessToken(), account.id()),

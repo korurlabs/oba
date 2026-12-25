@@ -66,6 +66,7 @@ public record StalwartEmail(
     }
 
     private static <T> List<T> orEmpty(List<T> list) {
+        // The server leaves out a field that was not asked for or that the mail does not have
         if (list == null) {
             return List.of();
         }
@@ -73,6 +74,7 @@ public record StalwartEmail(
     }
 
     private static <T> Map<String, T> orEmpty(Map<String, T> map) {
+        // The same for a field that holds several values by name
         if (map == null) {
             return Map.of();
         }
