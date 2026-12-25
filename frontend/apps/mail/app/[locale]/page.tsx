@@ -8,7 +8,7 @@ import { SignInFailedView } from "@oba/shared/components/sign-in-failed-view";
 import { AuthError } from "@oba/shared/libs/auth/types";
 import { redirect } from "@oba/shared/libs/i18n/navigation";
 import { Locale } from "@oba/shared/types";
-import { accountOnboardingUrl, appUrl } from "@oba/shared/constants/apps";
+import { loginPath, onboardingPath } from "@/lib/routes";
 
 export const dynamic = "force-dynamic";
 
@@ -40,17 +40,17 @@ export async function generateMetadata({
  * locale-prefixed, hence the plain next/navigation redirect.
  */
 function redirectToLogin(callbackUrl?: string): never {
-  const query = callbackUrl ? `?callbackUrl=${encodeURIComponent(callbackUrl)}` : "";
-  nextRedirect(`/api/auth/login${query}`);
+  nextRedirect(loginPath(callbackUrl));
 }
 
 /**
  * Sends a user who still has to onboard to the account onboarding page,
- * keeping the validated callbackUrl so account can return the user to it.
- * Without one, account returns the user to this gateway.
+ * keeping the validated callbackUrl. It goes through a route that first checks
+ * whether the user has onboarded in the meantime. Account returns the user to
+ * that route, which opens the callbackUrl, or this gateway without one.
  */
-function redirectToOnboarding(callbackUrl = "/"): never {
-  nextRedirect(accountOnboardingUrl(callbackUrl, appUrl("mail")));
+function redirectToOnboarding(callbackUrl?: string): never {
+  nextRedirect(onboardingPath(callbackUrl));
 }
 
 /** The screen of a sign-in that failed again after its automatic retry. */
