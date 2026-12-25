@@ -103,7 +103,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         // Save the new text first, so a failure never loses the old one
         String emailId = createDraft(mailboxes, mailComposeHelper.buildMail(request, null, sender, draftsId));
         // The id the web app goes on with
-        String draftId = toOwnMailId(mailboxes, emailId);
+        String draftId = buildOwnMailId(mailboxes, emailId);
         // The undo throws the new draft away
         List<MailRestore> restores = new ArrayList<>(List.of(new MailRestore(draftId, List.of(trashId), draftsId,
                 Map.of())));
@@ -138,7 +138,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         // Once it is sent the draft it came from is no longer needed
         discardDraft(mailboxes, sent, request.draftId());
         // The undo makes it a draft again
-        MailRestore backToDrafts = new MailRestore(toOwnMailId(mailboxes, sent.emailId()), List.of(draftsId), sentId,
+        MailRestore backToDrafts = new MailRestore(buildOwnMailId(mailboxes, sent.emailId()), List.of(draftsId), sentId,
                 Map.of(MailboxConstant.KEYWORD_DRAFT, true));
         // The token that calls it back first
         String undoToken = writeUndo(sent, List.of(backToDrafts));
@@ -169,7 +169,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         SentMail sent = mailSendHelper.send(mailboxes, folders, mailComposeHelper.buildReply(request,
                 mail.email(), mail.isSent(), sender, draftsId), sender, sentId);
         // The undo throws the reply away
-        List<MailRestore> restores = new ArrayList<>(List.of(new MailRestore(toOwnMailId(mailboxes, sent.emailId()),
+        List<MailRestore> restores = new ArrayList<>(List.of(new MailRestore(buildOwnMailId(mailboxes, sent.emailId()),
                 List.of(trashId), sentId, Map.of())));
         // Once it is sent the mail counts as answered, until the undo takes that back
         restores.addAll(markAnswered(mailboxes, sent, mail));
@@ -264,7 +264,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         }
     }
 
-    private String toOwnMailId(OpenMailboxes mailboxes, String emailId) {
+    private String buildOwnMailId(OpenMailboxes mailboxes, String emailId) {
         return new MailLocation(MailboxKey.OWN, mailboxes.ownAccountId(), emailId).toMailId();
     }
 

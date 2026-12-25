@@ -96,7 +96,7 @@ public class StalwartCalendarClient {
         // The filter takes local times, which are in UTC when no time zone is named
         StalwartMethodCall findInPeriod = new StalwartMethodCall(METHOD_CALENDAR_EVENT_QUERY, Map.of(
                 FIELD_ACCOUNT_ID, accountId,
-                FIELD_FILTER, Map.of(FIELD_AFTER, toLocal(from), FIELD_BEFORE, toLocal(until)),
+                FIELD_FILTER, Map.of(FIELD_AFTER, formatWithoutZone(from), FIELD_BEFORE, formatWithoutZone(until)),
                 FIELD_SORT, List.of(Map.of(FIELD_PROPERTY, FIELD_START, FIELD_IS_ASCENDING, true)),
                 FIELD_EXPAND_RECURRENCES, true, FIELD_LIMIT, limit), CALL_FOUND);
         // What it reads of each, in the same request
@@ -244,7 +244,7 @@ public class StalwartCalendarClient {
         return isFound;
     }
 
-    private String toLocal(Instant instant) {
+    private String formatWithoutZone(Instant instant) {
         return LocalDateTime.ofInstant(instant, ZoneOffset.UTC).withNano(0).format(
                 DateTimeFormatter.ISO_LOCAL_DATE_TIME);
     }
