@@ -169,6 +169,17 @@ class StalwartMailClientUnitTest {
     class FindEmail {
 
         @Test
+        @DisplayName("A part without a size is refused, or a mail of any length would pass the limit")
+        void partWithoutSize_throwsBadGateway() {
+            // Arrange: the server leaves the size out.
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"textBody\":[{\"partId\":\"1\","
+                    + "\"blobId\":\"b1\",\"type\":\"text/plain\"}]}]}");
+
+            // Act and Assert: a failure of the mail server, not a part of 0 bytes.
+            assertThatThrownBy(() -> client.findEmail(TOKEN, ACCOUNT, "m1")).isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
         @DisplayName("The mail comes with the parts of its text and their sizes, and never with the text")
         void existingMail_isReadWithoutItsText() {
             // Arrange: a mail sent by a system.
