@@ -6,7 +6,7 @@ package com.korur.oba.apps.mail.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 public final class MailAccountLogConstant {
 
@@ -14,13 +14,18 @@ public final class MailAccountLogConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
-    public static final String SYNC_QUEUED = "Queued the mail accounts of organization {}: members={}";
-    public static final String QUEUEING_ALL = "User {} asked for the mail accounts of organization {}";
+    public static final String ALL_REQUESTED = "User {} asked for the mail accounts of organization {}";
+    public static final String ALL_QUEUED = "Queued the mail accounts of organization {} for user {}: members={}";
     public static final String NO_DOMAIN = "Organization {} has no mail domain";
-    public static final String SYNCING = "Bringing the mail account of user {} in organization {} in line";
-    public static final String SYNCED = "The mail account of user {} is in line: opened={}, blocked={}";
+    public static final String NOT_MANAGED = "Mail accounts are not managed here: the key is missing";
+    public static final String QUEUEING = "Queueing mail accounts: user={}, organization={}";
+    public static final String QUEUED = "Queued {} mail accounts: user={}, organization={}";
+    public static final String SYNC_REQUESTED = "Mail account of user {} in organization {} is to be brought in line";
+    public static final String SYNC_COMPLETED = "Mail account of user {} in organization {} was handled";
+    public static final String SKIPPED = "User {} gets no mail account in organization {}";
+    public static final String SYNCING =
+            "Bringing the mail accounts of user {} in line: entitled={}, atTheirAddress={}";
+    public static final String SYNCED = "The mail accounts of user {} are in line: open={}, blocked={}";
     public static final String ACCOUNT_OF_ANOTHER_USER =
             "User {} has the address of mail account {}, which was opened for somebody else; it is left alone";
-    public static final String SKIPPED = "User {} gets no mail account in organization {}";
-    public static final String NOT_MANAGED = "Mail accounts are not managed here";
 }

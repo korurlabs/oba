@@ -20,11 +20,13 @@ public final class StalwartManagementClientLogConstant {
     public static final String ACCOUNT_FINDING = "Finding an account in mail domain {}";
     public static final String ACCOUNT_FOUND = "Looked for accounts in mail domain {}: found={}";
     public static final String ACCOUNT_READING = "Reading account {}";
-    public static final String ACCOUNT_GONE = "Account {} is gone";
+    public static final String ACCOUNT_READ = "Read account {}: found={}";
     public static final String ACCOUNT_CREATING = "Creating an account in mail domain {}";
+    public static final String ACCOUNT_THERE_ALREADY = "Account {} has this address already";
     public static final String ACCOUNT_CREATED = "Created account {}";
-    public static final String ACCOUNT_BLOCKING = "Changing the access of account {}: blocked={}";
-    public static final String ACCOUNT_BLOCKED = "Changed the access of account {}: blocked={}";
+    public static final String ACCESS_CHANGING = "Changing the access of account {}: blocked={}";
+    public static final String ACCESS_CHANGED = "Changed the access of account {}: blocked={}";
     public static final String CHANGE_REFUSED = "Stalwart refused an account change: type={}";
+    public static final String NOT_A_PERSON = "The Stalwart account with this address is not a person's: type={}";
     public static final String NOT_CONFIGURED = "Stalwart accounts cannot be managed: no address or no management key";
 }

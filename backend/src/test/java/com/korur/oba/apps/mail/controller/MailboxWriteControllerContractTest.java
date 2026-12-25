@@ -77,21 +77,41 @@ class MailboxWriteControllerContractTest {
     class SendMail {
 
         @Test
-        @DisplayName("A sent mail answers the undo; a wrong recipient answers 422, so does a line break in one")
-        void send_answersByRecipient() throws Exception {
-            // Act and Assert: each recipient with its status.
+        @DisplayName("A sent mail answers the undo")
+        void sentMail_answersTheUndo() throws Exception {
+            // Act and Assert: the token that calls it back.
             mockMvc.perform(send("/mail/messages", MAIL.formatted("berk@example.test")))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.undoToken").isNotEmpty());
+        }
+
+        @Test
+        @DisplayName("A recipient that is no address answers 422 with its code")
+        void wrongRecipient_answers422() throws Exception {
+            // Act and Assert: the code the web app shows a text for.
             mockMvc.perform(send("/mail/messages", MAIL.formatted("berk")))
                     .andExpect(status().is(422))
                     .andExpect(jsonPath("$.error.code").value("MAIL_VAL_004"));
+        }
+
+        @Test
+        @DisplayName("An address without a mailbox answers 422 and is named")
+        void unknownMailbox_isNamed() throws Exception {
+            // Arrange: the server turned the address down.
             bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"final\","
                     + "\"deliveryStatus\":{\"bark@example.test\":{\"delivered\":\"no\"}}}]}");
+
+            // Act and Assert: the code and the address.
             mockMvc.perform(send("/mail/messages", MAIL.formatted("bark@example.test")))
                     .andExpect(status().is(422))
                     .andExpect(jsonPath("$.error.code").value("MAIL_VAL_007"))
                     .andExpect(jsonPath("$.error.errorValues.recipients[0]").value("bark@example.test"));
+        }
+
+        @Test
+        @DisplayName("A line break in a recipient answers 422, so nothing can add a header")
+        void lineBreakInRecipient_answers422() throws Exception {
+            // Act and Assert: refused as a wrong field.
             mockMvc.perform(send("/mail/messages", MAIL.formatted("berk@example.test\\nBcc: eve@example.test")))
                     .andExpect(status().is(422));
         }
@@ -101,18 +121,37 @@ class MailboxWriteControllerContractTest {
     @DisplayName("POST /mail/messages/{mailId}/reply")
     class ReplyToMail {
 
+        private static final String REPLY = "{\"sendId\":\"7b1d3c52-7a7e-4c3e-9a55-0d6c3a1f2b10\","
+                + "\"text\":\"%s\",\"attachments\":[]}";
+
         @Test
-        @DisplayName("An empty reply answers 422, a mail that is not there 404")
-        void wrongReplies_areRefused() throws Exception {
+        @DisplayName("A sent reply answers the undo")
+        void sentReply_answersTheUndo() throws Exception {
+            // Arrange: a mail from Can.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-inbox\":true},"
+                    + "\"from\":[{\"email\":\"can@example.test\"}]}]}");
+
+            // Act and Assert: the token that calls it back.
+            mockMvc.perform(send("/mail/messages/own.m1/reply", REPLY.formatted("Hi")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.undoToken").isNotEmpty());
+        }
+
+        @Test
+        @DisplayName("An empty reply answers 422")
+        void emptyReply_answers422() throws Exception {
+            // Act and Assert: nothing to send.
+            mockMvc.perform(send("/mail/messages/own.m1/reply", REPLY.formatted(" "))).andExpect(status().is(422));
+        }
+
+        @Test
+        @DisplayName("A reply to a mail that is not there answers 404 with its code")
+        void missingMail_answers404() throws Exception {
             // Arrange: no such mail.
             bench.stalwart.answerMethod("Email/get", "{\"list\":[]}");
 
-            // Act and Assert: each with its status.
-            mockMvc.perform(send("/mail/messages/own.m1/reply",
-                            "{\"sendId\":\"7b1d3c52-7a7e-4c3e-9a55-0d6c3a1f2b10\",\"text\":\" \",\"attachments\":[]}"))
-                    .andExpect(status().is(422));
-            mockMvc.perform(send("/mail/messages/own.m1/reply",
-                            "{\"sendId\":\"7b1d3c52-7a7e-4c3e-9a55-0d6c3a1f2b10\",\"text\":\"Hi\",\"attachments\":[]}"))
+            // Act and Assert: the code of an unknown mail.
+            mockMvc.perform(send("/mail/messages/own.m1/reply", REPLY.formatted("Hi")))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("MAIL_NOT_001"));
         }

@@ -1,0 +1,233 @@
+package com.korur.oba.apps.chat.mapper;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
+import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.apps.chat.entity.ChatSpace;
+import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
+import com.korur.oba.apps.chat.repository.ChatSpaceGroupRepository;
+import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
+import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.OrganizationGroupType;
+
+@ExtendWith(MockitoExtension.class)
+class ChatSpaceMapperUnitTest {
+
+    @Mock
+    private ChatSpaceMemberRepository chatSpaceMemberRepository;
+    @Mock
+    private ChatSpaceGroupRepository chatSpaceGroupRepository;
+    @Mock
+    private ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
+
+    private ChatSpaceMapper mapper;
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final UUID readerId = UUID.randomUUID();
+    private final Instant createdAt = Instant.parse("2026-12-22T08:15:00Z");
+
+    @BeforeEach
+    void setUp() {
+        mapper = new ChatSpaceMapper(chatSpaceMemberRepository, chatSpaceGroupRepository,
+                chatSpaceOrganizationGroupRepository, new LoggingService());
+    }
+
+    /** A row of the organization group query. */
+    private record GroupRow(UUID getSpaceId, UUID getGroupId, String getName, String getType)
+            implements ChatSpaceOrganizationGroupProjection {
+    }
+
+    /**
+     * A row of the reader count query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private record ReaderCountRow(UUID getSpaceId, Long getReaderCount) implements ChatSpaceReaderCountProjection {
+    }
+
+    @Nested
+    @DisplayName("toListResponses: mapping the spaces of an organization for one reader")
+    class ToListResponses {
+
+        @Test
+        @DisplayName("An owner or admin gets every field, the organization group names included")
+        void ownerOrAdmin_getsEveryFieldWithGroupNames() {
+            // Arrange: a space the reader reads, with two readers, one space group and one organization group.
+            ChatSpace space = space("Engineering", 2);
+            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Releases").position(1).spaceId(space.getId())
+                    .organizationId(organizationId).build();
+            group.setId(UUID.randomUUID());
+            UUID organizationGroupId = UUID.randomUUID();
+            when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId))
+                    .thenReturn(List.of(space.getId()));
+            when(chatSpaceMemberRepository.countReadersBySpaces(List.of(space.getId())))
+                    .thenReturn(List.of(new ReaderCountRow(space.getId(), 2L)));
+            when(chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(List.of(space.getId())))
+                    .thenReturn(List.of(group));
+            when(chatSpaceOrganizationGroupRepository.findOrganizationGroupsBySpaceIds(List.of(space.getId())))
+                    .thenReturn(List.of(new GroupRow(space.getId(), organizationGroupId, "Developers", "CUSTOM")));
+
+            // Act: map the space for an owner or admin.
+            List<ChatSpaceResponse> responses = mapper.toListResponses(readerId, true, List.of(space));
+
+            // Assert: every field is filled, the organization group name included.
+            assertThat(responses).containsExactly(ChatSpaceResponse.builder()
+                    .id(space.getId())
+                    .name("Engineering")
+                    .position(2)
+                    .member(true)
+                    .memberCount(2)
+                    .groups(List.of(ChatSpaceResponse.Group.builder()
+                            .id(group.getId()).name("Releases").position(1).build()))
+                    .organizationGroups(List.of(ChatSpaceResponse.OrganizationGroup.builder()
+                            .id(organizationGroupId).name("Developers").type(OrganizationGroupType.CUSTOM).build()))
+                    .createdAt(createdAt)
+                    .build());
+        }
+
+        @Test
+        @DisplayName("A reader who is not an owner or admin gets no organization group names")
+        void member_getsNoGroupNames() {
+            // Arrange: a space without groups that the reader does not read.
+            ChatSpace space = space("Engineering", 0);
+            when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId)).thenReturn(List.of());
+            when(chatSpaceMemberRepository.countReadersBySpaces(List.of(space.getId()))).thenReturn(List.of());
+            when(chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(List.of(space.getId())))
+                    .thenReturn(List.of());
+
+            // Act: map the space for a reader who is not an owner or admin.
+            List<ChatSpaceResponse> responses = mapper.toListResponses(readerId, false, List.of(space));
+
+            // Assert: no group lists, member false, and the organization groups are never read.
+            assertThat(responses.getFirst().organizationGroups()).isEmpty();
+            assertThat(responses.getFirst().groups()).isEmpty();
+            assertThat(responses.getFirst().member()).isFalse();
+            verifyNoInteractions(chatSpaceOrganizationGroupRepository);
+        }
+
+        @Test
+        @DisplayName("The readers of every space are counted in one lookup, a space without readers counting zero")
+        void readersOfEverySpace_areCountedInOneLookup() {
+            // Arrange: two spaces, only the first with readers.
+            ChatSpace engineering = space("Engineering", 0);
+            ChatSpace sales = space("Sales", 1);
+            List<UUID> listedSpaces = List.of(engineering.getId(), sales.getId());
+            when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId)).thenReturn(List.of());
+            when(chatSpaceMemberRepository.countReadersBySpaces(listedSpaces))
+                    .thenReturn(List.of(new ReaderCountRow(engineering.getId(), 3L)));
+            when(chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(listedSpaces)).thenReturn(List.of());
+
+            // Act: map both spaces for a reader who is not an owner or admin.
+            List<ChatSpaceResponse> responses = mapper.toListResponses(readerId, false, List.of(engineering, sales));
+
+            // Assert: one count lookup for both spaces, none per space, and zero for the space without readers.
+            assertThat(responses).extracting(ChatSpaceResponse::memberCount).containsExactly(3, 0);
+            verify(chatSpaceMemberRepository, times(1)).countReadersBySpaces(listedSpaces);
+            verify(chatSpaceMemberRepository, never()).findReaderIds(any());
+        }
+
+        @Test
+        @DisplayName("No spaces map to no responses without a lookup")
+        void noSpaces_mapToNothing() {
+            // Act: map an empty list of spaces.
+            List<ChatSpaceResponse> responses = mapper.toListResponses(readerId, true, List.of());
+
+            // Assert: nothing is mapped and no repository is asked.
+            assertThat(responses).isEmpty();
+            verifyNoInteractions(chatSpaceMemberRepository, chatSpaceGroupRepository,
+                    chatSpaceOrganizationGroupRepository);
+        }
+    }
+
+    private ChatSpace space(String name, int position) {
+        ChatSpace space = ChatSpace.builder().name(name).position(position).organizationId(organizationId).build();
+        space.setId(UUID.randomUUID());
+        space.setCreatedAt(createdAt);
+        return space;
+    }
+
+    @Nested
+    @DisplayName("toEntity: building a new space from a create request")
+    class ToEntity {
+
+        @Test
+        @DisplayName("The name is stored trimmed in the given organization")
+        void request_buildsTrimmedSpaceOfTheOrganization() {
+            // Arrange: a create request whose name has surrounding spaces.
+            ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("  Engineering ", List.of());
+
+            // Act: the request is mapped.
+            ChatSpace space = mapper.toEntity(organizationId, request);
+
+            // Assert: the name is trimmed and the organization is set.
+            assertThat(space.getName()).isEqualTo("Engineering");
+            assertThat(space.getOrganizationId()).isEqualTo(organizationId);
+        }
+    }
+
+    @Nested
+    @DisplayName("toResponse: mapping one space for its reader")
+    class ToResponse {
+
+        @Test
+        @DisplayName("Every field of the single space is filled as in a list")
+        void space_isMappedWithEveryField() {
+            // Arrange: a space the reader and one other user read, without groups.
+            ChatSpace space = ChatSpace.builder().name("Board").position(3).organizationId(organizationId).build();
+            space.setId(UUID.randomUUID());
+            space.setCreatedAt(createdAt);
+            when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId))
+                    .thenReturn(List.of(space.getId()));
+            when(chatSpaceMemberRepository.countReadersBySpaces(List.of(space.getId())))
+                    .thenReturn(List.of(new ReaderCountRow(space.getId(), 2L)));
+            when(chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(List.of(space.getId())))
+                    .thenReturn(List.of());
+            when(chatSpaceOrganizationGroupRepository.findOrganizationGroupsBySpaceIds(List.of(space.getId())))
+                    .thenReturn(List.of());
+
+            // Act: the single space is mapped for the reader.
+            ChatSpaceResponse response = mapper.toResponse(readerId, true, space);
+
+            // Assert: every field is filled as the list fills it, the readers counted by the grouped lookup.
+            assertThat(response.id()).isEqualTo(space.getId());
+            assertThat(response.name()).isEqualTo("Board");
+            assertThat(response.position()).isEqualTo(3);
+            assertThat(response.member()).isTrue();
+            assertThat(response.memberCount()).isEqualTo(2);
+            assertThat(response.groups()).isEmpty();
+            assertThat(response.organizationGroups()).isEmpty();
+            assertThat(response.createdAt()).isEqualTo(createdAt);
+            verify(chatSpaceMemberRepository, never()).findReaderIds(any());
+        }
+    }
+}
