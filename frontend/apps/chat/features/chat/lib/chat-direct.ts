@@ -222,14 +222,17 @@ export function clampChatBubble(position: ChatPoint, bubble: ChatSize, viewport:
 }
 
 /**
- * How far above the window's bottom edge the bubble starts: the height of the
- * composer with one line of text and the room below it (56), plus the margin.
+ * How much of the window's bottom the composer takes with one line of text and
+ * a reply bar with a two-line quote, the room below it included.
  */
-export const CHAT_BUBBLE_START_BOTTOM = 56 + CHAT_BUBBLE_MARGIN;
+export const CHAT_COMPOSER_REPLY_HEIGHT = 138;
+
+/** How far above the window's bottom edge the bubble starts. */
+export const CHAT_BUBBLE_START_BOTTOM = CHAT_COMPOSER_REPLY_HEIGHT + CHAT_BUBBLE_MARGIN;
 
 /**
- * Where the bubble starts: at the right, just above the composer, so it never
- * covers the button that sends a message.
+ * Where the bubble starts: at the right, above the composer and its reply bar,
+ * so it covers neither the button that sends nor the one that cancels a reply.
  */
 export function defaultChatBubble(bubble: ChatSize, viewport: ChatSize): ChatPoint {
   const y = viewport.height - bubble.height - CHAT_BUBBLE_START_BOTTOM;
@@ -326,7 +329,7 @@ export function parseChatBubbleAnchor(raw: string | null): ChatBubbleAnchor | nu
       return null;
     }
     return { h, dx: Math.max(0, dx), v, dy: Math.max(0, dy) };
-    // eslint-disable-next-line no-empty -- reason: a stored anchor that is not JSON is no anchor, so the bubble starts in its corner
+    // eslint-disable-next-line no-empty -- reason: a stored anchor that is not JSON is no anchor, so the bubble starts where it does on a first visit
   } catch {}
   return null;
 }
