@@ -30,6 +30,7 @@ import { chatMessagePlainText } from "../lib/chat-message-text";
 import { chatPersonTone } from "../lib/chat-person-tone";
 import { CHAT_CHANNEL_SHORTCUTS, chatBindingParts } from "../lib/chat-shortcuts";
 import { CHAT_SEARCH_MIN, type ChatMessageResponse } from "../schemas";
+import { ChatPanelStatus } from "./chat-panel-status";
 import { CHAT_SIDE_PANEL_ATTRIBUTE } from "./chat-side-panel";
 import { ChatUserAvatar } from "./chat-user-avatar";
 
@@ -323,24 +324,19 @@ function SearchResults({
 
   return (
     <>
-      {/* Always in the page, so a screen reader hears each change of the state. */}
-      <div role="status" className="text-chat-muted text-center text-xs">
+      <ChatPanelStatus
+        loading={!tooShort && isPending ? t("loading") : null}
+        shown={!tooShort && messages.length > 0 ? t("resultCount", { count: messages.length }) : null}
+      >
         {tooShort ? (
           <p className="py-6">{t("hint", { min: CHAT_SEARCH_MIN })}</p>
-        ) : isPending ? (
-          <p className="flex items-center justify-center gap-2 py-8">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            {t("loading")}
-          </p>
-        ) : !data ? null : messages.length === 0 ? (
+        ) : data ? (
           <p className="flex flex-col items-center gap-2 py-8">
             <SearchX className="h-5 w-5" aria-hidden />
             {t("empty")}
           </p>
-        ) : (
-          <span className="sr-only">{t("resultCount", { count: messages.length })}</span>
-        )}
-      </div>
+        ) : null}
+      </ChatPanelStatus>
       {!tooShort && isError && !data && (
         <div role="alert" className="flex flex-col items-center gap-2 py-6 text-center">
           <AlertCircle className="text-destructive h-5 w-5" />
