@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { ChatChannelResponse } from "../schemas";
-import { chatRouteChannel, firstReadableChatChannel } from "./chat-route";
+import { chatRouteChannel, firstReadableChatChannel, isChatServedChannel } from "./chat-route";
 
 function channel(id: string, overrides: Partial<ChatChannelResponse> = {}): ChatChannelResponse {
   return {
@@ -50,5 +50,19 @@ describe("chatRouteChannel", () => {
     const oversight = channel("oversight", { member: false });
 
     expect(chatRouteChannel("/chats/oversight", [oversight])).toBe(oversight);
+  });
+
+  it("names no channel of Kazan", () => {
+    const kazans = [channel("updates", { purpose: "DAILY_UPDATES" }), channel("pulls", { purpose: "PULL_REQUESTS" })];
+
+    expect(chatRouteChannel("/chats/updates", kazans)).toBeUndefined();
+    expect(chatRouteChannel("/chats/pulls", kazans)).toBeUndefined();
+    expect(kazans.some(isChatServedChannel)).toBe(false);
+  });
+
+  it("names none on another path or for an unknown slug", () => {
+    for (const path of ["/chats", "/chats/", "/chats/general/more", "/other/general", "/chats/gone"]) {
+      expect(chatRouteChannel(path, [channel("general")])).toBeUndefined();
+    }
   });
 });

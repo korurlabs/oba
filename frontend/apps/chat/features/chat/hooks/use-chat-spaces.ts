@@ -47,16 +47,19 @@ export function useChatSpaceMembers(spaceId: string | undefined, enabled: boolea
 
 /**
  * The space the channel column shows (a space id or `CHAT_PRIVATE_SPACE`),
- * and `choose`, which a rail pick calls with the path it opens.
+ * and `choose`, which a rail pick calls with the path it opens. `channels` is
+ * empty until its query has data, so a column reads `channelsQuery` before it
+ * says that a space has none.
  */
 export function useChatActiveSpace() {
   const pathname = usePathname();
   const { data: spaces = [] } = useChatSpaces();
-  const { data: channels = [] } = useChatChannels();
+  const channelsQuery = useChatChannels();
+  const { data: channels = [] } = channelsQuery;
   const [choice, setChoice] = useState<ChatSpaceChoice | null>(null);
   const activeSpaceId = activeChatSpaceId(pathname, channels, spaces, choice);
   const choose = useCallback((spaceId: string, atPath: string) => setChoice({ spaceId, atPath }), []);
-  return { spaces, channels, activeSpaceId, choose };
+  return { spaces, channels, channelsQuery, activeSpaceId, choose };
 }
 
 /**
