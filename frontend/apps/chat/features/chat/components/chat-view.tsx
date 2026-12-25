@@ -438,7 +438,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
         {lostName && (
           <div
             role="status"
-            className="border-border bg-muted/50 flex items-center gap-2 border-b px-4 py-2 text-sm lg:px-6"
+            className="border-chat-border bg-chat-panel text-chat-foreground flex shrink-0 items-center gap-2 border-b px-[18px] py-1.5 text-xs max-md:px-3"
           >
             <Lock className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden />
             <span className="text-foreground min-w-0 flex-1">{tChannels("lost.notice", { name: lostName })}</span>
