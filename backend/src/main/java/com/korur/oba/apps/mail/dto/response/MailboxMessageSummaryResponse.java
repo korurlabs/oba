@@ -51,8 +51,8 @@ public record MailboxMessageSummaryResponse(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String subject,
 
-        @Schema(description = "The beginning of the text; empty when there is none", example = "Hello Ayla, here is the offer",
-                requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The beginning of the text; empty when there is none",
+                example = "Hello Ayla, here is the offer", requiredMode = Schema.RequiredMode.REQUIRED)
         String preview,
 
         @Schema(description = "Whether the user has not opened it", example = "true",
