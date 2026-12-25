@@ -5,6 +5,7 @@ import type { DocumentFilterParams } from "./document-filters";
 import { buildDocumentLibraryRows, documentLibraryRowId } from "./document-library-rows";
 
 const NO_FILTERS: DocumentFilterParams = {
+  view: null,
   folder: null,
   search: null,
   relation: null,
@@ -93,6 +94,10 @@ describe("buildDocumentLibraryRows", () => {
 
   test("pages after the first hold documents only", () => {
     expect(ids({ ...NO_FILTERS, page: 2 })).toEqual(["document:d-2", "document:d-1"]);
+  });
+
+  test("the recent view holds documents only", () => {
+    expect(ids({ ...NO_FILTERS, view: "recent" })).toEqual(["document:d-2", "document:d-1"]);
   });
 
   test("a page below one counts as the first", () => {

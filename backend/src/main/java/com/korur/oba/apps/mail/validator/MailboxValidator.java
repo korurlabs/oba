@@ -1,16 +1,19 @@
 package com.korur.oba.apps.mail.validator;
 
 // 1. Framework-level
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -34,9 +37,13 @@ import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -109,17 +116,39 @@ public class MailboxValidator {
     }
 
     /**
-     * Ensures a file is small enough to pass on.
+     * Ensures a file is small enough to download.
      *
      * @param size the file's size in bytes
      * @throws ValidationException VAL_ATTACHMENT_TOO_LARGE above the limit
      */
     public void ensureFileSize(long size) {
-        // The mail server says how large a file is before it is fetched
+        // The mail says how large the file is, so it is refused before it is fetched
         if (size > MailboxConstant.FILE_MAX_BYTES) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_TOO_LARGE, size,
                     MailboxConstant.FILE_MAX_BYTES);
             throw new ValidationException(ExceptionDomainMailError.VAL_ATTACHMENT_TOO_LARGE);
+        }
+    }
+
+    /**
+     * Ensures an upload holds a file that is small enough to attach.
+     *
+     * @param file the file, or null when the request had none
+     * @throws ValidationException  VAL_FILE_MISSING without a file
+     * @throws ApplicationException FILE_TOO_LARGE as 413 above the limit, as the other uploads of Oba answer
+     */
+    public void ensureUploadableFile(MultipartFile file) {
+        // Without its part the request holds nothing to attach
+        if (file == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FILE_MISSING);
+            throw new ValidationException(ExceptionDomainMailError.VAL_FILE_MISSING);
+        }
+        // A request may be larger than its file, so the filter in front of it lets a little more through
+        if (file.getSize() > MailboxConstant.FILE_MAX_BYTES) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_TOO_LARGE,
+                    file.getSize(), MailboxConstant.FILE_MAX_BYTES);
+            throw new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionApiError.FILE_TOO_LARGE,
+                    Map.of(MailboxConstant.FIELD_LIMIT_BYTES, MailboxConstant.FILE_MAX_BYTES));
         }
     }
 
@@ -135,6 +164,25 @@ public class MailboxValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FOLDER_NOT_ALLOWED, folder);
             throw new ValidationException(ExceptionDomainMailError.VAL_FOLDER_NOT_ALLOWED);
         }
+    }
+
+    /**
+     * Ensures a reply leaves from an address the user still has. The user cannot choose it, so their personal one never
+     * takes its place without a word.
+     *
+     * @param sender   the mailbox with that address, or empty
+     * @param answered the mail that is answered
+     * @return the mailbox
+     * @throws ValidationException VAL_SENDER_NOT_ALLOWED when the user is no longer in it
+     */
+    public MailboxKey ensureSenderMailbox(Optional<MailboxKey> sender, FoundMail answered) {
+        // The user wrote it from info and is not in info any more
+        if (sender.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.REPLY_SENDER_GONE,
+                    answered);
+            throw new ValidationException(ExceptionDomainMailError.VAL_SENDER_NOT_ALLOWED);
+        }
+        return sender.get();
     }
 
     /**
@@ -186,6 +234,23 @@ public class MailboxValidator {
         if (sendId == null) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SEND_ID_MISSING);
             throw new ValidationException(ExceptionDomainMailError.VAL_SEND_ID_MISSING);
+        }
+    }
+
+    /**
+     * Ensures a file, or a mail with files, got its turn to go to the mail server.
+     *
+     * @param hasTurn   whether it did
+     * @param accountId the user's own mailbox
+     * @throws TooManyRequestsException API_TRANSFERS_BUSY when it did not; it says when to try again
+     */
+    public void ensureTurn(boolean hasTurn, String accountId) {
+        // Nothing was passed on yet, so the web app can ask again without doing anything twice
+        if (!hasTurn) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.TRANSFER_REFUSED,
+                    accountId);
+            throw new TooManyRequestsException(ExceptionDomainMailError.API_TRANSFERS_BUSY,
+                    MailboxConstant.TRANSFER_RETRY_AFTER);
         }
     }
 
@@ -332,6 +397,29 @@ public class MailboxValidator {
                     submissionId);
             throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
         }
+    }
+
+    /**
+     * Ensures an undo put back every mail of the change.
+     *
+     * @param isAllRestored whether each of them went back
+     * @param submissionId  the sending that was called back before, or null when the change sent nothing
+     * @throws NotFoundException NOT_CHANGE_FOUND when a mail was moved or deleted since, and nothing was sent
+     * @throws ConflictException STA_MAIL_NOT_RESTORED when the mail was called back, but did not go back
+     */
+    public void ensureAllRestored(boolean isAllRestored, String submissionId) {
+        // Almost always nobody touched the mails meanwhile
+        if (isAllRestored) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.CHANGE_NOT_UNDONE,
+                submissionId);
+        // Nothing was called back, so being too late is all there is to say
+        if (submissionId == null) {
+            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
+        }
+        // "Too late" would read as if the mail had gone out
+        throw new ConflictException(ExceptionDomainMailError.STA_MAIL_NOT_RESTORED);
     }
 
     /**
