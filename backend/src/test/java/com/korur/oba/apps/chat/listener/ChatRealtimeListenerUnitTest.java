@@ -1255,7 +1255,7 @@ class ChatRealtimeListenerUnitTest {
 
     @Nested
     @DisplayName("onSpaceChanged: telling a space change to those who see the space")
-    class SpaceChanged {
+    class OnSpaceChanged {
 
         private final UUID spaceId = UUID.randomUUID();
         private final UUID adminId = UUID.randomUUID();
@@ -1264,8 +1264,10 @@ class ChatRealtimeListenerUnitTest {
         @Test
         @DisplayName("Readers, affected users and online owners and admins get SPACE_CHANGED on their own queue")
         void change_reachesReadersAffectedAndOnlineAdmins() {
-            // Arrange: the space has one reader, one admin is online and one is not, and a former reader is affected.
+            // Arrange
+            // The change concerns a former reader of the space.
             UUID formerReaderId = UUID.randomUUID();
+            // The space has one reader; one admin is online and one is not.
             when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId));
             when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId))
                     .thenReturn(Set.of(adminId, offlineAdminId));

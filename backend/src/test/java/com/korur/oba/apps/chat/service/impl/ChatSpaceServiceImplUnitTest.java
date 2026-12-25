@@ -211,13 +211,15 @@ class ChatSpaceServiceImplUnitTest {
         }
     }
 
-    private ChatSpace space(int position) {
+    // A live space of the organization at the given place in its order.
+    private ChatSpace aSpaceAt(int position) {
         ChatSpace space = ChatSpace.builder().name("Space " + position).position(position)
                 .organizationId(organizationId).build();
         space.setId(UUID.randomUUID());
         return space;
     }
 
+    // The space change the create published for its readers.
     private ChatSpaceChangedEvent publishedEvent() {
         ArgumentCaptor<ChatSpaceChangedEvent> event = ArgumentCaptor.forClass(ChatSpaceChangedEvent.class);
         verify(applicationEventPublisher).publishEvent(event.capture());
@@ -231,12 +233,17 @@ class ChatSpaceServiceImplUnitTest {
         private final UUID memberId = UUID.randomUUID();
         private final ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("Engineering", List.of(memberId));
 
-        private void givenMapperBuildsTheSpaceAt(int position, ChatSpaceCreateRequest createRequest) {
-            when(chatSpaceMapper.toEntity(organizationId, admin.getId(), position, createRequest)).thenReturn(
-                    ChatSpace.builder().name("Engineering").position(position).createdBy(admin.getId())
+        // The organization has these live spaces, and the new space is built at the given position.
+        private void anOrganizationWithSpaces(int newPosition, ChatSpaceCreateRequest createRequest,
+                                              ChatSpace... liveSpaces) {
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId))
+                    .thenReturn(List.of(liveSpaces));
+            when(chatSpaceMapper.toEntity(organizationId, admin.getId(), newPosition, createRequest)).thenReturn(
+                    ChatSpace.builder().name("Engineering").position(newPosition).createdBy(admin.getId())
                             .organizationId(organizationId).build());
         }
 
+        // The member rows the create stored for the new space.
         @SuppressWarnings("unchecked")
         private List<ChatSpaceMember> savedMembers() {
             ArgumentCaptor<List<ChatSpaceMember>> members = ArgumentCaptor.forClass(List.class);
@@ -245,59 +252,36 @@ class ChatSpaceServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("The space goes after the last one, created by the caller, with the caller and the members named")
-        void validRequest_createsTheSpaceLastWithCreatorAndMembers() {
-            // Arrange: the organization has spaces at positions 0 and 4, and the requested member is active.
-            ChatSpaceResponse answer = ChatSpaceResponse.builder().name("Engineering").build();
-            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId))
-                    .thenReturn(List.of(space(0), space(4)));
-            Map<UUID, OrganizationMemberStatus> statuses = Map.of(memberId, OrganizationMemberStatus.ACTIVE);
-            when(organizationMemberQueryService.findStatusesByUserIds(organizationId, request.memberIds()))
-                    .thenReturn(statuses);
-            givenMapperBuildsTheSpaceAt(5, request);
-            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
-            when(chatSpaceMapper.toResponse(eq(admin.getId()), eq(true), any(ChatSpace.class))).thenReturn(answer);
+        @DisplayName("The new space goes after the organization's last space")
+        void organizationWithSpaces_putsTheSpaceLast() {
+            // Arrange: the organization has spaces at positions 0 and 4.
+            anOrganizationWithSpaces(5, request, aSpaceAt(0), aSpaceAt(4));
 
             // Act: the admin creates the space.
-            ChatSpaceResponse response = service.createSpace(admin, organizationId, request);
+            service.createSpace(admin, organizationId, request);
 
-            // Assert: the space is stored at position 5, the admin and the member are named and everyone is told.
-            assertThat(response).isSameAs(answer);
-            ArgumentCaptor<ChatSpace> saved = ArgumentCaptor.forClass(ChatSpace.class);
-            verify(chatSpaceRepository).save(saved.capture());
-            assertThat(saved.getValue().getPosition()).isEqualTo(5);
-            verify(chatValidator).ensureSpaceLimitNotReached(2);
-            verify(chatValidator).ensureSpaceMembersActive(request.memberIds(), statuses);
-            verify(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.CHAT, request.memberIds());
-            List<ChatSpaceMember> members = savedMembers();
-            assertThat(members).extracting(ChatSpaceMember::getUserId).containsExactly(admin.getId(), memberId);
-            assertThat(members).extracting(ChatSpaceMember::getSpaceId).containsOnly(saved.getValue().getId());
-            ChatSpaceChangedEvent event = publishedEvent();
-            assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.CREATED);
-            assertThat(event.spaceId()).isEqualTo(saved.getValue().getId());
-            assertThat(event.affectedUserIds()).containsExactly(admin.getId(), memberId);
+            // Assert: the space is stored at position 5, right after the last one.
+            assertThat(savedSpace().getPosition()).isEqualTo(5);
         }
 
         @Test
         @DisplayName("The first space of an organization goes to the top of the order")
         void organizationWithoutSpace_putsTheSpaceFirst() {
             // Arrange: the organization has no live space yet.
-            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId)).thenReturn(List.of());
-            givenMapperBuildsTheSpaceAt(0, request);
+            anOrganizationWithSpaces(0, request);
 
             // Act: the admin creates the space.
             service.createSpace(admin, organizationId, request);
 
-            // Assert: the space is built at position 0.
-            verify(chatSpaceMapper).toEntity(organizationId, admin.getId(), 0, request);
+            // Assert: the space is stored at position 0.
+            assertThat(savedSpace().getPosition()).isZero();
         }
 
         @Test
         @DisplayName("The organization is locked before its spaces are counted against the limit")
         void validRequest_locksTheOrganizationBeforeCounting() {
             // Arrange: the organization has no live space yet.
-            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId)).thenReturn(List.of());
-            givenMapperBuildsTheSpaceAt(0, request);
+            anOrganizationWithSpaces(0, request);
 
             // Act: the admin creates the space.
             service.createSpace(admin, organizationId, request);
@@ -310,11 +294,58 @@ class ChatSpaceServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("The creator and then the requested members are named on the new space")
+        void validRequest_namesTheCreatorAndTheMembers() {
+            // Arrange: the organization has no live space yet.
+            anOrganizationWithSpaces(0, request);
+
+            // Act: the admin creates the space with one member.
+            service.createSpace(admin, organizationId, request);
+
+            // Assert: the admin and the member read the new space, the admin first.
+            List<ChatSpaceMember> members = savedMembers();
+            assertThat(members).extracting(ChatSpaceMember::getUserId).containsExactly(admin.getId(), memberId);
+            assertThat(members).extracting(ChatSpaceMember::getSpaceId).containsOnly(savedSpace().getId());
+        }
+
+        @Test
+        @DisplayName("The new space is announced to the people named on it")
+        void validRequest_announcesTheSpaceToThePeopleNamed() {
+            // Arrange: the organization has no live space yet.
+            anOrganizationWithSpaces(0, request);
+
+            // Act: the admin creates the space with one member.
+            service.createSpace(admin, organizationId, request);
+
+            // Assert: a created change of the new space names the admin and the member.
+            ChatSpaceChangedEvent event = publishedEvent();
+            assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.CREATED);
+            assertThat(event.spaceId()).isEqualTo(savedSpace().getId());
+            assertThat(event.affectedUserIds()).containsExactly(admin.getId(), memberId);
+        }
+
+        @Test
+        @DisplayName("An owner or admin gets the new space marked as one they read in full")
+        void ownerOrAdmin_getsTheSpaceAsAnOwnerOrAdmin() {
+            // Arrange: the creator is an admin of the organization, and the mapper answers the space for an admin.
+            anOrganizationWithSpaces(0, request);
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
+            ChatSpaceResponse answer = ChatSpaceResponse.builder().name("Engineering").build();
+            when(chatSpaceMapper.toResponse(eq(admin.getId()), eq(true), any(ChatSpace.class))).thenReturn(answer);
+
+            // Act: the admin creates the space.
+            ChatSpaceResponse createdSpace = service.createSpace(admin, organizationId, request);
+
+            // Assert: the admin gets the space as the mapper answers it for an owner or admin.
+            assertThat(createdSpace).isSameAs(answer);
+        }
+
+        @Test
         @DisplayName("An organization at its space limit gets no new space")
         void limitReached_createsNothing() {
-            // Arrange: the validator refuses the organization's one space as the limit.
+            // Arrange: the organization has one space, which the validator refuses as the limit.
             when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId))
-                    .thenReturn(List.of(space(0)));
+                    .thenReturn(List.of(aSpaceAt(0)));
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_LIMIT_REACHED))
                     .when(chatValidator).ensureSpaceLimitNotReached(1);
 
@@ -345,12 +376,12 @@ class ChatSpaceServiceImplUnitTest {
         @Test
         @DisplayName("A member who may not open Chat stops the create")
         void memberWithoutChat_createsNothing() {
-            // Arrange: the requested member is active but the app check refuses them.
+            // Arrange: the requested member is active, but the app check refuses them.
             when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId)).thenReturn(List.of());
             doThrow(new ValidationException(ExceptionDomainAccessError.VAL_MEMBER_WITHOUT_APP_ACCESS))
                     .when(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.CHAT, request.memberIds());
 
-            // Act and Assert: the create is refused and nothing is stored.
+            // Act and Assert: the create is refused, nothing is stored and nobody is told.
             assertThatThrownBy(() -> service.createSpace(admin, organizationId, request))
                     .isInstanceOf(ValidationException.class);
             verify(chatSpaceRepository, never()).save(any());
@@ -360,10 +391,9 @@ class ChatSpaceServiceImplUnitTest {
         @Test
         @DisplayName("A creator who also names themselves is named once")
         void creatorRequestedAsMember_isNamedOnce() {
-            // Arrange: the admin asks to name themselves.
+            // Arrange: the admin asks to name themselves in an organization without a space.
             ChatSpaceCreateRequest twice = new ChatSpaceCreateRequest("Engineering", List.of(admin.getId()));
-            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId)).thenReturn(List.of());
-            givenMapperBuildsTheSpaceAt(0, twice);
+            anOrganizationWithSpaces(0, twice);
 
             // Act: the admin creates the space.
             service.createSpace(admin, organizationId, twice);
@@ -378,29 +408,55 @@ class ChatSpaceServiceImplUnitTest {
     @DisplayName("updateSpace: renaming a space")
     class UpdateSpace {
 
+        private final ChatSpace space = aSpaceAt(2);
+        private final ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design");
+
         @Test
-        @DisplayName("The space is renamed, saved and its readers are told")
-        void existingSpace_isRenamedAndAnnounced() {
-            // Arrange: a live space of the organization and the new name.
-            ChatSpace space = space(2);
-            UUID spaceId = space.getId();
-            ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design");
-            ChatSpaceResponse answer = ChatSpaceResponse.builder().name("Design").build();
+        @DisplayName("The new name is applied to the space and stored")
+        void existingSpace_isRenamedAndStored() {
+            // Arrange: a live space of the organization.
             when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
-            when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(answer);
 
             // Act: the admin renames the space.
-            ChatSpaceResponse response = service.updateSpace(admin, organizationId, spaceId, request);
+            service.updateSpace(admin, organizationId, space.getId(), request);
 
-            // Assert: the name is applied and saved, and the readers are told.
-            assertThat(response).isSameAs(answer);
-            verify(chatSpaceMapper).updateEntity(space, request);
-            verify(chatSpaceRepository).save(space);
+            // Assert: the new name is applied before the space is stored.
+            InOrder order = inOrder(chatSpaceMapper, chatSpaceRepository);
+            order.verify(chatSpaceMapper).updateEntity(space, request);
+            order.verify(chatSpaceRepository).save(space);
+        }
+
+        @Test
+        @DisplayName("The rename is announced to the space's readers, naming nobody new")
+        void existingSpace_announcesTheRename() {
+            // Arrange: a live space of the organization, whose id is kept as the change must name it.
+            UUID spaceId = space.getId();
+            when(chatSpaceQueryService.getEntityById(organizationId, spaceId)).thenReturn(space);
+
+            // Act: the admin renames the space.
+            service.updateSpace(admin, organizationId, spaceId, request);
+
+            // Assert: an updated change of the space is published without affected users.
             ChatSpaceChangedEvent event = publishedEvent();
             assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.UPDATED);
             assertThat(event.spaceId()).isEqualTo(spaceId);
             assertThat(event.affectedUserIds()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An owner or admin gets the renamed space marked as one they read in full")
+        void ownerOrAdmin_getsTheRenamedSpaceAsAnOwnerOrAdmin() {
+            // Arrange: the caller is an admin, and the mapper answers the space for an admin.
+            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
+            ChatSpaceResponse answer = ChatSpaceResponse.builder().name("Design").build();
+            when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(answer);
+
+            // Act: the admin renames the space.
+            ChatSpaceResponse updatedSpace = service.updateSpace(admin, organizationId, space.getId(), request);
+
+            // Assert: the admin gets the space as the mapper answers it for an owner or admin.
+            assertThat(updatedSpace).isSameAs(answer);
         }
     }
 
@@ -408,22 +464,39 @@ class ChatSpaceServiceImplUnitTest {
     @DisplayName("deleteSpace: deleting an empty space")
     class DeleteSpace {
 
-        @Test
-        @DisplayName("An empty space is deleted and the readers it had are told")
-        void emptySpace_isDeletedAndItsReadersAreTold() {
-            // Arrange: an empty space with one named reader.
-            ChatSpace space = space(1);
-            UUID readerId = UUID.randomUUID();
+        private final ChatSpace space = aSpaceAt(1);
+
+        // The space is a live space of the organization, and whether it still holds a live channel.
+        private void aSpaceOfTheOrganizationThatHoldsChannels(boolean holdsChannels) {
             when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatChannelRepository.existsBySpaceId(space.getId())).thenReturn(false);
+            when(chatChannelRepository.existsBySpaceId(space.getId())).thenReturn(holdsChannels);
+        }
+
+        @Test
+        @DisplayName("An empty space is deleted")
+        void emptySpace_isDeleted() {
+            // Arrange: an empty space of the organization.
+            aSpaceOfTheOrganizationThatHoldsChannels(false);
+
+            // Act: the admin deletes the space.
+            service.deleteSpace(organizationId, space.getId());
+
+            // Assert: the space is deleted.
+            verify(chatSpaceRepository).delete(space);
+        }
+
+        @Test
+        @DisplayName("The readers a deleted space had are told it is gone")
+        void emptySpace_tellsTheReadersItHad() {
+            // Arrange: an empty space of the organization with one named reader.
+            aSpaceOfTheOrganizationThatHoldsChannels(false);
+            UUID readerId = UUID.randomUUID();
             when(chatSpaceQueryService.findMemberIds(space.getId())).thenReturn(List.of(readerId));
 
             // Act: the admin deletes the space.
             service.deleteSpace(organizationId, space.getId());
 
-            // Assert: the space is deleted and the reader it had is told.
-            verify(chatValidator).ensureSpaceEmpty(space.getId(), false);
-            verify(chatSpaceRepository).delete(space);
+            // Assert: a deleted change of the space names the reader it had.
             ChatSpaceChangedEvent event = publishedEvent();
             assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.DELETED);
             assertThat(event.affectedUserIds()).containsExactly(readerId);
@@ -432,11 +505,8 @@ class ChatSpaceServiceImplUnitTest {
         @Test
         @DisplayName("The space row is locked before the channel check, so a channel create into it waits")
         void emptySpace_locksTheSpaceBeforeItChecksForChannels() {
-            // Arrange: an empty space of the organization without named readers.
-            ChatSpace space = space(1);
-            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatChannelRepository.existsBySpaceId(space.getId())).thenReturn(false);
-            when(chatSpaceQueryService.findMemberIds(space.getId())).thenReturn(List.of());
+            // Arrange: an empty space of the organization.
+            aSpaceOfTheOrganizationThatHoldsChannels(false);
 
             // Act: the admin deletes the space.
             service.deleteSpace(organizationId, space.getId());
@@ -452,9 +522,7 @@ class ChatSpaceServiceImplUnitTest {
         @DisplayName("A space that holds a channel is not deleted")
         void spaceWithChannels_isNotDeleted() {
             // Arrange: the space still holds a live channel, which the validator refuses.
-            ChatSpace space = space(1);
-            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
-            when(chatChannelRepository.existsBySpaceId(space.getId())).thenReturn(true);
+            aSpaceOfTheOrganizationThatHoldsChannels(true);
             doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_NOT_EMPTY))
                     .when(chatValidator).ensureSpaceEmpty(space.getId(), true);
 

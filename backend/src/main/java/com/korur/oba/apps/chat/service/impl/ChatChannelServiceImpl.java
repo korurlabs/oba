@@ -239,6 +239,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTING,
                 organizationId, purpose, requestedSpaceId);
         UUID spaceId = null;
+        // A space the request names is taken as asked; without one a General channel goes into the first space.
         if (requestedSpaceId != null) {
             spaceId = requestedSpaceId;
         } else if (purpose == ChatChannelPurpose.GENERAL) {
