@@ -10,7 +10,7 @@ const VIEWER_OPTIONS = "#toolbar=0&navpanes=0&view=FitH";
 
 /**
  * A stored PDF as a white sheet on the surface around it, in the browser's
- * own viewer. The sheet is never higher than an A4 page of its width, as the
+ * own viewer. The sheet stays just under the height of an A4 page of its width, as the
  * viewer fills the space below a page with a dark surface; the next pages
  * scroll inside it. The frame reaches a few pixels over the sheet on every
  * side, which cuts off the dark edge the viewer draws around a page.
@@ -29,14 +29,14 @@ export function PdfPage({
   return (
     <div
       className={cn(
-        "relative aspect-[210/297] w-full max-w-[640px] self-start overflow-hidden rounded-t-lg border border-b-0 bg-white shadow-(--paper-shadow)",
+        "relative aspect-[210/295] w-full max-w-[640px] self-start overflow-hidden rounded-t-lg border border-b-0 bg-white shadow-(--paper-shadow)",
         className
       )}
     >
       <iframe
         src={`${url}${VIEWER_OPTIONS}`}
         title={title}
-        className="absolute -inset-x-[6px] -top-1 h-[calc(100%+14px)] w-[calc(100%+12px)] max-w-none"
+        className="absolute -inset-x-[6px] -top-[5px] h-[calc(100%+15px)] w-[calc(100%+12px)] max-w-none"
       />
     </div>
   );
