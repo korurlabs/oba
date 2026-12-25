@@ -30,7 +30,8 @@ public record MailboxMessageResponse(
                 + "of the user's", example = "own", requiredMode = Schema.RequiredMode.REQUIRED)
         MailboxKey from,
 
-        @Schema(description = "The text; an empty line parts two paragraphs", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The text; an empty line parts two paragraphs",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         String text,
 
         @Schema(description = "The HTML, filtered: no script, style, form or frame; null for a mail of text only",
