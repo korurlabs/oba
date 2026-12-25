@@ -1,0 +1,255 @@
+{{- if include "oba.euroOffice.enabled" . }}
+{{- $ctx := dict "root" $ "name" "euro-office" }}
+{{- $name := include "oba.componentName" $ctx }}
+{{- $proxy := .Files.Get "files/office-proxy.conf" }}
+{{- with .Values.euroOffice }}
+{{- $image := printf "%s:%s" .image.repository .image.tag }}
+{{- $claim := default (printf "%s-data" $name) .persistence.existingClaim }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-proxy
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+data:
+  nginx.conf: |
+    {{- $proxy | nindent 4 }}
+{{- if not .persistence.existingClaim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $claim }}
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- with .persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .persistence.size }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+spec:
+  # One replica: the image bundles its own PostgreSQL, Redis and RabbitMQ, so a
+  # second pod would be a second, unconnected document server.
+  replicas: 1
+  # Recreate: the old pod must release the ReadWriteOnce volume, and two
+  # PostgreSQL servers must never open the same data directory.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "oba.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "oba.selectorLabels" $ctx | nindent 8 }}
+        app.kubernetes.io/name: {{ include "oba.name" $ }}
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+        app.kubernetes.io/component: euro-office
+        {{- with .podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/proxy: {{ $proxy | sha256sum }}
+        {{- with .podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      # The document server never calls the Kubernetes API.
+      automountServiceAccountToken: false
+      # Service links would add variables such as DB_PORT or AMQP_PORT for any
+      # same-named Service in the namespace, and the entrypoint reads exactly
+      # those names to find its bundled database and queue.
+      enableServiceLinks: false
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # The image starts PostgreSQL, Redis, RabbitMQ, nginx and the node services
+      # as root, which then drops to each service user, so the pod cannot meet
+      # the restricted Pod Security Standard.
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $claim }}
+        - name: proxy-config
+          configMap:
+            name: {{ $name }}-proxy
+        - name: proxy-tmp
+          emptyDir: {}
+      # The image creates its PostgreSQL cluster at build time and the entrypoint
+      # never runs initdb, so PostgreSQL does not start on an empty volume. A
+      # Kubernetes volume, unlike a Docker named volume, is not filled from the
+      # image, so this copies the cluster onto it once. Same image as the
+      # server, so the cluster matches its PostgreSQL version. The rename comes
+      # last, so a copy that was cut off is never taken for a complete one.
+      initContainers:
+        - name: seed-postgresql
+          image: {{ $image }}
+          imagePullPolicy: {{ .image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              if [ -e /seed/16 ]; then
+                echo "PostgreSQL data present, nothing to seed."
+              else
+                echo "Seeding the PostgreSQL data directory from the image."
+                rm -rf /seed/.seeding
+                cp -a /var/lib/postgresql/16 /seed/.seeding
+                chown --reference=/var/lib/postgresql /seed
+                chmod --reference=/var/lib/postgresql /seed
+                sync -f /seed
+                mv /seed/.seeding /seed/16
+              fi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: data
+              mountPath: /seed
+              subPath: postgresql
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      containers:
+        - name: euro-office
+          image: {{ $image }}
+          imagePullPolicy: {{ .image.pullPolicy }}
+          # No readOnlyRootFilesystem: the entrypoint rewrites
+          # /etc/euro-office/documentserver/local.json on every start.
+          ports:
+            - name: http
+              containerPort: 80
+          env:
+            # Every config, download and callback carries a JWT signed with the
+            # secret Oba shares; a request without a valid one is refused.
+            - name: JWT_ENABLED
+              value: "true"
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "oba.euroOffice.secretName" $ }}
+                  key: JWT_SECRET
+            # The editor downloads files from and posts saves to the API at its
+            # cluster address, a private IP the server refuses by default.
+            - name: ALLOW_PRIVATE_IP_ADDRESS
+              value: "true"
+          # What a restart must keep: the database with the open sessions and
+          # pending saves, the generated secrets under Data/.private and the
+          # converter's files. subPath keeps the disk's lost+found out of the
+          # PostgreSQL directory.
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+              subPath: postgresql
+            - name: data
+              mountPath: /var/www/euro-office/Data
+              subPath: data
+            - name: data
+              mountPath: /var/lib/euro-office/documentserver
+              subPath: lib
+          # The first start generates fonts and the database schema.
+          startupProbe:
+            httpGet:
+              path: /healthcheck
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthcheck
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthcheck
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          {{- with .resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        # Serves the editor under /office, since an Ingress has no standard way
+        # to remove a path prefix. The nginx of the same image, so there is
+        # nothing further to pull.
+        - name: office-proxy
+          image: {{ $image }}
+          imagePullPolicy: {{ .image.pullPolicy }}
+          command: ["nginx", "-e", "stderr", "-c", "/etc/office-proxy/nginx.conf"]
+          ports:
+            - name: office
+              containerPort: 8080
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: proxy-config
+              mountPath: /etc/office-proxy
+              readOnly: true
+            - name: proxy-tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet:
+              path: /
+              port: office
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 128Mi
+      {{- pick . "nodeSelector" "tolerations" "affinity" | toYaml | nindent 6 }}
+---
+# Port 80 is the editor at its root, for the API; 8080 is the editor under
+# /office, for browsers.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-service
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "oba.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: http
+    - name: office
+      protocol: TCP
+      port: 8080
+      targetPort: office
+{{- end }}
+{{- end }}
