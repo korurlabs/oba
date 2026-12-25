@@ -24,6 +24,7 @@ import java.util.Map;
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
@@ -202,6 +203,142 @@ class StalwartCalendarClientUnitTest {
 
             // Act and Assert: nothing found.
             assertThat(client.findEvent("token", "acc", "u1")).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Adding an invitation")
+    class AddInvitation {
+
+        @BeforeEach
+        void setUp() {
+            stalwart.answerMethod("CalendarEvent/parse", "{\"parsed\":{\"b1\":[" + EVENT + "]}}");
+            stalwart.answerMethod("Calendar/get", "{\"list\":[{\"id\":\"c1\"},{\"id\":\"c2\",\"isDefault\":true}]}");
+            stalwart.answerMethod("CalendarEvent/set", "{\"created\":{\"event\":{\"id\":\"e9\"}}}");
+        }
+
+        @Test
+        @DisplayName("The new event has the id the server gave it, and nobody is told")
+        void invitation_isAddedQuietly() {
+            // Act and Assert: added without a message to the organizer.
+            assertThat(client.addInvitation("token", "acc", "b1")).isEqualTo("e9");
+            assertThat(stalwart.callsOf("CalendarEvent/set").getFirst().path("sendSchedulingMessages").asBoolean(true))
+                    .isFalse();
+        }
+
+        @Test
+        @DisplayName("Fields Oba does not know are kept, and those of the server are not sent")
+        void wholeEvent_isAdded() {
+            // Act: add it.
+            client.addInvitation("token", "acc", "b1");
+
+            // Assert: the event of the file.
+            JsonNode event = stalwart.callsOf("CalendarEvent/set").getFirst().path("create").path("event");
+            assertThat(event.path("color").asString()).isEqualTo("teal");
+            assertThat(event.has("id")).isFalse();
+            assertThat(event.has("utcStart")).isFalse();
+        }
+
+        @Test
+        @DisplayName("It goes to the default calendar")
+        void defaultCalendar_isUsed() {
+            // Act: add it.
+            client.addInvitation("token", "acc", "b1");
+
+            // Assert: the second one.
+            assertThat(stalwart.callsOf("CalendarEvent/set").getFirst().path("create").path("event")
+                    .path("calendarIds").toString()).isEqualTo("{\"c2\":true}");
+        }
+
+        @Test
+        @DisplayName("Without a default calendar it goes to the first one")
+        void noDefaultCalendar_usesTheFirst() {
+            // Arrange: no calendar is marked.
+            stalwart.answerMethod("Calendar/get", "{\"list\":[{\"id\":\"c1\"},{\"id\":\"c2\"}]}");
+
+            // Act: add it.
+            client.addInvitation("token", "acc", "b1");
+
+            // Assert: the first one.
+            assertThat(stalwart.callsOf("CalendarEvent/set").getFirst().path("create").path("event")
+                    .path("calendarIds").toString()).isEqualTo("{\"c1\":true}");
+        }
+
+        @Test
+        @DisplayName("A file that is no invitation is a failure, and nothing is added")
+        void noInvitation_fails() {
+            // Arrange: the server cannot read it.
+            stalwart.answerMethod("CalendarEvent/parse", "{\"notParsable\":[\"b1\"]}");
+
+            // Act and Assert: nothing to add.
+            assertThatThrownBy(() -> client.addInvitation("token", "acc", "b1"))
+                    .isInstanceOf(BadGatewayException.class);
+            assertThat(stalwart.callsOf("CalendarEvent/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("The user of a full mailbox is told so")
+        void fullMailbox_isTold() {
+            // Arrange: no room for the event.
+            stalwart.answerMethod("CalendarEvent/set", "{\"notCreated\":{\"event\":{\"type\":\"overQuota\"}}}");
+
+            // Act and Assert: what helps.
+            assertThatThrownBy(() -> client.addInvitation("token", "acc", "b1"))
+                    .isInstanceOf(ValidationException.class).hasMessageContaining("full");
+        }
+
+        @Test
+        @DisplayName("An event the server refuses is a failure")
+        void refusedEvent_fails() {
+            // Arrange: not allowed.
+            stalwart.answerMethod("CalendarEvent/set", "{\"notCreated\":{\"event\":{\"type\":\"forbidden\"}}}");
+
+            // Act and Assert: refused.
+            assertThatThrownBy(() -> client.addInvitation("token", "acc", "b1"))
+                    .isInstanceOf(BadGatewayException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Answering an event")
+    class AnswerEvent {
+
+        @Test
+        @DisplayName("Only the user's own status changes, and the organizer is told")
+        void answer_changesOneField() {
+            // Arrange: the server takes it.
+            stalwart.answerMethod("CalendarEvent/set", "{\"updated\":{\"e1\":null}}");
+
+            // Act: accept, as a participant whose id has a slash.
+            boolean isFound = client.answerEvent("token", "acc", "e1", "a/b", "accepted");
+
+            // Assert: one field, with the slash escaped.
+            assertThat(isFound).isTrue();
+            JsonNode call = stalwart.callsOf("CalendarEvent/set").getFirst();
+            assertThat(call.path("sendSchedulingMessages").asBoolean()).isTrue();
+            assertThat(call.path("update").path("e1").toString())
+                    .isEqualTo("{\"participants/a~1b/participationStatus\":\"accepted\"}");
+        }
+
+        @Test
+        @DisplayName("An event that is gone is told apart from a failure")
+        void goneEvent_isNotFound() {
+            // Arrange: the user deleted it meanwhile.
+            stalwart.answerMethod("CalendarEvent/set", "{\"notUpdated\":{\"e1\":{\"type\":\"notFound\"}}}");
+
+            // Act and Assert: not found.
+            assertThat(client.answerEvent("token", "acc", "e1", "p1", "accepted")).isFalse();
+        }
+
+        @Test
+        @DisplayName("An answer the server refuses is a failure, so nobody believes the organizer knows it")
+        void refusedAnswer_fails() {
+            // Arrange: not allowed.
+            stalwart.answerMethod("CalendarEvent/set", "{\"notUpdated\":{\"e1\":{\"type\":\"forbidden\"}}}");
+
+            // Act and Assert: refused.
+            assertThatThrownBy(() -> client.answerEvent("token", "acc", "e1", "p1", "accepted"))
+                    .isInstanceOf(BadGatewayException.class);
         }
     }
 }
