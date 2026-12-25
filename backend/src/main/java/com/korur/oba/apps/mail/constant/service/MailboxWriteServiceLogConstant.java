@@ -17,9 +17,9 @@ public final class MailboxWriteServiceLogConstant {
     public static final String DRAFT_SAVING = "Saving a draft in place of {}";
     public static final String DRAFT_SAVED = "Saved draft {}";
     public static final String MAIL_SENDING = "Sending a mail from {}";
-    public static final String MAIL_SENT = "Sent mail {}";
+    public static final String MAIL_SENT = "Sending mail {} ended: outcome={}";
     public static final String REPLY_SENDING = "Sending a reply to mail {}";
-    public static final String REPLY_SENT = "Sent reply {} to mail {}";
-    public static final String FILE_UPLOADING = "Uploading a file of {} bytes";
     public static final String FILE_UPLOADED = "Uploaded file {}";
+    public static final String FILE_UPLOADING = "Uploading a file of {} bytes";
+    public static final String REPLY_SENT = "Sending reply {} to mail {} ended: outcome={}";
 }
