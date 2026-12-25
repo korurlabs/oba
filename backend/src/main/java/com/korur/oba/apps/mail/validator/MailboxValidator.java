@@ -69,6 +69,10 @@ import com.korur.oba.shrine.organization.entity.OrganizationMember;
 @RequiredArgsConstructor
 public class MailboxValidator {
 
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxValidator.class);
+
+    private final LoggingService loggingService;
+
     /**
      * Ensures a mail brings an invitation the user can answer.
      *
@@ -153,10 +157,6 @@ public class MailboxValidator {
             throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
         }
     }
-
-    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxValidator.class);
-
-    private final LoggingService loggingService;
 
     /**
      * Ensures there is a mail server, so the user learns that mail is off instead of getting an error.
