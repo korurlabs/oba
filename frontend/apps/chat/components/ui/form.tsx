@@ -155,7 +155,7 @@ const FormMessage = React.forwardRef<
     try {
       body = t(raw as Parameters<typeof t>[0]);
     } catch {
-      // Key not found — keep the raw string
+      // Key not found, keep the raw string
     }
   }
 
