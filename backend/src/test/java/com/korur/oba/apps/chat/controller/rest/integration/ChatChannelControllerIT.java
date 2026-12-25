@@ -194,12 +194,13 @@ class ChatChannelControllerIT extends AbstractTenantIT {
                     .andExpect(status().isOk())
                     .andReturn(), "$.data.version");
 
-            // Assert: it answers the stored version, above the one it was based on. A rename can raise the version
-            // by more than one, because the slug lookup flushes the new name before the new slug is written.
+            // Assert: each update writes the channel once, raising the version by exactly one, and the second
+            // answers the stored version.
             Long storedVersion = jdbcTemplate.queryForObject(
                     "SELECT version FROM kazan.chat_channels WHERE id = ?::uuid", Long.class, channelId);
-            assertThat(Long.parseLong(secondVersion)).isEqualTo(storedVersion)
-                    .isGreaterThan(Long.parseLong(returnedVersion));
+            assertThat(Long.parseLong(returnedVersion)).isEqualTo(1L);
+            assertThat(Long.parseLong(secondVersion)).isEqualTo(Long.parseLong(returnedVersion) + 1)
+                    .isEqualTo(storedVersion);
         }
     }
 }

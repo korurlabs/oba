@@ -22,10 +22,8 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
  *
  * Bigger picture:
  * The type and the visibility never change. Visibility is still accepted, as
- * null or PUBLIC, for clients that send it. A stale version is refused with
- * 409, so an admin who edits from an old copy does not overwrite a newer change.
- * The version is optional because installed mobile apps do not send it; it
- * becomes required once they are gone.
+ * null or PUBLIC, for clients that send it. A stale version answers 409, so an admin who edits from an
+ * old copy does not overwrite a newer change; installed mobile apps send none, which is not checked.
  *
  * @docType STANDARD
  * @author Merthan Tukus
