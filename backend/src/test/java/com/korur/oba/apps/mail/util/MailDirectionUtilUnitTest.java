@@ -68,11 +68,12 @@ class MailDirectionUtilUnitTest {
 
         @ParameterizedTest(name = "from {0} to {1}: {2}")
         @CsvSource({"Ayla@Example.test,berk@example.test,true", "info@example.test,berk@example.test,true",
-                "info@example.test,Ayla@example.test,false", "sales@example.test,berk@example.test,false",
-                "berk@example.test,ayla@example.test,false"})
-        @DisplayName("An archived mail is outgoing when the user sent it, from their own or from a shared address")
+                "info@example.test,Ayla@example.test,false", "Sales@example.test,berk@example.test,true",
+                "sales@example.test,ayla@example.test,false", "sales@other.test,berk@example.test,false",
+                "own@example.test,berk@example.test,false", "berk@example.test,ayla@example.test,false"})
+        @DisplayName("An archived mail is outgoing when the user sent it, from their own or from a shared address, which may be one they left")
         void archivedMail_dependsOnTheSender(String sender, String recipient, boolean isOutgoing) {
-            // Act and Assert: a mail a colleague sent to the user from info was received.
+            // Act and Assert: a mail a colleague sent to the user from a shared address was received.
             assertThat(MailDirectionUtil.isOutgoing(MAILBOXES, MailboxKey.OWN, MailboxFolder.ARCHIVE,
                     mail(sender, recipient))).isEqualTo(isOutgoing);
         }
