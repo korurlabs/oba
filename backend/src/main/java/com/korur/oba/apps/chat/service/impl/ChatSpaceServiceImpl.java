@@ -32,7 +32,7 @@ import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
-import com.korur.oba.apps.chat.validator.ChatValidator;
+import com.korur.oba.apps.chat.validator.ChatSpaceValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -76,7 +76,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     private final ChatSpaceMemberRepository chatSpaceMemberRepository;
     private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final ChatSpaceMapper chatSpaceMapper;
-    private final ChatValidator chatValidator;
+    private final ChatSpaceValidator chatSpaceValidator;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final AppAccessValidator appAccessValidator;
     private final ApplicationEventPublisher applicationEventPublisher;
@@ -112,19 +112,21 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // The organization's live spaces, in its order.
         List<ChatSpace> spaces = chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId);
         // An organization stays within its space limit.
-        chatValidator.ensureSpaceLimitNotReached(spaces.size());
+        chatSpaceValidator.ensureSpaceLimitNotReached(spaces.size());
         // The membership status of each requested user who belongs to the organization.
         Map<UUID, OrganizationMemberStatus> memberStatuses = organizationMemberQueryService.findStatusesByUserIds(
                 organizationId, request.memberIds());
         // Every requested user is an active member of the organization.
-        chatValidator.ensureSpaceMembersActive(request.memberIds(), memberStatuses);
+        chatSpaceValidator.ensureSpaceMembersActive(request.memberIds(), memberStatuses);
         // Every requested user may open Chat.
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, request.memberIds());
         // The new space goes last in the organization's order.
         int position = selectPositionAfterTheLastSpace(spaces);
-        // The space is stored with the caller as its creator.
-        ChatSpace space = chatSpaceRepository.save(chatSpaceMapper.toEntity(organizationId, user.getId(), position,
-                request));
+        // The space is mapped from the request, then placed last and credited to the caller.
+        ChatSpace newSpace = chatSpaceMapper.toEntity(organizationId, request);
+        newSpace.setPosition(position);
+        newSpace.setCreatedBy(user.getId());
+        ChatSpace space = chatSpaceRepository.save(newSpace);
         // The creator is always named, then the requested users, each once.
         List<UUID> peopleToName = buildPeopleToName(user.getId(), request.memberIds());
         // The named people read the new space from now on.

@@ -33,7 +33,8 @@ import com.korur.oba.support.RequestStatements;
  * read it and to anyone for an unknown space, while an admin outside a space sees its readers. A list of
  * five spaces runs as many statements as a list of two.
  * Proves the create: an admin creates a space that a named member then lists; a member may not create one.
- * A create past 50 spaces, naming a non-member or a member without Chat, or with a blank name is refused.
+ * A create past 50 spaces, naming a non-member or a member without Chat, with a blank name or with a null
+ * member ID is refused.
  *
  * Bigger picture:
  * The space rail of the Chat client is built from this list, so a space must never reach a user who
@@ -42,7 +43,7 @@ import com.korur.oba.support.RequestStatements;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @DisplayName("Chat space list and create")
 class ChatSpaceIT extends AbstractTenantIT {
@@ -240,6 +241,16 @@ class ChatSpaceIT extends AbstractTenantIT {
         // Act and Assert: the create is refused by the request validation.
         mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
                         "{\"name\":\"  \",\"memberIds\":[]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+    }
+
+    @Test
+    @DisplayName("A null entry among the member IDs is refused by the request validation")
+    void nullMemberId_isRefused() throws Exception {
+        // Act and Assert: the create is refused before any membership lookup.
+        mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Mine\",\"memberIds\":[null]}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
     }

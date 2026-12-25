@@ -181,20 +181,17 @@ class ChatSpaceMapperUnitTest {
     class ToEntity {
 
         @Test
-        @DisplayName("The name is stored trimmed in the given organization, at the given position and by the creator")
+        @DisplayName("The name is stored trimmed in the given organization")
         void request_buildsTrimmedSpaceOfTheOrganization() {
             // Arrange: a create request whose name has surrounding spaces.
             ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("  Engineering ", List.of());
-            UUID creatorId = UUID.randomUUID();
 
-            // Act: the request is mapped at position 7.
-            ChatSpace space = mapper.toEntity(organizationId, creatorId, 7, request);
+            // Act: the request is mapped.
+            ChatSpace space = mapper.toEntity(organizationId, request);
 
-            // Assert: the name is trimmed and the organization, position and creator are set.
+            // Assert: the name is trimmed and the organization is set.
             assertThat(space.getName()).isEqualTo("Engineering");
             assertThat(space.getOrganizationId()).isEqualTo(organizationId);
-            assertThat(space.getPosition()).isEqualTo(7);
-            assertThat(space.getCreatedBy()).isEqualTo(creatorId);
         }
     }
 

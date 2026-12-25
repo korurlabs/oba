@@ -22,8 +22,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// 2. Third-party
-
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.List;
@@ -62,7 +60,6 @@ import com.korur.oba.shrine.mention.dto.internal.MentionToken;
 import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
 import com.korur.oba.shrine.mention.enums.MentionEntityType;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 @ExtendWith(MockitoExtension.class)
 class ChatValidatorUnitTest {
@@ -907,63 +904,6 @@ class ChatValidatorUnitTest {
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("ensureSpaceMembersActive: only active members are named on a space")
-    class EnsureSpaceMembersActive {
-
-        @Test
-        @DisplayName("Users who are all ACTIVE members pass")
-        void activeMembers_pass() {
-            // Act and Assert: a user who is an ACTIVE member passes.
-            assertThatCode(() -> validator.ensureSpaceMembersActive(List.of(other.getId()),
-                    Map.of(other.getId(), OrganizationMemberStatus.ACTIVE))).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A user without a membership is refused")
-        void userWithoutMembership_isRefused() {
-            // Act and Assert: a user with no membership is refused with the space member code.
-            assertThatThrownBy(() -> validator.ensureSpaceMembersActive(List.of(other.getId()),
-                    Map.of()))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID.getCode());
-        }
-
-        @Test
-        @DisplayName("A member who is not ACTIVE is refused")
-        void disabledMember_isRefused() {
-            // Act and Assert: a DISABLED member is refused with the space member code.
-            assertThatThrownBy(() -> validator.ensureSpaceMembersActive(List.of(other.getId()),
-                    Map.of(other.getId(), OrganizationMemberStatus.DISABLED)))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("ensureSpaceLimitNotReached: an organization has at most 50 spaces")
-    class EnsureSpaceLimitNotReached {
-
-        @Test
-        @DisplayName("An organization below the limit may add a space")
-        void belowLimit_passes() {
-            // Act and Assert: one space below the limit passes.
-            assertThatCode(() -> validator.ensureSpaceLimitNotReached(ChatConstant.MAX_SPACES_PER_ORGANIZATION - 1)).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("An organization at the limit is refused another space")
-        void atLimit_isRefused() {
-            // Act and Assert: an organization at the limit is refused with the limit code.
-            assertThatThrownBy(() -> validator.ensureSpaceLimitNotReached(ChatConstant.MAX_SPACES_PER_ORGANIZATION))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_LIMIT_REACHED.getCode());
         }
     }
 
