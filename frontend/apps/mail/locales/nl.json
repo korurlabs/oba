@@ -102,6 +102,7 @@
       "draftSaved": "Concept bewaard",
       "errors": {
         "undoTooLate": "Dit kan niet meer ongedaan worden gemaakt.",
+        "noDrive": "Je hebt geen toegang tot Drive. Vraag je beheerder erom.",
         "senderRefused": "Je kunt niet vanaf dit adres versturen.",
         "recipientInvalid": "Dit is geen volledig mailadres.",
         "notSent": "De mailserver heeft deze mail niet geaccepteerd. Hij is niet verzonden.",
