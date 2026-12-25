@@ -1015,7 +1015,6 @@ export type ChatPinSignal = z.infer<typeof chatPinSignalSchema>;
 export type ChatTypingSignal = z.infer<typeof chatTypingSignalSchema>;
 export type ChatPresenceSignal = z.infer<typeof chatPresenceSignalSchema>;
 export type ChatChannelSignal = z.infer<typeof chatChannelSignalSchema>;
-export type ChatSpaceSignal = z.infer<typeof chatSpaceSignalSchema>;
 export type ChatSignal = z.infer<typeof chatSignalSchema>;
 export type ChatUnreadSignal = z.infer<typeof chatUnreadSignalSchema>;
 export type ChatThreadMembershipSignal = z.infer<typeof chatThreadMembershipSignalSchema>;
