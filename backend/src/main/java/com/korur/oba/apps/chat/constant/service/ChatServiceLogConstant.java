@@ -121,8 +121,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACES_LISTED = "Chat spaces listed: {}";
     public static final String CHAT_SPACES_MAPPING = "Mapping chat spaces: {}";
     public static final String CHAT_SPACES_MAPPED = "Mapped chat spaces: {}";
-    public static final String CHAT_SPACE_CREATING = "Chat space create requested: organization {}, named members: {}";
-    public static final String CHAT_SPACE_CREATED = "Chat space created: space {}, organization {}, position {}";
+    public static final String CHAT_SPACE_CREATING = "Chat space create requested: named members: {}";
+    public static final String CHAT_SPACE_CREATED = "Chat space created: space {}, position {}";
     public static final String CHAT_SPACE_UPDATING = "Chat space rename requested: space {}";
     public static final String CHAT_SPACE_UPDATED = "Chat space renamed: space {}";
     public static final String CHAT_SPACE_DELETING = "Chat space delete requested: space {}";

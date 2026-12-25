@@ -355,8 +355,8 @@ public final class ChatExceptionLogConstant {
     // ── Spaces ───────────────────────────────────────────────────────────────
     public static final String CHAT_SPACE_NOT_FOUND = "Chat space not found: spaceId={}, organizationId={}";
     public static final String CHAT_SPACE_NOT_READ = "Chat space not read by user: spaceId={}, userId={}";
-    public static final String CHAT_SPACE_LIMIT_REACHED = "Chat space limit reached: organizationId={}, spaces={}";
+    public static final String CHAT_SPACE_LIMIT_REACHED = "Chat space limit reached: spaces={}";
     public static final String CHAT_SPACE_NOT_EMPTY = "Chat space still holds channels: spaceId={}";
-    public static final String CHAT_SPACE_MEMBER_NOT_ACTIVE = "Chat space member is no active member of the organization: userId={}, organizationId={}";
-    public static final String CHAT_SPACE_SIGNAL_PUBLISH_FAILED = "Chat space signal publish failed: type={}, organizationId={}, spaceId={}";
+    public static final String CHAT_SPACE_MEMBER_NOT_ACTIVE = "Chat space member is no active member of the organization: userId={}";
+    public static final String CHAT_SPACE_SIGNAL_PUBLISH_FAILED = "Chat space signal publish failed: type={}, spaceId={}";
 }
