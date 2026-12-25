@@ -4,13 +4,18 @@ package com.korur.oba.apps.mail.helper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
@@ -59,19 +64,24 @@ class MailUndoTokenHelperUnitTest {
     @DisplayName("Reading it")
     class Read {
 
-        @Test
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("com.korur.oba.apps.mail.helper.MailUndoTokenHelperUnitTest#wrongTokens")
         @DisplayName("Anything that is no token of Oba undoes nothing")
-        void otherText_throwsNotFound() {
-            // Arrange: no Base64, no JSON, no mails, a mail without its state, and more mails than a change touches.
-            List<String> tokens = List.of("%%%", tokenOf("hello"), tokenOf("{}"),
-                    tokenOf("{\"restores\":[{\"mailId\":\"own.m1\"}]}"),
-                    tokenOf("{\"restores\":[" + String.join(",", List.of(RESTORE, RESTORE, RESTORE, RESTORE, RESTORE))
-                            + "]}"));
-            for (String token : tokens) {
-
-                // Act and Assert: the same answer for each.
-                assertThatThrownBy(() -> helper.read(token)).isInstanceOf(NotFoundException.class);
-            }
+        void otherText_throwsNotFound(String what, String token) {
+            // Act and Assert: the same answer for each.
+            assertThatThrownBy(() -> helper.read(token)).isInstanceOf(NotFoundException.class);
         }
+    }
+
+    static Stream<Arguments> wrongTokens() {
+        return Stream.of(Arguments.of("no Base64", "%%%"), Arguments.of("no JSON", tokenOf("hello")),
+                Arguments.of("no list", tokenOf("{}")),
+                Arguments.of("no mails", tokenOf("{\"restores\":[]}")), Arguments.of("the word null", tokenOf("null")),
+                Arguments.of("an empty place among the mails", tokenOf("{\"restores\":[null]}")),
+                Arguments.of("an empty place among the folders", tokenOf(
+                        "{\"restores\":[{\"mailId\":\"own.m1\",\"folderIds\":[null],\"keywords\":{}}]}")),
+                Arguments.of("a mail without its state", tokenOf("{\"restores\":[{\"mailId\":\"own.m1\"}]}")),
+                Arguments.of("more mails than a change touches", tokenOf("{\"restores\":["
+                        + String.join(",", Collections.nCopies(5, RESTORE)) + "]}")));
     }
 }

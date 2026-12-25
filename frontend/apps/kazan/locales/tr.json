@@ -503,6 +503,26 @@
     },
     "drill": {
       "section": "Tatbikat",
+      "start": {
+        "button": "Tatbikatı başlat",
+        "title": "Bu tatbikatı başlat",
+        "description": "Ajan önce bir plan yazar. Bir yönetici veya inceleyici ajan planı onayladığında tatbikatı yürütür.",
+        "agent": "Ajan",
+        "agentPlaceholder": "Bir ajan seçin",
+        "confirm": "Başlat",
+        "noAgents": "Bu panoda tatbikat başlatabilecek bir ajan yok. Önce panoya rutini olan bir ajan ekleyin.",
+        "unsaved": "Ajan kaydedilmiş biletle çalışır. İhtiyacı varsa önce değişikliklerinizi kaydedin.",
+        "requested": "Tatbikat ajana verildi. Planını Agents uygulamasından takip edin.",
+        "loading": "Panonun ajanları yükleniyor",
+        "loadFailed": "Panonun ajanları yüklenemedi.",
+        "retry": "Tekrar dene",
+        "refusals": {
+          "agentNotStartable": "Bu ajan şu anda başlatılamıyor. Başka bir ajan seçin.",
+          "alreadyRunning": "Bu tatbikat üzerinde zaten bir ajan çalışıyor.",
+          "notToDo": "Yalnızca Yapılacak durumundaki bir tatbikat başlatılabilir.",
+          "planApproved": "Bu tatbikatın zaten onaylanmış bir planı var. Agents uygulamasından takip edin."
+        }
+      },
       "type": "Tatbikat türü",
       "typePlaceholder": "Bir tatbikat türü seçin",
       "runbook": "Runbook",
@@ -832,29 +852,8 @@
     "noBoardsDescription": "Panolar biletlerinizi, sprintlerinizi ve backlog'unuzu bir arada tutar. İşinizi düzenlemeye başlamak için bir pano oluşturun.",
     "createBoard": "İlk panonuzu oluşturun",
     "apps": {
-      "kagi": {
-        "name": "Vault",
-        "description": "Parolalar, gizli anahtarlar ve sertifikalar tek bir yerde"
-      },
-      "kaya": {
-        "name": "Agents",
-        "description": "Tüm ajanlarımızı yönettiğimiz, 7/24 çalışan ajan platformumuz"
-      },
-      "kazan": {
-        "name": "Operate",
-        "description": "Biletler, olay yönetimi, dokümanlar ve mesajlaşma"
-      },
-      "kalkan": {
-        "name": "Pages",
-        "description": "ISO 27001 uyumu, diğer standartlar yakında"
-      },
-      "otag": {
-        "name": "Otag",
-        "description": "İş yönetimi: sözleşmeler ve sosyal medya gönderileri"
-      },
       "betiks": {
-        "name": "Betiks",
-        "description": "Değerlerimiz ve çalışma biçimimiz, çevrimiçi kitap olarak"
+        "name": "Betiks"
       }
     },
     "links": {

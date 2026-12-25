@@ -15,10 +15,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record MailboxDraftResponse(
 
         @Schema(description = "The draft's id, which is a new one after every save: a mail on the server never changes",
+                example = "own.eaaaaac",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String draftId,
 
-        @Schema(description = "The token that undoes the save", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The token that undoes the save",
+                example = "eyJyZXN0b3JlcyI6W3sibWFpbElkIjoib3duLmVhYWFhYWIiLCJmb2xkZXJJZHMiOlsiYS",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         String undoToken
 ) {
 }
