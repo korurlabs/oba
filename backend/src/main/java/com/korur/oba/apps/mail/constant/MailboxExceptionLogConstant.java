@@ -31,7 +31,8 @@ public final class MailboxExceptionLogConstant {
     public static final String SENDING_UNCLEAR = "It is not known whether the mail server took mail {}";
     public static final String SENDING_IN_HAND = "Mail {} is being sent by another request";
     public static final String SENDING_UNSETTLED = "An earlier request may still be sending mail {}";
-    public static final String COPY_NOT_DISCARDED = "The copy of the unsent mail {} stays where it is: cause={}";
+    public static final String COPY_NOT_DISCARDED =
+            "The copy of the unsent mail {} stays where it is: cause={}";
     public static final String SENDING_UNREAD = "Mail {} was sent, but its sending could not be read: cause={}";
     public static final String SEND_ID_MISSING = "A mail to send came without an id of its own";
     public static final String DRAFT_NOT_FOUND = "The user has no draft {}";
