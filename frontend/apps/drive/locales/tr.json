@@ -3,9 +3,16 @@
     "description": "Organizasyonunuzun belgeleri, klasörleri ve şablonları"
   },
   "sidebar": {
-    "navigation": "Gezinme",
-    "documents": "Belge",
-    "templates": "Şablon",
+    "navigation": "Drive gezintisi",
+    "navigationHint": "Dosyalarınız, klasörleriniz ve şablonlarınız",
+    "myFiles": "Dosyalarım",
+    "recent": "Son değişenler",
+    "templatesSection": "Şablonlar",
+    "gallery": "Galeri",
+    "foldersSection": "Klasörler",
+    "foldersLoading": "Klasörler yükleniyor...",
+    "foldersError": "Klasörler yüklenemedi",
+    "showSubfolders": "{name} içindeki klasörleri göster",
     "language": "Dil"
   },
   "errors": {
@@ -172,7 +179,8 @@
         "tooLarge": "{name} 250 MB'tan büyük olduğu için yüklenmedi.",
         "failed": "{name} yüklenmedi: {reason}",
         "failedReason": "yükleme başarısız oldu."
-      }
+      },
+      "pick": "Dosya yükle"
     },
     "errors": {
       "notFound": "Bu belge artık mevcut değil.",
@@ -298,7 +306,8 @@
         "description": "Klasör boş ve herkes için silinir. Bu işlem geri alınamaz.",
         "notEmpty": "Bu klasörde hâlâ {folders, plural, =0 {{documents, plural, other {# belge}}} other {# klasör{documents, plural, =0 {} other { ve # belge}}}} var. Önce bunları taşıyın veya silin.",
         "confirm": "Klasörü sil"
-      }
+      },
+      "newFolderItem": "Klasör"
     },
     "editor": {
       "title": "Belgeyi düzenle",

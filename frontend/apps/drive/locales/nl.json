@@ -3,9 +3,16 @@
     "description": "Documenten, mappen en sjablonen van je organisatie"
   },
   "sidebar": {
-    "navigation": "Navigatie",
-    "documents": "Document",
-    "templates": "Sjabloon",
+    "navigation": "Navigatie van Drive",
+    "navigationHint": "Je bestanden, mappen en sjablonen",
+    "myFiles": "Mijn bestanden",
+    "recent": "Recent",
+    "templatesSection": "Sjablonen",
+    "gallery": "Galerij",
+    "foldersSection": "Mappen",
+    "foldersLoading": "Mappen laden...",
+    "foldersError": "De mappen konden niet worden geladen",
+    "showSubfolders": "De mappen in {name} tonen",
     "language": "Taal"
   },
   "errors": {
@@ -172,7 +179,8 @@
         "tooLarge": "{name} is groter dan 250 MB en is niet geüpload.",
         "failed": "{name} is niet geüpload: {reason}",
         "failedReason": "het uploaden is mislukt."
-      }
+      },
+      "pick": "Bestanden uploaden"
     },
     "errors": {
       "notFound": "Dit document bestaat niet meer.",
@@ -298,7 +306,8 @@
         "description": "De map is leeg en wordt voor iedereen verwijderd. Dit kan niet ongedaan worden gemaakt.",
         "notEmpty": "Deze map bevat nog {folders, plural, =0 {geen mappen} one {# map} other {# mappen}} en {documents, plural, =0 {geen documenten} one {# document} other {# documenten}}. Verplaats of verwijder ze eerst.",
         "confirm": "Map verwijderen"
-      }
+      },
+      "newFolderItem": "Map"
     },
     "editor": {
       "title": "Document bewerken",

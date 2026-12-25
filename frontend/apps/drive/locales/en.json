@@ -3,9 +3,16 @@
     "description": "Documents, folders and templates of your organization"
   },
   "sidebar": {
-    "navigation": "Navigation",
-    "documents": "Document",
-    "templates": "Template",
+    "navigation": "Drive navigation",
+    "navigationHint": "Your files, folders and templates",
+    "myFiles": "My files",
+    "recent": "Recent",
+    "templatesSection": "Templates",
+    "gallery": "Gallery",
+    "foldersSection": "Folders",
+    "foldersLoading": "Loading folders...",
+    "foldersError": "The folders could not be loaded",
+    "showSubfolders": "Show the folders in {name}",
     "language": "Language"
   },
   "errors": {
@@ -172,7 +179,8 @@
         "tooLarge": "{name} is larger than 250 MB and was not uploaded.",
         "failed": "{name} was not uploaded: {reason}",
         "failedReason": "the upload failed."
-      }
+      },
+      "pick": "Upload files"
     },
     "errors": {
       "notFound": "This document no longer exists.",
@@ -298,7 +306,8 @@
         "description": "The folder is empty and is deleted for everyone. This cannot be undone.",
         "notEmpty": "This folder still holds {folders, plural, =0 {no folders} one {# folder} other {# folders}} and {documents, plural, =0 {no documents} one {# document} other {# documents}}. Move or delete them first.",
         "confirm": "Delete folder"
-      }
+      },
+      "newFolderItem": "Folder"
     },
     "editor": {
       "title": "Edit document",
