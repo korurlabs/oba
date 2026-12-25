@@ -1,0 +1,234 @@
+package com.korur.oba.connect.stalwart.client;
+
+// 1. Framework-level
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
+import org.springframework.web.client.RestClient;
+
+// 3. Java SDK
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+
+// 4. Internal
+import com.korur.oba.connect.stalwart.config.StalwartConfig;
+import com.korur.oba.connect.stalwart.constant.StalwartConstant;
+import com.korur.oba.connect.stalwart.dto.StalwartAccount;
+import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
+import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
+import com.korur.oba.connect.stalwart.dto.StalwartSession;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
+import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.support.StalwartServerStub;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+
+@DisplayName("Speaking JMAP with Stalwart")
+class StalwartJmapClientUnitTest {
+
+    private static final String AYLA = "token-of-ayla";
+    private static final String BERK = "token-of-berk";
+    private static final StalwartMethodCall READ_AYLAS_MAIL = new StalwartMethodCall("Email/get",
+            Map.of("accountId", "acc-ayla", "ids", List.of("m1")), "read");
+
+    private final LoggingService loggingService = mock(LoggingService.class);
+    private final StalwartProperties properties = new StalwartProperties();
+    private StalwartServerStub stalwart;
+    private StalwartJmapClient client;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        stalwart = new StalwartServerStub();
+        stalwart.allow(AYLA, Map.entry("acc-ayla", "ayla@example.test"), Map.of("acc-info", "info@example.test"));
+        stalwart.allow(BERK, Map.entry("acc-berk", "berk@example.test"), Map.of());
+        properties.setInternalUrl(stalwart.url() + "/");
+        client = new StalwartConfig(loggingService).stalwartJmapClient(RestClient.builder(), properties);
+    }
+
+    @AfterEach
+    void tearDown() {
+        stalwart.close();
+    }
+
+    @Nested
+    @DisplayName("Reading which mailboxes a token opens")
+    class FindSession {
+
+        @Test
+        @DisplayName("The user's own mailbox and their shared one come from the session of their own token")
+        void userInAGroup_findsBothMailboxes() {
+            // Act: read Ayla's session.
+            StalwartSession session = client.findSession(AYLA);
+
+            // Assert: her own mailbox and the shared one, asked with her token and nothing else.
+            assertThat(session.ownAccount()).isEqualTo(new StalwartAccount("acc-ayla", "ayla@example.test", true));
+            assertThat(session.accounts()).containsExactlyInAnyOrder(session.ownAccount(),
+                    new StalwartAccount("acc-info", "info@example.test", false));
+            assertThat(stalwart.requests()).singleElement()
+                    .satisfies(request -> assertThat(request.authorization()).isEqualTo("Bearer " + AYLA));
+        }
+
+        @Test
+        @DisplayName("An expired or unknown token is refused as not signed in")
+        void tokenNotAccepted_throwsUnauthorized() {
+            // Act and Assert: the server's 401 stays a 401, with the one code every 401 has.
+            assertThatThrownBy(() -> client.findSession("expired"))
+                    .isInstanceOf(UnauthorizedException.class)
+                    .hasMessage(ExceptionSecurityError.UNAUTHORIZED.getMessage());
+        }
+
+        @Test
+        @DisplayName("A server that refuses the user answers forbidden")
+        void serverRefusesUser_throwsForbidden() {
+            // Arrange: Stalwart refuses, as for a blocked account.
+            stalwart.failWith(403);
+
+            // Act and Assert: the caller is told they may not.
+            assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(ForbiddenException.class);
+        }
+
+        @Test
+        @DisplayName("A sign-in without a mailbox of its own opens none, even when it shares one")
+        void noOwnMailbox_throwsNotFound() {
+            // Arrange: the session lists a shared mailbox and names no primary one.
+            stalwart.answerSession(AYLA, """
+                    {"accounts":{"acc-info":{"name":"info@example.test","isPersonal":false}},"primaryAccounts":{}}""");
+
+            // Act and Assert: there is no mailbox to work in.
+            assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(NotFoundException.class);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"[]", "<html>"})
+        @DisplayName("An answer that is no JSON object is a failure of the mail server")
+        void answerWithoutObject_throwsBadGateway(String answer) {
+            // Arrange: a list, or text that is no JSON.
+            stalwart.answerSession(AYLA, answer);
+
+            // Act and Assert: nothing is read from it.
+            assertThatThrownBy(() -> client.findSession(AYLA)).isInstanceOf(BadGatewayException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Calling methods")
+    class Call {
+
+        @Test
+        @DisplayName("Each call gets the answer that carries its id")
+        void twoCalls_answersByCallId() {
+            // Arrange: the server knows two methods.
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"}]}");
+            stalwart.answerMethod("Mailbox/get", "{\"list\":[]}");
+
+            // Act: call both in one request.
+            StalwartMethodAnswers answers = client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL,
+                    new StalwartMethodCall("Mailbox/get", Map.of("accountId", "acc-ayla"), "boxes")));
+
+            // Assert: both answers, from one request to the internal address.
+            assertThat(answers.find("read").path("list").path(0).path("id").asString()).isEqualTo("m1");
+            assertThat(answers.find("boxes").path("list").isEmpty()).isTrue();
+            assertThat(stalwart.requests()).singleElement()
+                    .satisfies(request -> assertThat(request.path()).isEqualTo("/jmap/"));
+        }
+
+        @Test
+        @DisplayName("Another user's mailbox is refused as one that does not exist")
+        void anotherUsersMailbox_throwsNotFound() {
+            // Arrange: the mail exists.
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"}]}");
+
+            // Act and Assert: Berk's token does not open Ayla's mailbox.
+            assertThatThrownBy(() -> client.call(BERK, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("A mailbox the user may only read refuses a change as not allowed, not as missing")
+        void readOnlyMailbox_throwsForbidden() {
+            // Arrange: the server lets Ayla read this mailbox, but not change it.
+            stalwart.refuseMethod("Email/get", "accountReadOnly");
+
+            // Act and Assert: she knows the mailbox, so nothing is hidden from her.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(ForbiddenException.class)
+                    .hasMessage(ExceptionDomainStalwartError.SEC_ACCESS_REFUSED.getMessage());
+        }
+
+        @Test
+        @DisplayName("A method the server refuses for another reason is a failure of the mail server")
+        void unknownMethod_throwsBadGateway() {
+            // Act and Assert: the stub knows no method, so it answers an error.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("A method the server leaves unanswered fails the request")
+        void missingAnswer_throwsBadGateway() {
+            // Arrange: the server answers the request, but not the method in it.
+            stalwart.answerMethod("Email/get");
+
+            // Act and Assert: no caller works with the gap.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("A redirect is not followed, because the request carries the user's token")
+        void redirect_isNotFollowed() {
+            // Arrange: the server sends the caller to another address.
+            stalwart.failWith(307);
+
+            // Act and Assert: the call fails.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(BadGatewayException.class);
+
+            // Assert: the other address was never asked.
+            assertThat(stalwart.requests()).singleElement()
+                    .satisfies(request -> assertThat(request.path()).isEqualTo("/jmap/"));
+        }
+
+        @Test
+        @DisplayName("A server that is down is a bad gateway")
+        void serverDown_throwsBadGateway() {
+            // Arrange: nothing listens any more.
+            stalwart.close();
+
+            // Act and Assert: the caller may try again later.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("Neither the server's answer nor the token reaches the log")
+        void serverError_logsNoAnswerAndNoToken() {
+            // Arrange: the error answer quotes a subject.
+            stalwart.failWith(500);
+
+            // Act: the call fails.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(BadGatewayException.class);
+
+            // Assert: no argument of any log call holds the subject or the token.
+            assertThat(Mockito.mockingDetails(loggingService).getInvocations())
+                    .isNotEmpty()
+                    .allSatisfy(invocation -> assertThat(List.of(invocation.getArguments()).toString())
+                            .doesNotContain("secret subject", AYLA));
+        }
+    }
+}
