@@ -42,7 +42,6 @@ import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 @DisplayName("The checks of the Mail app")
 class MailboxValidatorUnitTest {
@@ -149,31 +148,23 @@ class MailboxValidatorUnitTest {
     @DisplayName("What the mail server says of a mail to send")
     class EnsureTaken {
 
-        private final List<StalwartEmailAddress> recipients = List.of(
-                new StalwartEmailAddress(null, "berk@example.test"), new StalwartEmailAddress(null, "Selin@Out.test"));
-
         @Test
         @DisplayName("Without a refusal the mail was taken")
         void noRefusal_passes() {
             // Act and Assert: nothing is thrown.
-            assertThatCode(() -> bench.validator.ensureTaken(new StalwartSentEmail("m9", "s1", null), recipients))
+            assertThatCode(() -> bench.validator.ensureTaken(new StalwartSentEmail("m9", "s1", null), List.of()))
                     .doesNotThrowAnyException();
         }
 
         @Test
-        @DisplayName("Only the addresses outside the organization are named")
-        void outsideAddress_isNamed() {
-            // Arrange: the words of the server.
-            StalwartSentEmail sent = new StalwartSentEmail("m9", null,
-                    "this server only delivers mail to its own domains, and out.test is not one of them.");
+        @DisplayName("A refusal for an address is no error, because the answer names the address")
+        void outsideAddress_passes() {
+            // Arrange: a refusal of the server.
+            StalwartSentEmail sent = new StalwartSentEmail("m9", null, "not one of its own domains");
 
-            // Act: check it.
-            ValidationException refusal = catchThrowableOfType(ValidationException.class,
-                    () -> bench.validator.ensureTaken(sent, recipients));
-
-            // Assert: Selin, not Berk.
-            assertThat(refusal).hasMessage(ExceptionDomainMailError.VAL_RECIPIENT_OUTSIDE.getMessage());
-            assertThat(refusal.getErrorValues()).isEqualTo(Map.of("recipients", List.of("Selin@Out.test")));
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureTaken(sent, List.of("selin@out.test")))
+                    .doesNotThrowAnyException();
         }
 
         @ParameterizedTest
@@ -184,7 +175,7 @@ class MailboxValidatorUnitTest {
             StalwartSentEmail sent = new StalwartSentEmail("m9", null, reason);
 
             // Act and Assert: not sent.
-            assertThatThrownBy(() -> bench.validator.ensureTaken(sent, recipients))
+            assertThatThrownBy(() -> bench.validator.ensureTaken(sent, List.of()))
                     .isInstanceOf(ValidationException.class)
                     .hasMessage(ExceptionDomainMailError.VAL_MAIL_NOT_SENT.getMessage());
         }
@@ -410,31 +401,6 @@ class MailboxValidatorUnitTest {
             assertThatThrownBy(() -> bench.validator.ensureSettled(false, "send-1@example.test"))
                     .isInstanceOf(BadGatewayException.class)
                     .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
-        }
-    }
-
-    @Nested
-    @DisplayName("A mail that some addresses refused")
-    class EnsureReceived {
-
-        @Test
-        @DisplayName("One that was not stopped went out")
-        void sentMail_passes() {
-            // Act and Assert: nothing is thrown.
-            assertThatCode(() -> bench.validator.ensureReceived(false, List.of("nobody@example.test"), "m9"))
-                    .doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("One that was stopped names the addresses")
-        void stoppedMail_isRefused() {
-            // Act: check it.
-            ValidationException refusal = catchThrowableOfType(ValidationException.class,
-                    () -> bench.validator.ensureReceived(true, List.of("nobody@example.test"), "m9"));
-
-            // Assert: the user can correct them.
-            assertThat(refusal).hasMessage(ExceptionDomainMailError.VAL_RECIPIENT_REFUSED.getMessage());
-            assertThat(refusal.getErrorValues()).isEqualTo(Map.of("recipients", List.of("nobody@example.test")));
         }
     }
 }
