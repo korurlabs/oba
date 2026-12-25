@@ -63,12 +63,9 @@ export function useChatSidePanel({ threadOpen, onCloseThread }: {
   const open = useCallback(
     (kind: ChatSidePanelKind) => {
       if (threadOpen) onCloseThread();
-      if (kind === "members" && wide) {
-        writeMembersHidden(false);
-        setChosen(null);
-      } else {
-        setChosen(kind);
-      }
+      const standsByItself = kind === "members" && wide;
+      if (standsByItself) writeMembersHidden(false);
+      setChosen(standsByItself ? null : kind);
     },
     [onCloseThread, threadOpen, wide],
   );
