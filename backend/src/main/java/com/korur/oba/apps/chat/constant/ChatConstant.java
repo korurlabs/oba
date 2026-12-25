@@ -314,7 +314,7 @@ public final class ChatConstant {
     public static final int MAX_ORGANIZATION_GROUPS_PER_SPACE = 50;
 
     /**
-     * Most live groups (sections) a space may have, so its channel column stays short enough to scan.
+     * Most live groups a space may have, so its channel column stays short enough to scan.
      *
      * @docType STANDARD
      * @author Merthan Tukus

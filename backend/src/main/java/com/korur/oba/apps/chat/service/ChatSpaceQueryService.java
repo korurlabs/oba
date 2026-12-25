@@ -115,7 +115,7 @@ public interface ChatSpaceQueryService {
     ChatSpace getEntityById(UUID organizationId, UUID spaceId);
 
     /**
-     * Finds a live group (section) of one of an organization's spaces.
+     * Finds a live group of one of an organization's spaces.
      *
      * @docType STANDARD
      * @author Merthan Tukus

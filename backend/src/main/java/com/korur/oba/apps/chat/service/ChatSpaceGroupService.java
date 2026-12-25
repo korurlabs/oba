@@ -14,7 +14,7 @@ import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Write operations for the groups (sections) of a chat space, which order
+ * Write operations for the groups of a chat space, which order
  * its channels under collapsible labels. A create and a rename answer the
  * space, whose groups are part of it; a delete answers nothing.
  *

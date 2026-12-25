@@ -283,7 +283,7 @@ public class ChatSpaceValidator {
 
     /**
      * Purpose:
-     * Ensures a space has room for one more group (section).
+     * Ensures a space has room for one more group.
      *
      * Bigger picture:
      * A space's channel column stays short enough to scan, so a space holds
