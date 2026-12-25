@@ -6,11 +6,9 @@ import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import { usePathname } from "@oba/shared/libs/i18n/navigation";
 import {
-  addChatChannelMembers,
   createChatChannel,
   deleteChatChannel,
   listChatChannels,
-  removeChatChannelMember,
   requireChatData,
   updateChatChannel,
 } from "../api";
@@ -24,7 +22,7 @@ import {
   type ChatChannelUpdateRequest,
 } from "../schemas";
 import { CHAT_KEYS } from "./query-keys";
-import { useChatMeId, useChatOrganizationId } from "./use-chat-messages";
+import { useChatOrganizationId } from "./use-chat-messages";
 
 // Channel writes show their result in the channel list and the open dialog,
 // so they confirm nothing with a success toast. Every write is sent from a
@@ -64,7 +62,7 @@ function replaceChannel(queryClient: QueryClient, orgId: string, channel: ChatCh
 
 /**
  * Drops the cached content of a channel the reader can no longer read
- * (deleted, or left): its message lists, pins, thread lists and member lists.
+ * (deleted): its message lists, pins, thread lists and member lists.
  * A later read of it is 404 `KAZ_NOT_015`, so nothing is refetched.
  */
 function removeChannelContent(queryClient: QueryClient, orgId: string, channelId: string): void {
@@ -87,9 +85,9 @@ function chatServedChannels(channels: ChatChannelResponse[]): ChatChannelRespons
 }
 
 /**
- * The channels the reader sees, in creation order: every public channel, the
- * private channels the reader is on, and for OWNER and ADMIN every private
- * channel (`member` false until they add themselves). Only GENERAL channels
+ * The channels the reader sees, in creation order: the
+ * channels of the reader's spaces, and for OWNER and ADMIN every other channel
+ * too (`member` false while they do not read its space). Only GENERAL channels
  * are returned: the daily updates and pull requests channels are Kazan's and
  * stay there. The cache keeps the server's whole list, so a realtime signal
  * about any channel still finds it. The sidebar reads it on every page, so
@@ -137,7 +135,7 @@ export function useChatReadableChannelId(): string | undefined {
   return useContext(ChatReadableChannelContext);
 }
 
-// ── Mutations (OWNER and ADMIN, except leaving) ─────────────────────
+// ── Mutations (OWNER and ADMIN) ─────────────────────────────────────
 
 export function useCreateChatChannel() {
   const queryClient = useQueryClient();
@@ -202,67 +200,6 @@ export function useDeleteChatChannel() {
         queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(organizationId) }),
         queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(organizationId) }),
         queryClient.invalidateQueries({ queryKey: CHAT_KEYS.searchAll(organizationId) }),
-      ]);
-    },
-    onError: toastError,
-  });
-}
-
-export interface ChatChannelMembersVariables {
-  channelId: string;
-  userIds: string[];
-}
-
-/** Adds users to a private channel's member list. */
-export function useAddChatChannelMembers() {
-  const queryClient = useQueryClient();
-  const orgId = useChatOrganizationId();
-
-  return useMutation({
-    mutationFn: async ({ channelId, userIds }: ChatChannelMembersVariables) =>
-      requireChatData(await addChatChannelMembers(channelId, { userIds })),
-    onSuccess: async (channel: ChatChannelResponse) => {
-      const organizationId = requireOrgId(orgId);
-      replaceChannel(queryClient, organizationId, channel);
-      // An admin who added themselves now reads the channel and has counts for it.
-      await Promise.all([
-        invalidateChannelMembers(queryClient, organizationId, channel.id),
-        queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(organizationId) }),
-      ]);
-    },
-    onError: toastError,
-  });
-}
-
-export interface ChatChannelMemberVariables {
-  channelId: string;
-  userId: string;
-}
-
-/**
- * Removes a user from a private channel's member list (OWNER and ADMIN), or
- * lets the reader leave it (`userId` is the reader). After leaving, the
- * reader's cached content of the channel is dropped.
- */
-export function useRemoveChatChannelMember() {
-  const queryClient = useQueryClient();
-  const orgId = useChatOrganizationId();
-  const meId = useChatMeId();
-
-  return useMutation({
-    mutationFn: async ({ channelId, userId }: ChatChannelMemberVariables) => {
-      await removeChatChannelMember(channelId, userId);
-    },
-    onSuccess: async (_: void, { channelId, userId }: ChatChannelMemberVariables) => {
-      const organizationId = requireOrgId(orgId);
-      if (userId === meId) {
-        removeChannelContent(queryClient, organizationId, channelId);
-      } else {
-        await invalidateChannelMembers(queryClient, organizationId, channelId);
-      }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(organizationId) }),
-        queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(organizationId) }),
       ]);
     },
     onError: toastError,
