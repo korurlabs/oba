@@ -1372,14 +1372,16 @@ class ChatRealtimeListenerUnitTest {
             assertThat(handler.isAnnotationPresent(Async.class)).isFalse();
         }
 
-        @Test
-        @DisplayName("Removed members have their channel subscriptions checked again")
-        void membersRemoved_checksTheChannelSubscriptionsOfTheRemovedUsers() {
-            // Arrange: one user was taken off the space, as passed below.
+        @ParameterizedTest
+        @EnumSource(value = ChatSpaceChangedEvent.Type.class, names = {"MEMBERS_REMOVED",
+                "ORGANIZATION_GROUP_REMOVED"})
+        @DisplayName("Users who lost the space have their channel subscriptions checked again")
+        void removal_checksTheChannelSubscriptionsOfTheUsersWhoLostTheSpace(ChatSpaceChangedEvent.Type type) {
+            // Arrange: one user lost the space, by name or with a group, as passed below.
 
             // Act: the removal reaches the handler.
-            listener.onSpaceAccessChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.MEMBERS_REMOVED,
-                    organizationId, spaceId, List.of(removedId)));
+            listener.onSpaceAccessChanged(new ChatSpaceChangedEvent(type, organizationId, spaceId,
+                    List.of(removedId)));
 
             // Assert: that user's subscriptions to the organization's channel topics are checked again.
             verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(removedId), channelTopics);
@@ -1387,7 +1389,7 @@ class ChatRealtimeListenerUnitTest {
 
         @ParameterizedTest
         @EnumSource(value = ChatSpaceChangedEvent.Type.class, names = {"CREATED", "UPDATED", "DELETED",
-                "MEMBERS_ADDED"})
+                "MEMBERS_ADDED", "ORGANIZATION_GROUPS_ADDED"})
         @DisplayName("A change that takes nobody off the space checks nobody's subscriptions")
         void changeThatRemovesNobody_checksNobody(ChatSpaceChangedEvent.Type type) {
             // Arrange: a change that names a user but takes nobody off, as passed below.
