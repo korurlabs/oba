@@ -149,6 +149,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_ORGANIZATION_GROUPS_FOUND = "Chat space organization groups found: spaces {}, assignments {}";
     public static final String CHAT_SPACE_NAMED_MEMBERS_FINDING = "Chat space named members finding: spaces {}, owner or admin {}";
     public static final String CHAT_SPACE_NAMED_MEMBERS_FOUND = "Chat space named members found: spaces {}, rows {}";
+    public static final String CHAT_SPACE_NAMED_USERS_FINDING = "Chat space named users finding: spaces with names {}";
+    public static final String CHAT_SPACE_NAMED_USERS_FOUND = "Chat space named users found: users {}";
     public static final String CHAT_SPACE_RESPONSES_BUILDING = "Chat space responses building: spaces {}";
     public static final String CHAT_SPACE_RESPONSES_BUILT = "Chat space responses built: {}";
     public static final String CHAT_VISIBLE_SPACES_SELECTING = "Chat visible spaces selecting: spaces {}, ownerOrAdmin {}";

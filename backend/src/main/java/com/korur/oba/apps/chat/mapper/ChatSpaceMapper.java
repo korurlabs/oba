@@ -7,9 +7,12 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,6 +28,7 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.apps.chat.dto.response.ChatUserResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
@@ -36,20 +40,25 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.OrganizationGroupType;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Maps chat spaces to responses for one reader: whether the reader reads a
  * space, and whether the reader may see its organization group names and
  * its named members, which are admin data. The read spaces, the reader
  * counts, the space groups, the organization groups and the named members
- * are each read once per list, so a longer list runs no more statements.
- * The lookups go to the chat repositories, because the chat space query
- * service maps through this class.
+ * are each read once per list, so a longer list runs no more statements;
+ * the named members' names come from one member and one user lookup for
+ * the whole list. The chat lookups go to the chat repositories, because the
+ * chat space query service maps through this class.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @Component
 @RequiredArgsConstructor
@@ -60,6 +69,8 @@ public class ChatSpaceMapper {
     private final ChatSpaceMemberRepository chatSpaceMemberRepository;
     private final ChatSpaceGroupRepository chatSpaceGroupRepository;
     private final ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
+    private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final UserQueryService userQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -173,7 +184,7 @@ public class ChatSpaceMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      * @param readerId     the reader
      * @param ownerOrAdmin true when the reader owns or administers the organization
      * @param spaces       the spaces, all of one organization
@@ -196,9 +207,11 @@ public class ChatSpaceMapper {
                 findOrganizationGroups(ownerOrAdmin, listedSpaces);
         // The users named on each space; shown to owners and admins only, like the group names.
         Map<UUID, List<UUID>> namedMembers = findNamedMembers(ownerOrAdmin, listedSpaces);
+        // Their names, looked up in one batch for the whole list.
+        Map<UUID, ChatUserResponse> namedUsers = findNamedUsers(spaces, namedMembers);
         // One response per space.
         List<ChatSpaceResponse> responses = buildResponses(spaces, spacesTheReaderReads, readerCounts, spaceGroups,
-                organizationGroups, namedMembers);
+                organizationGroups, namedMembers, namedUsers);
 
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACES_MAPPED,
                 responses.size());
@@ -415,6 +428,137 @@ public class ChatSpaceMapper {
     }
 
     /**
+     * Finds the names of the users named on the listed spaces in one batch:
+     * an active member by their member summary, a user whose membership is
+     * disabled by their account with member false, and a user without an
+     * account by ID only, so the settings show a name for every user an
+     * admin can take off.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     */
+    private Map<UUID, ChatUserResponse> findNamedUsers(List<ChatSpace> spaces, Map<UUID, List<UUID>> namedMembers) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_NAMED_USERS_FINDING,
+                namedMembers.size());
+        Set<UUID> namedUserIds = new LinkedHashSet<>();
+        // Every user named on any listed space, each once.
+        for (List<UUID> namedOnTheSpace : namedMembers.values()) {
+            namedUserIds.addAll(namedOnTheSpace);
+        }
+        Map<UUID, ChatUserResponse> users = new HashMap<>();
+        // Nobody named, or a reader who sees no names, needs no lookup; the spaces are all of one organization.
+        if (!namedUserIds.isEmpty()) {
+            Map<UUID, OrganizationMemberSummaryProjection> activeMembers =
+                    findActiveMembers(spaces.getFirst().getOrganizationId());
+            Map<UUID, User> accounts = findAccountsOfTheOthers(namedUserIds, activeMembers);
+            for (UUID userId : namedUserIds) {
+                users.put(userId, buildNamedUser(userId, activeMembers.get(userId), accounts.get(userId)));
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_NAMED_USERS_FOUND,
+                users.size());
+        return users;
+    }
+
+    /**
+     * The active members of the organization by user ID, read in one lookup.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     */
+    private Map<UUID, OrganizationMemberSummaryProjection> findActiveMembers(UUID organizationId) {
+        Map<UUID, OrganizationMemberSummaryProjection> activeMembers = new HashMap<>();
+        // Each active member under their user ID.
+        for (OrganizationMemberSummaryProjection member
+                : organizationMemberQueryService.listActiveMemberSummaries(organizationId, Instant.now())) {
+            activeMembers.put(member.getUserId(), member);
+        }
+        return activeMembers;
+    }
+
+    /**
+     * The accounts of the named users who are not active members, read in one
+     * lookup; a user without an account is left out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     */
+    private Map<UUID, User> findAccountsOfTheOthers(Set<UUID> namedUserIds,
+                                                    Map<UUID, OrganizationMemberSummaryProjection> activeMembers) {
+        List<UUID> others = new ArrayList<>();
+        // Only a named user who is no active member needs their account.
+        for (UUID userId : namedUserIds) {
+            if (!activeMembers.containsKey(userId)) {
+                others.add(userId);
+            }
+        }
+        Map<UUID, User> accounts = new HashMap<>();
+        // Everyone named is an active member, so no account is read.
+        if (others.isEmpty()) {
+            return accounts;
+        }
+        for (User account : userQueryService.getUserEntitiesByIds(others)) {
+            accounts.put(account.getId(), account);
+        }
+        return accounts;
+    }
+
+    /**
+     * One named user: an active member by their summary, anyone else with
+     * member false and the name their account still has, or by ID only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     */
+    private static ChatUserResponse buildNamedUser(UUID userId, OrganizationMemberSummaryProjection activeMember,
+                                                   User account) {
+        // An active member shows by their member summary.
+        if (activeMember != null) {
+            return new ChatUserResponse(userId, activeMember.getFirstName(), activeMember.getLastName(),
+                    activeMember.getEmail(), true);
+        }
+        // A user without an account shows by ID only.
+        if (account == null) {
+            return new ChatUserResponse(userId, null, null, null, false);
+        }
+        String firstName = null;
+        String lastName = null;
+        // An account without a profile has no name, only its email.
+        if (account.getProfile() != null) {
+            firstName = account.getProfile().getFirstName();
+            lastName = account.getProfile().getLastName();
+        }
+        return new ChatUserResponse(userId, firstName, lastName, account.getEmail(), false);
+    }
+
+    /**
+     * The users named on one space with their names, in the order of the
+     * space's named list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     */
+    private static Map<UUID, ChatUserResponse> selectUsersOfTheSpace(List<UUID> namedOnTheSpace,
+                                                                    Map<UUID, ChatUserResponse> namedUsers) {
+        Map<UUID, ChatUserResponse> usersOfTheSpace = new LinkedHashMap<>();
+        // Each named user of the space with the name found for it.
+        for (UUID userId : namedOnTheSpace) {
+            usersOfTheSpace.put(userId, namedUsers.get(userId));
+        }
+        return usersOfTheSpace;
+    }
+
+    /**
      * Builds one response per space from the values read for the whole
      * list. A space without groups gets empty group lists, a space without
      * readers a count of zero.
@@ -428,7 +572,7 @@ public class ChatSpaceMapper {
             List<ChatSpace> spaces, Set<UUID> spacesTheReaderReads, Map<UUID, Integer> readerCounts,
             Map<UUID, List<ChatSpaceResponse.Group>> spaceGroups,
             Map<UUID, List<ChatSpaceResponse.OrganizationGroup>> organizationGroups,
-            Map<UUID, List<UUID>> namedMembers) {
+            Map<UUID, List<UUID>> namedMembers, Map<UUID, ChatUserResponse> namedUsers) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_RESPONSES_BUILDING,
                 spaces.size());
         List<ChatSpaceResponse> responses = new ArrayList<>();
@@ -443,6 +587,7 @@ public class ChatSpaceMapper {
                     .groups(spaceGroups.getOrDefault(space.getId(), List.of()))
                     .organizationGroups(organizationGroups.getOrDefault(space.getId(), List.of()))
                     .memberIds(namedMembers.getOrDefault(space.getId(), List.of()))
+                    .users(selectUsersOfTheSpace(namedMembers.getOrDefault(space.getId(), List.of()), namedUsers))
                     .createdAt(space.getCreatedAt())
                     .version(space.getVersion())
                     .build());

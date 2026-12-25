@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -22,6 +23,7 @@ import static org.mockito.Mockito.when;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -33,15 +35,20 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.apps.chat.dto.response.ChatUserResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.entity.ChatSpaceMember;
+import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatSpaceGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.OrganizationGroupType;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class ChatSpaceMapperUnitTest {
@@ -52,6 +59,10 @@ class ChatSpaceMapperUnitTest {
     private ChatSpaceGroupRepository chatSpaceGroupRepository;
     @Mock
     private ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock
+    private UserQueryService userQueryService;
 
     private ChatSpaceMapper mapper;
 
@@ -62,7 +73,8 @@ class ChatSpaceMapperUnitTest {
     @BeforeEach
     void setUp() {
         mapper = new ChatSpaceMapper(chatSpaceMemberRepository, chatSpaceGroupRepository,
-                chatSpaceOrganizationGroupRepository, new LoggingService());
+                chatSpaceOrganizationGroupRepository, organizationMemberQueryService, userQueryService,
+                new LoggingService());
     }
 
     /** A row of the organization group query. */
@@ -86,7 +98,7 @@ class ChatSpaceMapperUnitTest {
     class ToListResponses {
 
         @Test
-        @DisplayName("An owner or admin gets every field, the organization group names and named members included")
+        @DisplayName("An owner or admin gets every field, the organization group names and named users included")
         void ownerOrAdmin_getsEveryFieldWithGroupNames() {
             // Arrange: a space the reader reads, with two readers, one space group and one organization group.
             ChatSpace space = space("Engineering", 2);
@@ -102,14 +114,22 @@ class ChatSpaceMapperUnitTest {
                     .thenReturn(List.of(group));
             when(chatSpaceOrganizationGroupRepository.findOrganizationGroupsBySpaceIds(List.of(space.getId())))
                     .thenReturn(List.of(new GroupRow(space.getId(), organizationGroupId, "Developers", "CUSTOM")));
-            ChatSpaceMember named = ChatSpaceMember.builder().spaceId(space.getId()).userId(readerId).build();
+            // Three named users: an active member, one whose membership is disabled and one without an account.
+            User active = ChatMocks.user("Ada", "Lovelace");
+            User disabled = ChatMocks.user("Alan", "Turing");
+            UUID goneId = UUID.randomUUID();
             when(chatSpaceMemberRepository.findBySpaceIdInOrderBySpaceIdAscUserIdAsc(List.of(space.getId())))
-                    .thenReturn(List.of(named));
+                    .thenReturn(List.of(named(space, active.getId()), named(space, disabled.getId()),
+                            named(space, goneId)));
+            when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any()))
+                    .thenReturn(List.of(ChatMocks.member(active)));
+            when(userQueryService.getUserEntitiesByIds(List.of(disabled.getId(), goneId)))
+                    .thenReturn(List.of(disabled));
 
             // Act: map the space for an owner or admin.
             List<ChatSpaceResponse> responses = mapper.toListResponses(readerId, true, List.of(space));
 
-            // Assert: every field is filled, the organization group name included.
+            // Assert: every field is filled, the organization group name and the named user's name included.
             assertThat(responses).containsExactly(ChatSpaceResponse.builder()
                     .id(space.getId())
                     .name("Engineering")
@@ -120,7 +140,13 @@ class ChatSpaceMapperUnitTest {
                             .id(group.getId()).name("Releases").position(1).version(2L).build()))
                     .organizationGroups(List.of(ChatSpaceResponse.OrganizationGroup.builder()
                             .id(organizationGroupId).name("Developers").type(OrganizationGroupType.CUSTOM).build()))
-                    .memberIds(List.of(readerId))
+                    .memberIds(List.of(active.getId(), disabled.getId(), goneId))
+                    .users(Map.of(
+                            active.getId(), new ChatUserResponse(active.getId(), "Ada", "Lovelace",
+                                    "ada@example.com", true),
+                            disabled.getId(), new ChatUserResponse(disabled.getId(), "Alan", "Turing",
+                                    "alan@example.com", false),
+                            goneId, new ChatUserResponse(goneId, null, null, null, false)))
                     .createdAt(createdAt)
                     .version(4L)
                     .build());
@@ -142,10 +168,12 @@ class ChatSpaceMapperUnitTest {
             // Assert: no group lists, member false, and the organization groups are never read.
             assertThat(responses.getFirst().organizationGroups()).isEmpty();
             assertThat(responses.getFirst().memberIds()).isEmpty();
+            assertThat(responses.getFirst().users()).isEmpty();
             assertThat(responses.getFirst().groups()).isEmpty();
             assertThat(responses.getFirst().member()).isFalse();
             verifyNoInteractions(chatSpaceOrganizationGroupRepository);
             verify(chatSpaceMemberRepository, never()).findBySpaceIdInOrderBySpaceIdAscUserIdAsc(any());
+            verifyNoInteractions(organizationMemberQueryService, userQueryService);
         }
 
         @Test
@@ -180,6 +208,11 @@ class ChatSpaceMapperUnitTest {
             verifyNoInteractions(chatSpaceMemberRepository, chatSpaceGroupRepository,
                     chatSpaceOrganizationGroupRepository);
         }
+    }
+
+    /** A row naming a user on a space. */
+    private static ChatSpaceMember named(ChatSpace space, UUID userId) {
+        return ChatSpaceMember.builder().spaceId(space.getId()).userId(userId).build();
     }
 
     private ChatSpace space(String name, int position) {
