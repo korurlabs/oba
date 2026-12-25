@@ -73,17 +73,16 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
      * at a limit never both pass. A space group delete takes it before it
      * moves the group's channels behind the space's ungrouped channels, so
      * no other layout write reads the same last position.
-     * A layout save takes it before it reads the space's groups and
-     * channels, so it checks what the last layout write left.
+     * A layout save takes it before it reads the space's groups and channels, so it checks the last layout write.
      * A channel update locks the channel's space and the space it moves to
      * through {@link #findByIdInAndOrganizationIdForUpdate} before it places
      * the channel.
-     * Every write that changes who reads the space takes it first: adding
-     * members, removing a member, assigning groups and taking a group off. A
-     * removal compares the readers before and after it, so it must see an
-     * earlier removal; without the lock two removals at once each still count
-     * the user through the other path, and neither tells the user who lost
-     * the space.
+     * Every write that changes who reads the space
+     * takes it first: adding members, removing a member, assigning groups and
+     * taking a group off. A removal compares the readers before and after it,
+     * so it must see an earlier removal; without the lock two removals at
+     * once each still count the user through the other path, and neither
+     * tells the user who lost the space.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -119,8 +118,7 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
                                                          @Param("organizationId") UUID organizationId);
 
     /**
-     * Lists and locks the live spaces of an organization in its order until
-     * the transaction ends, so the second of two order saves checks what the first left.
+     * Lists and locks an organization's live spaces in order, so a second order save checks what the first left.
      *
      * @docType STANDARD
      * @author Merthan Tukus

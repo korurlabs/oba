@@ -1037,7 +1037,14 @@ class ChatValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensureChannelVersionCurrent(channel, 3L))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED.getCode());
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_CHANNEL_VERSION_OUTDATED.getCode());
+        }
+
+        @Test
+        @DisplayName("An update without a version, from an installed mobile app, passes unchecked")
+        void missingVersion_passes() {
+            // Act and Assert: no version is not compared with the stored one.
+            assertThatCode(() -> validator.ensureChannelVersionCurrent(channel, null)).doesNotThrowAnyException();
         }
     }
 }

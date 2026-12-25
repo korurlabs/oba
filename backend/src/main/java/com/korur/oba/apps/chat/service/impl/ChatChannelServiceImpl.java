@@ -177,6 +177,9 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         chatValidator.ensurePurposeChangeKeepsSpace(channelId, channel.getPurpose(), request.purpose());
         // A newly claimed purpose other than GENERAL must be free; the channel holding it keeps it.
         ensurePurposeFree(organizationId, channelId, channel.getPurpose(), request.purpose());
+        // The slug for the new name is picked before the channel changes, as a lookup after a change would flush
+        // the channel outside saveChannel, whose conflicts a concurrent purpose or slug clash then escapes.
+        String slug = selectSlugForName(channel, request.name());
         // The space the channel is in now, whose readers hear of a move.
         UUID previousSpaceId = channel.getSpaceId();
         // The space the request names, or the channel's own when it names none.
@@ -188,7 +191,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         // The channel takes the new name, purpose and topic.
         chatChannelMapper.updateEntity(channel, request);
         // A rename moves the slug unless the slug already has the new name's base.
-        syncSlugWithName(channel);
+        channel.setSlug(slug);
         // The channel is stored; a concurrent write that took its purpose or slug is refused.
         ChatChannel updatedChannel = saveChannel(channel, organizationId);
         // A channel that went into another space is announced to the readers of both spaces.
@@ -532,16 +535,17 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     }
 
     /**
-     * Brings a channel's slug in line with its name after a rename. A name
-     * whose base slug is still the base of the current slug keeps the slug;
-     * any other name gets the next free slug of the organization.
+     * Picks the slug for the name a channel is renamed to. A name whose base
+     * slug is still the base of the current slug keeps the slug; any other
+     * name gets the next free slug of the organization.
      */
-    private void syncSlugWithName(ChatChannel channel) {
-        String base = SlugUtil.slugify(channel.getName(), ChatConstant.CHANNEL_SLUG_FALLBACK);
+    private String selectSlugForName(ChatChannel channel, String name) {
+        String base = SlugUtil.slugify(name, ChatConstant.CHANNEL_SLUG_FALLBACK);
+        // A name with the slug's base keeps the slug, without a lookup.
         if (SlugUtil.sameBase(channel.getSlug(), base)) {
-            return;
+            return channel.getSlug();
         }
-        channel.setSlug(nextFreeSlug(channel.getOrganizationId(), channel.getName(), channel.getId()));
+        return nextFreeSlug(channel.getOrganizationId(), name, channel.getId());
     }
 
     /**

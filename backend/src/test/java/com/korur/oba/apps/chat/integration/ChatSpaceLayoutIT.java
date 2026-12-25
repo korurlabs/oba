@@ -39,7 +39,7 @@ import com.korur.oba.support.AbstractTenantIT;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-23
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @DisplayName("Chat space layout and order")
 class ChatSpaceLayoutIT extends AbstractTenantIT {
@@ -55,6 +55,15 @@ class ChatSpaceLayoutIT extends AbstractTenantIT {
         spaceId = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO kazan.chat_spaces (id, name, position, organization_id) VALUES (?, ?, ?, ?)",
                 spaceId, "Engineering", 5, organizationId);
+    }
+
+    // Another live space of the organization stored directly, at the given position. The test organization
+    // starts with only the space of setUp, because the event that creates a default space is not published.
+    private UUID insertSpace(String name, int position) {
+        UUID otherSpaceId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO kazan.chat_spaces (id, name, position, organization_id) VALUES (?, ?, ?, ?)",
+                otherSpaceId, name, position, organizationId);
+        return otherSpaceId;
     }
 
     // A live group of the space stored directly, at the given position.
@@ -238,7 +247,8 @@ class ChatSpaceLayoutIT extends AbstractTenantIT {
     @Test
     @DisplayName("An admin's space order is stored")
     void spaceOrder_isStored() throws Exception {
-        // Arrange: the organization's live spaces the other way round.
+        // Arrange: a second space behind engineering, and the organization's live spaces the other way round.
+        UUID sales = insertSpace("Sales", 6);
         List<UUID> reversed = new ArrayList<>(selectLiveSpacesInOrder());
         Collections.reverse(reversed);
 
@@ -247,18 +257,24 @@ class ChatSpaceLayoutIT extends AbstractTenantIT {
                         "{\"spaceIds\":" + jsonArray(reversed) + "}"))
                 .andExpect(status().isOk());
 
-        // Assert: the spaces are stored in the new order.
-        assertThat(selectLiveSpacesInOrder()).containsExactlyElementsOf(reversed);
+        // Assert: the spaces are stored in the new order, sales above engineering.
+        assertThat(selectLiveSpacesInOrder()).containsExactly(sales, spaceId);
     }
 
     @Test
-    @DisplayName("A space order missing a live space answers 409")
+    @DisplayName("A space order missing a space added meanwhile answers 409 and moves nothing")
     void staleSpaceOrder_isRefused() throws Exception {
-        // Act and Assert: an order naming only one of the organization's spaces is refused as stale.
+        // Arrange: a second space was added after the admin loaded the order.
+        UUID sales = insertSpace("Sales", 6);
+
+        // Act: an order naming only engineering is refused as stale.
         mockMvc.perform(in(tenant, put("/chat/spaces/order"), jwtOf(tenant.admin().getUser()),
                         "{\"spaceIds\":" + jsonArray(List.of(spaceId)) + "}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("KAZ_STA_048"));
+
+        // Assert: both spaces keep their places.
+        assertThat(selectLiveSpacesInOrder()).containsExactly(spaceId, sales);
     }
 
     @Test
