@@ -12,8 +12,8 @@ import { usersApi } from "./index";
  * whole stale time instead of fetching again. On failure the cache is left
  * empty and `useGetMe` fetches on mount.
  *
- * Mirrors the hook's `enabled: !!accessToken` guard: without a token nothing
- * is fetched.
+ * Runs on the server, where the session always holds the token itself: without
+ * one nothing is fetched, as the hook does not fetch without a usable session.
  *
  * @param logPrefix names the calling page in the server log, e.g. "profile-page".
  */
