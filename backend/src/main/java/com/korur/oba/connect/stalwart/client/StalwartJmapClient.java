@@ -134,7 +134,7 @@ public class StalwartJmapClient {
                 return request.get();
             } catch (TooManyRequestsException refusal) {
                 // Turned away unread, so sending it again cannot do anything twice
-                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, TURN_AWAITED, path, attempt);
+                loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TURN_AWAITED, path, attempt);
                 try {
                     Thread.sleep(StalwartConstant.REQUEST_WAIT);
                 } catch (InterruptedException exception) {
