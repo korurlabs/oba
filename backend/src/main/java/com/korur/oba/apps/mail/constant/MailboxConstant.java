@@ -122,6 +122,7 @@ public final class MailboxConstant {
     public static final String UNDO_TOKEN_REQUIRED_MESSAGE = "Name the token of the change to undo.";
     public static final String UNDO_TOKEN_TOO_LONG_MESSAGE = "This is no token of a change.";
     public static final String FOLDER_REQUIRED_MESSAGE = "Name the folder to move the mail to.";
+    public static final String ANSWER_REQUIRED_MESSAGE = "An answer is required";
 
     public static final String TYPE_CALENDAR = "text/calendar";
     // More events than anybody has in a week.

@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 
 /**
@@ -19,7 +20,7 @@ import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 public record MailboxInvitationAnswerRequest(
 
         @Schema(description = "The answer", example = "accepted", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull(message = "An answer is required")
+        @NotNull(message = MailboxConstant.ANSWER_REQUIRED_MESSAGE)
         MailboxInvitationAnswer answer
 ) {
 }
