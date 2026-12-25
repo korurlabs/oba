@@ -156,8 +156,11 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // The mail, in one of them
         FoundMail mail = mailLocator.find(mailboxes, mailId);
-        // A mail to info is answered from info
-        StalwartIdentity sender = mailComposeHelper.findSender(mailboxes, mail.location().mailbox());
+        // A reply to a mail of the user's side goes to its recipient again
+        boolean isOwnMail = MailDirectionUtil.isOutgoing(mailboxes, mail.location().mailbox(), mail.folder(),
+                mail.email());
+        // From info when the mail came to info or was sent from there
+        StalwartIdentity sender = mailComposeHelper.findReplySender(mailboxes, mail, isOwnMail);
         // The reply is kept in the user's own mailbox, also when it is from info
         MailFolders folders = readOwnFolders(mailboxes);
         // It starts as a draft
@@ -166,9 +169,6 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         String sentId = findFolder(mailboxes, folders, MailboxFolder.SENT.getRole());
         // Where the undo puts it
         String trashId = findFolder(mailboxes, folders, MailboxConstant.ROLE_TRASH);
-        // A reply to a mail of the user's side goes to its recipient again
-        boolean isOwnMail = MailDirectionUtil.isOutgoing(mailboxes, mail.location().mailbox(), mail.folder(),
-                mail.email());
         // Hand it over to be sent
         SentMail sent = mailSendHelper.send(mailboxes, folders, mailComposeHelper.buildReply(request,
                 mail.email(), isOwnMail, sender, draftsId), sender, sentId);

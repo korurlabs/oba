@@ -16,6 +16,7 @@ import java.util.function.BooleanSupplier;
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
@@ -78,10 +79,12 @@ public class MailTransferLimiter {
      * @throws TooManyRequestsException API_TRANSFERS_BUSY when none came in time, or too many wait already
      */
     public Turn enterUpload(String accountId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.TRANSFER_WAITING, accountId);
         // Take a turn that is free, or the one that comes free in time
         boolean hasTurn = take(() -> isUploadFree(accountId), () -> uploads.add(accountId), accountId);
         // Whoever has none is told when to try again
         mailboxValidator.ensureTurn(hasTurn, accountId);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.TRANSFER_STARTED, accountId);
         return () -> giveBack(() -> uploads.remove(accountId));
     }
 
@@ -94,13 +97,14 @@ public class MailTransferLimiter {
      * @throws TooManyRequestsException API_TRANSFERS_BUSY when none came in time, or too many wait already
      */
     public Turn enterMail(String accountId, StalwartNewEmail email) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.TRANSFER_WAITING, accountId);
         // Only the files make a mail large
         int places = countPlaces(email.hasFiles());
         // Take a turn that is free, or the one that comes free in time
-        boolean hasTurn = take(() -> mails + places <= MailboxConstant.MAILS_WITH_FILES_MAX, () -> mails += places,
-                accountId);
+        boolean hasTurn = take(() -> isMailFree(places), () -> mails += places, accountId);
         // Whoever has none is told when to try again
         mailboxValidator.ensureTurn(hasTurn, accountId);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.TRANSFER_STARTED, accountId);
         return () -> giveBack(() -> mails -= places);
     }
 
@@ -108,6 +112,11 @@ public class MailTransferLimiter {
         // A few for everybody, and fewer for one person
         return uploads.size() < MailboxConstant.UPLOADS_MAX
                 && Collections.frequency(uploads, accountId) < MailboxConstant.UPLOADS_PER_PERSON_MAX;
+    }
+
+    private boolean isMailFree(int places) {
+        // One at a time for everybody
+        return mails + places <= MailboxConstant.MAILS_WITH_FILES_MAX;
     }
 
     private int countPlaces(boolean hasFiles) {
