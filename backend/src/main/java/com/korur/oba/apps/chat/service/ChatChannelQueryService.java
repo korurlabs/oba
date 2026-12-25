@@ -43,14 +43,17 @@ import com.korur.oba.shrine.identity.entity.User;
 public interface ChatChannelQueryService {
 
     /**
-     * Lists the non-direct channels of the organization the reader may read,
-     * in creation order, among those of the apps the reader may open: every
-     * channel without a space, and the channels of the spaces the reader
-     * reads (by name or through an organization group); an owner or admin
-     * reads every space, with member false where the admin is not a reader
-     * of it. memberCount is the organization's active member count without a
-     * space and the space's reader count in one.
+     * Lists the non-direct channels the reader may read, in creation order,
+     * among those of the apps the reader may open: every channel without a
+     * space, and the channels of the spaces the reader reads; owners and
+     * admins read every space, with member false where they are no reader.
+     * memberCount is the organization's active member count without a space,
+     * the space's reader count in one.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param user           the reader; any ACTIVE member of an ACTIVE organization
      * @param organizationId the request's organization
      * @return the channels, oldest first
@@ -59,10 +62,9 @@ public interface ChatChannelQueryService {
 
     /**
      * Ensures the user may act in a channel and returns it: the channel is
-     * live, of the organization, the user may open the channel's app, and
-     * the user reaches its place: the member list of a direct message or
-     * group chat; for any other channel, no space, an owner or admin role, or
-     * a reader of its space.
+     * live, of the organization, of an app the user may open, and has the user
+     * on its member list for a direct message or group chat; any other channel
+     * has no space, or the user owns or administers the organization or reads its space.
      *
      * This checks the channel only, not the user's organization role. The
      * caller checks the role once beforehand: {@link com.korur.oba.dojo.security.annotation.RequiredUserAccess}
@@ -70,6 +72,10 @@ public interface ChatChannelQueryService {
      * {@link com.korur.oba.shrine.organization.service.OrganizationAccessService#verifyOrganizationAccess}
      * on an entry point the HTTP interceptor does not reach.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the request's organization
      * @param userId         the user
      * @param channelId      the channel; null is reported as not found
@@ -106,12 +112,14 @@ public interface ChatChannelQueryService {
     List<UUID> findReadableChannelIds(UUID organizationId, UUID userId);
 
     /**
-     * Finds the users who read a channel, kept to those who may open its
-     * app: every active member of the organization for a channel without a
-     * space; the readers of its space plus the active owners and admins for
-     * a space channel; the active members on the member list for a direct
-     * conversation.
+     * Finds the users who read a channel and may open its app: every active
+     * member without a space; the space's readers plus the active owners and
+     * admins in a space; the active members on the list of a direct conversation.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param channel the channel
      * @return the reader IDs
      */

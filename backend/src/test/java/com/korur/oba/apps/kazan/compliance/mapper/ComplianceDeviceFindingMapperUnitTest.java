@@ -103,8 +103,25 @@ class ComplianceDeviceFindingMapperUnitTest {
             // Assert: one ticket per Mac for the rule, its CVEs listed under their total.
             assertThat(report.key()).isEqualTo("ulak-device:C02XK1ABJG5H:MACOS_VULNERABILITIES");
             assertThat(report.description()).startsWith("macOS must be updated past every security release")
-                    .contains("Fixed CVEs this Mac still carries (2): CVE-2026-1001, CVE-2026-1002")
+                    .contains("Known CVEs this Mac still carries (2): CVE-2026-1001, CVE-2026-1002")
                     .doesNotContain(" more");
+        }
+
+        @Test
+        @DisplayName("A Mac running a vulnerable app gets its own ticket that lists the CVEs its apps carry")
+        void appCves_areListedOnTheAppTicket() {
+            // Arrange: a Mac whose Chrome carries one CVE.
+            List<String> openCveIds = List.of("CVE-2026-2001");
+
+            // Act
+            IncidentReport report = mapper.toIncidentReport("C02XK1ABJG5H",
+                    ComplianceDeviceRuleKey.APP_VULNERABILITIES, openCveIds);
+
+            // Assert: a ticket apart from the macOS one, with the app requirement and the CVE.
+            assertThat(report.key()).isEqualTo("ulak-device:C02XK1ABJG5H:APP_VULNERABILITIES");
+            assertThat(report.title()).isEqualTo("Mac C02XK1ABJG5H fails the device rule APP_VULNERABILITIES");
+            assertThat(report.description()).startsWith("Every app the CVE feed covers")
+                    .contains("Known CVEs this Mac still carries (1): CVE-2026-2001");
         }
 
         @Test
@@ -121,7 +138,7 @@ class ComplianceDeviceFindingMapperUnitTest {
                     ComplianceDeviceRuleKey.MACOS_VULNERABILITIES, missingCveIds);
 
             // Assert: the total, the first twenty-five and the count of the other five.
-            assertThat(report.description()).contains("Fixed CVEs this Mac still carries (30): CVE-2026-1000, ")
+            assertThat(report.description()).contains("Known CVEs this Mac still carries (30): CVE-2026-1000, ")
                     .contains("CVE-2026-1024 and 5 more").doesNotContain("CVE-2026-1025");
         }
     }

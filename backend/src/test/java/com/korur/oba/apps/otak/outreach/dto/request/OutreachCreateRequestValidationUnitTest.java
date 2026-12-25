@@ -21,7 +21,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
 import com.korur.oba.apps.otak.mail.constant.MailConstant;
 import com.korur.oba.apps.otak.mail.dto.request.MailRequest;
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;

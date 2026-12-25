@@ -29,6 +29,10 @@ public interface ChatMemberQueryService {
      * organization groups. Online members come first, then everyone by first
      * name, last name and email.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      * @param user           the reader; any ACTIVE member of an ACTIVE organization who can read the channel
      * @param organizationId the request's organization
      * @param search         optional text matched case-insensitively against the first name,

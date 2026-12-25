@@ -14,6 +14,11 @@ import com.korur.oba.apps.chat.constant.ChatConstant;
 
 /**
  * Full update of a space: its name. Members have their own endpoints.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Schema(description = "Chat space update request")
 public record ChatSpaceUpdateRequest(

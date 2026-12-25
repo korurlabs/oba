@@ -50,17 +50,17 @@ class ChatSpaceGroupControllerUnitTest {
         @Test
         @DisplayName("The space with its new group is answered with 201")
         void newGroup_isReturnedWith201() {
-            // Arrange
+            // Arrange: the service creates the group "Projects" in a space.
             UUID spaceId = UUID.randomUUID();
             ChatSpaceGroupRequest request = new ChatSpaceGroupRequest("Projects");
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Board").build();
             when(chatSpaceGroupService.createGroup(user, organizationId, spaceId, request)).thenReturn(space);
 
-            // Act
+            // Act: the admin creates the group.
             ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
                     controller.createGroup(user, organizationId, spaceId, request);
 
-            // Assert
+            // Assert: the space comes back with 201.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
             assertThat(response.getBody().data()).isEqualTo(space);
         }
@@ -73,17 +73,17 @@ class ChatSpaceGroupControllerUnitTest {
         @Test
         @DisplayName("The group's space is answered with 200")
         void renamedGroup_isReturnedWith200() {
-            // Arrange
+            // Arrange: the service renames the group to "Roadmap".
             UUID groupId = UUID.randomUUID();
             ChatSpaceGroupRequest request = new ChatSpaceGroupRequest("Roadmap");
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(UUID.randomUUID()).name("Board").build();
             when(chatSpaceGroupService.updateGroup(user, organizationId, groupId, request)).thenReturn(space);
 
-            // Act
+            // Act: the admin renames the group.
             ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
                     controller.updateGroup(user, organizationId, groupId, request);
 
-            // Assert
+            // Assert: the group's space comes back with 200.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(response.getBody().data()).isEqualTo(space);
         }
@@ -96,13 +96,13 @@ class ChatSpaceGroupControllerUnitTest {
         @Test
         @DisplayName("The deletion goes to the group service and is answered with 200")
         void deletion_isDelegatedWith200() {
-            // Arrange
+            // Arrange: a group of the organization.
             UUID groupId = UUID.randomUUID();
 
-            // Act
+            // Act: the admin deletes the group.
             ResponseEntity<CustomResponse<Void>> response = controller.deleteGroup(organizationId, groupId);
 
-            // Assert
+            // Assert: the group service deleted it and the answer is 200.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             verify(chatSpaceGroupService).deleteGroup(organizationId, groupId);
         }

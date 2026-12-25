@@ -867,12 +867,8 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
      * organization they can read and in each active thread of those channels
      * they are members of.
      *
-     * A channel is readable by a user when it is live and either a direct
-     * conversation with the user on its member list, or another channel that
-     * has no space, or whose live space the user reads: as owner or admin, by
-     * name, or through a live organization group of the space's organization
-     * assigned to it (groups resolve as in
-     * {@link com.korur.oba.shrine.access.repository.AppGrantRepository}); a
+     * A channel is readable by a user under the rule of
+     * {@link ChatChannelRepository#existsReadableChannel}, apps aside; a
      * thread counts only while its channel is readable. A message is unread when another user wrote it and its
      * (created_at, id) comes after the user's read position (last_read_at,
      * last_read_message_id). Read states created when the chat was introduced
@@ -929,6 +925,10 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
      * row carries the space of its channel (spaceId), null without one. Users
      * without an active membership get no row.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param userIds        IDs of the users, not empty
      * @return one row per active member and readable channel, and one row per thread with unread messages, each
@@ -947,56 +947,37 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
             ),
             space_reader AS (
                 -- The earliest time each reader reached each live space, over every path into it.
-                SELECT p.user_id AS user_id,
-                       p.space_id AS space_id,
-                       MIN(p.joined_at) AS joined_at
+                SELECT p.user_id AS user_id, p.space_id AS space_id, MIN(p.joined_at) AS joined_at
                 FROM (
                     SELECT r.user_id AS user_id, s.id AS space_id, r.joined_at AS joined_at
                     FROM reader r
-                    JOIN kazan.chat_spaces s
-                      ON s.organization_id = :organizationId
-                     AND s.deleted = false
+                    JOIN kazan.chat_spaces s ON s.organization_id = :organizationId AND s.deleted = false
                     WHERE r.admin
                     UNION ALL
                     SELECT r.user_id, s.id, sm.created_at
                     FROM reader r
                     JOIN kazan.chat_space_members sm ON sm.user_id = r.user_id
                     JOIN kazan.chat_spaces s
-                      ON s.id = sm.space_id
-                     AND s.organization_id = :organizationId
-                     AND s.deleted = false
+                      ON s.id = sm.space_id AND s.organization_id = :organizationId AND s.deleted = false
                     UNION ALL
                     SELECT r.user_id, s.id, sog.created_at
                     FROM reader r
-                    JOIN kazan.chat_spaces s
-                      ON s.organization_id = :organizationId
-                     AND s.deleted = false
+                    JOIN kazan.chat_spaces s ON s.organization_id = :organizationId AND s.deleted = false
                     JOIN kazan.chat_space_organization_groups sog ON sog.space_id = s.id
                     JOIN shrine.organization_groups g
-                      ON g.id = sog.group_id
-                     AND g.organization_id = s.organization_id
-                     AND g.deleted = false
+                      ON g.id = sog.group_id AND g.organization_id = s.organization_id AND g.deleted = false
                     WHERE g.type = 'EVERYONE'
-                      AND NOT EXISTS (SELECT 1
-                                      FROM shrine.users u
-                                      WHERE u.id = r.user_id
-                                        AND u.kind = 'AGENT')
+                      AND NOT EXISTS (SELECT 1 FROM shrine.users u WHERE u.id = r.user_id AND u.kind = 'AGENT')
                     UNION ALL
                     SELECT r.user_id, s.id, GREATEST(sog.created_at, gm.created_at)
                     FROM reader r
-                    JOIN shrine.organization_group_members gm
-                      ON gm.user_id = r.user_id
-                     AND gm.deleted = false
+                    JOIN shrine.organization_group_members gm ON gm.user_id = r.user_id AND gm.deleted = false
                     JOIN shrine.organization_groups g
-                      ON g.id = gm.group_id
-                     AND g.organization_id = :organizationId
-                     AND g.deleted = false
-                     AND g.type = 'CUSTOM'
+                      ON g.id = gm.group_id AND g.organization_id = :organizationId
+                     AND g.deleted = false AND g.type = 'CUSTOM'
                     JOIN kazan.chat_space_organization_groups sog ON sog.group_id = g.id
                     JOIN kazan.chat_spaces s
-                      ON s.id = sog.space_id
-                     AND s.organization_id = g.organization_id
-                     AND s.deleted = false
+                      ON s.id = sog.space_id AND s.organization_id = g.organization_id AND s.deleted = false
                 ) p
                 GROUP BY p.user_id, p.space_id
             ),
@@ -1015,20 +996,15 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                  AND c.space_id IS NULL
                 UNION ALL
                 -- ... the channels of the spaces the reader reads, from the later join ...
-                SELECT r.user_id AS user_id,
-                       GREATEST(r.joined_at, sr.joined_at) AS joined_at,
-                       c.id AS channel_id,
-                       c.space_id AS space_id,
-                       false AS direct
+                SELECT r.user_id AS user_id, GREATEST(r.joined_at, sr.joined_at) AS joined_at,
+                       c.id AS channel_id, c.space_id AS space_id, false AS direct
                 FROM space_reader sr
                 JOIN reader r ON r.user_id = sr.user_id
                 JOIN kazan.chat_channels c
-                  ON c.space_id = sr.space_id
-                 AND c.deleted = false
-                 AND c.visibility <> 'DIRECT'
+                  ON c.space_id = sr.space_id AND c.deleted = false AND c.visibility <> 'DIRECT'
                 UNION ALL
-                -- ... and the direct conversations the reader is a member of, found from the reader's
-                -- own member rows rather than from every channel of the organization.
+                -- ... and the direct conversations the reader is a member of, found from the member rows
+                -- of the reader rather than from every channel of the organization.
                 SELECT r.user_id AS user_id,
                        GREATEST(r.joined_at, cm.created_at) AS joined_at,
                        c.id AS channel_id,

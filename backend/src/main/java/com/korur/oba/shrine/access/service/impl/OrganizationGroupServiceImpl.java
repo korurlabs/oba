@@ -286,14 +286,26 @@ public class OrganizationGroupServiceImpl implements OrganizationGroupService {
     }
 
     /**
-     * Tells other apps which users left the group, when any did.
+     * Tells other apps which users left the group, when any did, so the
+     * resources the group reached in them follow the change after the commit.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      */
     private void publishMembersLeft(UUID organizationId, UUID groupId, Set<UUID> removedUserIds) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.GROUP_MEMBERS_LEFT_PUBLISHING, groupId, removedUserIds.size());
         if (removedUserIds.isEmpty()) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    OrganizationGroupServiceLogConstant.GROUP_MEMBERS_LEFT_PUBLISHED, groupId, 0);
             return;
         }
         applicationEventPublisher.publishEvent(new OrganizationGroupMembersChangedEvent(organizationId, groupId,
                 Set.of(), removedUserIds));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.GROUP_MEMBERS_LEFT_PUBLISHED, groupId, removedUserIds.size());
     }
 
     /**

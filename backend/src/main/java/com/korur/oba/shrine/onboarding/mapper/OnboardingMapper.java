@@ -81,7 +81,6 @@ public interface OnboardingMapper {
      * @param request the onboarding complete request
      * @return the user update request
      */
-    @Mapping(target = "email", ignore = true)
     @Mapping(target = "defaultOrganizationId", ignore = true)
     @Mapping(target = "userPreferences", ignore = true)
     @Mapping(source = "request", target = "profile", qualifiedByName = "toProfileFromOnboarding")

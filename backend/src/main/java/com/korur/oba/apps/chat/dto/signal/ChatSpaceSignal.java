@@ -15,6 +15,10 @@ import com.korur.oba.connect.realtime.dto.RealtimeSignal;
 /**
  * A created, renamed or deleted space, on the user queue of each concerned user. The client reloads its spaces and channels.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  * @param type    SPACE_CHANGED
  * @param spaceId the space
  */
@@ -23,6 +27,10 @@ public record ChatSpaceSignal(String type, UUID spaceId) implements RealtimeSign
     /**
      * Builds the signal of a space change.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param event the committed change
      * @return the signal
      */

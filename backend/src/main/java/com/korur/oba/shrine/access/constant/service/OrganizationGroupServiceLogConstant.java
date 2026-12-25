@@ -29,9 +29,27 @@ public final class OrganizationGroupServiceLogConstant {
     public static final String GROUP_MEMBER_REMOVED =
             "Organization group member removed: organizationId={}, groupId={}, userId={}";
 
+    // Log messages around telling other apps which users left a group.
+    public static final String GROUP_MEMBERS_LEFT_PUBLISHING =
+            "Organization group members left publishing: groupId={}, left={}";
+    public static final String GROUP_MEMBERS_LEFT_PUBLISHED =
+            "Organization group members left published: groupId={}, left={}";
+
     // Log message when a new organization gets its Everyone group with a grant of every app.
     public static final String EVERYONE_GROUP_CREATED =
             "Everyone group created: organizationId={}, groupId={}, grants={}";
+
+    // Log message when the Everyone group of an organization is looked up.
+    public static final String EVERYONE_GROUP_FINDING =
+            "Everyone group requested: organizationId={}";
+
+    // Log message when the result of the Everyone group lookup is read.
+    public static final String EVERYONE_GROUP_SELECTING =
+            "Everyone group selecting: organizationId={}, found={}";
+
+    // Log message when the Everyone group lookup ends; the groupId is null when the organization has none.
+    public static final String EVERYONE_GROUP_FOUND =
+            "Everyone group looked up: organizationId={}, groupId={}";
 
     // Audit constants
     public static final String AUDIT_ENTITY_TYPE = "OrganizationGroup";

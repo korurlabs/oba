@@ -92,16 +92,6 @@ public interface ChatVoiceService {
     void endChannel(UUID channelId);
 
     /**
-     * Removes from a voice channel, inside the caller's transaction, every participant who can no longer read it
-     * after a named member was removed from the channel's space. They are disconnected from the room once the
-     * change commits.
-     *
-     * @param organizationId the channel's organization
-     * @param channelId      the voice channel
-     */
-    void removeLostReaders(UUID organizationId, UUID channelId);
-
-    /**
      * Lists the channels LiveKit holds an open room for, including rooms whose channel was deleted since.
      *
      * @return the IDs the open voice rooms are named after

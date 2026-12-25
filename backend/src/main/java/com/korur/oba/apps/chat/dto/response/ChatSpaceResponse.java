@@ -16,6 +16,11 @@ import com.korur.oba.shrine.access.enums.OrganizationGroupType;
 
 /**
  * A space as one reader sees it in the space rail.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Builder
 @Schema(description = "Chat space response")
@@ -56,6 +61,11 @@ public record ChatSpaceResponse(
 
     /**
      * A space group, the heading channels of a space are listed under.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @Builder
     @Schema(description = "Chat space group summary")
@@ -74,6 +84,11 @@ public record ChatSpaceResponse(
 
     /**
      * An organization group assigned to the space.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     @Builder
     @Schema(description = "Organization group assigned to a chat space")
