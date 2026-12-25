@@ -20,8 +20,9 @@ public final class DeviceLoginProfileQueryConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
-    // Lists every live Mac with an ACTIVE enrollment whose organization has login settings and which has the
-    // login app, unless it was sent a profile that still serves it.
+    // Lists every live, ENROLLED Mac with an ACTIVE enrollment whose organization has login settings and which
+    // has the login app, unless it was sent a profile that still serves it. A Mac that is not ENROLLED takes no
+    // commands, so a token sent to it would only expire unused.
     //
     // The Mac must report the app first, because the profile starts a registration that only the app can finish.
     // An app list from before the Mac was last set up does not count.
@@ -49,6 +50,7 @@ public final class DeviceLoginProfileQueryConstant {
             JOIN shrine.devices d ON d.id = e.device_id AND d.organization_id = e.organization_id
             WHERE e.status = 'ACTIVE'
               AND d.deleted = false
+              AND d.status = 'ENROLLED'
               AND d.udid IS NOT NULL
               AND EXISTS (
                   SELECT 1 FROM shrine.device_installed_apps app

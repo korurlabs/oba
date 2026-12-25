@@ -28,6 +28,7 @@ import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceInstalledAppRepository;
@@ -206,6 +207,97 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         }
 
         @Test
+        @DisplayName("A Mac whose profile names a team id the settings no longer hold needs a new one")
+        void changedTeamId_needsANewProfile() {
+            // Arrange: the Mac took its profile in time, then the OWNER changed the team id.
+            theLoginAppListedAt(device, Instant.parse("2026-12-20T09:00:00Z"));
+            aProfileSent(DeviceCommandStatus.ACKNOWLEDGED, Instant.parse("2026-12-20T09:05:00Z"),
+                    Instant.parse("2026-12-21T09:00:00Z"));
+            settings.setTeamId("NEWTEAM000");
+            deviceLoginSettingsRepository.saveAndFlush(settings);
+
+            // Act: the Mac is checked.
+            DeviceLoginProfileTargetProjection target = findMac().orElseThrow();
+
+            // Assert: it is found with the new team id.
+            assertThat(target.getTeamId()).isEqualTo("NEWTEAM000");
+        }
+
+        @Test
+        @DisplayName("A Mac that took its profile only after the token expired, and was seen since, needs a new one")
+        void profileTakenAfterExpiry_needsANewProfile() {
+            // Arrange: the Mac acknowledged the profile an hour after its token expired, and checked in now.
+            theLoginAppListedAt(device, Instant.parse("2026-12-20T09:00:00Z"));
+            aProfileSent(DeviceCommandStatus.ACKNOWLEDGED, Instant.parse("2026-12-21T10:00:00Z"),
+                    Instant.parse("2026-12-21T09:00:00Z"));
+
+            // Act: the Mac is checked.
+            Optional<DeviceLoginProfileTargetProjection> target = findMac();
+
+            // Assert: the expired token cannot be used, so it needs a new profile.
+            assertThat(target).isPresent();
+        }
+
+        @Test
+        @DisplayName("A deleted Mac gets no profile")
+        void deletedMac_getsNothing() {
+            // Arrange: the Mac lists the app, then the organization deleted it.
+            theLoginAppListedAt(device, Instant.parse("2026-12-22T09:00:00Z"));
+            deviceRepository.delete(device);
+            deviceRepository.flush();
+
+            // Act: the Mac is checked.
+            Optional<DeviceLoginProfileTargetProjection> target = findMac();
+
+            // Assert: it needs nothing.
+            assertThat(target).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac whose enrollment ended gets no profile")
+        void endedEnrollment_getsNothing() {
+            // Arrange: the Mac lists the app, then its only enrollment ended.
+            theLoginAppListedAt(device, Instant.parse("2026-12-20T09:00:00Z"));
+            endEnrollment(DeviceDeactivationReason.REMOVED);
+
+            // Act: the Mac is checked.
+            Optional<DeviceLoginProfileTargetProjection> target = findMac();
+
+            // Assert: it needs nothing.
+            assertThat(target).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac that has not finished enrolling gets no profile, because it takes no commands yet")
+        void pendingMac_getsNothing() {
+            // Arrange: the Mac lists the app but is still PENDING.
+            theLoginAppListedAt(device, Instant.parse("2026-12-22T09:00:00Z"));
+            device.setStatus(DeviceStatus.PENDING);
+            device = deviceRepository.saveAndFlush(device);
+
+            // Act: the Mac is checked.
+            Optional<DeviceLoginProfileTargetProjection> target = findMac();
+
+            // Assert: it needs nothing.
+            assertThat(target).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac that has not reported its hardware UUID gets no profile, because the profile names it")
+        void macWithoutUdid_getsNothing() {
+            // Arrange: the Mac lists the app but has no udid yet.
+            theLoginAppListedAt(device, Instant.parse("2026-12-22T09:00:00Z"));
+            device.setUdid(null);
+            device = deviceRepository.saveAndFlush(device);
+
+            // Act: the Mac is checked.
+            Optional<DeviceLoginProfileTargetProjection> target = findMac();
+
+            // Assert: it needs nothing.
+            assertThat(target).isEmpty();
+        }
+
+        @Test
         @DisplayName("A Mac that has been offline since its token expired unused is left alone")
         void expiredTokenOfflineMac_isLeftAlone() {
             // Arrange: the command was never taken, and the Mac was last seen before the token expired.
@@ -299,6 +391,21 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         }
 
         @Test
+        @DisplayName("A Mac whose identity was renewed before it got a profile is found through its earlier app list")
+        void appListBeforeRenewal_isFound() {
+            // Arrange: the app was listed under the first enrollment, no profile was sent, then it was renewed.
+            theLoginAppListedAt(device, Instant.parse("2026-12-20T09:00:00Z"));
+            endEnrollment(DeviceDeactivationReason.RENEWED);
+            enrollment = anActiveEnrollment(device, enrollment.getId(), Instant.parse("2026-12-21T08:00:00Z"));
+
+            // Act: the Mac is checked.
+            Optional<DeviceLoginProfileTargetProjection> target = findMac();
+
+            // Assert: the app list from before the renewal still counts.
+            assertThat(target).isPresent();
+        }
+
+        @Test
         @DisplayName("A Mac set up again needs a new profile once it reports the app again")
         void macSetUpAgain_needsANewProfile() {
             // Arrange: app and profile arrived under the first enrollment.
@@ -376,10 +483,11 @@ class DeviceLoginProfileRepositoryIT extends ObaIntegrationTest {
         }
     }
 
-    /** A live Mac of the organization, last seen now. */
+    /** A live, ENROLLED Mac of the organization, last seen now. */
     private Device aMac(Organization owner) {
         return deviceRepository.saveAndFlush(Device.builder()
                 .organizationId(owner.getId())
+                .status(DeviceStatus.ENROLLED)
                 .serialNumber("C02" + uniqueSuffix().toUpperCase())
                 .udid(UUID.randomUUID().toString().toUpperCase())
                 .lastCheckInAt(NOW)
