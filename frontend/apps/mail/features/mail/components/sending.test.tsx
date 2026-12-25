@@ -231,6 +231,98 @@ describe("a send that fails", () => {
     }
   );
 
+  const NOT_SENT = "The mail server did not accept this mail. It was not sent.";
+  const NO_SERVER = "The mail server does not answer";
+  const unclear = new Refusal(502, "MAIL_UPS_002");
+  const refused = new Refusal(422, "MAIL_VAL_005");
+  const noServer = new Refusal(502, "STW_UPS_001");
+
+  test.each([
+    ["refused twice is not sent", [refused, refused], [NOT_SENT, NOT_SENT]],
+    ["refused by a server that is down says only that", [noServer], [NO_SERVER]],
+    ["refused after an unclear try stays unclear", [unclear, noServer, refused], 3],
+    ["refused after a lost connection stays unclear", ["offline", refused], 2],
+    [
+      "unclear after a refusal is unclear from then on",
+      [refused, unclear, refused],
+      [NOT_SENT, UNCLEAR, UNCLEAR],
+    ],
+    [
+      "turned away by a busy server after an unclear try stays unclear",
+      [unclear, new Refusal(429, "STW_API_003")],
+      2,
+    ],
+  ] as const)("%s", async (_, failures, expected) => {
+    const screen = await written();
+    for (const failure of failures) {
+      failRequests(SEND, failure);
+      await submit(screen);
+    }
+    const texts = typeof expected === "number" ? Array(expected).fill(UNCLEAR) : [...expected];
+    expect(toasts.map(({ text }) => text)).toEqual(texts);
+    expect(new Set(sendIds(SEND)).size).toBe(1);
+    expect(field(screen, "text").value).toBe("See you on 4 January.");
+  });
+
+  test("an unclear mail that is then sent is sent", async () => {
+    const screen = await written();
+    failRequests(SEND, unclear);
+    await submit(screen);
+    allowRequests();
+    await submit(screen);
+    expect(toasts.at(-1)).toMatchObject({ text: "Mail sent", action: { label: "Undo" } });
+    expect(screen.byAttribute("name", "text")).toEqual([]);
+  });
+
+  test("an address refused by name settles an unclear mail", async () => {
+    const screen = await written("ghost@korur.example");
+    for (const failure of [unclear, null, refused]) {
+      allowRequests();
+      if (failure) failRequests(SEND, failure);
+      await submit(screen);
+    }
+    expect(toasts.map(({ text }) => text)).toEqual([
+      UNCLEAR,
+      expect.stringContaining("This mail was not sent to anybody."),
+      NOT_SENT,
+    ]);
+  });
+
+  test("a changed mail is judged by its own tries", async () => {
+    const screen = await written();
+    failRequests(SEND, unclear);
+    await submit(screen);
+    await field(screen, "text").change("See you on 5 January.");
+    failRequests(SEND, refused);
+    await submit(screen);
+    expect(toasts.at(-1)?.text).toBe(NOT_SENT);
+  });
+
+  test.each(["unclear", "on its way"])(
+    "a mail that was %s when the page was loaded again stays unclear",
+    async (state) => {
+      const screen = await written();
+      if (state === "unclear") failRequests(SEND, unclear);
+      const letGo = state === "on its way" ? holdAnswers(SEND) : () => undefined;
+      await submit(screen);
+      await leavePage();
+      letGo();
+      failRequests(SEND, refused);
+      await submit(await renderMail(<MailView view="sent" />, "?compose=new"));
+      expect(toasts.at(-1)?.text).toBe(UNCLEAR);
+    }
+  );
+
+  test("a reply refused after an unclear try stays unclear", async () => {
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
+    await screen.byTag("textarea")[0]?.change("Thanks!");
+    for (const failure of [unclear, refused]) {
+      failRequests(REPLY, failure);
+      await submit(screen);
+    }
+    expect(toasts.map(({ text }) => text)).toEqual([UNCLEAR, UNCLEAR]);
+  });
+
   const refusals = [
     [
       "someone@outside.example",

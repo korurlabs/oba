@@ -65,6 +65,7 @@ export function changeErrorKey(error: unknown): ChangeErrorKey | null {
  * connection broke or something on the way failed after the request had left.
  */
 export function isSendUnclear(error: unknown): boolean {
+  if (error instanceof MailNotSentError) return error.key === "sendUnclear";
   if (!isApiError(error) || SURELY_NOT_SENT.includes(error.code ?? "")) return false;
   return error.status === undefined || error.status >= 500;
 }
