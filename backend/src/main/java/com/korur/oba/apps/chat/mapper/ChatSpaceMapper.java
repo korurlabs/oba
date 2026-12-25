@@ -21,8 +21,11 @@ import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjecti
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.entity.ChatSpaceMember;
@@ -60,25 +63,21 @@ public class ChatSpaceMapper {
     private final LoggingService loggingService;
 
     /**
-     * Maps a create request to a new space of an organization, at the given
-     * position and created by the caller.
+     * Maps a create request to a new space of an organization. The service
+     * sets its position and its creator.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      * @param organizationId the organization of the space
-     * @param creatorId      the user who creates the space
-     * @param position       the place of the space in the organization's order
      * @param request        the create request
      * @return the new space
      */
-    public ChatSpace toEntity(UUID organizationId, UUID creatorId, int position, ChatSpaceCreateRequest request) {
+    public ChatSpace toEntity(UUID organizationId, ChatSpaceCreateRequest request) {
         return ChatSpace.builder()
                 // Names are stored trimmed, so names that differ only in surrounding spaces read the same.
                 .name(request.name().trim())
-                .position(position)
-                .createdBy(creatorId)
                 .organizationId(organizationId)
                 .build();
     }
@@ -94,32 +93,27 @@ public class ChatSpaceMapper {
      * @param request the update request
      */
     public void updateEntity(ChatSpace space, ChatSpaceUpdateRequest request) {
+        // Names are stored trimmed, so names that differ only in surrounding spaces read the same.
         space.setName(request.name().trim());
     }
 
     /**
-     * Maps a request to a new group (section) of an organization's space, at
-     * the given position and created by the caller.
+     * Maps a request to a new group (section) of an organization's space. The
+     * service sets the space, the position and the creator, which the request
+     * does not carry.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-23
      * @updated 2026-12-24
      * @param organizationId the organization of the space
-     * @param spaceId        the space the group goes into
-     * @param creatorId      the user who creates the group
-     * @param position       the place of the group in the space
      * @param request        the create request
-     * @return the new group
+     * @return the new group, without its space, position and creator
      */
-    public ChatSpaceGroup toGroupEntity(UUID organizationId, UUID spaceId, UUID creatorId, int position,
-                                        ChatSpaceGroupRequest request) {
+    public ChatSpaceGroup toGroupEntity(UUID organizationId, ChatSpaceGroupRequest request) {
         return ChatSpaceGroup.builder()
                 // Names are stored trimmed, as space names are.
                 .name(request.name().trim())
-                .position(position)
-                .spaceId(spaceId)
-                .createdBy(creatorId)
                 .organizationId(organizationId)
                 .build();
     }
@@ -130,11 +124,11 @@ public class ChatSpaceMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-23
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      * @param group   the stored group
      * @param request the update request
      */
-    public void updateGroupEntity(ChatSpaceGroup group, ChatSpaceGroupRequest request) {
+    public void updateGroupEntity(ChatSpaceGroup group, ChatSpaceGroupUpdateRequest request) {
         group.setName(request.name().trim());
     }
 
@@ -152,6 +146,24 @@ public class ChatSpaceMapper {
      */
     public ChatSpaceResponse toResponse(UUID readerId, boolean ownerOrAdmin, ChatSpace space) {
         return toListResponses(readerId, ownerOrAdmin, List.of(space)).getFirst();
+    }
+
+    /**
+     * Maps a space after a layout save, with the versions its channels have now.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param space    the space, already mapped for the reader
+     * @param channels the live channels of the space, flushed
+     * @return the response
+     */
+    public ChatSpaceLayoutResponse toLayoutResponse(ChatSpaceResponse space, List<ChatChannel> channels) {
+        return ChatSpaceLayoutResponse.builder()
+                .space(space)
+                .channels(buildLayoutChannels(channels))
+                .build();
     }
 
     /**
@@ -190,6 +202,30 @@ public class ChatSpaceMapper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACES_MAPPED,
                 responses.size());
         return responses;
+    }
+
+    /**
+     * The ID and version of each channel of a space, for the next layout save.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private List<ChatSpaceLayoutResponse.Channel> buildLayoutChannels(List<ChatChannel> channels) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_LAYOUT_RESPONSE_BUILDING,
+                channels.size());
+        List<ChatSpaceLayoutResponse.Channel> layoutChannels = new ArrayList<>();
+        // Every channel is answered with the version it has now.
+        for (ChatChannel channel : channels) {
+            layoutChannels.add(ChatSpaceLayoutResponse.Channel.builder()
+                    .id(channel.getId())
+                    .version(channel.getVersion())
+                    .build());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_LAYOUT_RESPONSE_BUILT,
+                layoutChannels.size());
+        return layoutChannels;
     }
 
     /**
@@ -271,7 +307,7 @@ public class ChatSpaceMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      */
     private Map<UUID, List<ChatSpaceResponse.Group>> findSpaceGroups(List<UUID> listedSpaces) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_GROUPS_FINDING,
@@ -294,6 +330,7 @@ public class ChatSpaceMapper {
                     .id(group.getId())
                     .name(group.getName())
                     .position(group.getPosition())
+                    .version(group.getVersion())
                     .build());
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_GROUPS_FOUND,
@@ -406,6 +443,7 @@ public class ChatSpaceMapper {
                     .organizationGroups(organizationGroups.getOrDefault(space.getId(), List.of()))
                     .memberIds(namedMembers.getOrDefault(space.getId(), List.of()))
                     .createdAt(space.getCreatedAt())
+                    .version(space.getVersion())
                     .build());
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_RESPONSES_BUILT,

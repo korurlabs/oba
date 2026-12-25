@@ -19,12 +19,13 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
  * Purpose:
- * Full update of a channel: name, purpose and topic, and optionally its
- * space and group.
+ * Full update of a channel: name, purpose and topic, optionally its space
+ * and group, with the version the client read.
  *
  * Bigger picture:
  * The type and the visibility never change. Visibility is still accepted, as
- * null or PUBLIC, for clients that send it.
+ * null or PUBLIC, for clients that send it. A stale version is refused with
+ * 409, so an admin who edits from an old copy does not overwrite a newer change.
  *
  * A null space or group keeps the channel where it is, so a client that only
  * renames never moves it. Taking a channel out of its group therefore needs
@@ -34,7 +35,7 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-18
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @Schema(description = "Chat channel update request")
 public record ChatChannelUpdateRequest(
@@ -78,6 +79,12 @@ public record ChatChannelUpdateRequest(
                 nullable = true, example = "Release planning and status")
         @NullOrNotBlank
         @Size(max = ChatConstant.MAX_CHANNEL_TOPIC_LENGTH, message = "Topic must be at most 250 characters")
-        String topic
+        String topic,
+
+        // The version the client read; a missing one is refused with 422, any other than the stored one with 409.
+        @Schema(description = "The channel version the change is based on",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "3")
+        @NotNull(message = "Version is required")
+        Long version
 ) {
 }

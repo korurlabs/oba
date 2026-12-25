@@ -22,8 +22,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// 2. Third-party
-
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.List;
@@ -37,7 +35,6 @@ import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.dto.request.ChatMessageQueryRequest;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
-import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.entity.ChatThread;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelType;
@@ -58,13 +55,11 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.dto.internal.MentionToken;
 import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
 import com.korur.oba.shrine.mention.enums.MentionEntityType;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 @ExtendWith(MockitoExtension.class)
 class ChatValidatorUnitTest {
@@ -714,48 +709,6 @@ class ChatValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Put a channel only into a group of its own space")
-    class EnsureChannelSpaceGroup {
-
-        @Test
-        @DisplayName("A group of the channel's space passes")
-        void groupOfTheChannelSpace_passes() {
-            // Arrange
-            UUID spaceId = UUID.randomUUID();
-            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(spaceId).build();
-
-            // Act and Assert
-            assertThatCode(() -> validator.ensureChannelSpaceGroup(spaceId, group)).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A group of another space is refused")
-        void groupOfAnotherSpace_isRefused() {
-            // Arrange
-            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(UUID.randomUUID()).build();
-
-            // Act and Assert
-            assertThatThrownBy(() -> validator.ensureChannelSpaceGroup(UUID.randomUUID(), group))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
-        }
-
-        @Test
-        @DisplayName("A channel without a space, a purpose channel, goes into no group")
-        void channelWithoutSpace_isRefused() {
-            // Arrange
-            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Projects").spaceId(UUID.randomUUID()).build();
-
-            // Act and Assert
-            assertThatThrownBy(() -> validator.ensureChannelSpaceGroup(null, group))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
-        }
-    }
-
-    @Nested
     @DisplayName("Keep a channel on its side of General when its purpose changes")
     class EnsurePurposeChangeKeepsSpace {
 
@@ -955,298 +908,6 @@ class ChatValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("ensureSpaceMembersActive: only active members are named on a space")
-    class EnsureSpaceMembersActive {
-
-        @Test
-        @DisplayName("Users who are all ACTIVE members pass")
-        void activeMembers_pass() {
-            // Act and Assert: a user who is an ACTIVE member passes.
-            assertThatCode(() -> validator.ensureSpaceMembersActive(List.of(other.getId()),
-                    Map.of(other.getId(), OrganizationMemberStatus.ACTIVE))).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A user without a membership is refused")
-        void userWithoutMembership_isRefused() {
-            // Act and Assert: a user with no membership is refused with the space member code.
-            assertThatThrownBy(() -> validator.ensureSpaceMembersActive(List.of(other.getId()),
-                    Map.of()))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID.getCode());
-        }
-
-        @Test
-        @DisplayName("A member who is not ACTIVE is refused")
-        void disabledMember_isRefused() {
-            // Act and Assert: a DISABLED member is refused with the space member code.
-            assertThatThrownBy(() -> validator.ensureSpaceMembersActive(List.of(other.getId()),
-                    Map.of(other.getId(), OrganizationMemberStatus.DISABLED)))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("ensureSpaceLimitNotReached: an organization has at most 50 spaces")
-    class EnsureSpaceLimitNotReached {
-
-        @Test
-        @DisplayName("An organization below the limit may add a space")
-        void belowLimit_passes() {
-            // Act and Assert: one space below the limit passes.
-            assertThatCode(() -> validator.ensureSpaceLimitNotReached(ChatConstant.MAX_SPACES_PER_ORGANIZATION - 1)).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("An organization at the limit is refused another space")
-        void atLimit_isRefused() {
-            // Act and Assert: an organization at the limit is refused with the limit code.
-            assertThatThrownBy(() -> validator.ensureSpaceLimitNotReached(ChatConstant.MAX_SPACES_PER_ORGANIZATION))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_LIMIT_REACHED.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("ensureSpaceEmpty: a space with channels is not deleted")
-    class EnsureSpaceEmpty {
-
-        @Test
-        @DisplayName("A space without channels passes")
-        void emptySpace_passes() {
-            // Act and Assert: a space without a live channel passes.
-            assertThatCode(() -> validator.ensureSpaceEmpty(UUID.randomUUID(), false)).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A space that holds a channel is a conflict")
-        void spaceWithChannels_isConflict() {
-            // Act and Assert: a space with a live channel is refused with the not-empty code.
-            assertThatThrownBy(() -> validator.ensureSpaceEmpty(UUID.randomUUID(), true))
-                    .isInstanceOf(ConflictException.class)
-                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_NOT_EMPTY.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("ensureCanRemoveSpaceMember: who may take a user off a space's list")
-    class EnsureCanRemoveSpaceMember {
-
-        @Test
-        @DisplayName("An owner or admin removes someone else")
-        void ownerOrAdmin_removesAnyone() {
-            // Arrange: an owner or admin takes off another user, as passed below.
-
-            // Act and Assert: the removal is allowed.
-            assertThatCode(() -> validator.ensureCanRemoveSpaceMember(UUID.randomUUID(), author.getId(), true,
-                    other.getId())).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A member leaves a space")
-        void member_leaves() {
-            // Arrange: a member takes themselves off, as passed below.
-
-            // Act and Assert: leaving is allowed.
-            assertThatCode(() -> validator.ensureCanRemoveSpaceMember(UUID.randomUUID(), author.getId(), false,
-                    author.getId())).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A member who removes someone else is refused")
-        void memberRemovesOther_isForbidden() {
-            // Arrange: a member takes off another user, as passed below.
-
-            // Act and Assert: the removal is refused with the removal code.
-            assertThatThrownBy(() -> validator.ensureCanRemoveSpaceMember(UUID.randomUUID(), author.getId(), false,
-                    other.getId()))
-                    .isInstanceOf(ForbiddenException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("ensureSpaceOrganizationGroupsLive: only live groups of the organization are assigned to a space")
-    class EnsureSpaceOrganizationGroupsLive {
-
-        @Test
-        @DisplayName("Groups that are all live groups of the organization pass")
-        void liveGroups_pass() {
-            // Arrange: both requested groups are live groups of the organization.
-            UUID firstGroupId = UUID.randomUUID();
-            UUID secondGroupId = UUID.randomUUID();
-
-            // Act and Assert: the check passes.
-            assertThatCode(() -> validator.ensureSpaceOrganizationGroupsLive(
-                    List.of(firstGroupId, secondGroupId), List.of(secondGroupId, firstGroupId)))
-                    .doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A group that is missing, deleted or of another organization is not found")
-        void groupNotLive_isNotFound() {
-            // Arrange: the second requested group is not among the live groups.
-            UUID liveGroupId = UUID.randomUUID();
-            UUID otherGroupId = UUID.randomUUID();
-
-            // Act and Assert: the check answers as a missing group.
-            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupsLive(
-                    List.of(liveGroupId, otherGroupId), List.of(liveGroupId)))
-                    .isInstanceOf(NotFoundException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainAccessError.NOT_GROUP_FOUND.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("ensureSpaceOrganizationGroupLimitNotExceeded: how many organization groups a space carries")
-    class EnsureSpaceOrganizationGroupLimitNotExceeded {
-
-        @Test
-        @DisplayName("A space with 50 groups is within its limit")
-        void fiftyGroups_pass() {
-            // Arrange: a space that carries exactly the most groups allowed, as passed below.
-
-            // Act and Assert: the check passes.
-            assertThatCode(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(UUID.randomUUID(), 50))
-                    .doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A space with 51 groups is refused")
-        void fiftyOneGroups_areRefused() {
-            // Arrange: a space that carries one group more than allowed, as passed below.
-
-            // Act and Assert: the check refuses it with the group limit code.
-            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(UUID.randomUUID(), 51))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("ensureSpaceGroupLimitNotReached: a space has at most 50 groups")
-    class EnsureSpaceGroupLimitNotReached {
-
-        @Test
-        @DisplayName("A space below the limit takes another group")
-        void belowLimit_passes() {
-            // Arrange: a space with 49 groups.
-            long liveGroups = 49;
-
-            // Act and Assert: the check passes.
-            assertThatCode(() -> validator.ensureSpaceGroupLimitNotReached(UUID.randomUUID(), liveGroups))
-                    .doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A space with 50 groups takes no more")
-        void atLimit_isRefused() {
-            // Arrange: a space with 50 groups.
-            long liveGroups = 50;
-
-            // Act and Assert: the check refuses another group with KAZ_VAL_124.
-            assertThatThrownBy(() -> validator.ensureSpaceGroupLimitNotReached(UUID.randomUUID(), liveGroups))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_GROUP_LIMIT_REACHED.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("ensureLayoutCurrent: an order names exactly the live items, each once")
-    class EnsureLayoutCurrent {
-
-        @Test
-        @DisplayName("An order naming every live item once, in any order, passes")
-        void everyLiveItemOnce_passes() {
-            // Arrange: two live items.
-            UUID first = UUID.randomUUID();
-            UUID second = UUID.randomUUID();
-
-            // Act and Assert: an order naming both once, the other way round, is accepted.
-            assertThatCode(() -> validator.ensureLayoutCurrent(List.of(first, second),
-                    List.of(second, first))).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("An order missing an item added meanwhile is stale")
-        void missingItem_isStale() {
-            // Arrange: a second live item the order does not know of.
-            UUID first = UUID.randomUUID();
-
-            // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first, UUID.randomUUID()), List.of(first)))
-                    .isInstanceOf(ConflictException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
-        }
-
-        @Test
-        @DisplayName("An order naming an item removed meanwhile is stale")
-        void removedItem_isStale() {
-            // Arrange: one live item, and an order that also names one that is gone.
-            UUID first = UUID.randomUUID();
-
-            // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first),
-                    List.of(first, UUID.randomUUID())))
-                    .isInstanceOf(ConflictException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
-        }
-
-        @Test
-        @DisplayName("An order naming an item twice is stale even when it names every live item")
-        void repeatedItem_isStale() {
-            // Arrange: two live items, and an order that names the first one twice.
-            UUID first = UUID.randomUUID();
-            UUID second = UUID.randomUUID();
-
-            // Act and Assert: the order is refused as stale.
-            assertThatThrownBy(() -> validator.ensureLayoutCurrent(List.of(first, second),
-                    List.of(first, second, first)))
-                    .isInstanceOf(ConflictException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("ensureSpaceOrganizationGroupAssigned: only an assigned group is taken off a space")
-    class EnsureSpaceOrganizationGroupAssigned {
-
-        @Test
-        @DisplayName("A group whose assignment was taken off passes")
-        void assignedGroup_passes() {
-            // Arrange: one assignment was taken off, as passed below.
-
-            // Act and Assert: the check passes.
-            assertThatCode(() -> validator.ensureSpaceOrganizationGroupAssigned(UUID.randomUUID(), UUID.randomUUID(),
-                    1)).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A group not assigned to the space is not found")
-        void unassignedGroup_isNotFound() {
-            // Arrange: no assignment was taken off, as passed below.
-
-            // Act and Assert: the check answers as a group not assigned to the space.
-            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupAssigned(UUID.randomUUID(),
-                    UUID.randomUUID(), 0))
-                    .isInstanceOf(NotFoundException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND.getCode());
-        }
-    }
-
-    @Nested
     class EnsureDailyUpdateEntry {
 
         private final UUID dailyUpdateId = UUID.randomUUID();
@@ -1353,6 +1014,30 @@ class ChatValidatorUnitTest {
                     channel(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES), dailyUpdateId))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_DAILY_UPDATE_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureChannelVersionCurrent: a channel update based on an outdated version is refused")
+    class EnsureChannelVersionCurrent {
+
+        private final ChatChannel channel = ChatChannel.builder().name("release").version(4L).build();
+
+        @Test
+        @DisplayName("An update based on the stored version passes")
+        void storedVersion_passes() {
+            // Act and Assert: the version the channel has now passes.
+            assertThatCode(() -> validator.ensureChannelVersionCurrent(channel, 4L)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An update based on an older version is a conflict")
+        void outdatedVersion_isConflict() {
+            // Act and Assert: a version older than the stored one is refused with the outdated-version code.
+            assertThatThrownBy(() -> validator.ensureChannelVersionCurrent(channel, 3L))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED.getCode());
         }
     }
 }

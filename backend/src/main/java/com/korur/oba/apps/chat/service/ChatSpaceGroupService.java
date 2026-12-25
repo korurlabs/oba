@@ -9,6 +9,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -43,20 +44,23 @@ public interface ChatSpaceGroupService {
     ChatSpaceResponse createGroup(User user, UUID organizationId, UUID spaceId, ChatSpaceGroupRequest request);
 
     /**
-     * Renames a group.
+     * Renames a group, based on the version the client read.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-23
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      * @param user           the caller, an owner or admin
      * @param organizationId ID of the organization
      * @param spaceGroupId   ID of the group
-     * @param request        the new name
-     * @return the group's space
+     * @param request        the new name and the version read
+     * @return the group's space, the group with its new version
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_CHAT_SPACE_GROUP_FOUND
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_CHAT_SPACE_VERSION_OUTDATED
+     *                                                                          when the group was renamed since
      */
-    ChatSpaceResponse updateGroup(User user, UUID organizationId, UUID spaceGroupId, ChatSpaceGroupRequest request);
+    ChatSpaceResponse updateGroup(User user, UUID organizationId, UUID spaceGroupId,
+                                  ChatSpaceGroupUpdateRequest request);
 
     /**
      * Deletes a group. Its channels stay in the space without a group, after

@@ -30,12 +30,17 @@ import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * Runs the channel slug queries and the initial channel insert against the Flyway-migrated
- * PostgreSQL schema, because the native insert and the partial unique index on
- * the live slugs of an organization cannot be checked on a mock.
+ * Runs the channel slug queries, the initial channel insert and the ungrouped and group
+ * position queries against the Flyway-migrated PostgreSQL schema, because the native statements and
+ * the partial unique index on the live slugs of an organization cannot be checked on a mock.
  *
  * Each test creates its own organization and removes it in the cleanup, which removes its
  * channels with it, so a database shared with a running backend is not disturbed.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 class ChatChannelRepositoryIT extends ObaIntegrationTest {
 
@@ -182,8 +187,8 @@ class ChatChannelRepositoryIT extends ObaIntegrationTest {
             UUID organizationId = insertOrganization();
             UUID spaceId = ChatSpaceSeeds.defaultSpace(jdbc, organizationId);
             UUID groupId = insertSpaceGroup(organizationId, spaceId);
-            insertGroupedChannel(organizationId, spaceId, groupId, "design", 2, false);
-            insertGroupedChannel(organizationId, spaceId, groupId, "mockups", 5, false);
+            insertPlacedChannel(organizationId, spaceId, groupId, "design", 2, false);
+            insertPlacedChannel(organizationId, spaceId, groupId, "mockups", 5, false);
 
             // Act: find the last position of the group.
             int lastPosition = chatChannelRepository.findLastGroupPosition(groupId);
@@ -193,23 +198,37 @@ class ChatChannelRepositoryIT extends ObaIntegrationTest {
         }
 
         @Test
-        @DisplayName("A deleted channel and a channel of another group do not move the end")
-        void deletedAndForeignChannels_areSkipped() {
-            // Arrange
-            // The group holds a live channel at position 1 and a deleted one at position 8.
+        @DisplayName("A deleted channel of the group does not move the end")
+        void deletedChannel_isSkipped() {
+            // Arrange: the group holds a live channel at position 1 and a deleted one at position 8.
             UUID organizationId = insertOrganization();
             UUID spaceId = ChatSpaceSeeds.defaultSpace(jdbc, organizationId);
             UUID groupId = insertSpaceGroup(organizationId, spaceId);
-            insertGroupedChannel(organizationId, spaceId, groupId, "design", 1, false);
-            insertGroupedChannel(organizationId, spaceId, groupId, "old-design", 8, true);
-            // Another group of the space holds a live channel at position 6.
-            insertGroupedChannel(organizationId, spaceId, insertSpaceGroup(organizationId, spaceId), "sales", 6,
+            insertPlacedChannel(organizationId, spaceId, groupId, "design", 1, false);
+            insertPlacedChannel(organizationId, spaceId, groupId, "old-design", 8, true);
+
+            // Act: find the last position of the group.
+            int lastPosition = chatChannelRepository.findLastGroupPosition(groupId);
+
+            // Assert: only the live channel counts.
+            assertEquals(1, lastPosition);
+        }
+
+        @Test
+        @DisplayName("A channel of another group does not move the end")
+        void channelOfAnotherGroup_isSkipped() {
+            // Arrange: the group holds a channel at position 1, another group of the space one at position 6.
+            UUID organizationId = insertOrganization();
+            UUID spaceId = ChatSpaceSeeds.defaultSpace(jdbc, organizationId);
+            UUID groupId = insertSpaceGroup(organizationId, spaceId);
+            insertPlacedChannel(organizationId, spaceId, groupId, "design", 1, false);
+            insertPlacedChannel(organizationId, spaceId, insertSpaceGroup(organizationId, spaceId), "sales", 6,
                     false);
 
             // Act: find the last position of the group.
             int lastPosition = chatChannelRepository.findLastGroupPosition(groupId);
 
-            // Assert: only the live channel of this group counts.
+            // Assert: only the channel of this group counts.
             assertEquals(1, lastPosition);
         }
 
@@ -228,6 +247,101 @@ class ChatChannelRepositoryIT extends ObaIntegrationTest {
         }
     }
 
+    @Nested
+    @DisplayName("findLastUngroupedPosition: the end of a space's ungrouped channel list")
+    class FindLastUngroupedPosition {
+
+        @Test
+        @DisplayName("The highest position among the space's live ungrouped channels comes back")
+        void liveUngroupedChannels_giveTheirHighestPosition() {
+            // Arrange: the default space holds live ungrouped channels at positions 3 and 7.
+            UUID organizationId = insertOrganization();
+            UUID spaceId = ChatSpaceSeeds.defaultSpace(jdbc, organizationId);
+            insertPlacedChannel(organizationId, spaceId, null, "design", 3, false);
+            insertPlacedChannel(organizationId, spaceId, null, "mockups", 7, false);
+
+            // Act: find the last ungrouped position of the space.
+            int lastPosition = chatChannelRepository.findLastUngroupedPosition(spaceId);
+
+            // Assert: 7.
+            assertEquals(7, lastPosition);
+        }
+
+        @Test
+        @DisplayName("A deleted ungrouped channel does not move the end")
+        void deletedChannel_isSkipped() {
+            // Arrange: the default space holds a live ungrouped channel at 2 and a deleted one at 9.
+            UUID organizationId = insertOrganization();
+            UUID spaceId = ChatSpaceSeeds.defaultSpace(jdbc, organizationId);
+            insertPlacedChannel(organizationId, spaceId, null, "design", 2, false);
+            insertPlacedChannel(organizationId, spaceId, null, "old-design", 9, true);
+
+            // Act: find the last ungrouped position of the space.
+            int lastPosition = chatChannelRepository.findLastUngroupedPosition(spaceId);
+
+            // Assert: only the live channel counts.
+            assertEquals(2, lastPosition);
+        }
+
+        @Test
+        @DisplayName("A channel in a group of the space does not move the end")
+        void groupedChannel_isSkipped() {
+            // Arrange: the default space holds an ungrouped channel at 2 and a grouped one at 6.
+            UUID organizationId = insertOrganization();
+            UUID spaceId = ChatSpaceSeeds.defaultSpace(jdbc, organizationId);
+            insertPlacedChannel(organizationId, spaceId, null, "design", 2, false);
+            insertPlacedChannel(organizationId, spaceId, insertSpaceGroup(organizationId, spaceId), "sales", 6,
+                    false);
+
+            // Act: find the last ungrouped position of the space.
+            int lastPosition = chatChannelRepository.findLastUngroupedPosition(spaceId);
+
+            // Assert: only the ungrouped channel counts.
+            assertEquals(2, lastPosition);
+        }
+
+        @Test
+        @DisplayName("An ungrouped channel of another space does not move the end")
+        void channelOfAnotherSpace_isSkipped() {
+            // Arrange: the default space holds an ungrouped channel at 2, another space one at 8.
+            UUID organizationId = insertOrganization();
+            UUID spaceId = ChatSpaceSeeds.defaultSpace(jdbc, organizationId);
+            insertPlacedChannel(organizationId, spaceId, null, "design", 2, false);
+            insertPlacedChannel(organizationId, insertSpace(organizationId), null, "support", 8, false);
+
+            // Act: find the last ungrouped position of the default space.
+            int lastPosition = chatChannelRepository.findLastUngroupedPosition(spaceId);
+
+            // Assert: only the channel of the default space counts.
+            assertEquals(2, lastPosition);
+        }
+
+        @Test
+        @DisplayName("A space without live ungrouped channels gives 0")
+        void spaceWithoutUngroupedChannels_givesZero() {
+            // Arrange: a new space without channels.
+            UUID organizationId = insertOrganization();
+            UUID spaceId = insertSpace(organizationId);
+
+            // Act: find the last ungrouped position of the space.
+            int lastPosition = chatChannelRepository.findLastUngroupedPosition(spaceId);
+
+            // Assert: 0.
+            assertEquals(0, lastPosition);
+        }
+    }
+
+    // A live space of the organization next to its default space.
+    private UUID insertSpace(UUID organizationId) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.chat_spaces (id, name, position, organization_id, deleted)
+                VALUES (?, ?, 0, ?, false)
+                """, id, "space " + id, organizationId);
+        return id;
+    }
+
+    // A live group of the space.
     private UUID insertSpaceGroup(UUID organizationId, UUID spaceId) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
@@ -237,8 +351,9 @@ class ChatChannelRepositoryIT extends ObaIntegrationTest {
         return id;
     }
 
-    private void insertGroupedChannel(UUID organizationId, UUID spaceId, UUID groupId, String slug, int position,
-                                      boolean deleted) {
+    // A channel of the space at the given position, in the group or ungrouped when groupId is null.
+    private void insertPlacedChannel(UUID organizationId, UUID spaceId, UUID groupId, String slug, int position,
+                                     boolean deleted) {
         jdbc.update("""
                 INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, organization_id, deleted,
                                                  space_id, space_group_id, position)

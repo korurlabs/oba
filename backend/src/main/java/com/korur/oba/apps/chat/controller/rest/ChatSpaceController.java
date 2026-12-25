@@ -33,6 +33,7 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
@@ -126,13 +127,14 @@ public class ChatSpaceController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Space created"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "A group that is missing, deleted or of another "
                     + "organization (APP_NOT_001)"),
-            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing memberIds or more than 200 "
-                    + "members or groups (GEN_VAL_001), space limit reached (KAZ_VAL_121), a named user who is no "
-                    + "ACTIVE member (KAZ_VAL_122) or may not open Chat (APP_VAL_002), or more than 50 groups "
-                    + "(KAZ_VAL_123)"),
+            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing memberIds, a null entry "
+                    + "or more than 200 members or groups (GEN_VAL_001), space limit reached (KAZ_VAL_121), a named "
+                    + "user who is no ACTIVE member (KAZ_VAL_122) or may not open Chat (APP_VAL_002), or more than 50 "
+                    + "groups (KAZ_VAL_123)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatSpaceResponse>> createSpace(
@@ -149,7 +151,7 @@ public class ChatSpaceController {
     }
 
     /**
-     * Renames a space.
+     * Renames a space, based on the version the client read.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -158,8 +160,8 @@ public class ChatSpaceController {
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
      * @param spaceId        ID of the space
-     * @param request        the new name
-     * @return the renamed space
+     * @param request        the new name and the version read
+     * @return the renamed space with its new version
      */
     @PutMapping(CHAT_SPACES_PATH + "/{spaceId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -167,9 +169,12 @@ public class ChatSpaceController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
-            @ApiResponse(responseCode = "422", description = "Blank or too long name (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "409", description = "The space was changed since the version read "
+                    + "(KAZ_STA_049)"),
+            @ApiResponse(responseCode = "422", description = "Blank or too long name, or no version (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatSpaceResponse>> updateSpace(
@@ -205,6 +210,7 @@ public class ChatSpaceController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
             @ApiResponse(responseCode = "409", description = "Space not empty (KAZ_STA_045)"),
@@ -234,7 +240,7 @@ public class ChatSpaceController {
      * @updated 2026-12-24
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
-     * @param spaceId        the space
+     * @param spaceId        ID of the space
      * @param request        the users to name
      * @return the space
      */
@@ -246,6 +252,7 @@ public class ChatSpaceController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
             @ApiResponse(responseCode = "422", description = "Missing userIds or more than 200 (GEN_VAL_001), a user who "
@@ -278,8 +285,8 @@ public class ChatSpaceController {
      * @updated 2026-12-24
      * @param user           the caller
      * @param organizationId the request's organization
-     * @param spaceId        the space
-     * @param userId         the user to take off the list
+     * @param spaceId        ID of the space
+     * @param userId         ID of the user to take off the list
      * @return an empty success response
      */
     @DeleteMapping(CHAT_SPACES_PATH + "/{spaceId}/members/{userId}")
@@ -289,7 +296,8 @@ public class ChatSpaceController {
                     + "an organization group keeps reading the space")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed ID"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Removing someone else without OWNER or ADMIN (KAZ_SEC_016), membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found or not seen (KAZ_NOT_034)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -320,7 +328,7 @@ public class ChatSpaceController {
      * @updated 2026-12-24
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
-     * @param spaceId        the space
+     * @param spaceId        ID of the space
      * @param request        the groups to assign
      * @return the space
      */
@@ -332,11 +340,12 @@ public class ChatSpaceController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034), or a group that is missing, "
                     + "deleted or of another organization (APP_NOT_001)"),
-            @ApiResponse(responseCode = "422", description = "Missing groupIds or more than 200 (GEN_VAL_001), or more "
-                    + "than 50 groups on the space (KAZ_VAL_123)"),
+            @ApiResponse(responseCode = "422", description = "Missing groupIds, a null group ID or more than 200 "
+                    + "(GEN_VAL_001), or more than 50 groups on the space (KAZ_VAL_123)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatSpaceResponse>> addOrganizationGroups(
@@ -364,8 +373,8 @@ public class ChatSpaceController {
      * @since 2026-12-22
      * @updated 2026-12-24
      * @param organizationId the request's organization
-     * @param spaceId        the space
-     * @param groupId        the organization group to take off
+     * @param spaceId        ID of the space
+     * @param groupId        ID of the organization group to take off
      * @return an empty success response
      */
     @DeleteMapping(CHAT_SPACES_PATH + "/{spaceId}/organization-groups/{groupId}")
@@ -374,7 +383,8 @@ public class ChatSpaceController {
             description = "OWNER or ADMIN only; the group's members who read the space by no other path lose it")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed ID"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034) or group not assigned (KAZ_NOT_035)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -403,8 +413,8 @@ public class ChatSpaceController {
      * @updated 2026-12-24
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
-     * @param request        every live space, first on top
-     * @return the spaces as the caller sees them, in the new order
+     * @param request        every live space with its version, first on top
+     * @return the spaces as the caller sees them, in the new order, with their new versions
      */
     @PutMapping(CHAT_SPACES_PATH + "/order")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -413,9 +423,12 @@ public class ChatSpaceController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "409", description = "Order stale: not each live space exactly once (KAZ_STA_048)"),
-            @ApiResponse(responseCode = "422", description = "Missing spaceIds, a null ID or more than 50 (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "409", description = "Order stale: not each live space exactly once (KAZ_STA_048), "
+                    + "or a space changed since the version named (KAZ_STA_049)"),
+            @ApiResponse(responseCode = "422", description = "Missing spaces, a null entry, ID or version, or more than 50 "
+                    + "(GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ChatSpaceResponse>>> orderSpaces(
@@ -442,8 +455,8 @@ public class ChatSpaceController {
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
      * @param spaceId        the space
-     * @param request        every live channel and group of the space, in order
-     * @return the space
+     * @param request        every live channel and group of the space with its version, in order
+     * @return the space with the new versions of its groups and channels
      */
     @PutMapping(CHAT_SPACES_PATH + "/{spaceId}/layout")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -453,14 +466,16 @@ public class ChatSpaceController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
-            @ApiResponse(responseCode = "409", description = "Layout stale: not each live channel and group exactly once (KAZ_STA_048)"),
-            @ApiResponse(responseCode = "422", description = "Missing channelIds or groups, a null ID or group, more "
-                    + "than 50 groups or more than 200 channels in one list (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "409", description = "Layout stale: not each live channel and group exactly once "
+                    + "(KAZ_STA_048), or a channel or group changed since the version named (KAZ_STA_049)"),
+            @ApiResponse(responseCode = "422", description = "Missing channels or groups, a null entry, ID or version, "
+                    + "more than 50 groups or more than 200 channels in one list (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ChatSpaceResponse>> updateLayout(
+    public ResponseEntity<CustomResponse<ChatSpaceLayoutResponse>> updateLayout(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID spaceId,
@@ -468,7 +483,7 @@ public class ChatSpaceController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_LAYOUT_REQUEST,
                 spaceId);
 
-        ChatSpaceResponse response = chatSpaceService.updateLayout(user, organizationId, spaceId, request);
+        ChatSpaceLayoutResponse response = chatSpaceService.updateLayout(user, organizationId, spaceId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_LAYOUT_COMPLETED,
                 spaceId);

@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.organization.mapper.OrganizationMapper;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
 import com.korur.oba.shrine.organization.repository.OrganizationRepository;
@@ -33,24 +34,26 @@ class OrganizationQueryServiceImplUnitTest {
     private OrganizationMapper organizationMapper;
     @Mock
     private OrganizationValidator organizationValidator;
+    @Mock
+    private LoggingService loggingService;
 
     @InjectMocks
     private OrganizationQueryServiceImpl service;
 
     @Nested
-    @DisplayName("lockOrganization")
+    @DisplayName("lockOrganization: holding an organization still while a limit is counted")
     class LockOrganization {
 
         @Test
         @DisplayName("The organization row is locked for the rest of the caller's transaction")
         void organization_locksItsRow() {
-            // Arrange
+            // Arrange: an organization whose rows a write is about to count.
             UUID organizationId = UUID.randomUUID();
 
-            // Act
+            // Act: the write locks the organization.
             service.lockOrganization(organizationId);
 
-            // Assert
+            // Assert: the organization's row is locked in the database.
             verify(organizationRepository).lockById(organizationId);
         }
     }

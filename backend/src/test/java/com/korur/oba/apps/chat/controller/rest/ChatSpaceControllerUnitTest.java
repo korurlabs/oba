@@ -28,6 +28,7 @@ import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
@@ -106,7 +107,7 @@ class ChatSpaceControllerUnitTest {
         void renamedSpace_isReturnedWith200() {
             // Arrange: the service renames the space to Design.
             UUID spaceId = UUID.randomUUID();
-            ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design");
+            ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design", 0L);
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Design").build();
             when(chatSpaceService.updateSpace(user, organizationId, spaceId, request)).thenReturn(space);
 
@@ -125,17 +126,29 @@ class ChatSpaceControllerUnitTest {
     class DeleteSpace {
 
         @Test
-        @DisplayName("The space is deleted and 200 is answered")
-        void space_isDeletedWith200() {
+        @DisplayName("The service deletes the space")
+        void space_isDeletedByTheService() {
+            // Arrange: a space to delete.
+            UUID spaceId = UUID.randomUUID();
+
+            // Act: the controller handles the delete.
+            controller.deleteSpace(organizationId, spaceId);
+
+            // Assert: the service deletes the space of the organization.
+            verify(chatSpaceService).deleteSpace(organizationId, spaceId);
+        }
+
+        @Test
+        @DisplayName("A deleted space is answered with 200")
+        void space_isAnsweredWith200() {
             // Arrange: a space to delete.
             UUID spaceId = UUID.randomUUID();
 
             // Act: the controller handles the delete.
             ResponseEntity<CustomResponse<Void>> response = controller.deleteSpace(organizationId, spaceId);
 
-            // Assert: the service deletes the space and 200 is answered.
+            // Assert: 200 is answered.
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-            verify(chatSpaceService).deleteSpace(organizationId, spaceId);
         }
     }
 
@@ -237,7 +250,7 @@ class ChatSpaceControllerUnitTest {
         void orderedSpaces_areReturnedWith200() {
             // Arrange: the service answers the space list in its new order.
             UUID spaceId = UUID.randomUUID();
-            ChatSpaceOrderRequest request = new ChatSpaceOrderRequest(List.of(spaceId));
+            ChatSpaceOrderRequest request = new ChatSpaceOrderRequest(List.of(new ChatSpaceOrderRequest.Space(spaceId, 0L)));
             List<ChatSpaceResponse> spaces = List.of(ChatSpaceResponse.builder().id(spaceId).name("Team").build());
             when(chatSpaceService.orderSpaces(user, organizationId, request)).thenReturn(spaces);
 
@@ -258,14 +271,18 @@ class ChatSpaceControllerUnitTest {
         @Test
         @DisplayName("The arranged space is answered with 200")
         void arrangedSpace_isReturnedWith200() {
-            // Arrange: the service answers the arranged space.
+            // Arrange: the service answers the arranged space with its channel versions.
             UUID spaceId = UUID.randomUUID();
-            ChatSpaceLayoutRequest request = new ChatSpaceLayoutRequest(List.of(UUID.randomUUID()), List.of());
-            ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Team").build();
+            ChatSpaceLayoutRequest request = new ChatSpaceLayoutRequest(
+                    List.of(new ChatSpaceLayoutRequest.Channel(UUID.randomUUID(), 0L)), List.of());
+            ChatSpaceLayoutResponse space = ChatSpaceLayoutResponse.builder()
+                    .space(ChatSpaceResponse.builder().id(spaceId).name("Team").build())
+                    .channels(List.of())
+                    .build();
             when(chatSpaceService.updateLayout(user, organizationId, spaceId, request)).thenReturn(space);
 
             // Act: the admin saves the layout.
-            ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
+            ResponseEntity<CustomResponse<ChatSpaceLayoutResponse>> response =
                     controller.updateLayout(user, organizationId, spaceId, request);
 
             // Assert: the caller gets 200 with the space the service answered.
