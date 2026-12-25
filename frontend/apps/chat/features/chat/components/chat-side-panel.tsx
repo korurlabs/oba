@@ -6,7 +6,8 @@ import { X } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { Sheet, SheetContent, SheetTitle } from "@oba/ui/components/sheet";
 import { useIsMobile } from "@oba/ui/hooks/use-mobile";
-import { CHAT_PANEL_BUTTON_ATTRIBUTE, chatToolButtonClass } from "./chat-pane-header";
+import { OPEN_PANEL_BUTTON, useSheetFocusReturn } from "../hooks/use-sheet-focus-return";
+import { chatToolButtonClass } from "./chat-pane-header";
 
 /** The surface of everything that stands at the right of the messages. */
 export const CHAT_SIDE_SURFACE = "bg-chat-side text-chat-foreground [--chat-surface:var(--chat-side)]";
@@ -36,9 +37,6 @@ export function ChatPanelHeading({
 /** Marks the open panel, so the search field can move the focus into it. */
 export const CHAT_SIDE_PANEL_ATTRIBUTE = "data-chat-side-panel";
 
-/** The header button of the panel that is open; one panel is open at a time. */
-const OPEN_PANEL_BUTTON = `[${CHAT_PANEL_BUTTON_ATTRIBUTE}][aria-pressed="true"]`;
-
 interface ChatSidePanelProps {
   title: string;
   onClose: () => void;
@@ -60,6 +58,7 @@ export function ChatSidePanel({ title, onClose, narrow = false, returnFocusRef, 
   const t = useTranslations("chat.thread");
   const isMobile = useIsMobile();
   const panelRef = useRef<HTMLElement>(null);
+  const { rememberOpener, returnFocus } = useSheetFocusReturn();
 
   // By title: another panel takes the place of this one without a new mount.
   useEffect(() => {
@@ -98,13 +97,16 @@ export function ChatSidePanel({ title, onClose, narrow = false, returnFocusRef, 
           side="right"
           showCloseButton={false}
           aria-describedby={undefined}
-          // The search opens ready to type.
           onOpenAutoFocus={(event) => {
-            const field = event.currentTarget instanceof HTMLElement && event.currentTarget.querySelector<HTMLInputElement>("input[type=search]");
+            rememberOpener();
+            const content = event.currentTarget;
+            const field = content instanceof HTMLElement && content.querySelector<HTMLElement>("input[type=search]");
             if (!field) return;
+            // The search opens ready to type.
             event.preventDefault();
             field.focus();
           }}
+          onCloseAutoFocus={returnFocus}
           className={cn(CHAT_SIDE_SURFACE, "border-chat-border w-[min(100%,24rem)] gap-0 p-0 sm:max-w-none")}
         >
           <SheetTitle className="sr-only">{title}</SheetTitle>

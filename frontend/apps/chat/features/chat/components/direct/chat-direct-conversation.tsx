@@ -148,7 +148,7 @@ export function ChatDirectConversation({
     [canWrite, threadId],
   );
 
-  const sidePanel = useChatSidePanel({ threadOpen: !!threadId, onCloseThread: closeThread, initial: null });
+  const sidePanel = useChatSidePanel({ threadOpen: !!threadId, onCloseThread: closeThread });
 
   if (gone || !conversation) {
     return (

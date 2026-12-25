@@ -8,7 +8,7 @@ import { cn } from "@oba/ui/lib/utils";
 export const CHAT_PANEL_BUTTON_ATTRIBUTE = "data-chat-panel-button";
 
 interface ChatPaneHeaderProps {
-  /** The sign before the name: # for a channel, @ for a person. */
+  /** The sign before the name, the # of a channel or the @ of a direct conversation. */
   glyph?: ReactNode;
   title: string;
   /** What the channel is for, or who is in the conversation. */
@@ -54,7 +54,7 @@ export function chatToolButtonClass(active = false): string {
   return cn(
     "focus-visible:ring-chat-blue relative grid size-[30px] shrink-0 cursor-pointer place-items-center rounded-[2px] outline-none transition-colors focus-visible:ring-2",
     active
-      ? "bg-chat-active text-chat-link after:bg-chat-blue after:absolute after:inset-x-[7px] after:-bottom-[11px] after:h-0.5 after:shadow-[0_0_8px_rgb(74_163_255/0.7)] after:content-['']"
+      ? "bg-chat-active text-chat-link after:bg-chat-blue after:absolute after:inset-x-[7px] after:-bottom-[11px] after:h-0.5 after:shadow-chat-tab after:content-['']"
       : "text-chat-muted hover:bg-chat-hover hover:text-chat-foreground",
   );
 }

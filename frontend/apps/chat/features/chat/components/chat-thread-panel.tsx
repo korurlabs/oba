@@ -49,6 +49,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { getDisplayName } from "@/components/ui/user-avatar";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
+import { useSheetFocusReturn } from "../hooks/use-sheet-focus-return";
 import { useChatMeId, useChatThread } from "../hooks/use-chat-messages";
 import {
   useChangeChatThreadStatus,
@@ -187,12 +188,13 @@ interface ChatThreadColumnProps {
  * Where the thread panel lives: a resizable column right of the channel on
  * a wide screen, a full-screen sheet over the channel on a phone. Closing
  * the sheet (its Escape, or Back, which drops the `thread` URL parameter)
- * closes the thread.
+ * closes the thread and gives the focus back to what opened it.
  */
 export function ChatThreadColumn({ open, onClose, children }: ChatThreadColumnProps) {
   const t = useTranslations("chat.thread");
   const isMobile = useIsMobile();
   const [width, setWidth] = useState(PANEL_DEFAULT_WIDTH);
+  const { rememberOpener, returnFocus } = useSheetFocusReturn();
 
   if (!open) return null;
 
@@ -204,6 +206,8 @@ export function ChatThreadColumn({ open, onClose, children }: ChatThreadColumnPr
           side="right"
           showCloseButton={false}
           aria-describedby={undefined}
+          onOpenAutoFocus={rememberOpener}
+          onCloseAutoFocus={returnFocus}
           className={cn(CHAT_SIDE_SURFACE, "w-full gap-0 p-0 sm:max-w-none")}
         >
           <SheetTitle className="sr-only">{t("panelLabel")}</SheetTitle>

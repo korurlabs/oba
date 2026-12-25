@@ -1,16 +1,15 @@
 "use client";
 
-import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   AlertCircle,
   CornerDownRight,
   Loader2,
   MessageCircleMore,
-  Search,
   SearchX,
 } from "lucide-react";
-import { useDebounce } from "@oba/shared/hooks/use-debounce";
+import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { cn } from "@oba/ui/lib/utils";
 import { Button } from "@oba/ui/sky/button";
 import {
@@ -142,9 +141,6 @@ export function ChatFoundMessage({ message, query, onJump }: ChatFoundMessagePro
   );
 }
 
-/** Typing rests this long before the text is searched. */
-const SEARCH_DELAY_MS = 400;
-
 /** The keys that reach the search, shown inside its field. */
 const SEARCH_BINDING = CHAT_CHANNEL_SHORTCUTS.find((shortcut) => shortcut.id === "search")?.bindings[0];
 
@@ -182,62 +178,54 @@ export function ChatSearchField({
   const t = useTranslations("chat.search");
   const isApple = useIsApplePlatform();
   const [{ q }, setParams] = useChatParams();
-  const [text, setText] = useState(q ?? "");
-  const [followed, setFollowed] = useState(q);
-  if (followed !== q) {
-    setFollowed(q);
-    if ((q ?? "") !== text.trim()) setText(q ?? "");
-  }
-  const { debouncedValue } = useDebounce(text, SEARCH_DELAY_MS);
-  useEffect(() => {
-    void setParams({ q: debouncedValue.trim() || null });
-  }, [debouncedValue, setParams]);
+  const [resetSignal, setResetSignal] = useState(0);
 
-  const change = (value: string) => {
-    setText(value);
-    onTyped?.(value !== "");
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const text = event.currentTarget.value;
+    if (!text || event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setResetSignal((signal) => signal + 1);
+      void setParams({ q: null });
+      onTyped?.(false);
+    } else if (event.key === "Enter" || event.key === "ArrowDown") {
+      event.preventDefault();
+      const next = text.trim() || null;
+      if (next !== q) void setParams({ q: next });
+      onToResults?.(next === q);
+    }
   };
 
   return (
-    <label
-      className={cn(
-        "border-chat-border bg-chat-field text-chat-label cursor-text focus-within:border-chat-blue flex h-7 items-center gap-1.5 rounded-[2px] border px-2",
-        className,
-      )}
-    >
-      <Search aria-hidden className="size-[13px] shrink-0" strokeWidth={2} />
-      <input
-        ref={inputRef}
-        type="search"
-        value={text}
-        placeholder={t("button")}
-        aria-label={t("title")}
-        aria-keyshortcuts={showKeys ? "Control+F Meta+F" : undefined}
-        onChange={(event) => change(event.target.value)}
+    <SenseySearchInput
+      inputRef={inputRef}
+      value={q}
+      placeholder={t("button")}
+      onSearchChange={(text) => void setParams({ q: text ?? null })}
+      onTextChange={(text) => onTyped?.(text !== "")}
+      resetSignal={resetSignal}
+      className={cn("text-chat-label [&>svg]:right-2 [&>svg]:size-[13px] [&>svg:first-child]:right-auto [&>svg:first-child]:left-2 [&>svg:first-child]:pointer-events-none", className)}
+      inputProps={{
+        type: "search",
+        "aria-label": t("title"),
+        "aria-keyshortcuts": showKeys ? "Control+F Meta+F" : undefined,
         // Brings back results that were closed while their text stayed here.
-        onClick={() => text && onTyped?.(true)}
-        onKeyDown={(event) => {
-          if (!text || event.nativeEvent.isComposing) return;
-          if (event.key === "Escape") {
-            event.preventDefault();
-            change("");
-          } else if (event.key === "Enter" || event.key === "ArrowDown") {
-            event.preventDefault();
-            const next = text.trim() || null;
-            if (next !== q) void setParams({ q: next });
-            onToResults?.(next === q);
-          }
-        }}
-        className="text-chat-foreground placeholder:text-chat-label min-w-0 flex-1 bg-transparent text-[12.5px] outline-none focus-visible:ring-0 focus-visible:ring-offset-0 max-md:text-base"
-      />
-      {showKeys && !text && SEARCH_BINDING && (
-        <kbd aria-hidden className="border-chat-border shrink-0 rounded-[2px] border px-1 font-mono text-[9.5px]">
-          {chatBindingParts(SEARCH_BINDING, isApple)
-            .map((part) => ("text" in part ? part.text : part.word))
-            .join(isApple ? "" : " ")}
-        </kbd>
-      )}
-    </label>
+        onClick: (event) => event.currentTarget.value && onTyped?.(true),
+        onKeyDown,
+        className:
+          "border-chat-border bg-chat-field dark:bg-chat-field text-chat-foreground placeholder:text-chat-label focus-visible:border-chat-blue h-full max-h-none min-h-0 rounded-[2px] border py-0 pr-7 pl-7 text-[12.5px] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 max-md:text-base md:text-[12.5px] [&::-webkit-search-cancel-button]:hidden",
+      }}
+      emptyHint={
+        showKeys &&
+        SEARCH_BINDING && (
+          <kbd aria-hidden className="border-chat-border pointer-events-none absolute right-2 rounded-[2px] border px-1 font-mono text-[9.5px]">
+            {chatBindingParts(SEARCH_BINDING, isApple)
+              .map((part) => ("text" in part ? part.text : part.word))
+              .join(isApple ? "" : " ")}
+          </kbd>
+        )
+      }
+    />
   );
 }
 

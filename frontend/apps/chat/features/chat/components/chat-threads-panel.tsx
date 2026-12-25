@@ -51,7 +51,7 @@ function useNotificationsLabel(): (count: number) => string {
 
 /** The red notification badge; red always means a notification. */
 const NOTIFICATION_BADGE_CLASS =
-  "bg-chat-alert grid h-4 min-w-4 shrink-0 place-items-center rounded-full px-1 text-[10px] leading-none font-semibold text-white tabular-nums";
+  "bg-chat-alert grid h-4 min-w-4 shrink-0 place-items-center rounded-full px-1 text-[10px] leading-none font-semibold text-chat-alert-foreground tabular-nums";
 
 /** The neutral mark of unread messages without a notification. */
 const UNREAD_DOT_CLASS = "bg-chat-strong size-2 shrink-0 rounded-full";

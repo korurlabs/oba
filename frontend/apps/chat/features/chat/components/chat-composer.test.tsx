@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
+import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 
 // Only the member list and the reader, a guest, are replaced; the lines and their texts are real.
@@ -28,24 +28,32 @@ afterAll(() => {
 
 const { chatMentionTrigger, ChatComposer, ChatTypingLine } = await import("./chat-composer");
 
-const text = (node: ReactNode) =>
-  renderToStaticMarkup(
+/** The text a part shows, as the reader sees it; the typing line is there also when it is empty. */
+async function text(node: ReactNode): Promise<string> {
+  const screen = await renderLive(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       {node}
     </NextIntlClientProvider>,
-  ).replace(/<[^>]+>/g, "");
+  );
+  const shown = screen
+    .byTag("p")
+    .map((paragraph) => paragraph.text)
+    .join("");
+  await cleanup();
+  return shown;
+}
 const typing = (...userIds: string[]) => text(<ChatTypingLine userIds={userIds} />);
 
 describe("ChatTypingLine", () => {
-  test("names who is typing", () => {
-    expect(typing("ada")).toBe("Ada Lovelace is typing…");
-    expect(typing("ada", "can")).toBe("Ada Lovelace and Can Demir are typing…");
-    expect(typing("gone")).toBe("Someone is typing…");
+  test("names who is typing", async () => {
+    expect(await typing("ada")).toBe("Ada Lovelace is typing…");
+    expect(await typing("ada", "can")).toBe("Ada Lovelace and Can Demir are typing…");
+    expect(await typing("gone")).toBe("Someone is typing…");
   });
 
-  test("names nobody when several people type, and is empty when nobody does", () => {
-    expect(typing("ada", "can", "gone")).toBe("Several people are typing…");
-    expect(typing()).toBe("");
+  test("names nobody when several people type, and is empty when nobody does", async () => {
+    expect(await typing("ada", "can", "gone")).toBe("Several people are typing…");
+    expect(await typing()).toBe("");
   });
 });
 
@@ -65,9 +73,9 @@ describe("ChatComposer for a guest", () => {
       />,
     );
 
-  test("says what a guest may do, in the words of the place", () => {
-    expect(notice()).toBe("Guests can read the channel but cannot write in it.");
-    expect(notice(true)).toBe("Guests can read this conversation but cannot write in it.");
+  test("says what a guest may do, in the words of the place", async () => {
+    expect(await notice()).toBe("Guests can read the channel but cannot write in it.");
+    expect(await notice(true)).toBe("Guests can read this conversation but cannot write in it.");
   });
 });
 
