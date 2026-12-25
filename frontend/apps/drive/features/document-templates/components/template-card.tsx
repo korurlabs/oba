@@ -16,13 +16,13 @@ import { useTemplateChangedText } from "../hooks/use-template-changed-text";
 export function TemplateCard({
   template,
   selected,
-  useHref,
+  createHref,
   onSelect,
 }: {
   template: DocumentTemplateListItem;
   selected: boolean;
   /** Where a document from this template is made; null when the user can not make one. */
-  useHref: string | null;
+  createHref: string | null;
   onSelect: () => void;
 }) {
   const t = useTranslations("documentTemplates");
@@ -69,12 +69,12 @@ export function TemplateCard({
           </span>
         </span>
       </button>
-      {useHref !== null && (
+      {createHref !== null && (
         <Button
           asChild
           className="absolute top-[94px] right-2.5 h-[30px] px-3.5 text-[12.5px] font-semibold not-group-hover:not-focus-visible:pointer-events-none not-group-hover:not-focus-visible:opacity-0"
         >
-          <Link href={useHref} aria-label={t("useNamed", { name: template.name })}>
+          <Link href={createHref} aria-label={t("useNamed", { name: template.name })}>
             {t("use")}
           </Link>
         </Button>

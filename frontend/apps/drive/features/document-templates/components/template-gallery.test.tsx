@@ -51,7 +51,7 @@ const noop = () => undefined;
 describe("TemplateCard", () => {
   test("names the template, its type, language, legal entity and last change", async () => {
     const screen = await render(
-      <TemplateCard template={template()} selected={false} useHref={null} onSelect={noop} />
+      <TemplateCard template={template()} selected={false} createHref={null} onSelect={noop} />
     );
 
     expect(screen.text()).toContain("ContractService agreementDutch, Sample Group, updated Nov 3");
@@ -64,7 +64,7 @@ describe("TemplateCard", () => {
       <TemplateCard
         template={template()}
         selected
-        useHref="/documents/new?template=t-1"
+        createHref="/documents/new?template=t-1"
         onSelect={() => (selections += 1)}
       />
     );
@@ -82,7 +82,7 @@ describe("TemplateCard", () => {
       <TemplateCard
         template={template({ ready: false })}
         selected={false}
-        useHref={null}
+        createHref={null}
         onSelect={noop}
       />
     );
@@ -96,7 +96,7 @@ describe("TemplateDetailsPanel", () => {
     const screen = await render(
       <TemplateDetailsPanel
         template={template({ legalEntityId: null, legalEntityShortName: null })}
-        useHref="/documents/new?template=t-1"
+        createHref="/documents/new?template=t-1"
         onPreview={() => done.push("preview")}
         onEdit={() => done.push("edit")}
         onDelete={() => done.push("delete")}
@@ -117,7 +117,7 @@ describe("TemplateDetailsPanel", () => {
     const screen = await render(
       <TemplateDetailsPanel
         template={template()}
-        useHref={null}
+        createHref={null}
         onPreview={noop}
         onEdit={null}
         onDelete={null}

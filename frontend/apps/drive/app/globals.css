@@ -73,7 +73,6 @@
   --neutral-tint: #e4ecf4;
   --thumb: #e6eff8;
   --thumb-shadow: 0 8px 20px rgb(47 79 106 / 0.1);
-  --paper-shadow: 0 10px 30px rgb(47 79 106 / 0.1);
   --sheet: #ffffff;
   --line: #d8e4ef;
   --line-strong: #9fb8cf;
@@ -132,7 +131,6 @@
   --neutral-tint: rgb(142 168 192 / 0.14);
   --thumb: #0b1825;
   --thumb-shadow: 0 10px 24px rgb(0 0 0 / 0.35);
-  --paper-shadow: 0 24px 60px rgb(0 0 0 / 0.35);
   --sheet: #16293c;
   --line: #294259;
   --line-strong: #4d6c88;

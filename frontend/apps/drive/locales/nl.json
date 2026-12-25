@@ -342,10 +342,11 @@
       "document": "Document",
       "place": "Waar het komt",
       "folder": "Map",
+      "folderPlaceholder": "Kies een map",
       "missing": "{count, plural, one {# veld is} other {# velden zijn}} nog leeg",
       "back": "Terug",
       "continue": "Doorgaan",
-      "startsEmpty": "Het document begint zonder bestanden. Je voegt ze toe op de pagina van het document.",
+      "signature": "Een handtekening komt onder een mail, dus er wordt geen document van gemaakt.",
       "chooseTemplate": "Kies een sjabloon",
       "steps": {
         "label": "Stappen",

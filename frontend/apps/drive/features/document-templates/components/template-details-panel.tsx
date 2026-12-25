@@ -17,7 +17,7 @@ import { useTemplateChangedText } from "../hooks/use-template-changed-text";
  */
 export function TemplateDetailsPanel({
   template,
-  useHref,
+  createHref,
   onPreview,
   onEdit,
   onDelete,
@@ -25,7 +25,7 @@ export function TemplateDetailsPanel({
 }: {
   template: DocumentTemplateListItem;
   /** Where a document from this template is made; null when the user can not make one. */
-  useHref: string | null;
+  createHref: string | null;
   onPreview: () => void;
   onEdit: (() => void) | null;
   onDelete: (() => void) | null;
@@ -56,9 +56,9 @@ export function TemplateDetailsPanel({
         {`${t(`types.${template.type}`)}, ${changedText(template.updatedAt)}`}
       </p>
       <div className="mt-3.5 flex flex-wrap gap-2">
-        {useHref !== null && (
+        {createHref !== null && (
           <Button asChild className="px-[18px] text-[13px] font-semibold">
-            <Link href={useHref}>{t("useTemplate")}</Link>
+            <Link href={createHref}>{t("useTemplate")}</Link>
           </Button>
         )}
         {onEdit && (
