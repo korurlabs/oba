@@ -49,14 +49,26 @@ const serverFalse = () => false;
  * On a wide window the members stand there until the reader closes them,
  * in every channel and on the next visit; another panel, or the open thread,
  * takes their place and gives it back when it closes. On a narrower window
- * nothing opens by itself.
+ * nothing opens by itself, but a search in the URL (a reload, a shared link)
+ * opens with its results.
  */
-export function useChatSidePanel({ threadOpen, onCloseThread, initial }: {
+export function useChatSidePanel({ threadOpen, onCloseThread, searchText = null, searchFieldInPanel = false }: {
   threadOpen: boolean;
   onCloseThread: () => void;
-  initial: ChatSidePanelKind | null;
+  /** The searched text of the URL. */
+  searchText?: string | null;
+  /** The panel holds the search field, so it also stands without a text. */
+  searchFieldInPanel?: boolean;
 }) {
-  const [chosen, setChosen] = useState(initial);
+  const [chosen, setChosen] = useState<ChatSidePanelKind | null>(searchText ? "search" : null);
+  // Also behind an open thread: results without a text would come back as an empty panel.
+  const closeSearch = useCallback(() => setChosen((kind) => (kind === "search" ? null : kind)), []);
+  const [followedText, setFollowedText] = useState(searchText);
+  if (followedText !== searchText) {
+    setFollowedText(searchText);
+    // The text goes with its channel: another channel's link has none.
+    if (!searchText && !searchFieldInPanel) closeSearch();
+  }
   const wide = useSyncExternalStore(subscribeWide, readWide, serverFalse);
   const hidden = useSyncExternalStore(subscribeMembers, readMembersHidden, serverFalse);
   const panel: ChatSidePanelKind | null = threadOpen ? null : (chosen ?? (wide && !hidden ? "members" : null));
@@ -84,5 +96,5 @@ export function useChatSidePanel({ threadOpen, onCloseThread, initial }: {
     [close, open, panel],
   );
 
-  return { panel, open, close, toggle };
+  return { panel, open, close, closeSearch, toggle };
 }

@@ -616,8 +616,8 @@ export function useChatPins(channelId: string | null | undefined, options?: { en
 /**
  * Matches in one channel and its threads, or in every channel the reader can
  * read when `channelId` is null or missing; newest first, 25 at a time. Runs
- * only from `CHAT_SEARCH_MIN` characters; the caller debounces `q`
- * (`SenseySearchInput`).
+ * only from `CHAT_SEARCH_MIN` characters; the search field debounces `q`
+ * (`ChatSearchField`).
  */
 export function useChatSearch(
   q: string | null | undefined,

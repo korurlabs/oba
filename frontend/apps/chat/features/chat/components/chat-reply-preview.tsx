@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Image as ImageIcon } from "lucide-react";
 import type { AttachmentResponse } from "@oba/shared/features/attachments/schemas";
 import { cn } from "@oba/ui/lib/utils";
-import { UserAvatar, type UserAvatarUser } from "@/components/ui/user-avatar";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { chatMessagePlainText, chatSnippetText, isChatEntryCard, type ChatTextLabels } from "../lib/chat-message-text";
 import { chatPersonTone } from "../lib/chat-person-tone";
 import { chatUserDisplayName } from "../lib/render-chat-markdown";
@@ -56,11 +56,6 @@ const QUOTE_FRAME =
   "border-chat-border bg-chat-hover flex min-w-0 items-center gap-2 rounded-[2px] border border-dashed px-2 py-1 text-xs";
 
 interface ChatQuoteProps {
-  /**
-   * The quoted author, shown as avatar and name on the first row; left out
-   * where a line above the quote already names the author.
-   */
-  author?: { user: UserAvatarUser; name: string };
   /** Shown on at most two lines, cut with an ellipsis. */
   text: string;
   /** The quoted message's first image; null shows no thumbnail. */
@@ -69,29 +64,18 @@ interface ChatQuoteProps {
 }
 
 /**
- * A quoted message as the reply bar and the line above a reply show it: the
- * author's avatar and name as one unit when given, the text on at most two
- * lines, and a small thumbnail of its first image. Built from spans, so it may
- * sit inside a button.
+ * The quoted message in the composer's reply bar, below the line that names its
+ * author: the text on at most two lines, and a small thumbnail of its first
+ * image. Built from spans, so it may sit inside a button.
  */
-export function ChatQuote({ author, text, image, className }: ChatQuoteProps) {
+export function ChatQuote({ text, image, className }: ChatQuoteProps) {
   // A signed URL that failed to load hides the thumbnail; a fresh URL tries again.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const showImage = image !== null && image.url !== failedUrl;
 
   return (
     <span className={cn(QUOTE_FRAME, className)}>
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        {author && (
-          <UserAvatar
-            user={author.user}
-            size="xs"
-            name={author.name}
-            nameClassName="text-primary font-semibold"
-          />
-        )}
-        <span className="text-chat-muted line-clamp-2 break-words">{text}</span>
-      </span>
+      <span className="text-chat-muted line-clamp-2 min-w-0 flex-1 break-words">{text}</span>
       {showImage && (
         // eslint-disable-next-line @next/next/no-img-element -- reason: short-lived signed storage URLs, not routed through the Next image optimizer, as in the chat attachments
         <img

@@ -36,6 +36,9 @@ function render(thread: Partial<ChatThreadSummaryResponse>): string {
   );
 }
 
+/** The text of the time of the last reply. */
+const lastOf = (at: Date) => render({ lastMessageAt: at.toISOString() }).match(/<time[^>]*>([^<]*)</)?.[1];
+
 describe("ChatThreadSummary", () => {
   test("names the thread, its replies and the members it does not show", () => {
     const html = render({});
@@ -45,8 +48,13 @@ describe("ChatThreadSummary", () => {
     expect(html).toContain("+3");
   });
 
-  test("shows the day of a last reply that was not today", () => {
-    expect(render({})).toMatch(/last [^<]*Nov/);
+  test("shows the day of a last reply that was not today, and its year when that was another one", () => {
+    const now = new Date();
+    const otherDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() === 5 ? 4 : 5, 15, 9));
+    const month = otherDay.toLocaleString("en", { month: "short", timeZone: "UTC" });
+    expect(lastOf(otherDay)).toMatch(new RegExp(`^last .*${month}`));
+    expect(lastOf(otherDay)).not.toContain(String(now.getUTCFullYear()));
+    expect(lastOf(new Date("2019-11-30T09:00:00Z"))).toMatch(/^last .*Nov.*2019/);
   });
 
   test("shows no last reply for a thread without one, and marks a closed thread", () => {

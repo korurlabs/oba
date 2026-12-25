@@ -79,6 +79,7 @@
   --color-chat-ink: var(--chat-ink);
   --color-chat-online: var(--chat-online);
   --color-chat-alert: var(--chat-alert);
+  --color-chat-alert-foreground: var(--chat-alert-foreground);
   --color-chat-alert-text: var(--chat-alert-text);
 
   --color-chat-avatar-blue: var(--chat-avatar-blue);
@@ -98,6 +99,9 @@
   --shadow-chat-menu: var(--chat-menu-shadow);
   --shadow-chat-tile: var(--chat-tile-shadow);
   --shadow-chat-pill: var(--chat-pill-shadow);
+  --shadow-chat-tab: var(--chat-tab-shadow);
+  --shadow-chat-field: var(--chat-field-shadow);
+  --shadow-chat-send: var(--chat-send-shadow);
   --shadow-chat-online: var(--chat-online-shadow);
   --shadow-chat-speaking: var(--chat-speaking-shadow);
 }
@@ -133,6 +137,7 @@
   --chat-ink: #08121d;
   --chat-online: #22c55e;
   --chat-alert: #eb3333;
+  --chat-alert-foreground: #ffffff;
 
   /* A person's avatar and, readable on the pane, the colour of their name. */
   --chat-avatar-blue: #4aa3ff;
@@ -162,6 +167,9 @@
   --chat-tile-shadow:
     0 0 0 3px var(--chat-rail), 0 0 0 4px rgb(74 163 255 / 0.45), 0 0 18px rgb(74 163 255 / 0.35);
   --chat-pill-shadow: 0 0 10px rgb(74 163 255 / 0.8);
+  --chat-tab-shadow: 0 0 8px rgb(74 163 255 / 0.7);
+  --chat-field-shadow: 0 0 0 3px rgb(74 163 255 / 0.12), 0 0 20px rgb(74 163 255 / 0.12);
+  --chat-send-shadow: 0 0 14px rgb(74 163 255 / 0.35);
   --chat-online-shadow: 0 0 6px rgb(34 197 94 / 0.8);
   --chat-speaking-shadow: 0 0 0 2px var(--chat-side), 0 0 0 3.5px var(--chat-online);
 

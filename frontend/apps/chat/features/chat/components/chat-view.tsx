@@ -323,10 +323,11 @@ function ChatChannel({ orgId }: { orgId: string }) {
   const sidePanel = useChatSidePanel({
     threadOpen,
     onCloseThread: closeThread,
-    // A search in the URL (a reload, a shared link) opens with its results shown.
-    initial: q ? "search" : null,
+    searchText: q,
+    // On a phone the panel holds the field itself, so it stays while the reader types another text.
+    searchFieldInPanel: isMobile,
   });
-  const { open: openPanel, close: closePanel, toggle: togglePanel } = sidePanel;
+  const { open: openPanel, close: closePanel, closeSearch, toggle: togglePanel } = sidePanel;
   const searchFieldRef = useRef<HTMLInputElement>(null);
   // The header has no room for the field on a phone; there it stands in the panel.
   const openSearch = useCallback(() => {
@@ -335,10 +336,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
     // An open thread stays: the results take its place once the reader types, clicks the field or presses Enter.
     if (q && !threadOpen) openPanel("search");
   }, [isMobile, openPanel, q, threadOpen]);
-  const showTypedSearch = (hasText: boolean) => {
-    if (hasText) openPanel("search");
-    else if (sidePanel.panel === "search") closePanel();
-  };
+  const showTypedSearch = (hasText: boolean) => (hasText ? openPanel("search") : closeSearch());
   const goToSearchResults = (settled: boolean) => {
     // Shown at once, so there is a panel to move the focus to.
     if (sidePanel.panel !== "search") flushSync(() => openPanel("search"));
@@ -436,7 +434,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
                     onTyped={showTypedSearch}
                     onToResults={goToSearchResults}
                     showKeys
-                    className="ml-1 w-[168px] max-[767px]:hidden"
+                    className="ml-1 h-7 w-[168px] max-[767px]:hidden"
                   />
                 )}
               </>

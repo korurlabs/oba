@@ -83,6 +83,9 @@ const escapeFrom = (element: Element | undefined) =>
     element?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   });
 
+const setWidth = (width: number) =>
+  (window as unknown as { happyDOM: { setViewport: (size: { width: number }) => void } }).happyDOM.setViewport({ width });
+
 describe("ChatSidePanel", () => {
   test("takes the focus when its header button opens it", async () => {
     await render();
@@ -98,6 +101,22 @@ describe("ChatSidePanel", () => {
     await escapeFrom(button("First row"));
     expect(panel("Pins")).toBeUndefined();
     expect(hasFocus(button("Show pins"))).toBe(true);
+  });
+
+  test("lies over the messages on a phone, and gives the focus back when it closes", async () => {
+    setWidth(390);
+    try {
+      await render();
+      await press("Show pins");
+      expect(document.querySelector("[role=dialog]")?.contains(document.activeElement)).toBe(true);
+      await press(en.chat.thread.close);
+      // The sheet hands the focus over once it is gone.
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+      expect(document.querySelector("[role=dialog]")).toBeNull();
+      expect(hasFocus(button("Show pins"))).toBe(true);
+    } finally {
+      setWidth(1024);
+    }
   });
 
   test("leaves the focus alone when it shows by itself", async () => {
