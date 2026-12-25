@@ -10,13 +10,13 @@ const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me
 const actualPresence = { ...(await import("../hooks/use-chat-presence")) };
 const actualSession = { ...(await import("@/features/voice/components/voice-session-provider")) };
 const noop = () => undefined;
+const ada = { id: "ada", email: "ada@example.test", profile: { firstName: "Ada", lastName: "Lovelace" } };
+let me: typeof ada | undefined = ada;
 let online: boolean | undefined;
 let snapshot: VoiceSessionSnapshot = IDLE_VOICE_SESSION;
 mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
   ...actualMe,
-  useGetMe: () => ({
-    data: { data: { id: "ada", email: "ada@example.test", profile: { firstName: "Ada", lastName: "Lovelace" } } },
-  }),
+  useGetMe: () => ({ data: me && { data: me } }),
 }));
 mock.module("../hooks/use-chat-presence", () => ({ ...actualPresence, useChatPresence: () => () => online }));
 mock.module("@/features/voice/components/voice-session-provider", () => ({
@@ -62,5 +62,15 @@ describe("ChatUserPanel", () => {
 
     expect(html).toContain('aria-label="Mute" aria-pressed="true" aria-disabled="false"');
     expect(html).toContain('aria-label="Deafen" aria-pressed="false" aria-disabled="false"');
+  });
+
+  test("keeps the switches of the call when the reader could not be loaded", () => {
+    me = undefined;
+    const html = render({ channel: lounge, state: "connected", micMuted: false, deafened: false });
+    me = ada;
+
+    expect(html).toContain('aria-label="Mute" aria-pressed="false" aria-disabled="false"');
+    expect(html).toContain('aria-label="Deafen" aria-pressed="false" aria-disabled="false"');
+    expect(html).not.toContain("Ada Lovelace");
   });
 });

@@ -18,7 +18,8 @@ const TOOL =
  * The reader at the foot of the channel column: who they are, whether the
  * others see them online, their microphone and sound in the voice call they
  * are in, and their profile. Outside a call there is nothing to mute, so both
- * switches rest and say why.
+ * switches rest and say why. Nothing else mutes the call, so the switches stay
+ * while the reader's name is loading or could not be loaded.
  */
 export function ChatUserPanel() {
   const t = useTranslations("voice");
@@ -27,26 +28,26 @@ export function ChatUserPanel() {
   const me = useGetMe().data?.data;
   const online = useChatPresence()(me?.id);
   const voice = useVoiceSession();
-  if (!me) return null;
-
-  const user = {
+  const user = me && {
     firstName: me.profile?.firstName ?? undefined,
     lastName: me.profile?.lastName ?? undefined,
     email: me.email,
   };
-  const name = chatUserName(user);
+  const name = user && chatUserName(user);
   const inCall = voice.channel !== null;
 
   return (
     <div className="bg-chat-panel relative flex h-[52px] shrink-0 items-center gap-2 pr-1.5 pl-2.5 [--chat-surface:var(--chat-panel)]">
       <span aria-hidden className="bg-chat-hairline absolute inset-x-0 top-0 h-px" />
-      <ChatUserAvatar
-        userId={me.id}
-        user={user}
-        showName={false}
-        avatarClassName="size-7"
-        fallbackClassName="text-[10.5px]"
-      />
+      {user && (
+        <ChatUserAvatar
+          userId={me.id}
+          user={user}
+          showName={false}
+          avatarClassName="size-7"
+          fallbackClassName="text-[10.5px]"
+        />
+      )}
       <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
         <span title={name} className="text-chat-foreground truncate text-[12.5px] font-semibold">
           {name}
