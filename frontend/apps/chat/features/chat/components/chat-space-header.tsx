@@ -28,7 +28,7 @@ export function ChatSpaceHeader({ space }: { space: ChatSpaceResponse }) {
 
   const title = (
     <span className="min-w-0 flex-1 text-left">
-      <span className="text-foreground block truncate text-sm font-semibold">{space.name}</span>
+      <span className="text-foreground line-clamp-2 text-sm font-semibold break-words">{space.name}</span>
       <span className="text-muted-foreground block truncate font-mono text-[11px]">
         {t("members", { count: space.memberCount })}
       </span>
@@ -36,17 +36,17 @@ export function ChatSpaceHeader({ space }: { space: ChatSpaceResponse }) {
   );
 
   if (!canManage) {
-    return <div className="border-border flex h-12 items-center border-b border-dashed px-2">{title}</div>;
+    return <div className="border-border flex min-h-12 items-center border-b border-dashed px-2 py-1">{title}</div>;
   }
 
   return (
-    <div className="border-border flex h-12 items-center gap-1 border-b border-dashed">
+    <div className="border-border flex min-h-12 items-center gap-1 border-b border-dashed">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             aria-label={t("menu", { name: space.name })}
-            className="hover:bg-sidebar-accent flex h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2"
+            className="hover:bg-sidebar-accent flex min-h-11 min-w-0 flex-1 items-center gap-1 rounded-md px-2 py-1"
           >
             {title}
             <ChevronDown className="text-muted-foreground size-4 shrink-0" />
