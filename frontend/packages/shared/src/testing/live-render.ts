@@ -289,6 +289,11 @@ export type Handle = {
    * `onAuxClick` instead of `onClick`.
    */
   click: (event?: ClickInit) => Promise<void>;
+  /**
+   * Runs the double click handlers of the element and of those around it, from
+   * the inside out, until one of them stops the event.
+   */
+  doubleClick: () => Promise<void>;
   /** Runs the handler React attached to a key press on the element. */
   keyDown: (key: string) => Promise<void>;
   /** Runs the handler React attached to a form's submit. */
@@ -366,6 +371,21 @@ function handleOf(node: FakeNode, press: (work: () => void) => Promise<void>): H
           preventDefault,
           stopPropagation: () => undefined,
         });
+      }),
+    doubleClick: () =>
+      press(() => {
+        let stopped = false;
+        for (let at: FakeNode | null = node; at !== null && !stopped; at = at.parentNode) {
+          (propsOf(at).onDoubleClick as ((event: unknown) => void) | undefined)?.({
+            type: "dblclick",
+            target: node,
+            currentTarget: at,
+            preventDefault: () => undefined,
+            stopPropagation: () => {
+              stopped = true;
+            },
+          });
+        }
       }),
   };
 }
