@@ -193,6 +193,17 @@ describe("sending once", () => {
     expect(screen.byTag("textarea")[0]?.value).toBe("Thanks!");
   });
 
+  test("a reply from an address the user lost says so and keeps its text", async () => {
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
+    await screen.byTag("textarea")[0]?.change("Thanks!");
+    failRequests(REPLY, new Refusal(422, "MAIL_VAL_003"));
+    await submit(screen);
+    expect(toasts.map((toast) => toast.text)).toEqual([
+      "You can no longer send from this address, so this mail was not sent. Your text is still here.",
+    ]);
+    expect(screen.byTag("textarea")[0]?.value).toBe("Thanks!");
+  });
+
   test("a reply whose outcome is unclear keeps its text, and its id for another try", async () => {
     const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
     await screen.byTag("textarea")[0]?.change("Thanks!");
@@ -217,7 +228,12 @@ describe("a send that fails", () => {
     [
       "the mailbox is not the user's",
       new Refusal(422, "MAIL_VAL_003"),
-      "You cannot send from this address.",
+      "You can no longer send from this address, so this mail was not sent. Your text is still here.",
+    ],
+    [
+      "the mail is larger than the server takes",
+      new Refusal(413, "GEN_API_008").withValues({ limitBytes: 26 * 1024 * 1024 }),
+      "This mail is too large for the mail server, which takes at most 26 MB. Your text is still here.",
     ],
   ] as const)(
     "says so when %s, keeps the text and does not try by itself",

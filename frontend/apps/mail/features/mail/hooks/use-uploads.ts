@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import { uploadFile } from "../api";
 import { mailProblemOf } from "../lib/mail-problem";
+import { limitOf } from "../lib/size-limit";
 import { MAX_FILES, MAX_MAIL_BYTES, type MailFile } from "../schemas";
 
 /** The mail server took as much from the user as it allows for now. */
@@ -13,11 +14,20 @@ const QUOTA_USED = "STW_API_001";
 
 type Upload = { id: string; name: string };
 
+type Refusal = "tooLargeForServer" | "quotaUsed" | "noFile";
+
+/** The texts under `mail.files` for a file the server refused, by the code of the refusal. */
+const REFUSAL_OF_CODE: Partial<Record<string, Refusal>> = {
+  [QUOTA_USED]: "quotaUsed",
+  // The request arrived without the file, so the browser could not read it from the disk.
+  MAIL_VAL_006: "noFile",
+  GEN_API_008: "tooLargeForServer",
+};
+
 /** The texts under `mail.files` for a file that was not attached. */
-function refusalOf(error: unknown): "tooLarge" | "quotaUsed" | null {
+function refusalOf(error: unknown): Refusal | null {
   if (!isApiError(error)) return null;
-  if (error.code === QUOTA_USED) return "quotaUsed";
-  return error.status === 413 ? "tooLarge" : null;
+  return REFUSAL_OF_CODE[error.code ?? ""] ?? (error.status === 413 ? "tooLargeForServer" : null);
 }
 
 /**
@@ -59,7 +69,7 @@ export function useUploads(attached: readonly MailFile[], onUploaded: (file: Mai
       const refusal = refusalOf(error);
       const problem = mailProblemOf(error);
       const reason = problem === "failed" ? "" : tProblem(`${problem}.title`);
-      toast.error(t(refusal ?? "failed", { name: file.name, reason }));
+      toast.error(t(refusal ?? "failed", { name: file.name, reason, limit: limitOf(error) }));
     } finally {
       running.current.delete(id);
       sizes.current.delete(id);
