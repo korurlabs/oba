@@ -1,68 +1,60 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect } from "react";
 import { useTranslations } from "next-intl";
-import { cn } from "@oba/ui/lib/utils";
-import type { ChatDirectView } from "../../lib/chat-direct-panel";
-import { ChatDirectConversation } from "./chat-direct-conversation";
+import { useRouter } from "@oba/shared/libs/i18n/navigation";
+import { Dialog, DialogContent, DialogTitle } from "@oba/ui/sky/dialog";
+import { useSidebar } from "@oba/ui/sky/sidebar";
+import { chatDirectPanel, useChatDirectPanel } from "../../lib/chat-direct-panel";
+import { chatDirectPath } from "../../lib/chat-space";
 import { ChatDirectGroupInfo } from "./chat-direct-group-info";
 import { ChatDirectInbox } from "./chat-direct-inbox";
 import { ChatDirectPeoplePicker } from "./chat-direct-people-picker";
 
-interface ChatDirectPanelProps {
-  view: ChatDirectView;
-  style: CSSProperties;
-  onClose: () => void;
-}
-
 /**
- * The floating panel of the direct messages: one view at a time, each with
- * its own header. Escape closes it when nothing inside (a menu, a dialog, the
- * composer's suggestions) takes Escape first.
+ * What the direct messages need besides their list in the menu and their
+ * pages: the search over people and messages, a new message, and a group's
+ * info and people, one view at a time in a dialog. Asked to show a
+ * conversation, it opens that conversation's page.
  */
-export function ChatDirectPanel({ view, style, onClose }: ChatDirectPanelProps) {
+export function ChatDirectPanel() {
   const t = useTranslations("chat.direct");
-  const panelRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  const { setOpenMobile } = useSidebar();
+  const { open, view } = useChatDirectPanel();
+  const target = open && view.kind === "conversation" ? view : null;
 
-  // The panel takes focus when it opens, so the keyboard starts inside it.
   useEffect(() => {
-    const panel = panelRef.current;
-    if (panel && !panel.contains(document.activeElement)) panel.focus();
-  }, []);
+    if (!target) return;
+    const jump = target.messageId ? `?jump=${encodeURIComponent(target.messageId)}` : "";
+    chatDirectPanel.close();
+    setOpenMobile(false);
+    router.push(`${chatDirectPath(target.id)}${jump}`);
+  }, [target, router, setOpenMobile]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape" && !event.defaultPrevented) {
-      event.stopPropagation();
-      onClose();
-    }
-  };
-
+  const close = chatDirectPanel.close;
   return (
-    <div
-      ref={panelRef}
-      role="dialog"
-      aria-label={t("panelLabel")}
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-      style={style}
-      className={cn(
-        "bg-background border-border fixed z-50 flex flex-col overflow-hidden border shadow-2xl outline-none",
-        "animate-in fade-in-0 zoom-in-95 duration-150 motion-reduce:animate-none",
-      )}
-      data-testid="chat-direct-panel"
-    >
-      {view.kind === "inbox" && <ChatDirectInbox onClose={onClose} />}
-      {view.kind === "conversation" && (
-        <ChatDirectConversation
-          key={`${view.id}:${view.messageId ?? ""}`}
-          channelId={view.id}
-          jumpTo={view.messageId ?? null}
-          onClose={onClose}
-        />
-      )}
-      {view.kind === "new" && <ChatDirectPeoplePicker mode={{ kind: "new" }} onClose={onClose} />}
-      {view.kind === "add" && <ChatDirectPeoplePicker mode={{ kind: "add", channelId: view.id }} onClose={onClose} />}
-      {view.kind === "info" && <ChatDirectGroupInfo key={view.id} channelId={view.id} onClose={onClose} />}
-    </div>
+    <Dialog open={open && !target} onOpenChange={(next) => !next && close()}>
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        // The search field takes the focus here and not with autoFocus: the
+        // dialog then returns it to the field when the menu that opened the
+        // dialog closes and takes the focus back to its button.
+        onOpenAutoFocus={(event) => {
+          const field = event.currentTarget instanceof HTMLElement && event.currentTarget.querySelector("input");
+          if (!field) return;
+          event.preventDefault();
+          field.focus();
+        }}
+        className="flex h-[580px] max-h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md"
+      >
+        <DialogTitle className="sr-only">{t("panelLabel")}</DialogTitle>
+        {view.kind === "inbox" && <ChatDirectInbox onClose={close} />}
+        {view.kind === "new" && <ChatDirectPeoplePicker mode={{ kind: "new" }} onClose={close} />}
+        {view.kind === "add" && <ChatDirectPeoplePicker mode={{ kind: "add", channelId: view.id }} onClose={close} />}
+        {view.kind === "info" && <ChatDirectGroupInfo key={view.id} channelId={view.id} onClose={close} />}
+      </DialogContent>
+    </Dialog>
   );
 }

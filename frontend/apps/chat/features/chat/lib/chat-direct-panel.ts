@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-/** What the direct message panel shows. */
+/** What the direct message dialog shows; a conversation opens on its own page instead. */
 export type ChatDirectView =
   | { kind: "inbox" }
   /** `messageId` opens the conversation at that message (a search result) instead of at its newest. */
@@ -14,29 +14,12 @@ export type ChatDirectView =
 export interface ChatDirectPanelState {
   open: boolean;
   view: ChatDirectView;
-  /**
-   * Pinned to the top bar: the messages sit in the toolbar as "Messages" with
-   * the unread count, and the panel opens under it; not pinned, they float as
-   * the bubble. Kept in this browser.
-   */
-  pinned: boolean;
 }
 
 const INBOX: ChatDirectView = { kind: "inbox" };
-/** Where the pinned choice is kept, per browser. */
-const PINNED_KEY = "chat.direct-pinned";
+const CLOSED: ChatDirectPanelState = { open: false, view: INBOX };
 
-function storedPinned(): boolean {
-  try {
-    return typeof window !== "undefined" && window.localStorage.getItem(PINNED_KEY) === "true";
-  } catch {
-    // Storage refused (a private window): the messages float.
-    return false;
-  }
-}
-
-let state: ChatDirectPanelState = { open: false, view: INBOX, pinned: false };
-let pinnedRead = false;
+let state = CLOSED;
 const listeners = new Set<() => void>();
 
 function set(next: ChatDirectPanelState): void {
@@ -45,58 +28,34 @@ function set(next: ChatDirectPanelState): void {
 }
 
 function subscribe(listener: () => void): () => void {
-  // The choice is read once the page runs in the browser, never on the server.
-  if (!pinnedRead) {
-    pinnedRead = true;
-    const pinned = storedPinned();
-    if (pinned !== state.pinned) set({ ...state, pinned });
-  }
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-const SERVER_STATE: ChatDirectPanelState = { open: false, view: INBOX, pinned: false };
-
-/**
- * The direct message panel's state, one for the page: the floating bubble
- * and the toolbar entry read it, and anything else on the page (a member's
- * "Message" action) can open a conversation through `chatDirectPanel`.
- */
+/** What the direct message dialog shows, one for the page. */
 export function useChatDirectPanel(): ChatDirectPanelState {
   return useSyncExternalStore(
     subscribe,
     () => state,
-    () => SERVER_STATE,
+    () => CLOSED,
   );
 }
 
+/** Opens the direct messages from anywhere on the page, such as a member's "Message" action. */
 export const chatDirectPanel = {
-  /** Opens the panel where it was, or on the inbox the first time. */
-  toggle(): void {
-    set({ ...state, open: !state.open });
-  },
   close(): void {
     set({ ...state, open: false });
   },
-  /** Opens the panel on a view. */
+  /** Opens a view: a conversation on its page, everything else in the dialog. */
   show(view: ChatDirectView): void {
-    set({ ...state, open: true, view });
+    set({ open: true, view });
   },
-  /** Back to the inbox. */
+  /** Opens the search over people, conversations and messages. */
   inbox(): void {
-    set({ ...state, open: true, view: INBOX });
+    set({ open: true, view: INBOX });
   },
-  /** Pins the messages to the top bar or lets them float as the bubble again; the panel stays open. */
-  setPinned(pinned: boolean): void {
-    try {
-      window.localStorage.setItem(PINNED_KEY, String(pinned));
-      // eslint-disable-next-line no-empty -- reason: storage refused (a private window): the pin choice holds until the page reloads
-    } catch {}
-    set({ ...state, pinned });
-  },
-  /** For tests: the panel closed on its inbox, floating. */
+  /** For tests: the dialog closed on its inbox. */
   reset(): void {
-    pinnedRead = true;
-    set({ open: false, view: INBOX, pinned: false });
+    set(CLOSED);
   },
 };

@@ -480,9 +480,6 @@
       "meOwner": "You are now the owner"
     },
     "direct": {
-      "bubble": "Messages",
-      "bubbleUnread": "{count, plural, one {Messages, # unread} other {Messages, # unread}}",
-      "bubbleHint": "Messages. Drag to move; Alt and the arrow keys move it too.",
       "panelLabel": "Direct messages",
       "title": "Messages",
       "back": "Back",
@@ -549,8 +546,6 @@
       "start": "Start of the conversation",
       "noChatAccess": "Everyone you message must have Chat access. An owner or admin can grant it in the Admin app.",
       "composerPlaceholderGroup": "Message {name}",
-      "pin": "Pin to the top bar",
-      "unpin": "Unpin from the top bar",
       "sectionConversations": "Conversations",
       "sectionPeople": "People",
       "sectionMessages": "Messages",

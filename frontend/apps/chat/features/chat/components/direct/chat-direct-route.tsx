@@ -6,8 +6,8 @@ import { CHATS_PATH } from "../../lib/chat-route";
 import { ChatDirectConversation } from "./chat-direct-conversation";
 
 /**
- * The page of one conversation of the private space: the same conversation
- * as in the panel, filling the page. `?jump=<messageId>` opens it at that
+ * The page of one conversation of the private space, filling the page beside
+ * the menu. `?jump=<messageId>` opens it at that
  * message. Closing it goes back to the channels.
  */
 export function ChatDirectRoute({ channelId }: { channelId: string }) {

@@ -12,8 +12,7 @@ import { GrantedApp } from "@oba/shared/features/users/schema";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import type { SkyLinkProps } from "@oba/ui/sky/app-shell";
 import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
-import { ChatDirectBubble } from "@/features/chat/components/direct/chat-direct-bubble";
-import { ChatDirectToolbarButton } from "@/features/chat/components/direct/chat-direct-toolbar-button";
+import { ChatDirectPanel } from "@/features/chat/components/direct/chat-direct-panel";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
 import { AppAccessGate } from "./app-access-gate";
@@ -70,8 +69,6 @@ export function ChatAppShell({
         actions={
           <>
             <OrganizationSelector app={GrantedApp.CHAT} />
-            {/* Shown only while the direct messages are pinned to the top bar. */}
-            <ChatDirectToolbarButton />
             <AppSwitcher currentAppId="chat" />
             <ProfileDropdown
               profileHref={profileHref}
@@ -98,8 +95,8 @@ export function ChatAppShell({
         <div className="min-h-0 flex-1 overflow-auto">
           <AppAccessGate>
             {children}
-            {/* Floats over every page through a portal; inside the gate, so only a reader of Chat has it. */}
-            <ChatDirectBubble />
+            {/* A dialog over every page; inside the gate, so only a reader of Chat has it. */}
+            <ChatDirectPanel />
           </AppAccessGate>
         </div>
       </ChatFrame>

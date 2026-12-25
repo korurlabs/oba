@@ -1,7 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Plus } from "lucide-react";
+import { Plus, Search, SquarePen } from "lucide-react";
+import { DropdownMenuItem } from "@oba/ui/sky/dropdown-menu";
 import { cn } from "@oba/ui/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar, UserAvatarStack } from "@/components/ui/user-avatar";
@@ -113,9 +114,28 @@ export function ChatPrivateSpace({ activePath, onNavigate }: { activePath: strin
   );
 }
 
-/** The top of the private space's column: its name and how many of its messages are unread. */
+/** The top of the private space's column: its name, how many messages are unread, and a menu to write and to search. */
 export function ChatPrivateSpaceHeader() {
   const t = useTranslations("chat.spaces");
+  const tDirect = useTranslations("chat.direct");
   const { total } = useChatDirectUnread();
-  return <ChatColumnHeader title={t("private")} meta={t("unread", { count: total })} />;
+  return (
+    <ChatColumnHeader
+      title={t("private")}
+      meta={t("unread", { count: total })}
+      menuLabel={t("menu", { name: t("private") })}
+      menu={
+        <>
+          <DropdownMenuItem onSelect={() => chatDirectPanel.show({ kind: "new" })}>
+            <SquarePen className="size-3.5" />
+            {tDirect("newMessage")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => chatDirectPanel.inbox()}>
+            <Search className="size-3.5" />
+            {tDirect("search")}
+          </DropdownMenuItem>
+        </>
+      }
+    />
+  );
 }

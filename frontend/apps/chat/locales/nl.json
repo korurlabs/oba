@@ -480,9 +480,6 @@
       "meOwner": "Je bent nu de eigenaar"
     },
     "direct": {
-      "bubble": "Berichten",
-      "bubbleUnread": "{count, plural, one {Berichten, # ongelezen} other {Berichten, # ongelezen}}",
-      "bubbleHint": "Berichten. Sleep om te verplaatsen; Alt met de pijltjestoetsen kan ook.",
       "panelLabel": "Directe berichten",
       "title": "Berichten",
       "back": "Terug",
@@ -549,8 +546,6 @@
       "start": "Begin van het gesprek",
       "noChatAccess": "Iedereen aan wie je een bericht stuurt moet toegang tot Chat hebben. Een eigenaar of beheerder kan die toegang geven in de Admin-app.",
       "composerPlaceholderGroup": "Bericht aan {name}",
-      "pin": "Vastzetten in de bovenbalk",
-      "unpin": "Losmaken uit de bovenbalk",
       "sectionConversations": "Gesprekken",
       "sectionPeople": "Personen",
       "sectionMessages": "Berichten",
