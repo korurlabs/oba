@@ -162,8 +162,8 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
                     throw exception;
                 }
                 // Somebody moved the mail after the check, and the user must not believe that it went out
-                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.MAIL_NOT_RESTORED,
-                        exception, undo.submissionId(), restore.mailId());
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.MAIL_NOT_RESTORED,
+                        undo.submissionId(), restore.mailId());
                 throw new ConflictException(ExceptionDomainMailError.STA_MAIL_NOT_RESTORED);
             }
         }
