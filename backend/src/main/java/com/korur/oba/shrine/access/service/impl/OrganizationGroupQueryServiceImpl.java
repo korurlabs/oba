@@ -161,6 +161,7 @@ public class OrganizationGroupQueryServiceImpl implements OrganizationGroupQuery
         // The live groups of the organization among the given ids; the others are not found.
         List<OrganizationGroup> liveGroups = organizationGroupRepository.findByOrganization_IdAndIdIn(
                 organizationId, groupIds);
+        // The callers compare identifiers, so the found groups are reduced to theirs.
         List<UUID> liveGroupIds = buildGroupIdentifiers(liveGroups);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
@@ -179,10 +180,15 @@ public class OrganizationGroupQueryServiceImpl implements OrganizationGroupQuery
      * @return the identifiers of those groups
      */
     private List<UUID> buildGroupIdentifiers(List<OrganizationGroup> groups) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.LIVE_GROUP_IDENTIFIERS_BUILDING, groups.size());
         List<UUID> groupIdentifiers = new ArrayList<>();
+        // Every group found is a live group of the organization.
         for (OrganizationGroup group : groups) {
             groupIdentifiers.add(group.getId());
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.LIVE_GROUP_IDENTIFIERS_BUILT, groupIdentifiers.size());
         return groupIdentifiers;
     }
 
