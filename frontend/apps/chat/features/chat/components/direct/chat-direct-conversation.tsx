@@ -40,12 +40,15 @@ import { useChatDirectDisplay } from "./use-direct-display";
 export function ChatDirectConversation({
   channelId,
   jumpTo = null,
+  onJumpConsumed,
   onBack = () => chatDirectPanel.inbox(),
   onClose,
 }: {
   channelId: string;
   /** A message to open at, from a search; null opens at the newest or the unread divider. */
   jumpTo?: string | null;
+  /** Called once the message list handled `jumpTo`, so the same message can be asked for again. */
+  onJumpConsumed?: () => void;
   /** Back to the list; the panel's inbox by default, none on the conversation's own page. */
   onBack?: (() => void) | null;
   onClose: () => void;
@@ -72,6 +75,12 @@ export function ChatDirectConversation({
     [onTypingSignal, orgId, queryClient],
   );
   const [threadId, setThreadId] = useState<string | null>(null);
+  // A message to show is in the conversation, which an open thread would cover.
+  const [requestedJump, setRequestedJump] = useState(jumpTo);
+  if (requestedJump !== jumpTo) {
+    setRequestedJump(jumpTo);
+    if (jumpTo) setThreadId(null);
+  }
   const { channelNewMessageCount, threadNewMessageCount, clearNewMessageCount } = useChatRealtime({
     channelId,
     threadId,
@@ -208,6 +217,7 @@ export function ChatDirectConversation({
                   ref={listRef}
                   threadId={null}
                   jumpTo={jumpTo}
+                  onJumpConsumed={onJumpConsumed}
                   label={t("logLabel", { title })}
                   startLabel={t("start")}
                   unreadMarker={marker}
