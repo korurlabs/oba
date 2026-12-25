@@ -487,9 +487,6 @@
       "meOwner": "Je bent nu de eigenaar"
     },
     "direct": {
-      "bubble": "Berichten",
-      "bubbleUnread": "{count, plural, one {Berichten, # ongelezen} other {Berichten, # ongelezen}}",
-      "bubbleHint": "Berichten. Sleep om te verplaatsen; Alt met de pijltjestoetsen kan ook.",
       "panelLabel": "Directe berichten",
       "title": "Berichten",
       "back": "Terug",
@@ -556,8 +553,6 @@
       "start": "Begin van het gesprek",
       "noChatAccess": "Iedereen aan wie je een bericht stuurt moet toegang tot Chat hebben. Een eigenaar of beheerder kan die toegang geven in de Admin-app.",
       "composerPlaceholderGroup": "Bericht aan {name}",
-      "pin": "Vastzetten in de bovenbalk",
-      "unpin": "Losmaken uit de bovenbalk",
       "sectionConversations": "Gesprekken",
       "sectionPeople": "Personen",
       "sectionMessages": "Berichten",
@@ -593,6 +588,10 @@
     },
     "spaces": {
       "railLabel": "Ruimtes",
+      "columnLabel": "Kanalen",
+      "onlineMembers": "{online} online · {members}",
+      "unread": "{count} ongelezen",
+      "directHeading": "Direct",
       "private": "Directe berichten",
       "notMember": "geen lid",
       "members": "{count, plural, one {# lid} other {# leden}}",
@@ -606,7 +605,7 @@
       "retry": "Opnieuw proberen",
       "collapseSaveError": "Je dichtgeklapte groepen konden niet worden opgeslagen.",
       "create": "Nieuwe ruimte",
-      "newChannel": "Nieuw kanaal",
+      "newChannelIn": "Nieuw kanaal in {name}",
       "changeGroup": "Groep {name} wijzigen",
       "dialog": {
         "createTitle": "Nieuwe ruimte",
@@ -674,6 +673,9 @@
     "reconnecting": "Opnieuw verbinden…",
     "mute": "Microfoon dempen",
     "deafen": "Geluid uit",
+    "onlyInCall": "{action}: alleen tijdens een spraakgesprek",
+    "live": "Live",
+    "muted": "Gedempt",
     "leave": "Gesprek verlaten",
     "startAudio": "Geluid aanzetten",
     "join": "Deelnemen",

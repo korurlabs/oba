@@ -487,9 +487,6 @@
       "meOwner": "Grubun sahibi artık sensin"
     },
     "direct": {
-      "bubble": "Mesajlar",
-      "bubbleUnread": "{count, plural, one {Mesajlar, # okunmamış} other {Mesajlar, # okunmamış}}",
-      "bubbleHint": "Mesajlar. Taşımak için sürükle; Alt ve ok tuşlarıyla da taşınır.",
       "panelLabel": "Direkt mesajlar",
       "title": "Mesajlar",
       "back": "Geri",
@@ -556,8 +553,6 @@
       "start": "Sohbetin başlangıcı",
       "noChatAccess": "Mesaj gönderdiğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Admin uygulamasından verebilir.",
       "composerPlaceholderGroup": "{name} grubuna yaz",
-      "pin": "Üst çubuğa sabitle",
-      "unpin": "Üst çubuktan kaldır",
       "sectionConversations": "Sohbetler",
       "sectionPeople": "Kişiler",
       "sectionMessages": "Mesajlar",
@@ -593,6 +588,10 @@
     },
     "spaces": {
       "railLabel": "Alanlar",
+      "columnLabel": "Kanallar",
+      "onlineMembers": "{online} çevrimiçi · {members}",
+      "unread": "{count} okunmamış",
+      "directHeading": "Doğrudan",
       "private": "Doğrudan mesajlar",
       "notMember": "üye değil",
       "members": "{count, plural, one {# üye} other {# üye}}",
@@ -606,7 +605,7 @@
       "retry": "Tekrar dene",
       "collapseSaveError": "Kapattığın gruplar kaydedilemedi.",
       "create": "Yeni alan",
-      "newChannel": "Yeni kanal",
+      "newChannelIn": "{name} grubunda yeni kanal",
       "changeGroup": "{name} grubunu değiştir",
       "dialog": {
         "createTitle": "Yeni alan",
@@ -674,6 +673,9 @@
     "reconnecting": "Yeniden bağlanıyor…",
     "mute": "Mikrofonu kapat",
     "deafen": "Sağırlaştır",
+    "onlyInCall": "{action}: yalnızca sesli görüşme sırasında",
+    "live": "Canlı",
+    "muted": "Mikrofonu kapalı",
     "leave": "Görüşmeden ayrıl",
     "startAudio": "Sesi başlat",
     "join": "Görüşmeye katıl",

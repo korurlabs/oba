@@ -487,9 +487,6 @@
       "meOwner": "You are now the owner"
     },
     "direct": {
-      "bubble": "Messages",
-      "bubbleUnread": "{count, plural, one {Messages, # unread} other {Messages, # unread}}",
-      "bubbleHint": "Messages. Drag to move; Alt and the arrow keys move it too.",
       "panelLabel": "Direct messages",
       "title": "Messages",
       "back": "Back",
@@ -556,8 +553,6 @@
       "start": "Start of the conversation",
       "noChatAccess": "Everyone you message must have Chat access. An owner or admin can grant it in the Admin app.",
       "composerPlaceholderGroup": "Message {name}",
-      "pin": "Pin to the top bar",
-      "unpin": "Unpin from the top bar",
       "sectionConversations": "Conversations",
       "sectionPeople": "People",
       "sectionMessages": "Messages",
@@ -593,6 +588,10 @@
     },
     "spaces": {
       "railLabel": "Spaces",
+      "columnLabel": "Channels",
+      "onlineMembers": "{online} online · {members}",
+      "unread": "{count} unread",
+      "directHeading": "Direct",
       "private": "Direct messages",
       "notMember": "not a member",
       "members": "{count, plural, one {# member} other {# members}}",
@@ -606,7 +605,7 @@
       "retry": "Try again",
       "collapseSaveError": "Your closed groups could not be saved.",
       "create": "New space",
-      "newChannel": "New channel",
+      "newChannelIn": "New channel in {name}",
       "changeGroup": "Change group {name}",
       "dialog": {
         "createTitle": "New space",
@@ -674,6 +673,9 @@
     "reconnecting": "Reconnecting…",
     "mute": "Mute",
     "deafen": "Deafen",
+    "onlyInCall": "{action}: only during a voice call",
+    "live": "Live",
+    "muted": "Muted",
     "leave": "Leave call",
     "startAudio": "Turn on sound",
     "join": "Join call",

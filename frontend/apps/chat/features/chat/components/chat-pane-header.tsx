@@ -8,16 +8,16 @@ import { cn } from "@oba/ui/lib/utils";
 export const CHAT_PANEL_BUTTON_ATTRIBUTE = "data-chat-panel-button";
 
 interface ChatPaneHeaderProps {
-  /** The sign before the name, as the # of a channel. */
+  /** The sign before the name, the # of a channel or the @ of a direct conversation. */
   glyph?: ReactNode;
   title: string;
-  /** What the channel is for. */
+  /** What the channel is for, or who is in the conversation. */
   topic?: string | null;
   /** The controls at the right. */
   children?: ReactNode;
 }
 
-/** The bar above the messages of a channel. */
+/** The bar above the messages of a channel or a direct conversation. */
 export function ChatPaneHeader({ glyph, title, topic, children }: ChatPaneHeaderProps) {
   return (
     <header className="text-chat-foreground relative flex h-[52px] shrink-0 items-center gap-2.5 pr-3 pl-[18px] max-md:gap-1.5 max-md:pl-3">
