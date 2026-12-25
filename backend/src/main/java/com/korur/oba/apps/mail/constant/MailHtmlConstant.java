@@ -87,5 +87,9 @@ public final class MailHtmlConstant {
             "h4", "h5", "h6", "header", "hgroup", "hr", "legend", "li", "main", "nav", "p", "pre", "search", "section",
             "summary", "tr");
 
+    // Pictures such as "//host/a.png", and the protocol they are fetched with.
+    public static final String IMAGES_WITHOUT_PROTOCOL = "img[src~=^\\s*//]";
+    public static final String PROTOCOL_OF_PAGE = "https:";
+
     public static final String OUTPUT_FULL = "The HTML is too long to write";
 }
