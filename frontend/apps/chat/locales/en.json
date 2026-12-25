@@ -413,7 +413,7 @@
       },
       "none": {
         "title": "No channels",
-        "description": "There is no channel you can read. An owner or admin of the organization can create one or add you to one."
+        "description": "There is no channel you can read. An owner or admin of the organization can create one or add you to a space."
       },
       "dialog": {
         "createTitle": "New channel",
@@ -446,10 +446,8 @@
       },
       "errors": {
         "purposeTaken": "Another channel already has this purpose. Delete that channel first.",
-        "memberNotActive": "Everyone you add must be an active member of the organization.",
         "notFound": "This channel no longer exists, or you no longer have access to it.",
-        "notAllowed": "Only an owner or admin of the organization can do this.",
-        "noChatAccess": "Everyone you add must have Chat access. An owner or admin can grant it in the Admin app."
+        "notAllowed": "Only an owner or admin of the organization can do this."
       }
     },
     "forward": {
