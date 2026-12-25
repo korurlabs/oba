@@ -112,7 +112,7 @@ public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<Chat
               AND g.id IN (:groupIds)
             """, nativeQuery = true)
     List<UUID> findLiveOrganizationGroups(@Param("organizationId") UUID organizationId,
-                                                @Param("groupIds") Collection<UUID> groupIds);
+                                          @Param("groupIds") Collection<UUID> groupIds);
 
     /**
      * Counts the live groups of the space's organization assigned to a space.

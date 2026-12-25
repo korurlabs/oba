@@ -48,19 +48,6 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
     Optional<ChatSpace> findFirstByOrganizationIdOrderByPositionAscCreatedAtAscIdAsc(UUID organizationId);
 
     /**
-     * Checks whether a live space belongs to an organization.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-22
-     * @updated 2026-12-24
-     * @param id             ID of the space
-     * @param organizationId ID of the organization
-     * @return true when the space is live and of that organization
-     */
-    boolean existsByIdAndOrganizationId(UUID id, UUID organizationId);
-
-    /**
      * Finds a live space of an organization.
      *
      * @docType STANDARD
