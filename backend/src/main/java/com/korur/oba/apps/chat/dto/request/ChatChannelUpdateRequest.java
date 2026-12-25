@@ -24,8 +24,8 @@ import com.korur.oba.dojo.annotation.NullOrNotBlank;
  *
  * Bigger picture:
  * The type and the visibility never change. Visibility is still accepted, as
- * null or PUBLIC, for clients that send it. A stale version is refused with
- * 409, so an admin who edits from an old copy does not overwrite a newer change.
+ * null or PUBLIC, for clients that send it. A stale version answers 409, so an admin who edits from an
+ * old copy does not overwrite a newer change; installed mobile apps send none, which is not checked.
  *
  * A null space or group keeps the channel where it is, so a client that only
  * renames never moves it. Taking a channel out of its group therefore needs
@@ -58,7 +58,9 @@ public record ChatChannelUpdateRequest(
         @NotNull(message = "Purpose is required")
         ChatChannelPurpose purpose,
 
-        // Null keeps the place, so a client that only renames does not move the channel.
+        // The place rides on this update, not a move command of its own, because the channel dialog saves name
+        // and place together under one version check. Null keeps the place, so a client that only renames
+        // (installed mobile apps among them) does not move the channel.
         @Schema(description = "Optional; another live space of the organization moves a GENERAL channel there, "
                 + "last in its group. Null keeps the space", nullable = true,
                 example = "3f6c2a1e-8b4d-4c9a-9e2f-1a7b5c3d9e01")
@@ -81,10 +83,8 @@ public record ChatChannelUpdateRequest(
         @Size(max = ChatConstant.MAX_CHANNEL_TOPIC_LENGTH, message = "Topic must be at most 250 characters")
         String topic,
 
-        // The version the client read; a missing one is refused with 422, any other than the stored one with 409.
-        @Schema(description = "The channel version the change is based on",
-                requiredMode = Schema.RequiredMode.REQUIRED, example = "3")
-        @NotNull(message = "Version is required")
+        @Schema(description = "The channel version the change is based on; another one answers 409. Optional because "
+                + "installed mobile apps do not send it: an update without it runs unchecked", nullable = true, example = "3")
         Long version
 ) {
 }

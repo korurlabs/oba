@@ -245,7 +245,7 @@ class ChatSpaceServiceImplUnitTest {
     class CreateSpace {
 
         private final UUID memberId = UUID.randomUUID();
-        private final ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("Engineering", List.of(memberId), null);
+        private final ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("Engineering", List.of(memberId), List.of());
 
         // The organization has these live spaces, and the mapper builds the new space from the request.
         private void anOrganizationWithSpaces(ChatSpaceCreateRequest createRequest, ChatSpace... liveSpaces) {
@@ -444,7 +444,7 @@ class ChatSpaceServiceImplUnitTest {
         @DisplayName("A creator who also names themselves is named once")
         void creatorRequestedAsMember_isNamedOnce() {
             // Arrange: the admin asks to name themselves in an organization without a space.
-            ChatSpaceCreateRequest twice = new ChatSpaceCreateRequest("Engineering", List.of(admin.getId()), null);
+            ChatSpaceCreateRequest twice = new ChatSpaceCreateRequest("Engineering", List.of(admin.getId()), List.of());
             anOrganizationWithSpaces(twice);
 
             // Act: the admin creates the space.

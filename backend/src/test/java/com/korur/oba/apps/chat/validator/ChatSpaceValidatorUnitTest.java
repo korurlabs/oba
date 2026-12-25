@@ -496,7 +496,7 @@ class ChatSpaceValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensureSpaceGroupVersionCurrent(group, 1L))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED.getCode());
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_GROUP_VERSION_OUTDATED.getCode());
         }
     }
 }

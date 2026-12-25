@@ -305,6 +305,7 @@ public class OrganizationGroupServiceImpl implements OrganizationGroupService {
     private void publishMembersLeft(UUID organizationId, UUID groupId, Set<UUID> removedUserIds) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 OrganizationGroupServiceLogConstant.GROUP_MEMBERS_LEFT_PUBLISHING, groupId, removedUserIds.size());
+        // Nobody left the group, so no other app has anything to follow.
         if (removedUserIds.isEmpty()) {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                     OrganizationGroupServiceLogConstant.GROUP_MEMBERS_LEFT_PUBLISHED, groupId, 0);

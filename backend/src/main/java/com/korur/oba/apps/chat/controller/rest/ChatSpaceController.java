@@ -131,7 +131,7 @@ public class ChatSpaceController {
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "A group that is missing, deleted or of another "
                     + "organization (APP_NOT_001)"),
-            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing memberIds, a null entry "
+            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing memberIds or groupIds, a null entry "
                     + "or more than 200 members or groups (GEN_VAL_001), space limit reached (KAZ_VAL_121), a named "
                     + "user who is no ACTIVE member (KAZ_VAL_122) or may not open Chat (APP_VAL_002), or more than 50 "
                     + "groups (KAZ_VAL_123)"),

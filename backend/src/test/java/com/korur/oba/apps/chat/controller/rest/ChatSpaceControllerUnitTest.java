@@ -84,7 +84,7 @@ class ChatSpaceControllerUnitTest {
         @DisplayName("The new space is answered with 201")
         void newSpace_isReturnedWith201() {
             // Arrange: the service creates the space Board.
-            ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("Board", List.of(), null);
+            ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("Board", List.of(), List.of());
             ChatSpaceResponse space = ChatSpaceResponse.builder().id(UUID.randomUUID()).name("Board").build();
             when(chatSpaceService.createSpace(user, organizationId, request)).thenReturn(space);
 

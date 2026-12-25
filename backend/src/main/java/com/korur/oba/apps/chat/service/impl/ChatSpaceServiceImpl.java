@@ -389,19 +389,39 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
                 event.addedUserIds().size(), event.removedUserIds().size());
 
         // The live spaces the group is assigned to, also once it is deleted.
-        List<UUID> spaceIds = chatSpaceQueryService.findSpaceIdsByOrganizationGroup(event.organizationId(),
+        List<UUID> spacesOfTheGroup = chatSpaceQueryService.findSpaceIdsByOrganizationGroup(event.organizationId(),
                 event.groupId());
         // Their rows are locked before the readers are read, so a member write in a space runs before or after
         // this comparison and the user who lost the space is told by one of them.
-        if (!spaceIds.isEmpty()) {
-            chatSpaceRepository.findByIdInAndOrganizationIdForUpdate(spaceIds, event.organizationId());
-        }
+        lockSpacesOfTheGroup(event.organizationId(), spacesOfTheGroup);
         // In each, who gained or lost the space hears of it.
-        int spacesTold = publishGroupMembersChanges(event, spaceIds);
+        int spacesTold = publishGroupMembersChanges(event, spacesOfTheGroup);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                ChatServiceLogConstant.CHAT_SPACE_GROUP_MEMBERS_CHANGE_APPLIED, event.groupId(), spaceIds.size(),
-                spacesTold);
+                ChatServiceLogConstant.CHAT_SPACE_GROUP_MEMBERS_CHANGE_APPLIED, event.groupId(),
+                spacesOfTheGroup.size(), spacesTold);
+    }
+
+    /**
+     * Locks the rows of the spaces a group is assigned to, in one statement,
+     * so a member write in one of them waits for the reader comparison.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     * @param organizationId   ID of the organization
+     * @param spacesOfTheGroup the live spaces the group is assigned to, possibly none
+     */
+    private void lockSpacesOfTheGroup(UUID organizationId, List<UUID> spacesOfTheGroup) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_SPACES_LOCKING,
+                spacesOfTheGroup.size());
+        // A group assigned to no space locks nothing.
+        if (!spacesOfTheGroup.isEmpty()) {
+            chatSpaceRepository.findByIdInAndOrganizationIdForUpdate(spacesOfTheGroup, organizationId);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_SPACES_LOCKED,
+                spacesOfTheGroup.size());
     }
 
     @Override
@@ -768,7 +788,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     private void assignRequestedGroups(UUID organizationId, UUID spaceId, UUID creatorId, List<UUID> groupIds) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 ChatServiceLogConstant.CHAT_SPACE_REQUESTED_GROUPS_ASSIGNING, spaceId, groupIds);
-        if (groupIds == null || groupIds.isEmpty()) {
+        // No groups requested: the space is read by its named people only, and nothing is assigned.
+        if (groupIds.isEmpty()) {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                     ChatServiceLogConstant.CHAT_SPACE_REQUESTED_GROUPS_ASSIGNED, spaceId, 0);
             return;
@@ -816,6 +837,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
                     concerned.add(userId);
                 }
             }
+            // Somebody gained or lost the space, so its readers are told; a space where nobody did tells nobody.
             if (!concerned.isEmpty()) {
                 applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(
                         ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_MEMBERS_CHANGED, event.organizationId(),
