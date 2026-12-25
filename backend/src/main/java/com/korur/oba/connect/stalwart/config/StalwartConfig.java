@@ -16,11 +16,7 @@ import lombok.RequiredArgsConstructor;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
-import com.korur.oba.dojo.logging.enums.LogLayer;
-import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-
-import static com.korur.oba.connect.stalwart.constant.config.StalwartConfigLogConstant.*;
 
 /**
  * Configuration of the Stalwart integration.
@@ -38,8 +34,6 @@ import static com.korur.oba.connect.stalwart.constant.config.StalwartConfigLogCo
 @RequiredArgsConstructor
 public class StalwartConfig {
 
-    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(StalwartConfig.class);
-
     private final LoggingService loggingService;
 
     /**
@@ -54,7 +48,7 @@ public class StalwartConfig {
     }
 
     /**
-     * Creates the JMAP client and logs whether there is a mail server.
+     * Creates the JMAP client.
      *
      * @param restClientBuilder Spring Boot's REST client builder, a new instance per injection
      * @param properties        the mail server's settings
@@ -62,8 +56,6 @@ public class StalwartConfig {
      */
     @Bean
     public StalwartJmapClient stalwartJmapClient(RestClient.Builder restClientBuilder, StalwartProperties properties) {
-        // Say at startup whether mail works, so a missing address shows before the first refusal
-        logWhetherConfigured(properties);
         // A server that hangs may not hold a request for long, and a redirect may not carry the token elsewhere
         HttpClientSettings settings = HttpClientSettings.defaults()
                 .withConnectTimeout(StalwartConstant.CONNECT_TIMEOUT)
@@ -74,14 +66,5 @@ public class StalwartConfig {
                 .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))
                 .build();
         return new StalwartJmapClient(restClient, properties, loggingService);
-    }
-
-    private void logWhetherConfigured(StalwartProperties properties) {
-        // Without an address every mail request is refused, which is right for an installation without mail
-        if (properties.isConfigured()) {
-            loggingService.info(LOG_PREFIX, LogLayer.CONFIG, INTEGRATION_ENABLED);
-        } else {
-            loggingService.info(LOG_PREFIX, LogLayer.CONFIG, INTEGRATION_DISABLED);
-        }
     }
 }
