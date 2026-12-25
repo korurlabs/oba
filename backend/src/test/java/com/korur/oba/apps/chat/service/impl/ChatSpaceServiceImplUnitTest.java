@@ -1075,6 +1075,23 @@ class ChatSpaceServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A group assigned to no space locks no space, reads no readers and tells nobody")
+        void groupInNoSpace_locksAndReadsNothing() {
+            // Arrange: the group is assigned to no space, the common case for an organization group.
+            when(chatSpaceQueryService.findSpaceIdsByOrganizationGroup(organizationId, groupId))
+                    .thenReturn(List.of());
+
+            // Act: the committed member change is applied.
+            service.applyOrganizationGroupMembersChange(new OrganizationGroupMembersChangedEvent(organizationId,
+                    groupId, Set.of(UUID.randomUUID()), Set.of(UUID.randomUUID())));
+
+            // Assert: no space row is locked, no readers are read and no event is published.
+            verify(chatSpaceRepository, never()).findByIdInAndOrganizationIdForUpdate(any(), any());
+            verify(chatSpaceQueryService, never()).findMemberIds(any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
         @DisplayName("The group's spaces are locked before their readers are read, so a member write waits")
         void memberChange_locksTheSpacesBeforeReadingReaders() {
             // Arrange: the group reaches one space.

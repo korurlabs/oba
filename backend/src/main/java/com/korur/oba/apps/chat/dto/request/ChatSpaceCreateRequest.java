@@ -17,12 +17,12 @@ import com.korur.oba.apps.chat.constant.ChatConstant;
 
 /**
  * Request payload used to create a space. The creator is always named on it;
- * organization groups are optional.
+ * the lists of members and organization groups are required and may be empty.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @Schema(description = "Chat space create request")
 public record ChatSpaceCreateRequest(

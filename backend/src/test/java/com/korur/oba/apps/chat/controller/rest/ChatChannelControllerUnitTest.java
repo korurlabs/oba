@@ -127,7 +127,7 @@ class ChatChannelControllerUnitTest {
         void update_returns200WithTheUpdatedChannel() {
             // Arrange: the service applies the requested change.
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("release", ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.GENERAL, null, null, null, null, 0L);
+                    ChatChannelPurpose.GENERAL, null, null, null, 0L);
             when(chatChannelService.updateChannel(user, organizationId, channelId, request)).thenReturn(channelResponse);
 
             // Act: the admin changes the channel.

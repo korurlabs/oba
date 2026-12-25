@@ -115,7 +115,7 @@ class ChatChannelMapperUnitTest {
             // Arrange: a stored general channel; the update names it " Updates " with the daily updates purpose.
             ChatChannel channel = aStoredChannel(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest(" Updates ", null,
-                    ChatChannelPurpose.DAILY_UPDATES, null, null, null, null, 0L);
+                    ChatChannelPurpose.DAILY_UPDATES, null, null, null, 0L);
 
             // Act: the update is applied.
             mapper.updateEntity(channel, request);
@@ -131,7 +131,7 @@ class ChatChannelMapperUnitTest {
             // Arrange: a stored public channel; the update names no visibility.
             ChatChannel channel = aStoredChannel(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("General", null,
-                    ChatChannelPurpose.GENERAL, null, null, null, "Everything", 0L);
+                    ChatChannelPurpose.GENERAL, null, null, "Everything", 0L);
 
             // Act: the update is applied.
             mapper.updateEntity(channel, request);
@@ -149,7 +149,7 @@ class ChatChannelMapperUnitTest {
             UUID spaceId = UUID.randomUUID();
             ChatChannel channel = aStoredChannel(organizationId, creatorId, spaceId);
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest(" Updates ", null,
-                    ChatChannelPurpose.DAILY_UPDATES, null, null, null, null, 0L);
+                    ChatChannelPurpose.DAILY_UPDATES, null, null, null, 0L);
 
             // Act: the update is applied.
             mapper.updateEntity(channel, request);
@@ -163,33 +163,18 @@ class ChatChannelMapperUnitTest {
         }
 
         @Test
-        @DisplayName("An update without a topic clears the stored topic")
-        void updateWithoutTopic_clearsTheTopic() {
+        @DisplayName("The topic is left to the channel service, which keeps it on an update without a version")
+        void update_leavesTheTopic() {
             // Arrange: a stored channel with the topic "Everything"; the update names no topic.
             ChatChannel channel = aStoredChannel(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("General", null,
-                    ChatChannelPurpose.GENERAL, null, null, null, null, 0L);
+                    ChatChannelPurpose.GENERAL, null, null, null, null);
 
             // Act: the update is applied.
             mapper.updateEntity(channel, request);
 
-            // Assert: the channel has no topic.
-            assertThat(channel.getTopic()).isNull();
-        }
-
-        @Test
-        @DisplayName("A new topic is stored without its surrounding spaces")
-        void newTopic_storesItTrimmed() {
-            // Arrange: a stored channel with the topic "Everything"; the update names " Release talk ".
-            ChatChannel channel = aStoredChannel(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
-            ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("General", null,
-                    ChatChannelPurpose.GENERAL, null, null, null, " Release talk ", 0L);
-
-            // Act: the update is applied.
-            mapper.updateEntity(channel, request);
-
-            // Assert: the channel has the topic "Release talk".
-            assertThat(channel.getTopic()).isEqualTo("Release talk");
+            // Assert: the channel still has the topic "Everything".
+            assertThat(channel.getTopic()).isEqualTo("Everything");
         }
 
         @Test
@@ -199,7 +184,7 @@ class ChatChannelMapperUnitTest {
             ChatChannel channel = aStoredChannel(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
             channel.setVersion(3L);
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("General", null,
-                    ChatChannelPurpose.GENERAL, null, null, null, null, 1L);
+                    ChatChannelPurpose.GENERAL, null, null, null, 1L);
 
             // Act: the update is applied.
             mapper.updateEntity(channel, request);
