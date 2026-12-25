@@ -1,0 +1,54 @@
+package com.korur.oba.apps.mail.mapper;
+
+// 1. Framework-level
+import org.springframework.stereotype.Component;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.Optional;
+
+// 4. Internal
+import com.korur.oba.apps.mail.dto.internal.MailFolders;
+import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+
+/**
+ * Builds the answers about a mailbox. It only copies what the mail server said and reads no entity, so its callers
+ * need no transaction.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-25
+ * @updated 2026-12-25
+ */
+@Component
+public class MailboxMapper {
+
+    /**
+     * Maps the folders of a mailbox to the numbers beside the menu.
+     *
+     * @param folders the folders, each with its numbers
+     * @return the unread mail of the inbox, and all mail of the others
+     */
+    public MailboxCountsResponse toCountsResponse(List<StalwartMailbox> folders) {
+        // The folders by their role
+        MailFolders foldersByRole = new MailFolders(folders);
+        // The inbox shows what is unread, the others show everything in them
+        return MailboxCountsResponse.builder()
+                .inbox(findFolder(foldersByRole, MailboxFolder.INBOX).unreadEmails())
+                .later(findFolder(foldersByRole, MailboxFolder.LATER).totalEmails())
+                .drafts(findFolder(foldersByRole, MailboxFolder.DRAFTS).totalEmails())
+                .blocked(findFolder(foldersByRole, MailboxFolder.BLOCKED).totalEmails())
+                .build();
+    }
+
+    private StalwartMailbox findFolder(MailFolders folders, MailboxFolder wanted) {
+        Optional<StalwartMailbox> folder = folders.find(wanted.getRole());
+        // A mailbox gets some folders only once something is put in them, and until then they count nothing
+        if (folder.isEmpty()) {
+            return new StalwartMailbox("", wanted.getRole(), 0, 0);
+        }
+        return folder.get();
+    }
+}

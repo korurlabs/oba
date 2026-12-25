@@ -1,7 +1,12 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
-import { press, renderMail, restore } from "../__tests__/harness";
+import { markSigningOut } from "@oba/shared/libs/auth/session-recovery";
+import { press, renderMail, restore, tabHolds } from "../__tests__/harness";
+import { keepUnsent } from "../lib/kept-unsent";
 
+const logout = { ...(await import("@oba/shared/libs/auth/logout-client")) };
+const submitLogout = mock(markSigningOut);
+mock.module("@oba/shared/libs/auth/logout-client", () => ({ ...logout, submitLogout }));
 const { MailLoadError, MailRefreshError } = await import("./mail-load-error");
 
 afterEach(restore);
@@ -26,6 +31,17 @@ describe("MailLoadError", () => {
     expect(screen.byTag("button").map((button) => button.text)).toEqual(["Sign in again"]);
   });
 
+  test("ends a session that Mail refuses, and says what that does to the other apps", async () => {
+    const error = new ApiError("refused", { status: 401, code: "GEN_AUT_001" });
+    const screen = await renderMail(<MailLoadError error={error} onRetry={() => undefined} />);
+    expect(screen.text()).toContain("other Oba apps in this browser then ask you to sign in again");
+    expect(submitLogout).not.toHaveBeenCalled();
+    await press(screen, "Sign in again");
+    expect(submitLogout).toHaveBeenCalledTimes(1);
+    keepUnsent("u-1", { mails: { new: { text: "Half a mail" } } });
+    expect(tabHolds("Half a mail")).toBe(true);
+  });
+
   test("tells no mailbox of one's own from a shared one the user is not in", async () => {
     const own = await renderMail(<MailLoadError error={noMailbox} onRetry={() => undefined} />);
     expect(own.text()).toContain("You have no mailbox yet");
@@ -33,6 +49,14 @@ describe("MailLoadError", () => {
       <MailLoadError error={noMailbox} onRetry={() => undefined} isSharedMailbox />
     );
     expect(shared.text()).toContain("You are not in this mailbox");
+  });
+
+  test("a sign-in without a mailbox hears that also in a shared one", async () => {
+    const error = new ApiError("refused", { status: 403, code: "MAIL_SEC_002" });
+    const screen = await renderMail(
+      <MailLoadError error={error} onRetry={() => undefined} isSharedMailbox />
+    );
+    expect(screen.text()).toContain("You have no mailbox yet");
   });
 });
 

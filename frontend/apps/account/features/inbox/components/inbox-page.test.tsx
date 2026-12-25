@@ -75,10 +75,12 @@ const CONFIG = {
     kalkan: "https://kalkan.example.test",
     otak: "https://otak.example.test",
     drive: "https://drive.example.test",
+    chat: "https://chat.example.test",
     mail: "https://mail.example.test",
     ulak: "https://ulak.example.test",
     account: "https://account.example.test",
   },
+  vaultUrl: "https://vault.example.test",
 };
 const ID = "11111111-1111-1111-1111-111111111111";
 const OTHER_ID = "22222222-2222-2222-2222-222222222222";
