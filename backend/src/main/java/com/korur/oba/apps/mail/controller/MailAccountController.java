@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -27,10 +26,8 @@ import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.dojo.security.annotation.GetUser;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.util.ResponseUtil;
-import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
@@ -70,10 +67,9 @@ public class MailAccountController {
                     + "(MAIL_UPS_001)")
     })
     public ResponseEntity<CustomResponse<MailAccountSyncResponse>> syncAccounts(
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @Parameter(hidden = true) @GetUser User user) {
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.ACCOUNTS_REQUEST);
-        MailAccountSyncResponse response = mailAccountQueueService.queueAccounts(organizationId, user);
+        MailAccountSyncResponse response = mailAccountQueueService.queueAccounts(organizationId);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.ACCOUNTS_COMPLETED);
         return ResponseUtil.accepted(MailboxControllerConstant.ACCOUNTS_QUEUED, response);
     }

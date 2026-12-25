@@ -29,7 +29,9 @@ import com.korur.oba.apps.mail.repository.MailAccountRepository;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartManagementClient;
 import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.dojo.exception.external.InternalProcessException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
@@ -405,6 +407,19 @@ class MailAccountSyncHelperUnitTest {
             // Assert: shut, and no address was looked for.
             verify(managementClient).changeAccess(OPEN, true);
             verify(managementClient, never()).findAccounts(any(), any());
+        }
+
+        @Test
+        @DisplayName("An address that is a group's by now leaves the earlier account blocked all the same")
+        void addressOfAGroup_stillBlocksTheAccount() {
+            // Arrange: the mail server refuses to take the group for a person's account.
+            when(managementClient.findAccounts("d1", "ayla"))
+                    .thenThrow(new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE));
+
+            // Act and Assert: it fails, but only after the account was shut.
+            assertThatThrownBy(MailAccountSyncHelperUnitTest.this::syncActive)
+                    .isInstanceOf(BadGatewayException.class);
+            verify(managementClient).changeAccess(OPEN, true);
         }
 
         @Test

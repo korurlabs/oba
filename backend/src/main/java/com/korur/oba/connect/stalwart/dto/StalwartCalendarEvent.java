@@ -102,11 +102,8 @@ public record StalwartCalendarEvent(
      * @return the instant
      */
     public Instant startsAt(ZoneId zone) {
-        // Whole days have a date only
-        if (isAllDay()) {
-            return start.toLocalDate().atStartOfDay(zone).toInstant();
-        }
-        return utcStart;
+        // Their midnight, or the instant it has for everybody
+        return selectStart(zone);
     }
 
     /**
@@ -116,6 +113,19 @@ public record StalwartCalendarEvent(
      * @return the first instant after the event
      */
     public Instant endsAt(ZoneId zone) {
+        // Their midnight, or the instant it has for everybody
+        return selectEnd(zone);
+    }
+
+    private Instant selectStart(ZoneId zone) {
+        // Whole days have a date only
+        if (isAllDay()) {
+            return start.toLocalDate().atStartOfDay(zone).toInstant();
+        }
+        return utcStart;
+    }
+
+    private Instant selectEnd(ZoneId zone) {
         // The last day belongs to the event until its midnight
         if (isAllDay()) {
             return lastDay().plusDays(1).atStartOfDay(zone).toInstant();

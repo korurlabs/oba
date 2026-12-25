@@ -53,7 +53,7 @@ import static org.mockito.Mockito.when;
  * @updated 2026-12-25
  */
 @DisplayName("Queueing mail accounts in a running application")
-class MailAccountListenerUnitWiringTest {
+class MailAccountListenerWiringUnitTest {
 
     private static final UUID ORGANIZATION_ID = UUID.randomUUID();
     private static final UUID USER_ID = UUID.randomUUID();

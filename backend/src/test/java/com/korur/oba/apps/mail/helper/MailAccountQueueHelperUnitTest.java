@@ -7,9 +7,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,12 +18,9 @@ import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
 import com.korur.oba.connect.outbox.enums.OutboxEventType;
 import com.korur.oba.connect.outbox.service.OutboxEventService;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -56,7 +50,7 @@ class MailAccountQueueHelperUnitTest {
         MailAccountProperties properties = new MailAccountProperties();
         properties.setDomains(List.of(organizationId + ":example.test", sisterId + ":other.test"));
         helper = new MailAccountQueueHelper(properties, organizationMemberQueryService, outboxEventService,
-                new LoggingService(), Clock.fixed(Instant.parse("2026-12-24T10:00:00Z"), ZoneOffset.UTC));
+                new LoggingService());
     }
 
     private OutboxCreateDTO sync(UUID organization, UUID memberId) {
@@ -95,10 +89,7 @@ class MailAccountQueueHelperUnitTest {
         @DisplayName("Without a member each active one of the organization is queued")
         void noMember_meansEveryActiveOne() {
             // Arrange: one member.
-            OrganizationMemberSummaryProjection member = mock(OrganizationMemberSummaryProjection.class);
-            when(member.getUserId()).thenReturn(userId);
-            when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any()))
-                    .thenReturn(List.of(member));
+            when(organizationMemberQueryService.listActiveMemberUserIds(organizationId)).thenReturn(List.of(userId));
 
             // Act: the organization was disabled.
             helper.queue(null, organizationId);
