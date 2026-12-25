@@ -14,6 +14,8 @@ import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyTopBar, type SkyLinkProps } from "@oba/ui/sky/app-shell";
 import { SidebarProvider } from "@oba/ui/sky/sidebar";
 import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
+import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
+import { DocumentLibraryDnd } from "@/features/documents/components/document-library-dnd";
 import { DocumentUploadProgress } from "@/features/documents/components/document-upload-progress";
 import {
   LibraryActionsProvider,
@@ -36,10 +38,11 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
 });
 
 /**
- * The office editor draws its own toolbars and scrolls its own document, so
- * its page takes the whole area beside the panel, edge to edge.
+ * The library draws its header edge to edge and scrolls its list below it, and
+ * the office editor scrolls its own document, so both take the whole area
+ * beside the panel.
  */
-const FILL_PATH = /^\/documents\/[^/]+\/edit$/;
+const FILL_PATH = /^\/documents(\/[^/]+\/edit)?$/;
 
 /** Whether the page at this locale-stripped path fills the shell instead of scrolling in it. */
 export function fillsShell(pathname: string): boolean {
@@ -72,10 +75,12 @@ export function DriveAppShell({
           <AccountSessionSync />
           <AppAccessGate>
             <LibraryActionsProvider>
-              <div data-library="" className="flex min-h-0 flex-1">
-                <LibraryPanel />
-                <DriveMain>{children}</DriveMain>
-              </div>
+              <LibraryDnd>
+                <div data-library="" className="flex min-h-0 flex-1">
+                  <LibraryPanel />
+                  <DriveMain>{children}</DriveMain>
+                </div>
+              </LibraryDnd>
             </LibraryActionsProvider>
           </AppAccessGate>
         </div>
@@ -123,6 +128,12 @@ function DriveTopBar() {
       />
     </div>
   );
+}
+
+/** One drag and drop for the panel and the page, so a file can be dropped on the folder tree. */
+function LibraryDnd({ children }: { children: ReactNode }) {
+  const folders = useDocumentFolders();
+  return <DocumentLibraryDnd folders={folders.data?.data ?? []}>{children}</DocumentLibraryDnd>;
 }
 
 /** The page beside the panel, below the progress of an upload that is under way. */

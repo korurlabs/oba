@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ChevronDown, Folder } from "lucide-react";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { panelRowClass } from "@/components/layout/panel-link";
 import { cn } from "@/lib/utils";
 import { useDocumentFolders } from "../hooks/use-document-folders";
+import { useFolderDropTarget } from "../hooks/use-folder-drop-target";
 import { ancestorsOf, childrenOf, documentFolderHref } from "../lib/folder-tree";
 import type { DocumentFolder } from "../schemas";
 
@@ -86,7 +87,7 @@ function FolderLevel(props: FolderLevelProps) {
         const indent = isTop ? 24 : CHILD_INDENT_PX + (depth - 1) * LEVEL_INDENT_PX;
         return (
           <li key={folder.id} className="flex flex-col gap-px">
-            <div className="relative">
+            <FolderDropRow folder={folder} folders={folders}>
               <Link
                 href={documentFolderHref(folder.id)}
                 aria-current={active ? "page" : undefined}
@@ -128,11 +129,32 @@ function FolderLevel(props: FolderLevelProps) {
                   />
                 </button>
               )}
-            </div>
+            </FolderDropRow>
             {open && <FolderLevel {...props} parentId={folder.id} depth={depth + 1} />}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+/** A folder of the tree as a place to drop a dragged folder or document, marked while it would land. */
+function FolderDropRow({
+  folder,
+  folders,
+  children,
+}: {
+  folder: DocumentFolder;
+  folders: readonly DocumentFolder[];
+  children: ReactNode;
+}) {
+  const { setNodeRef, isTarget } = useFolderDropTarget(`tree:${folder.id}`, folder.id, folders);
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn("relative rounded-md", isTarget && "bg-tint ring-primary ring-2")}
+    >
+      {children}
+    </div>
   );
 }

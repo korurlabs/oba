@@ -375,7 +375,7 @@ describe("DocumentsView", () => {
     expect(screen.byTag("h1")[0]?.text).toBe(tr.recentTitle);
     expect(rowTexts(screen)).toHaveLength(1);
     expect(rowTexts(screen)[0]).toContain("Offer 2026");
-    expect(screen.byText(tr.upload.button)?.disabled).toBe(true);
+    expect(screen.byText(tr.upload.button)).toBeNull();
   });
 
   test("an empty folder says so", async () => {
@@ -387,22 +387,22 @@ describe("DocumentsView", () => {
     expect(screen.text()).not.toContain(tr.empty);
   });
 
-  test("the empty folder's New document creates the document in that folder", async () => {
+  test("New from template creates the document in the open folder", async () => {
     filters = { ...filters, folder: "f-offers" };
     documents = { data: { data: [] }, isError: false, error: null };
     const screen = await render();
 
-    await screen.byText(tr.new)?.click();
+    await screen.byText(tr.newFromTemplate)?.click();
 
     expect(createDialog).toMatchObject({ open: true, folderId: "f-offers" });
   });
 
-  test("without Otak access New offers only a folder and the upload stays", async () => {
+  test("without Otak access the commands offer only a folder and the upload stays", async () => {
     canReadRelations = false;
     const screen = await render();
 
     // A new document belongs to a relation, which only Otak members can pick.
-    expect(screen.byText(tr.new)).toBeNull();
+    expect(screen.byText(tr.newFromTemplate)).toBeNull();
     expect(screen.text()).toContain(tr.folders.newFolder);
     expect(createDialog).toBeNull();
     expect(screen.byText(tr.upload.button)?.disabled).toBe(false);

@@ -322,7 +322,9 @@
       "thisWeek": "Deze week",
       "thisMonth": "Eerder in {month}"
     },
-    "notLinked": "Niet gekoppeld"
+    "notLinked": "Niet gekoppeld",
+    "commands": "Opdrachten",
+    "newFromTemplate": "Nieuw van sjabloon"
   },
   "documentTemplates": {
     "title": "Sjablonen",

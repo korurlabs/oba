@@ -6,14 +6,11 @@ import { AlertTriangle, ArrowLeft, Upload } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
-import { SearchInput } from "@oba/ui/sky/search-input";
-import { ListToolbar } from "@oba/ui/sky/list-toolbar";
-import { PageHeading } from "@oba/ui/sky/page-heading";
-import { DocumentNewMenu } from "@/features/document-folders/components/document-new-menu";
 import { FilterPopover, type FilterCategory } from "@oba/ui/sky/filter-popover";
 import { EmptyState, ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { TablePagination } from "@oba/ui/sky/table-pagination";
-import { useFilterPopoverLabels, useSearchClearLabel } from "@/components/list-labels";
+import { cn } from "@/lib/utils";
+import { useFilterPopoverLabels } from "@/components/list-labels";
 import {
   DocumentLanguageSchema,
   DOCUMENT_TYPES,
@@ -37,11 +34,10 @@ import { hasActiveDocumentFilter, toDocumentQuery } from "../lib/document-filter
 import { buildDocumentLibraryRows } from "../lib/document-library-rows";
 import { isFileDocument, type DocumentListItem } from "@oba/shared/features/documents/schemas";
 import { DocumentDropZone } from "./document-drop-zone";
-import { DocumentLibraryDnd } from "./document-library-dnd";
-import { DocumentUploadButton } from "./document-upload-button";
 import { DocumentTable } from "./document-table";
 import { FolderCards } from "./folder-cards";
 import { useLibraryActions } from "./library-actions";
+import { COMMAND_CLASS, LibraryHeader } from "./library-header";
 
 /** Every filter cleared; the list goes back to its first page. */
 const CLEARED_FILTERS = {
@@ -79,7 +75,6 @@ export function DocumentsView() {
   const t = useTranslations("documents");
   const tTemplates = useTranslations("documentTemplates");
   const tRelations = useTranslations("relations");
-  const searchClearLabel = useSearchClearLabel();
   const tApps = useTranslations("apps");
   const tErrors = useTranslations("errors");
   const router = useRouter();
@@ -93,7 +88,7 @@ export function DocumentsView() {
   const isRecent = filters.view === "recent";
   const relations = useRelationOptions(filters.relation);
   const downloadFile = useDownloadDocumentFile();
-  const { upload, uploadFiles, pickFiles, openNewDocument } = useLibraryActions();
+  const { upload, uploadFiles, pickFiles } = useLibraryActions();
 
   const typeOptions = useMemo(
     () =>
@@ -206,39 +201,30 @@ export function DocumentsView() {
   const canAdd = !folderMissing && !isRecent;
 
   return (
-    <DocumentLibraryDnd folders={folderList ?? []}>
-      <div className="@container flex flex-col gap-6">
-        {filters.folder !== null && !isRecent && (
-          <FolderBreadcrumb folders={folderList ?? []} folderId={filters.folder} droppable />
-        )}
-        <PageHeading
-          title={title}
-          description={filters.folder === null && !isRecent ? t("subtitle") : undefined}
-        />
-        <ListToolbar
-          search={
-            <SearchInput
-              value={filters.search}
-              label={t("filters.searchLabel")}
-              clearLabel={searchClearLabel}
-              placeholder={t("filters.searchPlaceholder", {
-                name: isRecent ? tApps("drive.name") : title,
-              })}
-              onSearchChange={(search) => void setFilters({ search: search ?? null, page: 1 })}
-            />
-          }
-          filters={
-            <FilterPopover
-              categories={filterCategories}
-              onClear={() => void setFilters(CLEARED_POPOVER_FILTERS)}
-              labels={filterLabels}
-            />
-          }
-          actions={
-            <DocumentUploadButton disabled={upload.isUploading || !canAdd} onFiles={uploadFiles} />
-          }
-          create={<DocumentNewMenu folderId={filters.folder} onNewDocument={openNewDocument} />}
-        />
+    <div className="flex min-h-0 flex-1 flex-col">
+      <LibraryHeader
+        trail={
+          filters.folder !== null &&
+          !isRecent && (
+            <FolderBreadcrumb folders={folderList ?? []} folderId={filters.folder} aboveTitle />
+          )
+        }
+        title={title}
+        searchName={isRecent ? tApps("drive.name") : title}
+        search={filters.search}
+        onSearchChange={(search) => void setFilters({ search, page: 1 })}
+        canAdd={canAdd}
+        view={
+          <FilterPopover
+            categories={filterCategories}
+            onClear={() => void setFilters(CLEARED_POPOVER_FILTERS)}
+            labels={filterLabels}
+            // The bar names each command, so the trigger shows the name it otherwise only reads out.
+            className={cn(COMMAND_CLASS, "[&>.sr-only]:not-sr-only")}
+          />
+        }
+      />
+      <div className="min-h-0 flex-1 overflow-auto">
         <DocumentDropZone
           disabled={upload.isUploading || !canAdd}
           targetName={title}
@@ -324,6 +310,6 @@ export function DocumentsView() {
           )}
         </DocumentDropZone>
       </div>
-    </DocumentLibraryDnd>
+    </div>
   );
 }

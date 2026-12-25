@@ -322,7 +322,9 @@
       "thisWeek": "This week",
       "thisMonth": "Earlier in {month}"
     },
-    "notLinked": "Not linked"
+    "notLinked": "Not linked",
+    "commands": "Commands",
+    "newFromTemplate": "New from template"
   },
   "documentTemplates": {
     "title": "Templates",

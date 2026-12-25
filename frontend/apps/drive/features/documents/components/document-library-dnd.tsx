@@ -51,7 +51,7 @@ function swallowNextClick() {
 
 /**
  * The library's drag and drop: a folder or document dragged onto a folder
- * card or a step of the breadcrumb moves there with the same
+ * card, a folder of the left panel or a step of the breadcrumb moves there with the same
  * requests the move dialog sends, and the same toasts. Only the mouse and
  * touch drag; the keyboard moves through the menu of each item. The drag runs on
  * pointer events, so it never mixes with files dropped from the desktop.

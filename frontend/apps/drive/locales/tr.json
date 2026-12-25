@@ -322,7 +322,9 @@
       "thisWeek": "Bu hafta",
       "thisMonth": "{month}, daha önce"
     },
-    "notLinked": "Bağlı değil"
+    "notLinked": "Bağlı değil",
+    "commands": "Komutlar",
+    "newFromTemplate": "Şablondan yeni"
   },
   "documentTemplates": {
     "title": "Şablonlar",
