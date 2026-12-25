@@ -49,7 +49,7 @@ public interface MailboxWriteService {
     /**
      * Uploads a file, to attach it to a mail.
      *
-     * @param file the file
+     * @param file the file, or null when the request had none
      * @return the file as an attachment
      */
     MailboxAttachmentResponse uploadFile(MultipartFile file);
