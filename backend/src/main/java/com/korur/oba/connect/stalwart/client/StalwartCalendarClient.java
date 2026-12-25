@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 
 // 4. Internal
+import com.korur.oba.connect.stalwart.constant.StalwartCalendarConstant;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartDuration;
@@ -47,16 +48,6 @@ import static com.korur.oba.connect.stalwart.constant.client.StalwartCalendarCli
 public class StalwartCalendarClient {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(StalwartCalendarClient.class);
-
-    // What Oba shows of an event
-    private static final List<String> EVENT_PROPERTIES = List.of(FIELD_ID, FIELD_UID, FIELD_TITLE, FIELD_DESCRIPTION,
-            FIELD_METHOD, FIELD_UTC_START, FIELD_UTC_END, FIELD_START, FIELD_DURATION, FIELD_TIME_ZONE,
-            FIELD_SHOW_WITHOUT_TIME, FIELD_STATUS, FIELD_FREE_BUSY_STATUS, FIELD_LOCATIONS, FIELD_VIRTUAL_LOCATIONS,
-            FIELD_PARTICIPANTS);
-    // What the server itself sets on an event, which a new one must not bring
-    private static final List<String> SERVER_SET_PROPERTIES = List.of(FIELD_ID, FIELD_BASE_EVENT_ID, FIELD_IS_DRAFT,
-            FIELD_IS_ORIGIN, FIELD_UTC_START, FIELD_UTC_END, FIELD_CALENDAR_IDS, FIELD_METHOD, FIELD_CREATED,
-            FIELD_UPDATED);
 
     // The most files the server reads in one call
     private static final int PARSE_LIMIT = 10;
@@ -125,7 +116,7 @@ public class StalwartCalendarClient {
         // The server knows the format of a calendar file
         StalwartMethodCall parseFile = new StalwartMethodCall(METHOD_CALENDAR_EVENT_PARSE, Map.of(
                 FIELD_ACCOUNT_ID, accountId, FIELD_BLOB_IDS, List.of(blobId),
-                FIELD_PROPERTIES, EVENT_PROPERTIES), CALL_EVENTS);
+                FIELD_PROPERTIES, StalwartCalendarConstant.EVENT_PROPERTIES), CALL_EVENTS);
         // One request with the user's own token
         StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_CALENDARS,
                 List.of(parseFile));
@@ -258,7 +249,7 @@ public class StalwartCalendarClient {
         return new StalwartMethodCall(METHOD_CALENDAR_EVENT_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
                 FIELD_IDS_FOUND_BY, Map.of(FIELD_RESULT_OF, CALL_FOUND, FIELD_NAME, METHOD_CALENDAR_EVENT_QUERY,
                         FIELD_PATH, VALUE_PATH_IDS),
-                FIELD_PROPERTIES, EVENT_PROPERTIES), CALL_EVENTS);
+                FIELD_PROPERTIES, StalwartCalendarConstant.EVENT_PROPERTIES), CALL_EVENTS);
     }
 
     private List<StalwartCalendarEvent> readEvents(JsonNode answer) {
@@ -361,7 +352,7 @@ public class StalwartCalendarClient {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, INVITATION_MISSING, blobId);
             throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         }
-        event.remove(SERVER_SET_PROPERTIES);
+        event.remove(StalwartCalendarConstant.SERVER_SET_PROPERTIES);
         event.putObject(FIELD_CALENDAR_IDS).put(calendarId, true);
         return event;
     }
