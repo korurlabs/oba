@@ -1016,4 +1016,35 @@ class ChatValidatorUnitTest {
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_DAILY_UPDATE_FOUND.getCode());
         }
     }
+
+    @Nested
+    @DisplayName("ensureChannelVersionCurrent: a channel update based on an outdated version is refused")
+    class EnsureChannelVersionCurrent {
+
+        private final ChatChannel channel = ChatChannel.builder().name("release").version(4L).build();
+
+        @Test
+        @DisplayName("An update based on the stored version passes")
+        void storedVersion_passes() {
+            // Act and Assert: the version the channel has now passes.
+            assertThatCode(() -> validator.ensureChannelVersionCurrent(channel, 4L)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An update based on an older version is a conflict")
+        void outdatedVersion_isConflict() {
+            // Act and Assert: a version older than the stored one is refused with the outdated-version code.
+            assertThatThrownBy(() -> validator.ensureChannelVersionCurrent(channel, 3L))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_CHANNEL_VERSION_OUTDATED.getCode());
+        }
+
+        @Test
+        @DisplayName("An update without a version, from an installed mobile app, passes unchecked")
+        void missingVersion_passes() {
+            // Act and Assert: no version is not compared with the stored one.
+            assertThatCode(() -> validator.ensureChannelVersionCurrent(channel, null)).doesNotThrowAnyException();
+        }
+    }
 }
