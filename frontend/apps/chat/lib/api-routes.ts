@@ -1,6 +1,7 @@
 /**
  * Endpoints only Chat calls: channels, messages, direct conversations,
- * threads and voice. The current user (`/users/me`) lives in `@oba/shared`.
+ * threads and voice, and the handshake ticket of the realtime session. The
+ * current user (`/users/me`) lives in `@oba/shared`.
  */
 export const API_ROUTES = {
   chat: {
@@ -31,5 +32,8 @@ export const API_ROUTES = {
     threadStatus: (threadId: string) => `/chat/threads/${threadId}/status`,
     voiceToken: (channelId: string) => `/chat/voice/channels/${channelId}/token`,
     voiceParticipants: "/chat/voice/participants",
+  },
+  realtime: {
+    tickets: "/realtime/tickets",
   },
 } as const;
