@@ -11,12 +11,17 @@ function answer([method, args, id]) {
   if (state.refuses === type && verb === "set") return [method, { notUpdated: { singleton: { type: "forbidden" } } }, id];
   if (verb === "query") return [method, { ids: state.ids?.[type] ?? [] }, id];
   if (verb === "get") return [method, { list: state.objects?.[type] ?? [] }, id];
-  if (args.create?.new) return [method, { created: { new: state.withoutId ? {} : { id: `new-${type}` } } }, id];
+  if (args.create?.new) return [method, { created: { new: state.withoutId ? {} : { secret: "new-key", id: `new-${type}` } } }, id];
   return [method, { updated: {} }, id];
 }
 
 const server = createServer((request, response) => {
   if (request.url === "/healthz/live") return response.end();
+  if (request.url === "/jmap/session") {
+    const { status, username } = state.session;
+    if (!status) return request.destroy();
+    return response.writeHead(status).end(JSON.stringify({ username }));
+  }
   let body = "";
   request.on("data", (part) => (body += part));
   request.on("end", () => {
