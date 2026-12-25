@@ -26,7 +26,14 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
     VAL_SENDER_NOT_ALLOWED("MAIL_VAL_003", "You cannot send from this address.", ExceptionCategory.VAL),
     VAL_RECIPIENT_INVALID("MAIL_VAL_004", "Enter one valid email address.", ExceptionCategory.VAL),
 
+    // MAIL_VAL_005 is kept for a mail the server does not accept. 006 and 007 are not used: an address that cannot get
+    // the mail is no error, the answer to the request names it.
     VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
+
+    // Not "too late to undo", which would read as if the mail had gone out.
+    STA_MAIL_NOT_RESTORED("MAIL_STA_001",
+            "The mail was not sent, but it could not be put back as it was. Somebody moved or deleted it meanwhile.",
+            ExceptionCategory.STA),
 
     // An API token carries no sign-in the mail server knows, so it can open no mailbox.
     SEC_SIGN_IN_REQUIRED("MAIL_SEC_001",

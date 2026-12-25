@@ -27,6 +27,8 @@ public final class MailboxServiceLogConstant {
     public static final String MAIL_LOCATED = "Located mail {}: mailbox={}";
     public static final String MAIL_CHANGING = "Changing mail {}";
     public static final String MAIL_CHANGED = "Changed mail {}";
+    public static final String MAIL_CHECKING = "Checking whether mail {} can be put back";
+    public static final String MAIL_CHECKED = "Mail {} can be put back";
     public static final String MAIL_RESTORING = "Putting mail {} back";
     public static final String MAIL_RESTORED = "Put mail {} back";
     public static final String MAIL_COMPOSING = "Putting a mail together: files={}";
