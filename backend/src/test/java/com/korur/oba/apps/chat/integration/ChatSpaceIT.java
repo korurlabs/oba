@@ -73,6 +73,11 @@ class ChatSpaceIT extends AbstractTenantIT {
     /**
      * Inserts a space with a named reader, a space group and a custom group, so that every per-space
      * lookup of the list would show in its statement count.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      */
     private void insertSpaceWithReadersAndGroups(String name, int position) {
         UUID spaceId = insertSpace(name, position);
@@ -90,6 +95,11 @@ class ChatSpaceIT extends AbstractTenantIT {
 
     /**
      * Lists the spaces as the admin and counts the SQL statements the listing ran.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      */
     private long countStatementsOfListing(int amount) throws Exception {
         // Only the listing's own statements count, not those of a scheduled job that runs beside it.
@@ -168,6 +178,11 @@ class ChatSpaceIT extends AbstractTenantIT {
     /**
      * A space shows its reader count, its space groups and its organization groups, so these are read for
      * the whole list at once, never one space at a time.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      */
     @Test
     @DisplayName("A list of 2 and a list of 5 spaces with readers and groups run the same number of statements")
