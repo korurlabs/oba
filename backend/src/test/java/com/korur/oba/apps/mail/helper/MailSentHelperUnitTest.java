@@ -113,10 +113,14 @@ class MailSentHelperUnitTest {
         }
 
         @Test
-        @DisplayName("A mail in Drafts that was called back can be sent again at once")
+        @DisplayName("A mail in Drafts that was called back can be sent again at once, and stays the user's draft")
         void canceledCopy_wasNotSent() {
-            // Act and Assert: its sending is known, so nothing is open.
-            assertThat(find("f-drafts", Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"canceled\"}").sent()).isEmpty();
+            // Act: look for it.
+            EarlierSending earlier = find("f-drafts", Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"canceled\"}");
+
+            // Assert: not sent, and no copy that is in the way.
+            assertThat(earlier.sent()).isEmpty();
+            assertThat(earlier.unsentIds()).isEmpty();
         }
 
         @Test
