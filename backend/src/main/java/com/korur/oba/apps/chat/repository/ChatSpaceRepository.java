@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -74,8 +75,9 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
      * no other layout write reads the same last position.
      * A layout save takes it before it reads the space's groups and
      * channels, so it checks what the last layout write left.
-     * A channel update takes it on the channel's space and on the space it
-     * moves to, lowest ID first, before it places the channel.
+     * A channel update locks the channel's space and the space it moves to
+     * through {@link #findByIdInAndOrganizationIdForUpdate} before it places
+     * the channel.
      * Every write that changes who reads the space takes it first: adding
      * members, removing a member, assigning groups and taking a group off. A
      * removal compares the readers before and after it, so it must see an
@@ -95,6 +97,26 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
     @Query("SELECT s FROM ChatSpace s WHERE s.id = :id AND s.organizationId = :organizationId")
     Optional<ChatSpace> findByIdAndOrganizationIdForUpdate(@Param("id") UUID id,
                                                           @Param("organizationId") UUID organizationId);
+
+    /**
+     * Reads and locks the given live spaces of an organization until the
+     * transaction ends, in the organization's order like the space order
+     * save, so writes that lock several spaces never wait on each other in a
+     * circle.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     * @param ids            IDs of the spaces, at least one
+     * @param organizationId ID of the organization
+     * @return the locked spaces that are live spaces of the organization
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM ChatSpace s WHERE s.id IN :ids AND s.organizationId = :organizationId "
+            + "ORDER BY s.position ASC, s.id ASC")
+    List<ChatSpace> findByIdInAndOrganizationIdForUpdate(@Param("ids") Collection<UUID> ids,
+                                                         @Param("organizationId") UUID organizationId);
 
     /**
      * Lists and locks the live spaces of an organization in its order until
