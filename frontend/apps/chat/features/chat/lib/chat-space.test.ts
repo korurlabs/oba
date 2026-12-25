@@ -9,7 +9,7 @@ import {
   collapsedChatSpaceGroups,
   firstChatSpaceChannel,
   settleChatSpaceChoice,
-  toggleChatSpaceGroup,
+  withChatSpaceGroupClosed,
 } from "./chat-space";
 
 function space(id: string, overrides: Partial<ChatSpaceResponse> = {}): ChatSpaceResponse {
@@ -163,9 +163,14 @@ describe("collapsed groups", () => {
     expect(collapsedChatSpaceGroups(null)).toEqual([]);
   });
 
-  it("toggles a group", () => {
-    expect(toggleChatSpaceGroup(["g1"], "g2")).toEqual(["g1", "g2"]);
-    expect(toggleChatSpaceGroup(["g1", "g2"], "g1")).toEqual(["g2"]);
+  it("closes or opens a group that is in the other state", () => {
+    expect(withChatSpaceGroupClosed(["g1"], "g2", true)).toEqual(["g1", "g2"]);
+    expect(withChatSpaceGroupClosed(["g1", "g2"], "g1", false)).toEqual(["g2"]);
+  });
+
+  it("keeps a group that already is in the wanted state", () => {
+    expect(withChatSpaceGroupClosed(["g1"], "g1", true)).toEqual(["g1"]);
+    expect(withChatSpaceGroupClosed(["g1"], "g2", false)).toEqual(["g1"]);
   });
 });
 
