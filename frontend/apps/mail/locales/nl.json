@@ -116,8 +116,8 @@
         "partlyRefused": "De mail is verzonden, maar deze adressen hebben hem niet gekregen: {addresses}",
         "filesTooLarge": "De bestanden zijn samen groter dan 25 MB. Verwijder er een en probeer het opnieuw.",
         "alreadyInBin": "Deze mail ligt al in de prullenbak.",
-        "busy": "Je mailbox is even bezet, dus dit is nog niet gedaan. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw.",
-        "busySend": "Je mailbox is even bezet, dus deze mail is nog niet verstuurd. Je tekst en bestanden staan er nog. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw."
+        "busy": "Je postbus is even bezet, dus dit is nog niet gedaan. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw.",
+        "busySend": "Je postbus is even bezet, dus deze mail is nog niet verstuurd. Je tekst en bestanden staan er nog. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw."
       }
     },
     "response": {
@@ -170,7 +170,7 @@
       "send": "Versturen",
       "forwarded": "Doorgestuurde mail van {name}:",
       "forwardedTo": "Doorgestuurde mail aan {name}:",
-      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde mailbox staan: {files}",
+      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde postbus staan: {files}",
       "kept": "Je tekst blijft in dit tabblad staan, maar is nog niet als concept bewaard. Open de mail opnieuw om verder te gaan."
     },
     "showOlder": "Oudere mail tonen",
@@ -195,7 +195,7 @@
       "states": {
         "waiting": "{name} wacht op het uploaden",
         "running": "{name} wordt geüpload",
-        "failed": "{name} is niet toegevoegd, je mailbox is even bezet."
+        "failed": "{name} is niet toegevoegd, je postbus is even bezet."
       },
       "retry": "Opnieuw proberen",
       "retryFile": "Opnieuw proberen {name} toe te voegen"
@@ -275,7 +275,7 @@
     },
     "retryIn": "Opnieuw proberen over {seconds} s",
     "busy": {
-      "title": "Je mailbox is even bezet",
+      "title": "Je postbus is even bezet",
       "hint": "Er is niets verloren. Probeer het over een paar seconden opnieuw."
     }
   }
