@@ -31,6 +31,11 @@ public final class MailHtmlConstant {
             "cellspacing", "color", "colspan", "dir", "height", "lang", "rowspan", "start", "title", "valign",
             "width");
 
+    // Elements whose words a browser does not show, such as the title of the page. Senders also hide a line that only
+    // the preview of a mail program is meant to show.
+    public static final String UNSEEN_ELEMENTS = "title, script, style, template, iframe, noembed, noframes, datalist, "
+            + "audio, video, canvas, [hidden], [style~=(?i)display\\s*:\\s*none]";
+
     public static final List<String> LINK_PROTOCOLS = List.of("http", "https", "mailto");
     // http stays until it is counted as a blocked picture; it is never shown.
     public static final List<String> IMAGE_PROTOCOLS = List.of("http", "https", "data");
