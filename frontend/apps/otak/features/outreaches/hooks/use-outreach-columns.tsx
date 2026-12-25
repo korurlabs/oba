@@ -31,8 +31,8 @@ export interface OutreachRowActions {
 }
 
 interface OutreachColumnsOptions extends OutreachRowActions {
-  /** Adds a column that links to the lead, for the organization's list. */
-  showLead: boolean;
+  /** Adds a column that links to the relation, for the organization's list. */
+  showRelation: boolean;
 }
 
 /**
@@ -43,7 +43,7 @@ interface OutreachColumnsOptions extends OutreachRowActions {
  * is not SENT yet, as the server refuses them afterwards.
  */
 export function useOutreachColumns({
-  showLead,
+  showRelation,
   onView,
   onEdit,
   onSend,
@@ -84,10 +84,10 @@ export function useOutreachColumns({
       },
     ];
 
-    if (showLead) {
+    if (showRelation) {
       columns.push({
-        id: "lead",
-        header: t("columns.lead"),
+        id: "relation",
+        header: t("columns.relation"),
         size: 110,
         cell: ({ row }) => (
           <Link
@@ -95,7 +95,7 @@ export function useOutreachColumns({
             onClick={(event) => event.stopPropagation()}
             className="text-sm whitespace-nowrap underline-offset-4 hover:underline"
           >
-            {t("openLead")}
+            {t("openRelation")}
           </Link>
         ),
       });
@@ -261,5 +261,5 @@ export function useOutreachColumns({
     );
 
     return columns;
-  }, [t, formatDateTime, showLead, onView, onEdit, onSend, onSendTest, onComplete, onDelete]);
+  }, [t, formatDateTime, showRelation, onView, onEdit, onSend, onSendTest, onComplete, onDelete]);
 }

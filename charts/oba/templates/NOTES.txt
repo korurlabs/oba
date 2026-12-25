@@ -8,6 +8,58 @@ Components:
     {{- if $c.ingress.enabled }}{{ range $c.ingress.hosts }} https://{{ .host }}{{ end }}{{ end }}
 {{- end }}
 {{- end }}
+{{- if include "oba.livekit.enabled" . }}
+{{- $livekit := include "oba.componentName" (dict "root" . "name" "livekit") }}
+{{- $url := include "oba.livekit.publicUrl" . }}
+{{- $address := or .Values.livekit.media.nodeIp .Values.livekit.media.useExternalIp }}
+
+Voice and video calls (LiveKit): Service {{ $livekit }}-service {{ $url }}
+{{- if and $url $address }}
+  Browsers must reach UDP {{ .Values.livekit.media.udpPort }} and TCP {{ .Values.livekit.media.tcpPort }} of the Service {{ $livekit }}-media.
+{{- else }}
+  Calls do not work yet. Missing:
+{{- if not $url }}
+  - The address browsers open calls at: enable api.ingress with a host, or set
+    livekit.publicUrl. Until then the API refuses to start a call.
+{{- end }}
+{{- if not $address }}
+  - livekit.media.nodeIp: the public IPv4 address of the media Service. Read it with
+    kubectl get service {{ $livekit }}-media --namespace {{ .Release.Namespace }}
+{{- end }}
+{{- end }}
+  Set livekit.enabled=false if you do not want calls.
+{{- end }}
+{{- if include "oba.euroOffice.enabled" . }}
+{{- $url := include "oba.euroOffice.publicUrl" . }}
+
+Document editing (Euro Office): Service {{ include "oba.componentName" (dict "root" . "name" "euro-office") }}-service {{ $url }}
+{{- if not $url }}
+  Documents do not open in the editor yet. Missing: the address browsers load it
+  from. Enable drive.ingress with a host, or set euroOffice.publicUrl.
+{{- end }}
+  It uses about 1 GB of memory and a {{ .Values.euroOffice.persistence.size }} volume. Set euroOffice.enabled=false if
+  you do not want it.
+{{- end }}
+{{- if include "oba.stalwart.enabled" . }}
+{{- $stalwart := include "oba.componentName" (dict "root" . "name" "stalwart") }}
+{{- with .Values.stalwart }}
+
+Mail (Stalwart): Service {{ $stalwart }}-service, only for the API
+{{- if and .hostname .domains .oidc.issuer }}
+  Point {{ .hostname }} at the Service {{ $stalwart }}-smtp and the MX record of
+  {{ join ", " .domains }} at {{ .hostname }}. The chart README lists the other
+  DNS records.
+{{- else }}
+  Mail does not work yet. Set stalwart.hostname, stalwart.domains and
+  stalwart.oidc.issuer.
+{{- end }}
+{{- if not .tls.existingSecret }}
+  Servers that insist on a valid certificate do not deliver to it: set
+  stalwart.tls.existingSecret.
+{{- end }}
+  Set stalwart.enabled=false if you do not want it.
+{{- end }}
+{{- end }}
 
 The components start only with their environment set: a PostgreSQL database,
 an OpenID Connect issuer and the public URL of each app. The chart README lists

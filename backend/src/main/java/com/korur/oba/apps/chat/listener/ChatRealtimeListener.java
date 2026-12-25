@@ -32,6 +32,7 @@ import com.korur.oba.apps.chat.dto.signal.ChatPinSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatPresenceSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatReactionSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatReadReceiptSignal;
+import com.korur.oba.apps.chat.dto.signal.ChatSpaceSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatThreadMembershipSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatThreadSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatUnreadSignal;
@@ -43,14 +44,17 @@ import com.korur.oba.apps.chat.event.ChatMessageChangedEvent;
 import com.korur.oba.apps.chat.event.ChatNotificationsChangedEvent;
 import com.korur.oba.apps.chat.event.ChatReactionChangedEvent;
 import com.korur.oba.apps.chat.event.ChatReadStateChangedEvent;
+import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
 import com.korur.oba.apps.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.chat.event.ChatVoiceChangedEvent;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.chat.service.ChatReadStateQueryService;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatVoiceQueryService;
 import com.korur.oba.connect.realtime.constant.RealtimeConstant;
 import com.korur.oba.connect.realtime.dto.RealtimeSignal;
@@ -58,8 +62,10 @@ import com.korur.oba.connect.realtime.event.RealtimePresenceChangedEvent;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
 import com.korur.oba.connect.realtime.service.RealtimeSignalBus;
 import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
+import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
@@ -83,10 +89,10 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * and on the realtime executor, so neither the request thread nor its
  * database connection waits for the fan-out. Unread counts are pushed only to
  * readers of the channel who are online in the organization, with one query
- * for all of them. Two handlers run on the calling thread instead: the check
- * of open subscriptions after a channel change, which a full realtime executor
- * would refuse, and the presence signal, which keeps one member's online and
- * offline signals in order.
+ * for all of them. Three handlers run on the calling thread instead: the
+ * checks of open subscriptions after a channel change and after a space
+ * change, which a full realtime executor would refuse, and the presence
+ * signal, which keeps one member's online and offline signals in order.
  *
  * A failure here is logged at error and not re-thrown: the change has
  * committed and the request succeeded, so there is nothing to roll back. One
@@ -97,7 +103,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-18
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @Component
 @RequiredArgsConstructor
@@ -114,6 +120,8 @@ public class ChatRealtimeListener {
     private final ChatChannelMemberRepository chatChannelMemberRepository;
     private final ChatChannelQueryService chatChannelQueryService;
     private final ChatVoiceQueryService chatVoiceQueryService;
+    private final ChatSpaceQueryService chatSpaceQueryService;
+    private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final LoggingService loggingService;
 
     /**
@@ -225,7 +233,9 @@ public class ChatRealtimeListener {
      * since every member reads it. A change of a space channel goes to the
      * user queues of the space's readers only, so no one else learns of the
      * channel. A change of a direct message or group chat goes to the user
-     * queues of its members. The users just added or removed hear of it too.
+     * queues of its members. The users just added or removed, and the readers
+     * of the space a channel moved out of, hear of it too. The run logs under
+     * its own request id and the channel's organization.
      *
      * The open subscriptions the change may end are checked by
      * {@link #onChannelAccessChanged(ChatChannelChangedEvent)}.
@@ -239,32 +249,44 @@ public class ChatRealtimeListener {
     @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onChannelChanged(ChatChannelChangedEvent event) {
-        ChatChannelSignal signal = ChatChannelSignal.of(event);
-        boolean organizationWide;
-        Set<UUID> recipients;
         try {
-            // The channel as it was changed, a deleted one included, tells whose business the change is.
-            Optional<ChatChannel> channel = findChangedChannel(event);
-            // Every member reads a channel without a space, so its change goes to the organization topic.
-            organizationWide = isOrganizationWide(channel);
-            // The users told in their own queues; nobody for a channel every member reads.
-            recipients = findChannelChangeRecipients(event, channel, organizationWide);
-        } catch (RuntimeException failure) {
-            loggingService.error(LOG_PREFIX, LogLayer.HANDLER,
-                    ChatExceptionLogConstant.CHAT_CHANNEL_SIGNAL_PUBLISH_FAILED,
-                    failure, event.type(), event.organizationId(), event.channelId());
-            return;
+            // Give every log line of this run the same new request id and the channel's organization.
+            LoggingMdc.putManaged(LoggingConstant.KEY_REQUEST_ID, UUID.randomUUID().toString());
+            LoggingMdc.putManaged(LoggingConstant.KEY_ORGANIZATION_ID, event.organizationId().toString());
+            // The signal the clients receive for this change.
+            ChatChannelSignal signal = ChatChannelSignal.of(event);
+            boolean organizationWide;
+            Set<UUID> recipients;
+            try {
+                // The channel as it was changed, a deleted one included, tells whose business the change is.
+                Optional<ChatChannel> channel = findChangedChannel(event);
+                // Every member reads a channel without a space, so its change goes to the organization topic.
+                organizationWide = isOrganizationWide(channel);
+                // The users told in their own queues; nobody for a channel every member reads.
+                recipients = findChannelChangeRecipients(event, channel, organizationWide);
+            } catch (RuntimeException failure) {
+                // rule-10-no-op -- reason: the change has committed and clients see it on their next reload,
+                // and a re-throw on the realtime executor would reach nobody.
+                loggingService.error(LOG_PREFIX, LogLayer.HANDLER,
+                        ChatExceptionLogConstant.CHAT_CHANNEL_SIGNAL_PUBLISH_FAILED,
+                        failure, event.type(), event.channelId());
+                return;
+            }
+            // The organization topic for a channel every member reads, the recipients' own queues otherwise.
+            publishToReaders(event.organizationId(), organizationWide, recipients, signal,
+                    ChatConstant.SIGNAL_CHANNEL_CHANGED, event.channelId());
+        } finally {
+            // The executor reuses this thread, so its next task must not log under this run's context.
+            LoggingMdc.clearManagedContext();
         }
-        // The organization topic for a channel every member reads, the recipients' own queues otherwise.
-        publishToReaders(event.organizationId(), organizationWide, recipients, signal,
-                ChatConstant.SIGNAL_CHANNEL_CHANGED, event.channelId());
     }
 
     /**
      * Checks again the open subscriptions of the users a channel change may
-     * have cut off from the channel's topic. A removal and a deletion can end
-     * a user's right to read the channel while subscribed: the removed users
-     * are checked, or for a deletion every user online in the organization.
+     * have cut off from the channel's topic. A removal, a move and a deletion
+     * can end a user's right to read the channel while subscribed: the removed
+     * users are checked, the readers of the space a channel moved out of, or
+     * for a deletion every user online in the organization.
      *
      * Runs on the committing thread, as
      * {@link RealtimeSessionRegistry#onAccessRevoked} does, and not on the
@@ -272,11 +294,97 @@ public class ChatRealtimeListener {
      * a refused check would leave a reader who lost access subscribed to the
      * channel's topic.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param event the committed change
      */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onChannelAccessChanged(ChatChannelChangedEvent event) {
         revalidate(event);
+    }
+
+    /**
+     * Signals a created, renamed or deleted space, or a changed member list
+     * or set of organization groups, so the clients that show it reload their
+     * spaces and channels. It goes to the user queues of the space's readers,
+     * the users the change concerns (for a deletion the readers it had) and
+     * the online owners and admins, who see every space; nobody else learns
+     * of the space. A lookup that fails tells nobody.
+     *
+     * The open subscriptions a removal may end are checked by
+     * {@link #onSpaceAccessChanged(ChatSpaceChangedEvent)}; a deleted space
+     * held no channel, so a deletion needs no such check.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param event the committed change
+     */
+    @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onSpaceChanged(ChatSpaceChangedEvent event) {
+        try {
+            // Give every log line of this run the same new request id and the space's organization.
+            LoggingMdc.putManaged(LoggingConstant.KEY_REQUEST_ID, UUID.randomUUID().toString());
+            LoggingMdc.putManaged(LoggingConstant.KEY_ORGANIZATION_ID, event.organizationId().toString());
+            // Record which space changed and how.
+            loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_CHANGE_SIGNALING,
+                    event.spaceId(), event.type());
+            // The space's readers, the users the change concerns and the online owners and admins; nobody when the lookup fails.
+            Set<UUID> recipients = findSpaceChangeRecipients(event);
+            // A space is never read by the whole organization, so the signal goes to each recipient's own queue.
+            publishToReaders(event.organizationId(), false, recipients, ChatSpaceSignal.of(event),
+                    ChatConstant.SIGNAL_SPACE_CHANGED, event.spaceId());
+            // Record how many users were told.
+            loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_CHANGE_SIGNALED,
+                    event.spaceId(), recipients.size());
+        } finally {
+            // The executor reuses this thread, so its next task must not log under this run's context.
+            LoggingMdc.clearManagedContext();
+        }
+    }
+
+    /**
+     * Checks again the open subscriptions of the users who lost a space: a
+     * removal, by name, of an organization group or from an assigned group,
+     * can end their right to read the space's channels while subscribed to
+     * their topics. A deleted space held no channel, so a deletion needs no
+     * such check.
+     *
+     * Runs on the committing thread, for the reason given on
+     * {@link #onChannelAccessChanged(ChatChannelChangedEvent)}. A failed
+     * check is logged; the user's next subscribe is authorized again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param event the committed change
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onSpaceAccessChanged(ChatSpaceChangedEvent event) {
+        // Record which space changed and how.
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_ACCESS_REVALIDATING,
+                event.spaceId(), event.type());
+        // Only a removal can end a user's right to read the space's channels.
+        List<UUID> usersWhoMayHaveLostTheSpace = selectUsersWhoMayHaveLostTheSpace(event);
+        // A failed check is logged and ends nothing; no request waits on it, and the next subscribe is checked.
+        try {
+            // Every channel topic of the organization is checked, since the space's channels are not looked up
+            // here; the other channels' authorizers keep what the users may still read.
+            int endedSubscriptions = realtimeSessionRegistry.revalidateSubscriptions(usersWhoMayHaveLostTheSpace,
+                    RealtimeDestinationUtil.organizationTopic(event.organizationId(),
+                            ChatConstant.CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX));
+            // Record how many subscriptions the change ended.
+            loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_ACCESS_REVALIDATED,
+                    event.spaceId(), endedSubscriptions);
+        } catch (RuntimeException failure) {
+            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_SPACE_REVALIDATION_FAILED,
+                    failure, event.spaceId(), usersWhoMayHaveLostTheSpace.size());
+        }
     }
 
     /**
@@ -637,7 +745,7 @@ public class ChatRealtimeListener {
         Collection<UUID> users = null;
         try {
             switch (event.type()) {
-                case MEMBERS_REMOVED -> users = event.affectedUserIds();
+                case MEMBERS_REMOVED, MOVED -> users = event.affectedUserIds();
                 case DELETED -> users = realtimeSessionRegistry.onlineUserIds(event.organizationId());
                 default -> {
                     // Creations, renames and additions end nobody's right to read.
@@ -652,6 +760,73 @@ public class ChatRealtimeListener {
                     ChatExceptionLogConstant.CHAT_CHANNEL_REVALIDATION_FAILED,
                     failure, event.organizationId(), event.channelId(), users);
         }
+    }
+
+    /**
+     * The users told of a space change: the space's named readers, the users
+     * the change concerns, and the owners and admins who are online, since
+     * they see every space. A lookup that fails is logged and leaves nobody
+     * to tell, so a half-known audience never hears of the space.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private Set<UUID> findSpaceChangeRecipients(ChatSpaceChangedEvent event) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_CHANGE_RECIPIENTS_FINDING,
+                event.spaceId(), event.type());
+        Set<UUID> recipients = new LinkedHashSet<>();
+        // A failed lookup tells nobody: no request waits on this signal, so the error log is where it surfaces.
+        try {
+            // The users named on the space read it.
+            recipients.addAll(chatSpaceQueryService.findMemberIds(event.spaceId()));
+            // The users the change named, who must reload their spaces too.
+            recipients.addAll(event.affectedUserIds());
+            // Owners and admins see every space, but only the online ones have a queue to reach.
+            Set<UUID> ownersAndAdmins = new LinkedHashSet<>(chatSpaceAccessHelper.findOwnersAndAdmins(
+                    event.organizationId()));
+            ownersAndAdmins.retainAll(realtimeSessionRegistry.onlineUserIds(event.organizationId()));
+            recipients.addAll(ownersAndAdmins);
+        } catch (RuntimeException failure) {
+            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_SPACE_SIGNAL_PUBLISH_FAILED,
+                    failure, event.type(), event.spaceId());
+            recipients.clear();
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_CHANGE_RECIPIENTS_FOUND,
+                event.spaceId(), recipients.size());
+        return recipients;
+    }
+
+    /**
+     * The users a space change may have cut off from the space's channels:
+     * the users taken off its list by name, who lost it with an organization
+     * group or who left an assigned group, nobody for any other change. A
+     * change of a group's members names those who gained the space too;
+     * their check finds nothing to end.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private List<UUID> selectUsersWhoMayHaveLostTheSpace(ChatSpaceChangedEvent event) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_ACCESS_LOSERS_SELECTING,
+                event.spaceId(), event.type());
+        List<UUID> usersWhoMayHaveLostTheSpace = List.of();
+        // Taking users off the list, or a group off the space, cuts off the users the change names; creations,
+        // renames, deletions of an empty space and additions cut off nobody.
+        if (event.type() == ChatSpaceChangedEvent.Type.MEMBERS_REMOVED
+                || event.type() == ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_REMOVED) {
+            usersWhoMayHaveLostTheSpace = event.affectedUserIds();
+        }
+        // A change of an assigned group's members names who gained and who lost the space.
+        if (event.type() == ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_MEMBERS_CHANGED) {
+            usersWhoMayHaveLostTheSpace = event.affectedUserIds();
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_ACCESS_LOSERS_SELECTED,
+                event.spaceId(), usersWhoMayHaveLostTheSpace.size());
+        return usersWhoMayHaveLostTheSpace;
     }
 
     private void publishMembership(ChatThreadChangedEvent event, boolean member) {

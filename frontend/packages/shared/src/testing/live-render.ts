@@ -209,14 +209,17 @@ function installGlobals(document: FakeDocument): void {
   for (const name of ["HTMLIFrameElement", "HTMLElement", "Element", "Node", "HTMLInputElement"]) {
     scope[name] = class {};
   }
+  const events = new EventTarget();
   scope.window = Object.assign(Object.create((scope.window as object | undefined) ?? null), {
     document,
     innerWidth: 1280,
     setTimeout: globalThis.setTimeout.bind(globalThis),
     clearTimeout: globalThis.clearTimeout.bind(globalThis),
     matchMedia: () => ({ addEventListener: () => undefined, removeEventListener: () => undefined }),
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
+    // Real listeners, so a test can send the window an event, such as "focus".
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+    dispatchEvent: events.dispatchEvent.bind(events),
   });
 }
 

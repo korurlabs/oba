@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,6 +39,19 @@ public interface OrganizationGroupRepository extends SoftDeleteRepository<Organi
      * @return the group, or empty when it is missing, deleted or of another organization
      */
     Optional<OrganizationGroup> findByIdAndOrganization_Id(UUID id, UUID organizationId);
+
+    /**
+     * Lists the groups among the given ids that are not deleted and belong to the organization; others are left out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization identifier
+     * @param ids            the group identifiers
+     * @return the groups found, in no particular order
+     */
+    List<OrganizationGroup> findByOrganization_IdAndIdIn(UUID organizationId, Collection<UUID> ids);
 
     /**
      * Finds the group of an organization of the given type that is not deleted. For
