@@ -5,14 +5,19 @@ package com.korur.oba.apps.chat.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceMembersRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceLayoutResponse;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.shrine.access.event.OrganizationGroupMembersChangedEvent;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -47,7 +52,8 @@ public interface ChatSpaceService {
 
     /**
      * Creates a space at the end of the organization's order, with the
-     * creator and the requested users named on it.
+     * creator and the requested users named on it and the requested
+     * organization groups assigned.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -55,10 +61,12 @@ public interface ChatSpaceService {
      * @updated 2026-12-24
      * @param user           the creator, an owner or admin
      * @param organizationId ID of the organization
-     * @param request        name and the users to name besides the creator
+     * @param request        name, the users to name besides the creator and the groups to assign
      * @return the new space
-     * @throws ValidationException VAL_CHAT_SPACE_LIMIT_REACHED or VAL_CHAT_SPACE_MEMBER_INVALID, or APP_VAL_002
-     *                             for a user who may not open Chat
+     * @throws ValidationException VAL_CHAT_SPACE_LIMIT_REACHED, VAL_CHAT_SPACE_MEMBER_INVALID or
+     *                             VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED, or APP_VAL_002 for a user who
+     *                             may not open Chat
+     * @throws NotFoundException   APP_NOT_001 for a group that is missing, deleted or of another organization
      */
     ChatSpaceResponse createSpace(User user, UUID organizationId, ChatSpaceCreateRequest request);
 
@@ -169,4 +177,54 @@ public interface ChatSpaceService {
      *                           NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND when the group is not assigned to it
      */
     void removeOrganizationGroup(UUID organizationId, UUID spaceId, UUID groupId);
+
+    /**
+     * Applies a committed change of an organization group's members to the
+     * spaces the group is assigned to, deleted group included, in a
+     * transaction of its own. In each space, the users who gained or lost it
+     * hear of it, and a lost reader's seat in its voice calls goes at the next
+     * voice reconciliation.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param event the users who joined or left the group
+     */
+    void applyOrganizationGroupMembersChange(OrganizationGroupMembersChangedEvent event);
+
+    /**
+     * Sets the organization's shared space order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param user           the caller, an owner or admin
+     * @param organizationId ID of the organization
+     * @param request        every live space, first on top
+     * @return the spaces as the caller sees them, in the new order, with their new versions
+     * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the request does not name exactly the live spaces;
+     *                           STA_CHAT_SPACE_VERSION_OUTDATED when it names a space with an outdated version
+     */
+    List<ChatSpaceResponse> orderSpaces(User user, UUID organizationId, ChatSpaceOrderRequest request);
+
+    /**
+     * Sets a space's shared layout: the order of its ungrouped channels, of its
+     * groups and of the channels in each group, which may move a channel between groups.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param user           the caller, an owner or admin
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space
+     * @param request        every live channel and group of the space, in order
+     * @return the space, with the new versions of its groups and channels; the space's own version is unchanged
+     * @throws NotFoundException NOT_CHAT_SPACE_FOUND for a missing space or one of another organization
+     * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE unless the request names exactly the space's live items;
+     *                           STA_CHAT_SPACE_VERSION_OUTDATED when it names one with an outdated version
+     */
+    ChatSpaceLayoutResponse updateLayout(User user, UUID organizationId, UUID spaceId, ChatSpaceLayoutRequest request);
 }
