@@ -13,6 +13,7 @@ import {
   activeChatSpaceId,
   CHAT_COLLAPSED_SPACE_GROUPS_KEY,
   collapsedChatSpaceGroups,
+  settleChatSpaceChoice,
   toggleChatSpaceGroup,
   type ChatSpaceChoice,
 } from "../lib/chat-space";
@@ -56,9 +57,12 @@ export function useChatActiveSpace() {
   const { data: spaces = [] } = useChatSpaces();
   const channelsQuery = useChatChannels();
   const { data: channels = [] } = channelsQuery;
-  const [choice, setChoice] = useState<ChatSpaceChoice | null>(null);
+  const [picked, setPicked] = useState<ChatSpaceChoice | null>(null);
+  // Settled while rendering, so a pick the reader navigated away from is never shown again.
+  const choice = settleChatSpaceChoice(picked, pathname);
+  if (choice !== picked) setPicked(choice);
   const activeSpaceId = activeChatSpaceId(pathname, channels, spaces, choice);
-  const choose = useCallback((spaceId: string, atPath: string) => setChoice({ spaceId, atPath }), []);
+  const choose = useCallback((spaceId: string, atPath: string) => setPicked({ spaceId, atPath }), []);
   return { spaces, channels, channelsQuery, activeSpaceId, choose };
 }
 
