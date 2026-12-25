@@ -12,7 +12,7 @@ import { toast, type ExternalToast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
 import { useSecondsUntil } from "@/hooks/use-seconds-until";
-import { busyUntil } from "@/lib/api/busy";
+import { busyUntil, NOT_PASSED_ON } from "@/lib/api/busy";
 import {
   answerInvitation,
   deleteMail,
@@ -205,9 +205,10 @@ export function useUndoableChange<Request, Answer extends MailChange = MailChang
         afterUndo?.(again.request, again.answer);
         return reload();
       }
-      // The message with the Undo closed when it was pressed, so this one offers it again.
+      // The message with the Undo closed when it was pressed, so this one offers it again, and
+      // stays until the wait is over and the Undo can work.
       const action = { label: t("undo"), onClick: () => undo.mutate(again) };
-      if (!showBusy(error, "busy", { action })) showError(error);
+      if (!showBusy(error, "busy", { action, ...UNTIL_CLOSED })) showError(error);
     },
   });
   const mutation = useMutation({
@@ -440,7 +441,9 @@ export function useMarkMailRead() {
   return useMutation({
     mutationFn: markMailRead,
     // The user did not ask for this, so a busy server is asked once more before they hear of it.
-    retry: (failures, error) => failures === 0 && busyUntil(error) !== null,
+    // The API client already repeats a request the server did not pass on.
+    retry: (failures, error) =>
+      failures === 0 && busyUntil(error) !== null && !isApiError(error, NOT_PASSED_ON),
     retryDelay: (_, error) => Math.max(0, (busyUntil(error) ?? 0) - Date.now()),
     onSuccess: (_, mailId) => {
       cache.markRead(mailId);

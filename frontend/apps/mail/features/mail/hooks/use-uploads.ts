@@ -4,13 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
+import { QUOTA_USED } from "@/lib/api/busy";
 import { uploadFile } from "../api";
 import { mailProblemOf } from "../lib/mail-problem";
 import { limitOf } from "../lib/size-limit";
 import { MAX_FILES, MAX_MAIL_BYTES, type Attachment } from "../schemas";
-
-/** The mail server took as much from the user as it allows for now. */
-const QUOTA_USED = "STW_API_001";
 
 type Upload = { id: string; name: string };
 type Running = { size: number; controller: AbortController };
