@@ -97,7 +97,7 @@ export function DocumentsView() {
   const isRecent = filters.view === "recent";
   const relations = useRelationOptions(filters.relation);
   const downloadFile = useDownloadDocumentFile();
-  const { upload, uploadFiles, openNewDocument } = useLibraryActions();
+  const { folderId, upload, uploadFiles, openNewFolder, openNewDocument } = useLibraryActions();
 
   const typeOptions = useMemo(
     () =>
@@ -205,7 +205,7 @@ export function DocumentsView() {
     void setFilters({ view: null, folder: folderId, page: 1, search: null }, { history: "push" });
 
   const title = isRecent ? t("recentTitle") : (currentFolder?.name ?? t("title"));
-  const newMenu = <DocumentNewMenu folderId={filters.folder} onNewDocument={openNewDocument} />;
+  const newMenu = <DocumentNewMenu onNewFolder={openNewFolder} onNewDocument={openNewDocument} />;
 
   return (
     <DocumentLibraryDnd folders={folderList ?? []}>
@@ -280,8 +280,8 @@ export function DocumentsView() {
               onClearFilters={() => void setFilters(CLEARED_FILTERS)}
               create={newMenu}
               labels={{
-                emptyTitle: filters.folder === null ? t("empty") : t("folders.empty"),
-                emptyDescription: filters.folder === null ? t("emptyHint") : t("folders.emptyHint"),
+                emptyTitle: folderId === null ? t("empty") : t("folders.empty"),
+                emptyDescription: folderId === null ? t("emptyHint") : t("folders.emptyHint"),
                 filteredTitle: t("emptyFiltered"),
                 filteredDescription: t("emptyFilteredHint"),
                 clearFilters: t("filters.clear"),

@@ -41,12 +41,6 @@
   --color-tint: var(--tint);
   --color-neutral-tint: var(--neutral-tint);
   --color-thumb: var(--thumb);
-  --color-file-text: var(--file-text);
-  --color-file-text-tint: var(--file-text-tint);
-  --color-file-pdf: var(--file-pdf);
-  --color-file-pdf-tint: var(--file-pdf-tint);
-  --color-file-sheet: var(--file-sheet);
-  --color-file-sheet-tint: var(--file-sheet-tint);
 }
 
 :root {
@@ -62,12 +56,6 @@
   --tint: #e1effd;
   --neutral-tint: #e4ecf4;
   --thumb: #e6eff8;
-  --file-text: #1662b5;
-  --file-text-tint: #e1effd;
-  --file-pdf: #b0401f;
-  --file-pdf-tint: #fde8e1;
-  --file-sheet: #0b6b5c;
-  --file-sheet-tint: #dbf3ed;
   --header: #ffffff;
   --hairline: linear-gradient(90deg, transparent, rgb(74 163 255 / 0.35), transparent);
 
@@ -86,7 +74,8 @@
   --accent: #eaf3fc;
   --accent-foreground: #17324a;
   --border: #d0deeb;
-  --input: #b9cde0;
+  /* The edge of a field is what shows where to type, so it keeps 3:1 against the panel and the field. */
+  --input: #6a94bd;
   --ring: #4aa3ff;
   --radius: 0.5rem;
   --shadow-md: 0 12px 32px rgb(47 79 106 / 0.14);
@@ -104,12 +93,6 @@
   --tint: rgb(74 163 255 / 0.14);
   --neutral-tint: rgb(142 168 192 / 0.14);
   --thumb: #0b1825;
-  --file-text: #8ec8ff;
-  --file-text-tint: rgb(74 163 255 / 0.16);
-  --file-pdf: #f7a08a;
-  --file-pdf-tint: rgb(242 135 107 / 0.16);
-  --file-sheet: #5fdcc7;
-  --file-sheet-tint: rgb(56 195 176 / 0.15);
   --header: #071019;
   --hairline: linear-gradient(90deg, transparent, rgb(74 163 255 / 0.28), transparent);
 
@@ -123,9 +106,10 @@
   --secondary: #1b2f43;
   --secondary-foreground: #e6f0fa;
   --muted: #14273a;
+  --muted-foreground: #8ea8c0;
   --accent: #16293c;
   --border: #20364d;
-  --input: #2e4964;
+  --input: #436b92;
   --shadow-md: 0 12px 32px rgb(0 0 0 / 0.45);
 }
 
