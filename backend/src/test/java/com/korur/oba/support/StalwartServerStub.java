@@ -42,6 +42,8 @@ public final class StalwartServerStub implements AutoCloseable {
     private final List<ReceivedRequest> requests = new CopyOnWriteArrayList<>();
     private final List<JsonNode> calls = new CopyOnWriteArrayList<>();
     private int failureStatus;
+    private String uploadAnswer = "{\"accountId\":\"a\",\"blobId\":\"blob-new\",\"type\":\"x/y\",\"size\":3}";
+    private boolean isBroken;
 
     public StalwartServerStub() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -84,12 +86,18 @@ public final class StalwartServerStub implements AutoCloseable {
 
     /** Answers a method with these arguments, one after another; the last one stays. Without any it is left out. */
     public void answerMethod(String method, String... answers) {
+        refusalsByMethod.remove(method);
         answersByMethod.put(method, new ArrayList<>(List.of(answers)));
     }
 
-    /** Refuses a method with this JMAP error from now on. */
+    /** Refuses a method with this JMAP error until it gets an answer. */
     public void refuseMethod(String method, String error) {
         refusalsByMethod.put(method, error);
+    }
+
+    /** Answers every upload with this from now on. */
+    public void answerUpload(String answer) {
+        uploadAnswer = answer;
     }
 
     /** Keeps a file a token of the account can download. */
@@ -100,6 +108,11 @@ public final class StalwartServerStub implements AutoCloseable {
     /** Answers everything with this status from now on; one that redirects names another address of this server. */
     public void failWith(int status) {
         failureStatus = status;
+    }
+
+    /** Drops every connection from now on, after the request came in. */
+    public void breakConnections() {
+        isBroken = true;
     }
 
     /** Everything the server got, in order. */
@@ -133,6 +146,10 @@ public final class StalwartServerStub implements AutoCloseable {
         if (authorization != null && authorization.startsWith("Bearer ")) {
             token = authorization.substring("Bearer ".length());
         }
+        if (isBroken) {
+            exchange.close();
+            return;
+        }
         if (failureStatus != 0) {
             exchange.getResponseHeaders().set("Location", url() + "/elsewhere");
             write(exchange, failureStatus, "application/json", "{\"detail\":\"secret subject\"}");
@@ -151,8 +168,7 @@ public final class StalwartServerStub implements AutoCloseable {
             return;
         }
         if (path.startsWith("/jmap/upload/")) {
-            write(exchange, 200, "application/json", "{\"accountId\":\"a\",\"blobId\":\"blob-new\",\"type\":\"x/y\","
-                    + "\"size\":" + body.length + "}");
+            write(exchange, 200, "application/json", uploadAnswer);
             return;
         }
         write(exchange, 200, "application/json", callMethods(token, JSON.readTree(body)));

@@ -19,22 +19,26 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.converter.MailboxViewConverter;
-import com.korur.oba.apps.mail.mapper.MailboxMapper;
-import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
-import com.korur.oba.apps.mail.service.impl.MailboxQueryServiceImpl;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler;
+import com.korur.oba.support.StalwartServerStub.StoredBlob;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * What the web app sends and gets when it reads mail, from the request to a stub mail server and back. The access
  * rule of the endpoints is not part of it: the access matrix test covers every handler.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-25
  */
 @DisplayName("The contract of reading mail")
 class MailboxControllerContractTest {
@@ -47,9 +51,8 @@ class MailboxControllerContractTest {
         bench = new MailTestBench();
         DefaultFormattingConversionService conversionService = new DefaultFormattingConversionService();
         conversionService.addConverter(new MailboxViewConverter());
-        mockMvc = MockMvcBuilders.standaloneSetup(new MailboxController(new MailboxQueryServiceImpl(
-                        bench.accessHelper, bench.validator, new MailboxMapper(), new MailboxMessageMapper(),
-                        bench.mailClient, bench.loggingService), bench.loggingService))
+        mockMvc = MockMvcBuilders.standaloneSetup(new MailboxController(bench.queryService,
+                        bench.loggingService))
                 .setControllerAdvice(new GlobalExceptionHandler(bench.loggingService))
                 .setConversionService(conversionService)
                 .build();
@@ -118,6 +121,98 @@ class MailboxControllerContractTest {
             mockMvc.perform(read("/mail/messages").param("view", "info"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("STW_NOT_001"));
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /mail/messages/{mailId}")
+    class GetMail {
+
+        @Test
+        @DisplayName("The fields of the row and of the content stand side by side")
+        void mail_answersOneFlatObject() throws Exception {
+            // Arrange: a mail of text only.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-inbox\":true},"
+                    + "\"subject\":\"Offer\",\"textBody\":[{\"partId\":\"1\",\"size\":5,\"type\":\"text/plain\"}],"
+                    + "\"bodyValues\":{\"1\":{\"value\":\"Hello\"}}}]}");
+
+            // Act and Assert: the names the web app reads.
+            mockMvc.perform(read("/mail/messages/own.m1"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().json("""
+                            {"data":{"id":"own.m1","folder":"inbox","subject":"Offer","text":"Hello","html":null,
+                              "hasBlockedImages":false,"isCut":false,"isAutomatic":false,"attachments":[]}}"""));
+        }
+
+        @Test
+        @DisplayName("showRemoteImages asks for the pictures on other servers")
+        void showRemoteImages_showsThePictures() throws Exception {
+            // Arrange: a mail with one.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-inbox\":true},"
+                    + "\"htmlBody\":[{\"partId\":\"1\",\"size\":40,\"type\":\"text/html\"}],"
+                    + "\"bodyValues\":{\"1\":{\"value\":\"<img src='https://t.test/a'>\"}}}]}");
+
+            // Act and Assert: nothing is left out.
+            mockMvc.perform(read("/mail/messages/own.m1").param("showRemoteImages", "true"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.hasBlockedImages").value(false));
+        }
+
+        @Test
+        @DisplayName("A mail the user does not have answers 404")
+        void unknownMail_answers404() throws Exception {
+            // Arrange: the server knows no such mail.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[],\"notFound\":[\"m1\"]}");
+
+            // Act and Assert: Mail's own code.
+            mockMvc.perform(read("/mail/messages/own.m1"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("MAIL_NOT_001"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"m1", "own.", "own.a b", "own.\u0000"})
+        @DisplayName("An id without the form of a mail's id answers 422")
+        void malformedId_answers422(String mailId) throws Exception {
+            // Act and Assert: refused before anything reads or logs it.
+            mockMvc.perform(read("/mail/messages/" + mailId))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+            assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /mail/messages/{mailId}/attachments/{attachmentId}")
+    class DownloadAttachment {
+
+        @Test
+        @DisplayName("A page sent as a file is saved, not opened")
+        void htmlFile_isADownload() throws Exception {
+            // Arrange: a file that would run in the browser.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-inbox\":true},"
+                    + "\"attachments\":[{\"blobId\":\"b1\",\"name\":\"page.html\","
+                    + "\"type\":\"text/html\",\"size\":2}]}]}");
+            bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b1", new StoredBlob("text/html", new byte[]{65, 66}));
+
+            // Act and Assert: no content type to act on, and a name to save under.
+            mockMvc.perform(read("/mail/messages/own.m1/attachments/b1"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Content-Type", "application/octet-stream"))
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                    .andExpect(header().string("Content-Disposition",
+                            org.hamcrest.Matchers.startsWith("attachment;")))
+                    .andExpect(content().bytes(new byte[]{65, 66}));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"m1/attachments/G1", "own.m1/attachments/a b", "own.m1/attachments/a.b"})
+        @DisplayName("An id without the form of a mail's or a file's id answers 422")
+        void malformedId_answers422(String path) throws Exception {
+            // Act and Assert: refused before anything reads or logs it.
+            mockMvc.perform(read("/mail/messages/" + path))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         }
     }
 

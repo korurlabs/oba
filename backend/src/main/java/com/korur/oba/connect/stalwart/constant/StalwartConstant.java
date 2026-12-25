@@ -27,14 +27,21 @@ public final class StalwartConstant {
     public static final String API_PATH = "/jmap/";
 
     public static final String DOWNLOAD_PATH = "/jmap/download/";
+    public static final String UPLOAD_PATH = "/jmap/upload/{accountId}/";
 
     public static final String CAPABILITY_CORE = "urn:ietf:params:jmap:core";
     public static final String CAPABILITY_MAIL = "urn:ietf:params:jmap:mail";
+    public static final String CAPABILITY_SUBMISSION = "urn:ietf:params:jmap:submission";
 
     // A request may only name capabilities the token's scopes allow, so each kind of request names its own.
     public static final List<String> USING_MAIL = List.of(CAPABILITY_CORE, CAPABILITY_MAIL);
+    public static final List<String> USING_SUBMISSION = List.of(CAPABILITY_CORE, CAPABILITY_MAIL,
+            CAPABILITY_SUBMISSION);
 
     public static final String ANSWER_ERROR = "error";
+
+    // A method was to use what an earlier one in the same request creates, and that one created nothing.
+    public static final String REFERENCE_MISSING_ERROR = "invalidResultReference";
 
     // A list was to go on after something that is no longer in it.
     public static final String PAGE_START_MISSING_ERROR = "anchorNotFound";
