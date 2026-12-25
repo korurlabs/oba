@@ -37,7 +37,7 @@ import { saveFile } from "../lib/save-file";
 import type { Mail, MailChange, MailFile, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 import { useMailOwner } from "./use-mail-owner";
-import { useOnItsWay, useSendIds, useTextOwner, useUnsentReply } from "./use-unsent";
+import { mailTextKey, useOnItsWay, useSendIds, useTextOwner, useUnsentReply } from "./use-unsent";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
 function useReloadMail() {
@@ -103,13 +103,21 @@ function useBusyMessage() {
   };
 }
 
+/** The mail a change is about: a delete names it alone, the other changes in `mailId`. */
+function mailIdOf(request: unknown): string | undefined {
+  if (typeof request === "string") return request;
+  const mailId = request instanceof Object && "mailId" in request ? request.mailId : undefined;
+  return typeof mailId === "string" ? mailId : undefined;
+}
+
 /** Says why a change failed. A mail that is gone also leaves the screen. */
 function useChangeError() {
   const t = useTranslations("mail.changes");
   const tProblem = useTranslations("problems");
   const reload = useReloadMail();
   const showBusy = useBusyMessage();
-  return (error: Error) => {
+  const drop = useDropMail();
+  return (error: Error, mailId?: string) => {
     if (showBusy(error, "busy")) return;
     console.error("[mail] change failed:", error);
     const key = changeErrorKey(error);
@@ -117,7 +125,8 @@ function useChangeError() {
     toast.error(
       key ? t(`errors.${key}`) : problem === "failed" ? t("error") : tProblem(`${problem}.title`)
     );
-    if (isMailElsewhere(error)) void reload();
+    if (isMailGone(error) && mailId) drop(mailId);
+    else if (isMailElsewhere(error)) void reload();
   };
 }
 
@@ -133,12 +142,12 @@ function useSendError(messageId: string, textKey: string) {
   const t = useTranslations("mail.changes.errors");
   const onError = useChangeError();
   const showBusy = useBusyMessage();
-  return (error: Error) => {
+  return (error: Error, mailId?: string) => {
     const isUnclear = sendIds.mayBeSent(textKey, error);
     const options = { id: messageId, ...(isUnclear && UNTIL_CLOSED) };
     if (showBusy(error, isUnclear ? "sendUnclear" : "busySend", options)) return;
     const key = isUnclear ? "sendUnclear" : changeErrorKey(error);
-    if (!key) return onError(error);
+    if (!key) return onError(error, mailId);
     console.error("[mail] send failed:", error);
     const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
     toast.error(t(key, { addresses }), { id: messageId, ...UNTIL_CLOSED });
@@ -149,7 +158,7 @@ type ChangeOptions<Request> = {
   /** Brings the screen up to date, when loading everything again is not enough. */
   refresh?: (request: Request) => void | Promise<void>;
   afterUndo?: (request: Request) => void;
-  onError?: (error: Error) => void;
+  onError?: (error: Error, mailId?: string) => void;
   /** The text this change is about. One change of a text at a time, whichever form started it. */
   textKey?: string;
   /** Messages with the same id replace each other, and can be taken away by it. */
@@ -213,7 +222,7 @@ export function useUndoableChange<Request>(
       });
       return refresh ? refresh(request) : reload();
     },
-    onError: onError ?? showError,
+    onError: (error, request) => (onError ?? showError)(error, mailIdOf(request)),
     onSettled: (_, error) => onItsWay.end(key, !error),
   });
 
@@ -275,6 +284,7 @@ export function useReplyToMail(mailId: string) {
   const sendIds = useSendIds();
   const textKey = `${useTextOwner()}/reply/${mailId}`;
   const [, change, forget] = useUnsentReply(mailId);
+  const onError = useSendError(REPLY_FAILED, textKey);
   return useUndoableChange(
     (reply: Omit<Parameters<typeof replyToMail>[0], "mailId" | "sendId">) =>
       replyToMail({ mailId, ...reply, sendId: sendIds.startTry(textKey, reply) }),
@@ -287,7 +297,7 @@ export function useReplyToMail(mailId: string) {
         return reload();
       },
       afterUndo: change,
-      onError: useSendError(REPLY_FAILED, textKey),
+      onError: (error) => onError(error, mailId),
       textKey,
     }
   );
@@ -305,7 +315,7 @@ export function useSendMail(textKey: string, onSent: () => void) {
   const sendIds = useSendIds();
   return useUndoableChange(
     ({ draftId, ...mail }: WrittenMail) =>
-      // Saving a draft on the way does not make it another mail.
+      // A draft saved on the way takes the id along (see useSaveDraft), so it stays the same mail.
       sendMail({ ...mail, draftId, sendId: sendIds.startTry(textKey, mail) }),
     () => t("mailSent"),
     {
@@ -341,7 +351,15 @@ export function useSaveDraft(
 ) {
   const t = useTranslations("mail.changes");
   const drop = useDropMail();
-  return useUndoableChange(saveDraftAnyway, () => t("draftSaved"), {
+  const sendIds = useSendIds();
+  const owner = useTextOwner();
+  const save = async (written: WrittenMail) => {
+    const saved = await saveDraftAnyway(written);
+    // A send from Drafts after an unclear one is another try of the same mail, and keeps its id.
+    if (saved.data) sendIds.move(textKey, mailTextKey(owner, saved.data.draftId));
+    return saved;
+  };
+  return useUndoableChange(save, () => t("draftSaved"), {
     refresh: ({ draftId }) => {
       onSaved();
       drop(draftId);

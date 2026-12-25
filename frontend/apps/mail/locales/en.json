@@ -115,7 +115,9 @@
         "recipientOutside": "This mail was not sent. Mail to addresses outside Korur cannot be sent yet: {addresses}",
         "recipientRefused": "This mail was not sent to anybody. These addresses cannot receive mail: {addresses}",
         "partlyRefused": "The mail was sent, but these addresses did not get it: {addresses}",
-        "filesTooLarge": "The files are larger than 25 MB together. Remove one and try again.",
+        "filesTooLarge": "The files of this mail are over 25 MB together. Remove a file and try again.",
+        "fileGone": "A file of this mail is no longer stored. Remove it and attach it again.",
+        "mailboxFull": "Your mailbox is full. Delete some mail first.",
         "alreadyInBin": "This mail is in the bin already.",
         "busy": "Your mailbox is busy, so this was not done yet. Try again in {seconds, plural, one {# second} other {# seconds}}.",
         "busySend": "Your mailbox is busy, so this mail was not sent yet. Your text and files are still here. Try again in {seconds, plural, one {# second} other {# seconds}}."
@@ -185,6 +187,7 @@
       "attachAgain": "Attach these files once more: {files}",
       "tooLarge": "{name} was not attached. A file can be at most 25 MB.",
       "tooMany": "A mail can have at most {count} files.",
+      "tooLargeTogether": "{name} was not attached. The files of one mail can be at most 25 MB together.",
       "quotaUsed": "{name} was not attached. You have uploaded 300 MB in an hour, which is the most. Try again later.",
       "failed": "{name} was not attached. {reason}",
       "stopped": "The upload stopped because you left the mail. Attach the file again.",
@@ -192,7 +195,6 @@
       "gone": "{name} is no longer there.",
       "tooLargeToOpen": "{name} is too large to download here.",
       "total": "{used, number} MB of {most, number} MB",
-      "tooLargeTogether": "{name} was not attached. The files of a mail can be at most 25 MB together.",
       "states": {
         "waiting": "{name} is waiting to be uploaded",
         "running": "Uploading {name}",
@@ -233,6 +235,8 @@
   "problems": {
     "retry": "Try again",
     "signIn": "Sign in again",
+    "signInAnyway": "Sign in anyway",
+    "unsentNotKept": "This browser tab cannot keep what you have not sent over a new sign-in. Copy it first.",
     "notRefreshed": "This may be out of date: the last update failed.",
     "sessionEnded": {
       "title": "Your session has ended",
