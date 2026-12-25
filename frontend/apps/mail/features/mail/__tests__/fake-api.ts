@@ -99,7 +99,7 @@ const adapter: AxiosAdapter = async (config) => {
     };
   }
   const { status, code, retryAfter } = data;
-  const error = code && { code, message: "Refused", errorValues: {} };
+  const error = code && { code, message: "Refused", errorValues: data.errorValues };
   const response = {
     status,
     statusText: "",

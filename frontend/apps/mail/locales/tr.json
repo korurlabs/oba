@@ -108,7 +108,7 @@
         "undoTooLate": "Bunu geri almak için artık çok geç.",
         "notPutBack": "Bu posta gönderilmedi, ancak eski hâline getirilemedi. Bu arada taşınmış veya silinmiş.",
         "noDrive": "Drive'a erişiminiz yok. Yöneticinizden erişim isteyin.",
-        "senderRefused": "Bu adresten posta gönderemezsiniz.",
+        "senderRefused": "Artık bu adresten posta gönderemezsiniz, bu yüzden bu posta gönderilmedi. Metniniz duruyor.",
         "recipientInvalid": "Bu tam bir posta adresi değil.",
         "notSent": "Posta sunucusu bu postayı kabul etmedi. Gönderilmedi.",
         "sendUnclear": "Bu postanın gönderildiğini doğrulayamadık. Tekrar denemeden önce Gönderilenler klasörüne bakın.",
@@ -120,7 +120,8 @@
         "mailboxFull": "Posta kutunuz dolu. Önce biraz posta silin.",
         "alreadyInBin": "Bu posta zaten çöp kutusunda.",
         "busy": "Posta kutunuz şu anda meşgul, bu yüzden işlem henüz yapılmadı. {seconds} saniye sonra tekrar deneyin.",
-        "busySend": "Posta kutunuz şu anda meşgul, bu yüzden bu posta henüz gönderilmedi. Metniniz ve dosyalarınız duruyor. {seconds} saniye sonra tekrar deneyin."
+        "busySend": "Posta kutunuz şu anda meşgul, bu yüzden bu posta henüz gönderilmedi. Metniniz ve dosyalarınız duruyor. {seconds} saniye sonra tekrar deneyin.",
+        "mailTooLarge": "Bu posta, en çok {limit, number} MB kabul eden posta sunucusu için çok büyük. Metniniz duruyor."
       }
     },
     "response": {
@@ -189,6 +190,8 @@
       "tooMany": "Bir postada en çok {count} dosya olabilir.",
       "tooLargeTogether": "{name} eklenmedi. Bir postanın dosyaları toplam en çok 25 MB olabilir.",
       "quotaUsed": "{name} eklenmedi. Bir saatte en çok 300 MB yüklenebilir ve bu sınıra ulaştınız. Daha sonra tekrar deneyin.",
+      "noFile": "{name} eklenmedi. Dosya okunamadı. Dosyayı yeniden seçin.",
+      "tooLargeForServer": "{name} eklenmedi. Posta sunucusu en çok {limit, number} MB kabul ediyor.",
       "failed": "{name} eklenmedi. {reason}",
       "stopped": "Postadan ayrıldığınız için yükleme durdu. Dosyayı yeniden ekleyin.",
       "download": "{name} dosyasını indir",

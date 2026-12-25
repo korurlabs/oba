@@ -35,7 +35,7 @@ describe("a mail the busy server did not take", () => {
     await screen.settle();
   };
 
-  test.each(["STW_API_003", "MAIL_API_001", "STW_API_002"])(
+  test.each(["STW_API_003", "STW_API_002"])(
     "keeps its text, waits for the user and goes as the same mail after %s",
     async (code) => {
       const screen = await renderMail(<MailView view="sent" />, "?compose=new");
@@ -58,6 +58,59 @@ describe("a mail the busy server did not take", () => {
       const ids = sent(SEND).map(({ body }) => (body as { sendId: string }).sendId);
       expect(ids).toHaveLength(2);
       expect(new Set(ids).size).toBe(1);
+    }
+  );
+
+  const sendIds = (line: string) =>
+    sent(line).map(({ body }) => (body as { sendId: string }).sendId);
+  const written = async () => {
+    const screen = await renderMail(<MailView view="sent" />, "?compose=new");
+    await screen.byAttribute("name", "to")[0]?.change("mert@korur.example");
+    await screen.byTag("textarea")[0]?.change("Hello");
+    return screen;
+  };
+
+  test("goes once more by itself as the same mail when the server passed nothing on", async () => {
+    const screen = await written();
+    failRequests(SEND, busy("MAIL_API_001"));
+    await submit(screen);
+    expect(texts()).toEqual([]);
+    expect(screen.byText("Send")?.disabled).toBe(true);
+    allowRequests();
+    await waitOut(screen);
+    expect(sendIds(SEND)).toHaveLength(2);
+    expect(new Set(sendIds(SEND)).size).toBe(1);
+    expect(texts()).toEqual(["Mail sent"]);
+  });
+
+  test("says that the mailbox is busy after the second time, and keeps the text", async () => {
+    const screen = await written();
+    failRequests(SEND, busy("MAIL_API_001"));
+    await submit(screen);
+    await waitOut(screen);
+    expect(sendIds(SEND)).toHaveLength(2);
+    expect(new Set(sendIds(SEND)).size).toBe(1);
+    expect(texts()).toEqual([expect.stringContaining(TEXT)]);
+    expect(screen.byTag("textarea")[0]?.value).toBe("Hello");
+  });
+
+  test.each([
+    ["a reply", "?mail=atlas-network", "post /mail/messages/atlas-network/reply", null],
+    ["a draft", "?compose=new", "post /mail/drafts", "Save as draft"],
+  ])(
+    "is %s that goes once more when the server passed nothing on",
+    async (_, query, line, button) => {
+      const screen = await renderMail(<MailView view="inbox" />, query);
+      await screen.byTag("textarea")[0]?.change("Thanks!");
+      failRequests(line, busy("MAIL_API_001"));
+      await (button ? press(screen, button) : submit(screen));
+      expect(sent(line)).toHaveLength(1);
+      allowRequests();
+      await waitOut(screen);
+      expect(sent(line)).toHaveLength(2);
+      expect(sent(line)[1]?.body).toEqual(sent(line)[0]?.body);
+      expect(texts()).toHaveLength(1);
+      expect(texts()[0]).not.toContain("busy");
     }
   );
 
