@@ -35,7 +35,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 // 3. Java SDK
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -129,9 +128,6 @@ class ChatChannelServiceImplUnitTest {
         lenient().when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(5L);
         // The organization's first live space, which a GENERAL channel without a named space goes into.
         lenient().when(chatSpaceService.findOrCreateDefaultSpace(organizationId)).thenReturn(defaultSpaceId);
-        // An update locks the channel's own space too; a space no test names is found gone.
-        lenient().when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(any(), eq(organizationId)))
-                .thenReturn(Optional.empty());
         // Locking the first space finds it live.
         lenient().when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(defaultSpaceId, organizationId))
                 .thenReturn(Optional.of(ChatSpace.builder().build()));
@@ -153,6 +149,13 @@ class ChatChannelServiceImplUnitTest {
         channel.setId(id);
         when(chatChannelRepository.findByIdAndOrganizationId(id, organizationId)).thenReturn(Optional.of(channel));
         return channel;
+    }
+
+    // A live space of the organization with the given ID, as a lock finds it.
+    private static ChatSpace liveSpace(UUID id) {
+        ChatSpace space = ChatSpace.builder().build();
+        space.setId(id);
+        return space;
     }
 
     // The channel events the service published, in order.
@@ -725,8 +728,8 @@ class ChatChannelServiceImplUnitTest {
             ChatChannel channel = aStoredPublicChannel(ChatChannelPurpose.GENERAL);
             channel.setSpaceId(oldSpaceId);
             channel.setSpaceGroupId(UUID.randomUUID());
-            when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(newSpaceId, organizationId))
-                    .thenReturn(Optional.of(ChatSpace.builder().build()));
+            when(chatSpaceRepository.findByIdInAndOrganizationIdForUpdate(any(), eq(organizationId)))
+                    .thenReturn(List.of(liveSpace(oldSpaceId), liveSpace(newSpaceId)));
             when(chatChannelRepository.findLastUngroupedPosition(newSpaceId)).thenReturn(1);
             when(chatSpaceQueryService.findMemberIds(oldSpaceId)).thenReturn(List.of(earlierReaderId));
             return channel;
@@ -758,22 +761,20 @@ class ChatChannelServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A move locks both spaces' rows in ID order before it places or stores the channel")
+        @DisplayName("A move locks both spaces' rows before it places or stores the channel")
         void moveToAnotherSpace_locksBothSpacesFirst() {
             // Arrange: a channel in its old space, moving to a new space.
             UUID oldSpaceId = UUID.randomUUID();
             UUID newSpaceId = UUID.randomUUID();
             aChannelMovingToAnotherSpace(oldSpaceId, newSpaceId, UUID.randomUUID());
-            List<UUID> lockOrder = new ArrayList<>(List.of(oldSpaceId, newSpaceId));
-            Collections.sort(lockOrder);
 
             // Act: the admin moves the channel to the new space.
             service.updateChannel(admin, organizationId, channelId, moveRequest(newSpaceId, null));
 
-            // Assert: both space rows are locked, lowest ID first, before the new place is read and the channel stored.
+            // Assert: both space rows are locked in one statement before the new place is read and the channel stored.
             InOrder order = inOrder(chatSpaceRepository, chatChannelRepository);
-            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(lockOrder.get(0), organizationId);
-            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(lockOrder.get(1), organizationId);
+            order.verify(chatSpaceRepository).findByIdInAndOrganizationIdForUpdate(List.of(oldSpaceId, newSpaceId),
+                    organizationId);
             order.verify(chatChannelRepository).findLastUngroupedPosition(newSpaceId);
             order.verify(chatChannelRepository).saveAndFlush(any());
         }
@@ -802,8 +803,6 @@ class ChatChannelServiceImplUnitTest {
             // Arrange: the named space is gone by the time its row is locked.
             UUID newSpaceId = UUID.randomUUID();
             aStoredPublicChannel(ChatChannelPurpose.GENERAL).setSpaceId(UUID.randomUUID());
-            when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(newSpaceId, organizationId))
-                    .thenReturn(Optional.empty());
 
             // Act and Assert: the move is refused with KAZ_VAL_125 and nothing is stored.
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
@@ -888,8 +887,8 @@ class ChatChannelServiceImplUnitTest {
             // Arrange: a daily updates channel, and an update that names a live space.
             aStoredPublicChannel(ChatChannelPurpose.DAILY_UPDATES);
             UUID spaceId = UUID.randomUUID();
-            when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId))
-                    .thenReturn(Optional.of(ChatSpace.builder().build()));
+            when(chatSpaceRepository.findByIdInAndOrganizationIdForUpdate(List.of(spaceId), organizationId))
+                    .thenReturn(List.of(liveSpace(spaceId)));
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("updates", null,
                     ChatChannelPurpose.DAILY_UPDATES, spaceId, null, null, 0L);
 
