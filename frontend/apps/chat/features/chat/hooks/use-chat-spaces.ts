@@ -14,8 +14,8 @@ import {
   CHAT_COLLAPSED_SPACE_GROUPS_KEY,
   collapsedChatSpaceGroups,
   settleChatSpaceChoice,
-  toggleChatSpaceGroup,
   type ChatSpaceChoice,
+  withChatSpaceGroupClosed,
 } from "../lib/chat-space";
 import { CHAT_KEYS } from "./query-keys";
 import { useChatChannels } from "./use-chat-channels";
@@ -58,29 +58,35 @@ export function useChatActiveSpace() {
 
 /**
  * The space groups the reader closed, kept in `userPreferences` so they stay
- * closed on every device. A toggle shows at once; a failed save is toasted,
- * because the group would open again on the next load.
+ * closed on every device. A toggle shows at once; after a failed save the
+ * saved state shows again, with a toast.
  */
 export function useChatCollapsedSpaceGroups() {
   const t = useTranslations("chat.spaces");
   const saved = useGetMe().data?.data?.userPreferences;
   const { mutateAsync: savePreferences } = useUpdateUserPreferences();
-  // The last toggle until the saved preferences come back with it.
-  const [local, setLocal] = useState<string[] | null>(null);
-  const collapsed = useMemo(() => local ?? collapsedChatSpaceGroups(saved), [local, saved]);
+  // The choices whose save has not ended, shown over the saved state.
+  const [pending, setPending] = useState<{ groupId: string; close: boolean }[]>([]);
+  const collapsed = useMemo(
+    () => pending.reduce((ids, { groupId, close }) => withChatSpaceGroupClosed(ids, groupId, close), collapsedChatSpaceGroups(saved)),
+    [pending, saved],
+  );
 
   const toggle = useCallback(
     async (groupId: string) => {
-      const next = toggleChatSpaceGroup(collapsed, groupId);
-      setLocal(next);
+      // Decided from what is shown: the server's copy may differ, after a change on another device.
+      const choice = { groupId, close: !collapsed.includes(groupId) };
+      setPending((choices) => [...choices, choice]);
       try {
         await savePreferences((current) => ({
           ...current,
-          [CHAT_COLLAPSED_SPACE_GROUPS_KEY]: toggleChatSpaceGroup(collapsedChatSpaceGroups(current), groupId),
+          [CHAT_COLLAPSED_SPACE_GROUPS_KEY]: withChatSpaceGroupClosed(collapsedChatSpaceGroups(current), groupId, choice.close),
         }));
       } catch (error) {
         console.error("[useChatCollapsedSpaceGroups] save failed:", error);
         toast.error(t("collapseSaveError"));
+      } finally {
+        setPending((choices) => choices.filter((other) => other !== choice));
       }
     },
     [collapsed, savePreferences, t],
