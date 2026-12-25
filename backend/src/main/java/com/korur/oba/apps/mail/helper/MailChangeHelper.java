@@ -112,6 +112,33 @@ public class MailChangeHelper {
         return folderId;
     }
 
+    /**
+     * Puts a mail back as it was before a change.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param restore   what it was
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail or its earlier folder is gone, or when the mail was
+     *                           moved again since
+     */
+    public void restore(OpenMailboxes mailboxes, MailRestore restore) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_RESTORING,
+                restore.mailId());
+        // The mail, also when the change deleted it
+        MailLocation location = mailLocator.locate(mailboxes, restore.mailId());
+        // What it is now, which may differ from what the change left
+        Optional<StalwartEmail> email = stalwartMailClient.findEmail(mailboxes.accessToken(), location.accountId(),
+                location.emailId());
+        // A mail that somebody moved on since stays where it is
+        mailboxValidator.ensureStillThere(email, restore);
+        // Its folders and marks come back in one change
+        boolean isRestored = stalwartMailWriteClient.updateEmail(mailboxes.accessToken(), location.accountId(),
+                location.emailId(), toPatch(restore.folderIds(), restore.keywords()));
+        // Its earlier folder may have been deleted since
+        mailboxValidator.ensureRestored(isRestored, restore);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_RESTORED,
+                restore.mailId());
+    }
+
     private Map<String, Boolean> selectMarks(StalwartEmail email, Set<String> keywords) {
         Map<String, Boolean> marks = new HashMap<>();
         // A mark the mail does not have is remembered too, so putting it back takes the mark away

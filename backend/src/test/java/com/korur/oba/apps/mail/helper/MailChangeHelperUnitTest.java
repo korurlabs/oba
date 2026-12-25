@@ -19,6 +19,7 @@ import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -208,6 +209,71 @@ class MailChangeHelperUnitTest {
             // Assert: JMAP takes a mark away with null.
             assertThat(lastChange()).isEqualTo("{\"keywords/$seen\":null}");
             assertThat(restore).isEqualTo(new MailRestore("own.m1", List.of(), null, Map.of("$seen", true)));
+        }
+    }
+
+    @Nested
+    @DisplayName("Putting back")
+    class Restore {
+
+        @Test
+        @DisplayName("Folders and marks come back in one change")
+        void change_isPutBack() {
+            // Arrange: the change moved the mail to Blocked and marked it as read.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-junk"));
+
+            // Act: put it back.
+            helper.restore(bench.accessHelper.open(),
+                    new MailRestore("own.m1", List.of("f-inbox"), "f-junk", Map.of("$seen", false)));
+
+            // Assert: both at once.
+            assertThat(bench.stalwart.callsOf("Email/set")).hasSize(1);
+            assertThat(lastChange()).contains("\"mailboxIds\":{\"f-inbox\":true}", "\"keywords/$seen\":null");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value = {
+                "in the bin since | {\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-trash\":true}}]}",
+                "destroyed since | {\"list\":[],\"notFound\":[\"m1\"]}"})
+        @DisplayName("A mail that somebody moved on, or destroyed, is left alone")
+        void movedOnMail_isLeftAlone(String what, String answer) {
+            // Arrange: the change put it in Blocked, and it is not there any more.
+            MailRestore restore = new MailRestore("own.m1", List.of("f-inbox"), "f-junk", Map.of());
+            bench.stalwart.answerMethod("Email/get", answer);
+
+            // Act and Assert: too late.
+            assertThatThrownBy(() -> helper.restore(bench.accessHelper.open(), restore))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail whose earlier folder was deleted stays where it is")
+        void deletedFolder_throwsNotFound() {
+            // Arrange: the server does not have the folder any more.
+            MailRestore restore = new MailRestore("own.m1", List.of("f-old"), "f-junk", Map.of());
+            bench.stalwart.answerMethod("Email/get", mailIn("f-junk"));
+            bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"invalidProperties\","
+                    + "\"properties\":[\"mailboxIds\"]}}}");
+
+            // Act and Assert: too late.
+            assertThatThrownBy(() -> helper.restore(bench.accessHelper.open(), restore))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
+        }
+
+        @Test
+        @DisplayName("A mail of a mailbox the user is not in is never touched")
+        void foreignMail_throwsNotFound() {
+            // Arrange: Berk sends what puts back a mail of info, which he is not in.
+            bench.signIn(MailTestBench.BERK);
+            MailRestore restore = new MailRestore("info.m1", List.of("f-inbox"), "f-junk", Map.of());
+
+            // Act and Assert: refused before anything is read.
+            assertThatThrownBy(() -> helper.restore(bench.accessHelper.open(), restore))
+                    .isInstanceOf(NotFoundException.class);
+            assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
         }
     }
 }

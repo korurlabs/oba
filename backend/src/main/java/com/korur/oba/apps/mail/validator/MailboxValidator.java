@@ -17,10 +17,12 @@ import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
@@ -196,6 +198,41 @@ public class MailboxValidator {
             throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         }
         return folder.get();
+    }
+
+    /**
+     * Ensures a change was undone.
+     *
+     * @param isRestored whether the server had the mail and the folders it was in
+     * @param restore    what the change did
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail or its earlier folder is gone
+     */
+    public void ensureRestored(boolean isRestored, MailRestore restore) {
+        // A folder that was deleted since cannot take its mail back
+        if (!isRestored) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.CHANGE_NOT_FOUND,
+                    restore.mailId());
+            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
+        }
+    }
+
+    /**
+     * Ensures a mail is still where a change put it, so undoing that change does not undo a later one.
+     *
+     * @param email   the mail as it is now, or empty
+     * @param restore what the change did
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail is gone or was moved again since
+     */
+    public void ensureStillThere(Optional<StalwartEmail> email, MailRestore restore) {
+        // A change that moved nothing can be undone wherever the mail is now
+        boolean isMovedOn = email.isPresent() && restore.movedTo() != null
+                && !email.get().mailboxIds().containsKey(restore.movedTo());
+        // Both are too late to undo, and the web app says the same for them
+        if (email.isEmpty() || isMovedOn) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.CHANGE_NOT_FOUND,
+                    restore.mailId());
+            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
+        }
     }
 
     /**

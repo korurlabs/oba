@@ -14,6 +14,7 @@ import java.io.IOException;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
@@ -90,6 +91,31 @@ class MailLocatorUnitTest {
 
             // Act and Assert: gone for the web app.
             assertThatThrownBy(() -> bench.mailLocator.find(bench.accessHelper.open(), "own.m1"))
+                    .isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading what an id means")
+    class Locate {
+
+        @Test
+        @DisplayName("The mailbox and the mail are read without asking the server")
+        void id_isRead() {
+            // Act: read the id of a mail in info.
+            MailLocation location = bench.mailLocator.locate(bench.accessHelper.open(), "info.m1");
+
+            // Assert: where it would be.
+            assertThat(location.accountId()).isEqualTo(MailTestBench.INFO_ACCOUNT);
+            assertThat(location.emailId()).isEqualTo("m1");
+            assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An id of a mailbox the user is not in is not found")
+        void foreignId_isNotFound() {
+            // Act and Assert: Ayla is not in sales.
+            assertThatThrownBy(() -> bench.mailLocator.locate(bench.accessHelper.open(), "sales.m1"))
                     .isInstanceOf(NotFoundException.class);
         }
     }
