@@ -1,6 +1,6 @@
 import { isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
-import type { SentAnswer } from "../schemas";
+import { SendOutcome, sentAnswerSchema, type SentAnswer } from "../schemas";
 import { mailProblemOf } from "./mail-problem";
 
 /** The texts under `mail.changes.errors`. */
@@ -43,12 +43,12 @@ export class MailNotSentError extends Error {
 }
 
 /** Fails for an answer that does not say "sent", so the text and the draft stay as after any refusal. */
-export function ensureSent(response: ApiResponse<SentAnswer>): ApiResponse<SentAnswer> {
-  const { outcome, refusedRecipients = [] } = response.data ?? {};
-  if (outcome === "sent") return response;
-  // Only an outcome this page knows proves that nobody got the mail.
-  if (outcome !== "recipientOutside" && outcome !== "recipientRefused")
-    throw new MailNotSentError("sendUnclear");
+export function ensureSent(response: ApiResponse<unknown>): ApiResponse<SentAnswer> {
+  const answer = sentAnswerSchema.safeParse(response.data);
+  // Only an answer this page can read proves that nobody got the mail.
+  if (!answer.success) throw new MailNotSentError("sendUnclear");
+  const { outcome, refusedRecipients } = answer.data;
+  if (outcome === SendOutcome.sent) return { ...response, data: answer.data };
   throw new MailNotSentError(refusedRecipients.length > 0 ? outcome : "notSent", refusedRecipients);
 }
 

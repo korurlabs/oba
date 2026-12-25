@@ -42,7 +42,7 @@ describe("an answer without an error", () => {
 
   test("passes when the mail was sent, also when some addresses did not get it", () => {
     const sent = answer({ undoToken: "t", outcome: "sent", refusedRecipients: ghost });
-    expect(ensureSent(sent)).toBe(sent);
+    expect(ensureSent(sent)).toEqual(sent as ReturnType<typeof ensureSent>);
   });
 
   test.each([
