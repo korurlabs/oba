@@ -161,6 +161,8 @@ public class ChatChannelServiceImpl implements ChatChannelService {
 
         // The channel must be a live public channel of the organization.
         ChatChannel channel = requireChannel(organizationId, user.getId(), channelId);
+        // An update based on an older version would overwrite another admin's newer change.
+        chatValidator.ensureChannelVersionCurrent(channel, request.version());
         // Direct messages and group chats are changed by their own service.
         chatValidator.ensureNotDirect(request.visibility(), channelId);
         // A voice channel stays a GENERAL one.
@@ -271,21 +273,28 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      *         for a space the channel cannot go into
      */
     private UUID selectChannelSpace(UUID organizationId, ChatChannelPurpose purpose, UUID requestedSpaceId) {
+        // Record the space choice the request asks for.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTING,
                 purpose, requestedSpaceId);
+        // A purpose channel without a named space stays outside every space.
         UUID spaceId = null;
         // A space the request names is taken as asked; without one a General channel goes into the first space.
         if (requestedSpaceId != null) {
+            // The named space is the candidate.
             spaceId = requestedSpaceId;
         } else if (purpose == ChatChannelPurpose.GENERAL) {
+            // The organization's first live space, created when it has none.
             spaceId = chatSpaceService.findOrCreateDefaultSpace(organizationId);
         }
         // A channel that goes into a space holds the space's row lock, and the space must still be live.
         if (spaceId != null) {
+            // Locks the space row; an empty result means no live space of the organization.
             boolean spaceOfOrganization = chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId,
                     organizationId).isPresent();
+            // A missing space or a purpose channel in a space is refused.
             chatValidator.ensureChannelSpace(organizationId, purpose, spaceId, spaceOfOrganization);
         }
+        // Record the space the channel goes into.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTED,
                 purpose, spaceId);
         return spaceId;

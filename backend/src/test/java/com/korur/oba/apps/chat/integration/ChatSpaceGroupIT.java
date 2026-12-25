@@ -29,7 +29,8 @@ import com.korur.oba.support.AbstractTenantIT;
  * space, renames one, and deletes one, whose channels then sit after the space's ungrouped channels, in
  * their order. A space takes a limited number of groups and a group needs a name. A member may not
  * create a group, and a group id the organization does not have answers 404. A channel of the space
- * carries a topic, stored trimmed and cleared by an update without one.
+ * carries a topic, stored trimmed and cleared by an update without one. A rename based on an outdated
+ * version answers 409, and two renames in a row each based on the version the previous one answered pass.
  *
  * Bigger picture:
  * The channel column of the Chat client lists a space's ungrouped channels on top and then its groups,
@@ -38,7 +39,7 @@ import com.korur.oba.support.AbstractTenantIT;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-23
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @DisplayName("Chat space groups")
 class ChatSpaceGroupIT extends AbstractTenantIT {
@@ -117,7 +118,7 @@ class ChatSpaceGroupIT extends AbstractTenantIT {
 
         // Act and Assert: the second group is renamed with spaces around the name and keeps its place.
         mockMvc.perform(in(tenant, put("/chat/groups/" + secondId), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"  Old projects \"}"))
+                        "{\"name\":\"  Old projects \",\"version\":0}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.groups[*].name").value(contains("Projects", "Old projects")))
                 .andExpect(jsonPath("$.data.groups[*].position").value(contains(1, 2)));
@@ -163,6 +164,43 @@ class ChatSpaceGroupIT extends AbstractTenantIT {
     }
 
     @Test
+    @DisplayName("A rename based on an outdated version answers 409 and keeps the newer name")
+    void outdatedVersion_isConflictForRename() throws Exception {
+        // Arrange: a group that another admin renamed since this client read version 0.
+        UUID groupId = createGroupAsAdmin("Projects");
+        jdbcTemplate.update("UPDATE kazan.chat_space_groups SET name = ?, version = 1 WHERE id = ?", "Roadmap",
+                groupId);
+
+        // Act and Assert: the rename from the old copy is refused with the outdated-version code.
+        mockMvc.perform(in(tenant, put("/chat/groups/" + groupId), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Archive\",\"version\":0}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_049"));
+        // Assert: the newer name is kept.
+        String storedName = jdbcTemplate.queryForObject("SELECT name FROM kazan.chat_space_groups WHERE id = ?",
+                String.class, groupId);
+        assertThat(storedName).isEqualTo("Roadmap");
+    }
+
+    @Test
+    @DisplayName("Two renames in a row, each based on the version the previous one answered, both pass")
+    void secondRename_withTheReturnedVersion_passes() throws Exception {
+        // Arrange: a first rename answers the group with its raised version.
+        UUID groupId = createGroupAsAdmin("Projects");
+        String returnedVersion = read(mockMvc.perform(in(tenant, put("/chat/groups/" + groupId),
+                        jwtOf(tenant.admin().getUser()), "{\"name\":\"Roadmap\",\"version\":0}"))
+                .andExpect(status().isOk())
+                .andReturn(), "$.data.groups[0].version");
+
+        // Act and Assert: a second rename based on that version passes and raises it again.
+        mockMvc.perform(in(tenant, put("/chat/groups/" + groupId), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Archive\",\"version\":" + returnedVersion + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.groups[0].name").value("Archive"))
+                .andExpect(jsonPath("$.data.groups[0].version").value(Integer.parseInt(returnedVersion) + 1));
+    }
+
+    @Test
     @DisplayName("A member may not create a group")
     void member_mayNotCreateAGroup() throws Exception {
         // Act and Assert: the member is refused for the role.
@@ -177,7 +215,7 @@ class ChatSpaceGroupIT extends AbstractTenantIT {
     void unknownGroup_isNotFound() throws Exception {
         // Act and Assert: renaming a group id that names no group answers 404.
         mockMvc.perform(in(tenant, put("/chat/groups/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"Mine\"}"))
+                        "{\"name\":\"Mine\",\"version\":0}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_036"));
     }
@@ -204,7 +242,7 @@ class ChatSpaceGroupIT extends AbstractTenantIT {
 
         // Act and Assert: the rename answers as for a missing group.
         mockMvc.perform(in(tenant, put("/chat/groups/" + foreignGroupId), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"Mine\"}"))
+                        "{\"name\":\"Mine\",\"version\":0}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_036"));
     }
@@ -218,7 +256,7 @@ class ChatSpaceGroupIT extends AbstractTenantIT {
 
         // Act and Assert: the rename answers as for a missing group.
         mockMvc.perform(in(tenant, put("/chat/groups/" + deletedGroupId), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"Mine\"}"))
+                        "{\"name\":\"Mine\",\"version\":0}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_036"));
     }
@@ -268,7 +306,7 @@ class ChatSpaceGroupIT extends AbstractTenantIT {
 
         // Act: the admin updates the channel without a topic.
         mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"release\",\"purpose\":\"GENERAL\"}"))
+                        "{\"name\":\"release\",\"purpose\":\"GENERAL\",\"version\":0}"))
                 .andExpect(status().isOk());
 
         // Assert: the stored topic is gone.
@@ -285,7 +323,7 @@ class ChatSpaceGroupIT extends AbstractTenantIT {
 
         // Act and Assert: an update with a blank topic is refused by the request validation.
         mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"release\",\"purpose\":\"GENERAL\",\"topic\":\"  \"}"))
+                        "{\"name\":\"release\",\"purpose\":\"GENERAL\",\"topic\":\"  \",\"version\":0}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
     }

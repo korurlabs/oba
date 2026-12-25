@@ -45,7 +45,6 @@ import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
 import com.korur.oba.apps.chat.validator.ChatSpaceValidator;
-import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -104,7 +103,6 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     private final ChatSpaceQueryService chatSpaceQueryService;
     private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final ChatSpaceMapper chatSpaceMapper;
-    private final ChatValidator chatValidator;
     private final ChatSpaceValidator chatSpaceValidator;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final AppAccessValidator appAccessValidator;
@@ -141,19 +139,21 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // The organization's live spaces, in its order.
         List<ChatSpace> spaces = chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId);
         // An organization stays within its space limit.
-        chatValidator.ensureSpaceLimitNotReached(spaces.size());
+        chatSpaceValidator.ensureSpaceLimitNotReached(spaces.size());
         // The membership status of each requested user who belongs to the organization.
         Map<UUID, OrganizationMemberStatus> memberStatuses = organizationMemberQueryService.findStatusesByUserIds(
                 organizationId, request.memberIds());
         // Every requested user is an active member of the organization.
-        chatValidator.ensureSpaceMembersActive(request.memberIds(), memberStatuses);
+        chatSpaceValidator.ensureSpaceMembersActive(request.memberIds(), memberStatuses);
         // Every requested user may open Chat.
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, request.memberIds());
         // The new space goes last in the organization's order.
         int position = selectPositionAfterTheLastSpace(spaces);
-        // The space is stored with the caller as its creator.
-        ChatSpace space = chatSpaceRepository.save(chatSpaceMapper.toEntity(organizationId, user.getId(), position,
-                request));
+        // The space is mapped from the request, then placed last and credited to the caller.
+        ChatSpace newSpace = chatSpaceMapper.toEntity(organizationId, request);
+        newSpace.setPosition(position);
+        newSpace.setCreatedBy(user.getId());
+        ChatSpace space = chatSpaceRepository.save(newSpace);
         // The creator is always named, then the requested users, each once.
         List<UUID> peopleToName = buildPeopleToName(user.getId(), request.memberIds());
         // The named people read the new space from now on.
@@ -180,12 +180,17 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // Record which space is renamed; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_UPDATING, spaceId);
 
+        // The space row is locked first, so a second update based on the same version waits and then sees the raised
+        // version.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
+        // An update based on an older version would overwrite another admin's newer name.
+        chatSpaceValidator.ensureSpaceVersionCurrent(space, request.version());
         // The space takes the new name.
         chatSpaceMapper.updateEntity(space, request);
-        // The new name is stored.
-        ChatSpace renamedSpace = chatSpaceRepository.save(space);
+        // The new name is stored and the version raised, so the response carries the version for the next update.
+        ChatSpace renamedSpace = chatSpaceRepository.saveAndFlush(space);
         // Its readers see the new name.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.UPDATED,
                 organizationId, spaceId, List.of()));
@@ -214,7 +219,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // Whether a live channel is still in the space.
         boolean spaceHoldsChannels = chatChannelRepository.existsBySpaceId(spaceId);
         // A space with live channels would hide them from everyone but owners and admins.
-        chatValidator.ensureSpaceEmpty(spaceId, spaceHoldsChannels);
+        chatSpaceValidator.ensureSpaceEmpty(spaceId, spaceHoldsChannels);
         // A deleted space has no readers, so the ones it has now are noted before it goes.
         List<UUID> readersOfTheSpace = chatSpaceQueryService.findMemberIds(spaceId);
         // The space is deleted.
@@ -242,7 +247,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         Map<UUID, OrganizationMemberStatus> memberStatuses = organizationMemberQueryService.findStatusesByUserIds(
                 organizationId, request.userIds());
         // Every requested user is an active member of the organization, agents included.
-        chatValidator.ensureSpaceMembersActive(request.userIds(), memberStatuses);
+        chatSpaceValidator.ensureSpaceMembersActive(request.userIds(), memberStatuses);
         // Every requested user may open Chat.
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, request.userIds());
         // The users are named in one statement; users named already stay as they are and are not counted.
@@ -276,7 +281,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         boolean callerIsOwnerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)
                 .contains(user.getId());
         // Owners and admins take anyone off the list, everyone else only themselves.
-        chatValidator.ensureCanRemoveSpaceMember(spaceId, user.getId(), callerIsOwnerOrAdmin, userId);
+        chatSpaceValidator.ensureCanRemoveSpaceMember(spaceId, user.getId(), callerIsOwnerOrAdmin, userId);
         // The user is taken off the list; a user reached through an organization group keeps reading the space.
         int removedRows = chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, userId);
         // The readers and the removed user hear of it; the removed user's open subscriptions are checked again.
@@ -304,7 +309,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         List<UUID> liveGroups = chatSpaceOrganizationGroupRepository.findLiveOrganizationGroups(organizationId,
                 request.groupIds());
         // Every requested group must be one of them.
-        chatValidator.ensureSpaceOrganizationGroupsLive(request.groupIds(), liveGroups);
+        chatSpaceValidator.ensureSpaceOrganizationGroupsLive(request.groupIds(), liveGroups);
         // Who reads the space before the groups reach anyone.
         List<UUID> readersBefore = chatSpaceQueryService.findMemberIds(spaceId);
         // The groups are assigned in one statement; groups assigned already stay as they are.
@@ -313,7 +318,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // The space's live groups, the new ones included, counted under the space-row lock taken above.
         int groupsOnTheSpace = chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(spaceId);
         // A space carries at most 50 live groups; a refusal rolls the assignment back.
-        chatValidator.ensureSpaceOrganizationGroupLimitNotExceeded(spaceId, groupsOnTheSpace);
+        chatSpaceValidator.ensureSpaceOrganizationGroupLimitNotExceeded(spaceId, groupsOnTheSpace);
         // Who reads the space now that the groups reach their members.
         List<UUID> readersAfter = chatSpaceQueryService.findMemberIds(spaceId);
         // The users the groups brought in are the readers now who did not read the space before.
@@ -349,7 +354,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // The group is taken off the space.
         int removedAssignments = chatSpaceOrganizationGroupRepository.deleteBySpaceIdAndGroupId(spaceId, groupId);
         // Only a group assigned to the space can be taken off it.
-        chatValidator.ensureSpaceOrganizationGroupAssigned(spaceId, groupId, removedAssignments);
+        chatSpaceValidator.ensureSpaceOrganizationGroupAssigned(spaceId, groupId, removedAssignments);
         // Who reads the space now that the group no longer reaches its members.
         List<UUID> readersAfter = chatSpaceQueryService.findMemberIds(spaceId);
         // Members who read the space by no other path lose it; their voice seats go at the next reconciliation.

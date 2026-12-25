@@ -26,6 +26,7 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.chat.constant.controller.ChatControllerResponseConstant;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.service.ChatSpaceGroupService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -105,17 +106,17 @@ public class ChatSpaceGroupController {
     }
 
     /**
-     * Renames a group.
+     * Renames a group, based on the version the client read.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-23
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
      * @param spaceGroupId   ID of the group
-     * @param request        the new name
-     * @return the group's space
+     * @param request        the new name and the version read
+     * @return the group's space, the group with its new version
      */
     @PutMapping(CHAT_GROUPS_PATH + "/{spaceGroupId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -126,14 +127,16 @@ public class ChatSpaceGroupController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Group not found (KAZ_NOT_036)"),
-            @ApiResponse(responseCode = "422", description = "Blank or too long name (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "409", description = "The group was renamed since the version read "
+                    + "(KAZ_STA_049)"),
+            @ApiResponse(responseCode = "422", description = "Blank or too long name, or no version (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatSpaceResponse>> updateGroup(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID spaceGroupId,
-            @Valid @RequestBody ChatSpaceGroupRequest request) {
+            @Valid @RequestBody ChatSpaceGroupUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ChatControllerLogConstant.CHAT_SPACE_GROUP_UPDATE_REQUEST, spaceGroupId);
 

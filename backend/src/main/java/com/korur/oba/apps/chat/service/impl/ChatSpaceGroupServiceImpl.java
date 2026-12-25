@@ -15,6 +15,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -40,7 +41,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-23
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @Service
 @RequiredArgsConstructor
@@ -101,16 +102,18 @@ public class ChatSpaceGroupServiceImpl implements ChatSpaceGroupService {
     @Override
     @Transactional
     public ChatSpaceResponse updateGroup(User user, UUID organizationId, UUID spaceGroupId,
-                                         ChatSpaceGroupRequest request) {
+                                         ChatSpaceGroupUpdateRequest request) {
         // Record which group is renamed; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_GROUP_UPDATING,
                 spaceGroupId);
 
         // The group must be a live group of one of the organization's spaces.
         ChatSpaceGroup group = chatSpaceQueryService.getGroupEntityById(organizationId, spaceGroupId);
+        // A rename based on an older version would overwrite another admin's newer name.
+        chatSpaceValidator.ensureSpaceGroupVersionCurrent(group, request.version());
         // The group takes the new name.
         chatSpaceMapper.updateGroupEntity(group, request);
-        // The new name is stored, so the space read below lists it.
+        // The new name is stored and the version raised, so the space read below lists both.
         chatSpaceGroupRepository.saveAndFlush(group);
         // The space's readers and the online owners and admins see the new name.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.GROUP_UPDATED,

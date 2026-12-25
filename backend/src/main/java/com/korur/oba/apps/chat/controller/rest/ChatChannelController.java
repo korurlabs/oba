@@ -181,12 +181,12 @@ public class ChatChannelController {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-11-18
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
      * @param channelId      ID of the channel
-     * @param request        the name, purpose and topic
-     * @return the updated channel
+     * @param request        the name, purpose and topic, and the version read
+     * @return the updated channel with its new version
      */
     @PutMapping({CHAT_CHANNELS_PATH + "/{channelId}", KAZAN_CHAT_CHANNELS_PATH + "/{channelId}"})
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -203,12 +203,13 @@ public class ChatChannelController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Channel or space group not found (KAZ_NOT_015, KAZ_NOT_036)"),
-            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing purpose, or blank or too "
-                    + "long topic (GEN_VAL_001), visibility DIRECT (KAZ_VAL_065), a voice channel with a purpose "
-                    + "other than GENERAL (KAZ_VAL_112), a change between GENERAL and another purpose, a named space "
-                    + "that is not a live space of the organization, or a group of another space (KAZ_VAL_125)"),
+            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing purpose or version, or "
+                    + "blank or too long topic (GEN_VAL_001), visibility DIRECT (KAZ_VAL_065), a voice channel with a "
+                    + "purpose other than GENERAL (KAZ_VAL_112), a change between GENERAL and another purpose, a named "
+                    + "space that is not a live space of the organization, or a group of another space (KAZ_VAL_125)"),
             @ApiResponse(responseCode = "409", description = "Another live channel holds the requested purpose (KAZ_STA_016), "
-                    + "or a concurrent write took the channel's new slug; retrying succeeds (KAZ_STA_017)"),
+                    + "a concurrent write took the channel's new slug; retrying succeeds (KAZ_STA_017), or the channel "
+                    + "was changed since the version read (KAZ_STA_049)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatChannelResponse>> updateChannel(

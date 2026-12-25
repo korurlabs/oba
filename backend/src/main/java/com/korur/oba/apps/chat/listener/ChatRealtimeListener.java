@@ -326,17 +326,25 @@ public class ChatRealtimeListener {
     @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSpaceChanged(ChatSpaceChangedEvent event) {
-        // Record which space changed and how.
-        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_CHANGE_SIGNALING,
-                event.spaceId(), event.type());
-        // The space's readers, the users the change concerns and the online owners and admins; nobody when the lookup fails.
-        Set<UUID> recipients = findSpaceChangeRecipients(event);
-        // A space is never read by the whole organization, so the signal goes to each recipient's own queue.
-        publishToReaders(event.organizationId(), false, recipients, ChatSpaceSignal.of(event),
-                ChatConstant.SIGNAL_SPACE_CHANGED, event.spaceId());
-        // Record how many users were told.
-        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_CHANGE_SIGNALED,
-                event.spaceId(), recipients.size());
+        try {
+            // Give every log line of this run the same new request id and the space's organization.
+            LoggingMdc.putManaged(LoggingConstant.KEY_REQUEST_ID, UUID.randomUUID().toString());
+            LoggingMdc.putManaged(LoggingConstant.KEY_ORGANIZATION_ID, event.organizationId().toString());
+            // Record which space changed and how.
+            loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_CHANGE_SIGNALING,
+                    event.spaceId(), event.type());
+            // The space's readers, the users the change concerns and the online owners and admins; nobody when the lookup fails.
+            Set<UUID> recipients = findSpaceChangeRecipients(event);
+            // A space is never read by the whole organization, so the signal goes to each recipient's own queue.
+            publishToReaders(event.organizationId(), false, recipients, ChatSpaceSignal.of(event),
+                    ChatConstant.SIGNAL_SPACE_CHANGED, event.spaceId());
+            // Record how many users were told.
+            loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_CHANGE_SIGNALED,
+                    event.spaceId(), recipients.size());
+        } finally {
+            // The executor reuses this thread, so its next task must not log under this run's context.
+            LoggingMdc.clearManagedContext();
+        }
     }
 
     /**
@@ -781,7 +789,7 @@ public class ChatRealtimeListener {
             recipients.addAll(ownersAndAdmins);
         } catch (RuntimeException failure) {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_SPACE_SIGNAL_PUBLISH_FAILED,
-                    failure, event.type(), event.spaceId());
+                    failure, event.type(), event.spaceId(), event.organizationId());
             recipients.clear();
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_CHANGE_RECIPIENTS_FOUND,
