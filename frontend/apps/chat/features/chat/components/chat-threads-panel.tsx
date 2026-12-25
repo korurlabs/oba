@@ -88,8 +88,6 @@ export function ChatThreadsButton({ active, onClick }: { active: boolean; onClic
 }
 
 interface ChatThreadsPanelProps {
-  /** The thread open in the panel, marked in the list. */
-  activeThreadId: string | null;
   onOpen: (threadId: string) => void;
 }
 
@@ -98,7 +96,7 @@ interface ChatThreadsPanelProps {
  * recent activity first, paged by keyset. A list is fetched only while its
  * tab is shown.
  */
-export function ChatThreadsPanel({ activeThreadId, onOpen }: ChatThreadsPanelProps) {
+export function ChatThreadsPanel({ onOpen }: ChatThreadsPanelProps) {
   const t = useTranslations("chat.thread.list");
   const [tab, setTab] = useState<ChatThreadStatus>("ACTIVE");
 
@@ -118,7 +116,6 @@ export function ChatThreadsPanel({ activeThreadId, onOpen }: ChatThreadsPanelPro
             emptyLabel={t(empty)}
             EmptyIcon={Icon}
             enabled={tab === status}
-            activeThreadId={activeThreadId}
             onOpen={onOpen}
           />
         </TabsContent>
@@ -132,11 +129,10 @@ interface ThreadPageProps {
   emptyLabel: string;
   EmptyIcon: LucideIcon;
   enabled: boolean;
-  activeThreadId: string | null;
   onOpen: (threadId: string) => void;
 }
 
-function ThreadPage({ status, emptyLabel, EmptyIcon, enabled, activeThreadId, onOpen }: ThreadPageProps) {
+function ThreadPage({ status, emptyLabel, EmptyIcon, enabled, onOpen }: ThreadPageProps) {
   const t = useTranslations("chat.thread.list");
   const notificationsLabel = useNotificationsLabel();
   const { data: unread } = useChatUnread();
@@ -199,11 +195,9 @@ function ThreadPage({ status, emptyLabel, EmptyIcon, enabled, activeThreadId, on
               <button
                 type="button"
                 onClick={() => onOpen(thread.id)}
-                aria-current={thread.id === activeThreadId ? "true" : undefined}
                 className={cn(
                   "hover:bg-chat-hover flex w-full cursor-pointer items-center gap-2.5 rounded-[2px] px-1.5 py-2 text-left transition-colors",
                   "focus-visible:ring-chat-blue focus-visible:ring-2 focus-visible:outline-none",
-                  thread.id === activeThreadId && "bg-chat-active",
                 )}
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">

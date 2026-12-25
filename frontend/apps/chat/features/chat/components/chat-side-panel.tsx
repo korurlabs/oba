@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
@@ -33,6 +33,9 @@ export function ChatPanelHeading({
   );
 }
 
+/** Marks the open panel, so the search field can move the focus into it. */
+export const CHAT_SIDE_PANEL_ATTRIBUTE = "data-chat-side-panel";
+
 /** The header button of the panel that is open; one panel is open at a time. */
 const OPEN_PANEL_BUTTON = `[${CHAT_PANEL_BUTTON_ATTRIBUTE}][aria-pressed="true"]`;
 
@@ -41,15 +44,19 @@ interface ChatSidePanelProps {
   onClose: () => void;
   /** The members: narrow, and without a title bar, because their groups are the headings. */
   narrow?: boolean;
+  /** Takes the focus when the panel closes, for a panel that no visible header button opened. */
+  returnFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }
 
 /**
  * The place at the right of the messages: a column on a wide screen, a sheet
- * over the messages on a phone. It stands after every message in the Tab order,
- * so it takes the focus when its header button opens it, never by itself.
+ * over the messages on a phone. Opened with its header button it takes the
+ * focus, because it stands after every message in the Tab order; a panel that
+ * shows by itself, or while the reader types a search, leaves the focus where
+ * it is. Escape inside it closes it and gives the focus back.
  */
-export function ChatSidePanel({ title, onClose, narrow = false, children }: ChatSidePanelProps) {
+export function ChatSidePanel({ title, onClose, narrow = false, returnFocusRef, children }: ChatSidePanelProps) {
   const t = useTranslations("chat.thread");
   const isMobile = useIsMobile();
   const panelRef = useRef<HTMLElement>(null);
@@ -61,9 +68,16 @@ export function ChatSidePanel({ title, onClose, narrow = false, children }: Chat
 
   const closeAndReturnFocus = () => {
     // Read before closing: afterwards the button no longer says that its panel is open.
-    const opener = document.querySelector<HTMLElement>(OPEN_PANEL_BUTTON);
+    const opener = returnFocusRef?.current ?? document.querySelector<HTMLElement>(OPEN_PANEL_BUTTON);
     onClose();
     opener?.focus();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    // A menu of the panel stands outside it in the page, but its keys arrive here as well.
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+    event.preventDefault();
+    closeAndReturnFocus();
   };
 
   const bar = (
@@ -80,6 +94,7 @@ export function ChatSidePanel({ title, onClose, narrow = false, children }: Chat
     return (
       <Sheet open onOpenChange={(open) => !open && onClose()}>
         <SheetContent
+          {...{ [CHAT_SIDE_PANEL_ATTRIBUTE]: "" }}
           side="right"
           showCloseButton={false}
           aria-describedby={undefined}
@@ -103,9 +118,11 @@ export function ChatSidePanel({ title, onClose, narrow = false, children }: Chat
   return (
     // Hidden below md until the phone check has run, so a phone never flashes the column.
     <aside
+      {...{ [CHAT_SIDE_PANEL_ATTRIBUTE]: "" }}
       ref={panelRef}
       tabIndex={-1}
       aria-label={title}
+      onKeyDown={onKeyDown}
       className={cn(
         CHAT_SIDE_SURFACE,
         "border-chat-border hidden min-h-0 shrink-0 flex-col border-l outline-none md:flex",
