@@ -51,6 +51,7 @@ public class StalwartCalendarClient {
 
     // The most files the server reads in one call
     private static final int PARSE_LIMIT = 10;
+
     private final StalwartJmapClient jmapClient;
     private final StalwartAnswerReader answerReader;
     private final LoggingService loggingService;
