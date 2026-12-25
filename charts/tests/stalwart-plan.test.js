@@ -110,7 +110,7 @@ test("mailboxes from Oba need an account that holds one right more than its key"
 test("only the setup reaches the Kubernetes API, for the one Secret with the key", () => {
   const text = manifest(accounts);
   const role = documents(text).find((document) => document.includes("\nkind: Role\n"));
-  assert.match(role, /rules:\n {2}- apiGroups: \[""\]\n {4}resources: \[secrets\]\n {4}resourceNames: \[oba-stalwart-accounts\]\n {4}verbs: \[get, patch\]\n$/);
+  assert.match(role, /rules:\n {2}- apiGroups: \[""\]\n {4}resources: \[secrets\]\n {4}resourceNames: \[oba-stalwart-accounts\]\n {4}verbs: \[get, patch\]\n+$/);
   assert.match(text, /\nautomountServiceAccountToken: false\n/);
   const [setup, server] = text.split(/\n {6}containers:\n/).map((part) => part.includes("mountPath: /var/run/secrets/kubernetes.io/serviceaccount"));
   assert.deepEqual([setup, server], [true, false]);
