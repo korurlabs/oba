@@ -16,6 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 // 3. Java SDK
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -45,9 +46,11 @@ import static com.korur.oba.connect.keycloak.constant.client.KeycloakRegistrarCl
  * KeycloakConstant.MAX_ANSWER_BYTES. Each request is one attempt: a failure is thrown to the caller, which asks
  * again on a later run, because a retry here could hand out a second token for the same Mac. Every answer carries
  * a secret, so a failure is logged by path, status and exception type, never with the exception itself, whose
- * message can repeat the answer. A 4xx on the registration token request refuses the identity of one Mac, not the
- * service, so it has its own error code and the caller can go on with the next Mac. The token is returned, never
- * stored or logged here.
+ * message can repeat the answer. Only a status of KeycloakConstant.MAC_REFUSAL_STATUSES on the registration token
+ * request refuses the identity of one Mac, so it has its own error code and the caller can go on with the next
+ * Mac. Every other refusal, such as a 401, a 403 for a missing realm role, a 404 for a realm without the extension
+ * or a 429, refuses the service account for every Mac, so the caller stops. The token is returned, never stored or
+ * logged here.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -100,9 +103,12 @@ public class KeycloakRegistrarClient {
      * @return the token and when it expires
      * @throws ServiceUnavailableException KCK_UPS_001 when a setting of the service account is missing,
      *                                     KCK_UPS_002 when it may not register the organization's Macs at the issuer
-     * @throws BadGatewayException         KCK_UPS_003 when the login server refuses the service account, answers
-     *                                     5xx or cannot be reached, KCK_UPS_004 when its answer cannot be read,
-     *                                     KCK_UPS_005 when it refuses the token of this Mac with a 4xx
+     * @throws BadGatewayException         KCK_UPS_003 when the login server refuses the service account (any
+     *                                     refusal of the sign-in, and a 401, 403, 404, 429 or any other status
+     *                                     outside KeycloakConstant.MAC_REFUSAL_STATUSES on the token request),
+     *                                     answers 5xx or cannot be reached, KCK_UPS_004 when its answer cannot be
+     *                                     read, KCK_UPS_005 when it refuses the identity of this Mac with a status
+     *                                     of KeycloakConstant.MAC_REFUSAL_STATUSES (400)
      */
     public MacRegistrationToken requestRegistrationToken(UUID organizationId, String issuer, String serialNumber,
                                                          String hardwareUuid) {
@@ -116,7 +122,7 @@ public class KeycloakRegistrarClient {
         MultiValueMap<String, String> credentialsForm = buildClientCredentialsForm();
         // A refused sign-in refuses the service account for every Mac, so any refusal is the unavailable server.
         byte[] signInAnswer = sendRequest(KeycloakConstant.TOKEN_PATH, accountHeaders, credentialsForm,
-                ExceptionDomainKeycloakError.UPS_KEYCLOAK_UNAVAILABLE);
+                KeycloakConstant.NO_MAC_REFUSAL_STATUSES);
         KeycloakApiTokenResponse signIn = readAnswer(signInAnswer, KeycloakConstant.TOKEN_PATH,
                 KeycloakApiTokenResponse.class);
         validator.ensureAccessToken(signIn);
@@ -124,9 +130,10 @@ public class KeycloakRegistrarClient {
         HttpHeaders bearerHeaders = buildBearerHeaders(signIn.accessToken());
         KeycloakApiRegistrationTokenRequest macIdentity = new KeycloakApiRegistrationTokenRequest(serialNumber,
                 hardwareUuid);
-        // A 4xx here refuses this Mac's identity only, so the caller can go on with the next Mac.
+        // Only the extension's refusal of a Mac's identity lets the caller go on with the next Mac; a refused
+        // access token or role refuses every Mac.
         byte[] tokenAnswer = sendRequest(KeycloakConstant.REGISTRATION_TOKENS_PATH, bearerHeaders, macIdentity,
-                ExceptionDomainKeycloakError.UPS_KEYCLOAK_MAC_REFUSED);
+                KeycloakConstant.MAC_REFUSAL_STATUSES);
         KeycloakApiRegistrationTokenResponse tokenResponse = readAnswer(tokenAnswer,
                 KeycloakConstant.REGISTRATION_TOKENS_PATH, KeycloakApiRegistrationTokenResponse.class);
         validator.ensureRegistrationToken(tokenResponse);
@@ -183,11 +190,10 @@ public class KeycloakRegistrarClient {
     }
 
     /**
-     * Sends one request; clientErrorRefusal is the error a 4xx answer is thrown as, while a redirect, a 5xx or a
-     * connection failure is always the unavailable server.
+     * Sends one request; a status of macRefusalStatuses refuses one Mac, while any other refusal, a redirect, a 5xx
+     * or a connection failure is the unavailable server.
      */
-    private byte[] sendRequest(String path, HttpHeaders headers, Object body,
-                               ExceptionDomainKeycloakError clientErrorRefusal) {
+    private byte[] sendRequest(String path, HttpHeaders headers, Object body, Set<Integer> macRefusalStatuses) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_REQUEST, path);
         byte[] answer;
         try {
@@ -201,9 +207,10 @@ public class KeycloakRegistrarClient {
                         // A refusal or a redirect is not followed; its body is never read or logged.
                         if (!response.getStatusCode().is2xxSuccessful()) {
                             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, STATUS_REFUSED, path, status);
-                            // A 4xx refuses what was sent; anything else means the server cannot serve now.
-                            if (response.getStatusCode().is4xxClientError()) {
-                                throw new BadGatewayException(clientErrorRefusal);
+                            // Only the extension's refusal of a Mac's identity spares the other Macs; anything
+                            // else means the server cannot serve this service account now.
+                            if (macRefusalStatuses.contains(status)) {
+                                throw new BadGatewayException(ExceptionDomainKeycloakError.UPS_KEYCLOAK_MAC_REFUSED);
                             }
                             throw new BadGatewayException(ExceptionDomainKeycloakError.UPS_KEYCLOAK_UNAVAILABLE);
                         }

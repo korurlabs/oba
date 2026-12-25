@@ -13,6 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.mockito.invocation.Invocation;
@@ -189,9 +190,9 @@ class KeycloakRegistrarClientUnitTest {
         }
 
         @Test
-        @DisplayName("A 4xx for the token of one Mac is reported as a refused Mac")
-        void refusedMacToken_isReportedAsRefusedMac() {
-            // Arrange: the service account signs in, then the login server refuses this Mac's identity.
+        @DisplayName("A 400 for the token of one Mac is reported as a refused Mac")
+        void refusedMacIdentity_isReportedAsRefusedMac() {
+            // Arrange: the service account signs in, then the login extension refuses this Mac's identity.
             answerAccessToken();
             loginServer.expect(requestTo(REGISTRATION_URL)).andRespond(withStatus(HttpStatus.BAD_REQUEST));
 
@@ -199,6 +200,21 @@ class KeycloakRegistrarClientUnitTest {
             assertThatThrownBy(() -> requestToken(ORGANIZATION_ID))
                     .isInstanceOf(BadGatewayException.class)
                     .hasFieldOrPropertyWithValue("errorCode", MAC_REFUSED_CODE);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = HttpStatus.class, names = {"UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "TOO_MANY_REQUESTS"})
+        @DisplayName("A refused access token, a missing role, a realm without the extension or a rate limit on the "
+                + "token request is reported as unavailable")
+        void refusedServiceAccountOnMacToken_isReportedAsUnavailable(HttpStatus status) {
+            // Arrange: the service account signs in, then the token request is refused for every Mac.
+            answerAccessToken();
+            loginServer.expect(requestTo(REGISTRATION_URL)).andRespond(withStatus(status));
+
+            // Act and Assert: the request fails as unavailable, so the caller stops instead of trying more Macs.
+            assertThatThrownBy(() -> requestToken(ORGANIZATION_ID))
+                    .isInstanceOf(BadGatewayException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", UNAVAILABLE_CODE);
         }
 
         @Test

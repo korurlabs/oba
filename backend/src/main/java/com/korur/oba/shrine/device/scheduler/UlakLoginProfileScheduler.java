@@ -40,9 +40,10 @@ import com.korur.oba.shrine.device.service.DeviceLoginProfileService;
  * Mac never stops the rest. Each Mac is claimed under its device lock right before its token is asked for, so two
  * overlapping runs, such as on two API pods during a deploy, never ask for two tokens for one Mac. The claim also
  * keeps a failed Mac off the list for the request interval, so newer Macs move up. A login server that refuses
- * the token of one Mac (KCK_UPS_005) or sends an unreadable answer fails only that Mac. Once this server refuses
- * an organization, its other Macs of the run are claimed without a token request. Once the login server is not
- * set up, refuses the service account, answers 5xx or cannot be reached, the run stops and the next run tries
+ * the identity of one Mac with 400 (KCK_UPS_005) or sends an unreadable answer fails only that Mac. Once this
+ * server refuses an organization, its other Macs of the run are claimed without a token request. Once the login
+ * server is not set up, refuses the service account (any refused sign-in, or a 401, 403, 404, 429 or other refusal
+ * of the token request, KCK_UPS_003), answers 5xx or cannot be reached, the run stops and the next run tries
  * again, so the one scheduler thread is never held for a whole batch of timeouts.
  *
  * @docType STANDARD

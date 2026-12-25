@@ -24,8 +24,8 @@ public enum ExceptionDomainKeycloakError implements ExceptionDomainError {
             "The login server could not be reached. Try again later.", ExceptionCategory.UPS),
     UPS_KEYCLOAK_ANSWER_UNREADABLE("KCK_UPS_004",
             "The login server sent an answer that could not be read.", ExceptionCategory.UPS),
-    // Thrown as 502: the login server is up but answers 4xx for the identity of one Mac, so only that Mac waits
-    // while the other Macs are still served.
+    // Thrown as 502: the login extension refuses the identity of one Mac (KeycloakConstant.MAC_REFUSAL_STATUSES),
+    // so only that Mac waits while the other Macs are still served.
     UPS_KEYCLOAK_MAC_REFUSED("KCK_UPS_005",
             "The login server refused the registration token of one Mac.", ExceptionCategory.UPS);
 
