@@ -55,22 +55,6 @@ public final class MailEventUtil {
     }
 
     /**
-     * Tells whether an event of the user's calendar takes place for them.
-     *
-     * @param event   the event
-     * @param address the user's own address
-     * @return false when they declined, when it was called off, and when it has no time
-     */
-    public static boolean isAttended(StalwartCalendarEvent event, String address) {
-        // What the user answered, if they were invited
-        Optional<Map.Entry<String, StalwartParticipant>> user = findParticipant(event, address);
-        // One that was called off takes place for nobody
-        boolean isHeld = isHeld(event);
-        // The user can have declined it
-        return isComing(user, isHeld);
-    }
-
-    /**
      * Tells whether an event of the user's calendar takes their time.
      *
      * @param event   the event
@@ -78,10 +62,14 @@ public final class MailEventUtil {
      * @return whether it does
      */
     public static boolean isBusy(StalwartCalendarEvent event, String address) {
+        // Their own answer, when they were invited
+        Optional<Map.Entry<String, StalwartParticipant>> user = findParticipant(event, address);
+        // One that was called off takes place for nobody
+        boolean isHeld = isHeld(event);
         // One the user does not go to takes no time
-        boolean isAttended = isAttended(event, address);
+        boolean isComing = isComing(user, isHeld);
         // Nor does a note such as a birthday
-        return takesTime(event, isAttended);
+        return takesTime(event, isComing);
     }
 
     /**
@@ -97,8 +85,8 @@ public final class MailEventUtil {
         // When it starts and ends for this user
         Instant start = event.startsAt(zone);
         Instant end = event.endsAt(zone);
-        // One that ends when the period starts is over; one without a duration counts where it starts
-        return start.isBefore(to) && (end.isAfter(from) || !start.isBefore(from));
+        // Some of it lies between the start and the end of the period
+        return hasPartIn(start, end, from, to);
     }
 
     private static Optional<Map.Entry<String, StalwartParticipant>> selectInvited(StalwartCalendarEvent event,
@@ -132,9 +120,17 @@ public final class MailEventUtil {
         return isHeld;
     }
 
-    private static boolean takesTime(StalwartCalendarEvent event, boolean isAttended) {
+    private static boolean takesTime(StalwartCalendarEvent event, boolean isComing) {
         // The calendar can mark an event as free
-        return isAttended && !MailboxConstant.EVENT_FREE.equals(event.freeBusyStatus());
+        return isComing && !MailboxConstant.EVENT_FREE.equals(event.freeBusyStatus());
+    }
+
+    private static boolean hasPartIn(Instant start, Instant end, Instant from, Instant to) {
+        // A period without a length is the instant it starts at, and what starts then has a part in it
+        boolean isBegun = start.isBefore(to) || start.equals(from);
+        // One that ends when the period starts is over; one without a duration counts where it starts
+        boolean isOver = start.isBefore(from) && !end.isAfter(from);
+        return isBegun && !isOver;
     }
 
     private static boolean isHeld(StalwartCalendarEvent event) {
