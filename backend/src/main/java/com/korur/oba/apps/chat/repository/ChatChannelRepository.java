@@ -94,6 +94,18 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
     boolean existsByOrganizationIdAndSlugAndIdNot(UUID organizationId, String slug, UUID id);
 
     /**
+     * Checks whether a space holds a live channel.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param spaceId ID of the space
+     * @return true while a live channel is in the space
+     */
+    boolean existsBySpaceId(UUID spaceId);
+
+    /**
      * Finds the IDs of the live channels of an organization a user can read,
      * kept to the channels of the apps the user may open. The user must be an
      * ACTIVE member; a channel without a space (Updates, Pull Requests) is

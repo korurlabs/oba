@@ -1,21 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { arrayMove } from "@dnd-kit/sortable";
-import { useTranslations } from "next-intl";
-import { toast } from "sonner";
+import { useMemo } from "react";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { useUpdateUserPreferences } from "@oba/shared/features/users/hooks/use-update-user-preferences";
 import type { UserPreferences } from "@oba/shared/features/users/schema";
-import { ChatChannelPurpose, ChatChannelType, type ChatChannelResponse } from "../schemas";
+import { ChatChannelType, type ChatChannelResponse } from "../schemas";
 import { useChatChannels } from "./use-chat-channels";
 import { useChatOrganizationId } from "./use-chat-messages";
 
 /** Key in `userPreferences`: the reader's channel order per organization, `{ [orgId]: channelId[] }`. */
 const CHAT_CHANNEL_ORDER_KEY = "chatChannelOrder";
-
-/** A burst of moves (Move down, Move down) is saved once, after the last. */
-const ORDER_SAVE_DELAY_MS = 1000;
 
 /** The saved channel order of one organization; empty when none is saved or the value is not a list of ids. */
 export function savedChatChannelOrder(
@@ -53,127 +46,42 @@ export function orderChatChannels(
 }
 
 /**
- * The first text channel the reader can read in their order, of the given
- * purpose when one is given. OWNER and ADMIN see private channels they are
+ * The first text channel the reader can read in their order. OWNER and ADMIN see private channels they are
  * not on (`member` false) and read none of their content, so such a channel
  * is never opened by default; a voice channel holds no messages to open.
  */
 export function firstReadableChatChannel(
   ordered: ChatChannelResponse[],
-  excludeIds: ReadonlySet<string> = new Set(),
-  purpose?: ChatChannelPurpose
+  excludeIds: ReadonlySet<string> = new Set()
 ): ChatChannelResponse | undefined {
   return ordered.find(
     (channel) =>
       channel.member &&
       channel.type === ChatChannelType.TEXT &&
-      !excludeIds.has(channel.id) &&
-      (!purpose || channel.purpose === purpose)
+      !excludeIds.has(channel.id)
   );
 }
 
 /**
- * The reader's channel list in their own order, and the moves that change it.
- * `channels` holds every channel; `listedChannels` only the GENERAL ones,
- * which the channel list shows and moves among. The channels of the other
- * purposes keep their place in the saved order, so a move never needs them.
- *
- * The order is a preference of the user, stored in `userPreferences` through
- * `PUT /users/me` next to the other preferences, which are kept as they are.
- * A move shows at once; the save follows shortly after, and a failed save is
- * toasted, because the new order stays on screen and would otherwise be taken
- * for saved and lost on the next page load.
+ * The channels in the order the reader saved for this organization, which is
+ * a preference of the user (`userPreferences`). Nothing here changes the
+ * saved order.
  */
 export function useChatChannelOrder() {
-  const t = useTranslations("chat.channels");
   const orgId = useChatOrganizationId();
   const channelsQuery = useChatChannels();
   const meQuery = useGetMe();
-  const meResponse = meQuery.data;
-  const updatePreferences = useUpdateUserPreferences();
-
-  const preferences = meResponse?.data?.userPreferences;
-  const savedOrder = useMemo(
-    () => (orgId ? savedChatChannelOrder(preferences, orgId) : []),
-    [preferences, orgId]
-  );
-  // The order of the last move until the saved preferences come back with it.
-  const [localOrder, setLocalOrder] = useState<string[] | null>(null);
+  const preferences = meQuery.data?.data?.userPreferences;
 
   const channels = useMemo(
-    () => orderChatChannels(channelsQuery.data ?? [], localOrder ?? savedOrder),
-    [channelsQuery.data, localOrder, savedOrder]
-  );
-  const listedChannels = useMemo(
-    () => channels.filter((channel) => channel.purpose === ChatChannelPurpose.GENERAL),
-    [channels]
-  );
-
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(saveTimerRef.current), []);
-
-  const { mutateAsync: savePreferences } = updatePreferences;
-  const scheduleSave = useCallback(
-    (order: string[]) => {
-      if (!orgId) return;
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(async () => {
-        try {
-          // Merged into what the server holds when the save starts.
-          await savePreferences((current) => {
-            const byOrganization = current[CHAT_CHANNEL_ORDER_KEY];
-            const orders =
-              byOrganization && typeof byOrganization === "object" ? byOrganization : {};
-            return { ...current, [CHAT_CHANNEL_ORDER_KEY]: { ...orders, [orgId]: order } };
-          });
-        } catch (error) {
-          console.error("[useChatChannelOrder] channel order save failed:", error);
-          toast.error(t("orderSaveError"));
-        }
-      }, ORDER_SAVE_DELAY_MS);
-    },
-    [orgId, savePreferences, t]
-  );
-
-  /**
-   * Moves a channel to the place of another (a drop). The ids are those of the
-   * whole order, so a channel of another purpose between the two keeps its
-   * place relative to the channels around it.
-   */
-  const moveChannel = useCallback(
-    (activeId: string, overId: string) => {
-      const ids = channels.map((channel) => channel.id);
-      const from = ids.indexOf(activeId);
-      const to = ids.indexOf(overId);
-      if (from < 0 || to < 0 || from === to) return;
-      const order = arrayMove(ids, from, to);
-      setLocalOrder(order);
-      scheduleSave(order);
-    },
-    [channels, scheduleSave]
-  );
-
-  /**
-   * Moves a listed channel one place up (-1) or down (+1) among the listed
-   * channels, for the row menu and the keyboard.
-   */
-  const moveChannelBy = useCallback(
-    (channelId: string, offset: -1 | 1) => {
-      const index = listedChannels.findIndex((channel) => channel.id === channelId);
-      const target = listedChannels[index + offset];
-      if (index < 0 || !target) return;
-      moveChannel(channelId, target.id);
-    },
-    [listedChannels, moveChannel]
+    () => orderChatChannels(channelsQuery.data ?? [], orgId ? savedChatChannelOrder(preferences, orgId) : []),
+    [channelsQuery.data, preferences, orgId]
   );
 
   return {
     ...channelsQuery,
     channels,
-    listedChannels,
     /** The saved order is loaded, or could not be: then the channels keep server order. */
     orderKnown: meQuery.isSuccess || meQuery.isError,
-    moveChannel,
-    moveChannelBy,
   };
 }

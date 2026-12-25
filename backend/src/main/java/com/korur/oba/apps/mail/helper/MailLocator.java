@@ -80,8 +80,12 @@ public class MailLocator {
      * @throws NotFoundException NOT_MAIL_FOUND when the id names none of these mailboxes
      */
     public MailLocation locate(OpenMailboxes mailboxes, String mailId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_LOCATING, mailId);
         // Any other id gets the answer for a mail that is not there
-        return mailboxValidator.ensureMail(findLocation(mailboxes, mailId), mailId);
+        MailLocation location = mailboxValidator.ensureMail(findLocation(mailboxes, mailId), mailId);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_LOCATED, mailId,
+                location.mailbox());
+        return location;
     }
 
     /**
@@ -93,8 +97,12 @@ public class MailLocator {
      * @throws NotFoundException NOT_MAIL_FOUND when the id means no draft of the user's own
      */
     public Optional<FoundMail> findDraft(OpenMailboxes mailboxes, String draftId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.DRAFT_FINDING, draftId);
         // Any other mail would be lost, because the new text takes its place
-        return selectDraft(mailboxes, draftId);
+        Optional<FoundMail> draft = selectDraft(mailboxes, draftId);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.DRAFT_FOUND, draftId,
+                draft.isPresent());
+        return draft;
     }
 
     private Optional<FoundMail> selectDraft(OpenMailboxes mailboxes, String draftId) {

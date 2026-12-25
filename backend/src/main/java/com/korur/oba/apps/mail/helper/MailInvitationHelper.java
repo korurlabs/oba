@@ -131,8 +131,7 @@ public class MailInvitationHelper {
      *                           with the user in it
      */
     public void restore(OpenMailboxes mailboxes, EventAnswer answer) {
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.ANSWER_RESTORING,
-                answer.status());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.ANSWER_RESTORING);
         // Only what an undo of Oba can hold
         mailboxValidator.ensureKnownAnswer(answer);
         // The event in the user's own calendar

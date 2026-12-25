@@ -49,5 +49,6 @@ public final class MailboxExceptionLogConstant {
     public static final String PAGE_START_ELSEWHERE = "Mail {} is not in the mailbox of view {}";
     public static final String INVITATION_MAILS_UNREAD =
             "The events are shown without the mails of their invitations: cause={}";
+    public static final String ANSWER_UNKNOWN = "An undo holds an answer that Oba never gave";
     public static final String INVITATION_NOT_FOUND = "The mail or the calendar has no invitation to answer: {}";
 }

@@ -32,4 +32,5 @@ local:
     - KALKAN_URL
     - KAYA_URL
     - DRIVE_URL
+    - CHAT_URL
     - MAIL_URL

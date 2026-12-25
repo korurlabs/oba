@@ -23,6 +23,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     SEC_CANNOT_EDIT_OTHERS_SHARE("KAZ_SEC_009", "Only the author can edit or delete this pull request share.", ExceptionCategory.SEC),
     SEC_NOT_PULL_REQUEST_REVIEWER("KAZ_SEC_010", "Only a reviewer of this pull request share can approve it or withdraw the approval.", ExceptionCategory.SEC),
     SEC_CHAT_NOT_GROUP_OWNER("KAZ_SEC_014", "Only the owner of this group can do this.", ExceptionCategory.SEC),
+    // A member may leave a space, but only owners and admins decide who else reads it.
+    SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED("KAZ_SEC_016", "You can only remove yourself from this space.", ExceptionCategory.SEC),
     // ISO/IEC 27001 6.1.3 f: the risk owner, accountable for the risk, approves its treatment plan and accepts its residual risk; errorValues riskId names the risk.
     SEC_COMPLIANCE_RISK_NOT_OWNER("KAZ_SEC_015", "Only the owner of this risk can approve it.", ExceptionCategory.SEC),
     SEC_PULL_REQUEST_APPROVAL_REFUSED("KAZ_SEC_012", "You cannot approve this pull request. An approver needs a GitHub login on their membership and must not have opened it, pushed to it, authored a commit of it or own the agent that opened it.", ExceptionCategory.SEC),
@@ -343,6 +345,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_TICKET_VERSION_OUTDATED("KAZ_STA_043", "The ticket was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // Device posture evidence records what Kazan saw when it checked a Mac; an edit could make it certify a check that never happened.
     STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN("KAZ_STA_044", "Operate recorded this evidence from a device check, so it cannot be edited.", ExceptionCategory.STA),
+    // Deleting a space would hide its channels from everyone but owners and admins.
+    STA_CHAT_SPACE_NOT_EMPTY("KAZ_STA_045", "Space not empty: move or delete its channels first.", ExceptionCategory.STA),
+    // A full update of a space names the version it read; another stored version means another admin changed it since.
+    STA_CHAT_SPACE_VERSION_OUTDATED("KAZ_STA_049", "The space was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

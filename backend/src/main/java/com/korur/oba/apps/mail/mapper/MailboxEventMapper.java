@@ -88,10 +88,16 @@ public class MailboxEventMapper {
         // Another mail program can hold more answers than Oba gives
         for (MailboxInvitationAnswer answer : MailboxInvitationAnswer.values()) {
             if (answer.getValue().equals(user.get().getValue().participationStatus())) {
-                return new MailboxEventInvitationResponse(answer, mailId);
+                return MailboxEventInvitationResponse.builder()
+                        .answer(answer)
+                        .mailId(mailId)
+                        .build();
             }
         }
-        return new MailboxEventInvitationResponse(null, mailId);
+        return MailboxEventInvitationResponse.builder()
+                .answer(null)
+                .mailId(mailId)
+                .build();
     }
 
     private MailboxEventPlace selectPlace(StalwartCalendarEvent event) {
