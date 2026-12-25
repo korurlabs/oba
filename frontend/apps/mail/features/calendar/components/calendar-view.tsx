@@ -11,7 +11,8 @@ import {
 } from "@oba/shared/lib/date-only";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { Button } from "@oba/ui/sky/button";
-import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
+import { TableLoading } from "@oba/ui/sky/page-states";
+import { MailLoadError } from "@/features/mail/components/mail-load-error";
 import { calendarParams } from "../hooks/calendar-params";
 import { useEvents } from "../hooks/use-events";
 import { daysOfWeek } from "../lib/week";
@@ -28,7 +29,7 @@ export function CalendarView({ today }: { today: string }) {
   const { dayKey } = useDateFormat();
   const [{ week, event: pickedId }, setParams] = useQueryStates(calendarParams);
   const monday = week ?? mondayOfDateOnly(today);
-  const { data, isError, refetch } = useEvents(monday);
+  const { data, error, refetch } = useEvents(monday);
 
   const days = daysOfWeek(
     monday,
@@ -84,13 +85,8 @@ export function CalendarView({ today }: { today: string }) {
           />
         ) : (
           <div className="p-5">
-            {isError ? (
-              <LoadError
-                title={t("loadError")}
-                message={t("loadErrorHint")}
-                retryLabel={t("retry")}
-                onRetry={() => void refetch()}
-              />
+            {error ? (
+              <MailLoadError error={error} onRetry={() => void refetch()} />
             ) : (
               <TableLoading label={t("loading")} />
             )}
