@@ -21,9 +21,11 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
+import com.korur.oba.apps.chat.service.ChatSpaceService;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -33,6 +35,8 @@ class ChatSpaceControllerUnitTest {
 
     @Mock
     private ChatSpaceQueryService chatSpaceQueryService;
+    @Mock
+    private ChatSpaceService chatSpaceService;
 
     private ChatSpaceController controller;
 
@@ -41,7 +45,7 @@ class ChatSpaceControllerUnitTest {
 
     @BeforeEach
     void setUp() {
-        controller = new ChatSpaceController(chatSpaceQueryService, new LoggingService());
+        controller = new ChatSpaceController(chatSpaceQueryService, chatSpaceService, new LoggingService());
     }
 
     @Nested
@@ -64,4 +68,27 @@ class ChatSpaceControllerUnitTest {
             assertThat(response.getBody().data()).containsExactly(space);
         }
     }
+
+    @Nested
+    @DisplayName("createSpace: creating a space")
+    class CreateSpace {
+
+        @Test
+        @DisplayName("The new space is answered with 201")
+        void newSpace_isReturnedWith201() {
+            // Arrange: the service creates the space Board.
+            ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("Board", List.of());
+            ChatSpaceResponse space = ChatSpaceResponse.builder().id(UUID.randomUUID()).name("Board").build();
+            when(chatSpaceService.createSpace(user, organizationId, request)).thenReturn(space);
+
+            // Act: the controller handles the create.
+            ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
+                    controller.createSpace(user, organizationId, request);
+
+            // Assert: the space is answered with 201.
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+            assertThat(response.getBody().data()).isSameAs(space);
+        }
+    }
+
 }
