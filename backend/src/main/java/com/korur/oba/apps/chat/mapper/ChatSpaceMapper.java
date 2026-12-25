@@ -505,6 +505,7 @@ public class ChatSpaceMapper {
         List<UUID> others = new ArrayList<>();
         // Only a named user who is no active member needs their account.
         for (UUID userId : namedUserIds) {
+            // A user without a member summary is looked up by account.
             if (!activeMembers.containsKey(userId)) {
                 others.add(userId);
             }

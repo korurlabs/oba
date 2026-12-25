@@ -164,7 +164,7 @@ class ChatSpaceIT extends AbstractTenantIT {
         jdbcTemplate.update("INSERT INTO kazan.chat_space_organization_groups (space_id, group_id) VALUES (?, ?)",
                 teamSpaceId, groupId);
 
-        // Act and Assert
+        // Act and Assert: the team space counts both readers but names only the member, and the board space nobody
         mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberCount").value(contains(2)))

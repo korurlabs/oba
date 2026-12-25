@@ -238,7 +238,14 @@ class ChatSpaceMapperUnitTest {
         }
     }
 
-    /** A row naming a user on a space. */
+    /**
+     * A row naming a user on a space.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     */
     private static ChatSpaceMember named(ChatSpace space, UUID userId) {
         return ChatSpaceMember.builder().spaceId(space.getId()).userId(userId).build();
     }
