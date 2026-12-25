@@ -58,7 +58,7 @@ export function ChatMembersPopover({ channel }: { channel: ChatChannelResponse }
   );
 }
 
-function MemberList({ enabled, channelId }: { enabled: boolean; channelId: string | null }) {
+function MemberList({ enabled, channelId }: { enabled: boolean; channelId: string }) {
   const t = useTranslations("chat.members");
   const {
     data: listed,
@@ -69,15 +69,15 @@ function MemberList({ enabled, channelId }: { enabled: boolean; channelId: strin
     refetch,
   } = useChatMembers({ enabled, channelId });
   // PRESENCE signals patch the organization's list; the channel's list takes `online` from it.
-  const { data: organizationMembers } = useChatMembers({ enabled: enabled && channelId !== null });
+  const { data: organizationMembers } = useChatMembers({ enabled });
   const members = useMemo(() => {
-    if (channelId === null || !listed || !organizationMembers) return listed;
+    if (!listed || !organizationMembers) return listed;
     const online = new Map(organizationMembers.map((member) => [member.userId, member.online]));
     return listed.map((member) => ({
       ...member,
       online: online.get(member.userId) ?? member.online,
     }));
-  }, [channelId, listed, organizationMembers]);
+  }, [listed, organizationMembers]);
 
   const groups = useMemo(() => {
     const byName = (a: ChatMemberResponse, b: ChatMemberResponse) =>
