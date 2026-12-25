@@ -85,8 +85,8 @@ const adapter: AxiosAdapter = async (config) => {
       data: { success: true, message: "", data: data ?? null },
     };
   }
-  const { status, code, errorValues } = data;
-  const error = code && { code, message: "Refused", errorValues };
+  const { status, code } = data;
+  const error = code && { code, message: "Refused", errorValues: {} };
   const response = {
     status,
     statusText: "",
