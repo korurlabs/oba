@@ -158,6 +158,7 @@ public class ChatSpaceMapper {
      * @return the response
      */
     public ChatSpaceLayoutResponse toLayoutResponse(ChatSpaceResponse space, List<ChatChannel> channels) {
+        // The space as mapped, and each channel with the place and version the save gave it.
         return ChatSpaceLayoutResponse.builder()
                 .space(space)
                 .channels(buildLayoutChannels(channels))
