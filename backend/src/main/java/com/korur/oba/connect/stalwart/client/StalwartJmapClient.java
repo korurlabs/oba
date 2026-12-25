@@ -212,16 +212,18 @@ public class StalwartJmapClient {
 
     private Map<String, JsonNode> selectAnswers(JsonNode answer) {
         Map<String, JsonNode> answers = new HashMap<>();
-        boolean hasRefusedCreation = false;
+        boolean isPartUndone = false;
         // Look at every answer; an error can stand at any place among them
         for (JsonNode methodResponse : answer.path(FIELD_METHOD_RESPONSES)) {
             String callId = methodResponse.path(2).asString("");
-            // Nothing was done here: the creation it builds on was refused, and that answer tells the caller why
-            boolean isWithoutCreation = hasRefusedCreation && StalwartConstant.REFERENCE_MISSING_ERROR.equals(
-                    methodResponse.path(1).path(FIELD_TYPE).asString(""));
+            boolean isError = StalwartConstant.ANSWER_ERROR.equals(methodResponse.path(0).asString(""));
+            String error = methodResponse.path(1).path(FIELD_TYPE).asString("");
+            // Only a caller that named a state gets this, and it knows that the method did nothing
+            boolean isOutdated = isError && StalwartConstant.STATE_CHANGED_ERROR.equals(error);
+            // Nothing was done here: the creation it builds on is not there, and that answer tells the caller why
+            boolean isWithoutCreation = isPartUndone && StalwartConstant.REFERENCE_MISSING_ERROR.equals(error);
             // One refused method fails the request, so no caller goes on with half of an answer
-            if (StalwartConstant.ANSWER_ERROR.equals(methodResponse.path(0).asString("")) && !isWithoutCreation) {
-                String error = methodResponse.path(1).path(FIELD_TYPE).asString("");
+            if (isError && !isOutdated && !isWithoutCreation) {
                 // A mailbox the user may not open is not found, whether it exists or not
                 if (StalwartConstant.MAILBOX_OUT_OF_REACH_ERRORS.contains(error)) {
                     loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, METHOD_OUT_OF_REACH, callId, error);
@@ -241,7 +243,11 @@ public class StalwartJmapClient {
                 // The methods before it were done, and this one perhaps too
                 throw new StalwartOutcomeUnknownException();
             }
-            hasRefusedCreation = hasRefusedCreation || methodResponse.path(1).hasNonNull(FIELD_NOT_CREATED);
+            // The caller looks again, so this is no failure
+            if (isOutdated) {
+                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, METHOD_OUTDATED, callId);
+            }
+            isPartUndone = isPartUndone || isOutdated || methodResponse.path(1).hasNonNull(FIELD_NOT_CREATED);
             // A method can add answers of its own under the same id; the first one is the method's
             if (!answers.containsKey(callId)) {
                 answers.put(callId, methodResponse.path(1));
