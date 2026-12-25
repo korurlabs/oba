@@ -34,12 +34,12 @@ public final class StalwartConstant {
 
     public static final String ANSWER_ERROR = "error";
 
-    // A list was to go on after something that is no longer in it.
-    public static final String PAGE_START_MISSING_ERROR = "anchorNotFound";
-
     // One answer for all of them: whether a mailbox exists is not told to someone who may not open it.
     public static final Set<String> MAILBOX_OUT_OF_REACH_ERRORS = Set.of("accountNotFound", "forbidden",
-            "accountNotSupportedByMethod", "accountReadOnly");
+            "accountNotSupportedByMethod");
+
+    // The user can open this mailbox, but only read it.
+    public static final String ANSWER_READ_ONLY = "accountReadOnly";
 
     public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
     public static final Duration READ_TIMEOUT = Duration.ofSeconds(20);
