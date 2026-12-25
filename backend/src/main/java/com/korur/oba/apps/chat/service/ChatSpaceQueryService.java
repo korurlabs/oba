@@ -120,7 +120,7 @@ public interface ChatSpaceQueryService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-23
-     * @updated 2026-12-24
+     * @updated 2026-12-26
      * @param organizationId the request's organization
      * @param spaceGroupId   ID of the group
      * @return the group

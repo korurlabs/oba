@@ -118,7 +118,7 @@ public class ChatSpaceMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-23
-     * @updated 2026-12-24
+     * @updated 2026-12-26
      * @param organizationId the organization of the space
      * @param request        the create request
      * @return the new group, without its space, position and creator

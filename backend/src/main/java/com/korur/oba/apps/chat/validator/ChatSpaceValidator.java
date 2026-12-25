@@ -294,7 +294,7 @@ public class ChatSpaceValidator {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-23
-     * @updated 2026-12-24
+     * @updated 2026-12-26
      * @param spaceId    the space
      * @param liveGroups the number of live groups the space has now
      * @throws ValidationException VAL_CHAT_SPACE_GROUP_LIMIT_REACHED when the space is at the limit already

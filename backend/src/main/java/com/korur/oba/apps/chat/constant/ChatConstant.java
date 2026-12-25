@@ -319,7 +319,7 @@ public final class ChatConstant {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-23
-     * @updated 2026-12-24
+     * @updated 2026-12-26
      */
     public static final int MAX_GROUPS_PER_SPACE = 50;
 
