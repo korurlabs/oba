@@ -6,14 +6,11 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.mock_data.MovableClock;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,31 +23,6 @@ class MailSendRegisterUnitTest {
 
     private final MovableClock clock = new MovableClock();
     private final MailSendRegister register = new MailSendRegister(new LoggingService(), clock);
-
-    // A clock that stands still until a test moves it.
-    private static final class MovableClock extends Clock {
-
-        private Instant now = Instant.parse("2026-12-24T10:00:00Z");
-
-        private void move(Duration duration) {
-            now = now.plus(duration);
-        }
-
-        @Override
-        public Instant instant() {
-            return now;
-        }
-
-        @Override
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-    }
 
     @Nested
     @DisplayName("Taking a mail in hand")

@@ -57,7 +57,7 @@ public record MailboxWriteRequest(
 
         @Schema(description = "The draft it continues; null when it was never saved", nullable = true,
                 example = "own.eaaaaab")
-        @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN, message = MailboxWriteMessageConstant.DRAFT_ID_WRONG)
+        @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN, message = MailboxConstant.MAIL_ID_REFUSED)
         String draftId,
 
         @Schema(description = "Its files",
@@ -65,6 +65,6 @@ public record MailboxWriteRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = MailboxWriteMessageConstant.FILES_REQUIRED)
         @Size(max = MailboxConstant.FILES_MAX_COUNT, message = MailboxWriteMessageConstant.FILES_TOO_MANY)
-        List<@NotNull(message = MailboxWriteMessageConstant.FILE_ID_WRONG) @Valid MailboxFileRequest> attachments
+        List<@NotNull(message = MailboxConstant.FILE_ID_REFUSED) @Valid MailboxFileRequest> attachments
 ) {
 }

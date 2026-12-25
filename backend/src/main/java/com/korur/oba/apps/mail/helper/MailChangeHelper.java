@@ -130,6 +130,26 @@ public class MailChangeHelper {
     }
 
     /**
+     * Makes sure that a mail can still be put back, without changing anything.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param restore   what it was
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail is gone or was moved again since
+     */
+    public void ensureRestorable(OpenMailboxes mailboxes, MailRestore restore) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHECKING,
+                restore.mailId());
+        // The mail, also when the change deleted it
+        MailLocation location = mailLocator.locate(mailboxes, restore.mailId());
+        // Where it is now
+        Optional<StalwartEmail> email = stalwartMailClient.findEmail(mailboxes.accessToken(), location.accountId(),
+                location.emailId());
+        // A mail that somebody moved on since stays where it is
+        mailboxValidator.ensureStillThere(email, restore);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHECKED, restore.mailId());
+    }
+
+    /**
      * Puts a mail back as it was before a change.
      *
      * @param mailboxes the mailboxes the user's sign-in opened
