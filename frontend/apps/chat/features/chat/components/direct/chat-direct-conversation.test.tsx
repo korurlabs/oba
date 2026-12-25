@@ -9,6 +9,7 @@ import en from "@/locales/en.json";
 // stand-ins; which message the list is asked to show, and when the thread
 // closes, is real.
 const paths = {
+  mobile: "@oba/ui/hooks/use-mobile",
   direct: "../../hooks/use-chat-direct",
   display: "./use-direct-display",
   messages: "../../hooks/use-chat-messages",
@@ -24,6 +25,7 @@ const paths = {
   thread: "../chat-thread-panel",
 };
 const actual = {
+  mobile: { ...(await import("@oba/ui/hooks/use-mobile")) },
   direct: { ...(await import("../../hooks/use-chat-direct")) },
   display: { ...(await import("./use-direct-display")) },
   messages: { ...(await import("../../hooks/use-chat-messages")) },
@@ -45,11 +47,13 @@ interface ListProps {
   renderFooter: (message: unknown) => ReactNode;
 }
 let list: ListProps;
+let mobile: boolean;
 let quoteInThread: (messageId: string) => void;
 const none = () => undefined;
 const conversation = { id: "d-1", kind: "GROUP", memberIds: ["ada", "can"] };
 const withThread = { thread: { threadId: "t-1" }, users: {}, deleted: true, systemEvent: null };
 
+mock.module(paths.mobile, () => ({ ...actual.mobile, useIsMobile: () => mobile }));
 mock.module(paths.direct, () => ({
   ...actual.direct,
   useChatDirectConversation: () => ({ data: conversation, isPending: false, isError: false, error: null }),
@@ -114,6 +118,7 @@ afterAll(() => {
 let consumed: number;
 beforeEach(() => {
   consumed = 0;
+  mobile = false;
 });
 afterEach(cleanup);
 
@@ -167,5 +172,14 @@ describe("ChatDirectConversation", () => {
     await screen.act(() => quoteInThread("m-3"));
     expect(list.jumpTo).toBe("m-3");
     expect(threadShown(screen)).toBe(true);
+  });
+
+  test("on a phone, where the thread covers the conversation, the quoted message closes it", async () => {
+    mobile = true;
+    const screen = await renderLive(page(null));
+    await openThread(screen);
+    await screen.act(() => quoteInThread("m-3"));
+    expect(list.jumpTo).toBe("m-3");
+    expect(threadShown(screen)).toBe(false);
   });
 });
