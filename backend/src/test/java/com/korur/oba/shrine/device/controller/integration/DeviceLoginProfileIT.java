@@ -25,6 +25,7 @@ import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceLoginProfile;
 import com.korur.oba.shrine.device.entity.DeviceLoginSettings;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceLoginProfileRepository;
 import com.korur.oba.shrine.device.repository.DeviceLoginSettingsRepository;
@@ -49,6 +50,16 @@ class DeviceLoginProfileIT extends AbstractTenantIT {
 
     private static final String AUDIT_ROWS = "SELECT count(*) FROM dojo.audit_logs WHERE organization_id = ?::uuid "
             + "AND action = ? AND entity_id = ?::uuid";
+    private static final String AUDIT_ACTION = "DEVICE_LOGIN_PROFILE_RENEWED";
+    private static final String ERROR_CODE = "$.error.code";
+    private static final String DEVICE_NOT_FOUND = "DEV_NOT_001";
+    private static final String DEVICE_NOT_ENROLLED = "DEV_STA_001";
+    private static final String SETTINGS_NOT_FOUND = "DEV_NOT_007";
+    private static final String ISSUER = "https://auth.example.com/realms/staff";
+    private static final String TEAM_ID = "TEAMID0000";
+    private static final String SERIAL_PREFIX = "C02";
+    private static final Instant CERTIFICATE_NOT_AFTER = Instant.parse("2027-12-20T00:00:00Z");
+    private static final Instant ENROLLED_AT = Instant.parse("2026-12-20T08:00:00Z");
 
     @Autowired
     private DeviceRepository deviceRepository;
@@ -71,20 +82,21 @@ class DeviceLoginProfileIT extends AbstractTenantIT {
         UUID organizationId = tenant.organization().getId();
         if (withSettings) {
             deviceLoginSettingsRepository.saveAndFlush(DeviceLoginSettings.builder().organizationId(organizationId)
-                    .issuer("https://auth.example.com/realms/staff").teamId("TEAMID0000").build());
+                    .issuer(ISSUER).teamId(TEAM_ID).build());
         }
         Device device = deviceRepository.saveAndFlush(Device.builder().organizationId(organizationId)
-                .serialNumber("C02" + uniqueSuffix().toUpperCase()).build());
+                .serialNumber(SERIAL_PREFIX + uniqueSuffix().toUpperCase())
+                .status(DeviceStatus.ENROLLED).build());
         deviceEnrollmentRepository.saveAndFlush(DeviceEnrollment.builder()
                 .organizationId(organizationId)
                 .deviceId(device.getId())
                 .status(enrollmentStatus)
                 .identityCertificateSha256(UUID.randomUUID().toString().replace("-", "")
                         + UUID.randomUUID().toString().replace("-", ""))
-                .identityCertificateNotAfter(Instant.parse("2027-12-20T00:00:00Z"))
+                .identityCertificateNotAfter(CERTIFICATE_NOT_AFTER)
                 .attestedSerialNumber(device.getSerialNumber())
                 .attestedUdid(UUID.randomUUID().toString().toUpperCase())
-                .enrolledAt(Instant.parse("2026-12-20T08:00:00Z"))
+                .enrolledAt(ENROLLED_AT)
                 .build());
         deviceLoginProfileRepository.saveAndFlush(DeviceLoginProfile.builder().organizationId(organizationId)
                 .deviceId(device.getId()).requestedAt(Instant.now()).build());
@@ -98,7 +110,7 @@ class DeviceLoginProfileIT extends AbstractTenantIT {
     }
 
     private long auditRows(Tenant tenant, Device device) {
-        return count(AUDIT_ROWS, tenant.id(), "DEVICE_LOGIN_PROFILE_RENEWED", device.getId());
+        return count(AUDIT_ROWS, tenant.id(), AUDIT_ACTION, device.getId());
     }
 
     @Nested
@@ -166,7 +178,7 @@ class DeviceLoginProfileIT extends AbstractTenantIT {
             mockMvc.perform(in(other, MockMvcRequestBuilders.post(pathOf(device)), jwtOf(other.admin().getUser()),
                             null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("DEV_NOT_001"));
+                    .andExpect(jsonPath(ERROR_CODE).value(DEVICE_NOT_FOUND));
 
             // Assert: the claim is as it was.
             assertNotNull(requestedAt(tenant, device));
@@ -183,7 +195,7 @@ class DeviceLoginProfileIT extends AbstractTenantIT {
             mockMvc.perform(in(tenant, MockMvcRequestBuilders.post(pathOf(device)), jwtOf(tenant.admin().getUser()),
                             null))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("DEV_STA_001"));
+                    .andExpect(jsonPath(ERROR_CODE).value(DEVICE_NOT_ENROLLED));
 
             // Assert: the claim and the audit log are as they were.
             assertNotNull(requestedAt(tenant, device));
@@ -201,7 +213,7 @@ class DeviceLoginProfileIT extends AbstractTenantIT {
             mockMvc.perform(in(tenant, MockMvcRequestBuilders.post(pathOf(device)), jwtOf(tenant.admin().getUser()),
                             null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("DEV_NOT_007"));
+                    .andExpect(jsonPath(ERROR_CODE).value(SETTINGS_NOT_FOUND));
 
             // Assert: the claim and the audit log are as they were.
             assertNotNull(requestedAt(tenant, device));

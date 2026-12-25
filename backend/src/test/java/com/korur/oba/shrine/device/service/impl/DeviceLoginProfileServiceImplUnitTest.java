@@ -102,6 +102,8 @@ class DeviceLoginProfileServiceImplUnitTest {
             List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.NOT_NOW);
     private static final int ONE_WAITING_PROFILE = 1;
     private static final int NO_WAITING_PROFILE = 0;
+    private static final String AUDIT_ACTION_RENEWED = "DEVICE_LOGIN_PROFILE_RENEWED";
+    private static final String AUDIT_ENTITY_TYPE = "Device";
 
     @Mock
     private DeviceLoginProfileRepository deviceLoginProfileRepository;
@@ -465,7 +467,7 @@ class DeviceLoginProfileServiceImplUnitTest {
             service.renewLoginProfile(admin, organizationId, deviceId);
 
             // Assert: one audit row names the admin, the action and the Mac.
-            verify(auditLogMapper).toRequest(organizationId, admin.getId(), "DEVICE_LOGIN_PROFILE_RENEWED", "Device",
+            verify(auditLogMapper).toRequest(organizationId, admin.getId(), AUDIT_ACTION_RENEWED, AUDIT_ENTITY_TYPE,
                     deviceId, null, null);
             verify(auditService).logInCurrentTransaction(any());
         }

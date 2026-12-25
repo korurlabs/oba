@@ -59,6 +59,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("Mac login profile endpoint")
 class DeviceLoginProfileControllerUnitTest {
 
+    private static final String RENEW_PATH = "/devices/{deviceId}/login-profile/renew";
+    private static final String DEVICE_ID_PLACEHOLDER = "{deviceId}";
+    private static final String MALFORMED_DEVICE_ID = "not-a-uuid";
+    private static final String HANDLER_NAME = "renewLoginProfile";
+    private static final String ERROR_CODE = "$.error.code";
+    private static final String DEVICE_NOT_FOUND = "DEV_NOT_001";
+    private static final String DEVICE_NOT_ENROLLED = "DEV_STA_001";
+
     private final UUID organizationId = UUID.randomUUID();
     private final UUID deviceId = UUID.randomUUID();
 
@@ -92,8 +100,8 @@ class DeviceLoginProfileControllerUnitTest {
                 .build();
     }
 
-    private String pathOf(UUID device) {
-        return "/devices/" + device + "/login-profile/renew";
+    private String pathOf(Object device) {
+        return RENEW_PATH.replace(DEVICE_ID_PLACEHOLDER, String.valueOf(device));
     }
 
     @Nested
@@ -104,7 +112,7 @@ class DeviceLoginProfileControllerUnitTest {
         @DisplayName("An ADMIN may renew a profile, and so may an OWNER")
         void handler_requiresAdmin() throws NoSuchMethodException {
             // Act: read the access rule of the handler.
-            Method handler = DeviceLoginProfileController.class.getMethod("renewLoginProfile", User.class,
+            Method handler = DeviceLoginProfileController.class.getMethod(HANDLER_NAME, User.class,
                     UUID.class, UUID.class);
 
             // Assert: the handler requires at least an ADMIN.
@@ -133,7 +141,7 @@ class DeviceLoginProfileControllerUnitTest {
             // Act and Assert: the code of the refusal comes back.
             mockMvc.perform(post(pathOf(deviceId)).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("DEV_NOT_001"));
+                    .andExpect(jsonPath(ERROR_CODE).value(DEVICE_NOT_FOUND));
         }
 
         @Test
@@ -146,14 +154,14 @@ class DeviceLoginProfileControllerUnitTest {
             // Act and Assert: the code of the refusal comes back.
             mockMvc.perform(post(pathOf(deviceId)).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("DEV_STA_001"));
+                    .andExpect(jsonPath(ERROR_CODE).value(DEVICE_NOT_ENROLLED));
         }
 
         @Test
         @DisplayName("A device ID that is not a UUID answers 400 and reaches no service")
         void malformedDeviceId_answersBadRequest() throws Exception {
             // Act and Assert: the path is refused before the service.
-            mockMvc.perform(post("/devices/not-a-uuid/login-profile/renew")
+            mockMvc.perform(post(pathOf(MALFORMED_DEVICE_ID))
                             .header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
                     .andExpect(status().isBadRequest());
             verifyNoInteractions(deviceLoginProfileService);
