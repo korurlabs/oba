@@ -10,7 +10,7 @@ import { useSaveAttachment } from "../hooks/use-mail-changes";
 import { useMail } from "../hooks/use-mails";
 import { usePutBackCount, useTextOwner } from "../hooks/use-unsent";
 import { contactLabel } from "../lib/contact";
-import { MailFolder, type ComposeValues, type Mail } from "../schemas";
+import { LONGEST, MailFolder, type ComposeValues, type Mail } from "../schemas";
 import { BlockedMail } from "./blocked-mail";
 import { ComposeForm } from "./compose-form";
 import { MailAvatar } from "./mail-avatar";
@@ -97,7 +97,7 @@ export function MailReader({
             from: mail.mailbox ?? "own",
             to: "",
             subject: mail.subject.startsWith("Fwd: ") ? mail.subject : `Fwd: ${mail.subject}`,
-            text: `\n\n${forwardedLine(mail)}\n\n${mail.text}`,
+            text: `\n\n${forwardedLine(mail)}\n\n${mail.text}`.slice(0, LONGEST.text),
           },
           mail
         )
