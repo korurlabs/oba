@@ -31,7 +31,6 @@ before(async () => {
   writeFileSync(join(account, "token"), "a-token\n");
   writeFileSync(join(account, "namespace"), "oba");
   script = replace(original, "/var/run/secrets/kubernetes.io/serviceaccount", account);
-  script = replace(script, "timeout: 15000", "timeout: 300");
   server = createServer(
     { key: readFileSync(join(account, "ca.key")), cert: readFileSync(join(account, "ca.crt")) },
     (request, response) => {
@@ -62,7 +61,8 @@ function run(respond, secrets = { "oba-keys": ["FIRST", "SECOND"] }) {
         KUBERNETES_SERVICE_PORT: String(server.address().port),
         SECRETS: JSON.stringify(secrets),
       },
-      timeout: 10000,
+      // Longer than the script waits itself, so that a slow computer never decides the result.
+      timeout: 30000,
     });
     let output = "";
     child.stdout.on("data", (part) => (output += part));
@@ -129,9 +129,16 @@ test("fails when the connection closes without an answer", async () => {
 });
 
 test("fails when no answer comes in time", async () => {
-  const { code, output } = await run(() => {});
-  assert.equal(code, 1);
-  assert.match(output, /did not answer in 15 seconds/);
+  const whole = script;
+  // Only here: on a busy computer the first answer can take longer than this.
+  script = replace(script, "timeout: 15000", "timeout: 300");
+  try {
+    const { code, output } = await run(() => {});
+    assert.equal(code, 1);
+    assert.match(output, /did not answer in 15 seconds/);
+  } finally {
+    script = whole;
+  }
 });
 
 test("fails when a later Secret is refused", async () => {

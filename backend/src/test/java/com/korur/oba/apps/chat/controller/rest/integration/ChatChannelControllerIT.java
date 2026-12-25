@@ -59,10 +59,13 @@ class ChatChannelControllerIT extends AbstractTenantIT {
                 + "\"purpose\":\"GENERAL\"}";
     }
 
-    // The update body of a general channel with a fresh name, the given visibility field, or none, and a version.
-    private static String anUpdateBody(String visibilityField, String version) {
+    // The update body of a general channel with a fresh name, the given visibility field, or none, and a version;
+    // a full update names the channel's space, which it keeps.
+    private String anUpdateBody(String channelId, String visibilityField, String version) {
+        String spaceId = jdbcTemplate.queryForObject("SELECT space_id::text FROM kazan.chat_channels WHERE id = ?::uuid",
+                String.class, channelId);
         return "{\"name\":\"release" + uniqueSuffix().substring(0, 8) + "\"," + visibilityField
-                + "\"purpose\":\"GENERAL\",\"version\":" + version + "}";
+                + "\"purpose\":\"GENERAL\",\"spaceId\":\"" + spaceId + "\",\"version\":" + version + "}";
     }
 
     // A public general channel of the tenant, created by the owner; returns its ID.
@@ -130,7 +133,8 @@ class ChatChannelControllerIT extends AbstractTenantIT {
             String channelId = aPublicChannel();
 
             // Act and Assert: the owner changes it without a visibility and it stays public.
-            mockMvc.perform(in(tenant, put(CHANNELS_PATH + "/" + channelId), owner, anUpdateBody("", "0")))
+            mockMvc.perform(in(tenant, put(CHANNELS_PATH + "/" + channelId), owner,
+                            anUpdateBody(channelId, "", "0")))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.visibility").value("PUBLIC"));
         }
@@ -143,7 +147,7 @@ class ChatChannelControllerIT extends AbstractTenantIT {
 
             // Act and Assert: the owner asks for PRIVATE and gets 400.
             mockMvc.perform(in(tenant, put(CHANNELS_PATH + "/" + channelId), owner,
-                            anUpdateBody("\"visibility\":\"PRIVATE\",", "0")))
+                            anUpdateBody(channelId, "\"visibility\":\"PRIVATE\",", "0")))
                     .andExpect(status().isBadRequest());
         }
 
@@ -155,7 +159,7 @@ class ChatChannelControllerIT extends AbstractTenantIT {
 
             // Act and Assert: the owner asks for DIRECT and gets 422 KAZ_VAL_065.
             mockMvc.perform(in(tenant, put(CHANNELS_PATH + "/" + channelId), owner,
-                            anUpdateBody("\"visibility\":\"DIRECT\",", "0")))
+                            anUpdateBody(channelId, "\"visibility\":\"DIRECT\",", "0")))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value(DIRECT_NOT_ALLOWED));
         }
@@ -169,7 +173,8 @@ class ChatChannelControllerIT extends AbstractTenantIT {
                     channelId);
 
             // Act and Assert: the update from the old copy is refused with the outdated-version code.
-            mockMvc.perform(in(tenant, put(CHANNELS_PATH + "/" + channelId), owner, anUpdateBody("", "0")))
+            mockMvc.perform(in(tenant, put(CHANNELS_PATH + "/" + channelId), owner,
+                            anUpdateBody(channelId, "", "0")))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.error.code").value(VERSION_OUTDATED));
             // Assert: the newer name is kept.
@@ -184,13 +189,13 @@ class ChatChannelControllerIT extends AbstractTenantIT {
             // Arrange: a first update answers the raised version.
             String channelId = aPublicChannel();
             String returnedVersion = read(mockMvc.perform(in(tenant, put(CHANNELS_PATH + "/" + channelId), owner,
-                            anUpdateBody("", "0")))
+                            anUpdateBody(channelId, "", "0")))
                     .andExpect(status().isOk())
                     .andReturn(), "$.data.version");
 
             // Act: a second update based on that version passes.
             String secondVersion = read(mockMvc.perform(in(tenant, put(CHANNELS_PATH + "/" + channelId), owner,
-                            anUpdateBody("", returnedVersion)))
+                            anUpdateBody(channelId, "", returnedVersion)))
                     .andExpect(status().isOk())
                     .andReturn(), "$.data.version");
 
