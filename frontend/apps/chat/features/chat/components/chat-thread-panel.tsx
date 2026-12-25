@@ -236,7 +236,7 @@ export function ChatThreadColumn({ open, takeFocus = false, onClose, children }:
         {...{ [CHAT_THREAD_PANEL_ATTRIBUTE]: "" }}
         aria-label={t("panelLabel")}
         style={{ width }}
-        className={cn(CHAT_SIDE_SURFACE, "hidden min-h-0 shrink-0 flex-col md:flex")}
+        className={cn(CHAT_SIDE_SURFACE, "hidden min-h-0 shrink-0 flex-col outline-none focus-visible:ring-chat-blue focus-visible:ring-2 focus-visible:ring-inset md:flex")}
       >
         {children}
       </aside>
