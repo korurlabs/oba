@@ -97,7 +97,8 @@ public class StalwartJmapClient {
      * @param capabilities the capabilities the methods belong to
      * @param calls        the methods
      * @return the answer to each call
-     * @throws NotFoundException   when a call names a mailbox the user may not open
+     * @throws NotFoundException   when a call names a mailbox the user may not open, or a list is to go on after
+     *                             something it no longer has
      * @throws ForbiddenException  when a call changes a mailbox the user may only read
      * @throws BadGatewayException when the server refuses a method or leaves one unanswered
      */
@@ -207,6 +208,11 @@ public class StalwartJmapClient {
                 if (StalwartConstant.MAILBOX_OUT_OF_REACH_ERRORS.contains(error)) {
                     loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, METHOD_OUT_OF_REACH, callId, error);
                     throw new NotFoundException(ExceptionDomainStalwartError.NOT_MAILBOX_FOUND);
+                }
+                // The mail the page goes on after was moved or deleted meanwhile, so the web app starts again
+                if (StalwartConstant.PAGE_START_MISSING_ERROR.equals(error)) {
+                    loggingService.info(LOG_PREFIX, LogLayer.CLIENT, PAGE_START_GONE, callId);
+                    throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
                 }
                 // A mailbox the user may only read is known to them, so they are told that they may not change it
                 if (StalwartConstant.ANSWER_READ_ONLY.equals(error)) {
