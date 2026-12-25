@@ -46,9 +46,12 @@ function ChatFrameMenu({ children }: { children: ReactNode }) {
       <SheetContent
         side="left"
         showCloseButton={false}
-        // The first button is not focused, because its tooltip would cover the rows.
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        className="w-auto max-w-[calc(100vw-2rem)] flex-row gap-0 border-0 p-0"
+        // The sheet itself takes the focus: on the first button its tooltip would cover the rows.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+        }}
+        className="w-auto max-w-[calc(100vw-2rem)] flex-row gap-0 border-0 p-0 outline-none"
       >
         <SheetHeader className="sr-only">
           <SheetTitle>{labels.menu}</SheetTitle>
