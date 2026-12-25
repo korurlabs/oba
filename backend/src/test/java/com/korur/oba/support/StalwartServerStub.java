@@ -38,6 +38,7 @@ public final class StalwartServerStub implements AutoCloseable {
     private final Map<String, List<String>> accountsByToken = new HashMap<>();
     private final Map<String, List<String>> answersByMethod = new HashMap<>();
     private final Map<String, String> refusalsByMethod = new HashMap<>();
+    private final Map<String, Runnable> actionsByMethod = new HashMap<>();
     private final Map<String, StoredBlob> blobs = new HashMap<>();
     private final List<ReceivedRequest> requests = new CopyOnWriteArrayList<>();
     private final List<JsonNode> calls = new CopyOnWriteArrayList<>();
@@ -92,6 +93,11 @@ public final class StalwartServerStub implements AutoCloseable {
     /** Refuses a method with this JMAP error until it gets an answer. */
     public void refuseMethod(String method, String error) {
         refusalsByMethod.put(method, error);
+    }
+
+    /** Does something every time the method is called, before it is answered. */
+    public void onCall(String method, Runnable action) {
+        actionsByMethod.put(method, action);
     }
 
     /** Answers every upload with this from now on. */
@@ -170,6 +176,9 @@ public final class StalwartServerStub implements AutoCloseable {
             calls.add(call);
             String method = call.path(0).asString("");
             String callId = call.path(2).asString("");
+            if (actionsByMethod.containsKey(method)) {
+                actionsByMethod.get(method).run();
+            }
             String accountId = call.path(1).path("accountId").asString("");
             List<String> answers = answersByMethod.get(method);
             if (!accountId.isEmpty() && !accountsByToken.get(token).contains(accountId)) {

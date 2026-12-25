@@ -189,6 +189,22 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures no earlier request may still be sending a mail.
+     *
+     * @param isSettled whether it is known what became of the earlier request, or there was none
+     * @param messageId the id both requests carry
+     * @throws BadGatewayException UPS_SENDING_UNCLEAR when the mail server may still be working on it
+     */
+    public void ensureSettled(boolean isSettled, String messageId) {
+        // Sending it now could send it twice
+        if (!isSettled) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_UNSETTLED,
+                    messageId);
+            throw new BadGatewayException(ExceptionDomainMailError.UPS_SENDING_UNCLEAR);
+        }
+    }
+
+    /**
      * Ensures a mail that is continued or replaced is a draft of the user's own.
      *
      * @param mail the mail

@@ -1,6 +1,7 @@
 package com.korur.oba.apps.mail.constant;
 
 // 3. Java SDK
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -71,6 +72,8 @@ public final class MailboxConstant {
     // One bare address: no name, no list and no comment, which mail headers allow and a recipient here is not.
     public static final Pattern ADDRESS = Pattern.compile(
             "[^\\s\\p{Cntrl}@<>\"(),:;\\[\\]\\\\]{1,64}@[\\p{L}\\p{N}-]+(\\.[\\p{L}\\p{N}-]+)+");
+    // How long a request without an answer may still be at work on the mail server, with room to spare.
+    public static final Duration SENDING_SETTLE_PERIOD = Duration.ofMinutes(2);
 
     // The JMAP marks every mail program knows.
     public static final String KEYWORD_SEEN = "$seen";

@@ -321,4 +321,26 @@ class MailboxValidatorUnitTest {
                     .isInstanceOf(NotFoundException.class);
         }
     }
+
+    @Nested
+    @DisplayName("A request after one without an answer")
+    class EnsureSettled {
+
+        @Test
+        @DisplayName("When the earlier one is settled it goes on")
+        void allowedRequest_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureSettled(true, "send-1@example.test"))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("While the earlier one is open it is told to ask again")
+        void otherRequest_isUnclear() {
+            // Act and Assert: the mail could be sent twice.
+            assertThatThrownBy(() -> bench.validator.ensureSettled(false, "send-1@example.test"))
+                    .isInstanceOf(BadGatewayException.class)
+                    .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
+        }
+    }
 }

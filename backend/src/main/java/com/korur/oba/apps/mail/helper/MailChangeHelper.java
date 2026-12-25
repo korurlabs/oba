@@ -113,6 +113,23 @@ public class MailChangeHelper {
     }
 
     /**
+     * Puts a mail in the trash that nobody needs to get back.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param location  the mail
+     * @param folders   the folders of its mailbox
+     * @throws NotFoundException NOT_MAIL_FOUND when the mail is gone
+     */
+    public void discard(OpenMailboxes mailboxes, MailLocation location, MailFolders folders) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGING, location);
+        // The mail server empties the trash by itself after a while
+        String trashId = findOrCreateFolder(mailboxes, location.accountId(), folders, MailboxConstant.ROLE_TRASH);
+        // It leaves every folder it was in
+        update(mailboxes, location, Map.of(FIELD_MAILBOX_IDS, Map.of(trashId, true)));
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGED, location);
+    }
+
+    /**
      * Puts a mail back as it was before a change.
      *
      * @param mailboxes the mailboxes the user's sign-in opened

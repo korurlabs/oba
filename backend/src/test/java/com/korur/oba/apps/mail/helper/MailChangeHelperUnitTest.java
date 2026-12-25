@@ -17,8 +17,10 @@ import java.util.Map;
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
@@ -209,6 +211,39 @@ class MailChangeHelperUnitTest {
             // Assert: JMAP takes a mark away with null.
             assertThat(lastChange()).isEqualTo("{\"keywords/$seen\":null}");
             assertThat(restore).isEqualTo(new MailRestore("own.m1", List.of(), null, Map.of("$seen", true)));
+        }
+    }
+
+    @Nested
+    @DisplayName("Throwing away")
+    class Discard {
+
+        private final MailLocation location = new MailLocation(MailboxKey.OWN, MailTestBench.AYLA_ACCOUNT, "m1");
+
+        private void discard() {
+            helper.discard(bench.accessHelper.open(), location, new MailFolders(
+                    bench.mailClient.listMailboxes(MailTestBench.AYLA, MailTestBench.AYLA_ACCOUNT)));
+        }
+
+        @Test
+        @DisplayName("The mail is in the trash and nowhere else")
+        void mail_goesToTheTrash() {
+            // Act: throw it away.
+            discard();
+
+            // Assert: every other folder is gone.
+            assertThat(bench.stalwart.callsOf("Email/set").getFirst().path("update").path("m1").toString())
+                    .isEqualTo("{\"mailboxIds\":{\"f-trash\":true}}");
+        }
+
+        @Test
+        @DisplayName("A mail that is gone is not found")
+        void goneMail_throwsNotFound() {
+            // Arrange: destroyed in between.
+            bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"notFound\"}}}");
+
+            // Act and Assert: nothing to throw away.
+            assertThatThrownBy(this::discard).isInstanceOf(NotFoundException.class);
         }
     }
 

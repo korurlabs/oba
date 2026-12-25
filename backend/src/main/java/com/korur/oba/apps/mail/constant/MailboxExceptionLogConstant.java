@@ -25,6 +25,9 @@ public final class MailboxExceptionLogConstant {
     public static final String FOLDER_NOT_ALLOWED = "Mail cannot be moved to {}";
     public static final String SENDER_NOT_ALLOWED = "The user may not send from {}";
     public static final String RECIPIENT_INVALID = "A mail to send has no valid recipient";
+    public static final String SENDING_UNCLEAR = "It is not known whether the mail server took mail {}";
+    public static final String SENDING_UNSETTLED = "An earlier request may still be sending mail {}";
+    public static final String SENDING_UNREAD = "Mail {} was sent, but its sending could not be read: cause={}";
     public static final String SEND_ID_MISSING = "A mail to send came without an id of its own";
     public static final String DRAFT_NOT_FOUND = "The user has no draft {}";
     public static final String SENDING_NOT_CANCELED = "Submission {} had already left";
