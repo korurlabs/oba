@@ -10,9 +10,16 @@ import org.junit.jupiter.params.provider.CsvSource;
 // 2. Third-party
 import tools.jackson.databind.json.JsonMapper;
 
+// 3. Java SDK
+import java.util.List;
+import java.util.Map;
+
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
+import com.korur.oba.connect.stalwart.dto.StalwartEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,6 +56,47 @@ class MailEventUtilUnitTest {
         void otherAddress_isNotFound(String address) {
             // Act and Assert: nobody.
             assertThat(MailEventUtil.findParticipant(event("accepted", ""), address)).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the calendar file of a mail")
+    class FindCalendarFile {
+
+        private static final long LIMIT = MailboxConstant.TEXT_MAX_BYTES;
+
+        private static StalwartEmail mail(StalwartEmailPart... files) {
+            return JsonMapper.builder().build().convertValue(Map.of("id", "m1", "attachments", List.of(files)),
+                    StalwartEmail.class);
+        }
+
+        private static StalwartEmailPart file(String blobId, String type, long size) {
+            return new StalwartEmailPart("1", blobId, size, "invite.ics", type);
+        }
+
+        @Test
+        @DisplayName("The first one among its files is the invitation")
+        void calendarFile_isFound() {
+            // Arrange: another file before it, and a second calendar file behind it.
+            StalwartEmail mail = mail(file("b1", "application/pdf", 10), file("b2", "Text/Calendar", LIMIT),
+                    file("b3", "text/calendar", 10));
+
+            // Act and Assert: however its type is written.
+            assertThat(MailEventUtil.findCalendarFile(mail)).map(StalwartEmailPart::blobId).contains("b2");
+        }
+
+        @Test
+        @DisplayName("One that is far too large is not read")
+        void hugeFile_isLeftOut() {
+            // Act and Assert: a stranger could send anything.
+            assertThat(MailEventUtil.findCalendarFile(mail(file("b1", "text/calendar", LIMIT + 1)))).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail without files has none")
+        void noFiles_areNoInvitation() {
+            // Act and Assert: most mails.
+            assertThat(MailEventUtil.findCalendarFile(mail())).isEmpty();
         }
     }
 

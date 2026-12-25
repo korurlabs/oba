@@ -292,4 +292,28 @@ class StalwartMailClientUnitTest {
             assertThat(stalwart.callsOf("Email/get").getFirst().path("maxBodyValueBytes").asInt()).isEqualTo(1000);
         }
     }
+
+    @Nested
+    @DisplayName("Finding mails by their subject")
+    class FindEmailsBySubject {
+
+        @Test
+        @DisplayName("One of the subjects is enough, and the newest comes first")
+        void mails_areFoundByOneOfTheSubjects() {
+            // Arrange: the read returns them the other way round.
+            stalwart.answerMethod("Email/query", "{\"ids\":[\"m2\",\"m1\"]}");
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"},{\"id\":\"m2\"}]}");
+
+            // Act: look for two subjects.
+            List<StalwartEmail> emails = client.findEmailsBySubject(TOKEN, ACCOUNT, List.of("Budget", "Plan"), 20);
+
+            // Assert: in the order of the query, which asked for either and for no more than wanted.
+            assertThat(emails).extracting(StalwartEmail::id).containsExactly("m2", "m1");
+            JsonNode query = stalwart.callsOf("Email/query").getFirst();
+            assertThat(query.path("filter").path("operator").asString()).isEqualTo("OR");
+            assertThat(query.path("filter").path("conditions").toString())
+                    .isEqualTo("[{\"subject\":\"Budget\"},{\"subject\":\"Plan\"}]");
+            assertThat(query.path("limit").asInt()).isEqualTo(20);
+        }
+    }
 }
