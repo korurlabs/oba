@@ -239,10 +239,7 @@ describe("chatChannelUpdateRequest", () => {
 
   it("sends no group when a grouped channel leaves it", () => {
     const grouped = chatChannel({ spaceId: "s1", spaceGroupId: "g1" });
-    expect(chatChannelUpdateRequest(grouped, draft({ spaceId: "s1" }))).toMatchObject({
-      spaceId: "s1",
-      spaceGroupId: null,
-    });
+    expect(chatChannelUpdateRequest(grouped, draft({ spaceId: "s1" })).spaceGroupId).toBeNull();
   });
 
   it("sends no place for a channel with a purpose", () => {
@@ -457,10 +454,9 @@ describe("chatChannelUpdateChanged", () => {
   });
 
   it("is true for another space or group", () => {
-    expect(chatChannelUpdateChanged(publicChannel, initial, draft({ spaceId: "s2" }))).toBe(true);
-    expect(chatChannelUpdateChanged(publicChannel, initial, draft({ spaceGroupId: "g1" }))).toBe(
-      true
-    );
+    for (const moved of [draft({ spaceId: "s2" }), draft({ spaceGroupId: "g1" })]) {
+      expect(chatChannelUpdateChanged(publicChannel, initial, moved)).toBe(true);
+    }
   });
 
   it("is false when the draft went back to public with the authors still picked", () => {

@@ -16,6 +16,7 @@ import { EmptyState, InlineError } from "@/components/kazan/EmptyState";
 import { toast } from "@/components/ui/toast";
 import { useThemeColors } from "@/components/ui/use-theme-colors";
 import { useChatChannels } from "@/hooks/queries/chat";
+import { ChatChannelChangedError } from "@/hooks/queries/chatApi";
 import { chatChannelErrorMessage, useUpdateChatChannel } from "@/hooks/queries/chatMutations";
 import { useOnlineWriteGuard } from "@/hooks/useOnlineWriteGuard";
 import { useTranslation, type TranslationKey } from "@/i18n";
@@ -31,7 +32,9 @@ import {
  * its purpose. A public channel made private takes the members picked here,
  * everyone who wrote in it preselected; a private channel made public loses
  * its member list and shows its past to everyone. The values are taken when
- * the sheet opens, so a refetch of the channel does not wipe the edits.
+ * the sheet opens, so a refetch of the channel does not wipe the edits. When
+ * someone else changed the channel meanwhile nothing is saved, and the sheet
+ * starts again from the channel as it is now.
  */
 export default function EditChannelSheet() {
   const { t } = useTranslation();
@@ -81,6 +84,12 @@ export default function EditChannelSheet() {
           setSaved(true);
         },
         onError: (error: Error) => {
+          if (error instanceof ChatChannelChangedError) {
+            setOpened(error.current);
+            setDraft(chatChannelUpdateDraft(error.current));
+            setFormError(t("chatChannelErrorOutdated"));
+            return;
+          }
           // Deleted meanwhile, or the reader lost access: nothing is left to change.
           if (isApiError(error, CHAT_ERROR_CODES.channelNotFound)) {
             toast.error(chatChannelErrorMessage(error));

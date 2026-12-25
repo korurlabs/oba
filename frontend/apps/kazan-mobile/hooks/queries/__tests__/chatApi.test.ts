@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
+import { AxiosError, getAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
 
 import { CHANNEL_ID, chatMessage } from "@/components/chat/__tests__/chatFixtures";
 
@@ -38,8 +38,14 @@ mock.module("expo-auth-session", () => ({
 const { ORGANIZATION_HEADER, api } = await import("@/lib/api");
 const { clearActiveOrganizationId, setActiveOrganizationId } =
   await import("@/lib/organizationStore");
-const { createChatMessage, deleteChatChannel, listChatMembers, updateChatChannel } =
-  await import("@/hooks/queries/chatApi");
+const {
+  ChatChannelChangedError,
+  createChatMessage,
+  deleteChatChannel,
+  listChatMembers,
+  saveChatChannel,
+  updateChatChannel,
+} = await import("@/hooks/queries/chatApi");
 const { isApiError } = await import("@/lib/api");
 
 describe("createChatMessage", () => {
@@ -103,6 +109,9 @@ const UPDATED_PRIVATE_BODY = {
   pagination: null,
   error: null,
 };
+
+/** The fields of an update that a channel keeps from before. */
+const PLACE = { spaceId: "s1", spaceGroupId: null, topic: null, version: 3 };
 
 const DELETED_BODY = {
   success: true,
@@ -174,10 +183,7 @@ describe("channel management requests", () => {
       visibility: "PRIVATE",
       purpose: "GENERAL",
       memberIds: undefined,
-      spaceId: "s1",
-      spaceGroupId: null,
-      topic: null,
-      version: 3,
+      ...PLACE,
     });
 
     expect(channel.visibility).toBe("PRIVATE");
@@ -189,10 +195,7 @@ describe("channel management requests", () => {
       name: "zz-u1-throwaway-1794412572-renamed",
       visibility: "PRIVATE",
       purpose: "GENERAL",
-      spaceId: "s1",
-      spaceGroupId: null,
-      topic: null,
-      version: 3,
+      ...PLACE,
     });
   });
 
@@ -204,13 +207,35 @@ describe("channel management requests", () => {
       visibility: "PRIVATE",
       purpose: "GENERAL",
       memberIds: ["da554751-f027-495c-8019-aa3898742ec3"],
-      spaceId: "s1",
-      spaceGroupId: null,
-      topic: null,
-      version: 3,
+      ...PLACE,
     }).catch((caught: unknown) => caught);
 
     expect(isApiError(error, "KAZ_VAL_051")).toBe(true);
+  });
+
+  describe("a save based on an outdated version", () => {
+    const refusal = { code: "KAZ_STA_050", message: "changed meanwhile", errorValues: {} };
+
+    /** Saves the channel, is refused as outdated, and then finds `channels` in the list. */
+    function saveOutdated(channels: unknown[]): Promise<unknown> {
+      answer(409, { ...DELETED_BODY, success: false, error: refusal });
+      const refuse = getAdapter(api.defaults.adapter);
+      answer(200, { ...UPDATED_PRIVATE_BODY, data: channels });
+      const list = getAdapter(api.defaults.adapter);
+      api.defaults.adapter = (config) => (config.method === "put" ? refuse(config) : list(config));
+      const update = { name: "x", visibility: "PUBLIC", purpose: "GENERAL", ...PLACE } as const;
+      return saveChatChannel(THROWAWAY_ID, update).catch((caught: unknown) => caught);
+    }
+
+    it("tells how the channel is now", async () => {
+      const error: unknown = await saveOutdated([UPDATED_PRIVATE_BODY.data]);
+      expect(error).toBeInstanceOf(ChatChannelChangedError);
+      expect((error as ChatChannelChangedError).current.version).toBe(4);
+    });
+
+    it("stays the server's refusal when the channel is gone", async () => {
+      expect(isApiError(await saveOutdated([]), "KAZ_STA_050")).toBe(true);
+    });
   });
 
   it("deletes the channel, whose answer has no data", async () => {

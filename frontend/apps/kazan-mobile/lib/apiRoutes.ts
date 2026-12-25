@@ -10,10 +10,8 @@
 const encode = (value: string): string => encodeURIComponent(value);
 
 /**
- * The chat reads and message writes both surfaces serve: `/chat` for Chat
- * holders and `/kazan/chat` for Kazan holders. Each surface checks its own
- * app and then the channel's: Updates and Pull Requests need Kazan, every
- * other channel needs Chat.
+ * The chat reads and message writes both surfaces serve. Each surface checks its own app and then
+ * the channel's: Updates and Pull Requests need Kazan, every other channel needs Chat.
  */
 function chatSurfaceRoutes(base: "/chat" | "/kazan/chat") {
   return {

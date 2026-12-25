@@ -372,39 +372,26 @@ describe("chat spaces", () => {
     expect(chatDefaultSpace([])).toBeNull();
   });
 
-  it("adds up the unread messages of a space's channels", () => {
+  it("adds up the unread messages of a space's channels and of the threads in them", () => {
+    const entry = (id: string, channelId: string, count: number) => ({
+      id,
+      channelId,
+      unread: count,
+      mentionCount: 0,
+      lastReadMessageId: null,
+      lastReadAt: null,
+    });
     const unread = {
       channels: [
-        {
-          id: "top",
-          channelId: "top",
-          unread: 2,
-          mentionCount: 0,
-          lastReadMessageId: null,
-          lastReadAt: null,
-        },
-        {
-          id: "grouped",
-          channelId: "grouped",
-          unread: 3,
-          mentionCount: 1,
-          lastReadMessageId: null,
-          lastReadAt: null,
-        },
-        {
-          id: "other",
-          channelId: "other",
-          unread: 7,
-          mentionCount: 0,
-          lastReadMessageId: null,
-          lastReadAt: null,
-        },
+        entry("top", "top", 2),
+        entry("grouped", "grouped", 3),
+        entry("other", "other", 7),
       ],
-      threads: [],
-      total: 12,
-      mentionTotal: 1,
+      threads: [entry("t1", "top", 4), entry("t2", "other", 5)],
+      total: 21,
+      mentionTotal: 0,
     };
-    expect(chatSpaceUnread([top, grouped, other], "s1", unread)).toBe(5);
+    expect(chatSpaceUnread([top, grouped, other], "s1", unread)).toBe(9);
     expect(chatSpaceUnread([top], "s1", undefined)).toBe(0);
   });
 });

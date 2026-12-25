@@ -78,6 +78,8 @@ export const CHAT_ERROR_CODES = {
   threadExists: "KAZ_STA_013",
   /** Another live channel holds the purpose (409). */
   channelPurposeTaken: "KAZ_STA_016",
+  /** The channel was changed since the version the update names (409); nothing was saved. */
+  channelOutdated: "KAZ_STA_050",
   /** A purpose other than GENERAL on a private channel (422). */
   channelPurposePrivate: "KAZ_VAL_053",
   /** `memberIds` sent in a channel update that does not make the channel private (422). */

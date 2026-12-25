@@ -100,12 +100,9 @@ export function chatDefaultSpace(spaces: readonly ChatSpace[]): ChatSpace | null
 }
 
 /**
- * The general channels of one space as the server lays them out: the
- * channels outside a group first, then each group in its order, every
- * channel in server order. A channel whose group the space no longer lists
- * counts as ungrouped, and a group without a channel is left out. Without a
- * space (an API from before spaces, or a member without Chat) every general
- * channel forms one block.
+ * The general channels of one space in server order: the ungrouped ones first, then each group. A
+ * channel whose group the space no longer lists counts as ungrouped, and an empty group is left
+ * out. Without a space (a member without Chat) every general channel forms one block.
  */
 export function chatSpaceSections(
   channels: readonly ChatChannelResponse[],
@@ -130,15 +127,18 @@ export function chatSpaceSections(
   return sections.filter((section) => section.channels.length > 0);
 }
 
-/** Unread messages of a space's own channels, for the count on its picker chip. */
+/** Unread messages of a space's channels and of the reader's threads in them, for its picker chip. */
 export function chatSpaceUnread(
   channels: readonly ChatChannelResponse[],
   spaceId: string,
   unread: ChatUnread | undefined
 ): number {
-  return channels
-    .filter((channel) => channel.spaceId === spaceId)
-    .reduce((total, channel) => total + (chatChannelUnread(unread, channel.id)?.unread ?? 0), 0);
+  const ids = new Set<string>(
+    channels.filter((channel) => channel.spaceId === spaceId).map((channel) => channel.id)
+  );
+  return [...(unread?.channels ?? []), ...(unread?.threads ?? [])]
+    .filter((entry) => ids.has(entry.channelId))
+    .reduce((total, entry) => total + entry.unread, 0);
 }
 
 /** The reader's unread entry of one channel itself (not its threads). */

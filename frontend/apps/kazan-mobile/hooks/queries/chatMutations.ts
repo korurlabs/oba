@@ -9,6 +9,7 @@ import { useChatMeId } from "@/hooks/queries/chat";
 import {
   addChatChannelMembers,
   addChatReaction,
+  ChatChannelChangedError,
   changeChatThreadStatus,
   createChatChannel,
   createChatMessage,
@@ -19,9 +20,9 @@ import {
   markChatRead,
   removeChatChannelMember,
   removeChatReaction,
+  saveChatChannel,
   setChatMessagePinned,
   setChatThreadMembership,
-  updateChatChannel,
   updateChatMessage,
   updateChatThread,
 } from "@/hooks/queries/chatApi";
@@ -562,7 +563,7 @@ export function useUpdateChatChannel() {
   const orgId: string | null = useActiveOrganizationId();
   return useMutation({
     mutationFn: ({ channelId, data }: { channelId: string; data: ChatChannelUpdateRequest }) =>
-      updateChatChannel(channelId, data),
+      saveChatChannel(channelId, data),
     onSuccess: async (channel: ChatChannelResponse) => {
       const organizationId: string = requireOrgId(orgId);
       replaceChatChannel(queryClient, organizationId, channel);
@@ -576,8 +577,15 @@ export function useUpdateChatChannel() {
     },
     onError: async (error: Error) => {
       console.warn("[chat] changing a channel failed", error.message);
-      // Another channel took the purpose meanwhile: the list shows which one.
-      if (orgId && isApiError(error, CHAT_ERROR_CODES.channelPurposeTaken)) {
+      if (orgId && error instanceof ChatChannelChangedError) {
+        replaceChatChannel(queryClient, orgId, error.current);
+      }
+      // Another channel took the purpose, or the channel is gone: the list shows it.
+      if (
+        orgId &&
+        (isApiError(error, CHAT_ERROR_CODES.channelPurposeTaken) ||
+          isApiError(error, CHAT_ERROR_CODES.channelOutdated))
+      ) {
         await queryClient.invalidateQueries({ queryKey: chatKeys.channels(orgId) });
       }
     },

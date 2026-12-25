@@ -20,7 +20,13 @@ import {
 
 /** Every action of the channel menu, in the order it lists them. */
 export type ChatChannelMenuActionId =
-  "members" | "pins" | "create" | "change" | "manageMembers" | "leave" | "delete";
+  | "members"
+  | "pins"
+  | "create"
+  | "change"
+  | "manageMembers"
+  | "leave"
+  | "delete";
 
 const MENU_ORDER: readonly ChatChannelMenuActionId[] = [
   "members",
@@ -301,6 +307,7 @@ const CHANNEL_ERROR_KEYS: Readonly<Record<string, TranslationKey>> = {
   [CHAT_ERROR_CODES.channelNotPrivate]: "chatChannelErrorNotPrivate",
   [CHAT_ERROR_CODES.channelPurposePrivate]: "chatChannelErrorPurposePrivate",
   [CHAT_ERROR_CODES.channelPurposeTaken]: "chatChannelErrorPurposeTaken",
+  [CHAT_ERROR_CODES.channelOutdated]: "chatChannelErrorOutdated",
   [CHAT_ERROR_CODES.mentionNotMember]: "chatChannelErrorMemberNotActive",
   [CHAT_ERROR_CODES.channelNotFound]: "chatChannelErrorNotFound",
   [CHAT_ERROR_CODES.channelMemberRemoveRefused]: "chatChannelErrorNotAllowed",

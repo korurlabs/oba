@@ -174,14 +174,8 @@ export function useChatChannelListRealtime(): void {
         ])
       );
     } else if (signal.type === "SPACE_CHANGED") {
-      // A space change can show, hide or regroup channels and their unread counts.
-      runSignalTask(
-        Promise.all([
-          queryClient.invalidateQueries({ queryKey: chatKeys.spaces(orgId) }),
-          queryClient.invalidateQueries({ queryKey: chatKeys.channels(orgId) }),
-          queryClient.invalidateQueries({ queryKey: chatKeys.unread(orgId) }),
-        ])
-      );
+      // A space change can show, hide or regroup channels, with their previews and unread counts.
+      runSignalTask(resyncChannelList(queryClient, orgId));
     } else if (signal.type === "UNREAD_CHANGED") {
       const previous: ChatUnread | undefined = queryClient.getQueryData<ChatUnread>(
         chatKeys.unread(orgId)
