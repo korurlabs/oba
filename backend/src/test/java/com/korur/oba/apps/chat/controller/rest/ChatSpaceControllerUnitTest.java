@@ -14,6 +14,8 @@ import org.springframework.http.ResponseEntity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+// 2. Third-party
+
 // 3. Java SDK
 import java.util.List;
 import java.util.UUID;
