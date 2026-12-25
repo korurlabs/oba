@@ -24,6 +24,7 @@ import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDevicePostureI
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceRuleResultInternal;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceDevicePostureSnapshot;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -148,7 +149,8 @@ public class ComplianceDevicePostureEvidenceMapper {
      *
      * Bigger picture:
      * A value the Mac did not report stays null, which is why its rule is UNKNOWN. The installed profiles are sorted,
-     * so the same profiles always read the same.
+     * so the same profiles always read the same. The app vulnerability rule keeps the number of CVEs its apps carry,
+     * since the versions it read would not fit a cell; when the rule is UNKNOWN nothing was counted, so it stays null.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -170,6 +172,13 @@ public class ComplianceDevicePostureEvidenceMapper {
                 case FILEVAULT_KEY_ESCROW -> observed = Boolean.toString(observation.fileVaultKeyEscrowed());
                 case FIREWALL -> observed = Objects.toString(observation.firewallEnabled(), null);
                 case OS_UPDATE, OS_MINIMUM, MACOS_VULNERABILITIES -> observed = observation.osVersion();
+                case APP_VULNERABILITIES -> {
+                    // The app rule is judged on many app versions, so it keeps how many CVEs the apps carry. An
+                    // UNKNOWN result counted nothing, so its value stays null rather than reading as zero CVEs.
+                    if (result.outcome() != ComplianceDeviceRuleOutcome.UNKNOWN) {
+                        observed = Integer.toString(result.missingCveIds().size());
+                    }
+                }
                 case SIP -> observed = Objects.toString(observation.systemIntegrityProtectionEnabled(), null);
                 case GATEKEEPER -> observed = Objects.toString(observation.gatekeeperEnabled(), null);
                 case CHECK_IN -> observed = Objects.toString(observation.lastCheckInAt(), null);

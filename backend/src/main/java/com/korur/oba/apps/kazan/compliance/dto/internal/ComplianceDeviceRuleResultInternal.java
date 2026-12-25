@@ -17,7 +17,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
  *
  * Bigger picture:
  * One result per rule key, so a posture record shows every rule, including the ones that could not be judged. Only
- * the vulnerability rule names what the Mac misses: the CVEs its finding lists. Every other rule leaves that empty.
+ * the two vulnerability rules name what the Mac misses: the CVEs its finding lists, of macOS or of its apps. Every
+ * other rule leaves that empty.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -25,7 +26,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
  * @updated 2026-12-24
  * @param ruleKey       the rule
  * @param outcome       how the Mac did on it
- * @param missingCveIds the fixed CVEs the Mac still carries, sorted; empty for every other rule
+ * @param missingCveIds the known CVEs the Mac still carries, sorted; empty for every other rule
  */
 public record ComplianceDeviceRuleResultInternal(
 
@@ -35,7 +36,7 @@ public record ComplianceDeviceRuleResultInternal(
         // How the Mac did on it.
         ComplianceDeviceRuleOutcome outcome,
 
-        // The fixed CVEs the Mac still carries, sorted; empty for every rule but the vulnerability rule.
+        // The known CVEs the Mac still carries, sorted; empty for every rule but the two vulnerability rules.
         List<String> missingCveIds
 ) {
 
@@ -44,7 +45,7 @@ public record ComplianceDeviceRuleResultInternal(
      * Holds the result of a rule that names nothing the Mac misses.
      *
      * Bigger picture:
-     * Every rule but the vulnerability rule judges a single reported value, so it has no CVEs to list.
+     * Every rule but the two vulnerability rules judges a single reported value, so it has no CVEs to list.
      *
      * @docType STANDARD
      * @author Merthan Tukus

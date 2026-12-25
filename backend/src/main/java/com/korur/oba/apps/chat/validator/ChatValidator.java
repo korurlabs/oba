@@ -8,7 +8,9 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.text.BreakIterator;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -48,6 +50,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableEx
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -671,6 +674,10 @@ public class ChatValidator {
      * Ensures a channel goes only into a group of its own space; a channel
      * without a space (a purpose channel) goes into no group.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      * @param spaceId the channel's space, null for a purpose channel
      * @param group   the group the channel goes into
      * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH for a group of another space
@@ -737,8 +744,8 @@ public class ChatValidator {
      * Ensures a channel asking for a purpose other than
      * {@link ChatChannelPurpose#GENERAL} does not take it from another
      * channel: only one live channel of an organization holds such a
-     * purpose, and an admin gives it up explicitly by setting that channel to
-     * GENERAL first, so posts and readers never move to a channel by
+     * purpose, and an admin gives it up explicitly by deleting that channel
+     * first, so posts and readers never move to a channel by
      * surprise. The channel that already holds the purpose may keep it.
      *
      * @param organizationId the request's organization, for the log
@@ -758,27 +765,13 @@ public class ChatValidator {
     }
 
     /**
-     * Ensures a user sees a space before its members are listed: a space
-     * the user neither reads nor sees as an owner or admin is reported like
-     * a missing one, so its existence is not revealed.
-     *
-     * @param spaceId the space
-     * @param userId  the user
-     * @param sees    true when the user reads the space or owns or administers the organization
-     * @throws NotFoundException NOT_CHAT_SPACE_FOUND when the user does not see the space
-     */
-    public void ensureSpaceSeen(UUID spaceId, UUID userId, boolean sees) {
-        if (!sees) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_NOT_READ,
-                    spaceId, userId);
-            throw new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND);
-        }
-    }
-
-    /**
      * Ensures every user named on a space is an ACTIVE member of its
      * organization, so a space never names someone who left or has not joined.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the space's organization, for the log
      * @param userIds        the users to name on the space
      * @param statuses       the membership status of each user who has a membership
@@ -786,7 +779,9 @@ public class ChatValidator {
      */
     public void ensureSpaceMembersActive(UUID organizationId, Collection<UUID> userIds,
                                          Map<UUID, OrganizationMemberStatus> statuses) {
+        // Every user to name is checked, in the order asked.
         for (UUID userId : userIds) {
+            // A user without a membership, or with one that is not ACTIVE, is refused.
             if (statuses.get(userId) != OrganizationMemberStatus.ACTIVE) {
                 loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                         ChatExceptionLogConstant.CHAT_SPACE_MEMBER_NOT_ACTIVE, userId, organizationId);
@@ -798,11 +793,16 @@ public class ChatValidator {
     /**
      * Ensures an organization stays within its space limit before it gets another space.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId the organization
      * @param liveSpaces     the number of live spaces it has now
      * @throws ValidationException VAL_CHAT_SPACE_LIMIT_REACHED when it already has the most allowed
      */
     public void ensureSpaceLimitNotReached(UUID organizationId, int liveSpaces) {
+        // An organization at the limit gets no further space.
         if (liveSpaces >= ChatConstant.MAX_SPACES_PER_ORGANIZATION) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LIMIT_REACHED,
                     organizationId, liveSpaces);
@@ -814,11 +814,16 @@ public class ChatValidator {
      * Ensures a space holds no live channel before it is deleted: its
      * channels would stay readable only by owners and admins.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId       the space
      * @param holdsChannels true when a live channel is in the space
      * @throws ConflictException STA_CHAT_SPACE_NOT_EMPTY while the space holds a channel
      */
     public void ensureSpaceEmpty(UUID spaceId, boolean holdsChannels) {
+        // A space that still holds a live channel is kept.
         if (holdsChannels) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_NOT_EMPTY,
                     spaceId);
@@ -830,6 +835,10 @@ public class ChatValidator {
      * Ensures a user may take someone off a space's list: owners and admins
      * remove anyone, every other member only themselves, which is leaving.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId      the space
      * @param callerId     the caller
      * @param ownerOrAdmin true when the caller owns or administers the organization
@@ -837,7 +846,12 @@ public class ChatValidator {
      * @throws ForbiddenException SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED when a member or guest removes someone else
      */
     public void ensureCanRemoveSpaceMember(UUID spaceId, UUID callerId, boolean ownerOrAdmin, UUID userId) {
-        if (!ownerOrAdmin && !callerId.equals(userId)) {
+        // An owner or admin decides who reads the space.
+        if (ownerOrAdmin) {
+            return;
+        }
+        // Anyone else may only take themselves off the list.
+        if (!callerId.equals(userId)) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                     ChatExceptionLogConstant.CHAT_SPACE_MEMBER_REMOVE_REFUSED, spaceId, userId);
             throw new ForbiddenException(ExceptionDomainKazanError.SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED);
@@ -845,14 +859,46 @@ public class ChatValidator {
     }
 
     /**
+     * Ensures every group to assign to a space is a live group of the space's
+     * organization, so a space never reaches people through a group that is
+     * missing, deleted or of another organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId  the space's organization, for the log
+     * @param requestedGroups the groups to assign
+     * @param liveGroups      the live groups of the organization among them
+     * @throws NotFoundException NOT_GROUP_FOUND for the first group that is not one of them
+     */
+    public void ensureSpaceOrganizationGroupsLive(UUID organizationId, Collection<UUID> requestedGroups,
+                                                  Collection<UUID> liveGroups) {
+        // Every group to assign is checked, in the order asked.
+        for (UUID groupId : requestedGroups) {
+            // A group that is not a live group of the organization is refused.
+            if (!liveGroups.contains(groupId)) {
+                loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                        ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_NOT_FOUND, groupId, organizationId);
+                throw new NotFoundException(ExceptionDomainAccessError.NOT_GROUP_FOUND);
+            }
+        }
+    }
+
+    /**
      * Ensures a space stays within its organization group limit once groups
      * are assigned to it.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId    the space
      * @param liveGroups the number of live groups assigned to it, the new ones included
      * @throws ValidationException VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED above the most allowed
      */
     public void ensureSpaceOrganizationGroupLimitNotExceeded(UUID spaceId, int liveGroups) {
+        // A space above the limit after the assignment is refused, which rolls the assignment back.
         if (liveGroups > ChatConstant.MAX_ORGANIZATION_GROUPS_PER_SPACE) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED, spaceId, liveGroups);
@@ -863,13 +909,18 @@ public class ChatValidator {
     /**
      * Ensures a group taken off a space was assigned to it.
      *
-     * @param spaceId  the space
-     * @param groupId  the organization group
-     * @param assigned true when the group was assigned to the space
-     * @throws NotFoundException NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND when it was not
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param spaceId the space
+     * @param groupId the organization group
+     * @param removed how many assignments of the group were taken off the space
+     * @throws NotFoundException NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND when none was
      */
-    public void ensureSpaceOrganizationGroupAssigned(UUID spaceId, UUID groupId, boolean assigned) {
-        if (!assigned) {
+    public void ensureSpaceOrganizationGroupAssigned(UUID spaceId, UUID groupId, int removed) {
+        // Taking off nothing means the group was never assigned to the space.
+        if (removed == 0) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_NOT_ASSIGNED, spaceId, groupId);
             throw new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND);
@@ -877,13 +928,19 @@ public class ChatValidator {
     }
 
     /**
-     * Ensures a space has room for one more group (section).
+     * Ensures a space has room for one more group (section), so its channel
+     * column stays short enough to scan.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
      * @param spaceId    the space
-     * @param liveGroups the live groups the space has now
-     * @throws ValidationException VAL_CHAT_SPACE_GROUP_LIMIT_REACHED at 50 groups
+     * @param liveGroups the number of live groups the space has now
+     * @throws ValidationException VAL_CHAT_SPACE_GROUP_LIMIT_REACHED when the space has 50 groups already
      */
-    public void ensureSpaceGroupLimitNotReached(UUID spaceId, int liveGroups) {
+    public void ensureSpaceGroupLimitNotReached(UUID spaceId, long liveGroups) {
+        // A space at the limit takes no further group.
         if (liveGroups >= ChatConstant.MAX_GROUPS_PER_SPACE) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_GROUP_LIMIT_REACHED,
                     spaceId, liveGroups);
@@ -892,21 +949,28 @@ public class ChatValidator {
     }
 
     /**
-     * Ensures an order names exactly the live items it arranges, each once.
-     * An order built from an old list would drop an item another admin added,
-     * or bring back one that was removed, so it is refused and reloaded.
+     * Ensures an order names exactly the live items it arranges, each once. One built from an old list
+     * would drop an item another admin added, or bring back a removed one, so it is refused and reloaded.
      *
-     * @param scopeId    the space or organization the order belongs to
-     * @param liveIds    the live items
-     * @param orderedIds the items the order names, in order
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param scopeId      the space or organization the order belongs to
+     * @param liveItems    the live items
+     * @param orderedItems the items the order names, in order
      * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the two differ or an item repeats
      */
-    public void ensureLayoutCurrent(UUID scopeId, Collection<UUID> liveIds, List<UUID> orderedIds) {
-        Set<UUID> ordered = new HashSet<>(orderedIds);
-        boolean repeats = ordered.size() != orderedIds.size();
-        if (repeats || !ordered.equals(new HashSet<>(liveIds))) {
+    public void ensureLayoutCurrent(UUID scopeId, Collection<UUID> liveItems, List<UUID> orderedItems) {
+        // Sorted, the two lists are equal only when the order names every live item exactly once.
+        List<UUID> sortedLiveItems = new ArrayList<>(liveItems);
+        Collections.sort(sortedLiveItems);
+        List<UUID> sortedOrderedItems = new ArrayList<>(orderedItems);
+        Collections.sort(sortedOrderedItems);
+        // An order that misses a live item, names one that is gone or names one twice was built from an old list.
+        if (!sortedLiveItems.equals(sortedOrderedItems)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LAYOUT_STALE,
-                    scopeId, liveIds.size(), orderedIds.size());
+                    scopeId, liveItems.size(), orderedItems.size());
             throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE);
         }
     }

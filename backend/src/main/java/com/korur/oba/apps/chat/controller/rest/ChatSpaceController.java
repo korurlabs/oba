@@ -50,6 +50,11 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 /**
  * REST controller for chat spaces, the sets of channels only their readers
  * see. The organization is the request's required X-Organization-ID header.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @RestController
 @RequiredArgsConstructor
@@ -64,7 +69,16 @@ public class ChatSpaceController {
     private final LoggingService loggingService;
 
     /**
-     * Lists the spaces the caller sees in the organization's order.
+     * Lists the spaces the caller sees in the organization's order: every
+     * space for an owner or admin, the spaces the caller reads otherwise.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the caller; any ACTIVE member of the organization
+     * @param organizationId the request's organization
+     * @return the spaces, organization group names only for an owner or admin
      */
     @GetMapping(CHAT_SPACES_PATH)
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -91,7 +105,17 @@ public class ChatSpaceController {
     }
 
     /**
-     * Creates a space at the end of the organization's order.
+     * Creates a space at the end of the organization's order, with the
+     * creator and the requested users named on it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the caller, an OWNER or ADMIN
+     * @param organizationId the request's organization
+     * @param request        the name and the users to name besides the creator
+     * @return the new space
      */
     @PostMapping(CHAT_SPACES_PATH)
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -99,9 +123,11 @@ public class ChatSpaceController {
             description = "OWNER or ADMIN only; the creator and memberIds are named on it; at most 50 spaces")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Space created"),
-            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or invalid body"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "422", description = "Space limit reached (KAZ_VAL_121), member not active (KAZ_VAL_122) or without Chat (APP_VAL_002)"),
+            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing memberIds or more than 200 "
+                    + "(GEN_VAL_001), space limit reached (KAZ_VAL_121), a named user who is no ACTIVE member "
+                    + "(KAZ_VAL_122) or may not open Chat (APP_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatSpaceResponse>> createSpace(
@@ -119,15 +145,26 @@ public class ChatSpaceController {
 
     /**
      * Renames a space.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the caller, an OWNER or ADMIN
+     * @param organizationId the request's organization
+     * @param spaceId        ID of the space
+     * @param request        the new name
+     * @return the renamed space
      */
     @PutMapping(CHAT_SPACES_PATH + "/{spaceId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Rename chat space", description = "OWNER or ADMIN only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or invalid body"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
+            @ApiResponse(responseCode = "422", description = "Blank or too long name (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatSpaceResponse>> updateSpace(
@@ -148,6 +185,14 @@ public class ChatSpaceController {
 
     /**
      * Deletes a space that holds no live channel.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param organizationId the request's organization
+     * @param spaceId        ID of the space
+     * @return an empty success response
      */
     @DeleteMapping(CHAT_SPACES_PATH + "/{spaceId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -175,18 +220,31 @@ public class ChatSpaceController {
     }
 
     /**
-     * Names users on a space.
+     * Names users on a space: any active member of the organization who may
+     * open Chat, agents included. Users named already stay as they are.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the caller, an OWNER or ADMIN
+     * @param organizationId the request's organization
+     * @param spaceId        the space
+     * @param request        the users to name
+     * @return the space
      */
     @PutMapping(CHAT_SPACES_PATH + "/{spaceId}/members")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Add chat space members",
-            description = "OWNER or ADMIN only; users named already stay; at most 200 users per request")
+            description = "OWNER or ADMIN only; names any ACTIVE member who may open Chat, agents included; "
+                    + "users named already stay; at most 200 users per request")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or invalid body"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
-            @ApiResponse(responseCode = "422", description = "Member not active (KAZ_VAL_122) or without Chat (APP_VAL_002)"),
+            @ApiResponse(responseCode = "422", description = "Missing userIds or more than 200 (GEN_VAL_001), a user who "
+                    + "is no ACTIVE member (KAZ_VAL_122) or may not open Chat (APP_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatSpaceResponse>> addMembers(
@@ -206,7 +264,18 @@ public class ChatSpaceController {
     }
 
     /**
-     * Takes a user off a space's list: an owner or admin removes anyone, a member leaves.
+     * Takes a user off a space's list: an owner or admin removes anyone, any
+     * other member only themselves, which is leaving.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the caller
+     * @param organizationId the request's organization
+     * @param spaceId        the space
+     * @param userId         the user to take off the list
+     * @return an empty success response
      */
     @DeleteMapping(CHAT_SPACES_PATH + "/{spaceId}/members/{userId}")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -237,7 +306,18 @@ public class ChatSpaceController {
     }
 
     /**
-     * Assigns organization groups to a space; every member a group reaches reads it.
+     * Assigns organization groups to a space; every member a group reaches
+     * reads it. Groups assigned already stay as they are.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the caller, an OWNER or ADMIN
+     * @param organizationId the request's organization
+     * @param spaceId        the space
+     * @param request        the groups to assign
+     * @return the space
      */
     @PutMapping(CHAT_SPACES_PATH + "/{spaceId}/organization-groups")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -246,10 +326,12 @@ public class ChatSpaceController {
                     + "and 50 groups per space")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or invalid body"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034) or group not found (APP_NOT_001)"),
-            @ApiResponse(responseCode = "422", description = "Group limit reached (KAZ_VAL_123)"),
+            @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034), or a group that is missing, "
+                    + "deleted or of another organization (APP_NOT_001)"),
+            @ApiResponse(responseCode = "422", description = "Missing groupIds or more than 200 (GEN_VAL_001), or more "
+                    + "than 50 groups on the space (KAZ_VAL_123)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatSpaceResponse>> addOrganizationGroups(
@@ -269,7 +351,17 @@ public class ChatSpaceController {
     }
 
     /**
-     * Takes an organization group off a space.
+     * Takes an organization group off a space. Its members who read the
+     * space by no other path lose it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param organizationId the request's organization
+     * @param spaceId        the space
+     * @param groupId        the organization group to take off
+     * @return an empty success response
      */
     @DeleteMapping(CHAT_SPACES_PATH + "/{spaceId}/organization-groups/{groupId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -299,16 +391,26 @@ public class ChatSpaceController {
 
     /**
      * Sets the organization's shared space order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param user           the caller, an OWNER or ADMIN
+     * @param organizationId the request's organization
+     * @param request        every live space, first on top
+     * @return the spaces as the caller sees them, in the new order
      */
     @PutMapping(CHAT_SPACES_PATH + "/order")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Order chat spaces",
-            description = "OWNER or ADMIN only; names every live space of the organization once, first on top")
+            description = "OWNER or ADMIN only; names every live space once, first on top; at most 50 spaces")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or invalid body"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "409", description = "Order stale: not exactly the live spaces (KAZ_STA_048)"),
+            @ApiResponse(responseCode = "409", description = "Order stale: not each live space exactly once (KAZ_STA_048)"),
+            @ApiResponse(responseCode = "422", description = "Missing spaceIds, a null ID or more than 50 (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ChatSpaceResponse>>> orderSpaces(
@@ -325,19 +427,32 @@ public class ChatSpaceController {
     }
 
     /**
-     * Sets a space's shared layout: ungrouped channels, groups and the channels in each group.
+     * Sets a space's shared layout: ungrouped channels, groups and the channels
+     * in each group. A channel listed under another group moves into it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param user           the caller, an OWNER or ADMIN
+     * @param organizationId the request's organization
+     * @param spaceId        the space
+     * @param request        every live channel and group of the space, in order
+     * @return the space
      */
     @PutMapping(CHAT_SPACES_PATH + "/{spaceId}/layout")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Arrange chat space",
             description = "OWNER or ADMIN only; names every live channel and group of the space once, in order; "
-                    + "a channel listed under a group moves into it")
+                    + "a channel listed under a group moves into it; at most 50 groups and 200 channels per list")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or invalid body"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
-            @ApiResponse(responseCode = "409", description = "Layout stale: not exactly the live channels and groups (KAZ_STA_048)"),
+            @ApiResponse(responseCode = "409", description = "Layout stale: not each live channel and group exactly once (KAZ_STA_048)"),
+            @ApiResponse(responseCode = "422", description = "Missing channelIds or groups, a null ID or group, more "
+                    + "than 50 groups or more than 200 channels in one list (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatSpaceResponse>> updateLayout(

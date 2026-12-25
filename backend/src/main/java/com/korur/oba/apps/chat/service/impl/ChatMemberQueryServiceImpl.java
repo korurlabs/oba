@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -38,7 +39,6 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSummaryProjection;
-import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
@@ -67,6 +67,11 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * with a second query, whatever channel is named: the direct conversation and
  * channel member pickers also ask without a channel, because the people they
  * offer are not in a channel yet, and the server adds only people with Chat.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -99,41 +104,105 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
     @Override
     public List<ChatMemberResponse> listMembers(User user, UUID organizationId, String search, UUID channelId,
                                                 UUID spaceId, boolean authorsOnly, boolean includeAgents) {
-        Set<UUID> allowed;
-        if (channelId == null && spaceId != null) {
-            allowed = resolveSpaceReaderIds(user, organizationId, spaceId);
-        } else {
-            allowed = resolveListedUserIds(user, organizationId, channelId, authorsOnly);
-        }
+        // Record the start.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBERS_LISTING,
+                user.getId(), channelId, spaceId);
+        // A named channel is checked first and refused as missing when the reader may not read it; the
+        // list then narrows to the people the channel lists, or stays open (null) for a channel every member reads.
+        Set<UUID> peopleListedForTheChannel = selectPeopleListedForTheChannel(user, organizationId, channelId,
+                authorsOnly);
+        // A space named without a channel narrows the list to its readers; one the reader may not see answers 404.
+        Set<UUID> readersOfTheSpace = findReadersOfTheSpace(user, organizationId, channelId, spaceId);
+        // The active members left after the agent, narrowing and search filters.
+        List<OrganizationMemberKindSummaryProjection> members = selectListedMembers(organizationId,
+                peopleListedForTheChannel, readersOfTheSpace, normalize(search), includeAgents);
+        // The app a member must be allowed to open to be mentioned in this list.
+        App readerApp = selectReaderApp(channelId);
+        // One response per member, online members first.
+        List<ChatMemberResponse> responses = buildMemberResponses(organizationId, readerApp, members);
+        // Record how many members are listed.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBERS_LISTED,
+                user.getId(), channelId, spaceId, responses.size());
+        return responses;
+    }
 
-        String needle = normalize(search);
-        Set<UUID> online = realtimeSessionRegistry.onlineUserIds(organizationId);
+    /**
+     * Keeps the active members of the organization the list shows: agents
+     * only when asked for, only the people the channel or the space narrows
+     * the list to, and only those the search text matches in the first name,
+     * last name, full name or email.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private List<OrganizationMemberKindSummaryProjection> selectListedMembers(UUID organizationId,
+                                                                              Set<UUID> peopleListedForTheChannel,
+                                                                              Set<UUID> readersOfTheSpace,
+                                                                              String needle, boolean includeAgents) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBERS_SELECTING,
+                peopleListedForTheChannel != null || readersOfTheSpace != null, includeAgents);
         List<OrganizationMemberKindSummaryProjection> members = new ArrayList<>();
-        List<UUID> memberIds = new ArrayList<>();
+        // Each active member is kept or dropped on the three filters.
         for (OrganizationMemberKindSummaryProjection member
                 : organizationMemberQueryService.listActiveMemberKindSummaries(organizationId, Instant.now())) {
-            if (!includeAgents && UserKind.AGENT.name().equals(member.getKind())) {
-                continue;
+            boolean agentShown = includeAgents || !UserKind.AGENT.name().equals(member.getKind());
+            boolean listedForTheChannel = peopleListedForTheChannel == null
+                    || peopleListedForTheChannel.contains(member.getUserId());
+            boolean readerOfTheSpace = readersOfTheSpace == null || readersOfTheSpace.contains(member.getUserId());
+            String firstName = Objects.requireNonNullElse(member.getFirstName(), ChatConstant.EMPTY_TEXT).trim()
+                    .toLowerCase(Locale.ROOT);
+            String lastName = Objects.requireNonNullElse(member.getLastName(), ChatConstant.EMPTY_TEXT).trim()
+                    .toLowerCase(Locale.ROOT);
+            String email = Objects.requireNonNullElse(member.getEmail(), ChatConstant.EMPTY_TEXT).trim()
+                    .toLowerCase(Locale.ROOT);
+            boolean matchesSearch = needle.isEmpty() || email.contains(needle)
+                    || (firstName + ChatConstant.MEMBER_NAME_SEPARATOR + lastName).contains(needle);
+            // Kept when shown as a person or asked-for agent, in the narrowed list and matching the search.
+            if (agentShown && listedForTheChannel && readerOfTheSpace && matchesSearch) {
+                members.add(member);
             }
-            if (allowed != null && !allowed.contains(member.getUserId())) {
-                continue;
-            }
-            if (!needle.isEmpty() && !matches(member, needle)) {
-                continue;
-            }
-            members.add(member);
-            memberIds.add(member.getUserId());
         }
-        Set<UUID> mentionableUserIds = appAccessQueryService.findUserIdsWithAppAccess(organizationId,
-                selectReaderApp(channelId), memberIds);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBERS_SELECTED,
+                members.size());
+        return members;
+    }
+
+    /**
+     * Builds the response of each listed member with its online state and
+     * whether it may open the list's reader app and Chat, each read for the
+     * whole list with one query, and orders the list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private List<ChatMemberResponse> buildMemberResponses(UUID organizationId, App readerApp,
+                                                          List<OrganizationMemberKindSummaryProjection> members) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBER_RESPONSES_BUILDING,
+                members.size());
+        Set<UUID> online = realtimeSessionRegistry.onlineUserIds(organizationId);
+        List<UUID> listedPeople = new ArrayList<>();
+        // The listed members, for the two app access reads.
+        for (OrganizationMemberKindSummaryProjection member : members) {
+            listedPeople.add(member.getUserId());
+        }
+        Set<UUID> peopleWhoMayBeMentioned = appAccessQueryService.findUserIdsWithAppAccess(organizationId, readerApp,
+                listedPeople);
         // Who may open Chat, for the pickers that add people to a conversation or a channel.
-        Set<UUID> chatUserIds = appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT, memberIds);
+        Set<UUID> peopleWithChat = appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT,
+                listedPeople);
         List<ChatMemberResponse> responses = new ArrayList<>();
+        // One response per member.
         for (OrganizationMemberKindSummaryProjection member : members) {
             responses.add(chatMessageMapper.toMemberResponse(member, online.contains(member.getUserId()),
-                    mentionableUserIds.contains(member.getUserId()), chatUserIds.contains(member.getUserId())));
+                    peopleWhoMayBeMentioned.contains(member.getUserId()), peopleWithChat.contains(member.getUserId())));
         }
         responses.sort(MEMBER_ORDER);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBER_RESPONSES_BUILT,
+                responses.size());
         return responses;
     }
 
@@ -146,6 +215,7 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBER_READER_APP_SELECTING,
                 channelId);
         App readerApp = App.KAZAN;
+        // A named channel brings its own app.
         if (channelId != null) {
             readerApp = chatChannelQueryService.findReaderApp(channelId);
         }
@@ -155,52 +225,78 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
     }
 
     /**
-     * Checks the reader's access to a named channel and returns the users
-     * the list is narrowed to: the authors of the channel's live messages
-     * when only authors are asked for, the readers of a space channel, the
-     * member list of a direct conversation, or null for every active member
-     * of the organization when the channel has no space.
+     * Returns the people a named channel's list is narrowed to, after its
+     * access check, which refuses a channel the reader may not read as
+     * missing: the authors of its live messages when only authors are asked
+     * for, the member list of a direct conversation, or the readers of a
+     * space channel. Null leaves every active member in: no channel named,
+     * or a channel without a space, which every member reads.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
-    private Set<UUID> resolveListedUserIds(User user, UUID organizationId, UUID channelId, boolean authorsOnly) {
+    private Set<UUID> selectPeopleListedForTheChannel(User user, UUID organizationId, UUID channelId,
+                                                      boolean authorsOnly) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_MEMBERS_SELECTING,
+                channelId, authorsOnly);
+        // No channel named: every active member stays in, and nothing is read from a channel.
         if (channelId == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_MEMBERS_SELECTED,
+                    channelId, false);
             return null;
         }
+        // A named channel is checked before anything is read from it.
         ChatChannel channel = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), channelId);
+        // Only authors asked for: the distinct authors of the channel's live messages.
         if (authorsOnly) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_MEMBERS_SELECTED,
+                    channelId, true);
             return new HashSet<>(chatMessageRepository.findAuthorIdsByChannelId(channel.getId()));
         }
+        Set<UUID> listed = null;
         // A direct message's readers are its member list.
         if (channel.getVisibility() == ChatChannelVisibility.DIRECT) {
-            return new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId()));
+            listed = new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId()));
         }
         // A space channel's readers are the readers of its space, never the whole organization.
-        if (channel.getSpaceId() != null) {
-            return new HashSet<>(chatChannelQueryService.findReaderIds(channel));
+        if (channel.getVisibility() != ChatChannelVisibility.DIRECT && channel.getSpaceId() != null) {
+            listed = new HashSet<>(chatChannelQueryService.findReaderIds(channel));
         }
-        return null;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_MEMBERS_SELECTED,
+                channelId, listed != null);
+        return listed;
     }
 
     /**
-     * Returns the readers of a space, by name and through organization
-     * groups, when the reader may see them: the space is a live space of the
-     * organization and the reader reads it or is an owner or admin. Anyone
-     * else gets the same 404 as for a space that does not exist, so neither
-     * the space nor its readers are revealed.
+     * Returns the readers of a space named without a channel, by name and
+     * through organization groups, after the space access check, which
+     * refuses a space the reader may not see with the same 404 as a space
+     * that does not exist, so neither the space nor its readers are
+     * revealed. Null, when a channel is named or no space is, leaves the
+     * list to the channel.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
-    private Set<UUID> resolveSpaceReaderIds(User user, UUID organizationId, UUID spaceId) {
+    private Set<UUID> findReadersOfTheSpace(User user, UUID organizationId, UUID channelId, UUID spaceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBERS_SPACE_READERS_FINDING,
+                spaceId, user.getId());
+        // A named channel decides the list itself, and without a space nothing narrows it.
+        if (channelId != null || spaceId == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    ChatServiceLogConstant.CHAT_MEMBERS_SPACE_READERS_FOUND, spaceId, user.getId(), false);
+            return null;
+        }
+        // The space is checked before its readers are read.
         chatSpaceQueryService.verifySpaceAccess(organizationId, user.getId(), spaceId);
-        return new HashSet<>(chatSpaceQueryService.findMemberIds(spaceId));
-    }
-
-    /**
-     * Tells whether the search text occurs in the member's first name, last
-     * name, full name or email.
-     */
-    private static boolean matches(OrganizationMemberSummaryProjection member, String needle) {
-        String firstName = normalize(member.getFirstName());
-        String lastName = normalize(member.getLastName());
-        String fullName = firstName + ChatConstant.MEMBER_NAME_SEPARATOR + lastName;
-        return fullName.contains(needle) || normalize(member.getEmail()).contains(needle);
+        Set<UUID> readers = new HashSet<>(chatSpaceQueryService.findMemberIds(spaceId));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBERS_SPACE_READERS_FOUND,
+                spaceId, user.getId(), true);
+        return readers;
     }
 
     /**

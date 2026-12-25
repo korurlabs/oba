@@ -22,10 +22,15 @@ import com.korur.oba.apps.chat.entity.ChatChannel;
  *
  * The organization and the creator of a new channel are set by the channel
  * service; the reader's membership and the member count of a response are
- * computed there and passed in. The space, the space group, the position and
- * the topic are managed by the channel service, so the request mappings leave
- * them unchanged. Names are stored trimmed, so two names that
- * differ only in surrounding spaces read the same.
+ * computed there and passed in. The space, the space group and the position
+ * are managed by the channel and space group services, so the request
+ * mappings leave them unchanged. Names and topics are stored trimmed, so two
+ * that differ only in surrounding spaces read the same.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ChatChannelMapper {
@@ -35,8 +40,13 @@ public interface ChatChannelMapper {
      * type, visibility and slug. The channel service sets the type, because a
      * request without one creates a text channel, and the visibility, which is
      * always PUBLIC. It also derives the slug from the
-     * name and the slugs already taken in the organization.
+     * name and the slugs already taken in the organization. The topic is
+     * stored trimmed, or stays empty when the request has none.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      * @param request the create request
      * @return the new channel
      */
@@ -59,8 +69,13 @@ public interface ChatChannelMapper {
 
     /**
      * Applies a full update of name, purpose and topic; the type and the visibility
-     * never change, and the slug is managed by the channel service.
+     * never change, and the slug is managed by the channel service. A request
+     * without a topic clears it.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      * @param channel the stored channel
      * @param request the update request
      */
@@ -84,6 +99,10 @@ public interface ChatChannelMapper {
     /**
      * Maps a channel for one reader.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      * @param channel     the channel
      * @param member      true when the reader reads the channel's space; always for a channel without a space
      * @param memberCount the space's reader count, the ACTIVE organization members for a channel without a space
@@ -107,9 +126,20 @@ public interface ChatChannelMapper {
     /**
      * Trims a channel name or topic; the request already refuses one without
      * visible characters, and a missing topic stays null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
+     * @param name the name or topic as sent
+     * @return the trimmed text, null when none was sent
      */
     @Named("trimName")
     default String trimName(String name) {
-        return name == null ? null : name.trim();
+        // A channel without a topic keeps none.
+        if (name == null) {
+            return null;
+        }
+        return name.trim();
     }
 }

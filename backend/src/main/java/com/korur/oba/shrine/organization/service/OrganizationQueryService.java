@@ -52,6 +52,19 @@ public interface OrganizationQueryService {
     Optional<OrganizationStatus> findOrganizationStatus(UUID organizationId);
 
     /**
+     * Locks the row of the organization until the caller's transaction ends. A write that counts an
+     * organization's rows against a limit takes it first, so two writes at the same time count one after
+     * the other and never both pass at the limit.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization ID
+     */
+    void lockOrganization(UUID organizationId);
+
+    /**
      * Retrieves all organization IDs.
      * Used by scheduled tasks that need to iterate over all organizations.
      *
