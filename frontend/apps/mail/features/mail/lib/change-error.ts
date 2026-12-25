@@ -1,6 +1,6 @@
 import { isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
-import type { SentAnswer } from "../schemas";
+import { SendOutcome, sentAnswerSchema, type SentAnswer } from "../schemas";
 import { mailProblemOf } from "./mail-problem";
 
 /** The texts under `mail.changes.errors`. */
@@ -12,7 +12,10 @@ export type ChangeErrorKey =
   | "recipientOutside"
   | "recipientRefused"
   | "notSent"
-  | "sendUnclear";
+  | "sendUnclear"
+  | "filesTooLarge"
+  | "fileGone"
+  | "mailboxFull";
 
 /** The API's own word for a send of which nobody knows whether it happened. */
 const SEND_UNCLEAR = "MAIL_UPS_002";
@@ -27,6 +30,10 @@ const KEY_OF_CODE: Partial<Record<string, ChangeErrorKey>> = {
   MAIL_VAL_004: "recipientInvalid",
   MAIL_VAL_005: "notSent",
   [SEND_UNCLEAR]: "sendUnclear",
+  // Trying again cannot help with these, so the user is told what does.
+  STW_VAL_001: "filesTooLarge",
+  STW_VAL_002: "fileGone",
+  STW_VAL_003: "mailboxFull",
 };
 
 /** Refusals of a failing mail server that are given before anything is sent. */
@@ -43,12 +50,12 @@ export class MailNotSentError extends Error {
 }
 
 /** Fails for an answer that does not say "sent", so the text and the draft stay as after any refusal. */
-export function ensureSent(response: ApiResponse<SentAnswer>): ApiResponse<SentAnswer> {
-  const { outcome, refusedRecipients = [] } = response.data ?? {};
-  if (outcome === "sent") return response;
-  // Only an outcome this page knows proves that nobody got the mail.
-  if (outcome !== "recipientOutside" && outcome !== "recipientRefused")
-    throw new MailNotSentError("sendUnclear");
+export function ensureSent(response: ApiResponse<unknown>): ApiResponse<SentAnswer> {
+  const answer = sentAnswerSchema.safeParse(response.data);
+  // Only an answer this page can read proves that nobody got the mail.
+  if (!answer.success) throw new MailNotSentError("sendUnclear");
+  const { outcome, refusedRecipients } = answer.data;
+  if (outcome === SendOutcome.sent) return { ...response, data: answer.data };
   throw new MailNotSentError(refusedRecipients.length > 0 ? outcome : "notSent", refusedRecipients);
 }
 
