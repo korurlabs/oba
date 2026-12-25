@@ -45,6 +45,8 @@ public final class MailboxConstant {
     public static final Pattern CONTENT_TYPE = Pattern.compile("[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+");
     public static final String FILE_WITHOUT_NAME = "attachment";
     public static final int FILE_NAME_MAX_LENGTH = 200;
+    // With its dot; what is longer is a sentence with a dot in it and no kind of file.
+    public static final int FILE_EXTENSION_MAX_LENGTH = 16;
     // The largest file that is passed on (25 MiB), which is also about the most other mail servers accept.
     public static final long FILE_MAX_BYTES = 25L * 1024 * 1024;
 

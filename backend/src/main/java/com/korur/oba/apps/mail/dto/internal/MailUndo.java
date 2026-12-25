@@ -23,5 +23,7 @@ public record MailUndo(String submissionId, List<MailRestore> restores) {
         if (restores == null || restores.size() > MAX_RESTORES) {
             throw new IllegalArgumentException("An undo puts back a few mails at most");
         }
+        // The copy refuses an empty place in the list, which only a forged token has
+        restores = List.copyOf(restores);
     }
 }

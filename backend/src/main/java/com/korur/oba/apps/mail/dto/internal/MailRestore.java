@@ -22,5 +22,7 @@ public record MailRestore(String mailId, List<String> folderIds, String movedTo,
         if (mailId == null || folderIds == null || keywords == null) {
             throw new IllegalArgumentException("A mail can only be put back when the mail and its state are known");
         }
+        // The copy refuses an empty place in the list, which only a forged token has
+        folderIds = List.copyOf(folderIds);
     }
 }

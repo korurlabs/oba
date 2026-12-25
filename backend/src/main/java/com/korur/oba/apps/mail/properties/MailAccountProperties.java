@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailAccountConstant;
 import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
 
 /**
@@ -31,8 +32,6 @@ import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
 @Getter
 @ConfigurationProperties(prefix = "oba.mail.accounts")
 public class MailAccountProperties {
-
-    private static final String SEPARATOR = ":";
 
     // The domains of each organization.
     private Map<UUID, MailAccountDomain> domains = new LinkedHashMap<>();
@@ -68,12 +67,16 @@ public class MailAccountProperties {
         List<String[]> parts = new ArrayList<>();
         // Case makes no difference in an id or a domain
         for (String entry : entries) {
-            String[] entryParts = entry.trim().toLowerCase(Locale.ROOT).split(SEPARATOR, -1);
+            String[] entryParts = entry.toLowerCase(Locale.ROOT).split(MailAccountConstant.SEPARATOR, -1);
+            // A space after a colon is easily typed and means nothing
+            for (int index = 0; index < entryParts.length; index++) {
+                entryParts[index] = entryParts[index].trim();
+            }
             boolean isComplete = entryParts.length == 2 || entryParts.length == 3;
-            // A missing domain would leave the organization without mail and nobody would know why
-            if (!isComplete || entryParts[1].isBlank() || entryParts[entryParts.length - 1].isBlank()) {
-                throw new IllegalArgumentException("oba.mail.accounts.domains takes organizationId:domain, or "
-                        + "organizationId:emailDomain:mailDomain, not " + entry);
+            // A missing or wrong domain would leave the organization without mail and nobody would know why
+            if (!isComplete || !MailAccountConstant.DOMAIN.matcher(entryParts[1]).matches()
+                    || !MailAccountConstant.DOMAIN.matcher(entryParts[entryParts.length - 1]).matches()) {
+                throw new IllegalArgumentException(MailAccountConstant.ENTRY_INVALID.formatted(entry));
             }
             parts.add(entryParts);
         }
@@ -87,8 +90,8 @@ public class MailAccountProperties {
             UUID organizationId = UUID.fromString(entryParts[0]);
             // A second entry would replace the first, and its members would lose their mailboxes
             if (read.containsKey(organizationId)) {
-                throw new IllegalArgumentException("oba.mail.accounts.domains names organization " + organizationId
-                        + " twice");
+                throw new IllegalArgumentException(
+                        MailAccountConstant.ORGANIZATION_REPEATED.formatted(organizationId));
             }
             read.put(organizationId, new MailAccountDomain(entryParts[1], entryParts[entryParts.length - 1]));
         }
@@ -102,8 +105,8 @@ public class MailAccountProperties {
             String other = emailDomains.put(domain.mailDomain(), domain.emailDomain());
             // From two email domains, two people with the same name before the @ would share one mailbox
             if (other != null && !other.equals(domain.emailDomain())) {
-                throw new IllegalArgumentException("oba.mail.accounts.domains gives the mailboxes of "
-                        + domain.mailDomain() + " to two email domains");
+                throw new IllegalArgumentException(
+                        MailAccountConstant.MAIL_DOMAIN_SHARED.formatted(domain.mailDomain()));
             }
         }
     }
