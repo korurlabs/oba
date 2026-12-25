@@ -35,6 +35,20 @@ function widthStyle<T>(column: Header<T, unknown>["column"]): { width?: number }
   return { width: column.getSize() };
 }
 
+/** The least a column of free width gets; on a narrower screen the table scrolls sideways. */
+const FLEX_COLUMN_MIN_WIDTH_PX = 200;
+
+/**
+ * The width below which a table of fixed columns scrolls. Without it the fixed
+ * columns take a whole phone screen and the free one, which names the row,
+ * shrinks to nothing.
+ */
+function minTableWidth<T>(columns: ColumnDef<T, unknown>[]): number {
+  return columns.reduce((total: number, column: ColumnDef<T, unknown>) => {
+    return total + (columnMeta(column.meta).flex ? FLEX_COLUMN_MIN_WIDTH_PX : (column.size ?? 0));
+  }, 0);
+}
+
 interface DataTableProps<T> {
   columns: ColumnDef<T, unknown>[];
   data: T[];
@@ -70,7 +84,11 @@ export function DataTable<T>({
 
   return (
     <div className="bg-card overflow-hidden rounded-xl border shadow-sm">
-      <Table aria-label={label} className={cn(fixedLayout && "table-fixed")}>
+      <Table
+        aria-label={label}
+        className={cn(fixedLayout && "table-fixed")}
+        style={fixedLayout ? { minWidth: minTableWidth(columns) } : undefined}
+      >
         <TableHeader>
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id} className="hover:bg-transparent">
