@@ -20,10 +20,14 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailFolders;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.request.MailboxFileRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
+import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
@@ -77,6 +81,61 @@ class MailComposeHelperUnitTest {
 
             // Act and Assert: neither is hers to write from.
             assertThatThrownBy(() -> helper.findSender(mailboxes, mailbox)).isInstanceOf(ValidationException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the sender of a reply")
+    class FindReplySender {
+
+        @Test
+        @DisplayName("A mail the user sent from info is followed up from info, not from their own address")
+        void mailFromInfo_isFollowedUpFromInfo() {
+            // Arrange: the server lets Ayla send from info too.
+            allowInfo();
+
+            // Act: find who the reply is from.
+            StalwartIdentity sender = helper.findReplySender(bench.accessHelper.open(), sent("info@example.test"),
+                    true);
+
+            // Assert: not Ayla's personal address.
+            assertThat(sender.email()).isEqualTo("info@example.test");
+        }
+
+        @Test
+        @DisplayName("A reply is refused when the user may no longer send from the address")
+        void lostRight_isRefused() {
+            // Arrange: Ayla still reads info, but the server lists only her own address.
+            OpenMailboxes mailboxes = bench.accessHelper.open();
+
+            // Act and Assert: no reply at all.
+            assertThatThrownBy(() -> helper.findReplySender(mailboxes, sent("info@example.test"), true))
+                    .isExactlyInstanceOf(ValidationException.class);
+        }
+
+        @Test
+        @DisplayName("A reply is refused when the user is no longer in the mailbox")
+        void leftMailbox_isRefused() {
+            // Arrange: Ayla is not in sales.
+            OpenMailboxes mailboxes = bench.accessHelper.open();
+
+            // Act and Assert: no reply at all.
+            assertThatThrownBy(() -> helper.findReplySender(mailboxes, sent("sales@example.test"), true))
+                    .isExactlyInstanceOf(ValidationException.class);
+        }
+
+        private void allowInfo() {
+            bench.stalwart.answerMethod("Identity/get",
+                    "{\"list\":[{\"id\":\"i1\",\"name\":\"Ayla\",\"email\":\"ayla@example.test\"},"
+                            + "{\"id\":\"i2\",\"name\":\"Info\",\"email\":\"info@example.test\"}]}");
+        }
+
+        private FoundMail sent(String address) {
+            StalwartEmail email = JsonMapper.builder().build().convertValue(Map.of("id", "m1",
+                    "from", List.of(Map.of("email", address)), "to", List.of(Map.of("email", "berk@example.test"))),
+                    StalwartEmail.class);
+            return new FoundMail(new MailLocation(MailboxKey.OWN, "acc-ayla", "m1"), MailboxFolder.SENT,
+                    new MailFolders(List.of()), email);
         }
     }
 
