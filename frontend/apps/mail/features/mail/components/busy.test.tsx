@@ -61,6 +61,20 @@ describe("a mail the busy server did not take", () => {
     }
   );
 
+  test("is not called unsent when an earlier try may have sent it, and the button still rests", async () => {
+    const screen = await renderMail(<MailView view="sent" />, "?compose=new");
+    await screen.byAttribute("name", "to")[0]?.change("mert@korur.example");
+    failRequests(SEND, new Refusal(502, "MAIL_UPS_002"));
+    await submit(screen);
+    failRequests(SEND, busy());
+    await submit(screen);
+    expect(sent(SEND)).toHaveLength(2);
+    expect(texts()).toEqual([
+      expect.stringContaining("We could not confirm that this mail was sent"),
+    ]);
+    expect(screen.byText("Send")?.disabled).toBe(true);
+  });
+
   test("is a reply that also stays, with its button at rest", async () => {
     const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
     await screen.byTag("textarea")[0]?.change("Thanks!");
