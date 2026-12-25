@@ -923,12 +923,10 @@ public class ChatValidator {
      * Ensures an update of a channel is based on its stored version.
      *
      * Bigger picture:
-     * Two admins who change the same channel from the same copy would
-     * otherwise overwrite each other's name, purpose or topic silently; the
-     * second one is refused and reloads. A concurrent update that passes this
-     * check at the same moment fails at the flush on Hibernate's optimistic
-     * lock, which also answers 409. The refusal is a client conflict, not
-     * refused access, so it is logged at info.
+     * Two admins who change the same channel from the same copy would otherwise overwrite each other's
+     * name, purpose or topic silently; the second one is refused and reloads. A concurrent update that
+     * passes this check at the same moment fails at the flush on Hibernate's optimistic lock, which also
+     * answers 409. The refusal is a client conflict, not refused access, so it is logged at info.
      *
      * @docType STANDARD
      * @author Merthan Tukus

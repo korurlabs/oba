@@ -307,11 +307,10 @@ public class ChatSpaceValidator {
      * Ensures a rename of a space group is based on its stored version.
      *
      * Bigger picture:
-     * Two admins who rename the same group from the same copy would otherwise
-     * overwrite each other silently; the second one is refused and reloads.
-     * A concurrent rename that passes this check at the same moment fails at
-     * the flush on Hibernate's optimistic lock, which also answers 409. The
-     * refusal is a client conflict, not refused access, so it is logged at info.
+     * Two admins who rename the same group from the same copy would otherwise overwrite each other
+     * silently; the second one is refused and reloads. A concurrent rename that passes this check at the
+     * same moment fails at the flush on Hibernate's optimistic lock, which also answers 409. The refusal
+     * is a client conflict, not refused access, so it is logged at info.
      *
      * @docType STANDARD
      * @author Merthan Tukus
