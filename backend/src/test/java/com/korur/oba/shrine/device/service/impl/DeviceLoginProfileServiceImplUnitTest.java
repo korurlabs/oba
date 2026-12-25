@@ -24,6 +24,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -34,10 +35,13 @@ import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorE
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.projection.DeviceLoginProfileTargetProjection;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceLoginProfile;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.helper.DeviceLoginProfileHelper;
+import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceLoginProfileRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.validator.DeviceLoginProfileValidator;
@@ -87,9 +91,17 @@ class DeviceLoginProfileServiceImplUnitTest {
     private static final String REQUEST_TYPE_INSTALL_PROFILE = "InstallProfile";
     private static final Instant EARLIER_CLAIM_AT = Instant.parse("2026-12-20T09:00:00Z");
     private static final Instant EARLIER_TOKEN_EXPIRES_AT = Instant.parse("2026-12-21T09:00:00Z");
+    // A command not yet sent: queued, or postponed by the Mac.
+    private static final List<DeviceCommandStatus> WAITING_STATUSES =
+            List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.NOT_NOW);
+    private static final int ONE_WAITING_PROFILE = 1;
+    private static final int NO_WAITING_PROFILE = 0;
 
     @Mock
     private DeviceLoginProfileRepository deviceLoginProfileRepository;
+
+    @Mock
+    private DeviceCommandRepository deviceCommandRepository;
 
     @Mock
     private DeviceValidator deviceValidator;
@@ -108,11 +120,13 @@ class DeviceLoginProfileServiceImplUnitTest {
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID deviceId = UUID.randomUUID();
+    private final UUID enrollmentId = UUID.randomUUID();
     private DeviceLoginProfileServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new DeviceLoginProfileServiceImpl(deviceLoginProfileRepository, deviceValidator,
+        service = new DeviceLoginProfileServiceImpl(deviceLoginProfileRepository, deviceCommandRepository,
+                deviceValidator,
                 deviceLoginProfileValidator, new DeviceLoginProfileHelper(loggingService),
                 appleConnectionQueryService, deviceCommandService, Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
     }
@@ -235,6 +249,8 @@ class DeviceLoginProfileServiceImplUnitTest {
         private ArgumentCaptor<String> aClaimedMacWhoseCommandIsQueuedAs(DeviceLoginProfile claimRow,
                 DeviceCommand queuedCommand) {
             when(deviceLoginProfileValidator.ensureMacClaimed(organizationId, deviceId, NOW)).thenReturn(claimRow);
+            when(deviceValidator.ensureActiveEnrollment(organizationId, deviceId))
+                    .thenReturn(DeviceEnrollment.builder().id(enrollmentId).build());
             when(appleConnectionQueryService.signProfile(eq(organizationId), any()))
                     .thenAnswer(call -> call.getArgument(1));
             ArgumentCaptor<String> commandPlist = ArgumentCaptor.forClass(String.class);
@@ -305,6 +321,62 @@ class DeviceLoginProfileServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A login profile still waiting for the Mac is cancelled before the new one is queued")
+        void waitingLoginProfile_isCanceledBeforeTheNewOneIsQueued() {
+            // Arrange: a claimed Mac with one login profile still waiting on its active enrollment.
+            aClaimedMacWhoseCommandIsQueuedAs(aClaimRow(), DeviceCommand.builder().id(UUID.randomUUID()).build());
+            when(deviceCommandRepository.cancelWaitingProfileCommands(enrollmentId,
+                    DeviceCommandRequestType.INSTALL_PROFILE, PROFILE_IDENTIFIER, WAITING_STATUSES,
+                    DeviceCommandStatus.CANCELED, NOW)).thenReturn(ONE_WAITING_PROFILE);
+
+            // Act: the profile is queued.
+            service.queueLoginProfile(aMacInNeed(), new MacRegistrationToken(TOKEN, TOKEN_EXPIRES_AT));
+
+            // Assert: the waiting login profile was cancelled first, then the new one was queued.
+            InOrder callOrder = inOrder(deviceCommandRepository, deviceCommandService);
+            callOrder.verify(deviceCommandRepository).cancelWaitingProfileCommands(enrollmentId,
+                    DeviceCommandRequestType.INSTALL_PROFILE, PROFILE_IDENTIFIER, WAITING_STATUSES,
+                    DeviceCommandStatus.CANCELED, NOW);
+            callOrder.verify(deviceCommandService).enqueueProfileCommand(eq(organizationId), eq(deviceId),
+                    eq(DeviceCommandRequestType.INSTALL_PROFILE), anyString(), eq(PROFILE_IDENTIFIER), eq(true));
+        }
+
+        @Test
+        @DisplayName("A Mac with no waiting login profile still gets its new one")
+        void noWaitingLoginProfile_newOneIsStillQueued() {
+            // Arrange: a claimed Mac with nothing waiting, whose command the queue accepts.
+            DeviceCommand queuedCommand = DeviceCommand.builder().id(UUID.randomUUID()).build();
+            aClaimedMacWhoseCommandIsQueuedAs(aClaimRow(), queuedCommand);
+            when(deviceCommandRepository.cancelWaitingProfileCommands(enrollmentId,
+                    DeviceCommandRequestType.INSTALL_PROFILE, PROFILE_IDENTIFIER, WAITING_STATUSES,
+                    DeviceCommandStatus.CANCELED, NOW)).thenReturn(NO_WAITING_PROFILE);
+
+            // Act: the profile is queued.
+            DeviceCommand sentCommand = service.queueLoginProfile(aMacInNeed(),
+                    new MacRegistrationToken(TOKEN, TOKEN_EXPIRES_AT));
+
+            // Assert: nothing was cancelled, and the new command is queued and returned.
+            assertThat(sentCommand).isSameAs(queuedCommand);
+        }
+
+        @Test
+        @DisplayName("The device is locked before waiting login profiles are cancelled")
+        void cancel_locksTheDeviceFirst() {
+            // Arrange: a claimed Mac whose command the queue accepts; only the order of the calls matters here.
+            aClaimedMacWhoseCommandIsQueuedAs(aClaimRow(), DeviceCommand.builder().id(UUID.randomUUID()).build());
+
+            // Act: the profile is queued.
+            service.queueLoginProfile(aMacInNeed(), new MacRegistrationToken(TOKEN, TOKEN_EXPIRES_AT));
+
+            // Assert: the device lock came first, then the cancel.
+            InOrder callOrder = inOrder(deviceValidator, deviceCommandRepository);
+            callOrder.verify(deviceValidator).ensureDeviceExistsForUpdate(organizationId, deviceId);
+            callOrder.verify(deviceCommandRepository).cancelWaitingProfileCommands(enrollmentId,
+                    DeviceCommandRequestType.INSTALL_PROFILE, PROFILE_IDENTIFIER, WAITING_STATUSES,
+                    DeviceCommandStatus.CANCELED, NOW);
+        }
+
+        @Test
         @DisplayName("A Mac that was not claimed is refused before its profile is signed or queued")
         void unclaimedMac_isRefusedBeforeSigning() {
             // Arrange: the claim check refuses the Mac.
@@ -315,7 +387,7 @@ class DeviceLoginProfileServiceImplUnitTest {
             assertThatThrownBy(() -> service.queueLoginProfile(aMacInNeed(),
                     new MacRegistrationToken(TOKEN, TOKEN_EXPIRES_AT)))
                     .isInstanceOf(InternalServerErrorException.class);
-            verifyNoInteractions(appleConnectionQueryService);
+            verifyNoInteractions(appleConnectionQueryService, deviceCommandRepository);
             verify(deviceCommandService, never()).enqueueProfileCommand(any(), any(), any(), anyString(), any(),
                     anyBoolean());
             verify(deviceLoginProfileRepository, never()).save(any());

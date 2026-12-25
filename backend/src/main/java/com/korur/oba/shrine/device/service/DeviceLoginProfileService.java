@@ -51,7 +51,8 @@ public interface DeviceLoginProfileService {
      * Bigger picture:
      * The token is kept only inside the command's encrypted payload and is never logged. The issuer and the
      * team id come from the target, which carries the organization's stored and validated settings, never from a
-     * request.
+     * request. The login profiles still waiting for the Mac are cancelled first, so an offline Mac never installs a
+     * superseded profile or an expired token before this one.
      *
      * @docType STANDARD
      * @author Merthan Tukus

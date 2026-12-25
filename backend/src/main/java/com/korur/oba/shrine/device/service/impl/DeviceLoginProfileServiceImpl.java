@@ -22,14 +22,18 @@ import com.korur.oba.connect.keycloak.dto.MacRegistrationToken;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DeviceBaselineConstant;
 import com.korur.oba.shrine.device.constant.DeviceLoginProfileConstant;
 import com.korur.oba.shrine.device.constant.DeviceProfileConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceLoginProfileServiceLogConstant;
 import com.korur.oba.shrine.device.dto.projection.DeviceLoginProfileTargetProjection;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceLoginProfile;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.helper.DeviceLoginProfileHelper;
+import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceLoginProfileRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DeviceLoginProfileService;
@@ -43,7 +47,8 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * Bigger picture:
  * The issuer and the team id come only from the organization's stored settings, which were validated when the
  * OWNER saved them, and the registration token only from the login server. The token goes into the signed
- * profile and nowhere else: not into a log line, not into the Mac's row.
+ * profile and nowhere else: not into a log line, not into the Mac's row. A new profile cancels the login profiles
+ * still waiting for the Mac, so an offline Mac never installs a superseded profile or an expired token first.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -57,6 +62,7 @@ public class DeviceLoginProfileServiceImpl implements DeviceLoginProfileService 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceLoginProfileServiceImpl.class);
 
     private final DeviceLoginProfileRepository deviceLoginProfileRepository;
+    private final DeviceCommandRepository deviceCommandRepository;
     private final DeviceValidator deviceValidator;
     private final DeviceLoginProfileValidator deviceLoginProfileValidator;
     private final DeviceLoginProfileHelper deviceLoginProfileHelper;
@@ -106,6 +112,8 @@ public class DeviceLoginProfileServiceImpl implements DeviceLoginProfileService 
                 profile.getBytes(StandardCharsets.UTF_8));
         // The InstallProfile command that carries the signed profile.
         NSDictionary installCommand = buildInstallProfileCommand(target.getDeviceId(), signedProfile);
+        // Commands go out oldest first, so a waiting older profile would reach an offline Mac before this one.
+        cancelWaitingLoginProfiles(target.getOrganizationId(), target.getDeviceId());
         // The queue encrypts the payload and locks the device row until this transaction ends. The Mac gets this
         // one command, so it asks for its own push once the transaction commits.
         DeviceCommand queuedCommand = deviceCommandService.enqueueProfileCommand(target.getOrganizationId(),
@@ -143,6 +151,27 @@ public class DeviceLoginProfileServiceImpl implements DeviceLoginProfileService 
         deviceLoginProfileRepository.save(loginProfile);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.STEP_FINISHED,
                 "recordClaimWhenNeeded", deviceId);
+    }
+
+    /**
+     * Cancels the login profiles still waiting for the Mac on its active enrollment, under the device lock, so the
+     * Mac never installs a superseded profile or an expired token before the new one; a sent one stays.
+     */
+    private void cancelWaitingLoginProfiles(UUID organizationId, UUID deviceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.STEP_STARTING,
+                "cancelWaitingLoginProfiles", deviceId);
+        // Lock the device first, so no parallel run queues a profile between the cancel and the new command.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        // Commands wait on the Mac's current management identity; without one no command could be queued anyway.
+        DeviceEnrollment activeEnrollment = deviceValidator.ensureActiveEnrollment(organizationId, deviceId);
+        // Only a waiting login profile is replaced; a sent one or another profile's command stays.
+        int canceled = deviceCommandRepository.cancelWaitingProfileCommands(activeEnrollment.getId(),
+                DeviceCommandRequestType.INSTALL_PROFILE, DeviceLoginProfileConstant.PROFILE_IDENTIFIER,
+                DeviceBaselineConstant.WAITING_COMMAND_STATUSES, DeviceCommandStatus.CANCELED, Instant.now(clock));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceLoginProfileServiceLogConstant.WAITING_PROFILES_CANCELED, deviceId, canceled);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.STEP_FINISHED,
+                "cancelWaitingLoginProfiles", deviceId);
     }
 
     /** The InstallProfile command for the signed profile, as the Mac reads it. */

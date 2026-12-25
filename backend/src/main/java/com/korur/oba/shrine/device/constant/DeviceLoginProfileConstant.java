@@ -32,9 +32,6 @@ public final class DeviceLoginProfileConstant {
     public static final String LOGIN_CLIENT_ID = "korur-login-mac";
 
     // ── Delivery ────────────────────────────────────────────────────────────
-    // A run every ten minutes bounds how long a new Mac waits; the batch bounds the calls to the login server.
-    public static final String DELIVERY_CRON = "${scheduling.ulak-login-profiles.cron:0 5/10 * * * *}";
-    public static final int DELIVERY_BATCH_SIZE = 50;
     // A Mac whose token was asked for is left alone this long, whatever came of it.
     public static final Duration REQUEST_INTERVAL = Duration.ofMinutes(30);
     // A profile the Mac refused is sent again after a day, never in a loop.
