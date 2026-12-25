@@ -4,7 +4,6 @@ package com.korur.oba.apps.mail.helper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 // 3. Java SDK
 import java.time.Duration;
@@ -12,7 +11,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 // 4. Internal
@@ -25,6 +23,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 /**
  * @docType STANDARD
@@ -35,6 +34,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("How many files go to the mail server at once")
 class MailTransferLimiterUnitTest {
 
+    // Long enough for a busy build machine, and shorter than the patient limiter waits
+    private static final Duration MAX_WAIT_OF_A_TEST = Duration.ofSeconds(30);
     private static final StalwartNewEmail WITH_FILE = mail(List.of(Map.of("blobId", "b1")));
 
     // One that gives up soon, and one that waits longer than any of these tests takes
@@ -68,29 +69,30 @@ class MailTransferLimiterUnitTest {
 
         @Test
         @DisplayName("The files of one person go one after the other instead of being refused")
-        void filesOfOnePerson_areQueued() throws Exception {
+        void filesOfOnePerson_areQueued() {
             // Arrange: one on its way and two that wait.
             MailTransferLimiter.Turn first = patient.enterUpload("ayla");
             AtomicInteger running = new AtomicInteger();
             AtomicInteger most = new AtomicInteger();
-            CompletableFuture<Void> second = upload("ayla", running, most);
-            CompletableFuture<Void> third = upload("ayla", running, most);
-            awaitWaiting(2);
+            CompletableFuture<Void> second = haveWaiting("ayla", running, most);
+            CompletableFuture<Void> third = haveWaiting("ayla", running, most);
 
             // Act: the first is done.
             first.close();
 
             // Assert: both went, never together.
-            CompletableFuture.allOf(second, third).get(30, TimeUnit.SECONDS);
+            assertThat(CompletableFuture.allOf(second, third)).succeedsWithin(MAX_WAIT_OF_A_TEST);
             assertThat(most).hasValue(1);
         }
 
         @Test
         @DisplayName("A person with three requests waiting is refused at once")
-        void tooManyOfOnePerson_areRefusedAtOnce() throws Exception {
+        void tooManyOfOnePerson_areRefusedAtOnce() {
             // Arrange: one on its way, and as many waiting as one person may.
             MailTransferLimiter.Turn first = patient.enterUpload("ayla");
-            haveWaiting(MailboxConstant.TRANSFERS_WAITING_PER_PERSON_MAX, "ayla");
+            for (int request = 0; request < MailboxConstant.TRANSFERS_WAITING_PER_PERSON_MAX; request++) {
+                haveWaiting("ayla", new AtomicInteger(), new AtomicInteger());
+            }
 
             // Act and Assert: the next one does not hold a thread for the minute this limiter waits.
             assertRefusedAtOnce("ayla");
@@ -99,11 +101,11 @@ class MailTransferLimiterUnitTest {
 
         @Test
         @DisplayName("With twenty requests waiting anybody else is refused at once")
-        void tooManyOfEverybody_areRefusedAtOnce() throws Exception {
+        void tooManyOfEverybody_areRefusedAtOnce() {
             // Arrange: two on their way, and as many waiting as may, each for somebody else.
             occupyUploads(patient);
             for (int person = 0; person < MailboxConstant.TRANSFERS_WAITING_MAX; person++) {
-                haveWaiting(1, "person-" + person);
+                haveWaiting("person-" + person, new AtomicInteger(), new AtomicInteger());
             }
 
             // Act and Assert: somebody new, whom nobody makes wait for a minute.
@@ -174,9 +176,9 @@ class MailTransferLimiterUnitTest {
         return limiter.enterUpload("filiz");
     }
 
-    private CompletableFuture<Void> upload(String person, AtomicInteger running, AtomicInteger most) {
+    private CompletableFuture<Void> haveWaiting(String person, AtomicInteger running, AtomicInteger most) {
         CompletableFuture<Void> done = new CompletableFuture<>();
-        Thread.startVirtualThread(() -> {
+        Thread request = Thread.startVirtualThread(() -> {
             try (MailTransferLimiter.Turn turn = patient.enterUpload(person)) {
                 most.accumulateAndGet(running.incrementAndGet(), Math::max);
                 Thread.yield();
@@ -186,32 +188,14 @@ class MailTransferLimiterUnitTest {
                 done.completeExceptionally(exception);
             }
         });
+        // It waits for its turn, and for nothing else, with a limit of time
+        await().atMost(MAX_WAIT_OF_A_TEST).until(() -> request.getState() == Thread.State.TIMED_WAITING);
         return done;
-    }
-
-    private void haveWaiting(int requests, String person) throws InterruptedException {
-        for (int request = 0; request < requests; request++) {
-            int before = countWaiting();
-            upload(person, new AtomicInteger(), new AtomicInteger());
-            awaitWaiting(before + 1);
-        }
-    }
-
-    private void awaitWaiting(int requests) throws InterruptedException {
-        Instant end = Instant.now().plusSeconds(30);
-        while (countWaiting() < requests) {
-            assertThat(Instant.now()).isBefore(end);
-            Thread.sleep(5);
-        }
-    }
-
-    private int countWaiting() {
-        return ((List<?>) ReflectionTestUtils.getField(patient, "waiting")).size();
     }
 
     private void assertRefusedAtOnce(String person) {
         Instant asked = Instant.now();
         assertThatThrownBy(() -> patient.enterUpload(person)).isInstanceOf(TooManyRequestsException.class);
-        assertThat(Duration.between(asked, Instant.now())).isLessThan(Duration.ofSeconds(30));
+        assertThat(Duration.between(asked, Instant.now())).isLessThan(MAX_WAIT_OF_A_TEST);
     }
 }
