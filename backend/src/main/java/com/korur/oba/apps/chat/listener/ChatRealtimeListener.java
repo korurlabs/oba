@@ -89,10 +89,10 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * and on the realtime executor, so neither the request thread nor its
  * database connection waits for the fan-out. Unread counts are pushed only to
  * readers of the channel who are online in the organization, with one query
- * for all of them. Two handlers run on the calling thread instead: the check
- * of open subscriptions after a channel change, which a full realtime executor
- * would refuse, and the presence signal, which keeps one member's online and
- * offline signals in order.
+ * for all of them. Three handlers run on the calling thread instead: the
+ * checks of open subscriptions after a channel change and after a space
+ * change, which a full realtime executor would refuse, and the presence
+ * signal, which keeps one member's online and offline signals in order.
  *
  * A failure here is logged at error and not re-thrown: the change has
  * committed and the request succeeded, so there is nothing to roll back. One
@@ -103,7 +103,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-18
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @Component
 @RequiredArgsConstructor
@@ -790,7 +790,7 @@ public class ChatRealtimeListener {
             recipients.addAll(ownersAndAdmins);
         } catch (RuntimeException failure) {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_SPACE_SIGNAL_PUBLISH_FAILED,
-                    failure, event.type(), event.spaceId(), event.organizationId());
+                    failure, event.type(), event.spaceId());
             recipients.clear();
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_SPACE_CHANGE_RECIPIENTS_FOUND,

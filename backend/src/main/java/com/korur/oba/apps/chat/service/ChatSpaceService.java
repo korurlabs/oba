@@ -9,9 +9,9 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
@@ -108,7 +108,7 @@ public interface ChatSpaceService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      * @param user           the caller, an owner or admin
      * @param organizationId ID of the organization
      * @param spaceId        ID of the space
@@ -118,7 +118,7 @@ public interface ChatSpaceService {
      * @throws ValidationException VAL_CHAT_SPACE_MEMBER_INVALID for a user who is no active member, or
      *                             VAL_MEMBER_WITHOUT_APP_ACCESS for a user who may not open Chat
      */
-    ChatSpaceResponse addMembers(User user, UUID organizationId, UUID spaceId, ChatChannelMembersRequest request);
+    ChatSpaceResponse addMembers(User user, UUID organizationId, UUID spaceId, ChatSpaceMembersRequest request);
 
     /**
      * Takes a user off a space's list: an owner or admin removes anyone, any

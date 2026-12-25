@@ -47,9 +47,9 @@ import com.korur.oba.support.RequestStatements;
  * A create past 50 spaces, naming a non-member or a member without Chat, with a blank name or with a null
  * member ID is refused, and an unknown space answers 404 to a rename and a delete.
  * Proves the member writes: an admin names members, agents included, and a request that names a user twice
- * or a stranger, a member without Chat or an unknown space is handled; an admin takes a member off, a
- * member leaves but may not take off someone else, a member reached through a group keeps the space, and
- * a space the caller does not see answers 404.
+ * or a stranger, a member without Chat, a null user ID or an unknown space is handled; an admin takes a
+ * member off, a member leaves but may not take off someone else, a member reached through a group keeps
+ * the space, and a space the caller does not see answers 404.
  * Proves the organization groups: assigning a group answers the space with it, a group member lists a
  * space once an admin assigns the group and no longer lists it once the group is taken off, a group not
  * assigned answers 404, a group of another organization, a deleted one or a null group ID is not
@@ -486,6 +486,16 @@ class ChatSpaceIT extends AbstractTenantIT {
                                 + "\"]}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
+    }
+
+    @Test
+    @DisplayName("A null entry among the user IDs of a member add is refused by the request validation")
+    void nullUserIdOnMemberAdd_isRefused() throws Exception {
+        // Act and Assert: the add is refused before any membership lookup.
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId + "/members"), jwtOf(tenant.admin().getUser()),
+                        "{\"userIds\":[null]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
     }
 
     @Test
