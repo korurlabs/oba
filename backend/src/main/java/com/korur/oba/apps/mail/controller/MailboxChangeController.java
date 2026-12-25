@@ -187,8 +187,8 @@ public class MailboxChangeController {
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "Too late: the mail is gone, was moved on or "
-                    + "has left (MAIL_NOT_002), or the caller has no such mail (MAIL_NOT_001) or mailbox "
-                    + "(STW_NOT_001)"),
+                    + "has left (MAIL_NOT_002), or the caller has no such mail (MAIL_NOT_001), mailbox "
+                    + "(STW_NOT_001) or invitation (MAIL_NOT_004)"),
             @ApiResponse(responseCode = "422", description = "No token, or one over 8000 characters (GEN_VAL_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
