@@ -841,19 +841,17 @@ public class ChatValidator {
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
-     * @param organizationId  the space's organization, for the log
      * @param requestedGroups the groups to assign
      * @param liveGroups      the live groups of the organization among them
      * @throws NotFoundException NOT_GROUP_FOUND for the first group that is not one of them
      */
-    public void ensureSpaceOrganizationGroupsLive(UUID organizationId, Collection<UUID> requestedGroups,
-                                                  Collection<UUID> liveGroups) {
+    public void ensureSpaceOrganizationGroupsLive(Collection<UUID> requestedGroups, Collection<UUID> liveGroups) {
         // Every group to assign is checked, in the order asked.
         for (UUID groupId : requestedGroups) {
             // A group that is not a live group of the organization is refused.
             if (!liveGroups.contains(groupId)) {
                 loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
-                        ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_NOT_FOUND, groupId, organizationId);
+                        ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_NOT_FOUND, groupId);
                 throw new NotFoundException(ExceptionDomainAccessError.NOT_GROUP_FOUND);
             }
         }

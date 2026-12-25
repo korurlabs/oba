@@ -252,7 +252,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
         // Every group must be a live group of the same organization.
-        chatValidator.ensureSpaceOrganizationGroupsLive(organizationId, request.groupIds(),
+        chatValidator.ensureSpaceOrganizationGroupsLive(request.groupIds(),
                 chatSpaceOrganizationGroupRepository.findLiveGroupIdsByOrganizationIdAndIds(organizationId,
                         request.groupIds()));
         // Who reads the space before the groups reach anyone.

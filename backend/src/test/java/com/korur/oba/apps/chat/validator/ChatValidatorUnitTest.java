@@ -1039,7 +1039,7 @@ class ChatValidatorUnitTest {
             UUID secondGroupId = UUID.randomUUID();
 
             // Act and Assert: the check passes.
-            assertThatCode(() -> validator.ensureSpaceOrganizationGroupsLive(UUID.randomUUID(),
+            assertThatCode(() -> validator.ensureSpaceOrganizationGroupsLive(
                     List.of(firstGroupId, secondGroupId), List.of(secondGroupId, firstGroupId)))
                     .doesNotThrowAnyException();
         }
@@ -1052,7 +1052,7 @@ class ChatValidatorUnitTest {
             UUID otherGroupId = UUID.randomUUID();
 
             // Act and Assert: the check answers as a missing group.
-            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupsLive(UUID.randomUUID(),
+            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupsLive(
                     List.of(liveGroupId, otherGroupId), List.of(liveGroupId)))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode")

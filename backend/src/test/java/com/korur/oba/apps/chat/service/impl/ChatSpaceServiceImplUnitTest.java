@@ -642,7 +642,7 @@ class ChatSpaceServiceImplUnitTest {
 
             // Assert: the group is checked, assigned and counted, the space comes back and only the newcomer is named.
             assertThat(response).isSameAs(answer);
-            verify(chatValidator).ensureSpaceOrganizationGroupsLive(organizationId, request.groupIds(),
+            verify(chatValidator).ensureSpaceOrganizationGroupsLive(request.groupIds(),
                     List.of(groupId));
             verify(chatSpaceOrganizationGroupRepository).insertGroupsIfAbsent(space.getId(), request.groupIds(),
                     admin.getId());
@@ -664,7 +664,7 @@ class ChatSpaceServiceImplUnitTest {
             when(chatSpaceOrganizationGroupRepository.findLiveGroupIdsByOrganizationIdAndIds(organizationId,
                     request.groupIds())).thenReturn(List.of());
             doThrow(new NotFoundException(ExceptionDomainAccessError.NOT_GROUP_FOUND))
-                    .when(chatValidator).ensureSpaceOrganizationGroupsLive(organizationId, request.groupIds(),
+                    .when(chatValidator).ensureSpaceOrganizationGroupsLive(request.groupIds(),
                             List.of());
 
             // Act and Assert: the assignment is refused before anything is written or told.
