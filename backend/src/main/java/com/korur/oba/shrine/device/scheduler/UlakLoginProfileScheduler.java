@@ -263,8 +263,7 @@ public class UlakLoginProfileScheduler {
                 // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job has
                 // no caller to rethrow to, the other Macs must still be asked, and a later run finds this one again.
                 loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER,
-                        UlakLoginProfileSchedulerLogConstant.APP_LIST_FAILED, e, mac.getDeviceId(),
-                        mac.getOrganizationId());
+                        UlakLoginProfileSchedulerLogConstant.APP_LIST_FAILED, e, mac.getDeviceId());
             }
         }
         // The outcome of the early question is logged once at info, next to the rollout's own outcome.
