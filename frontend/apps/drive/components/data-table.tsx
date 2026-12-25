@@ -159,7 +159,8 @@ export function DataTable<T>({
         </TableHeader>
         <TableBody className={cn(isFetching && "opacity-60")}>
           {groups.map((group) => (
-            <Fragment key={group.items[0]?.id}>
+            // By its name, as a new first row would mount the whole group anew and close an open menu.
+            <Fragment key={group.label}>
               {group.label !== "" && (
                 <TableRow className="hover:bg-transparent">
                   <TableHead

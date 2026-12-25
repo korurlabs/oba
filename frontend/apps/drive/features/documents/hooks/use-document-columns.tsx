@@ -4,18 +4,14 @@ import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
-import { useDownloadDocumentFile } from "@oba/shared/features/documents/hooks/use-documents";
 import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
-import { Link } from "@oba/shared/libs/i18n/navigation";
 import type { DataTableColumnMeta } from "@/components/data-table";
 import { DocumentRowActions } from "@/features/document-folders/components/document-row-actions";
-import { FileTypeTile } from "../components/file-type-tile";
+import { DocumentNameCell } from "../components/document-name-cell";
 import { PersonName } from "../components/person-name";
-import { documentPageHref, formatFileSize } from "../lib/document-file";
+import { formatFileSize } from "../lib/document-file";
 import { useModifiedText } from "./use-modified-text";
 
-const NAME_CLASS =
-  "min-w-0 text-left text-[13px] leading-snug font-medium wrap-anywhere hover:underline";
 const MONO_CLASS = "text-muted-foreground font-mono text-[11.5px] tabular-nums";
 
 const WIDE: DataTableColumnMeta = { showFrom: "wide" };
@@ -29,42 +25,13 @@ export function useDocumentColumns() {
   const locale = useLocale();
   const { formatDateTime } = useDateFormat();
   const modifiedText = useModifiedText();
-  const downloadFile = useDownloadDocumentFile();
 
   return useMemo<ColumnDef<DocumentListItem, unknown>[]>(
     () => [
       {
         id: "title",
         header: t("columns.title"),
-        // For the keyboard; the row's click is for the mouse.
-        cell: ({ row: { original: document } }) => {
-          const href = documentPageHref(document);
-          return (
-            <div className="flex items-center gap-2.5">
-              <FileTypeTile document={document} />
-              {href === null ? (
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void downloadFile(document.id);
-                  }}
-                  className={`${NAME_CLASS} cursor-pointer`}
-                >
-                  {document.title}
-                </button>
-              ) : (
-                <Link
-                  href={href}
-                  onClick={(event) => event.stopPropagation()}
-                  className={NAME_CLASS}
-                >
-                  {document.title}
-                </Link>
-              )}
-            </div>
-          );
-        },
+        cell: ({ row }) => <DocumentNameCell document={row.original} />,
         meta: { flex: true },
       },
       {
@@ -116,6 +83,6 @@ export function useDocumentColumns() {
         cell: ({ row }) => <DocumentRowActions document={row.original} />,
       },
     ],
-    [t, locale, formatDateTime, modifiedText, downloadFile]
+    [t, locale, formatDateTime, modifiedText]
   );
 }
