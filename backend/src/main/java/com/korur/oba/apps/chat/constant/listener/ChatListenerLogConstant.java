@@ -52,4 +52,12 @@ public final class ChatListenerLogConstant {
             "Publishing chat signal {} of {} to the channel's readers: organizationWide={}";
     public static final String CHAT_READERS_SIGNAL_PUBLISHED =
             "Published chat signal {} of {} to the channel's readers: recipients={}";
+    public static final String CHAT_SPACE_CHANGE_SIGNALING =
+            "Signaling the change of chat space {}: type={}";
+    public static final String CHAT_SPACE_CHANGE_SIGNALED =
+            "Signaled the change of chat space {}: recipients={}";
+    public static final String CHAT_SPACE_CHANGE_RECIPIENTS_FINDING =
+            "Finding the recipients of the change of chat space {}: type={}";
+    public static final String CHAT_SPACE_CHANGE_RECIPIENTS_FOUND =
+            "Found the recipients of the change of chat space {}: recipients={}";
 }
