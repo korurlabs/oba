@@ -7,7 +7,10 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -16,6 +19,7 @@ import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
+import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -39,7 +43,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * being deleted, lets only owners and admins take someone else off a
  * space, and checks the organization groups assigned to a space; the space
  * group writes call it to hold a space's group limit and to refuse a
- * rename based on an outdated version. It depends on
+ * rename based on an outdated version, and the order and layout writes to
+ * refuse a stale arrangement or one built from an outdated item version; the channel writes keep a channel in a group
+ * of its own space. It depends on
  * nothing but logging, so the space query
  * service, which the channel and pull request share services reach, can use
  * it without a constructor cycle through the wider chat validator.
@@ -299,6 +305,101 @@ public class ChatSpaceValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_GROUP_LIMIT_REACHED,
                     spaceId, liveGroups);
             throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_GROUP_LIMIT_REACHED);
+        }
+    }
+
+    /**
+     * Ensures an order names exactly the live items it arranges, each once. One built from an old list
+     * would drop an item another admin added, or bring back a removed one, so it is refused and reloaded.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-23
+     * @updated 2026-12-24
+     * @param liveItems    the live items
+     * @param orderedItems the items the order names, in order
+     * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the two differ or an item repeats
+     */
+    public void ensureLayoutCurrent(Collection<UUID> liveItems, List<UUID> orderedItems) {
+        // Sorted, the two lists are equal only when the order names every live item exactly once.
+        List<UUID> sortedLiveItems = new ArrayList<>(liveItems);
+        Collections.sort(sortedLiveItems);
+        List<UUID> sortedOrderedItems = new ArrayList<>(orderedItems);
+        Collections.sort(sortedOrderedItems);
+        // An order that misses a live item, names one that is gone or names one twice was built from an old list.
+        if (!sortedLiveItems.equals(sortedOrderedItems)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LAYOUT_STALE,
+                    liveItems.size(), orderedItems.size());
+            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures one space, group or channel of an order or layout is arranged from its stored version.
+     *
+     * Bigger picture:
+     * An admin who arranges from an old copy would otherwise undo another admin's newer rename, move or
+     * arrangement of the item without noticing; the whole save is refused and reloads. The refusal is a
+     * client conflict, not refused access, so it is logged at info.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param itemId        the space, group or channel
+     * @param storedVersion its stored version
+     * @param version       the version the client read
+     * @throws ConflictException STA_CHAT_SPACE_VERSION_OUTDATED when the item was changed since
+     */
+    public void ensureArrangedVersionCurrent(UUID itemId, long storedVersion, long version) {
+        // A version other than the stored one means another admin changed the item since the client read it.
+        if (version != storedVersion) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_ARRANGED_ITEM_VERSION_OUTDATED, itemId, version, storedVersion);
+            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED);
+        }
+    }
+
+    /**
+     * Ensures a channel goes only into a group of its own space; a channel
+     * without a space (a purpose channel) goes into no group.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-25
+     * @param spaceId the channel's space, null for a purpose channel
+     * @param group   the group the channel goes into
+     * @throws ValidationException VAL_CHAT_CHANNEL_GROUP_SPACE_MISMATCH for a group of another space
+     */
+    public void ensureChannelSpaceGroup(UUID spaceId, ChatSpaceGroup group) {
+        // A group of another space, or any group for a channel without a space, is refused.
+        if (!group.getSpaceId().equals(spaceId)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_CHANNEL_SPACE_GROUP_MISMATCH, group.getId(), spaceId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_GROUP_SPACE_MISMATCH);
+        }
+    }
+
+    /**
+     * Ensures a full channel update of a GENERAL channel names its space. Such a channel always lives in a space, and
+     * the update states the whole channel, so a missing space is refused instead of guessed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     * @param purpose the purpose the update asks for
+     * @param spaceId the space the update names, or null
+     * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_REQUIRED for a GENERAL channel without a space
+     */
+    public void ensureGeneralChannelSpaceNamed(ChatChannelPurpose purpose, UUID spaceId) {
+        // A GENERAL channel without a named space is refused; a purpose channel names none.
+        if (purpose == ChatChannelPurpose.GENERAL && spaceId == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_CHANNEL_SPACE_MISSING,
+                    purpose);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_REQUIRED);
         }
     }
 

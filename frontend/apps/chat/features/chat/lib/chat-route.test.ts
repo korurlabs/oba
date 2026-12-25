@@ -1,64 +1,69 @@
-import { describe, expect, test } from "bun:test";
-import { ChatChannelPurpose, ChatChannelType, type ChatChannelResponse } from "../schemas";
-import { chatRouteChannel, defaultChatChannel, isChatServedChannel } from "./chat-route";
+import { describe, expect, it } from "bun:test";
+import type { ChatChannelResponse } from "../schemas";
+import { chatRouteChannel, firstReadableChatChannel, isChatServedChannel } from "./chat-route";
 
-const channel = (
-  slug: string,
-  purpose: ChatChannelResponse["purpose"] = ChatChannelPurpose.GENERAL,
-  member = true
-) => ({ id: `id-${slug}`, slug, type: ChatChannelType.TEXT, purpose, member }) as ChatChannelResponse;
+function channel(id: string, overrides: Partial<ChatChannelResponse> = {}): ChatChannelResponse {
+  return {
+    id,
+    version: 0,
+    name: id,
+    slug: id,
+    type: "TEXT",
+    purpose: "GENERAL",
+    visibility: "PUBLIC",
+    member: true,
+    memberCount: 2,
+    spaceId: "s1",
+    spaceGroupId: null,
+    position: 0,
+    topic: null,
+    createdAt: "2026-12-22T00:00:00Z",
+    ...overrides,
+  };
+}
 
-const updates = channel("updates", ChatChannelPurpose.DAILY_UPDATES);
-const pulls = channel("pulls", ChatChannelPurpose.PULL_REQUESTS);
-const hidden = channel("hidden", ChatChannelPurpose.GENERAL, false);
-const general = channel("general");
-const releases = channel("releases");
-const channels = [updates, pulls, hidden, general, releases];
+describe("firstReadableChatChannel", () => {
+  it("opens the first text channel of a space the reader is on, in server order", () => {
+    const channels = [
+      channel("updates", { purpose: "DAILY_UPDATES", spaceId: null }),
+      channel("lounge", { type: "VOICE" }),
+      channel("oversight", { member: false }),
+      channel("general"),
+    ];
 
-describe("isChatServedChannel", () => {
-  test("only a GENERAL channel is served", () => {
-    expect(channels.filter(isChatServedChannel)).toEqual([hidden, general, releases]);
+    expect(firstReadableChatChannel(channels)?.id).toBe("general");
+  });
+
+  it("opens a channel of a space an admin only oversees when there is no other", () => {
+    expect(firstReadableChatChannel([channel("oversight", { member: false })])?.id).toBe("oversight");
+  });
+
+  it("skips the channels given as lost", () => {
+    const channels = [channel("general"), channel("random")];
+
+    expect(firstReadableChatChannel(channels, new Set(["general"]))?.id).toBe("random");
+    expect(firstReadableChatChannel(channels, new Set(["general", "random"]))).toBeUndefined();
   });
 });
 
 describe("chatRouteChannel", () => {
-  test("finds the channel of the slug, also one the reader cannot read", () => {
-    expect(chatRouteChannel("/chats/releases", channels)).toBe(releases);
-    expect(chatRouteChannel("/chats/hidden", channels)).toBe(hidden);
+  it("finds a channel of a space an admin is not on by its slug", () => {
+    const oversight = channel("oversight", { member: false });
+
+    expect(chatRouteChannel("/chats/oversight", [oversight])).toBe(oversight);
   });
 
-  test("names no channel of Kazan", () => {
-    expect(chatRouteChannel("/chats/updates", channels)).toBeUndefined();
-    expect(chatRouteChannel("/chats/pulls", channels)).toBeUndefined();
+  it("names no channel of Kazan", () => {
+    const kazans = [channel("updates", { purpose: "DAILY_UPDATES" }), channel("pulls", { purpose: "PULL_REQUESTS" })];
+
+    expect(chatRouteChannel("/chats/updates", kazans)).toBeUndefined();
+    expect(chatRouteChannel("/chats/pulls", kazans)).toBeUndefined();
+    expect(kazans.some(isChatServedChannel)).toBe(false);
   });
 
-  test("names none on another path or for an unknown slug", () => {
+  it("names none on another path or for an unknown slug", () => {
     for (const path of ["/chats", "/chats/", "/chats/general/more", "/other/general", "/chats/gone"]) {
-      expect(chatRouteChannel(path, channels)).toBeUndefined();
+      expect(chatRouteChannel(path, [channel("general")])).toBeUndefined();
     }
-  });
-});
-
-describe("defaultChatChannel", () => {
-  const saved = (ids: string[]) => ({ chatChannelOrder: { "org-1": ids } });
-
-  test("is the first channel in server order that Chat serves and the reader reads", () => {
-    expect(defaultChatChannel(channels, null, "org-1")).toBe(general);
-  });
-
-  test("follows the saved order of this organization, past channels it cannot open", () => {
-    const order = saved([updates.id, hidden.id, releases.id]);
-    expect(defaultChatChannel(channels, order, "org-1")).toBe(releases);
-    expect(defaultChatChannel(channels, order, "org-2")).toBe(general);
-  });
-
-  test("never is a voice channel, which holds no messages to open", () => {
-    const lounge = { ...channel("lounge"), type: ChatChannelType.VOICE };
-    expect(defaultChatChannel([lounge, general], saved([lounge.id]), "org-1")).toBe(general);
-    expect(defaultChatChannel([lounge], null, "org-1")).toBeUndefined();
-  });
-
-  test("is undefined when no channel can be opened", () => {
-    expect(defaultChatChannel([updates, pulls, hidden], null, "org-1")).toBeUndefined();
   });
 });
