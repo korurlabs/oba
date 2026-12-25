@@ -134,6 +134,19 @@ public class StalwartSubmissionClient {
         return sent;
     }
 
+    /**
+     * Finds a mail that was created before, by the id it carries to its recipients. Only the latest mails are looked
+     * through: this is for a request that is sent a second time, and the server's own search knows a new mail late.
+     *
+     * @param accessToken the signed-in user's own access token
+     * @param accountId   the user's own mailbox
+     * @param folderIds   the folders to look in
+     * @param messageId   the id the mail carries
+     * @return the mail, or empty when it is not among the latest
+     */
+    public Optional<StalwartEmail> findRecentEmail(String accessToken, String accountId, List<String> folderIds,
+                                                   String messageId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_FINDING, accountId);
         // The latest mails of these folders, and in the same request which ids they carry
         StalwartMethodCall findLatest = new StalwartMethodCall(METHOD_EMAIL_QUERY, Map.of(FIELD_ACCOUNT_ID, accountId,
                 FIELD_FILTER, Map.of(FIELD_OPERATOR, VALUE_OR, FIELD_CONDITIONS, buildFolderFilters(folderIds)),
@@ -151,6 +164,16 @@ public class StalwartSubmissionClient {
         return email;
     }
 
+    /**
+     * Finds the sending of a mail. One that was canceled is only answered when there is no other.
+     *
+     * @param accessToken the signed-in user's own access token
+     * @param accountId   the user's own mailbox
+     * @param emailId     the mail
+     * @return its sending, or empty when it was never sent
+     */
+    public Optional<StalwartSubmission> findSubmission(String accessToken, String accountId, String emailId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_FINDING, emailId);
         // Every sending of this mail, and in the same request what became of each
         StalwartMethodCall findOfMail = new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_QUERY, Map.of(
                 FIELD_ACCOUNT_ID, accountId, FIELD_FILTER, Map.of(FIELD_EMAIL_IDS, List.of(emailId))), CALL_FOUND);
@@ -166,6 +189,16 @@ public class StalwartSubmissionClient {
         return submission;
     }
 
+    /**
+     * Cancels a sending. One that is canceled already stays so.
+     *
+     * @param accessToken  the signed-in user's own access token
+     * @param accountId    the user's own mailbox
+     * @param submissionId the sending
+     * @return whether it is canceled; a mail that has left cannot be called back
+     */
+    public boolean cancelSending(String accessToken, String accountId, String submissionId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SENDING_CANCELING, submissionId, accountId);
         // Only a confirmed cancel counts: the user must not believe a mail is back that went out
         boolean isCanceled = askToCancel(accessToken, accountId, submissionId)
                 || isCanceledAlready(accessToken, accountId, submissionId);
@@ -173,10 +206,19 @@ public class StalwartSubmissionClient {
         return isCanceled;
     }
 
+    private boolean askToCancel(String accessToken, String accountId, String submissionId) {
+        StalwartMethodCall cancel = new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_SET, Map.of(
+                FIELD_ACCOUNT_ID, accountId,
+                FIELD_UPDATE, Map.of(submissionId, Map.of(FIELD_UNDO_STATUS, VALUE_CANCELED))), CALL_SENDING);
         return jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION, List.of(cancel)).find(CALL_SENDING)
                 .path(FIELD_UPDATED).has(submissionId);
     }
 
+    private boolean isCanceledAlready(String accessToken, String accountId, String submissionId) {
+        // The server refuses a second cancel, which follows when the user's first try got stuck after it
+        StalwartMethodCall read = new StalwartMethodCall(METHOD_EMAIL_SUBMISSION_GET, Map.of(
+                FIELD_ACCOUNT_ID, accountId, FIELD_IDS, List.of(submissionId),
+                FIELD_PROPERTIES, List.of(FIELD_ID, FIELD_UNDO_STATUS)), CALL_SENDING);
         JsonNode sending = jmapClient.call(accessToken, StalwartConstant.USING_SUBMISSION, List.of(read))
                 .find(CALL_SENDING).path(FIELD_LIST).path(0);
         return VALUE_CANCELED.equals(sending.path(FIELD_UNDO_STATUS).asString(""));
@@ -191,6 +233,8 @@ public class StalwartSubmissionClient {
         return identities;
     }
 
+    private List<Map<String, Object>> buildFolderFilters(List<String> folderIds) {
+        List<Map<String, Object>> folders = new ArrayList<>();
         // JMAP takes one folder per condition
         for (String folderId : folderIds) {
             folders.add(Map.of(FIELD_IN_MAILBOX, folderId));
@@ -198,8 +242,18 @@ public class StalwartSubmissionClient {
         return folders;
     }
 
+    private StalwartMethodCall buildReadFound(String method, String queryMethod, String queryCall, String accountId,
+                                              List<String> properties, String callId) {
+        return new StalwartMethodCall(method, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_IDS_FOUND_BY, Map.of(FIELD_RESULT_OF, queryCall, FIELD_NAME, queryMethod,
+                        FIELD_PATH, VALUE_PATH_IDS),
+                FIELD_PROPERTIES, properties), callId);
     }
 
+    private Optional<StalwartEmail> selectEmail(JsonNode answer, String messageId) {
+        // Newest first, and the ids differ, so the first match is the mail
+        for (JsonNode found : answer.path(FIELD_LIST)) {
+            StalwartEmail email = answerReader.read(found, StalwartEmail.class);
             // A mail may carry more than one id
             if (email.messageId().contains(messageId)) {
                 return Optional.of(email);
@@ -208,6 +262,8 @@ public class StalwartSubmissionClient {
         return Optional.empty();
     }
 
+    private Optional<StalwartSubmission> selectSubmission(JsonNode answer) {
+        Optional<StalwartSubmission> canceled = Optional.empty();
         // A mail that was called back can have been sent again
         for (JsonNode submission : answer.path(FIELD_LIST)) {
             List<String> refused = new ArrayList<>();

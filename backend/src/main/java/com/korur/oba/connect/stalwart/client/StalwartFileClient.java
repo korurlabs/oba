@@ -1,6 +1,8 @@
 package com.korur.oba.connect.stalwart.client;
 
 // 1. Framework-level
+import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.web.client.HttpClientErrorException;
@@ -83,6 +85,19 @@ public class StalwartFileClient {
         return content;
     }
 
+    /**
+     * Uploads a file, to attach it to a mail. The server drops a file that no mail uses within its own period.
+     *
+     * @param accessToken the signed-in user's own access token
+     * @param accountId   the user's own mailbox
+     * @param contentType the file's type
+     * @param file        the content, sent on as it is read
+     * @return the server's id of the file
+     * @throws TooManyRequestsException when the user has uploaded too much for now
+     * @throws BadGatewayException      when the server does not take the file
+     */
+    public String uploadFile(String accessToken, String accountId, MediaType contentType, Resource file) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FILE_UPLOADING, accountId);
         // Send the file; a server that does not take it is a failure
         JsonNode answer = send(accessToken, accountId, contentType, file);
         // The id a mail names the file by
@@ -91,6 +106,15 @@ public class StalwartFileClient {
         return blobId;
     }
 
+    private JsonNode send(String accessToken, String accountId, MediaType contentType, Resource file) {
+        try {
+            return restClient.post()
+                    .uri(properties.buildAddress(StalwartConstant.UPLOAD_PATH) + "{accountId}/", accountId)
+                    .headers(headers -> headers.setBearerAuth(accessToken))
+                    .contentType(contentType)
+                    .body(file)
+                    .retrieve()
+                    .body(JsonNode.class);
         } catch (HttpClientErrorException.TooManyRequests exception) {
             // The user can do something about this one, which is to wait
             loggingService.info(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_LIMIT_REACHED, accountId);
@@ -103,6 +127,11 @@ public class StalwartFileClient {
         }
     }
 
+    private String readBlobId(String accountId, JsonNode answer) {
+        // Without an id no mail could name the file
+        if (answer == null || answer.path(FIELD_BLOB_ID).asString("").isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_REFUSED, accountId,
+                    ANSWER_WITHOUT_ID);
             throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         }
         return answer.path(FIELD_BLOB_ID).asString("");

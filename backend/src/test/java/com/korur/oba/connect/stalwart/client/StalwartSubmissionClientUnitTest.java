@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.client.RestClient;
 
 // 2. Third-party
@@ -23,6 +25,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartSubmission;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
@@ -152,6 +155,86 @@ class StalwartSubmissionClientUnitTest {
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
                     .isInstanceOf(BadGatewayException.class)
                     .isNotInstanceOf(StalwartOutcomeUnknownException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding a mail that was sent before")
+    class FindRecentEmail {
+
+        @Test
+        @DisplayName("It is found by the id it carries, among the latest mails of the folders")
+        void email_isFoundByItsId() {
+            // Arrange: two mails.
+            stalwart.answerMethod("Email/query", "{\"ids\":[\"m1\",\"m2\"]}");
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"messageId\":[\"a@x\"]},"
+                    + "{\"id\":\"m2\",\"messageId\":[\"b@x\"]}]}");
+
+            // Act and Assert: the second one, and none for another id.
+            assertThat(client.findRecentEmail("token", "acc", List.of("f1", "f2"), "b@x").orElseThrow().id())
+                    .isEqualTo("m2");
+            assertThat(client.findRecentEmail("token", "acc", List.of("f1", "f2"), "c@x")).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the sending of a mail")
+    class FindSubmission {
+
+        @Test
+        @DisplayName("A valid one goes before a canceled one, and refused addresses are named")
+        void submission_namesRefusedAddresses() {
+            // Arrange: one canceled, and one with an address the server does not know.
+            stalwart.answerMethod("EmailSubmission/query", "{\"ids\":[\"s1\",\"s2\"]}");
+            stalwart.answerMethod("EmailSubmission/get", """
+                    {"list":[{"id":"s1","undoStatus":"canceled"},{"id":"s2","undoStatus":"pending","deliveryStatus":{
+                      "nobody@example.test":{"delivered":"no","smtpReply":"550 5.1.2 Mailbox does not exist."},
+                      "berk@example.test":{"delivered":"unknown","smtpReply":"250 2.1.5 Queued"}}}]}""");
+
+            // Act and Assert: the second, with one refused address.
+            assertThat(client.findSubmission("token", "acc", "m9"))
+                    .contains(new StalwartSubmission("s2", false, List.of("nobody@example.test")));
+        }
+
+        @Test
+        @DisplayName("When all of them are canceled, the answer says so")
+        void onlyCanceled_isCanceled() {
+            // Arrange: a mail that was called back.
+            stalwart.answerMethod("EmailSubmission/query", "{\"ids\":[\"s1\"]}");
+            stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"canceled\"}]}");
+
+            // Act and Assert: that sending, and that it is canceled.
+            assertThat(client.findSubmission("token", "acc", "m9"))
+                    .contains(new StalwartSubmission("s1", true, List.of()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Canceling a sending")
+    class CancelSending {
+
+        @Test
+        @DisplayName("A cancel the server confirms counts, and nothing more is asked")
+        void confirmedCancel_counts() {
+            // Arrange: in time.
+            stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s9\":null}}");
+
+            // Act and Assert: called back.
+            assertThat(client.cancelSending("token", "acc", "s9")).isTrue();
+            assertThat(stalwart.callsOf("EmailSubmission/get")).isEmpty();
+        }
+
+        @ParameterizedTest(name = "{0}: {1}")
+        @CsvSource({"canceled,true", "final,false", ",false"})
+        @DisplayName("A refused cancel counts only when the sending was canceled before")
+        void refusedCancel_isDecidedByTheStatus(String status, boolean isCanceled) {
+            // Arrange: the server refuses it, and says what became of the sending, or knows it no longer.
+            stalwart.answerMethod("EmailSubmission/set", "{\"notUpdated\":{\"s9\":{\"type\":\"cannotUnsend\"}}}");
+            stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s9\",\"undoStatus\":\""
+                    + status + "\"}]}");
+
+            // Act and Assert: the user is not told that a mail is back that went out.
+            assertThat(client.cancelSending("token", "acc", "s9")).isEqualTo(isCanceled);
         }
     }
 
