@@ -26,6 +26,7 @@ import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
+import com.korur.oba.apps.mail.util.MailDirectionUtil;
 import com.korur.oba.apps.mail.util.MailFileListUtil;
 import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
@@ -51,34 +52,34 @@ public class MailboxMessageMapper {
     /**
      * Maps the mails of a view to a page of its list.
      *
-     * @param view    what is shown
-     * @param account the mail server's account of the view's mailbox
-     * @param emails  the mails, newest first, with one more than the page holds when there are older ones
-     * @param limit   the most mails of the page
+     * @param view      what is shown
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param emails    the mails, newest first, with one more than the page holds when there are older ones
+     * @param limit     the most mails of the page
      * @return the page
      */
-    public MailboxMessagePageResponse toPageResponse(MailboxView view, StalwartAccount account,
+    public MailboxMessagePageResponse toPageResponse(MailboxView view, OpenMailboxes mailboxes,
                                                      List<StalwartEmail> emails, int limit) {
         // The rows, without the mail that only shows that there are older ones
         List<StalwartEmail> shown = emails.subList(0, Math.min(limit, emails.size()));
-        return new MailboxMessagePageResponse(toSummaryResponses(view, account, shown), emails.size() > limit);
+        return new MailboxMessagePageResponse(toSummaryResponses(view, mailboxes, shown), emails.size() > limit);
     }
 
     /**
      * Maps a mail to a row of a list.
      *
-     * @param key     the mailbox it is in
-     * @param account the mail server's account of that mailbox
-     * @param folder  the folder it is in
-     * @param email   the mail
+     * @param key       the mailbox it is in
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param folder    the folder it is in
+     * @param email     the mail
      * @return the row
      */
-    public MailboxMessageSummaryResponse toSummaryResponse(MailboxKey key, StalwartAccount account,
+    public MailboxMessageSummaryResponse toSummaryResponse(MailboxKey key, OpenMailboxes mailboxes,
                                                            MailboxFolder folder, StalwartEmail email) {
         // Whose mail it is decides who is shown beside it
-        boolean isOutgoing = isOutgoing(account, folder, email);
+        boolean isOutgoing = MailDirectionUtil.isOutgoing(mailboxes, key, folder, email);
         return MailboxMessageSummaryResponse.builder()
-                .id(new MailLocation(key, account.id(), email.id()).toMailId())
+                .id(new MailLocation(key, mailboxes.accounts().get(key).id(), email.id()).toMailId())
                 .folder(folder)
                 .mailbox(selectSharedMailbox(key))
                 .contact(selectContact(email, isOutgoing))
@@ -102,11 +103,9 @@ public class MailboxMessageMapper {
      */
     public MailboxMessageResponse toMessageResponse(FoundMail mail, OpenMailboxes mailboxes, MailContent content,
                                                     MailboxInvitationResponse invitation) {
-        // The user's own address in that mailbox tells sent mail from received mail
-        StalwartAccount account = mailboxes.accounts().get(mail.location().mailbox());
         // Its row in a list, and what is inside it
         return MailboxMessageResponse.builder()
-                .row(toSummaryResponse(mail.location().mailbox(), account, mail.folder(), mail.email()))
+                .row(toSummaryResponse(mail.location().mailbox(), mailboxes, mail.folder(), mail.email()))
                 .from(findSender(mail.email(), mailboxes))
                 .text(content.text())
                 .html(content.html())
@@ -196,12 +195,12 @@ public class MailboxMessageMapper {
         return MailboxKey.OWN;
     }
 
-    private List<MailboxMessageSummaryResponse> toSummaryResponses(MailboxView view, StalwartAccount account,
+    private List<MailboxMessageSummaryResponse> toSummaryResponses(MailboxView view, OpenMailboxes mailboxes,
                                                                    List<StalwartEmail> emails) {
         List<MailboxMessageSummaryResponse> rows = new ArrayList<>();
         // In the order of the mail server, which is newest first
         for (StalwartEmail email : emails) {
-            rows.add(toSummaryResponse(view.getMailbox(), account, view.getFolder(), email));
+            rows.add(toSummaryResponse(view.getMailbox(), mailboxes, view.getFolder(), email));
         }
         return rows;
     }
@@ -209,19 +208,6 @@ public class MailboxMessageMapper {
     private boolean isUnread(StalwartEmail email, boolean isOutgoing) {
         // What the user wrote themselves is never new to them
         return !isOutgoing && !email.keywords().containsKey(MailboxConstant.KEYWORD_SEEN);
-    }
-
-    private boolean isOutgoing(StalwartAccount account, MailboxFolder folder, StalwartEmail email) {
-        // Drafts and Sent hold only what the user's side wrote
-        if (folder == MailboxFolder.DRAFTS || folder == MailboxFolder.SENT) {
-            return true;
-        }
-        // Anybody can write the user's address as the sender, so what arrived here was received
-        if (folder != MailboxFolder.ARCHIVE) {
-            return false;
-        }
-        // A sent mail that was archived is still the user's own
-        return !email.from().isEmpty() && account.name().equalsIgnoreCase(email.from().getFirst().email());
     }
 
     private MailboxKey selectSharedMailbox(MailboxKey key) {

@@ -44,6 +44,7 @@ public final class MailboxExceptionLogConstant {
     public static final String SENDING_NOT_CANCELED = "Submission {} had already left";
     public static final String MAIL_NOT_RESTORED = "Mail {} could not be put back: submission={}";
     public static final String CHANGE_NOT_UNDONE = "A change was not undone completely: submission={}";
+    public static final String FILE_MISSING = "Refused an upload without a file";
     public static final String ATTACHMENT_TOO_LARGE = "A file of {} bytes is over the limit of {}";
     public static final String MEMBER_UNKNOWN = "Mail was asked for by a request without a checked member";
     public static final String MAILBOX_SHUT = "The mail server knows the sign-in, but the mailbox is shut";
