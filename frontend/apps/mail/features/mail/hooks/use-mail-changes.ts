@@ -289,10 +289,10 @@ export function dropDraftUndo(): void {
   toast.dismiss(DRAFT_SAVED);
 }
 
-/** Saves an attached file in Drive. Drive keeps it, so there is no undo. */
 /** The API refuses a user without the app; here that app is Drive, since the mail itself is open. */
 const NO_ACCESS = "APP_SEC_001";
 
+/** Saves an attached file in Drive. Drive keeps it, so there is no undo. */
 export function useSaveToDrive(mailId: string, fileId: string) {
   const t = useTranslations("mail.changes");
   const queryClient = useQueryClient();

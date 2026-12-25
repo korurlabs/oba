@@ -13,6 +13,7 @@ import {
 } from "react";
 import * as sonner from "sonner";
 import * as organizationId from "@oba/shared/features/organizations/hooks/use-organization-id";
+import * as auth from "@oba/shared/libs/auth";
 import * as clientSession from "@oba/shared/libs/auth/client-session";
 import shared from "@oba/shared/locales/en.json";
 import { RuntimeConfigProvider } from "@oba/shared/providers";
@@ -78,7 +79,7 @@ mock.module("@oba/shared/libs/auth/client-session", () => ({
   getClientSession: async () => SESSION,
 }));
 // A request without a page, as the server's prefetch, reads the session here.
-const actualAuth = { ...(await import("@oba/shared/libs/auth")) };
+const actualAuth = { ...auth };
 mock.module("@oba/shared/libs/auth", () => ({ ...actualAuth, auth: async () => SESSION }));
 connectFakeApi();
 
