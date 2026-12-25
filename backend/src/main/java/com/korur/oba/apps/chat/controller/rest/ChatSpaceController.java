@@ -141,7 +141,7 @@ public class ChatSpaceController {
     }
 
     /**
-     * Renames a space.
+     * Renames a space, based on the version the client read.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -150,8 +150,8 @@ public class ChatSpaceController {
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
      * @param spaceId        ID of the space
-     * @param request        the new name
-     * @return the renamed space
+     * @param request        the new name and the version read
+     * @return the renamed space with its new version
      */
     @PutMapping(CHAT_SPACES_PATH + "/{spaceId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -162,7 +162,9 @@ public class ChatSpaceController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
-            @ApiResponse(responseCode = "422", description = "Blank or too long name (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "409", description = "The space was changed since the version read "
+                    + "(KAZ_STA_049)"),
+            @ApiResponse(responseCode = "422", description = "Blank or too long name, or no version (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatSpaceResponse>> updateSpace(

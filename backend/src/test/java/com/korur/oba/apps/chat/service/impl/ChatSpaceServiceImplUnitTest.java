@@ -405,7 +405,7 @@ class ChatSpaceServiceImplUnitTest {
     class UpdateSpace {
 
         private final ChatSpace space = aSpaceAt(2);
-        private final ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design");
+        private final ChatSpaceUpdateRequest request = new ChatSpaceUpdateRequest("Design", 0L);
 
         @Test
         @DisplayName("The new name is applied to the space and stored")
@@ -416,10 +416,30 @@ class ChatSpaceServiceImplUnitTest {
             // Act: the admin renames the space.
             service.updateSpace(admin, organizationId, space.getId(), request);
 
-            // Assert: the new name is applied before the space is stored.
-            InOrder order = inOrder(chatSpaceMapper, chatSpaceRepository);
+            // Assert: the space is locked and its version checked before the new name is applied and stored.
+            InOrder order = inOrder(chatSpaceRepository, chatSpaceValidator, chatSpaceMapper);
+            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(space.getId(), organizationId);
+            order.verify(chatSpaceValidator).ensureSpaceVersionCurrent(space, 0L);
             order.verify(chatSpaceMapper).updateEntity(space, request);
-            order.verify(chatSpaceRepository).save(space);
+            order.verify(chatSpaceRepository).saveAndFlush(space);
+        }
+
+        @Test
+        @DisplayName("A rename based on an outdated version is refused and nothing is stored")
+        void outdatedVersion_isRefusedAndNothingStored() {
+            // Arrange: a live space of the organization, changed since the client read it.
+            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
+            ConflictException outdated = new ConflictException(
+                    ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED);
+            doThrow(outdated).when(chatSpaceValidator).ensureSpaceVersionCurrent(space, 0L);
+
+            // Act and Assert: the rename is refused with the validator's conflict.
+            assertThatThrownBy(() -> service.updateSpace(admin, organizationId, space.getId(), request))
+                    .isSameAs(outdated);
+            // Assert: the space keeps its name and nothing is announced.
+            verify(chatSpaceMapper, never()).updateEntity(space, request);
+            verify(chatSpaceRepository, never()).saveAndFlush(space);
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
@@ -442,8 +462,10 @@ class ChatSpaceServiceImplUnitTest {
         @Test
         @DisplayName("An owner or admin gets the renamed space marked as one they read in full")
         void ownerOrAdmin_getsTheRenamedSpaceAsAnOwnerOrAdmin() {
-            // Arrange: the caller is an admin, and the mapper answers the space for an admin.
+            // Arrange: the caller is an admin, the stored space is the renamed one, and the mapper answers it for an
+            // admin.
             when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
+            when(chatSpaceRepository.saveAndFlush(space)).thenReturn(space);
             when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
             ChatSpaceResponse answer = ChatSpaceResponse.builder().name("Design").build();
             when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(answer);

@@ -161,12 +161,17 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // Record which space is renamed; the log context says who asked and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_UPDATING, spaceId);
 
+        // The space row is locked first, so a second update based on the same version waits and then sees the raised
+        // version.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
+        // An update based on an older version would overwrite another admin's newer name.
+        chatSpaceValidator.ensureSpaceVersionCurrent(space, request.version());
         // The space takes the new name.
         chatSpaceMapper.updateEntity(space, request);
-        // The new name is stored.
-        ChatSpace renamedSpace = chatSpaceRepository.save(space);
+        // The new name is stored and the version raised, so the response carries the version for the next update.
+        ChatSpace renamedSpace = chatSpaceRepository.saveAndFlush(space);
         // Its readers see the new name.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.UPDATED,
                 organizationId, spaceId, List.of()));

@@ -201,11 +201,30 @@ class ChatSpaceIT extends AbstractTenantIT {
     @Test
     @DisplayName("An admin renames a space")
     void admin_renamesASpace() throws Exception {
-        // Act and Assert: the rename answers the space with its new name.
+        // Act and Assert: the rename based on the stored version answers the space with its new name and version.
         mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"Directors\"}"))
+                        "{\"name\":\"Directors\",\"version\":0}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.name").value("Directors"));
+                .andExpect(jsonPath("$.data.name").value("Directors"))
+                .andExpect(jsonPath("$.data.version").value(1));
+    }
+
+    @Test
+    @DisplayName("A rename based on an outdated version answers 409 and keeps the newer name")
+    void outdatedVersion_isConflictForRename() throws Exception {
+        // Arrange: another admin renamed the space since this client read version 0.
+        jdbcTemplate.update("UPDATE kazan.chat_spaces SET name = ?, version = 1 WHERE id = ?", "Owners",
+                boardSpaceId);
+
+        // Act and Assert: the rename from the old copy is refused with the outdated-version code.
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Directors\",\"version\":0}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_049"));
+        // Assert: the newer name is kept.
+        String storedName = jdbcTemplate.queryForObject("SELECT name FROM kazan.chat_spaces WHERE id = ?",
+                String.class, boardSpaceId);
+        assertEquals("Owners", storedName);
     }
 
     @Test
@@ -278,7 +297,7 @@ class ChatSpaceIT extends AbstractTenantIT {
 
         // Act and Assert: the rename answers as a missing space.
         mockMvc.perform(in(tenant, put("/chat/spaces/" + unknownSpaceId), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"Directors\"}"))
+                        "{\"name\":\"Directors\",\"version\":0}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
     }
