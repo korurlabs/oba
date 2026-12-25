@@ -323,8 +323,6 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-25
-     * @param organizationId   ID of the organization
-     * @param channel          the channel, new or stored
      * @param spaceId          the space the channel ends up in, or null for a purpose channel
      * @param requestedGroupId the group the request names, or null
      * @param fullUpdate       true for a create and for an update with a version, which state the place
@@ -363,9 +361,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      * @author Merthan Tukus
      * @since 2026-12-25
      * @updated 2026-12-25
-     * @param organizationId   ID of the organization
      * @param currentSpaceId   the space the channel is in, or null for a purpose channel
-     * @param request          the update request
      * @param fullUpdate       true when the request carries a version and so names the place
      * @return the IDs of the spaces found live and locked
      */
@@ -405,9 +401,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-25
-     * @param organizationId ID of the organization
      * @param currentSpaceId the space the channel is in, or null for a purpose channel
-     * @param request        the update request
      * @param fullUpdate     true when the request carries a version and so states the place
      * @param lockedSpaces   the spaces found live and locked for this update
      * @return the space the channel ends up in
@@ -440,7 +434,14 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         return request.spaceId();
     }
 
-    /** Tells whether an update states every field: one with a version does, one from an older client does not. */
+    /**
+     * Tells whether an update states every field: one with a version does, one from an older client does not.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     */
     private boolean isFullUpdate(ChatChannelUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_UPDATE_KIND_SELECTING,
                 request.version());
@@ -450,7 +451,14 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         return fullUpdate;
     }
 
-    /** Picks the topic of an updated channel: the trimmed requested one for a full update, else the stored one. */
+    /**
+     * Picks the topic of an updated channel: the trimmed requested one for a full update, else the stored one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     */
     private String selectUpdatedTopic(ChatChannel channel, ChatChannelUpdateRequest request, boolean fullUpdate) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_TOPIC_SELECTING,
                 channel.getId(), fullUpdate);
@@ -486,10 +494,11 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         // A stored channel that stays in its space and group keeps its position.
         boolean samePlace = channel.getId() != null && Objects.equals(spaceId, channel.getSpaceId())
                 && Objects.equals(spaceGroupId, channel.getSpaceGroupId());
-        // One that arrives in a group goes last there, one that arrives ungrouped in a space last among those.
+        // One that arrives in a group goes last there.
         if (!samePlace && spaceGroupId != null) {
             channel.setPosition(chatChannelRepository.findLastGroupPosition(spaceGroupId) + 1);
         } else if (!samePlace && spaceId != null) {
+            // One that arrives ungrouped in a space goes last among the space's ungrouped channels.
             channel.setPosition(chatChannelRepository.findLastUngroupedPosition(spaceId) + 1);
         }
         // The channel takes its space and group.
@@ -508,7 +517,6 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
-     * @param channel         the stored channel
      * @param previousSpaceId the space the channel was in before the update
      */
     private void publishUpdate(ChatChannel channel, UUID previousSpaceId) {
@@ -541,12 +549,10 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      * @author Merthan Tukus
      * @since 2026-11-18
      * @updated 2026-12-24
-     * @param organizationId   ID of the organization
      * @param channelId        the channel, or null on create
      * @param currentPurpose   the channel's purpose now, or null on create
      * @param requestedPurpose the purpose the request asks for
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_CHAT_PURPOSE_TAKEN
-     *         while another live channel holds the purpose
+     * @throws ConflictException STA_CHAT_PURPOSE_TAKEN while another live channel holds the purpose
      */
     private void ensurePurposeFree(UUID organizationId, UUID channelId, ChatChannelPurpose currentPurpose,
                                    ChatChannelPurpose requestedPurpose) {
@@ -577,17 +583,28 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     }
 
     /**
-     * Picks the slug for the name a channel is renamed to. A name whose base
-     * slug is still the base of the current slug keeps the slug; any other
-     * name gets the next free slug of the organization.
+     * Picks the slug for the name a channel is renamed to. A name
+     * whose base slug is still the base of the current slug keeps the slug;
+     * any other name gets the next free slug of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-25
      */
     private String selectSlugForName(ChatChannel channel, String name) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SLUG_SELECTING,
+                channel.getId());
         String base = SlugUtil.slugify(name, ChatConstant.CHANNEL_SLUG_FALLBACK);
-        // A name with the slug's base keeps the slug, without a lookup.
-        if (SlugUtil.sameBase(channel.getSlug(), base)) {
-            return channel.getSlug();
+        String slug = channel.getSlug();
+        // A name with the slug's base keeps it without a lookup; any other gets the first free slug, its own aside.
+        if (!SlugUtil.sameBase(channel.getSlug(), base)) {
+            slug = SlugUtil.firstFree(base, candidate -> chatChannelRepository.existsByOrganizationIdAndSlugAndIdNot(
+                    channel.getOrganizationId(), candidate, channel.getId()));
         }
-        return nextFreeSlug(channel.getOrganizationId(), name, channel.getId());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SLUG_SELECTED,
+                channel.getId(), slug.equals(channel.getSlug()));
+        return slug;
     }
 
     /**

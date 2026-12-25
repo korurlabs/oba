@@ -182,6 +182,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_CHANNEL_MOVED = "Chat channel moved: channel {}, from space {} to space {}, earlier readers told: {}";
     public static final String CHAT_CHANNEL_UPDATE_PUBLISHING = "Chat channel update publishing: channel {}, from space {} to space {}";
     public static final String CHAT_CHANNEL_UPDATE_PUBLISHED = "Chat channel update published: channel {}, earlier readers told: {}";
+    public static final String CHAT_CHANNEL_SLUG_SELECTING = "Chat channel slug requested for a rename: channel {}";
+    public static final String CHAT_CHANNEL_SLUG_SELECTED = "Chat channel slug selected: channel {}, slug kept {}";
     public static final String CHAT_ARRANGED_ITEMS_SELECTING = "Chat arranged items selecting: items {}";
     public static final String CHAT_ARRANGED_ITEMS_SELECTED = "Chat arranged items selected: {}";
     public static final String CHAT_LAYOUT_GROUPS_SELECTING = "Chat layout groups selecting: groups {}";
