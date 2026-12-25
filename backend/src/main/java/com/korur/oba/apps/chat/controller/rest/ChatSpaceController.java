@@ -27,8 +27,8 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.chat.constant.controller.ChatControllerResponseConstant;
-import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
@@ -229,7 +229,7 @@ public class ChatSpaceController {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-24
+     * @updated 2026-12-25
      * @param user           the caller, an OWNER or ADMIN
      * @param organizationId the request's organization
      * @param spaceId        ID of the space
@@ -247,15 +247,15 @@ public class ChatSpaceController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
-            @ApiResponse(responseCode = "422", description = "Missing userIds or more than 200 (GEN_VAL_001), a user who "
-                    + "is no ACTIVE member (KAZ_VAL_122) or may not open Chat (APP_VAL_002)"),
+            @ApiResponse(responseCode = "422", description = "Missing userIds, a null ID or more than 200 "
+                    + "(GEN_VAL_001), a user who is no ACTIVE member (KAZ_VAL_122) or may not open Chat (APP_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatSpaceResponse>> addMembers(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID spaceId,
-            @Valid @RequestBody ChatChannelMembersRequest request) {
+            @Valid @RequestBody ChatSpaceMembersRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ChatControllerLogConstant.CHAT_SPACE_MEMBERS_ADD_REQUEST, spaceId);
 
