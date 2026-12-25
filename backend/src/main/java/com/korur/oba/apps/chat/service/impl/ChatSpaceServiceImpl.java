@@ -22,9 +22,9 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
-import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
@@ -238,7 +238,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Override
     @Transactional
     public ChatSpaceResponse addMembers(User user, UUID organizationId, UUID spaceId,
-                                        ChatChannelMembersRequest request) {
+                                        ChatSpaceMembersRequest request) {
         // Record which space gets members and how many users were asked for; the log context says who asked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDING,
                 spaceId, request.userIds().size());
